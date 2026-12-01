@@ -23,6 +23,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `createSubModelPartFromSelection` | New SubModelPart from selection | `parentPath` (string, required), `name` (string, required), `elements` (ids), `conditions` (ids), `geometries` (ids), `seed` (json) | `createSubModelPartFromSelection parentPath="" name=Picked elements=1,2,3` |
 | `crop` | Crop | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `curvature` | Surface curvature (mean / Gaussian / principal) | `mean` (bool), `gaussian` (bool), `principal` (bool), `area` (bool), `includeBoundary` (bool), `dualArea` (enum: mixed-voronoi/barycentric), `outputPrefix` (string) | `curvature mean=true gaussian=true` |
+| `decimate` | Decimate (simplify) | `ratio` (number), `targetFaces` (int), `maxError` (number), `placement` (enum: optimal/midpoint/endpoint), `preserveBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `maxDeviation` (number), `coverage` (number), `maxFaces` (int), `frozenPart` (part), `mode` (enum: surface/volume) | `decimate ratio=0.5` |
 | `deleteConstraint` | Delete constraints | `ids` (ids, required) | `deleteConstraint ids=1,2` |
 | `deleteEntities` | Delete selected entities | `elements` (ids), `conditions` (ids), `geometries` (ids) | `deleteEntities elements=1,2` |
 | `deleteProperty` | Delete Properties block | `propertyId` (int, required) | `deleteProperty propertyId=3` |

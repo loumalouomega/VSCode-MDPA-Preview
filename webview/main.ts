@@ -263,6 +263,12 @@ import {
 } from "../src/parser/paneView";
 import { CameraState } from "../src/parser/cameraState";
 import {
+  buildCameraChangedPayload,
+  buildPanelFocusedPayload,
+  buildSelectionChangedPayload,
+  isNavPreset,
+} from "../src/parser/embedderContract";
+import {
   PanelId,
   PANEL_IDS,
   ViewState,
@@ -813,6 +819,61 @@ let linkFramePending: number | undefined;
 /** The compared runs a restored view remembers while their previews are not open yet. */
 let pendingLinkIdentity: SavedLink | undefined;
 
+let embedderCamTimer: number | undefined;
+let lastEmbedderCamJson = "";
+let embedderSelTimer: number | undefined;
+let lastEmbedderSelJson = "";
+
+function emitPanelFocused(panelId: string): void {
+  vscode.postMessage(buildPanelFocusedPayload(panelId));
+}
+
+function emitEmbedderCameraChangedNow(): void {
+  if (embedderCamTimer !== undefined) {
+    clearTimeout(embedderCamTimer);
+    embedderCamTimer = undefined;
+  }
+  if (!model || panes.length === 0) return;
+  const payload = buildCameraChangedPayload(captureCameraState());
+  const json = JSON.stringify(payload.camera);
+  if (json === lastEmbedderCamJson) return;
+  lastEmbedderCamJson = json;
+  vscode.postMessage(payload);
+}
+
+function scheduleEmbedderCameraChanged(): void {
+  if (!model || embedderCamTimer !== undefined) return;
+  embedderCamTimer = window.setTimeout(() => {
+    embedderCamTimer = undefined;
+    emitEmbedderCameraChangedNow();
+  }, 80);
+}
+
+function flushEmbedderSelectionChanged(): void {
+  embedderSelTimer = undefined;
+  const active = selectionSets[selectionActiveIndex];
+  const nodeIds = active?.nodes ?? [];
+  const elementIds = active?.kinds.Elements ?? [];
+  const conditionIds = active?.kinds.Conditions ?? [];
+  const geometryIds = active?.kinds.Geometries ?? [];
+  const payload = buildSelectionChangedPayload({
+    nodeIds,
+    elementIds,
+    conditionIds,
+    geometryIds,
+    subModelParts: active?.name ? [active.name] : [],
+  });
+  const json = JSON.stringify(payload);
+  if (json === lastEmbedderSelJson) return;
+  lastEmbedderSelJson = json;
+  vscode.postMessage(payload);
+}
+
+function scheduleEmbedderSelectionChanged(): void {
+  if (embedderSelTimer !== undefined) clearTimeout(embedderSelTimer);
+  embedderSelTimer = window.setTimeout(flushEmbedderSelectionChanged, 80);
+}
+
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
@@ -820,6 +881,7 @@ function render(): void {
   positionIsoLabels();
   scheduleViewSave();
   scheduleLinkSync();
+  scheduleEmbedderCameraChanged();
 }
 
 // --- Orientation cube + grid --------------------------------------------
@@ -2342,6 +2404,24 @@ function handleHostMessage(event: MessageEvent): void {
     case "uiAction":
       dispatchToolbarAction((msg as { action?: string }).action);
       break;
+    case "undo":
+      vscode.postMessage({ type: "opUndo" });
+      break;
+    case "redo":
+      vscode.postMessage({ type: "opRedo" });
+      break;
+    case "setCamera":
+      if (msg.camera && model && panes.length > 0) {
+        applyCameraState(msg.camera as CameraState);
+        emitEmbedderCameraChangedNow();
+      }
+      break;
+    case "setNavPreset":
+      if (isNavPreset(msg.preset)) backend?.setNavPreset?.(msg.preset);
+      break;
+    case "embedderInvoke":
+      if (msg.action) void runCommandAction(msg.action as Parameters<typeof runCommandAction>[0]);
+      break;
     // Outcome of an operation typed into the command line (see opApply.ts).
     case "commandResult":
       commandLine?.onResult(msg as { cmdId?: unknown; ok?: unknown; message?: unknown });
@@ -3859,7 +3939,7 @@ function setGlobalOpacity(v: number): void {
     const b = document.createElement("button");
     b.type = "button";
     b.id = id;
-    b.className = "nav-seg nav-step-btn";
+    b.className = "ui-seg nav-step-btn";
     b.title = title;
     b.textContent = label;
     b.addEventListener("click", on);
@@ -4744,6 +4824,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
 
 function closeLeftDockExcept(action: string): void {
   for (const p of LEFT_DOCK) if (p.action !== action) p.dismiss();
+  emitPanelFocused(action);
 }
 
 function showExportReportPanel(): void {
@@ -6491,6 +6572,7 @@ function showFieldPanel(): void {
   fieldVisible = true;
   document.querySelector('#toolbar button[data-action="field"]')?.classList.add("active");
   applyFieldModeAll();
+  emitPanelFocused("field");
 }
 
 /**
@@ -8242,6 +8324,7 @@ function refreshAndApplySelection(): void {
 }
 
 function applySelectionOverlays(): void {
+  scheduleEmbedderSelectionChanged();
   for (let i = 0; i < selectionSets.length; i++) {
     removeLayer(`${SEL_LAYER_PREFIX}${i}`);
   }

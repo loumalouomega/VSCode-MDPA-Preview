@@ -351,11 +351,11 @@ export const LOADING_HTML = `<div id="loading">
  * Every id here is wired by id from `main.ts` — moving a node keeps its wiring.
  */
 export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-pill" title="Toggle clipping">Off</button>
-        <div id="cut-axes" class="nav-segments nav-clip-axes" role="group" aria-label="Clip axis">
-          <label class="nav-seg nav-step-btn" title="Clip along X"><input type="radio" name="cut-axis" value="0"><span>X</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along Y"><input type="radio" name="cut-axis" value="1"><span>Y</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along Z"><input type="radio" name="cut-axis" value="2" checked><span>Z</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along an arbitrary normal"><input type="radio" name="cut-axis" value="free"><span>Free</span></label>
+        <div id="cut-axes" class="ui-segments nav-clip-axes" role="group" aria-label="Clip axis">
+          <label class="ui-seg nav-step-btn" title="Clip along X"><input type="radio" name="cut-axis" value="0"><span>X</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along Y"><input type="radio" name="cut-axis" value="1"><span>Y</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along Z"><input type="radio" name="cut-axis" value="2" checked><span>Z</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along an arbitrary normal"><input type="radio" name="cut-axis" value="free"><span>Free</span></label>
         </div>
         <input type="range" id="cut-slider" min="0" max="100" value="50" step="0.5" title="Clip plane position">
         <span id="cut-position" class="ui-num"></span>

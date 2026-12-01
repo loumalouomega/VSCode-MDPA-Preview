@@ -36,4 +36,28 @@ test("style.css: the three sanctioned animations keep a reduced-motion rule", ()
 test("design-system.css: --ds-border exists so `var(--ds-border, …)` never falls through", () => {
   const ds = fs.readFileSync(path.resolve(__dirname, "..", "..", "webview", "design-system.css"), "utf8");
   assert.match(ds, /--ds-border:\s*var\(--ds-widget-border\)/);
+  assert.match(ds, /--ds-success:/);
+});
+
+test("style.css: no bare hex colours outside var(..., #...) fallbacks", () => {
+  // Strip `var(--..., #...)` fallbacks, then check no `#hex` remains.
+  const withoutFallbacks = CSS.replace(/var\([^)]*#[0-9a-fA-F]{3,8}[^)]*\)/g, "");
+  const hits = withoutFallbacks.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+  // Filter out CSS id selectors like #flowgraph-frame? Id selectors start with # followed by letters, wait: #fff is hex!
+  // Only match hex literals in property values (after `:`):
+  const valHits = (withoutFallbacks.match(/:\s*[^;{}]*#[0-9a-fA-F]{3,8}\b/g) ?? []);
+  assert.deepStrictEqual(valHits, []);
+  void hits;
+});
+
+test("style.css: legacy segmented-picker class names are folded into .ui-segments / .ui-seg", () => {
+  for (const cls of ["nav-segments", "nav-seg", "field-modes", "meshsize-modes"]) {
+    const re = new RegExp(`\\.${cls}(?![-\\w])`);
+    assert.strictEqual(re.test(CSS), false, `legacy class .${cls} still present in style.css`);
+  }
+});
+
+test("style.css: includes forced-colors and high-contrast rules", () => {
+  assert.match(CSS, /@media\s*\(forced-colors:\s*active\)/);
+  assert.match(CSS, /body\.vscode-high-contrast/);
 });

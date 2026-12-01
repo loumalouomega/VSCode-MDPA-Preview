@@ -159,6 +159,7 @@ body.vscode-high-contrast-light {
   --ds-thumb: var(--vscode-progressBar-background, #0e70c0);
 
   /* --- Feedback ---------------------------------------------------------- */
+  --ds-success: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #3fb950));
   --ds-error: var(--vscode-errorForeground, #f48771);
   --ds-warning: var(--vscode-editorWarning-foreground, #cca700);
 

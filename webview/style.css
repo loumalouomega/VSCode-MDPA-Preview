@@ -1259,7 +1259,7 @@ body {
   height: 100%;
   min-height: 0;
   border: 0;
-  background: #fff;
+  background: var(--vscode-editor-background, #fff);
 }
 
 #render-root canvas {
@@ -2336,25 +2336,27 @@ input.outline-label-input {
 /* Segmented pickers: a 1-of-N choice reads as ONE inset track with the chosen
    segment lifted out (CAD's `.vc-segments` / `.meshing-preset-row`). The track
    carries the surface (the input background); segments are transparent buttons.
-   `.ui-segments` / `.ui-seg` are the names new code should use; `.nav-segments` /
-   `.nav-seg` (the dock — webview/navControls.ts, src/webviewChrome.ts) and the two
-   panel pickers (`.field-modes`, `.meshsize-modes`) are the same recipe under
-   their historical names. The chosen segment is the quiet lift ("the mode you
-   are in"); `.accent` — and the Field panel's `.field-mode-btn`, several of which
-   can be on at once — take the accent fill ("the thing that is on"). Keep the
-   `.active` / `aria-*` hooks: the panel and dock code toggle them. */
-:is(.ui-segments, .nav-segments, .field-modes, .meshsize-modes) {
+   `.ui-segments` / `.ui-seg` are used everywhere (with `.ui-segments-bordered`,
+   `.ui-segments-wrap`, `.ui-segments-grid` modifiers). The chosen segment is the
+   quiet lift ("the mode you are in"); `.accent` — and the Field panel's
+   `.field-mode-btn`, several of which can be on at once — take the accent fill
+   ("the thing that is on"). Keep the `.active` / `aria-*` hooks: the panel and
+   dock code toggle them. */
+.ui-segments {
   display: flex;
   gap: 0;
   padding: var(--ui-s-0);
   background: var(--ds-input-bg);
   border-radius: var(--ui-r-sm);
 }
-:is(.field-modes, .meshsize-modes) {
+.ui-segments.ui-segments-bordered {
   border: 1px solid var(--ds-input-border);
 }
+.ui-segments.ui-segments-wrap {
+  flex-wrap: wrap;
+}
 
-:is(.ui-seg, .nav-seg, .field-mode-btn, .meshsize-mode-btn) {
+:is(.ui-seg, .field-mode-btn, .meshsize-mode-btn) {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -2368,19 +2370,17 @@ input.outline-label-input {
   background: transparent;
   border: none;
   border-radius: calc(var(--ui-r-sm) - var(--ui-s-0));
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
 }
-:is(.nav-seg) {
-  white-space: nowrap;
-}
 /* `:where()` keeps the disabled test out of the specificity: the clip axis's accent
    rule (`label:has(input:checked):hover`, further down) must still beat this. */
-:is(.ui-seg, .nav-seg, .field-mode-btn, .meshsize-mode-btn):hover:where(:not(:disabled)):not(.active) {
+:is(.ui-seg, .field-mode-btn, .meshsize-mode-btn):hover:where(:not(:disabled)):not(.active) {
   background: var(--ds-toolbar-hover);
 }
-:is(.ui-seg, .nav-seg, .meshsize-mode-btn).active {
+:is(.ui-seg, .meshsize-mode-btn).active {
   font-weight: 600;
   background: var(--vscode-list-inactiveSelectionBackground, var(--ds-toolbar-hover));
 }
@@ -2548,13 +2548,13 @@ input.outline-label-input {
 }
 
 .quality-verdict.ok {
-  background: rgba(46, 160, 67, 0.18);
-  color: #3fb950;
+  background: color-mix(in srgb, var(--ds-success) 18%, transparent);
+  color: var(--ds-success);
 }
 
 .quality-verdict.fail {
-  background: rgba(207, 34, 46, 0.16);
-  color: #f85149;
+  background: color-mix(in srgb, var(--ds-error) 16%, transparent);
+  color: var(--ds-error);
 }
 
 .quality-summary {
@@ -3045,13 +3045,6 @@ input.outline-label-input {
   opacity: 0.85;
 }
 
-/* A 1-of-N row (Colour by, Detail, the table kind, the recorder's source and
-   format): a segmented track — the recipe is the shared `.ui-segments` one above,
-   so only the layout is stated here. */
-.meshsize-modes {
-  flex-wrap: wrap;
-}
-
 .meshsize-mode-btn {
   flex: 1;
   min-width: 60px;
@@ -3079,18 +3072,18 @@ input.outline-label-input {
 }
 
 /* Scene-side colours (small = blue, big = red match the outlier dots the box plot
-   draws), so they are literal on purpose. The :hover pair is only there to outrank
-   the shared `.active:hover` accent fill. */
+   draws). The :hover pair is only there to outrank the shared `.active:hover`
+   accent fill. */
 .meshsize-highlight-btn.small.active,
 .meshsize-highlight-btn.small.active:hover:not(:disabled) {
-  background: #3a72f2;
-  color: #fff;
+  background: var(--vscode-charts-blue, #3a72f2);
+  color: var(--ds-primary-fg);
 }
 
 .meshsize-highlight-btn.big.active,
 .meshsize-highlight-btn.big.active:hover:not(:disabled) {
-  background: #e04030;
-  color: #fff;
+  background: var(--ds-error);
+  color: var(--ds-primary-fg);
 }
 
 .field-summary {
@@ -3143,7 +3136,7 @@ input.outline-label-input {
 /* Five independent mode toggles in a 3-column track: the shared segmented recipe
    (above) with a grid layout. Several can be on at once, so `.active` is the
    accent fill rather than the quiet lift. */
-.field-modes {
+.ui-segments.ui-segments-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 1;
@@ -3153,11 +3146,11 @@ input.outline-label-input {
 /* Five labelled toggles do not fit beside the "Modes" label in a 280px card (the
    third column overflowed and gave the panel a horizontal scrollbar), so that one
    row wraps: the label above, the track full width below. */
-.field-row:has(> .field-modes) {
+.field-row:has(> .ui-segments-grid) {
   flex-wrap: wrap;
   gap: var(--ui-s-1);
 }
-.field-row:has(> .field-modes) > .field-label {
+.field-row:has(> .ui-segments-grid) > .field-label {
   flex: 1 0 100%;
 }
 
@@ -4885,7 +4878,7 @@ button.pt-preflight-row:hover,
   width: min(420px, calc(100% - 24px)); max-height: calc(100% - 64px); overflow: auto;
   box-sizing: border-box; padding: 12px; border: 1px solid var(--vscode-panel-border, #777);
   background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
-  box-shadow: 0 4px 16px #0006;
+  box-shadow: var(--ui-elev-2);
 }
 #screenshot-panel fieldset { border: 0; padding: 0; margin: 8px 0; min-width: 0; }
 #screenshot-panel .screenshot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin: 5px 0; }
@@ -4893,7 +4886,7 @@ button.pt-preflight-row:hover,
 #screenshot-panel input[type=checkbox] { width: auto; justify-self: start; }
 #screenshot-panel button { margin: 4px; }
 #screenshot-panel :focus-visible { outline: 2px solid var(--vscode-focusBorder, #007acc); outline-offset: 2px; }
-.screenshot-preview { background: repeating-conic-gradient(#bbb 0% 25%, #eee 0% 50%) 0 / 16px 16px; }
+.screenshot-preview { background: repeating-conic-gradient(rgba(187, 187, 187, 0.5) 0% 25%, rgba(238, 238, 238, 0.5) 0% 50%) 0 / 16px 16px; }
 .screenshot-preview img { display: block; width: 100%; height: auto; }
 
 /* Recording review shares screenshot controls and remains usable on short panels. */
@@ -5125,3 +5118,48 @@ body.ribbon-compact .ribbon-group-label { display: none; }
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* ── High-contrast & forced-colors accessibility ─────────────────────────── */
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --ds-hairline: var(--vscode-contrastBorder, var(--ds-border));
+}
+
+body.vscode-high-contrast .ui-seg.active,
+body.vscode-high-contrast-light .ui-seg.active,
+body.vscode-high-contrast .field-mode-btn.active,
+body.vscode-high-contrast-light .field-mode-btn.active,
+body.vscode-high-contrast .meshsize-mode-btn.active,
+body.vscode-high-contrast-light .meshsize-mode-btn.active {
+  outline: 1px solid var(--vscode-contrastActiveBorder, var(--ds-focus));
+}
+
+@media (forced-colors: active) {
+  .ui-segments,
+  .ui-panel,
+  #nav-controls,
+  #file-menu-popup,
+  .toolbar-popup,
+  .formula-complete {
+    border: 1px solid CanvasText;
+  }
+
+  .ui-seg.active,
+  .field-mode-btn.active,
+  .meshsize-mode-btn.active,
+  .toolbar-btn.active,
+  .ribbon-tab[aria-selected="true"],
+  .fc-item.active {
+    outline: 2px solid Highlight;
+    forced-color-adjust: none;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+

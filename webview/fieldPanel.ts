@@ -351,7 +351,7 @@ function buildModeSelect(
   handlers: FieldPanelHandlers
 ): HTMLElement {
   const wrap = document.createElement("div");
-  wrap.className = "field-modes";
+  wrap.className = "ui-segments ui-segments-bordered ui-segments-grid";
   const hasVector = state.infos.some(isDeformable);
   const modes: { mode: FieldMode; label: string; enabled: boolean; title: string }[] = [
     { mode: "contour", label: "Contour", enabled: !!info, title: "Color map on the mesh" },

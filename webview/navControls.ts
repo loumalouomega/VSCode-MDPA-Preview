@@ -149,7 +149,7 @@ export class NavControls {
     body.className = "nav-dock-row";
     body.appendChild(this.buildNavIcons());
     body.appendChild(this.divider());
-    body.appendChild(this.slot("display", "nav-segments"));
+    body.appendChild(this.slot("display", "ui-segments"));
     body.appendChild(this.divider());
     body.appendChild(this.buildClipGroup());
     body.appendChild(this.divider());
@@ -314,14 +314,14 @@ export class NavControls {
   private buildRotateGroup(): HTMLDivElement {
     // Step segments, then the D-pad — stacked like the reference rotate group.
     const stepRow = document.createElement("div");
-    stepRow.className = "nav-segments nav-step-picker";
+    stepRow.className = "ui-segments nav-step-picker";
     stepRow.setAttribute("role", "group");
     stepRow.setAttribute("aria-label", t("Rotate step"));
 
     for (const step of ROTATE_STEPS) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "nav-seg nav-step-btn" + (step === this.rotateStep ? " active" : "");
+      btn.className = "ui-seg nav-step-btn" + (step === this.rotateStep ? " active" : "");
       btn.textContent = `${step}°`;
       btn.title = t("Rotate by {n}°", { n: step });
       btn.setAttribute("aria-label", `Rotate step ${step} degrees`);

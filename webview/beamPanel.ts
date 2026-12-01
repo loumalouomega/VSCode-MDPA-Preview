@@ -182,7 +182,7 @@ export function renderBeamPanel(
     // --- tessellation ---
     container.appendChild(sectionLabel("Detail"));
     const resRow = document.createElement("div");
-    resRow.className = "meshsize-modes";
+    resRow.className = "ui-segments ui-segments-bordered ui-segments-wrap";
     for (const r of RESOLUTIONS) {
       const btn = document.createElement("button");
       btn.className = "meshsize-mode-btn";

@@ -268,6 +268,7 @@ export interface RenderBackend {
   /** The view under the pointer during the current/last pointer event, if any. */
   pokedView(): RView | undefined;
   setInteractionMode(mode: "rotate" | "pan"): void;
+  setNavPreset?(preset: "default" | "fusion" | "touchpad"): void;
   /** Top-left orientation cube; `onSnap` receives the clicked face's normal. */
   createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker;
   resize(): void;
