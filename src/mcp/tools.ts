@@ -2128,6 +2128,7 @@ export async function meshDerive(args: {
     | "splitInterface"
     | "regionAdjacency"
     | "adapt"
+    | "flowQuantities"
     | "discretizeLevelset"
     | "meshDomain"
     | "metricFromHessian"
@@ -2358,6 +2359,20 @@ export async function meshDerive(args: {
     spec = { kind: "generate", shape: args.shape as GeneratorShape, params: args.params };
   } else if (KERNEL_OP_KINDS.includes(args.kind as KernelOpKind)) {
     spec = { kind: args.kind as KernelOpKind, options: args.options };
+  } else if (args.kind === "flowQuantities") {
+    const opts = (args.options ?? {}) as Record<string, unknown>;
+    spec = {
+      kind: "flowQuantities",
+      quantities: (opts.quantities ?? []) as never,
+      velocityField: typeof opts.velocityField === "string" ? opts.velocityField : undefined,
+      pressureField: typeof opts.pressureField === "string" ? opts.pressureField : undefined,
+      refPressure: typeof opts.refPressure === "number" ? opts.refPressure : undefined,
+      density: typeof opts.density === "number" ? opts.density : undefined,
+      refSpeed: typeof opts.refSpeed === "number" ? opts.refSpeed : undefined,
+      viscosity: typeof opts.viscosity === "number" ? opts.viscosity : undefined,
+      wallPart: typeof opts.wallPart === "string" ? opts.wallPart : undefined,
+      wallFunctionActive: typeof opts.wallFunctionActive === "boolean" ? opts.wallFunctionActive : undefined,
+    };
   } else if (args.kind === "octreeMesh") {
     spec = { kind: "octreeMesh", options: args.options, hangingConstraints: args.hangingConstraints };
   } else if (args.kind === "octree") {

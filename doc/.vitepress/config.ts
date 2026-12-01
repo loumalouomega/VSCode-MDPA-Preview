@@ -65,6 +65,7 @@ export default defineConfig({
           { text: 'MMG Remesh & Level-set', link: '/guide/mmg-remeshing' },
           { text: 'Navigation & Orientation', link: '/guide/navigation' },
           { text: 'Command Line', link: '/guide/command-line' },
+          { text: 'Embedder Contracts', link: '/guide/embedder-contracts' },
           { text: 'Screenshot Export', link: '/guide/screenshot-export' },
           { text: 'Split View', link: '/guide/split-view' },
           { text: 'Linked Previews', link: '/guide/linked-previews' },

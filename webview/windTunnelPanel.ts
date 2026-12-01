@@ -115,7 +115,7 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
 
   // The steps.
   const steps = document.createElement("div");
-  steps.className = "meshsize-modes";
+  steps.className = "ui-segments ui-segments-bordered ui-segments-wrap";
   WIZARD_STEPS.forEach((s, i) => {
     const b = document.createElement("button");
     b.className = "meshsize-mode-btn" + (i === state.step ? " active" : "");

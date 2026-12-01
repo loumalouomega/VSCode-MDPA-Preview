@@ -70,6 +70,7 @@ export const OP_LABELS: Record<OpName, string> = {
   volumeMesh: "Generate volume mesh (retetrahedralize)",
   optimizeVolume: "Optimize tetrahedra (flips & relocation)",
   adaptVolume: "Adapt tetrahedra to a size field",
+  decimate: "Decimate (simplify)",
   curvature: "Surface curvature (mean / Gaussian / principal)",
   thickness: "Wall thickness / clearance per facet",
   untangle: "Untangle inverted tetrahedra / hexahedra",

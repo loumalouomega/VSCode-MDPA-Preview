@@ -87,6 +87,78 @@ export interface DecimateResult {
   warnings: string[];
 }
 
+export interface DecimateOpParams extends DecimateParams {
+  mode?: "surface" | "volume";
+}
+
+export function decimateProblem(p: DecimateOpParams): string | undefined {
+  if (p.mode !== undefined && p.mode !== "surface" && p.mode !== "volume") {
+    return "mode must be surface or volume";
+  }
+  const given = [p.ratio, p.targetFaces, p.maxError, p.maxDeviation].filter((v) => v !== undefined);
+  if (given.length !== 1) return "give exactly one of ratio, targetFaces, maxError or maxDeviation";
+  if (p.ratio !== undefined && !(typeof p.ratio === "number" && Number.isFinite(p.ratio) && p.ratio > 0 && p.ratio <= 1)) {
+    return "ratio must be in (0, 1]";
+  }
+  if (p.targetFaces !== undefined && !(typeof p.targetFaces === "number" && Number.isInteger(p.targetFaces) && p.targetFaces >= 1)) {
+    return "targetFaces must be a positive integer";
+  }
+  if (p.maxError !== undefined && !(typeof p.maxError === "number" && Number.isFinite(p.maxError) && p.maxError > 0)) {
+    return "maxError must be positive";
+  }
+  if (p.maxDeviation !== undefined && !(typeof p.maxDeviation === "number" && Number.isFinite(p.maxDeviation) && p.maxDeviation > 0)) {
+    return "maxDeviation must be positive";
+  }
+  if (p.coverage !== undefined && !(typeof p.coverage === "number" && Number.isFinite(p.coverage) && p.coverage > 0 && p.coverage <= 1)) {
+    return "coverage must be in (0, 1]";
+  }
+  if (p.maxFaces !== undefined && !(typeof p.maxFaces === "number" && Number.isInteger(p.maxFaces) && p.maxFaces >= 1)) {
+    return "maxFaces must be a positive integer";
+  }
+  if (p.featureAngle !== undefined && !(typeof p.featureAngle === "number" && Number.isFinite(p.featureAngle) && p.featureAngle >= 0 && p.featureAngle <= 180)) {
+    return "featureAngle must be in [0, 180]";
+  }
+  if (p.placement !== undefined && !DECIMATE_PLACEMENTS.includes(p.placement)) {
+    return `placement must be ${DECIMATE_PLACEMENTS.join(", ")}`;
+  }
+  if (p.mode === "volume" && (p.maxDeviation !== undefined || p.coverage !== undefined || p.maxFaces !== undefined)) {
+    return "maxDeviation, coverage and maxFaces apply to surface decimation only";
+  }
+  return undefined;
+}
+
+export function decimateFromMessage(msg: Record<string, unknown>): DecimateOpParams | undefined {
+  const out: DecimateOpParams = {};
+  if (msg.mode !== undefined && msg.mode !== "") {
+    if (msg.mode !== "surface" && msg.mode !== "volume") return undefined;
+    out.mode = msg.mode;
+  }
+  for (const k of ["ratio", "maxError", "maxDeviation", "coverage", "featureAngle"] as const) {
+    if (msg[k] === undefined || msg[k] === "") continue;
+    const v = Number(msg[k]);
+    if (!Number.isFinite(v)) return undefined;
+    out[k] = v;
+  }
+  for (const k of ["targetFaces", "maxFaces"] as const) {
+    if (msg[k] === undefined || msg[k] === "") continue;
+    const v = Number(msg[k]);
+    if (!Number.isInteger(v)) return undefined;
+    out[k] = v;
+  }
+  if (msg.placement !== undefined && msg.placement !== "") {
+    if (!DECIMATE_PLACEMENTS.includes(msg.placement as DecimatePlacement)) return undefined;
+    out.placement = msg.placement as DecimatePlacement;
+  }
+  for (const k of ["preserveBoundary", "preserveFeatures"] as const) {
+    if (msg[k] !== undefined) out[k] = Boolean(msg[k]);
+  }
+  if (msg.frozenPart !== undefined && msg.frozenPart !== "") {
+    if (typeof msg.frozenPart !== "string") return undefined;
+    out.frozenPart = msg.frozenPart;
+  }
+  return decimateProblem(out) ? undefined : out;
+}
+
 /** Refuses anything the volume kernel cannot decimate (linear tetrahedra only), by name, before the wasm runs. */
 function volumeScopeProblem(model: MdpaModel): string | undefined {
   const elements = model.blocks.filter((b) => b.kind === "Elements");

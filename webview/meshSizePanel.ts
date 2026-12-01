@@ -76,7 +76,7 @@ export function renderMeshSizePanel(
   // --- colour-by toggle (field-like) ---
   container.appendChild(sectionLabel("Colour by"));
   const colorRow = document.createElement("div");
-  colorRow.className = "meshsize-modes";
+  colorRow.className = "ui-segments ui-segments-bordered ui-segments-wrap";
   const colorButtons: { key: MeshSizeColor; label: string }[] = [
     { key: "none", label: "None" },
     { key: "nodal", label: "Nodal (NODAL_H)" },

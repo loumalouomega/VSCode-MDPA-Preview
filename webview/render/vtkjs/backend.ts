@@ -541,17 +541,31 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
   const istyle = vtkInteractorStyleManipulator.newInstance();
   const rotateManip = vtkMouseCameraTrackballRotateManipulator.newInstance({ button: 1 });
   const panManipLeft = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 1 });
+  const panManipLeftShift = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 1, shift: true });
   const panManipMiddle = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 2 });
+  const rotateManipMiddleShift = vtkMouseCameraTrackballRotateManipulator.newInstance({ button: 2, shift: true });
   const zoomManip = vtkMouseCameraTrackballZoomManipulator.newInstance({ scrollEnabled: true, dragEnabled: false });
   const zoomManipRight = vtkMouseCameraTrackballZoomManipulator.newInstance({ button: 3 });
-  const setMode = (mode: "rotate" | "pan"): void => {
+  let curMode: "rotate" | "pan" = "rotate";
+  let curPreset: "default" | "fusion" | "touchpad" = "default";
+  const applyInteractor = (): void => {
     istyle.removeAllMouseManipulators();
-    istyle.addMouseManipulator(mode === "rotate" ? rotateManip : panManipLeft);
+    istyle.addMouseManipulator(curMode === "rotate" ? rotateManip : panManipLeft);
+    if (curPreset === "touchpad") istyle.addMouseManipulator(panManipLeftShift);
     istyle.addMouseManipulator(panManipMiddle);
+    if (curPreset === "fusion") istyle.addMouseManipulator(rotateManipMiddleShift);
     istyle.addMouseManipulator(zoomManip);
     istyle.addMouseManipulator(zoomManipRight);
   };
-  setMode("rotate");
+  const setMode = (mode: "rotate" | "pan"): void => {
+    curMode = mode;
+    applyInteractor();
+  };
+  const setNavPreset = (preset: "default" | "fusion" | "touchpad"): void => {
+    curPreset = preset;
+    applyInteractor();
+  };
+  applyInteractor();
   grw.getInteractor().setInteractorStyle(istyle);
   grw.resize();
 
@@ -679,6 +693,7 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
       return views.get(grw.getInteractor().getCurrentRenderer());
     },
     setInteractionMode: setMode,
+    setNavPreset,
     createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker {
       // vtk.js's widget follows the poked renderer itself, so `getView` is not needed here.
       void getView;

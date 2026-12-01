@@ -1,0 +1,33 @@
+# Embedder Contracts
+
+Kratos MDPA Preview exposes five additive, versioned (`version: 1`) webview/host protocol message groups so an embedding host (such as KKSS) can integrate commands, undo/redo, selection, contextual help, and camera linking without altering the default VS Code experience. Embedders that ignore these messages see standard behaviour.
+
+## 1. Command catalogue (`getCommandCatalogue` / `commandCatalogue` / `invokeCommand`)
+
+- **Request (`webview -> host`):** `{ type: "getCommandCatalogue", requestId?: string }`
+- **Response (`host -> webview`):** `{ type: "commandCatalogue", version: 1, requestId?: string, commands: EmbedderCommandEntry[] }`
+  Each entry carries `id`, `title`, `category`, `summary`, `params` (argument schema), optional `aliases` and `commandId` (`kratos.mdpa.*`), `available`, and `unavailableReason`.
+- **Invoke (`webview -> host`):** `{ type: "invokeCommand", id: string, args?: Record<string, unknown> | string, requestId?: string }`
+  Resolves command-line names, aliases, and `kratos.mdpa.*` menu actions against `commandSpec.ts` and `MENU_ACTION_COMMANDS`, executing host ops via `OpRunner` or forwarding UI/view actions via `embedderInvoke`.
+
+## 2. Undo routing (`undo` / `redo` / `getHistoryState` / `historyState`)
+
+- **Host -> webview:** `{ type: "undo" }` and `{ type: "redo" }` route to the session's `opUndo` / `opRedo` handlers.
+- **Query (`webview -> host`):** `{ type: "getHistoryState" }`
+- **Event (`host -> webview`):** `{ type: "historyState", version: 1, canUndo: boolean, canRedo: boolean, undoLabel?: string, redoLabel?: string, appliedCount: number, undoneCount: number }`, emitted on `ready` and whenever the operation stack changes.
+
+## 3. Selection event (`selectionChanged`)
+
+- **Event (`webview -> host`):** `{ type: "selectionChanged", version: 1, kinds: { nodes, elements, conditions, geometries }, totalCount: number, subModelParts: string[], sampleIds: { kind, id }[], truncated: boolean }`
+  Emitted (debounced at 80 ms) whenever the active selection changes; `sampleIds` is capped at 50 entries (`SELECTION_SAMPLE_LIMIT`).
+
+## 4. Focused panel (`panelFocused`)
+
+- **Event (`webview -> host`):** `{ type: "panelFocused", version: 1, panelId: string, title: string, guidePage: string }`
+  Emitted when a panel opens or takes focus (`EMBEDDER_PANELS` in `src/parser/embedderContract.ts`, e.g. `field`, `selection`, `quality`, `problemtype`, `aleQuality`, `recoverFlux`).
+
+## 5. Camera & navigation presets (`setCamera` / `cameraChanged` / `setNavPreset`)
+
+- **Host -> webview:** `{ type: "setCamera", camera: CameraState }` applies the camera pose in model units and immediately emits `cameraChanged`.
+- **Event (`webview -> host`):** `{ type: "cameraChanged", version: 1, camera: CameraState }`, emitted (debounced at 80 ms) on render when the camera changes.
+- **Host -> webview:** `{ type: "setNavPreset", preset: "default" | "fusion" | "touchpad" }` switches mouse/trackpad bindings on both the vtk.js and VTK-wasm backends.

@@ -102,6 +102,13 @@ import {
   SURFACE_REMESH_METRICS,
 } from "./meshing";
 import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMesh";
+import {
+  decimateModel,
+  decimateVolumeModel,
+  decimateFromMessage,
+  decimateProblem,
+  DecimateOpParams,
+} from "./decimate";
 import { addHangingNodeConstraints } from "./hangingNodes";
 import { createConstraintModel, deleteConstraintsModel } from "./constraintOps";
 import { renumberModel, RenumberParams, RENUMBER_TARGETS, RenumberTarget } from "./renumberMesh";
@@ -317,6 +324,8 @@ export type OpRecord =
   | ({ op: "volumeMesh" } & VolumeMeshParams)
   | ({ op: "optimizeVolume" } & OptimizeVolumeParams)
   | ({ op: "adaptVolume" } & AdaptVolumeParams)
+  // Edge-collapse simplification (decimate.ts): meshio++ returnMaps rebuilds surviving ids/kinds/fields/parts natively.
+  | ({ op: "decimate" } & DecimateOpParams)
   // meshio++ as an ORACLE (see curvature.ts): per-node curvature fields, cells untouched.
   | ({ op: "curvature" } & CurvatureParams)
   // meshio++ 18.0.0 oracles: wall thickness per facet (thickness.ts) and a region picked by geometry / data / a grown patch (selectRegion.ts).
@@ -419,6 +428,7 @@ const ASYNC_OPS = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "decimate",
   "curvature",
   "thickness",
   ...OPS_181,
@@ -522,6 +532,7 @@ const ORACLE_OPS: ReadonlySet<OpName> = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "decimate",
   "curvature",
   "thickness",
   ...OPS_181,
@@ -1184,6 +1195,7 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
     case "volumeMesh":
     case "optimizeVolume":
     case "adaptVolume":
+    case "decimate":
     case "curvature":
     case "thickness":
     case "selectRegion":
@@ -1581,6 +1593,19 @@ async function applyAsyncOpInProcess(
       const r = await adaptVolumeModel(model, params);
       return r.changed ? { model: r.model, message: r.message } : { model, noop: true, message: r.message };
     }
+    case "decimate": {
+      const { op: _op, mode, ...params } = rec;
+      const r = mode === "volume" ? await decimateVolumeModel(model, params) : await decimateModel(model, params);
+      if (r.facesAfter >= r.facesBefore) {
+        return { model, noop: true, message: `No collapses applied (kept ${r.facesBefore} cell(s)).${r.warnings.length ? " " + r.warnings.join(" ") : ""}` };
+      }
+      const pct = Math.round(r.reduction * 1000) / 10;
+      const note = r.warnings.length ? ` ${r.warnings.join(" ")}` : "";
+      return {
+        model: r.model,
+        message: `Decimated ${r.facesBefore} -> ${r.facesAfter} cell(s) (-${pct}%, rel. error ${r.relativeError.toPrecision(3)}).${note}`,
+      };
+    }
     case "tessellate": {
       const r = await tessellateModel(model, rec);
       return r.changed ? { model: r.model, message: r.message } : { model, noop: true, message: r.message };
@@ -1820,6 +1845,7 @@ const KNOWN_OPS = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "decimate",
   "curvature",
   "thickness",
   ...OPS_181,
@@ -2436,6 +2462,10 @@ export function opRecordFromMessage(
     }
     case "adaptVolume": {
       const params = adaptVolumeFromMessage(msg);
+      return params ? ({ op, ...params } as OpRecord) : undefined;
+    }
+    case "decimate": {
+      const params = decimateFromMessage(msg);
       return params ? ({ op, ...params } as OpRecord) : undefined;
     }
     case "optimizeVolume": {
@@ -3477,6 +3507,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
     }
     case "adaptVolume": {
       const problem = adaptVolumeProblem(rec);
+      return problem ? bad(problem) : true;
+    }
+    case "decimate": {
+      const problem = decimateProblem(rec);
       return problem ? bad(problem) : true;
     }
     case "optimizeVolume": {

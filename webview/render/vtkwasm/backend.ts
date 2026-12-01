@@ -961,6 +961,7 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
 
   // --- Mouse camera control (vtk.js manipulator transcription) ------------------
   let mode: "rotate" | "pan" = "rotate";
+  let navPreset: "default" | "fusion" | "touchpad" = "default";
   type Drag = { view: WasmView; kind: "rotate" | "pan" | "zoom"; last: [number, number]; zoomScale: number; pointerId: number };
   let drag: Drag | undefined;
   const wheel = new WheelNormalizer();
@@ -970,8 +971,15 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     const pos = displayPos(e);
     const view = viewAt(pos);
     poked = view;
-    if (!view || drag || !noModifiers(e)) return;
-    const kind = e.button === 0 ? mode : e.button === 1 ? "pan" : e.button === 2 ? "zoom" : undefined;
+    if (!view || drag) return;
+    let kind: Drag["kind"] | undefined;
+    if (navPreset === "fusion" && e.button === 1 && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      kind = "rotate";
+    } else if (navPreset === "touchpad" && e.button === 0 && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      kind = "pan";
+    } else if (noModifiers(e)) {
+      kind = e.button === 0 ? mode : e.button === 1 ? "pan" : e.button === 2 ? "zoom" : undefined;
+    }
     if (!kind) return;
     const zoomScale = kind === "zoom" ? zoomDragScale(view.camera.lens(), viewportCss(view)[1]) : 0;
     drag = { view, kind, last: pos, zoomScale, pointerId: e.pointerId };
@@ -1236,6 +1244,9 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     },
     setInteractionMode(m: "rotate" | "pan"): void {
       mode = m;
+    },
+    setNavPreset(p: "default" | "fusion" | "touchpad"): void {
+      navPreset = p;
     },
     createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker {
       marker?.dispose();

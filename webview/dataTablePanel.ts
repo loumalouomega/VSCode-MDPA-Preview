@@ -248,7 +248,7 @@ function buildToolbar(
   bar.className = "dt-toolbar";
 
   const kinds = document.createElement("div");
-  kinds.className = "meshsize-modes";
+  kinds.className = "ui-segments ui-segments-bordered ui-segments-wrap";
   for (const kind of TABLE_KINDS) {
     const btn = document.createElement("button");
     btn.className = "meshsize-mode-btn";

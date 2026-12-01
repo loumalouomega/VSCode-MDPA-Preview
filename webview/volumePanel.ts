@@ -114,7 +114,7 @@ export function renderVolumePanel(
   // --- mode ---
   container.appendChild(sectionLabel("Show as"));
   const modes = document.createElement("div");
-  modes.className = "meshsize-modes";
+  modes.className = "ui-segments ui-segments-bordered ui-segments-wrap";
   for (const [id, label] of MODES) {
     const b = document.createElement("button");
     b.className = "meshsize-mode-btn";
