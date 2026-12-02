@@ -13,6 +13,8 @@ import * as path from "node:path";
 
 import type { FieldSeries, FieldSeriesSpec, SeriesStep } from "./parser/fieldSeries";
 import { collectFieldSeries, stepsFromGroup, stepsFromInFile } from "./parser/fieldSeriesScan";
+import { temporalStatisticsSeries } from "./parser/fieldSeriesStats";
+import type { TemporalStatsResult, TemporalStatsSpec } from "./parser/fieldSeriesStats";
 import { flowBalanceSeries } from "./parser/flowBalance";
 import { aleQualitySeries } from "./parser/aleQuality";
 import type { AleSeries } from "./parser/aleQuality";
@@ -35,9 +37,10 @@ export type SeriesScanSource =
 export type SeriesScan =
   | { kind: "field"; spec: FieldSeriesSpec }
   | { kind: "flow"; spec: FlowBalanceSpec }
-  | { kind: "ale"; spec: { variable?: string } };
+  | { kind: "ale"; spec: { variable?: string } }
+  | { kind: "stats"; spec: TemporalStatsSpec };
 
-export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries;
+export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries | TemporalStatsResult;
 
 export interface SeriesScanOptions {
   /** Cooperative cancel: the scan stops between steps and resolves the partial series. */
@@ -75,5 +78,6 @@ export function runSeriesScan(
 ): Promise<SeriesScanResult> {
   if (scan.kind === "field") return collectFieldSeries(steps, scan.spec, opts);
   if (scan.kind === "ale") return aleQualitySeries(steps, { variable: scan.spec.variable, signal: opts.signal, onProgress: opts.onProgress });
+  if (scan.kind === "stats") return temporalStatisticsSeries(steps, scan.spec, opts);
   return flowBalanceSeries(steps, scan.spec, opts);
 }

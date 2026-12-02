@@ -28,6 +28,11 @@ import {
 } from "../src/parser/fieldScalars";
 import { ThresholdRule } from "../src/parser/thresholdCells";
 import { FieldMode, ScalarBarOrientation } from "../src/parser/paneView";
+import {
+  TENSOR_INVARIANT_LABELS,
+  TensorInvariant,
+  VIEWER_TENSOR_INVARIANTS,
+} from "../src/parser/tensorInvariants";
 
 // Defined in the pure src/parser/paneView.ts (which holds the per-pane field
 // state and cannot import a DOM module) and re-exported here unchanged, so no
@@ -66,6 +71,10 @@ export interface FieldPanelState {
   thresholdRange?: [number, number];
   /** Nodal fields only: does a cell need every node in range, or just one? */
   thresholdRule: ThresholdRule;
+  /** Derived tensor invariant for symmetric tensor fields ("raw" uses raw components). */
+  tensorInvariant?: TensorInvariant | "raw";
+  /** Optional cylindrical coordinate transform axis for tensor fields. */
+  tensorCylindrical?: "none" | "x" | "y" | "z";
   /**
    * "Pane 2 of 4" while the split view is showing more than one viewport —
    * the panel edits the FOCUSED pane, so it has to say which one that is.
@@ -86,6 +95,8 @@ export interface FieldPanelHandlers {
   onToggleMode(mode: FieldMode): void;
   onSelectColormap(name: string): void;
   onSelectComponent(c: FieldComponent): void;
+  onSelectTensorInvariant(inv: TensorInvariant | "raw"): void;
+  onSelectTensorCylindrical(axis: "none" | "x" | "y" | "z"): void;
   onSelectDisplayUnit(unit: string | undefined): void;
   onRangeOverride(range: [number, number] | undefined): void;
   onLog(v: boolean): void;
@@ -266,9 +277,16 @@ export function renderFieldPanel(
   container.appendChild(hint);
 
   const wantsColor = info && (state.modes.has("contour") || state.modes.has("quiver"));
+  const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
+
+  // --- tensor invariant & cylindrical frame controls ---
+  if (info?.isTensor) {
+    container.appendChild(buildTensorInvariantSelect(state, handlers));
+    container.appendChild(buildTensorCylindricalSelect(state, handlers));
+  }
 
   // --- vector component select (contour/iso/threshold — quiver stays magnitude) ---
-  if (info?.isVector && (state.modes.has("contour") || state.modes.has("iso") || state.modes.has("threshold"))) {
+  if (info?.isVector && !tensorDerived && (state.modes.has("contour") || state.modes.has("iso") || state.modes.has("threshold"))) {
     container.appendChild(buildComponentSelect(state, handlers, info.field.components));
   }
 
@@ -282,7 +300,7 @@ export function renderFieldPanel(
   }
 
   // --- iso controls ---
-  if (info && !info.isVector && state.modes.has("iso")) {
+  if (info && (!info.isVector || tensorDerived) && state.modes.has("iso")) {
     if (!state.hasVolume) {
       const note = document.createElement("div");
       note.className = "field-summary";
@@ -292,8 +310,8 @@ export function renderFieldPanel(
     container.appendChild(buildIsoControls(state, info, handlers));
   }
 
-  // --- quiver controls ---
-  if (info && info.isVector && state.modes.has("quiver")) {
+  // --- quiver / principal-direction controls ---
+  if (info && (info.isVector || info.isTensor) && state.modes.has("quiver")) {
     container.appendChild(buildScaleSlider(state, handlers));
   }
 
@@ -353,19 +371,24 @@ function buildModeSelect(
   const wrap = document.createElement("div");
   wrap.className = "ui-segments ui-segments-bordered ui-segments-grid";
   const hasVector = state.infos.some(isDeformable);
+  const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
   const modes: { mode: FieldMode; label: string; enabled: boolean; title: string }[] = [
     { mode: "contour", label: "Contour", enabled: !!info, title: "Color map on the mesh" },
     {
       mode: "quiver",
-      label: "Quiver",
-      enabled: !!info?.isVector,
-      title: info?.isVector ? "Vector arrows" : "Requires a vector field",
+      label: info?.isTensor ? "Principal" : "Quiver",
+      enabled: !!(info?.isVector || info?.isTensor),
+      title: info?.isTensor
+        ? "Principal-direction line glyphs (tension / compression)"
+        : info?.isVector
+        ? "Vector arrows"
+        : "Requires a vector or tensor field",
     },
     {
       mode: "iso",
       label: "Isosurface",
-      enabled: !!info && !info.isVector,
-      title: info && !info.isVector ? "Scalar isosurface" : "Requires a scalar field",
+      enabled: !!info && (!info.isVector || tensorDerived),
+      title: info && (!info.isVector || tensorDerived) ? "Scalar isosurface" : "Requires a scalar field",
     },
     {
       mode: "deformed",
@@ -411,6 +434,51 @@ function buildComponentSelect(state: FieldPanelState, handlers: FieldPanelHandle
     handlers.onSelectComponent(v === "mag" ? "mag" : (Number(v) as FieldComponent));
   });
   return labeledRow("Component", sel);
+}
+
+function buildTensorInvariantSelect(state: FieldPanelState, handlers: FieldPanelHandlers): HTMLElement {
+  const sel = document.createElement("select");
+  sel.className = "field-select";
+  const current = state.tensorInvariant ?? "vonMises";
+  for (const inv of VIEWER_TENSOR_INVARIANTS) {
+    const opt = document.createElement("option");
+    opt.value = inv;
+    opt.textContent = `${TENSOR_INVARIANT_LABELS[inv]} (derived)`;
+    if (inv === current) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  const raw = document.createElement("option");
+  raw.value = "raw";
+  raw.textContent = t("Raw components");
+  if (current === "raw") raw.selected = true;
+  sel.appendChild(raw);
+  sel.addEventListener("change", () => {
+    handlers.onSelectTensorInvariant(sel.value as TensorInvariant | "raw");
+  });
+  return labeledRow("Invariant", sel);
+}
+
+function buildTensorCylindricalSelect(state: FieldPanelState, handlers: FieldPanelHandlers): HTMLElement {
+  const sel = document.createElement("select");
+  sel.className = "field-select";
+  const current = state.tensorCylindrical ?? "none";
+  const opts: { value: "none" | "x" | "y" | "z"; label: string }[] = [
+    { value: "none", label: t("Cartesian (off)") },
+    { value: "x", label: t("Cylindrical about X") },
+    { value: "y", label: t("Cylindrical about Y") },
+    { value: "z", label: t("Cylindrical about Z") },
+  ];
+  for (const o of opts) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.value === current) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", () => {
+    handlers.onSelectTensorCylindrical(sel.value as "none" | "x" | "y" | "z");
+  });
+  return labeledRow("Frame", sel);
 }
 
 function buildUnitSelect(state: FieldPanelState, info: FieldInfo, handlers: FieldPanelHandlers): HTMLElement | undefined {

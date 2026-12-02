@@ -26,7 +26,7 @@ import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
 import { lodSurface } from "./parser/lodSurface";
-import { probeAlongPath } from "./parser/pathProbe";
+import { downsampleProbeResult, probeAlongPath } from "./parser/pathProbe";
 import type { ProbeParams, ProbeResult } from "./parser/pathProbe";
 import { ANALYSIS_CANCELLED } from "./analysisWorkerClient";
 import type { WatertightReport } from "./parser/watertight";
@@ -34,12 +34,13 @@ import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlines";
 import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
 import { MdpaModel } from "./parser/types";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
-  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "recoverFlux",
+  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "recoverFlux", "tensorInvariants",
 ]);
 
 export interface MeshAnalysisMessage extends FeatureEdgeOptions {
@@ -76,6 +77,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   /** Recover-flux kind: the SubModelPart of faces and the output name (`variable` names the nodal reactions) — see boundaryFlux.ts. */
   part?: string;
   output?: string;
+  /** Tensor-invariants kind: parameters for derived invariants, cylindrical transform, and principal glyphs. */
+  tensor?: TensorInvariantsParams;
 }
 
 /**
@@ -107,6 +110,11 @@ export async function runMeshAnalysis(
     checkTetrahedraRunner?: (model: MdpaModel, params: { zeroVolumeFactor?: number }, opts?: { signal?: AbortSignal }) => ReturnType<typeof checkTetrahedraReport>;
     flowBalanceRunner?: (model: MdpaModel, spec: FlowBalanceSpec, opts?: { signal?: AbortSignal }) => Promise<FlowBalance>;
     recoverFluxRunner?: (model: MdpaModel, params: RecoverFluxParams, opts?: { signal?: AbortSignal }) => Promise<RecoveredFlux>;
+    tensorInvariantsRunner?: (
+      model: MdpaModel,
+      params: TensorInvariantsParams,
+      opts?: { signal?: AbortSignal }
+    ) => Promise<Pick<TensorInvariantsResult, "fields" | "principalGlyphs" | "summary">>;
   } = {}
 ): Promise<Record<string, unknown>> {
   const kind = msg.kind ?? "";
@@ -197,7 +205,7 @@ export async function runMeshAnalysis(
         { points: points as [number, number, number][], samples: msg.samples ?? 101, variable },
         { signal: opts.signal }
       );
-      return { type: "meshAnalysisResult", kind, probe, seq: msg.seq };
+      return { type: "meshAnalysisResult", kind, probe: downsampleProbeResult(probe), seq: msg.seq };
     }
     if (kind === "streamlines") {
       // Steady streamlines of the CURRENT frame, drawn as a live overlay. The same
@@ -258,6 +266,14 @@ export async function runMeshAnalysis(
         signal
       );
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: report.message, recovered: { field, report } };
+    }
+    if (kind === "tensorInvariants") {
+      if (!msg.tensor?.variable) return { type: "meshAnalysisResult", kind, message: "Choose a tensor field.", seq: msg.seq };
+      const res = await (opts.tensorInvariantsRunner ?? (async (m, p) => {
+        const r = computeTensorInvariants(m, p);
+        return { fields: r.fields, principalGlyphs: r.principalGlyphs, summary: r.summary };
+      }))(model, msg.tensor, signal);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, tensorResult: res };
     }
     return { type: "meshAnalysisResult", kind, message: `Unknown analysis "${kind}".` };
   } catch (err) {

@@ -221,12 +221,21 @@ export function renderProbePanel(
     }
   });
 
-  if (probe.uncovered > 0) {
+  if (probe.uncovered > 0 || probe.downsampled) {
     const el = document.createElement("div");
     el.className = "series-caveats";
-    el.textContent =
-      `${probe.uncovered} of ${probe.rows.length} samples are uncovered — the line leaves the mesh` +
-      ` or crosses a region where the field is not written.`;
+    const parts: string[] = [];
+    if (probe.uncovered > 0) {
+      const total = probe.totalRows ?? probe.rows.length;
+      parts.push(
+        `${probe.uncovered} of ${total} samples are uncovered — the line leaves the mesh` +
+          ` or crosses a region where the field is not written.`
+      );
+    }
+    if (probe.downsampled && probe.totalRows) {
+      parts.push(`Display bounded to ${probe.rows.length.toLocaleString()} of ${probe.totalRows.toLocaleString()} samples (peaks preserved).`);
+    }
+    el.textContent = parts.join(" ");
     container.appendChild(el);
   }
 }

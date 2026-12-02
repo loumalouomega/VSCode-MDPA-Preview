@@ -25,6 +25,8 @@ import { flowBalance } from "./parser/flowBalance";
 import type { FlowBalanceSpec } from "./parser/flowBalance";
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams } from "./parser/boundaryFlux";
+import { computeTensorInvariants } from "./parser/tensorInvariants";
+import type { TensorInvariantsParams } from "./parser/tensorInvariants";
 import type { MdpaModel } from "./parser/types";
 import { markSingleOperationThread } from "./parser/meshio";
 
@@ -47,6 +49,7 @@ export interface AnalysisParams {
   checkTetrahedra: TetrahedraCheckParams;
   flowBalance: { spec: FlowBalanceSpec };
   recoverFlux: RecoverFluxParams;
+  tensorInvariants: TensorInvariantsParams;
 }
 export type AnalysisKind = keyof AnalysisParams;
 
@@ -72,6 +75,10 @@ async function execute(req: AnalysisWorkRequest): Promise<unknown> {
     case "checkTetrahedra": return checkTetrahedraReport(req.model, req.params);
     case "flowBalance": return flowBalance(req.model, req.params.spec);
     case "recoverFlux": return recoverBoundaryFluxField(req.model, req.params);
+    case "tensorInvariants": {
+      const res = computeTensorInvariants(req.model, req.params);
+      return { fields: res.fields, principalGlyphs: res.principalGlyphs, summary: res.summary };
+    }
     default: throw new Error(`Unknown analysis "${(req as { type: string }).type}".`);
   }
 }

@@ -5,11 +5,13 @@
 
 import { FieldData } from "../src/parser/types";
 import { FieldComponent, componentScalar, computeFieldRange } from "../src/parser/fieldScalars";
+import { isSymmetricTensorField } from "../src/parser/tensorInvariants";
 
 export interface FieldInfo {
   field: FieldData;
   key: string; // `${kind}:${variable}`
   isVector: boolean;
+  isTensor?: boolean;
   indexById: Map<number, number>;
   scalarMin: number;
   scalarMax: number;
@@ -33,8 +35,9 @@ function componentSlot(component: FieldComponent): number {
 
 export function buildFieldInfo(field: FieldData): FieldInfo {
   const isVector = field.components > 1;
+  const isTensor = isSymmetricTensorField(field);
   if (field.pendingRows) {
-    return { field, key: fieldKey(field), isVector, indexById: new Map(), scalarMin: 0, scalarMax: 1, rangeCache: [[0, 1]], pending: true };
+    return { field, key: fieldKey(field), isVector, isTensor, indexById: new Map(), scalarMin: 0, scalarMax: 1, rangeCache: [[0, 1]], pending: true };
   }
   const indexById = new Map<number, number>();
   for (let i = 0; i < field.ids.length; i++) indexById.set(field.ids[i], i);
@@ -43,6 +46,7 @@ export function buildFieldInfo(field: FieldData): FieldInfo {
     field,
     key: fieldKey(field),
     isVector,
+    isTensor,
     indexById,
     scalarMin,
     scalarMax,

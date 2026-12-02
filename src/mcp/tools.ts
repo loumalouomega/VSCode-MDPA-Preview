@@ -78,6 +78,9 @@ import { probeAlongPath, probeToCsv } from "../parser/pathProbe";
 import { partitionManifest } from "../parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedRunner";
 import { splitModel } from "../parser/splitComponents";
+import { resolveDerivedTensorForProbe } from "../parser/tensorInvariants";
+import type { CylindricalFrame, TensorInvariant, TensorLayout, TensorShear } from "../parser/tensorInvariants";
+import { temporalStatisticsSeries } from "../parser/fieldSeriesStats";
 import {
   parseMeshFile,
   readMeshMetadata,
@@ -2129,6 +2132,7 @@ export async function meshDerive(args: {
     | "regionAdjacency"
     | "adapt"
     | "flowQuantities"
+    | "tensorInvariants"
     | "discretizeLevelset"
     | "meshDomain"
     | "metricFromHessian"
@@ -2373,6 +2377,20 @@ export async function meshDerive(args: {
       wallPart: typeof opts.wallPart === "string" ? opts.wallPart : undefined,
       wallFunctionActive: typeof opts.wallFunctionActive === "boolean" ? opts.wallFunctionActive : undefined,
     };
+  } else if (args.kind === "tensorInvariants") {
+    const opts = (args.options ?? {}) as Record<string, unknown>;
+    const variable = typeof args.variable === "string" ? args.variable : typeof opts.variable === "string" ? opts.variable : "";
+    if (!variable) throw new Error('tensorInvariants needs a `variable` (name of the tensor field).');
+    spec = {
+      kind: "tensorInvariants",
+      variable,
+      fieldKind: (args.fieldKind ?? opts.fieldKind) as "Nodal" | "Elemental" | "Conditional" | undefined,
+      invariants: Array.isArray(opts.invariants) ? (opts.invariants as TensorInvariant[]) : undefined,
+      layout: opts.layout as TensorLayout | undefined,
+      shear: opts.shear as TensorShear | undefined,
+      cylindrical: opts.cylindrical as CylindricalFrame | undefined,
+      prefix: typeof opts.prefix === "string" ? opts.prefix : undefined,
+    };
   } else if (args.kind === "octreeMesh") {
     spec = { kind: "octreeMesh", options: args.options, hangingConstraints: args.hangingConstraints };
   } else if (args.kind === "octree") {
@@ -2539,7 +2557,8 @@ export async function meshProbe(args: {
   };
   if (!args.allSteps) {
     const src = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
-    const r = await probeAlongPath(src.model, params);
+    const resolved = resolveDerivedTensorForProbe(src.model, args.variable);
+    const r = await probeAlongPath(resolved.model, { ...params, variable: resolved.variable });
     writeCsv(probeToCsv(r));
     return { path: path.resolve(args.path), ...r, outputPath: written };
   }
@@ -2553,7 +2572,8 @@ export async function meshProbe(args: {
     try {
       // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
       const model = source === "single" ? (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : await step.load(execution.signal);
-      results.push({ label: step.label, result: await probeAlongPath(model, params) });
+      const resolved = resolveDerivedTensorForProbe(model, args.variable);
+      results.push({ label: step.label, result: await probeAlongPath(resolved.model, { ...params, variable: resolved.variable }) });
     } catch (err) {
       // A cancel is not a bad step: it must end the scan, not be recorded and skipped.
       throwIfCancelled(execution.signal);
@@ -2788,11 +2808,12 @@ const SERIES_FIELD_KIND: Record<string, FieldSeriesSpec["kind"]> = {
 export async function meshFieldSeries(args: {
   path: string;
   entityType: string;
-  entityId: number;
+  entityId?: number;
   variable: string;
   outputPath?: string;
   offset?: number;
   limit?: number;
+  statistics?: boolean | { component?: "mag" | number };
 }, execution: PlotExecution = {}): Promise<object> {
   throwIfCancelled(execution.signal);
   const kind = SERIES_FIELD_KIND[args.entityType];
@@ -2815,6 +2836,55 @@ export async function meshFieldSeries(args: {
     SERIES_MAX_LIMIT
   );
   const window = steps.slice(offset, offset + limit);
+
+  if (args.statistics) {
+    const comp = typeof args.statistics === "object" && args.statistics.component !== undefined
+      ? args.statistics.component
+      : "mag";
+    const stats = await temporalStatisticsSeries(
+      window,
+      { kind, variable: args.variable, component: comp },
+      { signal: execution.signal, onProgress: (done, total, label) => execution.progress?.(done, total, label) }
+    );
+    throwIfCancelled(execution.signal);
+    const entitySummary =
+      args.entityId !== undefined
+        ? (() => {
+            const idx = stats.fields[0]?.ids.indexOf(args.entityId) ?? -1;
+            if (idx < 0) return null;
+            const out: Record<string, number> = {};
+            for (const f of stats.fields) {
+              const key = f.variable.slice((`${args.variable}_`).length);
+              out[key] = f.values[idx];
+            }
+            return out;
+          })()
+        : undefined;
+    return {
+      path: abs,
+      source,
+      totalSteps: steps.length,
+      offset,
+      limit,
+      kind,
+      variable: args.variable,
+      component: comp,
+      frameCount: stats.frameCount,
+      times: stats.times,
+      gapCount: stats.gapCount,
+      missingFieldFrames: stats.missingFieldFrames,
+      summary: stats.summary,
+      ...(entitySummary !== undefined ? { entityId: args.entityId, entityStatistics: entitySummary } : {}),
+      fields: stats.fields.map((f) => ({
+        variable: f.variable,
+        count: f.ids.length,
+        min: f.values.length ? Math.min(...Array.from(f.values).filter(Number.isFinite)) : null,
+        max: f.values.length ? Math.max(...Array.from(f.values).filter(Number.isFinite)) : null,
+      })),
+    };
+  }
+
+  if (args.entityId === undefined) throw new Error("entityId is required unless statistics is true.");
   const series = await collectFieldSeries(window, {
     kind,
     variable: args.variable,
