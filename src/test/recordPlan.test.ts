@@ -98,3 +98,41 @@ test("frame names are zero-padded so a glob sorts them correctly", () => {
   // ...and wider when the count needs it.
   assert.equal(frameFileName("beam", 5, 100000), "beam_00005.png");
 });
+
+import type { CameraState } from "../parser/cameraState";
+import { interpolateCamera } from "../parser/cameraInterpolate";
+
+const camA: CameraState = { position: [0, 0, 10], focalPoint: [0, 0, 0], viewUp: [0, 1, 0], parallelScale: 5 };
+const camB: CameraState = { position: [10, 0, 0], focalPoint: [0, 0, 0], viewUp: [0, 1, 0], parallelScale: 5 };
+
+test("a keyframe recording starts and ends exactly on the bookmarked cameras", () => {
+  const plan = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB], keyframeSeconds: 2 }), 0);
+  assert.equal(plan.steps.length, 21);
+  const first = plan.steps[0], last = plan.steps[20];
+  assert.ok(first.kind === "keyframes" && last.kind === "keyframes");
+  if (first.kind === "keyframes" && last.kind === "keyframes") {
+    assert.deepEqual(first.camera, camA);
+    assert.deepEqual(last.camera, camB);
+  }
+});
+
+test("fewer than two keyframes give an empty plan", () => {
+  assert.equal(buildRecordPlan(settings({ source: "keyframes", keyframes: [camA] }), 0).steps.length, 0);
+  assert.equal(buildRecordPlan(settings({ source: "keyframes" }), 0).steps.length, 0);
+});
+
+test("interpolation keeps a constant distance and does not swing through the model", () => {
+  const mid = interpolateCamera(camA, camB, 0.5);
+  assert.ok(Math.abs(Math.hypot(...mid.position) - 10) < 1e-9);
+  assert.ok(Math.abs(mid.position[0] - 10 * Math.SQRT1_2) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(...mid.viewUp) - 1) < 1e-9);
+});
+
+test("antipodal cameras interpolate without NaN", () => {
+  const back: CameraState = { ...camA, position: [0, 0, -10] };
+  for (const t of [0.1, 0.5, 0.9]) {
+    const c = interpolateCamera(camA, back, t);
+    assert.ok([...c.position, ...c.viewUp].every(Number.isFinite));
+    assert.ok(Math.abs(Math.hypot(...c.position) - 10) < 1e-9);
+  }
+});
