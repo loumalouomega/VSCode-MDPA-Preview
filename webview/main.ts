@@ -286,6 +286,7 @@ import {
   serializeViewState,
   validateViewState,
 } from "../src/parser/viewState";
+import { applyViewTemplate, parseViewTemplate, toTemplate } from "../src/parser/viewTemplate";
 import { RGB, getThemePalette, getThemeBackground } from "./themes";
 import { NavControls, NavSlot } from "./navControls";
 import { PanelDock } from "./panelDock";
@@ -2169,6 +2170,12 @@ function handleHostMessage(event: MessageEvent): void {
       if (n > 0) toast(`Appended ${n} operation(s) to the queue.`);
       break;
     }
+    case "viewTemplateResult": {
+      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown };
+      if (r.action === "apply" && r.ok) applyTemplateFromHost(r.template);
+      else if (r.message) toast(r.message);
+      break;
+    }
     case "viewLayers": {
       const { layers, warnings } = validateUserLayers((msg as unknown as { layers: unknown }).layers);
       viewLayers = layers;
@@ -3278,6 +3285,7 @@ function lightingStyle(): PropStyle {
     diffuse: lightingState.diffuse,
     backfaceCulling: lightingState.cullBackFace,
     smoothShading: lightingState.smoothShading,
+    smoothAngle: lightingState.smoothAngle,
   };
 }
 
@@ -4687,6 +4695,30 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       if (typeof args.phase === "number" && Number.isFinite(args.phase)) modeState = { ...modeState, phase: args.phase };
       if (!modeState.vector) return "No deformable vector field";
       setModeOn(true);
+      return undefined;
+    }
+    case "viewTemplate": {
+      const action = String(args.action);
+      if (action === "list") {
+        vscode.postMessage({ type: "viewTemplateList" });
+        return undefined;
+      }
+      const name = String(args.name ?? "");
+      if (name === "") return `viewTemplate ${action} needs a template name`;
+      if (!model) return "No mesh loaded";
+      if (action === "apply") {
+        vscode.postMessage({ type: "viewTemplateApply", name });
+        return undefined;
+      }
+      try {
+        const template = toTemplate(captureViewState(), name, {
+          keepRanges: args.keepRanges === true,
+          ...(typeof args.description === "string" ? { description: args.description } : {}),
+        });
+        vscode.postMessage({ type: "viewTemplateSave", template, overwrite: args.overwrite === true });
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
       return undefined;
     }
     case "explode": {
@@ -10237,6 +10269,36 @@ function applyPendingView(): void {
     restoringView = false;
   }
   lastViewJson = viewStateJson();
+}
+
+/**
+ * Applies a view template to the open result (roadmap item 65). The template
+ * is validated and pruned like a saved view (a field or layer the target lacks
+ * is dropped and reported), then goes through the same path as the sidecar
+ * restore. The target's own bookmarks are kept. Nothing here touches the
+ * operation history or the document's dirty state.
+ */
+function applyTemplateFromHost(raw: unknown): void {
+  if (!model) return;
+  const parsed = parseViewTemplate(JSON.stringify(raw ?? null));
+  if (!parsed.template) {
+    toast(`View template: ${parsed.warnings.join(" ")}`);
+    return;
+  }
+  const applied = applyViewTemplate(
+    parsed.template,
+    { fieldKeys: new Set(fieldInfos.map((i) => i.key)), layerIds: new Set(layers.keys()) },
+    DEFAULT_COLORMAP
+  );
+  applied.view.bookmarks = [];
+  pendingView = applied.view;
+  applyPendingView();
+  const notes = [...applied.warnings, ...applied.unmatched];
+  toast(
+    notes.length > 0
+      ? `Applied view template "${parsed.template.name}"; not matched: ${notes.join(" ")}`
+      : `Applied view template "${parsed.template.name}".`
+  );
 }
 
 /** Prunes vanished members after every new model/frame, then re-applies. */

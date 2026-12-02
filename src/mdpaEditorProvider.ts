@@ -52,6 +52,7 @@ import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { PreviewSession } from "./previewSession";
 import { ViewSidecarHost } from "./viewSidecarHost";
+import { ViewTemplateHost, isViewTemplateMessage } from "./viewTemplateHost";
 
 class MdpaDocument extends MeshPreviewDocument {}
 
@@ -243,6 +244,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
      * different file re-posts instead of clobbering edits with a stale list). */
     let viewLayersPostedFor: string | undefined;
     const viewSidecar = new ViewSidecarHost(webviewPanel.webview);
+    const viewTemplates = new ViewTemplateHost(webviewPanel.webview);
     const ensureViewLayers = (): void => {
       if (viewLayersPostedFor === fsPath || session.disposed) return;
       viewLayersPostedFor = fsPath;
@@ -879,6 +881,9 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         session.ptController?.onState(msg.state as CaseState);
       } else if (msg?.type === "ptPreflightRequest") {
         session.ptController?.requestPreflight();
+      } else if (isViewTemplateMessage(msg?.type)) {
+        // View templates are files beside the recipes, not mesh edits: no dirty marker, no history.
+        viewTemplates.handle(msg);
       } else if (msg?.type === "viewLayersLoad") {
         // View-only sidecar: never touches history, lastModel or the dirty
         // marker — it only re-posts the file beside the mesh.

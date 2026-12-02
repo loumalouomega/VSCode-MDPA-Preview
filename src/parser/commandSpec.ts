@@ -67,6 +67,7 @@ export type ViewFn =
   | "revolve"
   | "sector"
   | "explode"
+  | "viewTemplate"
   | "mode"
   | "opacity"
   | "theme"
@@ -379,6 +380,15 @@ const VIEW: CommandSpec[] = [
     { kind: "view", fn: "mode" },
     "mode on vector=DISPLACEMENT frames=24",
     { positional: ["state"] }
+  ),
+  cmd(
+    "viewTemplate",
+    "view",
+    "Save the current view as a named template, apply one to this result, or list them (files under .kratos/recipes/views)",
+    "action:enum(save|apply|list)! name:string description:string keepRanges:bool overwrite:bool",
+    { kind: "view", fn: "viewTemplate" },
+    "viewTemplate save Thermal",
+    { positional: ["action", "name"] }
   ),
   cmd(
     "explode",

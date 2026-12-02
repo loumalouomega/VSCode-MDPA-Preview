@@ -47,6 +47,22 @@ check(await toggle(), "Smooth shading checkbox is offered (caps.displayFilters)"
 await page.waitForTimeout(800);
 const smooth = await shot();
 check(smooth !== flat, "smooth shading changes the image");
+// Feature angle (roadmap 71c): the slider is offered while smooth shading is on, moving it
+// rebuilds the shading without console errors, and 30 -> 180 -> 30 restores the same image.
+const setAngle = (deg) =>
+  page.evaluate((d) => {
+    const r = document.querySelector('#lighting-panel input[type="range"][max="180"]');
+    if (!r) return false;
+    r.value = String(d);
+    r.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }, deg);
+check(await setAngle(180), "Feature angle slider is offered while smooth shading is on");
+await page.waitForTimeout(800);
+await shot();
+check(await setAngle(30), "Feature angle can be moved back to 30");
+await page.waitForTimeout(800);
+check((await shot()) === smooth, "30 -> 180 -> 30 restores the same smooth image");
 await toggle();
 await page.waitForTimeout(800);
 check((await shot()) === flat, "switching back restores the flat image exactly");
