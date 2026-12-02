@@ -31,6 +31,7 @@ import { kernelOpModel, KernelOpSpec } from "./kernelOps";
 import { generateMesh, octreeMeshModel, octreeModel, cadSurfaceModel, GenerateSpec, OctreeMeshSpec, OctreeSpec, CadSurfaceSpec, CadSurfaceReport } from "./kernelMeshes";
 import { describeStreamlines, streamlinesToModel, traceStreamlines, StreamlineParams, StreamlineResult } from "./streamlines";
 import { computeFlowQuantities, FlowQuantitiesParams, FlowQuantitiesResult } from "./flowQuantities";
+import { computeTensorInvariants, TensorInvariantsParams } from "./tensorInvariants";
 import type { StreamlineOptions } from "./streamlines";
 import type { MeshioMesh as RawMeshioMesh } from "./meshioConvert";
 
@@ -107,9 +108,10 @@ export type TessellateSpec = { kind: "tessellate" } & TessellateParams;
 export type StreamlineSpec = { kind: "streamlines"; frame?: string } & StreamlineParams;
 
 export type FlowQuantitiesSpec = { kind: "flowQuantities" } & FlowQuantitiesParams;
+export type TensorInvariantsSpec = { kind: "tensorInvariants"; fieldKind?: "Nodal" | "Elemental" | "Conditional" } & Omit<TensorInvariantsParams, "kind">;
 
-export type DeriveSpec = ({ kind: "featureEdges" } & FeatureEdgeOptions) | SliceSpec | IsosurfaceSpec | ThresholdSpec | DecimateSpec | DecimateVolumeSpec | TessellateSpec | GridSampleSpec | StreamlineSpec | IgaRefineSpec | IgaSampleSpec | GenerateSpec | OctreeMeshSpec | OctreeSpec | CadSurfaceSpec | KernelOpSpec | FlowQuantitiesSpec;
-export const DERIVE_KINDS = ["featureEdges", "slice", "isosurface", "threshold", "decimate", "decimateVolume", "tessellate", "grid", "voxelize", "sdfVolume", "streamlines", "igaRefine", "igaSample", "generate", "octreeMesh", "octree", "cadSurface", "extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid", "flowQuantities"] as const;
+export type DeriveSpec = ({ kind: "featureEdges" } & FeatureEdgeOptions) | SliceSpec | IsosurfaceSpec | ThresholdSpec | DecimateSpec | DecimateVolumeSpec | TessellateSpec | GridSampleSpec | StreamlineSpec | IgaRefineSpec | IgaSampleSpec | GenerateSpec | OctreeMeshSpec | OctreeSpec | CadSurfaceSpec | KernelOpSpec | FlowQuantitiesSpec | TensorInvariantsSpec;
+export const DERIVE_KINDS = ["featureEdges", "slice", "isosurface", "threshold", "decimate", "decimateVolume", "tessellate", "grid", "voxelize", "sdfVolume", "streamlines", "igaRefine", "igaSample", "generate", "octreeMesh", "octree", "cadSurface", "extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid", "flowQuantities", "tensorInvariants"] as const;
 /** Kinds that need no input mesh at all (a grid is made from nothing). */
 export const DERIVE_STANDALONE_KINDS: readonly string[] = ["grid", "generate"];
 
@@ -380,6 +382,17 @@ export async function deriveMesh(
         model: r.model,
         summary: `Derived flow quantities: ${r.summary}.`,
         suffix: "flow",
+      };
+    }
+    case "tensorInvariants": {
+      if (signal?.aborted) throw new Error("cancelled");
+      const { kind: _k, fieldKind, ...params } = spec;
+      const r = computeTensorInvariants(model, { ...params, kind: fieldKind });
+      if (signal?.aborted) throw new Error("cancelled");
+      return {
+        model: r.model,
+        summary: `Derived tensor invariants: ${r.summary}.`,
+        suffix: "tensor",
       };
     }
     case "tessellate": {

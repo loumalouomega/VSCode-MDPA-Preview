@@ -125,3 +125,15 @@ export const runRecoverFluxInWorker = (model: MdpaModel, params: RecoverFluxPara
 
 export const runFlowBalanceInWorker = (model: MdpaModel, spec: FlowBalanceSpec, opts?: RunOpts): Promise<FlowBalance> =>
   runInAnalysisWorker("flowBalance", model, { spec }, opts) as Promise<FlowBalance>;
+
+export type TensorInvariantsWorkerResult = Pick<
+  import("./parser/tensorInvariants").TensorInvariantsResult,
+  "fields" | "principalGlyphs" | "summary"
+>;
+
+export const runTensorInvariantsInWorker = (
+  model: MdpaModel,
+  params: AnalysisParams["tensorInvariants"],
+  opts?: RunOpts
+): Promise<TensorInvariantsWorkerResult> =>
+  runInAnalysisWorker("tensorInvariants", model, params, opts) as Promise<TensorInvariantsWorkerResult>;

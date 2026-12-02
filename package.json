@@ -1339,6 +1339,7 @@
     "package": "node esbuild.js --production",
     "typecheck": "tsc --noEmit -p ./",
     "build:icons": "cd icons && make ts",
+    "icons:sheet": "node icons/icon-sheet.mjs",
     "build:mdpa-wasm": "node scripts/build-mdpa-wasm.mjs",
     "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261018",
     "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
@@ -1401,6 +1402,7 @@
     "qs": "^6.16.0",
     "browserslist": "^4.28.8",
     "fast-uri": "^3.1.8",
+    "cross-spawn": "^8.0.0",
     "@kitware/vtk.js": {
       "shelljs": "^0.10.0"
     },

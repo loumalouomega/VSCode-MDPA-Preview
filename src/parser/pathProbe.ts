@@ -20,6 +20,8 @@ import { fieldUnitLabel } from "./fieldDimensions";
 export type Vec3 = [number, number, number];
 
 export const PROBE_MAX_SAMPLES = 100_000;
+/** Maximum rows sent to the interactive webview chart (prevents 100k-row IPC stalls). */
+export const PROBE_DISPLAY_MAX_ROWS = 4_000;
 
 export interface ProbeParams {
   /** The polyline's vertices (at least two, not all equal). */
@@ -49,6 +51,9 @@ export interface ProbeResult {
   rows: ProbeRow[];
   covered: number;
   uncovered: number;
+  /** Original sample count before interactive display downsampling, when downsampled. */
+  totalRows?: number;
+  downsampled?: boolean;
 }
 
 /** Equidistant points along a polyline, with their arclength; both ends included. */
@@ -120,4 +125,58 @@ export function probeToCsv(r: ProbeResult): string {
     lines.push([row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
   }
   return lines.join("\n") + "\n";
+}
+
+function rowScalar(row: ProbeRow): number | undefined {
+  const v0 = row.values[0];
+  if (row.values.length <= 1) return v0 !== null && Number.isFinite(v0) ? v0 : undefined;
+  let sum = 0;
+  for (const v of row.values) {
+    if (v === null || !Number.isFinite(v)) return undefined;
+    sum += v * v;
+  }
+  return Math.sqrt(sum);
+}
+
+/**
+ * Min/max/gap-preserving bucket downsampling for interactive probe delivery
+ * (roadmap item 2): bounds `rows.length <= maxRows` so a 100,000-sample probe
+ * never stalls the extension host or webview IPC, while preserving endpoints,
+ * peaks, troughs, and gap transitions.
+ */
+export function downsampleProbeResult(probe: ProbeResult, maxRows = PROBE_DISPLAY_MAX_ROWS): ProbeResult {
+  const n = probe.rows.length;
+  if (n <= maxRows || maxRows < 4) return probe;
+
+  const keep = new Set<number>([0, n - 1]);
+  const innerBuckets = Math.max(1, Math.floor((maxRows - 2) / 3));
+  const step = (n - 2) / innerBuckets;
+
+  for (let b = 0; b < innerBuckets; b++) {
+    const start = 1 + Math.floor(b * step);
+    const end = Math.min(n - 1, 1 + Math.floor((b + 1) * step));
+    if (start >= end) continue;
+    let minIdx = -1, maxIdx = -1, gapIdx = -1;
+    let minVal = Infinity, maxVal = -Infinity;
+    for (let i = start; i < end; i++) {
+      const s = rowScalar(probe.rows[i]);
+      if (s === undefined) {
+        if (gapIdx < 0) gapIdx = i;
+        continue;
+      }
+      if (s < minVal) { minVal = s; minIdx = i; }
+      if (s > maxVal) { maxVal = s; maxIdx = i; }
+    }
+    if (minIdx >= 0) keep.add(minIdx);
+    if (maxIdx >= 0) keep.add(maxIdx);
+    if (gapIdx >= 0) keep.add(gapIdx);
+  }
+
+  const indices = Array.from(keep).sort((a, b) => a - b);
+  return {
+    ...probe,
+    rows: indices.map((i) => probe.rows[i]),
+    totalRows: n,
+    downsampled: true,
+  };
 }

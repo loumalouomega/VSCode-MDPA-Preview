@@ -14,6 +14,8 @@ export interface QualityPanelHandlers {
   onClose(): void;
   onHighlight(metricKey: string): void;
   onClearHighlight(): void;
+  onColorBy?(metricKey: string): void;
+  onClearColorBy?(): void;
   onFrame(metricKey: string): void;
   onExport(): void;
   onGate?(require: string, maxInverted: number, maxDegenerate: number): void;
@@ -179,38 +181,58 @@ function buildCard(
   // Defer draw until in the DOM so clientWidth is known.
   requestAnimationFrame(() => drawHistogram(canvas, m));
 
-  // Highlight / frame actions for per-element metrics with bad entities.
-  if (m.perElement && m.badEntityIds.length > 0) {
+  // Highlight / frame / color-by actions for per-element metrics.
+  if (m.perElement && (m.badEntityIds.length > 0 || handlers.onColorBy)) {
     const actions = document.createElement("div");
     actions.className = "quality-actions";
     actions.dataset.metric = m.key;
 
-    const hl = document.createElement("button");
-    hl.className = "quality-highlight-btn";
-    hl.textContent = t("Highlight bad ({n})", { n: m.badEntityIds.length });
-    hl.classList.toggle("active", getActive() === m.key);
-    hl.addEventListener("click", () => {
-      if (getActive() === m.key) {
-        handlers.onClearHighlight();
-        setActive(null);
-      } else {
+    if (handlers.onColorBy) {
+      const cb = document.createElement("button");
+      cb.className = "quality-color-btn";
+      cb.textContent = t("Color by");
+      cb.title = t("Color mesh elements by {label}", { label: m.label });
+      cb.addEventListener("click", () => {
+        const wasActive = cb.classList.contains("active");
+        document.querySelectorAll(".quality-color-btn").forEach((el) => el.classList.remove("active"));
+        if (wasActive) {
+          handlers.onClearColorBy?.();
+        } else {
+          cb.classList.add("active");
+          handlers.onColorBy?.(m.key);
+        }
+      });
+      actions.appendChild(cb);
+    }
+
+    if (m.badEntityIds.length > 0) {
+      const hl = document.createElement("button");
+      hl.className = "quality-highlight-btn";
+      hl.textContent = t("Highlight bad ({n})", { n: m.badEntityIds.length });
+      hl.classList.toggle("active", getActive() === m.key);
+      hl.addEventListener("click", () => {
+        if (getActive() === m.key) {
+          handlers.onClearHighlight();
+          setActive(null);
+        } else {
+          handlers.onHighlight(m.key);
+          setActive(m.key);
+        }
+        syncHighlightButtons(getActive());
+      });
+      actions.appendChild(hl);
+
+      const frame = document.createElement("button");
+      frame.textContent = t("Frame");
+      frame.title = t("Zoom to bad elements");
+      frame.addEventListener("click", () => {
         handlers.onHighlight(m.key);
         setActive(m.key);
-      }
-      syncHighlightButtons(getActive());
-    });
-    actions.appendChild(hl);
-
-    const frame = document.createElement("button");
-    frame.textContent = t("Frame");
-    frame.title = t("Zoom to bad elements");
-    frame.addEventListener("click", () => {
-      handlers.onHighlight(m.key);
-      setActive(m.key);
-      handlers.onFrame(m.key);
-      syncHighlightButtons(getActive());
-    });
-    actions.appendChild(frame);
+        handlers.onFrame(m.key);
+        syncHighlightButtons(getActive());
+      });
+      actions.appendChild(frame);
+    }
 
     card.appendChild(actions);
   }

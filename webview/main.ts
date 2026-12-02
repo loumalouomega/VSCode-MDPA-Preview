@@ -21,6 +21,9 @@ import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/comm
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
 import {
   beamGlyphSet,
+  PrincipalGlyphInput,
+  principalGlyphSet,
+  principalSignColoring,
   QuiverData,
   quiverColoring,
   quiverGlyphSet,
@@ -29,6 +32,7 @@ import {
   sphereImpostorSet,
   stickImpostorSet,
 } from "../src/parser/render/glyphSets";
+import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
@@ -65,7 +69,8 @@ import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxRep
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
-import { computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeGeometricMetricField, computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { computeMeshSize, MeshSizeResult } from "../src/parser/meshSize";
 import {
   computePartMeasures,
@@ -1305,6 +1310,7 @@ let geometryById = new Map<number, Cell>();
 let qualityReport: QualityReport | undefined;
 let qualityVisible = false;
 const QUALITY_HIGHLIGHT_ID = "quality:highlight";
+const QUALITY_COLOR_ID = "quality:color";
 const QUALITY_HIGHLIGHT_COLOR: RGB = [0.85, 0.16, 0.18];
 
 // Mesh-size panel state (a Field-like colouring + a box-whisker of element size).
@@ -2318,6 +2324,7 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "streamlines") applyStreamlineResult(msg as Parameters<typeof applyStreamlineResult>[0]);
       else if (r.kind === "flowBalance") applyFlowBalanceResult(msg as Parameters<typeof applyFlowBalanceResult>[0]);
       else if (r.kind === "recoverFlux") applyRecoverFluxResult(msg as Parameters<typeof applyRecoverFluxResult>[0]);
+      else if (r.kind === "tensorInvariants") applyTensorInvariantsResult(msg as Parameters<typeof applyTensorInvariantsResult>[0]);
       break;
     }
     case "mergeMeshPicked": {
@@ -2773,6 +2780,8 @@ function buildScene(resetCam = true): void {
   // Rebuild field lookups; keep each pane's selection if its variable still
   // exists. Per pane, since the panes need not be showing the same field.
   fieldInfos = model.fields.map(buildFieldInfo);
+  tensorCache.clear();
+  tensorInFlight.clear();
   // A recovered field belongs to the frame it was computed for: keep it only while its panel is
   // open (the tail re-asks), otherwise drop it with the frame.
   if (recoveredField && !recoverVisible) { recoveredField = undefined; recoverState = { ...recoverState, report: undefined, summary: undefined }; }
@@ -4842,12 +4851,22 @@ function toggleQualityPanel(): void {
 function showQualityPanel(): void {
   if (!model) return;
   closeLeftDockExcept("quality");
-  if (!qualityReport) qualityReport = computeMeshQuality(model);
+  if (!qualityReport) {
+    const base = computeMeshQuality(model);
+    const solver = computeSolverMetricsTs(model);
+    qualityReport = {
+      ...base,
+      metrics: [...base.metrics, ...solver],
+      overallOk: base.overallOk && solver.every((m) => !m.failed),
+    };
+  }
   const report = qualityReport;
   renderQualityPanel(qualityPanelEl, report, {
     onClose: () => hideQualityPanel(),
     onHighlight: (key) => setQualityHighlight(key),
     onClearHighlight: () => setQualityHighlight(null),
+    onColorBy: (key) => setQualityColorBy(key),
+    onClearColorBy: () => setQualityColorBy(null),
     onFrame: () => frameLayer(QUALITY_HIGHLIGHT_ID),
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
@@ -4871,6 +4890,44 @@ function dismissQualityPanel(): void {
 function hideQualityPanel(): void {
   dismissQualityPanel();
   setQualityHighlight(null);
+  setQualityColorBy(null);
+}
+
+function setQualityColorBy(metricKey: string | null): void {
+  removeLayer(QUALITY_COLOR_ID);
+  if (metricKey && model && prepared) {
+    const field = (SOLVER_METRIC_KEYS as readonly string[]).includes(metricKey)
+      ? computeSolverMetricField(model, metricKey as SolverMetricKey)
+      : metricKey === "edgeRatio" || metricKey === "minAngle" || metricKey === "maxAngle"
+      ? computeGeometricMetricField(model, metricKey)
+      : undefined;
+    if (field && field.ids.length > 0) {
+      const info = buildFieldInfo(field);
+      const cells = collectCells(["Elements"], focusedPane());
+      const built = buildDisplayGeometry(prepared, cells, contourAttach(info, "mag", 1));
+      if (built) {
+        const geometry = backend.createGeometry(built.geometry);
+        const coloring = fieldColoringFor(info, {
+          colormap: DEFAULT_COLORMAP,
+          component: "mag",
+          min: info.scalarMin,
+          max: info.scalarMax,
+        });
+        registerGlobalOverlay(
+          QUALITY_COLOR_ID,
+          () => {
+            const prop = backend.createProp();
+            prop.setGeometry(geometry);
+            prop.setColoring(coloring);
+            prop.setStyle({ edgeVisible: false });
+            return prop;
+          },
+          geometry
+        );
+      }
+    }
+  }
+  render();
 }
 
 // Builds (or clears) the red overlay of bad elements for the given metric.
@@ -6548,15 +6605,17 @@ function resetFieldStateForSelection(pane: Pane): void {
   fs.rangeOverride = undefined; // the old override belonged to a different field's range
   fs.thresholdRange = undefined; // ditto — the window was scaled to the previous field's data
   fs.displayUnit = undefined; // ditto — the unit belonged to the previous field's dimensions
+  fs.tensorInvariant = info.isTensor ? "vonMises" : undefined;
+  fs.tensorCylindrical = "none";
   const [min, max] = rangeForComponent(info, "mag");
   fs.isoValues = [(min + max) / 2];
-  // Drop modes the newly-selected variable can't drive (quiver needs a vector,
-  // iso needs a scalar). Contour + deformed are unaffected here.
-  if (!info.isVector) fs.modes.delete("quiver");
-  if (info.isVector) fs.modes.delete("iso");
+  // Drop modes the newly-selected variable can't drive (quiver needs a vector
+  // or tensor, iso needs a scalar or derived tensor invariant).
+  if (!info.isVector && !info.isTensor) fs.modes.delete("quiver");
+  if (info.isVector && !info.isTensor) fs.modes.delete("iso");
   // Ensure at least one applicable mode is on so the panel isn't inert.
   if (fs.modes.size === 0) {
-    fs.modes.add(info.isVector ? "quiver" : "contour");
+    fs.modes.add(info.isVector && !info.isTensor ? "quiver" : "contour");
   }
 }
 
@@ -6628,8 +6687,14 @@ function hideFieldPanel(): void {
 function renderFieldPanelUI(): void {
   const pane = focusedPane();
   const fs = pane.field;
+  const rawInfos = scopeInfos(pane);
+  const resolved = resolvedFieldInfo(pane);
+  const infos =
+    resolved && resolved.key !== fs.selectedKey
+      ? rawInfos.map((i) => (i.key === fs.selectedKey ? { ...resolved, key: fs.selectedKey, isTensor: true } : i))
+      : rawInfos;
   const state: FieldPanelState = {
-    infos: scopeInfos(pane),
+    infos,
     selectedKey: fs.selectedKey,
     modes: fs.modes,
     colormap: fs.colormap,
@@ -6651,6 +6716,8 @@ function renderFieldPanelUI(): void {
     hasVolume: modelHasVolume(scopeModel(pane)),
     thresholdRange: fs.thresholdRange,
     thresholdRule: fs.thresholdRule,
+    tensorInvariant: fs.tensorInvariant,
+    tensorCylindrical: fs.tensorCylindrical,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
   };
@@ -6698,6 +6765,21 @@ function renderFieldPanelUI(): void {
     onSelectComponent: (c) => {
       fs.component = c;
       // Both windows were scaled to the previous component's data range.
+      fs.rangeOverride = undefined;
+      fs.thresholdRange = undefined;
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectTensorInvariant: (inv) => {
+      fs.tensorInvariant = inv;
+      fs.rangeOverride = undefined;
+      fs.thresholdRange = undefined;
+      if (inv === "raw") fs.modes.delete("iso");
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectTensorCylindrical: (axis) => {
+      fs.tensorCylindrical = axis;
       fs.rangeOverride = undefined;
       fs.thresholdRange = undefined;
       renderFieldPanelUI();
@@ -7147,13 +7229,117 @@ function applyFieldModeAll(): void {
 
 // Rebuilds one pane's active field overlays. Modes are combinable: deformed
 // shape is a per-pane warp so that pane's contour/quiver/iso all render on the
+interface CachedTensorResult {
+  byInvariant: Map<string, FieldInfo>;
+  principalGlyphs?: PrincipalGlyphInput;
+}
+const tensorCache = new Map<string, CachedTensorResult>();
+const tensorInFlight = new Set<string>();
+let tensorSeq = 0;
+const tensorSeqKeys = new Map<number, string>();
+
+function tensorCacheKey(info: FieldInfo, pane: Pane): string {
+  return `${info.key}::${pane.field.tensorCylindrical ?? "none"}`;
+}
+
+function requestTensorInvariants(info: FieldInfo, pane: Pane): void {
+  const key = tensorCacheKey(info, pane);
+  if (tensorCache.has(key) || tensorInFlight.has(key)) return;
+  tensorInFlight.add(key);
+  const seq = ++tensorSeq;
+  tensorSeqKeys.set(seq, key);
+  const cyl = pane.field.tensorCylindrical ?? "none";
+  const axis: [number, number, number] | undefined =
+    cyl === "x" ? [1, 0, 0] : cyl === "y" ? [0, 1, 0] : cyl === "z" ? [0, 0, 1] : undefined;
+  vscode.postMessage({
+    type: "meshAnalysis",
+    kind: "tensorInvariants",
+    seq,
+    tensor: {
+      variable: info.field.variable,
+      kind: info.field.kind as "Nodal" | "Elemental" | "Conditional",
+      invariants: [...VIEWER_TENSOR_INVARIANTS],
+      ...(axis ? { cylindrical: { axis } } : {}),
+      includePrincipalGlyphs: true,
+    },
+  });
+}
+
+function applyTensorInvariantsResult(msg: {
+  seq?: number;
+  message?: string;
+  cancelled?: boolean;
+  tensorResult?: {
+    fields: FieldData[];
+    principalGlyphs?: PrincipalGlyphInput;
+    summary: string;
+  };
+}): void {
+  const key = msg.seq !== undefined ? tensorSeqKeys.get(msg.seq) : undefined;
+  if (msg.seq !== undefined) tensorSeqKeys.delete(msg.seq);
+  if (key) tensorInFlight.delete(key);
+  if (msg.cancelled || msg.message || !msg.tensorResult || !key) {
+    if (msg.message) toast(msg.message);
+    return;
+  }
+  const byInvariant = new Map<string, FieldInfo>();
+  const prefix = key.split("::")[0].split(":")[1] + "_";
+  for (const f of msg.tensorResult.fields) {
+    const info = buildFieldInfo(f);
+    const invName = f.variable.startsWith(prefix) ? f.variable.slice(prefix.length) : f.variable;
+    byInvariant.set(invName, info);
+  }
+  tensorCache.set(key, { byInvariant, principalGlyphs: msg.tensorResult.principalGlyphs });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+}
+
+function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
+  const raw = selectedFieldInfo(pane);
+  if (!raw || !raw.isTensor) return raw;
+  const inv = pane.field.tensorInvariant ?? "vonMises";
+  if (inv === "raw") return raw;
+  const key = tensorCacheKey(raw, pane);
+  const cached = tensorCache.get(key);
+  if (!cached) {
+    requestTensorInvariants(raw, pane);
+    return raw;
+  }
+  return cached.byInvariant.get(inv) ?? raw;
+}
+
+function buildPrincipalGlyphLayer(pane: Pane, rawInfo: FieldInfo): void {
+  const key = tensorCacheKey(rawInfo, pane);
+  const cached = tensorCache.get(key);
+  if (!cached) {
+    requestTensorInvariants(rawInfo, pane);
+    return;
+  }
+  const glyphs = cached.principalGlyphs;
+  if (!glyphs || glyphs.count === 0) return;
+  let maxAbs = 0;
+  for (let i = 0; i < glyphs.count; i++) {
+    const a = Math.abs(glyphs.values[i]);
+    if (a > maxAbs) maxAbs = a;
+  }
+  if (!(maxAbs > 0)) return;
+  const scaleFactor = quiverBaseScale(rawInfo) * pane.field.scale;
+  const diameter = Math.max(scaleFactor * maxAbs * 0.04, 1e-6);
+  const prop = glyphProp(
+    backend.createGlyphGeometry(principalGlyphSet(glyphs, scaleFactor, diameter)),
+    principalSignColoring(maxAbs)
+  );
+  registerPaneOverlay(pane, FIELD_QUIVER_ID, prop);
+}
+
 // deformed geometry; deformed + contour share one warped, colored surface.
 function applyFieldMode(pane: Pane): void {
   clearPaneFieldOverlays(pane);
   const fs = pane.field;
   // Staged delivery: fetch the rows this pane needs; the reply re-applies.
   if (stagedFields) ensureFieldValues([fs.selectedKey, fs.deformKey].filter(Boolean));
-  const info = selectedFieldInfo(pane);
+  const rawInfo = selectedFieldInfo(pane);
+  const info = resolvedFieldInfo(pane);
   const deformed = fs.modes.has("deformed");
   const scope = scopeModel(pane);
   const scopePrep = scopePrepared(pane);
@@ -7175,7 +7361,8 @@ function applyFieldMode(pane: Pane): void {
   const wantContour = !!info && fs.modes.has("contour");
   const wantThreshold = !!info && fs.modes.has("threshold");
   if ((wantContour || deformed) && !wantThreshold) buildSurfaceLayer(pane, info, prep, wantContour);
-  if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
+  if (rawInfo?.isTensor && fs.modes.has("quiver")) buildPrincipalGlyphLayer(pane, rawInfo);
+  else if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
   if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
