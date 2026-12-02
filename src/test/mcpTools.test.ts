@@ -4784,3 +4784,28 @@ test("mesh_ale_quality walks a committed series and reports a per-frame table (r
   const noField = (await meshAleQuality({ path: series })) as { frames: { error?: string }[] };
   assert.match(noField.frames[0].error!, /MESH_DISPLACEMENT/);
 });
+
+test("mesh_field_series samples a complex pair by view and phase, and refuses an incomplete one", async () => {
+  const dir = tmpDir();
+  const vtk = (extra: string): string =>
+    [
+      "# vtk DataFile Version 3.0", "pair", "ASCII", "DATASET UNSTRUCTURED_GRID",
+      "POINTS 3 float", "0 0 0", "1 0 0", "0 1 0",
+      "CELLS 1 4", "3 0 1 2", "CELL_TYPES 1", "5",
+      "POINT_DATA 3", extra,
+    ].join("\n") + "\n";
+  const th = [0.3, 1.1, 2.0];
+  const scalars = (name: string, v: number[]): string => `SCALARS ${name} float 1\nLOOKUP_TABLE default\n${v.join("\n")}`;
+  const both = vtk(scalars("P_REAL", th.map(Math.cos)) + "\n" + scalars("P_IMAG", th.map(Math.sin)));
+  const file = path.join(dir, "pair.vtk");
+  fs.writeFileSync(file, both);
+  const amp = (await meshFieldSeries({ path: file, entityType: "Node", entityId: 2, variable: "P", complexView: "amplitude" })) as { values: (number[] | null)[] };
+  assert.ok(Math.abs((amp.values[0] as number[])[0] - 1) < 1e-6);
+  const at = (await meshFieldSeries({ path: file, entityType: "Node", entityId: 2, variable: "P", phase: 0.5 })) as { values: (number[] | null)[]; complexView: string };
+  assert.equal(at.complexView, "atPhase");
+  assert.ok(Math.abs((at.values[0] as number[])[0] - Math.cos(th[1] + 0.5)) < 1e-5);
+  const half = path.join(dir, "half.vtk");
+  fs.writeFileSync(half, vtk(scalars("P_REAL", th)));
+  await assert.rejects(meshFieldSeries({ path: half, entityType: "Node", entityId: 1, variable: "P", complexView: "phase" }), /Incomplete complex pair/);
+  await assert.rejects(meshFieldSeries({ path: file, entityType: "Node", entityId: 1, variable: "Q", complexView: "phase" }), /No complex pair/);
+});

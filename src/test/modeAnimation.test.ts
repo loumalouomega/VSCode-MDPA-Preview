@@ -27,3 +27,34 @@ test("pairing follows the listed rules only; a real-only set has no pair", () =>
   assert.deepEqual(pairComplexFields(["DISPLACEMENT_REAL", "DISPLACEMENT_IMAG", "PRESSURE"]), [{ base: "DISPLACEMENT", real: "DISPLACEMENT_REAL", imag: "DISPLACEMENT_IMAG" }]);
   assert.deepEqual(pairComplexFields(["DISPLACEMENT", "PRESSURE", "A_REAL"]), []);
 });
+
+import { complexViewName, complexViews, modeFrequencyLabel } from "../parser/render/modeAnimation";
+import { buildRecordPlan, DEFAULT_RECORD_SETTINGS } from "../parser/recordPlan";
+
+test("a real-only result offers no complex view; a pair offers all five", () => {
+  assert.deepEqual(complexViews(["DISPLACEMENT", "PRESSURE"]), []);
+  const v = complexViews(["U_REAL", "U_IMAG"]);
+  assert.equal(v.length, 1);
+  assert.deepEqual(v[0].views, ["amplitude", "phase", "real", "imaginary", "atPhase"]);
+});
+
+test("the derived name is stable across phases", () => {
+  assert.equal(complexViewName("U", "atPhase"), "U[at phase]");
+  assert.equal(complexViewName("U", "amplitude"), "U[amplitude]");
+});
+
+test("the frequency is read from a label only when it states one", () => {
+  assert.equal(modeFrequencyLabel("Mode 1 f=12.5 Hz"), "12.5 Hz");
+  assert.equal(modeFrequencyLabel("EIGENVALUE = 3.2e2"), "3.2e2");
+  assert.equal(modeFrequencyLabel("step 3"), undefined);
+  assert.equal(modeFrequencyLabel(undefined), undefined);
+});
+
+test("the mode record source covers one period and closes the loop", () => {
+  const plan = buildRecordPlan({ ...DEFAULT_RECORD_SETTINGS, source: "mode", turntableFrames: 8 }, 0);
+  assert.equal(plan.steps.length, 8);
+  const phases = plan.steps.map((s) => (s.kind === "mode" ? s.phase : NaN));
+  assert.equal(phases[0], 0);
+  assert.ok(phases[7] < 2 * Math.PI);
+  assert.ok(Math.abs(Math.sin(phases[4])) < 1e-12);
+});

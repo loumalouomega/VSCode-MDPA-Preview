@@ -1124,6 +1124,11 @@ export function registerAllTools(server: McpServer): void {
           .union([z.boolean(), z.object({ component: z.union([z.literal("mag"), z.number().int().nonnegative()]).optional() })])
           .optional()
           .describe("Compute time-weighted temporal statistics (min, max, timeOfMax, mean, std, rms, gaps) across frames"),
+        complexView: z
+          .enum(["amplitude", "phase", "real", "imaginary", "atPhase"])
+          .optional()
+          .describe("Sample a complex pair: `variable` is the pair's base (e.g. DISPLACEMENT for DISPLACEMENT_REAL/_IMAG, name rules listed by mesh_info complexNameRules)"),
+        phase: z.number().optional().describe("Phase in radians for the value at a phase (re·cos φ − im·sin φ); implies complexView atPhase"),
       },
     },
     runCancellable(meshFieldSeries)

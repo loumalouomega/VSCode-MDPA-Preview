@@ -21,6 +21,8 @@ export interface FieldInfo {
   hasVariableRow?: boolean;
   /** A viewer-only field recovered from nodal reactions (roadmap item 45): not in the model, never saved. */
   recovered?: boolean;
+  /** Note shown in the Field panel for a viewer-only derived field (replaces the "recovered" sentence). */
+  derivedNote?: string;
   /** Staged delivery: the rows have not arrived yet; lookups are empty and the range is a placeholder. */
   pending?: boolean;
 }

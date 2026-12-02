@@ -8,9 +8,10 @@
 
 import type { CameraState } from "./cameraState";
 import { interpolateCamera } from "./cameraInterpolate";
+import { modePhases } from "./render/modeAnimation";
 
 /** Where the frames come from. */
-export type RecordSource = "timeline" | "turntable" | "keyframes";
+export type RecordSource = "timeline" | "turntable" | "keyframes" | "mode";
 
 /** What the recording is saved as. */
 export type RecordFormat = "webm" | "png" | "gif";
@@ -61,7 +62,13 @@ export interface KeyframeStep {
   camera: CameraState;
 }
 
-export type RecordStep = TimelineStep | TurntableStep | KeyframeStep;
+export interface ModeStep {
+  kind: "mode";
+  /** The mode-shape phase (radians) to apply BEFORE capturing this frame. */
+  phase: number;
+}
+
+export type RecordStep = TimelineStep | TurntableStep | KeyframeStep | ModeStep;
 
 export interface RecordPlan {
   source: RecordSource;
@@ -118,6 +125,9 @@ export function buildRecordPlan(settings: RecordSettings, availableFrames: numbe
       }
       steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
     }
+  } else if (settings.source === "mode") {
+    // One period at `turntableFrames` phases; the frame after the last would repeat the first, so the loop closes.
+    for (const phase of modePhases(clampFrames(settings.turntableFrames))) steps.push({ kind: "mode", phase });
   } else {
     const n = clampFrames(settings.turntableFrames);
     const delta = 360 / n;

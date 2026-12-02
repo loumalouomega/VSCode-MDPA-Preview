@@ -1,0 +1,22 @@
+# Mode animation and complex results
+
+An eigenvalue or harmonic result gives a shape or amplitude/phase pair rather than a time history. **Advanced ▸ Mode animation…** sweeps any Nodal vector field as a mode shape over one period (`scale · sin φ · mode`) and derives amplitude, phase, real, imaginary, or value-at-phase views from paired real/imaginary fields.
+
+## Animating a mode shape
+
+1. Open **Advanced ▸ Mode animation…** (or run `modeAnimation` / `mode on` in the command line).
+2. Choose the **Mode shape** vector field and tick **Show as mode shape**.
+3. Adjust **Frames per period** (default 24) and drag **Phase φ** (`0°` to `360°`), or press **Play** to loop continuously. The displayed shape returns to the undeformed geometry at `φ = 0` and `φ = π`.
+4. When the active frame's label states a frequency or eigenvalue, the panel displays it; otherwise it notes that none was stated.
+
+Mode animation is display-only: nothing enters the operation history, and exports and saved meshes always see the unscaled model. The view sidecar (`view.mode`) remembers an active mode shape across reopens.
+
+To save a loop as video or PNGs, open **Recorder** while **Show as mode shape** is on and pick **Mode animation** as the source. It captures one full period at `Frames per period` steps without repeating the starting frame.
+
+## Complex-pair derived views
+
+When the mesh carries a real/imaginary pair, the **Complex pair** and **Derived view** selectors appear (`Amplitude`, `Phase`, `Real`, `Imaginary`, `Value at phase φ`). Pairs are matched strictly by the listed suffix rules (`_REAL`/`_IMAG`, `_real`/`_imag`, `_RE`/`_IM`, `_re`/`_im`), never guessed. A real-only mesh shows no complex control.
+
+Picking a derived view adds a temporary Nodal field (for example `DISPLACEMENT[amplitude]`) and focuses the Field panel on it. Like recovered flux, it is never saved or exported and is dropped when the panel closes.
+
+In MCP, `mesh_info` lists `complexPairs` and `complexNameRules`, `mesh_capabilities` publishes `modeAnimation`, and `mesh_field_series` accepts `complexView` and `phase` (radians, `re · cos φ − im · sin φ`) when `variable` names the pair's base.

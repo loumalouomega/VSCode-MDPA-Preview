@@ -242,7 +242,7 @@ export function renderFieldPanel(
   if (info?.recovered) {
     const rn = document.createElement("div");
     rn.className = "field-summary";
-    rn.textContent = t("Recovered from nodal reactions: a derived field, never saved or exported.");
+    rn.textContent = info.derivedNote ? t(info.derivedNote) : t("Recovered from nodal reactions: a derived field, never saved or exported.");
     container.appendChild(rn);
   }
   if (info?.hasVariableRow) {
@@ -347,7 +347,7 @@ function buildVariableSelect(state: FieldPanelState, handlers: FieldPanelHandler
     // A ● marks fields claimed by a Variables row — the two panels share one
     // inventory (see webview/fieldRegistry.ts), so the lists cannot disagree.
     opt.textContent =
-      `${labelWithUnit(info.field)} (${info.field.kind}, ${tag}${info.recovered ? ", recovered" : ""})` + (info.hasVariableRow ? " ●" : "");
+      `${labelWithUnit(info.field)} (${info.field.kind}, ${tag}${info.recovered ? (info.derivedNote ? ", derived" : ", recovered") : ""})` + (info.hasVariableRow ? " ●" : "");
     if (info.key === state.selectedKey) opt.selected = true;
     sel.appendChild(opt);
   }

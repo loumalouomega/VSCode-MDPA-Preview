@@ -378,3 +378,13 @@ test("labels round-trip and reject bad values", () => {
   assert.equal(bad.view.labels, undefined);
   assert.ok(bad.warnings.length > 0);
 });
+
+test("mode round-trips and rejects malformed values", () => {
+  const v = validateViewState({ mode: { vector: "DISPLACEMENT", frames: 24, phase: Math.PI / 2 } }).view;
+  assert.deepEqual(v.mode, { vector: "DISPLACEMENT", frames: 24, phase: Math.PI / 2 });
+  assert.deepEqual(serializeViewState(v).mode, { vector: "DISPLACEMENT", frames: 24, phase: Math.PI / 2 });
+  assert.equal("mode" in serializeViewState(emptyViewState()), false);
+  const bad = validateViewState({ mode: { vector: "", frames: 2, phase: 0 } });
+  assert.equal(bad.view.mode, undefined);
+  assert.ok(bad.warnings.some((w) => w.includes("mode")));
+});

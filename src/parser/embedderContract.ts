@@ -351,6 +351,7 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   probe: { id: "probe", title: "Line Probe", guidePage: "doc/guide/analysis.md" },
   series: { id: "series", title: "Plot Over Time", guidePage: "doc/guide/scientific-plots.md" },
   aleQuality: { id: "aleQuality", title: "ALE Mesh Quality", guidePage: "doc/guide/ale-quality.md" },
+  modeAnimation: { id: "modeAnimation", title: "Mode Animation", guidePage: "doc/guide/mode-animation.md" },
   recoverFlux: { id: "recoverFlux", title: "Recovered Boundary Flux", guidePage: "doc/guide/recovered-flux.md" },
   screenshot: { id: "screenshot", title: "Screenshot", guidePage: "doc/guide/viewer.md" },
   recorder: { id: "recorder", title: "Recorder", guidePage: "doc/guide/viewer.md" },

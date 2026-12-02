@@ -479,6 +479,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ["exportReport", "inspect the last export report"],
         ["flowBalance", "compute a flow balance"],
         ["recoverFlux", "recover a flux from nodal reactions"],
+        ["modeAnimation", "animate a mode shape or view a complex result"],
         ["aleQuality", "analyse ALE mesh quality"],
         ["linkPreviews", "link previews"],
         ["optimizationProgress", "follow an optimization run"],
