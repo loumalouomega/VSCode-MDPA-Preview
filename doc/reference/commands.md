@@ -127,8 +127,8 @@ Every command accepted by the command line. The table below is generated from `C
 | `revolve` | View-only revolve of a 2D axisymmetric result about the x or y axis (nothing is written) | `state` (enum: on/off), `axis` (enum: x/y), `start` (number), `sweep` (number), `layers` (int) | `revolve axis=y sweep=360 layers=36` |
 | `sector` | View-only repeat of a cyclic-symmetry sector about the x, y or z axis (nothing is written) | `state` (enum: on/off), `axis` (enum: x/y/z), `copies` (int), `angle` (number) | `sector axis=z copies=6` |
 | `mode` | Mode-shape animation: sweep a vector field as scale · sin φ · mode (display only) | `state` (enum: on/off), `vector` (string), `phase` (number), `frames` (int) | `mode on vector=DISPLACEMENT frames=24` |
-| `explode` | View-only exploded view: each top-level SubModelPart is moved away from the model centre (nothing is written) | `state` (enum: on/off), `factor` (number), `axis` (enum: x/y/z) | `explode factor=1.5 axis=z` |
 | `viewTemplate` | Save the current view as a named template, apply one to this result, or list them (files under .kratos/recipes/views) | `action` (enum: save/apply/list, required), `name` (string), `description` (string), `keepRanges` (bool), `overwrite` (bool) | `viewTemplate save Thermal` |
+| `explode` | View-only exploded view: each top-level SubModelPart is moved away from the model centre (nothing is written) | `state` (enum: on/off), `factor` (number), `axis` (enum: x/y/z) | `explode factor=1.5 axis=z` |
 | `opacity` | Global model opacity (0..1) | `value` (number, required) | `opacity 0.6` |
 | `theme` | Scene theme by name | `name` (string, required) | `theme dark` |
 | `find` | Locate and highlight an entity by id | `type` (enum: Node/Element/Condition/Geometry, required), `id` (int, required) | `find Element 12` |
