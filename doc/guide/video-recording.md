@@ -42,3 +42,7 @@ ffmpeg -framerate 12 -start_number 0 -i "frame_%04d.png" -vf "pad=ceil(iw/2)*2:c
 Whole-layout capture includes every pane and separator, with each pane's matching field legend. Focused-pane capture includes only the selected pane. A turntable rotates only that pane and restores its camera afterward. Both paths share the [screenshot compositor](./screenshot-export).
 
 For implementation details, see [Capture architecture](../capture-architecture).
+
+## Camera keyframes
+
+When two or more camera bookmarks exist, the Source list offers Camera keyframes. Tick the bookmarks in the order they should be visited and set the seconds per segment. The camera orbits between bookmarks (it does not cut through the model) and the first and last frames match the first and last bookmarks exactly. There is still no MP4 output.

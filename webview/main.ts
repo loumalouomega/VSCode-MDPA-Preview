@@ -7811,7 +7811,7 @@ async function playRecordPreview(): Promise<void> {
   await next();
 }
 function renderRecordUI(): void {
-  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
+  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
   renderRecordPanel(recordPanelEl, state, {
     onClose: hideRecordPanel,
     onSettings: next => { recordSettings = next; recordMessage = undefined; renderRecordUI(); },
@@ -7974,6 +7974,7 @@ async function startRecording(): Promise<void> {
         if (s.field.modes.has("deformed") && !fieldInfos.some(f => f.key === s.field.deformKey && isDeformable(f))) throw new Error(`Deformation field is missing at step ${currentFrameIndex + 1}.`);
       }
       restorePanes(true, step.kind === "timeline" || i === 0);
+      if (step.kind === "keyframes") { setCameraOf(focusedView(), step.camera); backend.render(); }
       if (step.kind === "turntable") {
         const camera = focusedView().getActiveCamera(); camera.azimuth(step.azimuthDelta); camera.orthogonalizeViewUp(); focusedView().resetCameraClippingRange();
       }
