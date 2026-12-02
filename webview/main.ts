@@ -64,6 +64,8 @@ import { emptyOptimizationPanelState, renderOptimizationPanel, OptimizationPanel
 import { optimizationSummaryToCsv } from "../src/problemtype/optimization/summaryLog";
 import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/flowBalanceForm";
 import type { FlowBalance } from "../src/parser/flowBalance";
+import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
+import { complexComponents, complexViewName, modeFrequencyLabel, pairComplexFields, type ComplexView } from "../src/parser/render/modeAnimation";
 import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxReport } from "./recoverFluxPanel";
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
@@ -617,6 +619,10 @@ const recoverPanelEl = document.createElement("div");
 recoverPanelEl.id = "recover-panel";
 recoverPanelEl.style.display = "none";
 vtkSub.appendChild(recoverPanelEl);
+const modePanelEl = document.createElement("div");
+modePanelEl.id = "mode-panel";
+modePanelEl.style.display = "none";
+vtkSub.appendChild(modePanelEl);
 const alePanelEl = document.createElement("div");
 alePanelEl.id = "ale-panel";
 alePanelEl.style.display = "none";
@@ -1179,6 +1185,12 @@ let aleVisible = false;
 let aleState: AlePanelState = { variable: "", vectors: [] };
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
+// Mode animation (roadmap item 48): display-only phase of a mode shape and a derived complex view.
+let modeVisible = false;
+let modeComplexField: FieldData | undefined;
+let modeTimer: number | undefined;
+let modeLastTick = 0;
+let modeState: ModePanelState = { vectors: [], vector: "", on: false, playing: false, frames: 24, phase: 0, pairs: [], pair: "", view: "" };
 let recoverVisible = false;
 let recoverSeq = 0;
 let recoveredField: FieldData | undefined;
@@ -2788,6 +2800,15 @@ function buildScene(resetCam = true): void {
   if (recoveredField && !model.fields.some((f) => f.kind === "Nodal" && f.variable === recoveredField!.variable)) {
     const info = buildFieldInfo(recoveredField);
     info.recovered = true;
+    fieldInfos.push(info);
+  }
+  // A complex view belongs to the model it was derived from; recompute it from this one while its panel is open.
+  if (modeComplexField && !modeVisible) modeComplexField = undefined;
+  if (modeVisible) refreshModeChoices(false);
+  if (modeComplexField && !model.fields.some((f) => f.kind === "Nodal" && f.variable === modeComplexField!.variable)) {
+    const info = buildFieldInfo(modeComplexField);
+    info.recovered = true;
+    info.derivedNote = "Derived from a real/imaginary pair: never saved or exported.";
     fieldInfos.push(info);
   }
   // Shared inventory with the Variables panel (fieldRegistry.ts): mark the
@@ -4520,6 +4541,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "streamlines") toggleStreamlinePanel();
   else if (action === "flowBalance") toggleFlowPanel();
   else if (action === "recoverFlux") toggleRecoverPanel();
+  else if (action === "modeAnimation") toggleModePanel();
   else if (action === "aleQuality") toggleAlePanel();
   else if (action === "linkPreviews") toggleLinkPanel();
   else if (action === "optimizationProgress") toggleOptimizationPanel();
@@ -4654,6 +4676,17 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       if (typeof args.flip === "boolean" && pane.clip.flipped !== args.flip) {
         document.getElementById("cut-flip")?.click();
       }
+      return undefined;
+    }
+    case "mode": {
+      if (!model) return "No mesh loaded";
+      if (args.state === "off") { setModeOn(false); return undefined; }
+      refreshModeChoices(false);
+      if (typeof args.vector === "string" && args.vector) modeState = { ...modeState, vector: args.vector };
+      if (typeof args.frames === "number") modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(args.frames) || 24)) };
+      if (typeof args.phase === "number" && Number.isFinite(args.phase)) modeState = { ...modeState, phase: args.phase };
+      if (!modeState.vector) return "No deformable vector field";
+      setModeOn(true);
       return undefined;
     }
     case "explode": {
@@ -4825,6 +4858,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
   { action: "recoverFlux", dismiss: () => dismissRecoverPanel() },
+  { action: "modeAnimation", dismiss: () => dismissModePanel() },
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
   { action: "optimizationProgress", dismiss: () => dismissOptimizationPanel() },
@@ -5809,6 +5843,174 @@ function applyRecoverFluxResult(msg: { seq?: number; cancelled?: boolean; messag
   recoverState = { ...recoverState, busy: false, report, summary: undefined, isError: false };
   renderRecover();
   focusVariableField(info.key);
+}
+
+// --- Mode animation (roadmap item 48) -----------------------------------------
+//
+// The displayed shape is `scale · sin φ · mode` (src/parser/render/modeAnimation.ts). Everything here
+// is display-only: the stored model, the operation history and every export never see the phase.
+
+/** Factor on the deform scale for a pane: sin φ for the animated mode, 1 for everything else. */
+function modeFactor(pane: Pane): number {
+  return modeState.on && modeState.vector && pane.field.deformKey === `Nodal:${modeState.vector}` ? Math.sin(modeState.phase) : 1;
+}
+
+function refreshModeChoices(render = true): void {
+  const vectors = model?.fields.filter((f) => f.kind === "Nodal" && f.components >= 2).map((f) => f.variable) ?? [];
+  const names = model?.fields.filter((f) => f.kind === "Nodal").map((f) => f.variable) ?? [];
+  const pairs = pairComplexFields(names);
+  let { vector, pair, view } = modeState;
+  if (!vectors.includes(vector)) vector = vectors.find((v) => /DISPLACEMENT|MODE|EIGEN/i.test(v)) ?? vectors[0] ?? "";
+  if (!pairs.some((p) => p.base === pair)) { pair = pairs[0]?.base ?? ""; view = ""; }
+  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) };
+  if (!vector) stopModePlayback();
+  if (render && modeVisible) renderMode();
+}
+
+function toggleModePanel(): void {
+  if (modeVisible) hideModePanel();
+  else showModePanel();
+}
+
+function showModePanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("modeAnimation");
+  modePanelEl.style.display = "";
+  modeVisible = true;
+  document.querySelector('[data-action="modeAnimation"]')?.classList.add("active");
+  refreshModeChoices();
+}
+
+/** Off screen only; playback stops, the shape and derived field are dropped by hideModePanel. */
+function dismissModePanel(): void {
+  stopModePlayback();
+  modePanelEl.style.display = "none";
+  modeVisible = false;
+  document.querySelector('[data-action="modeAnimation"]')?.classList.remove("active");
+}
+
+function hideModePanel(): void {
+  dismissModePanel();
+  setModeOn(false);
+  clearModeComplex();
+}
+
+function renderMode(): void {
+  renderModeAnimationPanel(modePanelEl, modeState, {
+    onClose: hideModePanel,
+    onToggle: setModeOn,
+    onVector: (name) => { modeState = { ...modeState, vector: name }; if (modeState.on) setModeOn(true); else renderMode(); },
+    onPlay: (playing) => (playing ? startModePlayback() : stopModePlayback()),
+    onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
+    onPhase: (phase) => setModePhase(phase),
+    onPair: (base, view) => setModeComplex(base, view),
+  });
+}
+
+/** Turning the mode on selects the vector as the focused pane's deformed shape; off restores the static view. */
+function setModeOn(on: boolean): void {
+  if (on && !modeState.vector) return;
+  modeState = { ...modeState, on, phase: on ? modeState.phase : 0 };
+  if (!on) stopModePlayback();
+  const pane = focusedPane();
+  if (on) {
+    const info = scopeInfos(pane).find((i) => i.field.variable === modeState.vector && isDeformable(i));
+    if (info) {
+      pane.field.deformKey = info.key;
+      pane.field.deformAutoScale = undefined;
+      pane.field.modes.add("deformed");
+    }
+  }
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+  if (modeVisible) renderMode();
+}
+
+function setModePhase(phase: number): void {
+  const twoPi = 2 * Math.PI;
+  modeState = { ...modeState, phase: ((phase % twoPi) + twoPi) % twoPi };
+  if (modeState.view === "atPhase") rebuildModeComplex();
+  applyFieldModeAll();
+  updateModePhase(modePanelEl, modeState.phase);
+}
+
+function startModePlayback(): void {
+  if (!modeState.on || modeState.playing) return;
+  modeState = { ...modeState, playing: true };
+  modeLastTick = performance.now();
+  const tick = (now: number): void => {
+    if (!modeState.playing) return;
+    // One period takes `frames` steps at 12 fps, the recorder's default pace.
+    const step = Math.floor((now - modeLastTick) / (1000 / 12));
+    if (step >= 1) {
+      modeLastTick = now;
+      setModePhase(modeState.phase + (step * 2 * Math.PI) / modeState.frames);
+    }
+    modeTimer = requestAnimationFrame(tick);
+  };
+  modeTimer = requestAnimationFrame(tick);
+  if (modeVisible) renderMode();
+}
+
+function stopModePlayback(): void {
+  if (modeTimer !== undefined) cancelAnimationFrame(modeTimer);
+  modeTimer = undefined;
+  if (!modeState.playing) return;
+  modeState = { ...modeState, playing: false };
+  if (modeVisible) renderMode();
+}
+
+/** Builds the derived field of a pair view from the model's own real and imaginary fields. */
+function rebuildModeComplex(): void {
+  const { pair, view } = modeState;
+  const p = modeState.pairs.find((x) => x.base === pair);
+  const re = model?.fields.find((f) => f.kind === "Nodal" && f.variable === p?.real);
+  const im = model?.fields.find((f) => f.kind === "Nodal" && f.variable === p?.imag);
+  if (!p || !re || !im || !view) return;
+  if (re.ids.length !== im.ids.length || re.components !== im.components || re.ids.some((id, i) => id !== im.ids[i])) {
+    modeState = { ...modeState, message: `${p.real} and ${p.imag} are not written on the same nodes; no derived view.` };
+    return;
+  }
+  const field: FieldData = {
+    kind: "Nodal",
+    variable: complexViewName(p.base, view),
+    components: re.components,
+    ids: re.ids,
+    values: complexComponents(re.values, im.values, view, modeState.phase),
+  };
+  modeComplexField = field;
+  const info = buildFieldInfo(field);
+  info.recovered = true;
+  info.derivedNote = "Derived from a real/imaginary pair: never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== info.key), info];
+  modeState = { ...modeState, message: undefined };
+}
+
+function setModeComplex(base: string, view: ComplexView | ""): void {
+  modeState = { ...modeState, pair: base, view };
+  if (!view) { clearModeComplex(); return; }
+  rebuildModeComplex();
+  if (modeVisible) renderMode();
+  const info = modeComplexField ? fieldInfos.find((i) => i.field === modeComplexField) : undefined;
+  if (info) focusVariableField(info.key);
+}
+
+function clearModeComplex(): void {
+  const had = modeComplexField;
+  modeComplexField = undefined;
+  modeState = { ...modeState, view: "", message: undefined };
+  if (modeVisible) renderMode();
+  if (!had || !model) return;
+  fieldInfos = fieldInfos.filter((i) => i.field !== had);
+  eachPane((p) => {
+    const infos = scopeInfos(p);
+    if (!infos.some((i) => i.key === p.field.selectedKey)) {
+      p.field.selectedKey = infos[0]?.key ?? "";
+      resetFieldStateForSelection(p);
+    }
+  });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
 }
 
 // ALE mesh quality (roadmap item 46): the scan walks the timeline on the host
@@ -7103,7 +7305,7 @@ function computeWarpedGeometry(pane: Pane): { prepared: PreparedNodes; model: Md
   const info = selectedDeformInfo(pane);
   if (!info) return null;
   const coords = new Float32Array(scopePrep.coords); // copy (never mutate the reference)
-  const scale = effectiveDeformScale(pane);
+  const scale = effectiveDeformScale(pane) * modeFactor(pane);
   for (let i = 0; i < scope.nodeCount; i++) {
     if (!info.isVector) {
       // Relief: a nodal scalar lifts the point along +Z.
@@ -7811,7 +8013,7 @@ async function playRecordPreview(): Promise<void> {
   await next();
 }
 function renderRecordUI(): void {
-  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
+  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
   renderRecordPanel(recordPanelEl, state, {
     onClose: hideRecordPanel,
     onSettings: next => { recordSettings = next; recordMessage = undefined; renderRecordUI(); },
@@ -7933,6 +8135,8 @@ async function startRecording(): Promise<void> {
   try { plan = buildRecordPlan(recordSettings, timelineFrameCount); } catch (error) { recordError(error); return; }
   if (!plan.steps.length) { recordMessage = "Nothing to record."; renderRecordUI(); return; }
   const startFrame = currentFrameIndex, startLabel = currentStepLabel, startKind = currentStepKind;
+  const startPhase = modeState.phase, startPlaying = modeState.playing;
+  if (plan.source === "mode") stopModePlayback();
   const snapshots = panes.map(p => {
     const c = p.view.getActiveCamera();
     const info = selectedFieldInfo(p);
@@ -7974,6 +8178,7 @@ async function startRecording(): Promise<void> {
         if (s.field.modes.has("deformed") && !fieldInfos.some(f => f.key === s.field.deformKey && isDeformable(f))) throw new Error(`Deformation field is missing at step ${currentFrameIndex + 1}.`);
       }
       restorePanes(true, step.kind === "timeline" || i === 0);
+      if (step.kind === "mode") setModePhase(step.phase);
       if (step.kind === "keyframes") { setCameraOf(focusedView(), step.camera); backend.render(); }
       if (step.kind === "turntable") {
         const camera = focusedView().getActiveCamera(); camera.azimuth(step.azimuthDelta); camera.orthogonalizeViewUp(); focusedView().resetCameraClippingRange();
@@ -8005,6 +8210,7 @@ async function startRecording(): Promise<void> {
       currentFrameIndex = startFrame; currentStepLabel = startLabel; currentStepKind = startKind;
       timeline.update(startFrame, startLabel ?? String(startFrame), timelineFrameCount);
     }
+    if (plan.source === "mode") { setModePhase(startPhase); if (startPlaying) startModePlayback(); }
     try { restorePanes(false, true); } catch (error) { failure = `${failure ?? ""} View restoration failed: ${String(error)}`; }
     if (id) {
       try { recordDraft = await recordingClient.request<RecordManifest>({ op: "finish", id, error: failure }); }
@@ -9850,6 +10056,7 @@ function captureViewState(): ViewState {
   if (revolveState) v.revolve = { ...revolveState };
   if (sectorState) v.sector = { ...sectorState };
   if (explodeState) v.explode = { ...explodeState };
+  if (modeState.on && modeState.vector) v.mode = { vector: modeState.vector, frames: modeState.frames, phase: modeState.phase };
   v.panes = panes.map((p, i) => ({
     field: fieldToSaved(p.field),
     clip: clonePaneClipState(p.clip),
@@ -9944,6 +10151,12 @@ function applyPendingView(): void {
     if (view.revolve) setRevolve({ ...view.revolve });
     if (view.sector) setSector({ ...view.sector });
     if (view.explode) setExplode({ ...view.explode });
+    if (view.mode) {
+      modeState = { ...modeState, vector: view.mode.vector, frames: view.mode.frames, phase: view.mode.phase };
+      setModeOn(true);
+    } else if (modeState.on) {
+      setModeOn(false);
+    }
     if (view.labels) setLabelMode(view.labels.target, view.labels.source);
 
     view.panes.forEach((sp, i) => {

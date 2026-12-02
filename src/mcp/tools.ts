@@ -137,7 +137,8 @@ import { exportEligibility } from "../parser/writers/exportEligibility";
 import { extractSubModelPart, findSubModelPart } from "../parser/subModelPartExtract";
 import { extractSkinModel } from "../parser/extractSkin";
 import { TABLE_KINDS, csvChunks, isTableKind, prepareTable } from "../parser/dataTable";
-import { FieldSeriesSpec, seriesToCsv } from "../parser/fieldSeries";
+import { FieldSeriesSpec, seriesToCsv, type FieldSeries } from "../parser/fieldSeries";
+import { COMPLEX_NAME_RULES, COMPLEX_VIEWS, complexField, pairComplexFields, type ComplexView } from "../parser/render/modeAnimation";
 import { packXdmfSeries } from "../parser/meshio";
 import {
   collectFieldSeries,
@@ -692,6 +693,11 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    // Real/imaginary pairs by the listed name rules only (roadmap item 48); omitted when none.
+    ...(() => {
+      const pairs = pairComplexFields(model.fields.map((f) => f.variable));
+      return pairs.length > 0 ? { complexPairs: pairs, complexNameRules: COMPLEX_NAME_RULES.map(([re, im]) => ({ real: re, imag: im })) } : {};
+    })(),
     fields: model.fields.map((f) => {
       // True extremes (magnitude for vectors) and the entity ids holding them.
       const ex = fieldExtremes(f, "mag");
@@ -2814,6 +2820,10 @@ export async function meshFieldSeries(args: {
   offset?: number;
   limit?: number;
   statistics?: boolean | { component?: "mag" | number };
+  /** Complex pair view (roadmap item 48): `variable` names the pair's base, e.g. DISPLACEMENT for DISPLACEMENT_REAL/_IMAG. */
+  complexView?: ComplexView;
+  /** Phase in radians for complexView "atPhase" (default 0). */
+  phase?: number;
 }, execution: PlotExecution = {}): Promise<object> {
   throwIfCancelled(execution.signal);
   const kind = SERIES_FIELD_KIND[args.entityType];
@@ -2885,6 +2895,38 @@ export async function meshFieldSeries(args: {
   }
 
   if (args.entityId === undefined) throw new Error("entityId is required unless statistics is true.");
+  if (args.complexView !== undefined || args.phase !== undefined) {
+    const view: ComplexView = args.complexView ?? "atPhase";
+    if (!COMPLEX_VIEWS.includes(view)) throw new Error(`complexView must be one of ${COMPLEX_VIEWS.join(", ")}.`);
+    const rules = COMPLEX_NAME_RULES.map(([re, im]) => [args.variable + re, args.variable + im] as const);
+    const opts = { signal: execution.signal, onProgress: (done: number, total: number, label: string) => execution.progress?.(done, total, label) };
+    let pair: { re: FieldSeries; im: FieldSeries } | undefined;
+    for (const [reName, imName] of rules) {
+      const re = await collectFieldSeries(window, { kind, variable: reName, entityId: args.entityId }, opts);
+      if (re.present === 0 && re.missingField === window.length) continue;
+      const im = await collectFieldSeries(window, { kind, variable: imName, entityId: args.entityId }, opts);
+      if (im.present === 0 && im.missingField === window.length) {
+        throw new Error(`Incomplete complex pair: "${reName}" is present but "${imName}" is not written.`);
+      }
+      pair = { re, im };
+      break;
+    }
+    throwIfCancelled(execution.signal);
+    if (!pair) throw new Error(`No complex pair "${args.variable}" found; pairing follows the name rules ${rules.map((r) => r.join("/")).join(", ")} only.`);
+    const values = pair.re.values.map((r, i) => {
+      const m = pair!.im.values[i];
+      if (!r || !m) return null;
+      return Array.from(complexField(r, m, view, args.phase ?? 0));
+    });
+    return {
+      path: abs, source, entityType: args.entityType, entityId: args.entityId, variable: args.variable,
+      complexView: view, ...(view === "atPhase" ? { phase: args.phase ?? 0 } : {}),
+      components: pair.re.components, componentNames: pair.re.componentNames,
+      totalSteps: steps.length, offset, labels: pair.re.labels, frameIndices: pair.re.frameIndices, values,
+      present: values.filter((v) => v !== null).length, real: pair.re.variable, imag: pair.im.variable,
+      errors: [...pair.re.errors, ...pair.im.errors],
+    };
+  }
   const series = await collectFieldSeries(window, {
     kind,
     variable: args.variable,
@@ -3234,6 +3276,10 @@ export async function meshCapabilities(): Promise<object> {
       mdpaBackend: isMdpaWasmAvailable() ? "rust-wasm" : "typescript",
     },
     plotting: PLOT_CAPABILITIES,
+    modeAnimation: {
+      complexNameRules: COMPLEX_NAME_RULES.map(([real, imag]) => ({ real, imag })),
+      complexViews: COMPLEX_VIEWS,
+    },
     windTunnel: {
       tools: ["wind_tunnel_plan", "wind_tunnel_generate"],
       modes: ["bodyFitted", "embedded"],

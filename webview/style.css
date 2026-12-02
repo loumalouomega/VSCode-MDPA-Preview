@@ -2173,6 +2173,7 @@ input.outline-label-input {
   #streamline-panel,
   #flow-panel,
   #recover-panel,
+#mode-panel,
   #ale-panel,
   #link-panel,
   #optimization-panel,
@@ -2209,7 +2210,8 @@ input.outline-label-input {
    out of the top of the viewport. The panels scroll internally
    (`overflow-y: auto`), so the lost height costs nothing but a scrollbar on a
    short window. */
-:is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel, #ale-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
+:is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
+#mode-panel, #ale-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
   bottom: calc(var(--nav-rest, 8px) + var(--nav-height, 0px) + var(--ui-s-3));
 }
 
@@ -3013,6 +3015,7 @@ input.outline-label-input {
 #streamline-panel,
 #flow-panel,
 #recover-panel,
+#mode-panel,
 #ale-panel,
 #link-panel,
 #optimization-panel,
@@ -4635,6 +4638,7 @@ button.pt-preflight-row:hover,
 #integral-panel,
 #flow-panel,
 #recover-panel,
+#mode-panel,
 #ale-panel,
 #optimization-panel,
 #wind-tunnel-panel {

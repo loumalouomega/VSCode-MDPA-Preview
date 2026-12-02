@@ -67,6 +67,7 @@ export type ViewFn =
   | "revolve"
   | "sector"
   | "explode"
+  | "mode"
   | "opacity"
   | "theme"
   | "find"
@@ -371,6 +372,15 @@ const VIEW: CommandSpec[] = [
     { positional: ["state"] }
   ),
   cmd(
+    "mode",
+    "view",
+    "Mode-shape animation: sweep a vector field as scale · sin φ · mode (display only)",
+    "state:enum(on|off) vector:string phase:number frames:int",
+    { kind: "view", fn: "mode" },
+    "mode on vector=DISPLACEMENT frames=24",
+    { positional: ["state"] }
+  ),
+  cmd(
     "explode",
     "view",
     "View-only exploded view: each top-level SubModelPart is moved away from the model centre (nothing is written)",
@@ -407,6 +417,7 @@ const PANELS: CommandSpec[] = [
   ui("integrals", "panel", "Field integrals panel", "integrals"),
   ui("streamlines", "panel", "Streamlines panel", "streamlines"),
   ui("flowBalance", "panel", "Boundary flow balance panel", "flowBalance"),
+  ui("modeAnimation", "panel", "Mode animation panel (mode shape sweep and complex real/imaginary views)", "modeAnimation"),
   ui("recoverFlux", "panel", "Recovered flux panel (traction from nodal reactions)", "recoverFlux"),
   ui("aleQuality", "panel", "ALE mesh quality panel (per-frame element quality of the deformed mesh)", "aleQuality"),
   ui("windTunnel", "panel", "Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate", "windTunnel"),

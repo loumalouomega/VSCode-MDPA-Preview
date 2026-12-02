@@ -39,6 +39,7 @@
   "command.kratos.mdpa.streamlines.title": "Linhas de corrente…",
   "command.kratos.mdpa.flowBalance.title": "Balanço de vazão…",
   "command.kratos.mdpa.recoverFlux.title": "Fluxo recuperado…",
+  "command.kratos.mdpa.modeAnimation.title": "Animação de modos…",
   "command.kratos.mdpa.aleQuality.title": "Qualidade da malha ALE…",
   "command.kratos.mdpa.windTunnel.title": "Túnel de vento virtual…",
   "command.kratos.mdpa.optimizationProgress.title": "Progresso da otimização…",

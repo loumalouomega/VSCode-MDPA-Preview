@@ -126,6 +126,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `mirror` | View-only mirror of the mesh about an axis-aligned plane (nothing is written) | `state` (enum: on/off), `axis` (enum: x/y/z), `side` (enum: min/max), `at` (number) | `mirror axis=x side=min` |
 | `revolve` | View-only revolve of a 2D axisymmetric result about the x or y axis (nothing is written) | `state` (enum: on/off), `axis` (enum: x/y), `start` (number), `sweep` (number), `layers` (int) | `revolve axis=y sweep=360 layers=36` |
 | `sector` | View-only repeat of a cyclic-symmetry sector about the x, y or z axis (nothing is written) | `state` (enum: on/off), `axis` (enum: x/y/z), `copies` (int), `angle` (number) | `sector axis=z copies=6` |
+| `mode` | Mode-shape animation: sweep a vector field as scale · sin φ · mode (display only) | `state` (enum: on/off), `vector` (string), `phase` (number), `frames` (int) | `mode on vector=DISPLACEMENT frames=24` |
 | `explode` | View-only exploded view: each top-level SubModelPart is moved away from the model centre (nothing is written) | `state` (enum: on/off), `factor` (number), `axis` (enum: x/y/z) | `explode factor=1.5 axis=z` |
 | `opacity` | Global model opacity (0..1) | `value` (number, required) | `opacity 0.6` |
 | `theme` | Scene theme by name | `name` (string, required) | `theme dark` |
@@ -149,6 +150,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `integrals` | Field integrals panel | `state` (enum: on/off) | `integrals` |
 | `streamlines` | Streamlines panel | `state` (enum: on/off) | `streamlines` |
 | `flowBalance` | Boundary flow balance panel | `state` (enum: on/off) | `flowBalance` |
+| `modeAnimation` | Mode animation panel (mode shape sweep and complex real/imaginary views) | `state` (enum: on/off) | `modeAnimation` |
 | `recoverFlux` | Recovered flux panel (traction from nodal reactions) | `state` (enum: on/off) | `recoverFlux` |
 | `aleQuality` | ALE mesh quality panel (per-frame element quality of the deformed mesh) | `state` (enum: on/off) | `aleQuality` |
 | `windTunnel` | Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate | `state` (enum: on/off) | `windTunnel` |

@@ -61,3 +61,32 @@ export function complexField(re: ArrayLike<number>, im: ArrayLike<number>, view:
   for (let i = 0; i < re.length; i++) out[i] = complexValue(re[i], im[i], view, phase);
   return out;
 }
+
+/** Views offered for a pair, in panel order. */
+export const COMPLEX_VIEWS: readonly ComplexView[] = ["amplitude", "phase", "real", "imaginary", "atPhase"];
+
+/** Name of the derived field a pair view produces, e.g. `DISPLACEMENT[amplitude]`. */
+export function complexViewName(base: string, view: ComplexView): string {
+  // The name never carries the angle, so the field's key stays stable while the phase sweeps.
+  return view === "atPhase" ? `${base}[at phase]` : `${base}[${view}]`;
+}
+
+/** Pairs with the views offered for each; empty when nothing is paired, so a real-only result shows no control. */
+export function complexViews(names: readonly string[]): { pair: ComplexPair; views: readonly ComplexView[] }[] {
+  return pairComplexFields(names).map((pair) => ({ pair, views: COMPLEX_VIEWS }));
+}
+
+/**
+ * One derived view over per-component arrays. Vector pairs are viewed per component
+ * (amplitude/phase are per component, never of the vector magnitude).
+ */
+export function complexComponents(re: ArrayLike<number>, im: ArrayLike<number>, view: ComplexView, phase = 0): Float64Array {
+  return complexField(re, im, view, phase);
+}
+
+/** Frequency/eigenvalue text from a label such as "Mode 1 f=12.5 Hz" or "EIGENVALUE = 3.2"; undefined when absent. */
+export function modeFrequencyLabel(label: string | undefined): string | undefined {
+  if (!label) return undefined;
+  const m = /(?:freq(?:uency)?|f|eigen[ _]?(?:value|freq(?:uency)?)|omega)\s*[=:]\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*([A-Za-z]*)/i.exec(label);
+  return m ? `${m[1]}${m[2] ? " " + m[2] : ""}` : undefined;
+}

@@ -9,6 +9,8 @@ export interface RecordPanelState {
   settings: RecordSettings;
   capture: CaptureSettings;
   availableFrames: number;
+  /** The Mode animation panel has a mode shape on, so the recorder can sweep its phase. */
+  modeAvailable?: boolean;
   /** Saved camera bookmarks, in order; the keyframes source picks from these. */
   bookmarks: { name: string; state: CameraState }[];
   progress?: { done: number; total: number };
@@ -45,7 +47,7 @@ export function renderRecordPanel(root: HTMLElement, state: RecordPanelState, h:
   const header = document.createElement("div"); header.className = "meshsize-header";
   const title = document.createElement("strong"); title.textContent = `Record · ${state.phase}`; header.append(title, button("Close", h.onClose)); root.append(header);
   const s = state.settings, set = (patch: Partial<RecordSettings>): void => h.onSettings({ ...s, ...patch });
-  select("Source", s.source, [["turntable", "Turntable"], ...(state.bookmarks.length > 1 ? [["keyframes", "Camera keyframes"] as [string, string]] : []), ...(state.availableFrames > 1 ? [["timeline", "Time series"] as [string, string]] : [])], value => set({ source: value as RecordSettings["source"] }));
+  select("Source", s.source, [["turntable", "Turntable"], ...(state.bookmarks.length > 1 ? [["keyframes", "Camera keyframes"] as [string, string]] : []), ...(state.modeAvailable ? [["mode", "Mode animation"] as [string, string]] : []), ...(state.availableFrames > 1 ? [["timeline", "Time series"] as [string, string]] : [])], value => set({ source: value as RecordSettings["source"] }));
   if (s.source === "timeline") {
     number("First step", s.firstStep ?? 1, 1, state.availableFrames, firstStep => set({ firstStep }));
     number("Last step", s.lastStep ?? state.availableFrames, 1, state.availableFrames, lastStep => set({ lastStep }));
@@ -62,7 +64,8 @@ export function renderRecordPanel(root: HTMLElement, state: RecordPanelState, h:
       row(`${at >= 0 ? `${at + 1}. ` : ""}${b.name || `Bookmark ${i + 1}`}`, box);
     });
     const secs = document.createElement("input"); secs.type = "number"; secs.min = "0.1"; secs.max = "60"; secs.step = "0.1"; secs.value = String(s.keyframeSeconds ?? 2); secs.disabled = busy; secs.onchange = () => set({ keyframeSeconds: Number(secs.value) }); row("Seconds per segment", secs);
-  } else number("Turntable frames", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
+  } else if (s.source === "mode") number("Frames per period", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
+  else number("Turntable frames", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
   const details = document.createElement("details"); details.open = captureOpen;
   const summary = document.createElement("summary"); summary.textContent = t("Capture settings"); details.append(summary);
   details.append(button("Use screenshot settings", h.onImport, busy));
