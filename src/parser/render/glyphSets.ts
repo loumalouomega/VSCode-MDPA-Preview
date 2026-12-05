@@ -99,6 +99,31 @@ export function radiusColoring(color: RGB, byRadius?: GlyphRangeColor): ScalarCo
   return glyphColoring(byRadius.stops, byRadius.min, byRadius.max, "radius");
 }
 
+/**
+ * Integration-point (Gauss-point) glyphs: uniform-radius spheres at each
+ * integration point's world coordinate, colored by the `value` scalar array.
+ */
+export function gaussGlyphSet(points: Float32Array, values: Float32Array, radius: number): GlyphSet {
+  const count = Math.floor(points.length / 3);
+  const radii = new Float32Array(count);
+  radii.fill(radius > 0 ? radius : 1);
+  return {
+    anchors: points,
+    arrays: [
+      { name: "radius", values: radii, components: 1, role: "scalars" },
+      { name: "gpValue", values, components: 1, role: "scalars" },
+    ],
+    source: { kind: "impostorSphere" },
+    scaleArray: "radius",
+    scaleMode: "magnitude",
+    scaleFactor: 1,
+  };
+}
+
+export function gaussColoring(stops: ColorStop[], min: number, max: number): ScalarColoring {
+  return glyphColoring(stops, min, max, "gpValue");
+}
+
 export interface BeamGlyphData {
   /** Midpoint x,y,z per cell — the glyph anchor. */
   centers: Float32Array;

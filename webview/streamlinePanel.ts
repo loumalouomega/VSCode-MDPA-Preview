@@ -23,6 +23,7 @@ import type {
   StreamlineForm,
   StreamlineStyle,
   StreamSeedKind,
+  StreamTraceMode,
 } from "../src/parser/streamlineForm";
 import {
   STREAMLINE_LINE_WIDTHS,
@@ -36,6 +37,10 @@ export interface StreamlinePanelState {
   variables: string[];
   /** SubModelPart paths, for seeding from a part. */
   parts: string[];
+  /** True when the open result is a multi-frame time series (enables Pathlines/Streaklines). */
+  hasTimeline?: boolean;
+  /** True when the Selection panel has nodes or elements selected. */
+  hasSelection?: boolean;
   busy: boolean;
   /** Per-seed progress of the in-flight trace (a worker posts it live). */
   progress?: { done: number; total: number };
@@ -55,6 +60,7 @@ export interface StreamlinePanelState {
 export interface StreamlinePanelHandlers {
   onClose(): void;
   onSeedKind(kind: StreamSeedKind): void;
+  onTraceMode?(mode: StreamTraceMode): void;
   onTrace(): void;
   onCancel(): void;
   onClear(): void;
@@ -69,6 +75,8 @@ const SEED_LABELS: Record<StreamSeedKind, string> = {
   line: "Line",
   plane: "Plane",
   part: "SubModelPart",
+  partFaces: "Part faces",
+  selection: "Selection",
 };
 
 export function renderStreamlinePanel(
@@ -147,6 +155,26 @@ export function renderStreamlinePanel(
     el.addEventListener("input", () => onInput(el.value));
     return el;
   };
+
+  const traceMode: StreamTraceMode = state.hasTimeline ? (form.traceMode ?? "streamline") : "streamline";
+  if (state.hasTimeline) {
+    row(
+      "Trace",
+      select(
+        [
+          { value: "streamline", label: "Streamlines (steady)" },
+          { value: "pathline", label: "Pathlines (transient)" },
+          { value: "streakline", label: "Streaklines (transient)" },
+        ],
+        traceMode,
+        (v) => {
+          form.traceMode = v as StreamTraceMode;
+          handlers.onTraceMode?.(form.traceMode);
+        },
+        "Streamlines use the current frame; Pathlines and Streaklines integrate across the time series"
+      )
+    );
+  }
 
   row(
     "Field",
@@ -228,24 +256,52 @@ export function renderStreamlinePanel(
         )
       );
       break;
+    case "partFaces":
+      row(
+        "Part",
+        select(
+          [{ value: "", label: state.parts.length ? "Choose…" : "No SubModelParts" }, ...state.parts.map((p) => ({ value: p, label: p }))],
+          form.part,
+          (v) => { form.part = v; },
+          "Seed uniformly by area on the faces of this SubModelPart"
+        )
+      );
+      row("Count", text(form.partFacesCount ?? "25", (v) => { form.partFacesCount = v; }, "25", "Number of uniform-by-area surface seeds"));
+      break;
+    case "selection":
+      container.appendChild(
+        note(
+          state.hasSelection
+            ? t("Seeds from the current Selection set (nodes or cell centroids).")
+            : t("No entities currently selected — pick nodes or elements in Selection first.")
+        )
+      );
+      break;
   }
 
-  row(
-    "Direction",
-    select(
-      [
-        { value: "forward", label: "Forward" },
-        { value: "backward", label: "Backward" },
-        { value: "both", label: "Both" },
-      ],
-      form.direction,
-      (v) => { form.direction = v as StreamDirection; },
-      "Both traces two lines per seed"
-    )
-  );
-  row("Max steps", text(form.maxSteps, (v) => { form.maxSteps = v; }, "2000", "Steps per line (blank = 2000)"));
-  row("Max length", text(form.maxLength, (v) => { form.maxLength = v; }, "5 × diagonal", "Arc length per line, in mesh units (blank = five bounding-box diagonals)"));
-  row("Step", text(form.stepFraction, (v) => { form.stepFraction = v; }, "0.25", "Step as a fraction of the containing cell (blank = 0.25)"));
+  if (traceMode === "streamline") {
+    row(
+      "Direction",
+      select(
+        [
+          { value: "forward", label: "Forward" },
+          { value: "backward", label: "Backward" },
+          { value: "both", label: "Both" },
+        ],
+        form.direction,
+        (v) => { form.direction = v as StreamDirection; },
+        "Both traces two lines per seed"
+      )
+    );
+    row("Max steps", text(form.maxSteps, (v) => { form.maxSteps = v; }, "2000", "Steps per line (blank = 2000)"));
+    row("Max length", text(form.maxLength, (v) => { form.maxLength = v; }, "5 × diagonal", "Arc length per line, in mesh units (blank = five bounding-box diagonals)"));
+    row("Step", text(form.stepFraction, (v) => { form.stepFraction = v; }, "0.25", "Step as a fraction of the containing cell (blank = 0.25)"));
+  } else {
+    row("Substeps", text(form.substepsPerFrame ?? "", (v) => { form.substepsPerFrame = v; }, "10", "RK4 substeps per frame interval"));
+    if (traceMode === "streakline") {
+      row("Releases", text(form.releaseCount ?? "", (v) => { form.releaseCount = v; }, "auto", "Particles released per seed over the series"));
+    }
+  }
 
   // View-only styling for the overlay. The export below still writes line
   // cells — styling never reaches a file.

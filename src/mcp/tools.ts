@@ -56,7 +56,7 @@ import { assertFreshElmerDestination } from "../parser/caeFiles";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { MdpaModel, EntityBlock, SubModelPart, EntityKind } from "../parser/types";
+import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
 import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
 import { surfaceDefects } from "../parser/surfaceDefects";
@@ -73,8 +73,17 @@ import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParame
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
 import { KERNEL_OP_KINDS, KernelOpKind } from "../parser/kernelOps";
 import type { StreamSeeds } from "../parser/streamlines";
+import { pathlinesToModel } from "../parser/particleTrace";
+import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
-import { probeAlongPath, probeToCsv } from "../parser/pathProbe";
+import { probeAlongPath, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import {
+  computeSectionResultant,
+  linearizeStressAlongPath,
+  sectionResultantToCsv,
+  stressLinearizationToCsv,
+} from "../parser/sectionResultant";
+import { integrationFieldMeanPerElement } from "../parser/gaussPoints";
 import { partitionManifest } from "../parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedRunner";
 import { splitModel } from "../parser/splitComponents";
@@ -712,6 +721,20 @@ export async function meshInfo(args: {
       ...(f.dimensions ? { dimensions: f.dimensions, unit: fieldUnitLabel(f) } : {}),
       };
     }),
+    ...(model.integrationFields && model.integrationFields.length > 0
+      ? {
+          integrationFields: model.integrationFields.map((gp) => ({
+            variable: gp.variable,
+            components: gp.components,
+            elementCount: gp.elementIds.length,
+            rule: {
+              name: gp.rule.name,
+              elemType: gp.rule.elemType,
+              pointsPerElement: gp.rule.pointsPerElement,
+            },
+          })),
+        }
+      : {}),
     // Global (scalar) variable SPECS with their live values, recomputed from
     // the current fields (see globalReduce.ts) — conditional like `fields`,
     // so a mesh with none reports nothing new.
@@ -1070,7 +1093,8 @@ export async function caseEvaluateQuantity(args: {
   path: string;
   runId: string;
   field: string;
-  kind: "Nodal" | "Elemental" | "Conditional";
+  kind?: "Nodal" | "Elemental" | "Conditional" | "integrationPoint";
+  location?: "Nodal" | "Elemental" | "Conditional" | "integrationPoint";
   component: "scalar" | "x" | "y" | "z" | "magnitude";
   region?: string;
   timeStep?: number;
@@ -1081,14 +1105,25 @@ export async function caseEvaluateQuantity(args: {
 }, execution: PlotExecution = {}): Promise<object> {
   const sourcePath = path.resolve(args.path);
   const unit = args.unit.trim();
+  const effectiveLocation = args.location ?? args.kind;
+  if (!effectiveLocation) throw new Error("kind (or location) is required.");
   if (!args.runId.trim()) throw new Error("runId is required.");
   if (!unit) throw new Error("unit is required; result units are never inferred.");
   if (args.time !== undefined && !Number.isFinite(args.time)) throw new Error("time must be finite.");
   if (args.time !== undefined && args.timeStep !== undefined) throw new Error("Choose either an explicit time or a time-series step index, not both.");
   if (!(GLOBAL_REDUCTIONS as readonly string[]).includes(args.reduction)) throw new Error(`Unsupported reduction: ${args.reduction}`);
   const { model, ext } = await loadMesh(sourcePath, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
-  const field = model.fields.find(value => value.variable === args.field && value.kind === args.kind);
-  if (!field) throw new Error(`No ${args.kind} field named ${args.field} exists in ${sourcePath}.`);
+  let field: FieldData | undefined;
+  let integrationPointReduction: string | undefined;
+  if (effectiveLocation === "integrationPoint") {
+    const gp = model.integrationFields?.find((v) => v.variable === args.field);
+    if (!gp) throw new Error(`No integrationPoint field named ${args.field} exists in ${sourcePath}.`);
+    field = integrationFieldMeanPerElement(gp);
+    integrationPointReduction = "elementMean";
+  } else {
+    field = model.fields.find((value) => value.variable === args.field && value.kind === effectiveLocation);
+    if (!field) throw new Error(`No ${effectiveLocation} field named ${args.field} exists in ${sourcePath}.`);
+  }
 
   let included: Set<number> | undefined;
   const region = args.region?.trim() || "global";
@@ -1097,7 +1132,7 @@ export async function caseEvaluateQuantity(args: {
     if (!selected) throw new Error(`No SubModelPart named ${region} exists in ${sourcePath}.`);
     included = new Set<number>();
     const collect = (part: SubModelPart): void => {
-      const ids = field.kind === "Nodal" ? part.nodeIds : field.kind === "Elemental" ? part.elementIds : part.conditionIds;
+      const ids = field!.kind === "Nodal" ? part.nodeIds : field!.kind === "Elemental" ? part.elementIds : part.conditionIds;
       for (const id of ids) included!.add(id);
       for (const child of part.children) collect(child);
     };
@@ -1133,6 +1168,7 @@ export async function caseEvaluateQuantity(args: {
   if (!revision) throw new Error(`Could not fingerprint the selected result file: ${sourcePath}`);
   const value = reduceValues(values, args.reduction);
   return {
+    ...(integrationPointReduction ? { integrationPointReduction } : {}),
     version: 1,
     runId: args.runId,
     source: { path: sourcePath, revision },
@@ -2159,7 +2195,8 @@ export async function meshDerive(args: {
     | "hollow"
     | "exaggerate"
     | "colorize"
-    | "profileSolid";
+    | "profileSolid"
+    | "pathlines";
   outputPath: string;
   outputFormat?: string;
   /** Read this step of a multi-step file instead of the first (the frame every kind works on). */
@@ -2168,6 +2205,8 @@ export async function meshDerive(args: {
   seedLine?: { from: number[]; to: number[]; count: number };
   seedPlane?: { origin: number[]; u: number[]; v: number[]; nu: number; nv: number };
   seedPart?: string;
+  seedPartFaces?: { path: string; count: number; seed?: number };
+  substepsPerFrame?: number;
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
   maxLength?: number;
@@ -2340,17 +2379,62 @@ export async function meshDerive(args: {
       args.kind === "voxelize"
         ? { kind: "voxelize", ...lattice, fill: args.fill, attachOccupancy: args.attachOccupancy, plane: args.plane }
         : { kind: "sdfVolume", ...lattice, structure: args.structure, location: args.location, band: args.band, rootResolution: args.rootResolution, maxDepth: args.maxDepth };
-  } else if (args.kind === "streamlines") {
-    if (!args.variable) throw new Error("Streamlines need a `variable` (a Nodal vector field).");
-    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart].filter((x) => x !== undefined).length;
-    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane and seedPart.");
+  } else if (args.kind === "streamlines" || args.kind === "pathlines") {
+    if (!args.variable) throw new Error(`${args.kind === "pathlines" ? "Pathlines" : "Streamlines"} need a \`variable\` (a Nodal vector field).`);
+    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart, args.seedPartFaces].filter((x) => x !== undefined).length;
+    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane, seedPart and seedPartFaces.");
     const seeds: StreamSeeds = args.seedPoints
       ? { kind: "points", points: args.seedPoints.map((p) => triple(p, "every seed point")) }
       : args.seedLine
         ? { kind: "line", from: triple(args.seedLine.from, "seedLine.from"), to: triple(args.seedLine.to, "seedLine.to"), count: args.seedLine.count }
         : args.seedPlane
           ? { kind: "plane", origin: triple(args.seedPlane.origin, "seedPlane.origin"), u: triple(args.seedPlane.u, "seedPlane.u"), v: triple(args.seedPlane.v, "seedPlane.v"), nu: args.seedPlane.nu, nv: args.seedPlane.nv }
-          : { kind: "part", path: args.seedPart! };
+          : args.seedPartFaces
+            ? { kind: "partFaces", path: args.seedPartFaces.path, count: args.seedPartFaces.count, seed: args.seedPartFaces.seed }
+            : { kind: "part", path: args.seedPart! };
+    if (args.kind === "pathlines") {
+      if (!args.path) throw new Error('kind "pathlines" needs a `path`.');
+      let lastPct = -1;
+      const result = await traceParticlesFromPath(
+        path.resolve(args.path),
+        {
+          mode: "pathline",
+          variable: args.variable,
+          seeds,
+          substepsPerFrame: args.substepsPerFrame,
+          maxSeeds: args.maxSeeds,
+        },
+        {
+          signal: execution.signal,
+          onProgress: (done, total) => {
+            const pct = total > 0 ? Math.floor((100 * done) / total) : 100;
+            if (pct >= lastPct + 10 || done >= total) {
+              lastPct = pct;
+              execution.progress?.(done, total, `Pathlines ${done}/${total}`);
+            }
+          },
+        }
+      );
+      const modelOut = pathlinesToModel(result);
+      const warnings: string[] = [];
+      const r = await writeModelReported(modelOut, args.outputPath, undefined, args.outputFormat, warnings, {
+        sourceFile: args.path,
+        ops: [{ op: "derive:pathlines", parameters: { variable: args.variable, substepsPerFrame: args.substepsPerFrame } }],
+        provenance: args.provenance,
+        verify: args.verify,
+      });
+      return {
+        kind: "pathlines",
+        outputPath: r.path,
+        lines: result.lines.length,
+        seeds: result.seeds.length,
+        cancelled: result.cancelled,
+        usedMovingMesh: result.usedMovingMesh,
+        times: result.times,
+        warnings,
+        report: r.report,
+      };
+    }
     spec = {
       kind: "streamlines",
       variable: args.variable,
@@ -2548,6 +2632,7 @@ export async function meshProbe(args: {
   path: string;
   points: number[][];
   variable: string;
+  location?: "Nodal" | "integrationPoint";
   samples?: number;
   allSteps?: boolean;
   outputPath?: string;
@@ -2561,10 +2646,16 @@ export async function meshProbe(args: {
     fs.writeFileSync(out, csv, "utf8");
     written = out;
   };
+  const probeModel = async (m: MdpaModel) => {
+    if (args.location === "integrationPoint") {
+      return probeIntegrationPointsAlongPath(m, params);
+    }
+    const resolved = resolveDerivedTensorForProbe(m, args.variable);
+    return probeAlongPath(resolved.model, { ...params, variable: resolved.variable });
+  };
   if (!args.allSteps) {
     const src = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
-    const resolved = resolveDerivedTensorForProbe(src.model, args.variable);
-    const r = await probeAlongPath(resolved.model, { ...params, variable: resolved.variable });
+    const r = await probeModel(src.model);
     writeCsv(probeToCsv(r));
     return { path: path.resolve(args.path), ...r, outputPath: written };
   }
@@ -2578,8 +2669,7 @@ export async function meshProbe(args: {
     try {
       // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
       const model = source === "single" ? (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : await step.load(execution.signal);
-      const resolved = resolveDerivedTensorForProbe(model, args.variable);
-      results.push({ label: step.label, result: await probeAlongPath(resolved.model, { ...params, variable: resolved.variable }) });
+      results.push({ label: step.label, result: await probeModel(model) });
     } catch (err) {
       // A cancel is not a bad step: it must end the scan, not be recorded and skipped.
       throwIfCancelled(execution.signal);
@@ -2599,6 +2689,75 @@ export async function meshProbe(args: {
     writeCsv(lines.join("\n") + "\n");
   }
   return { path: abs, source, totalSteps: steps.length, steps: results, outputPath: written };
+}
+
+export async function meshSectionResultant(args: {
+  path: string;
+  origin: number[];
+  normal: number[];
+  stressField?: string;
+  sectionForceField?: string;
+  sectionMomentField?: string;
+  referencePoint?: number[];
+  parts?: string[];
+  timeStep?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  if (args.origin.length !== 3 || args.normal.length !== 3) {
+    throw new Error("origin and normal must each be [x, y, z].");
+  }
+  if (args.referencePoint && args.referencePoint.length !== 3) {
+    throw new Error("referencePoint must be [x, y, z].");
+  }
+  const src = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
+  const report = computeSectionResultant(src.model, {
+    origin: args.origin as [number, number, number],
+    normal: args.normal as [number, number, number],
+    stressField: args.stressField,
+    sectionForceField: args.sectionForceField,
+    sectionMomentField: args.sectionMomentField,
+    referencePoint: args.referencePoint as [number, number, number] | undefined,
+    parts: args.parts,
+  });
+  let written: string | undefined;
+  if (args.outputPath) {
+    const out = path.resolve(args.outputPath);
+    if (path.extname(out).toLowerCase() !== ".csv") {
+      throw new Error(`Cannot write section resultant as "${path.extname(out)}" — supported: .csv`);
+    }
+    fs.writeFileSync(out, sectionResultantToCsv(report), "utf8");
+    written = out;
+  }
+  return { path: path.resolve(args.path), ...report, outputPath: written };
+}
+
+export async function meshLinearizeStress(args: {
+  path: string;
+  points: number[][];
+  variable: string;
+  samples?: number;
+  timeStep?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  if (args.points.length !== 2 || args.points[0].length !== 3 || args.points[1].length !== 3) {
+    throw new Error("points must be exactly two [x, y, z] endpoints.");
+  }
+  const src = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
+  const report = await linearizeStressAlongPath(src.model, {
+    points: [args.points[0] as [number, number, number], args.points[1] as [number, number, number]],
+    variable: args.variable,
+    samples: args.samples,
+  });
+  let written: string | undefined;
+  if (args.outputPath) {
+    const out = path.resolve(args.outputPath);
+    if (path.extname(out).toLowerCase() !== ".csv") {
+      throw new Error(`Cannot write stress linearisation as "${path.extname(out)}" — supported: .csv`);
+    }
+    fs.writeFileSync(out, stressLinearizationToCsv(report), "utf8");
+    written = out;
+  }
+  return { meshPath: path.resolve(args.path), ...report, outputPath: written };
 }
 
 /**

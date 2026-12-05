@@ -34,6 +34,8 @@ import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlines";
 import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { traceParticlesFromPath } from "./parser/particleSeries";
+import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
 import { MdpaModel } from "./parser/types";
 
@@ -66,6 +68,10 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   seq?: number;
   /** Streamlines kind (`variable` names the Nodal vector field): where to seed and the integration bounds — see streamlines.ts. */
   seeds?: StreamSeeds;
+  traceMode?: "streamline" | "pathline" | "streakline";
+  sourcePath?: string;
+  substepsPerFrame?: number;
+  releaseCount?: number;
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
   maxLength?: number;
@@ -96,6 +102,7 @@ export async function runMeshAnalysis(
   model: MdpaModel | undefined,
   opts: StreamlineOptions & {
     traceRunner?: (model: MdpaModel, params: StreamlineParams, opts?: StreamlineOptions) => Promise<StreamlineResult>;
+    particleRunner?: (fsPath: string, params: ParticleTraceParams, opts?: ParticleTraceOptions) => Promise<ParticleTraceResult>;
     /** Worker seam for the line probe (roadmap item 2): the providers pass `runProbeInWorker`. */
     probeRunner?: (model: MdpaModel, params: ProbeParams, opts?: { signal?: AbortSignal }) => Promise<ProbeResult>;
     /** Worker seams for the other wasm-backed analyses (roadmap item 2): the providers pass the `run*InWorker` wrappers. */
@@ -208,12 +215,82 @@ export async function runMeshAnalysis(
       return { type: "meshAnalysisResult", kind, probe: downsampleProbeResult(probe), seq: msg.seq };
     }
     if (kind === "streamlines") {
-      // Steady streamlines of the CURRENT frame, drawn as a live overlay. The same
-      // `traceStreamlines` core `mesh_derive` kind "streamlines" writes to a file,
-      // so the picture and the export cannot disagree. The reply repeats `seq` so
-      // the webview can drop a straggler that a newer request has superseded.
+      // Steady streamlines of the CURRENT frame, or transient pathlines /
+      // streaklines across the series. The reply repeats `seq` so the webview
+      // can drop a straggler that a newer request has superseded.
       if (!msg.variable) return { type: "meshAnalysisResult", kind, message: "Pick a Nodal vector field to trace.", seq: msg.seq };
       if (!msg.seeds) return { type: "meshAnalysisResult", kind, message: "Choose where to seed the streamlines.", seq: msg.seq };
+      if (msg.traceMode === "pathline" || msg.traceMode === "streakline") {
+        if (!msg.sourcePath) {
+          return { type: "meshAnalysisResult", kind, message: "Pathlines and streaklines require a file-backed time series.", seq: msg.seq };
+        }
+        const pr = await (opts.particleRunner ?? traceParticlesFromPath)(
+          msg.sourcePath,
+          {
+            mode: msg.traceMode,
+            variable: msg.variable,
+            seeds: msg.seeds,
+            substepsPerFrame: msg.substepsPerFrame,
+            releaseCount: msg.releaseCount,
+            maxSeeds: msg.maxSeeds,
+          },
+          { signal: opts.signal, onProgress: opts.onProgress }
+        );
+        let totalPts = 0;
+        let totalSegs = 0;
+        for (const l of pr.lines) {
+          const n = l.points.length / 3;
+          if (n >= 2) {
+            totalPts += n;
+            totalSegs += n - 1;
+          }
+        }
+        const points = new Float32Array(totalPts * 3);
+        const speed = new Float32Array(totalPts);
+        const lines = new Uint32Array(totalSegs * 3);
+        const termination = new Int32Array(totalSegs);
+        let pi = 0;
+        let li = 0;
+        for (const l of pr.lines) {
+          const n = l.points.length / 3;
+          if (n < 2) continue;
+          const start = pi;
+          for (let k = 0; k < n; k++) {
+            points[pi * 3] = l.points[k * 3];
+            points[pi * 3 + 1] = l.points[k * 3 + 1];
+            points[pi * 3 + 2] = l.points[k * 3 + 2];
+            speed[pi] = l.speed[k];
+            if (k > 0) {
+              lines[li * 3] = 2;
+              lines[li * 3 + 1] = start + k - 1;
+              lines[li * 3 + 2] = start + k;
+              termination[li] = l.termination;
+              li++;
+            }
+            pi++;
+          }
+        }
+        const label = pr.mode === "pathline" ? "Pathlines" : "Streaklines";
+        const movingNote = pr.usedMovingMesh ? " (moving mesh: MESH_DISPLACEMENT)" : "";
+        const cancelNote = pr.cancelled ? " — cancelled (partial)" : "";
+        const summary = `${label}: ${pr.lines.length} trace${pr.lines.length === 1 ? "" : "s"} from ${pr.seeds.length} seed${pr.seeds.length === 1 ? "" : "s"} over t=[${pr.times[0].toPrecision(3)}, ${pr.times[1].toPrecision(3)}]${movingNote}${cancelNote}.`;
+        return {
+          type: "meshAnalysisResult",
+          kind,
+          seq: msg.seq,
+          summary,
+          streamlines: {
+            points,
+            lines,
+            speed,
+            termination,
+            lineCount: pr.lines.length,
+            seedCount: pr.seeds.length,
+            rejected: Math.max(0, pr.seeds.length - pr.lines.length),
+            truncated: pr.cancelled,
+          },
+        };
+      }
       const r = await (opts.traceRunner ?? traceStreamlines)(
         model,
         {

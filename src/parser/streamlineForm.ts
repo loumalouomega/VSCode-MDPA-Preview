@@ -12,8 +12,9 @@ import type { StreamSeeds } from "./streamlines";
 import type { PaneClipState } from "./paneView";
 
 export type Vec3 = [number, number, number];
-export type StreamSeedKind = "points" | "line" | "plane" | "part";
+export type StreamSeedKind = "points" | "line" | "plane" | "part" | "partFaces" | "selection";
 export type StreamDirection = "forward" | "backward" | "both";
+export type StreamTraceMode = "streamline" | "pathline" | "streakline";
 
 /** View-only line/tube styling for the live overlay. Export still writes line cells. */
 export type StreamlineStyleMode = "lines" | "tubes";
@@ -37,6 +38,7 @@ export const STREAMLINE_TUBE_RADIUS_FRACTIONS = [0.002, 0.005, 0.01];
 export const STREAMLINE_TUBE_SIDES = [6, 8, 12];
 
 export interface StreamlineForm {
+  traceMode?: StreamTraceMode;
   variable: string;
   seedKind: StreamSeedKind;
   /** One `x y z` (space or comma separated) per line. */
@@ -50,15 +52,19 @@ export interface StreamlineForm {
   planeNu: string;
   planeNv: string;
   part: string;
+  partFacesCount?: string;
   direction: StreamDirection;
   /** Blank means the module's own default. */
   maxSteps: string;
   maxLength: string;
   stepFraction: string;
+  substepsPerFrame?: string;
+  releaseCount?: string;
 }
 
 export function defaultStreamlineForm(): StreamlineForm {
   return {
+    traceMode: "streamline",
     variable: "",
     seedKind: "points",
     points: "",
@@ -71,10 +77,13 @@ export function defaultStreamlineForm(): StreamlineForm {
     planeNu: "5",
     planeNv: "5",
     part: "",
+    partFacesCount: "25",
     direction: "forward",
     maxSteps: "",
     maxLength: "",
     stepFraction: "",
+    substepsPerFrame: "",
+    releaseCount: "",
   };
 }
 
@@ -87,12 +96,15 @@ export function parseVec3(text: string): Vec3 | undefined {
 }
 
 export interface StreamlineRequest {
+  traceMode?: StreamTraceMode;
   variable: string;
   seeds: StreamSeeds;
   direction: StreamDirection;
   maxSteps?: number;
   maxLength?: number;
   stepFraction?: number;
+  substepsPerFrame?: number;
+  releaseCount?: number;
 }
 
 export type StreamlineRequestResult = { ok: true; request: StreamlineRequest } | { ok: false; error: string };
@@ -105,7 +117,10 @@ const optionalNumber = (text: string, what: string, integer: boolean): number | 
   return n;
 };
 
-export function buildStreamlineRequest(form: StreamlineForm): StreamlineRequestResult {
+export function buildStreamlineRequest(
+  form: StreamlineForm,
+  selectionPoints?: readonly Vec3[]
+): StreamlineRequestResult {
   if (!form.variable) return { ok: false, error: "Pick a Nodal vector field to trace." };
   const fail = (error: string): StreamlineRequestResult => ({ ok: false, error });
   let seeds: StreamSeeds;
@@ -147,6 +162,20 @@ export function buildStreamlineRequest(form: StreamlineForm): StreamlineRequestR
       seeds = { kind: "part", path: form.part };
       break;
     }
+    case "partFaces": {
+      if (!form.part) return fail("Pick a SubModelPart to seed faces from.");
+      const count = Number((form.partFacesCount ?? "25").trim());
+      if (!Number.isInteger(count) || count < 1) return fail("Face seed count must be a whole number of at least 1.");
+      seeds = { kind: "partFaces", path: form.part, count };
+      break;
+    }
+    case "selection": {
+      if (!selectionPoints || selectionPoints.length === 0) {
+        return fail("Select nodes or elements in the Selection panel first.");
+      }
+      seeds = { kind: "points", points: selectionPoints.map((p) => [p[0], p[1], p[2]] as Vec3) };
+      break;
+    }
     default:
       return fail("Unknown seed source.");
   }
@@ -156,7 +185,25 @@ export function buildStreamlineRequest(form: StreamlineForm): StreamlineRequestR
   if (maxLength instanceof Error) return fail(maxLength.message);
   const stepFraction = optionalNumber(form.stepFraction, "Step fraction", false);
   if (stepFraction instanceof Error) return fail(stepFraction.message);
-  return { ok: true, request: { variable: form.variable, seeds, direction: form.direction, maxSteps, maxLength, stepFraction } };
+  const substepsPerFrame = optionalNumber(form.substepsPerFrame ?? "", "Substeps per frame", true);
+  if (substepsPerFrame instanceof Error) return fail(substepsPerFrame.message);
+  const releaseCount = optionalNumber(form.releaseCount ?? "", "Release count", true);
+  if (releaseCount instanceof Error) return fail(releaseCount.message);
+  const traceMode = form.traceMode ?? "streamline";
+  return {
+    ok: true,
+    request: {
+      ...(traceMode !== "streamline" ? { traceMode } : {}),
+      variable: form.variable,
+      seeds,
+      direction: form.direction,
+      maxSteps,
+      maxLength,
+      stepFraction,
+      ...(substepsPerFrame !== undefined ? { substepsPerFrame } : {}),
+      ...(releaseCount !== undefined ? { releaseCount } : {}),
+    },
+  };
 }
 
 /** Appends a picked point to the points text, one per line. */

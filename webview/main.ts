@@ -21,6 +21,8 @@ import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/comm
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
 import {
   beamGlyphSet,
+  gaussColoring,
+  gaussGlyphSet,
   PrincipalGlyphInput,
   principalGlyphSet,
   principalSignColoring,
@@ -32,6 +34,7 @@ import {
   sphereImpostorSet,
   stickImpostorSet,
 } from "../src/parser/render/glyphSets";
+import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
 import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { RPlaneWidget, RVolume } from "./render/backend";
@@ -1868,6 +1871,7 @@ let propertiesVisible = false;
 const FIELD_CONTOUR_ID = "field:contour";
 const FIELD_QUIVER_ID = "field:quiver";
 const FIELD_THRESHOLD_ID = "field:threshold";
+const FIELD_GAUSS_ID = "field:gauss";
 // Min/max markers: one tiny point overlay per extreme ("field:extremes:min"/"…:max").
 const FIELD_EXTREMES_PREFIX = "field:extremes:";
 // Multiple simultaneous iso values (Phase 1.5) each get their own layer id
@@ -1878,6 +1882,7 @@ function isFieldLayerId(id: string): boolean {
     id === FIELD_CONTOUR_ID ||
     id === FIELD_QUIVER_ID ||
     id === FIELD_THRESHOLD_ID ||
+    id === FIELD_GAUSS_ID ||
     id.startsWith(FIELD_ISO_PREFIX) ||
     id.startsWith(FIELD_EXTREMES_PREFIX)
   );
@@ -2799,6 +2804,18 @@ function buildScene(resetCam = true): void {
   // Rebuild field lookups; keep each pane's selection if its variable still
   // exists. Per pane, since the panes need not be showing the same field.
   fieldInfos = model.fields.map(buildFieldInfo);
+  if (model.integrationFields?.length) {
+    for (const gp of model.integrationFields) {
+      const existing = fieldInfos.find((i) => i.field.kind === "Elemental" && i.field.variable === gp.variable);
+      if (existing) {
+        existing.integrationField = gp;
+      } else {
+        const info = buildFieldInfo(integrationFieldMeanPerElement(gp));
+        info.integrationField = gp;
+        fieldInfos.push(info);
+      }
+    }
+  }
   tensorCache.clear();
   tensorInFlight.clear();
   // A recovered field belongs to the frame it was computed for: keep it only while its panel is
@@ -5452,9 +5469,45 @@ function compareBlocksAnalysis(): boolean {
   return false;
 }
 
+function selectionSeedPoints(): Vec3[] {
+  const set = activeSelectionSet();
+  if (!model || !set) return [];
+  const nodeIndex = new Map<number, number>();
+  for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
+  const pts: Vec3[] = [];
+  if (set.nodes && set.nodes.length > 0) {
+    for (const nid of set.nodes) {
+      const i = nodeIndex.get(nid);
+      if (i !== undefined) pts.push([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
+    }
+    return pts;
+  }
+  const elemSet = new Set(set.kinds.Elements);
+  const condSet = new Set(set.kinds.Conditions);
+  for (const block of model.blocks) {
+    const wanted = block.kind === "Elements" ? elemSet : block.kind === "Conditions" ? condSet : undefined;
+    if (!wanted || wanted.size === 0) continue;
+    for (let r = 0; r < block.count; r++) {
+      if (!wanted.has(block.entityIds[r])) continue;
+      let cx = 0, cy = 0, cz = 0, cnt = 0;
+      const b = r * block.stride;
+      for (let k = 0; k < block.stride; k++) {
+        const ni = nodeIndex.get(block.connectivity[b + k]);
+        if (ni === undefined) continue;
+        cx += model.coords[ni * 3];
+        cy += model.coords[ni * 3 + 1];
+        cz += model.coords[ni * 3 + 2];
+        cnt++;
+      }
+      if (cnt > 0) pts.push([cx / cnt, cy / cnt, cz / cnt]);
+    }
+  }
+  return pts;
+}
+
 function requestStreamlines(): void {
   if (!model || compareBlocksAnalysis()) return;
-  const built = buildStreamlineRequest(streamlineState.form);
+  const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
   if (!built.ok) {
     streamlineState = { ...streamlineState, busy: false, progress: undefined, summary: built.error, isError: true };
     if (streamlineVisible) renderStreamlines();
@@ -5468,12 +5521,15 @@ function requestStreamlines(): void {
   vscode.postMessage({
     type: "meshAnalysis",
     kind: "streamlines",
+    traceMode: r.traceMode,
     variable: r.variable,
     seeds: r.seeds,
     direction: r.direction,
     maxSteps: r.maxSteps,
     maxLength: r.maxLength,
     stepFraction: r.stepFraction,
+    substepsPerFrame: r.substepsPerFrame,
+    releaseCount: r.releaseCount,
     seq: streamlineSeq,
   });
 }
@@ -5493,7 +5549,7 @@ function refreshStreamlineSeeds(): void {
     render();
     return;
   }
-  const built = buildStreamlineRequest(streamlineState.form);
+  const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
   if (!built.ok) {
     render();
     return;
@@ -5545,13 +5601,22 @@ function useClipPlaneForSeeds(): void {
 }
 
 function renderStreamlines(): void {
-  renderStreamlinePanel(streamlinePanelEl, streamlineState, {
+  const uiState: StreamlinePanelState = {
+    ...streamlineState,
+    hasTimeline: timelineFrameCount > 1,
+    hasSelection: selectionSeedPoints().length > 0,
+  };
+  renderStreamlinePanel(streamlinePanelEl, uiState, {
     onClose: hideStreamlinePanel,
     onSeedKind: (kind: StreamSeedKind) => {
       streamlineState.form.seedKind = kind;
       if (kind !== "points") streamlineState = { ...streamlineState, picking: false };
       renderStreamlines();
       refreshStreamlineSeeds();
+    },
+    onTraceMode: (mode) => {
+      streamlineState.form.traceMode = mode;
+      renderStreamlines();
     },
     onTrace: requestStreamlines,
     onCancel: cancelStreamlines,
@@ -5564,7 +5629,7 @@ function renderStreamlines(): void {
     },
     onUseClipPlane: useClipPlaneForSeeds,
     onExport: () => {
-      const built = buildStreamlineRequest(streamlineState.form);
+      const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
       if (!built.ok) {
         streamlineState = { ...streamlineState, summary: built.error, isError: true };
         renderStreamlines();
@@ -6952,6 +7017,7 @@ function renderFieldPanelUI(): void {
     thresholdRule: fs.thresholdRule,
     tensorInvariant: fs.tensorInvariant,
     tensorCylindrical: fs.tensorCylindrical,
+    gaussDisplayMode: fs.gaussDisplayMode,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
   };
@@ -6966,6 +7032,11 @@ function renderFieldPanelUI(): void {
     onSelectVariable: (key) => {
       fs.selectedKey = key;
       resetFieldStateForSelection(pane);
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectGaussDisplayMode: (mode) => {
+      fs.gaussDisplayMode = mode;
       renderFieldPanelUI();
       rebuild();
     },
@@ -7529,7 +7600,13 @@ function applyTensorInvariantsResult(msg: {
 }
 
 function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
-  const raw = selectedFieldInfo(pane);
+  let raw = selectedFieldInfo(pane);
+  if (raw && pane.field.gaussDisplayMode === "nodalExtrapolated") {
+    const nodal = scopeInfos(pane).find(
+      (i) => i.field.kind === "Nodal" && i.field.variable === raw!.field.variable
+    );
+    if (nodal) raw = nodal;
+  }
   if (!raw || !raw.isTensor) return raw;
   const inv = pane.field.tensorInvariant ?? "vonMises";
   if (inv === "raw") return raw;
@@ -7540,6 +7617,41 @@ function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
     return raw;
   }
   return cached.byInvariant.get(inv) ?? raw;
+}
+
+function buildGaussGlyphLayer(pane: Pane, gpInfo: FieldInfo, displayInfo: FieldInfo): void {
+  const gp = gpInfo.integrationField;
+  if (!gp || !gp.coords || gp.coords.length === 0) return;
+  const totalPts = Math.floor(gp.coords.length / 3);
+  const c = gp.components;
+  const comp = currentComponent(pane);
+  const scale = paneDisplayScale(pane, displayInfo);
+  const vals = new Float32Array(totalPts);
+  for (let p = 0; p < totalPts; p++) {
+    const base = p * c;
+    let v = 0;
+    if (c === 1) {
+      v = gp.values[base];
+    } else if (comp === "mag") {
+      let sumSq = 0;
+      for (let k = 0; k < c; k++) sumSq += gp.values[base + k] * gp.values[base + k];
+      v = Math.sqrt(sumSq);
+    } else {
+      v = gp.values[base + comp] ?? NaN;
+    }
+    vals[p] = v / scale;
+  }
+  const b = scopeModel(pane)?.bounds;
+  const diag = b
+    ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2])
+    : 1;
+  const radius = Math.max(diag * 0.008, 1e-6);
+  const style = currentScalarStyle(pane, displayInfo);
+  const prop = glyphProp(
+    backend.createGlyphGeometry(gaussGlyphSet(gp.coords, vals, radius)),
+    gaussColoring(getColormap(style.colormap).stops, style.min, style.max)
+  );
+  registerPaneOverlay(pane, FIELD_GAUSS_ID, prop);
 }
 
 function buildPrincipalGlyphLayer(pane: Pane, rawInfo: FieldInfo): void {
@@ -7592,9 +7704,11 @@ function applyFieldMode(pane: Pane): void {
   // Threshold takes over this job when active — it draws the same surface
   // restricted to the passing cells, so the full-mesh version is skipped
   // rather than drawn underneath it (same geometry, would just z-fight).
-  const wantContour = !!info && fs.modes.has("contour");
+  const wantGaussGlyphs = !!rawInfo?.integrationField && fs.gaussDisplayMode === "glyphs";
+  const wantContour = !!info && fs.modes.has("contour") && !wantGaussGlyphs;
   const wantThreshold = !!info && fs.modes.has("threshold");
   if ((wantContour || deformed) && !wantThreshold) buildSurfaceLayer(pane, info, prep, wantContour);
+  if (wantGaussGlyphs && rawInfo && info) buildGaussGlyphLayer(pane, rawInfo, info);
   if (rawInfo?.isTensor && fs.modes.has("quiver")) buildPrincipalGlyphLayer(pane, rawInfo);
   else if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
@@ -8578,6 +8692,38 @@ function recordEvaluationRow(selection: InspectSelection, pickKind: "Elements" |
   const e = selection.entity;
   const n = selection.node;
   if (!e && !n) return;
+  if (e && pickKind === "Elements" && model?.integrationFields?.length) {
+    const gpMap = new Map<number, { coords?: [number, number, number]; fields: EvaluationFieldInput[] }>();
+    for (const gpField of model.integrationFields) {
+      const pts = integrationValuesForElement(gpField, e.id);
+      if (!pts) continue;
+      for (const pt of pts) {
+        let entry = gpMap.get(pt.gpIndex);
+        if (!entry) {
+          entry = { coords: pt.coords, fields: [] };
+          gpMap.set(pt.gpIndex, entry);
+        }
+        entry.fields.push({
+          variable: gpField.variable,
+          value: pt.value.length === 1 ? pt.value[0] : pt.value,
+        });
+      }
+    }
+    if (gpMap.size > 0) {
+      for (const [gpIndex, entry] of gpMap) {
+        const row = buildEvaluationRow({
+          frame: timelineFrameCount > 1 ? currentStepLabel : undefined,
+          kind: "Element GP",
+          id: e.id,
+          nodeId: gpIndex,
+          coords: entry.coords ?? n?.coords,
+          fields: entry.fields,
+        });
+        evaluationRows = appendEvaluationRow(evaluationRows, row);
+      }
+      return;
+    }
+  }
   const fieldKind = e ? PICK_FIELD_KIND[pickKind] : undefined;
   const fields = [
     ...(e && fieldKind ? evaluationFields(e.fields, fieldKind) : []),

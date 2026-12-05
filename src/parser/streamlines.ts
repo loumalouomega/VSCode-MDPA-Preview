@@ -65,7 +65,9 @@ export type StreamSeeds =
   /** An `nu` x `nv` lattice `origin + i/(nu-1)·u + j/(nv-1)·v` (a single row/column sits at the middle). */
   | { kind: "plane"; origin: Vec3; u: Vec3; v: Vec3; nu: number; nv: number }
   /** The nodes of a SubModelPart and its subtree. */
-  | { kind: "part"; path: string };
+  | { kind: "part"; path: string }
+  /** Uniform-by-area random points on the surface faces (Conditions or surface Elements) of a SubModelPart. */
+  | { kind: "partFaces"; path: string; count: number; seed?: number };
 
 export interface StreamlineParams {
   /** A Nodal field with 2 or 3 components. */
@@ -197,6 +199,115 @@ export function resolveSeeds(model: MdpaModel, seeds: StreamSeeds, maxSeeds: num
         add([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
       }
       if (out.length === 0) throw new Error(`None of the nodes of "${seeds.path}" exist in the mesh.`);
+      return out;
+    }
+    case "partFaces": {
+      const part = findSubModelPart(model, seeds.path);
+      if (!part) throw new Error(`No SubModelPart "${seeds.path}".`);
+      if (!Number.isInteger(seeds.count) || seeds.count < 1) {
+        throw new Error("A part-faces seed needs an integer count of at least 1.");
+      }
+      if (seeds.count > maxSeeds) fail(seeds.count);
+      const condIds = new Set<number>();
+      const elemIds = new Set<number>();
+      const walk = (p: SubModelPart): void => {
+        for (const id of p.conditionIds) condIds.add(id);
+        for (const id of p.elementIds) elemIds.add(id);
+        p.children.forEach(walk);
+      };
+      walk(part);
+
+      const nodeIndex = new Map<number, number>();
+      for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
+
+      interface Tri {
+        ax: number; ay: number; az: number;
+        bx: number; by: number; bz: number;
+        cx: number; cy: number; cz: number;
+        area: number;
+      }
+      const tris: Tri[] = [];
+      const pushTri = (na: number, nb: number, nc: number): void => {
+        const ia = nodeIndex.get(na);
+        const ib = nodeIndex.get(nb);
+        const ic = nodeIndex.get(nc);
+        if (ia === undefined || ib === undefined || ic === undefined) return;
+        const ax = model.coords[ia * 3], ay = model.coords[ia * 3 + 1], az = model.coords[ia * 3 + 2];
+        const bx = model.coords[ib * 3], by = model.coords[ib * 3 + 1], bz = model.coords[ib * 3 + 2];
+        const cx = model.coords[ic * 3], cy = model.coords[ic * 3 + 1], cz = model.coords[ic * 3 + 2];
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const rx = uy * vz - uz * vy;
+        const ry = uz * vx - ux * vz;
+        const rz = ux * vy - uy * vx;
+        const area = 0.5 * Math.hypot(rx, ry, rz);
+        if (area > 0) tris.push({ ax, ay, az, bx, by, bz, cx, cy, cz, area });
+      };
+
+      const collectFromKind = (kind: "Conditions" | "Elements", ids: Set<number>): void => {
+        if (ids.size === 0) return;
+        for (const block of model.blocks) {
+          if (block.kind !== kind) continue;
+          const t = block.vtkCellType;
+          const isTri = t === VtkCellType.TRIANGLE || t === VtkCellType.QUADRATIC_TRIANGLE || (t === undefined && block.stride === 3);
+          const isQuad = t === VtkCellType.QUAD || t === VtkCellType.QUADRATIC_QUAD || t === VtkCellType.BIQUADRATIC_QUAD || (t === undefined && block.stride === 4);
+          if (!isTri && !isQuad) continue;
+          for (let r = 0; r < block.count; r++) {
+            if (!ids.has(block.entityIds[r])) continue;
+            const b = r * block.stride;
+            if (isTri) {
+              pushTri(block.connectivity[b], block.connectivity[b + 1], block.connectivity[b + 2]);
+            } else {
+              pushTri(block.connectivity[b], block.connectivity[b + 1], block.connectivity[b + 2]);
+              pushTri(block.connectivity[b], block.connectivity[b + 2], block.connectivity[b + 3]);
+            }
+          }
+        }
+      };
+
+      collectFromKind("Conditions", condIds);
+      if (tris.length === 0) collectFromKind("Elements", elemIds);
+      if (tris.length === 0) {
+        throw new Error(`SubModelPart "${seeds.path}" has no triangle or quad faces with nonzero area to seed from.`);
+      }
+
+      const cumArea = new Float64Array(tris.length);
+      let totalArea = 0;
+      for (let i = 0; i < tris.length; i++) {
+        totalArea += tris[i].area;
+        cumArea[i] = totalArea;
+      }
+
+      // Deterministic Mulberry32 PRNG so surface seeds are reproducible.
+      let state = (seeds.seed ?? 0x51a7f00d) >>> 0;
+      const rand = (): number => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+
+      for (let k = 0; k < seeds.count; k++) {
+        const u = rand() * totalArea;
+        let lo = 0;
+        let hi = tris.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (cumArea[mid] < u) lo = mid + 1;
+          else hi = mid;
+        }
+        const tri = tris[lo];
+        const s = Math.sqrt(rand());
+        const r2 = rand();
+        const w0 = 1 - s;
+        const w1 = s * (1 - r2);
+        const w2 = s * r2;
+        add([
+          w0 * tri.ax + w1 * tri.bx + w2 * tri.cx,
+          w0 * tri.ay + w1 * tri.by + w2 * tri.cy,
+          w0 * tri.az + w1 * tri.bz + w2 * tri.cz,
+        ]);
+      }
       return out;
     }
     default:

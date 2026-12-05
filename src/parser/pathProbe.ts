@@ -180,3 +180,85 @@ export function downsampleProbeResult(probe: ProbeResult, maxRows = PROBE_DISPLA
     downsampled: true,
   };
 }
+
+/**
+ * Probes an integration-point field along a polyline by taking the nearest
+ * Gauss point within the model bounds for each sample (no cross-element
+ * averaging). Reports `reduction: "nearestGaussPoint"`.
+ */
+export function probeIntegrationPointsAlongPath(
+  model: MdpaModel,
+  params: ProbeParams
+): ProbeResult & { reduction: "nearestGaussPoint" } {
+  const gp = model.integrationFields?.find((f) => f.variable === params.variable);
+  if (!gp) {
+    throw new Error(`No integration-point field named "${params.variable}".`);
+  }
+  if (!gp.coords || gp.coords.length === 0) {
+    throw new Error(`Integration-point field "${params.variable}" has no world coordinates.`);
+  }
+  const { positions, distances, length } = samplePolyline(params.points, params.samples ?? 101);
+  const nGp = Math.floor(gp.coords.length / 3);
+  const c = Math.max(1, gp.components);
+  const b = model.bounds;
+  const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  const tol = Math.max(diag * 1e-5, 1e-9);
+  const rows: ProbeRow[] = [];
+  let ok = 0;
+
+  for (let i = 0; i < distances.length; i++) {
+    const px = positions[i * 3];
+    const py = positions[i * 3 + 1];
+    const pz = positions[i * 3 + 2];
+    const inBounds =
+      px >= b.min[0] - tol && px <= b.max[0] + tol &&
+      py >= b.min[1] - tol && py <= b.max[1] + tol &&
+      pz >= b.min[2] - tol && pz <= b.max[2] + tol;
+    if (!inBounds) {
+      rows.push({
+        distance: distances[i],
+        position: [px, py, pz],
+        values: new Array(c).fill(null),
+      });
+      continue;
+    }
+    let bestIdx = -1;
+    let bestDist2 = Infinity;
+    for (let g = 0; g < nGp; g++) {
+      const dx = gp.coords[g * 3] - px;
+      const dy = gp.coords[g * 3 + 1] - py;
+      const dz = gp.coords[g * 3 + 2] - pz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestDist2) {
+        bestDist2 = d2;
+        bestIdx = g;
+      }
+    }
+    if (bestIdx < 0) {
+      rows.push({
+        distance: distances[i],
+        position: [px, py, pz],
+        values: new Array(c).fill(null),
+      });
+      continue;
+    }
+    const vals: (number | null)[] = [];
+    for (let k = 0; k < c; k++) {
+      const v = gp.values[bestIdx * c + k];
+      vals.push(Number.isFinite(v) ? v : null);
+    }
+    ok++;
+    rows.push({ distance: distances[i], position: [px, py, pz], values: vals });
+  }
+
+  return {
+    variable: gp.variable,
+    components: gp.components,
+    columns: componentColumnNames(gp.variable, gp.components),
+    length,
+    rows,
+    covered: ok,
+    uncovered: rows.length - ok,
+    reduction: "nearestGaussPoint",
+  };
+}

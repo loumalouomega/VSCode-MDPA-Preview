@@ -569,6 +569,8 @@ export interface OutputState {
   controlType: "step" | "time";
   interval: number;
   nodalVariables: string[];
+  /** Kratos `gauss_point_variables_in_elements` written to `vtk_output` as unsmoothed CellData (roadmap item 47). */
+  gaussInElements?: string[];
   /**
    * Extensions (`".xdmf"`, `".exo"`, …) the finished run's `vtk_output` frames are
    * also converted to through meshio++. Absent or empty means no conversion.

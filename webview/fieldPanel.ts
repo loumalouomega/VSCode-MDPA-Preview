@@ -27,7 +27,7 @@ import {
   transformStops,
 } from "../src/parser/fieldScalars";
 import { ThresholdRule } from "../src/parser/thresholdCells";
-import { FieldMode, ScalarBarOrientation } from "../src/parser/paneView";
+import { FieldMode, GaussDisplayMode, ScalarBarOrientation } from "../src/parser/paneView";
 import {
   TENSOR_INVARIANT_LABELS,
   TensorInvariant,
@@ -37,7 +37,7 @@ import {
 // Defined in the pure src/parser/paneView.ts (which holds the per-pane field
 // state and cannot import a DOM module) and re-exported here unchanged, so no
 // import site moved — the src/parser/opLabels.ts arrangement.
-export type { FieldMode, ScalarBarOrientation };
+export type { FieldMode, GaussDisplayMode, ScalarBarOrientation };
 
 export interface FieldPanelState {
   infos: FieldInfo[];
@@ -83,6 +83,8 @@ export interface FieldPanelState {
   paneLabel?: string;
   /** Display unit label for coloring/legends/inputs; undefined = the field's own unit. View-only. */
   displayUnit?: string;
+  /** Display mode when viewing an integration-point field (roadmap item 47). */
+  gaussDisplayMode?: GaussDisplayMode;
   /** Minimized to just the header — everything below it is skipped. */
   collapsed: boolean;
 }
@@ -98,6 +100,7 @@ export interface FieldPanelHandlers {
   onSelectTensorInvariant(inv: TensorInvariant | "raw"): void;
   onSelectTensorCylindrical(axis: "none" | "x" | "y" | "z"): void;
   onSelectDisplayUnit(unit: string | undefined): void;
+  onSelectGaussDisplayMode?(mode: GaussDisplayMode): void;
   onRangeOverride(range: [number, number] | undefined): void;
   onLog(v: boolean): void;
   onBands(n: number): void;
@@ -267,6 +270,53 @@ export function renderFieldPanel(
     row.className = "field-row";
     row.appendChild(plot);
     container.appendChild(row);
+  }
+
+  // --- integration-point display choice (roadmap item 47) ---
+  // Shown only when the selected field carries integration-point data or is an
+  // Elemental field with a matching Nodal extrapolation.
+  if (info) {
+    const hasGp = !!info.integrationField;
+    const hasNodalCounterpart = state.infos.some(
+      (other) => other.field.kind === "Nodal" && other.field.variable === info.field.variable
+    );
+    const showGaussChoice = hasGp || (info.field.kind === "Elemental" && hasNodalCounterpart);
+    if (showGaussChoice) {
+      const segs = document.createElement("div");
+      segs.className = "ui-segments field-gauss-modes";
+      const activeMode: GaussDisplayMode = state.gaussDisplayMode ?? "elementMean";
+      const opts: { mode: GaussDisplayMode; label: string; title: string; enabled: boolean }[] = [
+        {
+          mode: "elementMean",
+          label: t("Element mean"),
+          title: t("Per-element constant mean of integration points (unsmoothed across elements)"),
+          enabled: true,
+        },
+        {
+          mode: "glyphs",
+          label: t("GP glyphs"),
+          title: t("Point glyphs at each integration point"),
+          enabled: !!info.integrationField?.coords,
+        },
+        {
+          mode: "nodalExtrapolated",
+          label: t("Nodal extrap."),
+          title: t("Solver's own nodal extrapolation when present"),
+          enabled: hasNodalCounterpart,
+        },
+      ];
+      for (const opt of opts) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ui-seg" + (activeMode === opt.mode ? " active" : "");
+        b.textContent = opt.label;
+        b.title = opt.title;
+        b.disabled = !opt.enabled;
+        b.addEventListener("click", () => handlers.onSelectGaussDisplayMode?.(opt.mode));
+        segs.appendChild(b);
+      }
+      container.appendChild(labeledRow("Gauss", segs));
+    }
   }
 
   // --- mode selector (multi-toggle) ---

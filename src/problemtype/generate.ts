@@ -189,6 +189,9 @@ export function vtkOutputProcess(ctx: GenContext, state: CaseState, gauss: strin
       element_data_value_variables: [],
       condition_data_value_variables: [],
       gauss_point_variables_extrapolated_to_nodes: [...gauss],
+      ...(state.output.gaussInElements?.length
+        ? { gauss_point_variables_in_elements: [...state.output.gaussInElements] }
+        : {}),
     },
   };
 }
