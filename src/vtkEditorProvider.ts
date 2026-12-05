@@ -980,7 +980,7 @@ const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScan
     };
     const streamlines = createStreamlineController();
     const runStreamlineAnalysis = (msg: MeshAnalysisMessage): Promise<void> =>
-      streamlines.run(msg, session.lastModel, (reply) => {
+      streamlines.run({ ...msg, sourcePath: msg.sourcePath ?? fsPath }, session.lastModel, (reply) => {
         if (!session.disposed) void webviewPanel.webview.postMessage(reply);
       });
 

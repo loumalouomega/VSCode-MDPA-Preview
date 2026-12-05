@@ -17,15 +17,19 @@
 
 import { parentPort } from "node:worker_threads";
 import { traceStreamlines, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { traceParticlesFromPath } from "./parser/particleSeries";
+import type { ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import type { MdpaModel } from "./parser/types";
 
 export type StreamlineWorkRequest =
   | { type: "trace"; model: MdpaModel; params: StreamlineParams }
+  | { type: "particles"; path: string; params: ParticleTraceParams }
   | { type: "cancel" };
 
 export type StreamlineWorkResponse =
   | { type: "progress"; done: number; total: number }
   | { type: "done"; result: StreamlineResult }
+  | { type: "doneParticles"; result: ParticleTraceResult }
   | { type: "error"; message: string };
 
 if (parentPort) {
@@ -47,11 +51,19 @@ if (parentPort) {
       }
       try {
         const signal = abort.signal;
-        const result = await traceStreamlines(req.model, req.params, {
-          signal,
-          onProgress: (done, total) => post({ type: "progress", done, total }),
-        });
-        post({ type: "done", result });
+        if (req.type === "particles") {
+          const result = await traceParticlesFromPath(req.path, req.params, {
+            signal,
+            onProgress: (done, total) => post({ type: "progress", done, total }),
+          });
+          post({ type: "doneParticles", result });
+        } else {
+          const result = await traceStreamlines(req.model, req.params, {
+            signal,
+            onProgress: (done, total) => post({ type: "progress", done, total }),
+          });
+          post({ type: "done", result });
+        }
       } catch (err) {
         post({ type: "error", message: err instanceof Error ? err.message : String(err) });
       } finally {

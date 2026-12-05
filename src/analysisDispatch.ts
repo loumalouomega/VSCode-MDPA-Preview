@@ -24,7 +24,7 @@ import {
   runTensorInvariantsInWorker,
   runWatertightInWorker,
 } from "./analysisWorkerClient";
-import { runStreamlinesInWorker } from "./streamlineWorkerClient";
+import { runParticlesInWorker, runStreamlinesInWorker } from "./streamlineWorkerClient";
 import type { MdpaModel } from "./parser/types";
 
 export type WorkerRunners = Pick<
@@ -95,7 +95,8 @@ export interface StreamlineController {
 }
 
 export function createStreamlineController(
-  traceRunner: NonNullable<Parameters<typeof runMeshAnalysis>[2]>["traceRunner"] = runStreamlinesInWorker
+  traceRunner: NonNullable<Parameters<typeof runMeshAnalysis>[2]>["traceRunner"] = runStreamlinesInWorker,
+  particleRunner: NonNullable<Parameters<typeof runMeshAnalysis>[2]>["particleRunner"] = runParticlesInWorker
 ): StreamlineController {
   let current: AbortController | undefined;
   return {
@@ -108,6 +109,7 @@ export function createStreamlineController(
           signal: abort.signal,
           onProgress: (done, total) => post({ type: "streamlineProgress", done, total, seq: msg.seq }),
           traceRunner,
+          particleRunner,
         });
         post(reply);
       } finally {

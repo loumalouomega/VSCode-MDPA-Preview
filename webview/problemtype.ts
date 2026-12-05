@@ -1896,6 +1896,26 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
   body.appendChild(
     fieldInput(
       {
+        id: "gaussInElements",
+        label: "gauss in elements",
+        type: "string",
+        help: "Comma-separated Gauss-point variable names written unsmoothed to vtk_output CellData (gauss_point_variables_in_elements)",
+      },
+      (out.gaussInElements ?? []).join(", "),
+      (v) => {
+        const list = String(v)
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0);
+        if (list.length > 0) out.gaussInElements = list;
+        else delete out.gaussInElements;
+        scheduleSend();
+      }
+    )
+  );
+  body.appendChild(
+    fieldInput(
+      {
         id: "exportFormats",
         label: "also export as",
         type: "string",

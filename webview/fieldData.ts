@@ -4,6 +4,7 @@
 // X/Y/Z component (see FieldComponent in src/parser/fieldScalars.ts).
 
 import { FieldData } from "../src/parser/types";
+import type { IntegrationPointField } from "../src/parser/gaussPoints";
 import { FieldComponent, componentScalar, computeFieldRange } from "../src/parser/fieldScalars";
 import { isSymmetricTensorField } from "../src/parser/tensorInvariants";
 
@@ -25,6 +26,8 @@ export interface FieldInfo {
   derivedNote?: string;
   /** Staged delivery: the rows have not arrived yet; lookups are empty and the range is a placeholder. */
   pending?: boolean;
+  /** Backing IntegrationPointField when this Elemental field represents Gauss-point data (roadmap item 47). */
+  integrationField?: IntegrationPointField;
 }
 
 export function fieldKey(field: FieldData): string {

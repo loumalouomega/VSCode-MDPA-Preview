@@ -38,6 +38,9 @@ export type ClipAxis = 0 | 1 | 2 | "free";
 /** In-scene scalar bar layout. "horizontal" is the joke name "Cornejo's mode". */
 export type ScalarBarOrientation = "vertical" | "horizontal";
 
+/** Explicit display mode for integration-point results (roadmap item 47). */
+export type GaussDisplayMode = "elementMean" | "glyphs" | "nodalExtrapolated";
+
 /** Everything the Field panel edits, for one pane. */
 export interface PaneFieldState {
   selectedKey: string;
@@ -78,6 +81,8 @@ export interface PaneFieldState {
   tensorInvariant?: TensorInvariant | "raw";
   /** Optional cylindrical coordinate transform axis for tensor fields. */
   tensorCylindrical?: "none" | "x" | "y" | "z";
+  /** Display mode when viewing an integration-point field (roadmap item 47). */
+  gaussDisplayMode?: GaussDisplayMode;
 }
 
 /**
