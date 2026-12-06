@@ -37,12 +37,33 @@ import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./pa
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
+import {
+  computeSectionResultant,
+  linearizeStressAlongPath,
+  SectionResultantOptions,
+  SectionResultantReport,
+  StressLinearizationParams,
+  StressLinearizationReport,
+} from "./parser/sectionResultant";
+import {
+  combineLoadCases,
+  computeLoadEnvelope,
+  computeMeshGeometryHash,
+  type CombineResult,
+  type EnvelopeDef,
+  type EnvelopeResult,
+  type LoadCombinationDef,
+  type LoadedLoadCase,
+} from "./parser/loadCaseCombine";
+import { loadCaseFromFile } from "./loadCaseHost";
+import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
   "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "recoverFlux", "tensorInvariants",
+  "sectionResultant", "linearizeStress", "loadCombine",
 ]);
 
 export interface MeshAnalysisMessage extends FeatureEdgeOptions {
@@ -85,6 +106,14 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   output?: string;
   /** Tensor-invariants kind: parameters for derived invariants, cylindrical transform, and principal glyphs. */
   tensor?: TensorInvariantsParams;
+  /** Section-resultant kind: cut plane and stress/section-force options. */
+  sectionResultant?: SectionResultantOptions;
+  /** Linearize-stress kind: two-point path and stress tensor options. */
+  linearizeStress?: StressLinearizationParams;
+  /** Load-combine kind: combination or envelope definition. */
+  loadCombine?:
+    | { mode: "combine"; def: LoadCombinationDef }
+    | { mode: "envelope"; def: EnvelopeDef; combinations?: LoadCombinationDef[] };
 }
 
 /**
@@ -122,6 +151,9 @@ export async function runMeshAnalysis(
       params: TensorInvariantsParams,
       opts?: { signal?: AbortSignal }
     ) => Promise<Pick<TensorInvariantsResult, "fields" | "principalGlyphs" | "summary">>;
+    sectionResultantRunner?: (model: MdpaModel, params: SectionResultantOptions, opts?: { signal?: AbortSignal }) => Promise<SectionResultantReport>;
+    linearizeStressRunner?: (model: MdpaModel, params: StressLinearizationParams, opts?: { signal?: AbortSignal }) => Promise<StressLinearizationReport>;
+    loadCombineRunner?: (model: MdpaModel, params: LoadCombineWorkerParams, opts?: { signal?: AbortSignal }) => Promise<CombineResult | EnvelopeResult>;
   } = {}
 ): Promise<Record<string, unknown>> {
   const kind = msg.kind ?? "";
@@ -351,6 +383,71 @@ export async function runMeshAnalysis(
         return { fields: r.fields, principalGlyphs: r.principalGlyphs, summary: r.summary };
       }))(model, msg.tensor, signal);
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, tensorResult: res };
+    }
+    if (kind === "sectionResultant") {
+      if (!msg.sectionResultant) return { type: "meshAnalysisResult", kind, message: "Specify the section plane and field.", seq: msg.seq };
+      const report = await (opts.sectionResultantRunner ?? (async (m, p) => computeSectionResultant(m, p)))(
+        model,
+        msg.sectionResultant,
+        signal
+      );
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report };
+    }
+    if (kind === "linearizeStress") {
+      if (!msg.linearizeStress) return { type: "meshAnalysisResult", kind, message: "Specify the two-point path and stress field.", seq: msg.seq };
+      const report = await (opts.linearizeStressRunner ?? (async (m, p) => linearizeStressAlongPath(m, p)))(
+        model,
+        msg.linearizeStress,
+        signal
+      );
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report };
+    }
+    if (kind === "loadCombine") {
+      if (!msg.loadCombine) return { type: "meshAnalysisResult", kind, message: "Specify a combination or envelope.", seq: msg.seq };
+      const lc = msg.loadCombine;
+      let workerParams: LoadCombineWorkerParams;
+      if (lc.mode === "combine") {
+        const loadedTerms = await Promise.all(
+          lc.def.terms.map(async (term) => ({
+            term,
+            caseData: await loadCaseFromFile(term.path, { frame: term.frame, label: term.label, signal: opts.signal }),
+          }))
+        );
+        workerParams = { mode: "combine", def: lc.def, loadedTerms };
+      } else {
+        const comboByName = new Map((lc.combinations ?? []).map((c) => [c.name, c]));
+        const loadedSources: LoadedLoadCase[] = [];
+        for (const src of lc.def.sources) {
+          if (src.combination) {
+            const cdef = comboByName.get(src.combination);
+            if (!cdef) throw new Error(`Unknown combination "${src.combination}" referenced by envelope "${lc.def.name}".`);
+            const cTerms = await Promise.all(
+              cdef.terms.map(async (term) => ({
+                term,
+                caseData: await loadCaseFromFile(term.path, { frame: term.frame, label: term.label, signal: opts.signal }),
+              }))
+            );
+            const comb = combineLoadCases(model, cTerms, cdef);
+            loadedSources.push({
+              label: src.label?.trim() || cdef.name,
+              path: cTerms[0].caseData.path,
+              model: { ...model, fields: comb.fields },
+              meshHash: computeMeshGeometryHash(model),
+              isNonlinear: comb.linearityWarnings.length > 0,
+              analysisType: comb.linearityWarnings.length > 0 ? "non_linear" : undefined,
+            });
+          } else if (src.path) {
+            loadedSources.push(await loadCaseFromFile(src.path, { frame: src.frame, label: src.label, signal: opts.signal }));
+          }
+        }
+        workerParams = { mode: "envelope", def: lc.def, loadedSources };
+      }
+      const res = await (opts.loadCombineRunner ?? (async (m, p) => (
+        p.mode === "combine"
+          ? combineLoadCases(m, p.loadedTerms, p.def)
+          : computeLoadEnvelope(m, p.loadedSources, p.def)
+      )))(model, workerParams, signal);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, loadCombineResult: res };
     }
     return { type: "meshAnalysisResult", kind, message: `Unknown analysis "${kind}".` };
   } catch (err) {

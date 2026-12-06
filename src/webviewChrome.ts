@@ -183,6 +183,8 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   streamlines: "kratos.mdpa.streamlines",
   flowBalance: "kratos.mdpa.flowBalance",
   recoverFlux: "kratos.mdpa.recoverFlux",
+  sectionResultant: "kratos.mdpa.sectionResultant",
+  loadCombine: "kratos.mdpa.loadCombine",
   modeAnimation: "kratos.mdpa.modeAnimation",
   aleQuality: "kratos.mdpa.aleQuality",
   linkPreviews: "kratos.mdpa.linkPreviews",
@@ -229,6 +231,8 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
         <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
         <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
+        <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
+        <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
         <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
         <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
         <div class="file-menu-sep"></div>

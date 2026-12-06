@@ -353,6 +353,8 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   aleQuality: { id: "aleQuality", title: "ALE Mesh Quality", guidePage: "doc/guide/ale-quality.md" },
   modeAnimation: { id: "modeAnimation", title: "Mode Animation", guidePage: "doc/guide/mode-animation.md" },
   recoverFlux: { id: "recoverFlux", title: "Recovered Boundary Flux", guidePage: "doc/guide/recovered-flux.md" },
+  sectionResultant: { id: "sectionResultant", title: "Section Resultant & Linearisation", guidePage: "doc/guide/analysis.md" },
+  loadCombine: { id: "loadCombine", title: "Load-Case Combination & Envelope", guidePage: "doc/guide/load-combinations.md" },
   screenshot: { id: "screenshot", title: "Screenshot", guidePage: "doc/guide/viewer.md" },
   recorder: { id: "recorder", title: "Recorder", guidePage: "doc/guide/viewer.md" },
   bookmarks: { id: "bookmarks", title: "Camera Bookmarks", guidePage: "doc/guide/viewer.md" },

@@ -83,6 +83,12 @@ import {
   sectionResultantToCsv,
   stressLinearizationToCsv,
 } from "../parser/sectionResultant";
+import {
+  combineLoadCases,
+  computeLoadEnvelope,
+  type EnvelopeMode,
+} from "../parser/loadCaseCombine";
+import { loadCaseFromFile } from "../loadCaseHost";
 import { integrationFieldMeanPerElement } from "../parser/gaussPoints";
 import { partitionManifest } from "../parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedRunner";
@@ -2758,6 +2764,98 @@ export async function meshLinearizeStress(args: {
     written = out;
   }
   return { meshPath: path.resolve(args.path), ...report, outputPath: written };
+}
+
+export async function meshCombine(args: {
+  name?: string;
+  terms?: Array<{ path: string; frame?: number; factor: number; label?: string }>;
+  envelope?: {
+    mode: EnvelopeMode;
+    sources: Array<{ path: string; frame?: number; label?: string }>;
+  };
+  fields?: string[];
+  outputPath: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  if (!args.terms?.length && !args.envelope?.sources?.length) {
+    throw new Error("Provide either terms (for a linear combination) or envelope (with sources).");
+  }
+  if (args.terms?.length && args.envelope?.sources?.length) {
+    throw new Error("Provide either terms or envelope, not both.");
+  }
+
+  let outModel;
+  let baseHash: string;
+  let sources;
+  let linearityWarnings: string[];
+  let gaps: number;
+  let summary: string;
+  let writtenFieldNames: string[];
+  let sourceFile: string;
+
+  if (args.terms?.length) {
+    const loadedTerms = await Promise.all(
+      args.terms.map(async (term) => ({
+        term,
+        caseData: await loadCaseFromFile(term.path, { frame: term.frame, label: term.label, signal: execution.signal }),
+      }))
+    );
+    const base = loadedTerms[0].caseData.model;
+    sourceFile = loadedTerms[0].caseData.path;
+    const res = combineLoadCases(base, loadedTerms, {
+      name: args.name?.trim() || "combination",
+      terms: args.terms,
+      fields: args.fields,
+    });
+    outModel = { ...base, fields: res.fields };
+    baseHash = res.baseHash;
+    sources = res.sources;
+    linearityWarnings = res.linearityWarnings;
+    gaps = res.gaps;
+    summary = res.summary;
+    writtenFieldNames = res.fields.map((f) => `${f.kind}:${f.variable}`);
+  } else {
+    const env = args.envelope!;
+    const loadedSources = await Promise.all(
+      env.sources.map((src) => loadCaseFromFile(src.path, { frame: src.frame, label: src.label, signal: execution.signal }))
+    );
+    const base = loadedSources[0].model;
+    sourceFile = loadedSources[0].path;
+    const res = computeLoadEnvelope(base, loadedSources, {
+      name: args.name?.trim() || `envelope_${env.mode}`,
+      mode: env.mode,
+      sources: env.sources,
+      fields: args.fields,
+    });
+    const combinedFields = [...res.fields, ...res.governingFields];
+    outModel = { ...base, fields: combinedFields };
+    baseHash = res.baseHash;
+    sources = res.sources;
+    linearityWarnings = res.linearityWarnings;
+    gaps = res.gaps;
+    summary = res.summary;
+    writtenFieldNames = combinedFields.map((f) => `${f.kind}:${f.variable}`);
+  }
+
+  const warnings: string[] = [...linearityWarnings];
+  const { path: written, report } = await writeModelReported(
+    outModel,
+    args.outputPath,
+    undefined,
+    undefined,
+    warnings,
+    { sourceFile }
+  );
+  return {
+    outputPath: written,
+    baseHash,
+    sources,
+    fields: writtenFieldNames,
+    gaps,
+    linearityWarnings,
+    warnings,
+    summary,
+    report,
+  };
 }
 
 /**
