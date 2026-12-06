@@ -40,6 +40,7 @@ import {
   meshProbe,
   meshSectionResultant,
   meshLinearizeStress,
+  meshCombine,
   meshSplit,
   meshSize,
   meshTransform,
@@ -941,6 +942,46 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshLinearizeStress)
+  );
+
+  server.registerTool(
+    "mesh_combine",
+    {
+      description:
+        "Combine results from multiple load cases on the same mesh (verified by geometry hash; mismatched meshes are refused with both hashes) into a weighted linear combination or a per-entity envelope (max, min, absMax) with <FIELD>_GOVERNING 1-based source index fields. Warns when any source ProjectParameters.json specifies a nonlinear analysis_type (superposition holds for linear analyses only). Write-class: writes the derived mesh to outputPath.",
+      inputSchema: {
+        name: z.string().optional().describe("Combination or envelope name"),
+        terms: z
+          .array(
+            z.object({
+              path: z.string().min(1).describe("Result mesh file path"),
+              frame: z.number().int().min(0).optional().describe("Optional 0-based timeline frame index"),
+              factor: z.number().describe("Linear scale factor"),
+              label: z.string().optional().describe("Optional display label for this term"),
+            })
+          )
+          .optional()
+          .describe("Linear combination terms sum(factor * field)"),
+        envelope: z
+          .object({
+            mode: z.enum(["max", "min", "absMax"]).describe("Envelope reduction mode"),
+            sources: z
+              .array(
+                z.object({
+                  path: z.string().min(1).describe("Result mesh file path"),
+                  frame: z.number().int().min(0).optional().describe("Optional 0-based timeline frame index"),
+                  label: z.string().optional().describe("Optional display label for this source"),
+                })
+              )
+              .min(1),
+          })
+          .optional()
+          .describe("Envelope across sources (returns <FIELD>_GOVERNING 1-based source index)"),
+        fields: z.array(z.string()).optional().describe("Optional list of field variable names to include"),
+        outputPath: z.string().min(1).describe("Destination mesh file path"),
+      },
+    },
+    runCancellable(meshCombine)
   );
 
   server.registerTool(

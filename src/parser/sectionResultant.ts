@@ -16,6 +16,22 @@ import {
   TensorShear,
 } from "./tensorInvariants";
 import { FieldData, MdpaModel, SubModelPart } from "./types";
+import type {
+  LinearizedTensorSummary,
+  SectionPartResultant,
+  SectionResultantReport,
+  StressLinearizationReport,
+  StressLinearizationSample,
+} from "./sectionResultantTypes";
+export {
+  sectionResultantToCsv,
+  stressLinearizationToCsv,
+  type LinearizedTensorSummary,
+  type SectionPartResultant,
+  type SectionResultantReport,
+  type StressLinearizationReport,
+  type StressLinearizationSample,
+} from "./sectionResultantTypes";
 
 export interface SectionResultantOptions {
   origin: Vec3;
@@ -32,31 +48,6 @@ export interface SectionResultantOptions {
   parts?: string[];
   layout?: TensorLayout;
   shear?: TensorShear;
-}
-
-export interface SectionPartResultant {
-  part: string;
-  polygonCount: number;
-  area: number;
-  centroid: Vec3;
-  force: Vec3;
-  moment: Vec3;
-  normalForce: number;
-  shearForce: number;
-  torsionMoment: number;
-  bendingMoment: number;
-}
-
-export interface SectionResultantReport {
-  source: "solidStress" | "sectionForces";
-  variable: string;
-  origin: Vec3;
-  normal: Vec3;
-  referencePoint: Vec3;
-  total: SectionPartResultant;
-  byPart: SectionPartResultant[];
-  /** Relative spread / equilibrium check note (0 for exact equilibrium). */
-  equilibriumError: number;
 }
 
 function normalize3(v: Vec3, label: string): Vec3 {
@@ -431,42 +422,6 @@ export function computeSectionResultant(
   };
 }
 
-export function sectionResultantToCsv(r: SectionResultantReport): string {
-  const header = [
-    "part",
-    "polygons",
-    "area",
-    "cx",
-    "cy",
-    "cz",
-    "fx",
-    "fy",
-    "fz",
-    "mx",
-    "my",
-    "mz",
-    "normal_force",
-    "shear_force",
-    "torsion_moment",
-    "bending_moment",
-  ];
-  const rows = [r.total, ...r.byPart].map((b) =>
-    [
-      JSON.stringify(b.part),
-      b.polygonCount,
-      b.area,
-      ...b.centroid,
-      ...b.force,
-      ...b.moment,
-      b.normalForce,
-      b.shearForce,
-      b.torsionMoment,
-      b.bendingMoment,
-    ].join(",")
-  );
-  return [header.join(","), ...rows].join("\n") + "\n";
-}
-
 // ---------------------------------------------------------------------------
 // Stress linearisation along a two-point path (ASME VIII-2 / pressure vessel)
 // ---------------------------------------------------------------------------
@@ -477,40 +432,6 @@ export interface StressLinearizationParams {
   samples?: number;
   layout?: TensorLayout;
   shear?: TensorShear;
-}
-
-export interface LinearizedTensorSummary {
-  /** Symmetric 3x3 components [sxx, syy, szz, sxy, syz, sxz]. */
-  components: [number, number, number, number, number, number];
-  vonMises: number;
-}
-
-export interface StressLinearizationSample {
-  distance: number;
-  position: Vec3;
-  totalVonMises: number;
-  membraneVonMises: number;
-  bendingVonMises: number;
-  peakVonMises: number;
-}
-
-export interface StressLinearizationReport {
-  variable: string;
-  path: [Vec3, Vec3];
-  length: number;
-  sampleCount: number;
-  covered: number;
-  uncovered: number;
-  /** Orthonormal [e1 (along path), e2, e3]. */
-  localAxes: [Vec3, Vec3, Vec3];
-  membrane: LinearizedTensorSummary;
-  /** Bending tensor amplitude at the start point (+bending at x=0, -bending at x=L). */
-  bendingAtStart: LinearizedTensorSummary;
-  membranePlusBendingStart: LinearizedTensorSummary;
-  membranePlusBendingEnd: LinearizedTensorSummary;
-  peakMaxVonMises: number;
-  totalMaxVonMises: number;
-  samples: StressLinearizationSample[];
 }
 
 function summarizeSym6(s: readonly number[]): LinearizedTensorSummary {
@@ -637,21 +558,4 @@ export async function linearizeStressAlongPath(
     totalMaxVonMises,
     samples,
   };
-}
-
-export function stressLinearizationToCsv(r: StressLinearizationReport): string {
-  const header = [
-    "distance",
-    "x",
-    "y",
-    "z",
-    "total_von_mises",
-    "membrane_von_mises",
-    "bending_von_mises",
-    "peak_von_mises",
-  ];
-  const rows = r.samples.map((s) =>
-    [s.distance, ...s.position, s.totalVonMises, s.membraneVonMises, s.bendingVonMises, s.peakVonMises].join(",")
-  );
-  return [header.join(","), ...rows].join("\n") + "\n";
 }

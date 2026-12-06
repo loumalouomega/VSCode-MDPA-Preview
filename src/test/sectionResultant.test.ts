@@ -13,6 +13,7 @@ import { VtkCellType } from "../parser/geometryMap";
 import type { MdpaModel } from "../parser/types";
 import { writeMeshFile } from "../parser/writers/meshWriter";
 import { meshLinearizeStress, meshSectionResultant } from "../mcp/tools";
+import { runMeshAnalysis, WORKER_KINDS } from "../meshAnalysis";
 
 function hexBarModel(
   L: number,
@@ -239,3 +240,34 @@ test("MCP mesh_section_resultant and mesh_linearize_stress return reports and wr
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("runMeshAnalysis handles sectionResultant and linearizeStress with seq echo", async () => {
+  assert.ok(WORKER_KINDS.has("sectionResultant"));
+  assert.ok(WORKER_KINDS.has("linearizeStress"));
+  const model = hexBarModel(4, 2, 2, (_x, y) => [100 - 50 * y, 0, 0, 0, 0, 0]);
+  const secRes = (await runMeshAnalysis(
+    {
+      type: "meshAnalysis",
+      kind: "sectionResultant",
+      seq: 11,
+      sectionResultant: { origin: [2, 0, 0], normal: [1, 0, 0], stressField: "CAUCHY_STRESS_TENSOR" },
+    },
+    model
+  )) as { seq: number; report: { total: { normalForce: number } } };
+  assert.equal(secRes.seq, 11);
+  assert.ok(Math.abs(secRes.report.total.normalForce - 400) < 1e-4);
+
+  const linRes = (await runMeshAnalysis(
+    {
+      type: "meshAnalysis",
+      kind: "linearizeStress",
+      seq: 12,
+      linearizeStress: { points: [[2, -1, 0], [2, 1, 0]], variable: "CAUCHY_STRESS_TENSOR", samples: 21 },
+    },
+    model
+  )) as { seq: number; report: { membrane: { vonMises: number }; peakMaxVonMises: number } };
+  assert.equal(linRes.seq, 12);
+  assert.ok(Math.abs(linRes.report.membrane.vonMises - 100) < 1e-4);
+  assert.ok(linRes.report.peakMaxVonMises < 1e-6);
+});
+

@@ -59,7 +59,7 @@ export function toTemplate(
     }
     return { ...rest, field };
   });
-  const cleaned: ViewState = { ...view, panes, selections: [], link: undefined };
+  const cleaned: ViewState = { ...view, panes, selections: [], link: undefined, combinations: undefined, envelopes: undefined };
   const serial = serializeViewState(cleaned);
   delete serial.link;
   delete serial.selections;

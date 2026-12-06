@@ -21,6 +21,9 @@ import {
   runCheckTetrahedraInWorker,
   runQualityGateInWorker,
   runRecoverFluxInWorker,
+  runSectionResultantInWorker,
+  runLinearizeStressInWorker,
+  runLoadCombineInWorker,
   runTensorInvariantsInWorker,
   runWatertightInWorker,
 } from "./analysisWorkerClient";
@@ -31,6 +34,7 @@ export type WorkerRunners = Pick<
   NonNullable<Parameters<typeof runMeshAnalysis>[2]>,
   | "probeRunner" | "watertightRunner" | "integrateRunner" | "lodRunner"
   | "qualityGateRunner" | "hausdorffRunner" | "periodicRunner" | "featureEdgesRunner" | "flowBalanceRunner" | "intersectionsRunner" | "checkTetrahedraRunner" | "recoverFluxRunner" | "tensorInvariantsRunner"
+  | "sectionResultantRunner" | "linearizeStressRunner" | "loadCombineRunner"
 >;
 
 const WORKER_RUNNERS: WorkerRunners = {
@@ -47,6 +51,9 @@ const WORKER_RUNNERS: WorkerRunners = {
   flowBalanceRunner: runFlowBalanceInWorker,
   recoverFluxRunner: runRecoverFluxInWorker,
   tensorInvariantsRunner: runTensorInvariantsInWorker,
+  sectionResultantRunner: runSectionResultantInWorker,
+  linearizeStressRunner: runLinearizeStressInWorker,
+  loadCombineRunner: runLoadCombineInWorker,
 };
 
 export interface AnalysisDispatcher {

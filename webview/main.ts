@@ -70,6 +70,15 @@ import type { FlowBalance } from "../src/parser/flowBalance";
 import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
 import { complexComponents, complexViewName, modeFrequencyLabel, pairComplexFields, type ComplexView } from "../src/parser/render/modeAnimation";
 import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxReport } from "./recoverFluxPanel";
+import { renderSectionResultantPanel, type SectionResultantPanelState } from "./sectionResultantPanel";
+import {
+  sectionResultantToCsv,
+  stressLinearizationToCsv,
+  type SectionResultantReport,
+  type StressLinearizationReport,
+} from "../src/parser/sectionResultantTypes";
+import { renderCombinePanel, type CombinePanelState } from "./combinePanel";
+import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombine";
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
@@ -623,6 +632,14 @@ const recoverPanelEl = document.createElement("div");
 recoverPanelEl.id = "recover-panel";
 recoverPanelEl.style.display = "none";
 vtkSub.appendChild(recoverPanelEl);
+const sectionResultantPanelEl = document.createElement("div");
+sectionResultantPanelEl.id = "section-resultant-panel";
+sectionResultantPanelEl.style.display = "none";
+vtkSub.appendChild(sectionResultantPanelEl);
+const combinePanelEl = document.createElement("div");
+combinePanelEl.id = "combine-panel";
+combinePanelEl.style.display = "none";
+vtkSub.appendChild(combinePanelEl);
 const modePanelEl = document.createElement("div");
 modePanelEl.id = "mode-panel";
 modePanelEl.style.display = "none";
@@ -1199,6 +1216,38 @@ let recoverVisible = false;
 let recoverSeq = 0;
 let recoveredField: FieldData | undefined;
 let recoverState: RecoverFluxPanelState = { parts: [], loads: [], part: "", variable: "", output: "", busy: false };
+let sectionResultantVisible = false;
+let sectionResultantSeq = 0;
+let sectionResultantState: SectionResultantPanelState = {
+  mode: "resultant",
+  tensorFields: [],
+  vectorFields: [],
+  sourceMode: "solidStress",
+  stressField: "",
+  sectionForceField: "",
+  sectionMomentField: "",
+  origin: ["0", "0", "0"],
+  normal: ["1", "0", "0"],
+  referencePoint: ["", "", ""],
+  linField: "",
+  p0: ["0", "0", "0"],
+  p1: ["1", "0", "0"],
+  samples: "101",
+  busy: false,
+};
+let combineVisible = false;
+let combineSeq = 0;
+let combineBrowseRow = 0;
+let combineDerivedFields: FieldData[] = [];
+let combineState: CombinePanelState = {
+  mode: "combine",
+  combinations: [],
+  envelopes: [],
+  activeIndex: 0,
+  busy: false,
+  linearityWarnings: [],
+  hasOverlay: false,
+};
 let flowState: FlowBalancePanelState = {
   form: defaultFlowBalanceForm(),
   vectors: [],
@@ -2348,6 +2397,9 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "streamlines") applyStreamlineResult(msg as Parameters<typeof applyStreamlineResult>[0]);
       else if (r.kind === "flowBalance") applyFlowBalanceResult(msg as Parameters<typeof applyFlowBalanceResult>[0]);
       else if (r.kind === "recoverFlux") applyRecoverFluxResult(msg as Parameters<typeof applyRecoverFluxResult>[0]);
+      else if (r.kind === "sectionResultant") applySectionResultantResult(msg as Parameters<typeof applySectionResultantResult>[0]);
+      else if (r.kind === "linearizeStress") applyLinearizeStressResult(msg as Parameters<typeof applyLinearizeStressResult>[0]);
+      else if (r.kind === "loadCombine") applyLoadCombineResult(msg as Parameters<typeof applyLoadCombineResult>[0]);
       else if (r.kind === "tensorInvariants") applyTensorInvariantsResult(msg as Parameters<typeof applyTensorInvariantsResult>[0]);
       break;
     }
@@ -2356,6 +2408,7 @@ function handleHostMessage(event: MessageEvent): void {
       const paths = (msg as { paths: string[] }).paths;
       if (target === "variableDistance") setVariableDistancePath(paths);
       else if (target === "variableTransfer") setVariableTransferPath(paths);
+      else if (target === "loadCombine") setCombinePickedPath(paths);
       else setMergeMeshPaths(paths, target);
       break;
     }
@@ -4566,6 +4619,8 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "streamlines") toggleStreamlinePanel();
   else if (action === "flowBalance") toggleFlowPanel();
   else if (action === "recoverFlux") toggleRecoverPanel();
+  else if (action === "sectionResultant") toggleSectionResultantPanel();
+  else if (action === "loadCombine") toggleCombinePanel();
   else if (action === "modeAnimation") toggleModePanel();
   else if (action === "aleQuality") toggleAlePanel();
   else if (action === "linkPreviews") toggleLinkPanel();
@@ -4907,6 +4962,8 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
   { action: "recoverFlux", dismiss: () => dismissRecoverPanel() },
+  { action: "sectionResultant", dismiss: () => dismissSectionResultantPanel() },
+  { action: "loadCombine", dismiss: () => dismissCombinePanel() },
   { action: "modeAnimation", dismiss: () => dismissModePanel() },
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
@@ -5940,6 +5997,393 @@ function applyRecoverFluxResult(msg: { seq?: number; cancelled?: boolean; messag
   recoverState = { ...recoverState, busy: false, report, summary: undefined, isError: false };
   renderRecover();
   focusVariableField(info.key);
+}
+
+// --- Section resultant & stress linearisation (roadmap item 53, viewer half) ---
+
+function parseVec3Inputs(v: [string, string, string]): [number, number, number] | undefined {
+  const nums = v.map((s) => Number(s.trim()));
+  if (nums.some((n) => !Number.isFinite(n))) return undefined;
+  return [nums[0], nums[1], nums[2]];
+}
+
+function refreshSectionResultantChoices(): void {
+  const tensors = model?.fields
+    .filter((f) => (f.kind === "Nodal" || f.kind === "Elemental") && (f.components === 4 || f.components === 6 || f.components === 9))
+    .map((f) => f.variable) ?? [];
+  const nodalTensors = model?.fields
+    .filter((f) => f.kind === "Nodal" && (f.components === 4 || f.components === 6 || f.components === 9))
+    .map((f) => f.variable) ?? [];
+  const vectors = model?.fields
+    .filter((f) => f.kind === "Elemental" || f.kind === "Nodal")
+    .map((f) => f.variable) ?? [];
+  let { stressField, sectionForceField, sectionMomentField, linField } = sectionResultantState;
+  if (!tensors.includes(stressField)) stressField = tensors.find((v) => /STRESS|CAUCHY|PK2/i.test(v)) ?? tensors[0] ?? "";
+  if (!nodalTensors.includes(linField)) linField = nodalTensors.find((v) => /STRESS|CAUCHY/i.test(v)) ?? nodalTensors[0] ?? "";
+  if (!vectors.includes(sectionForceField)) sectionForceField = vectors.find((v) => /FORCE/i.test(v)) ?? "";
+  if (!vectors.includes(sectionMomentField)) sectionMomentField = vectors.find((v) => /MOMENT/i.test(v)) ?? "";
+  sectionResultantState = {
+    ...sectionResultantState,
+    tensorFields: sectionResultantState.mode === "linearize" ? nodalTensors : tensors,
+    vectorFields: vectors,
+    stressField,
+    sectionForceField,
+    sectionMomentField,
+    linField,
+  };
+  if (sectionResultantVisible) renderSectionResultant();
+}
+
+function toggleSectionResultantPanel(): void {
+  if (sectionResultantVisible) hideSectionResultantPanel();
+  else showSectionResultantPanel();
+}
+
+function showSectionResultantPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("sectionResultant");
+  sectionResultantPanelEl.style.display = "";
+  sectionResultantVisible = true;
+  document.querySelector('[data-action="sectionResultant"]')?.classList.add("active");
+  refreshSectionResultantChoices();
+}
+
+function dismissSectionResultantPanel(): void {
+  sectionResultantPanelEl.style.display = "none";
+  sectionResultantVisible = false;
+  document.querySelector('[data-action="sectionResultant"]')?.classList.remove("active");
+}
+
+function hideSectionResultantPanel(): void {
+  dismissSectionResultantPanel();
+  sectionResultantSeq += 1;
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "sectionResultant" });
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "linearizeStress" });
+}
+
+function renderSectionResultant(): void {
+  renderSectionResultantPanel(sectionResultantPanelEl, sectionResultantState, {
+    onClose: hideSectionResultantPanel,
+    onModeChange: (mode) => {
+      sectionResultantState = { ...sectionResultantState, mode, summary: undefined, isError: false };
+      refreshSectionResultantChoices();
+    },
+    onUseClipPlane: () => {
+      const p = focusedPane();
+      const o = p.clipPlane.getOrigin();
+      const n = p.clipPlane.getNormal();
+      sectionResultantState = {
+        ...sectionResultantState,
+        origin: [String(o[0]), String(o[1]), String(o[2])],
+        normal: [String(n[0]), String(n[1]), String(n[2])],
+      };
+      renderSectionResultant();
+    },
+    onCompute: requestSectionResultant,
+    onExportCsv: () => {
+      if (sectionResultantState.mode === "resultant" && sectionResultantState.resultantReport) {
+        postAnalysisCsv(sectionResultantToCsv(sectionResultantState.resultantReport), "section-resultant");
+      } else if (sectionResultantState.mode === "linearize" && sectionResultantState.linearizeReport) {
+        postAnalysisCsv(stressLinearizationToCsv(sectionResultantState.linearizeReport), "stress-linearisation");
+      }
+    },
+  });
+}
+
+function requestSectionResultant(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  const s = sectionResultantState;
+  if (s.mode === "resultant") {
+    const origin = parseVec3Inputs(s.origin);
+    const normal = parseVec3Inputs(s.normal);
+    if (!origin || !normal) {
+      sectionResultantState = { ...s, busy: false, summary: "Origin and normal must be valid 3D coordinates.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    const hasRef = s.referencePoint.some((c) => c.trim() !== "");
+    const refPt = hasRef ? parseVec3Inputs(s.referencePoint) : undefined;
+    if (hasRef && !refPt) {
+      sectionResultantState = { ...s, busy: false, summary: "Reference point must be blank or three numbers.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (s.sourceMode === "solidStress" && !s.stressField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a stress tensor field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (s.sourceMode === "sectionForces" && !s.sectionForceField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a section force field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    sectionResultantSeq += 1;
+    sectionResultantState = { ...s, busy: true, summary: "Computing…", isError: false, resultantReport: undefined };
+    renderSectionResultant();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "sectionResultant",
+      seq: sectionResultantSeq,
+      sectionResultant: {
+        origin,
+        normal,
+        referencePoint: refPt,
+        ...(s.sourceMode === "solidStress"
+          ? { stressField: s.stressField }
+          : { sectionForceField: s.sectionForceField, sectionMomentField: s.sectionMomentField || undefined }),
+      },
+    });
+  } else {
+    const a = parseVec3Inputs(s.p0);
+    const b = parseVec3Inputs(s.p1);
+    const samples = Math.max(3, Math.round(Number(s.samples) || 101));
+    if (!a || !b) {
+      sectionResultantState = { ...s, busy: false, summary: "Path endpoints A and B must be valid 3D coordinates.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (!s.linField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a Nodal stress tensor field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    sectionResultantSeq += 1;
+    sectionResultantState = { ...s, busy: true, summary: "Computing…", isError: false, linearizeReport: undefined };
+    renderSectionResultant();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "linearizeStress",
+      seq: sectionResultantSeq,
+      linearizeStress: { points: [a, b], variable: s.linField, samples },
+    });
+  }
+}
+
+function applySectionResultantResult(msg: { seq?: number; cancelled?: boolean; message?: string; report?: SectionResultantReport }): void {
+  if (msg.seq !== undefined && msg.seq !== sectionResultantSeq) return;
+  if (msg.cancelled) {
+    sectionResultantState = { ...sectionResultantState, busy: false, isError: false };
+    if (sectionResultantVisible) renderSectionResultant();
+    return;
+  }
+  if (!sectionResultantVisible) return;
+  if (!msg.report) {
+    sectionResultantState = { ...sectionResultantState, busy: false, summary: msg.message ?? "Section resultant failed.", isError: true };
+    renderSectionResultant();
+    return;
+  }
+  sectionResultantState = { ...sectionResultantState, busy: false, resultantReport: msg.report, summary: undefined, isError: false };
+  renderSectionResultant();
+}
+
+function applyLinearizeStressResult(msg: { seq?: number; cancelled?: boolean; message?: string; report?: StressLinearizationReport }): void {
+  if (msg.seq !== undefined && msg.seq !== sectionResultantSeq) return;
+  if (msg.cancelled) {
+    sectionResultantState = { ...sectionResultantState, busy: false, isError: false };
+    if (sectionResultantVisible) renderSectionResultant();
+    return;
+  }
+  if (!sectionResultantVisible) return;
+  if (!msg.report) {
+    sectionResultantState = { ...sectionResultantState, busy: false, summary: msg.message ?? "Stress linearisation failed.", isError: true };
+    renderSectionResultant();
+    return;
+  }
+  sectionResultantState = { ...sectionResultantState, busy: false, linearizeReport: msg.report, summary: undefined, isError: false };
+  renderSectionResultant();
+}
+
+// --- Load-case combination & envelopes (roadmap item 54) --------------------
+
+function toggleCombinePanel(): void {
+  if (combineVisible) hideCombinePanel();
+  else showCombinePanel();
+}
+
+function showCombinePanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("loadCombine");
+  combinePanelEl.style.display = "";
+  combineVisible = true;
+  document.querySelector('[data-action="loadCombine"]')?.classList.add("active");
+  renderCombine();
+}
+
+function dismissCombinePanel(): void {
+  combinePanelEl.style.display = "none";
+  combineVisible = false;
+  document.querySelector('[data-action="loadCombine"]')?.classList.remove("active");
+}
+
+function hideCombinePanel(): void {
+  dismissCombinePanel();
+  combineSeq += 1;
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "loadCombine" });
+}
+
+function clearCombineOverlay(): void {
+  if (combineDerivedFields.length === 0) return;
+  const dropKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
+  combineDerivedFields = [];
+  combineState = { ...combineState, hasOverlay: false, linearityWarnings: [], summary: undefined, isError: false };
+  fieldInfos = fieldInfos.filter((i) => !dropKeys.has(i.key));
+  eachPane((p) => {
+    const infos = scopeInfos(p);
+    if (!infos.some((i) => i.key === p.field.selectedKey)) {
+      p.field.selectedKey = infos[0]?.key ?? "";
+      resetFieldStateForSelection(p);
+    }
+  });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+  if (combineVisible) renderCombine();
+}
+
+function setCombinePickedPath(paths: string[]): void {
+  if (!paths.length) return;
+  const picked = paths[0];
+  if (combineState.mode === "combine") {
+    const def = combineState.combinations[combineState.activeIndex];
+    if (def && def.terms[combineBrowseRow]) {
+      def.terms[combineBrowseRow].path = picked;
+    }
+  } else {
+    const def = combineState.envelopes[combineState.activeIndex];
+    if (def && def.sources[combineBrowseRow]) {
+      def.sources[combineBrowseRow].path = picked;
+      delete def.sources[combineBrowseRow].combination;
+    }
+  }
+  scheduleViewSave();
+  if (combineVisible) renderCombine();
+}
+
+function renderCombine(): void {
+  renderCombinePanel(combinePanelEl, combineState, {
+    onClose: hideCombinePanel,
+    onModeChange: (mode) => {
+      combineState = { ...combineState, mode, activeIndex: 0, summary: undefined, isError: false };
+      renderCombine();
+    },
+    onSelectIndex: (idx) => {
+      combineState = { ...combineState, activeIndex: idx, summary: undefined, isError: false };
+      renderCombine();
+    },
+    onNew: () => {
+      if (combineState.mode === "combine") {
+        const n = combineState.combinations.length + 1;
+        combineState.combinations.push({ name: `Combo ${n}`, terms: [{ path: "", factor: 1 }] });
+        combineState.activeIndex = combineState.combinations.length - 1;
+      } else {
+        const n = combineState.envelopes.length + 1;
+        combineState.envelopes.push({ name: `Envelope ${n}`, mode: "max", sources: [{ path: "" }] });
+        combineState.activeIndex = combineState.envelopes.length - 1;
+      }
+      scheduleViewSave();
+      renderCombine();
+    },
+    onDelete: () => {
+      const list = combineState.mode === "combine" ? combineState.combinations : combineState.envelopes;
+      if (list.length === 0) return;
+      list.splice(combineState.activeIndex, 1);
+      combineState.activeIndex = Math.max(0, combineState.activeIndex - 1);
+      scheduleViewSave();
+      renderCombine();
+    },
+    onBrowseFile: (rowIdx) => {
+      combineBrowseRow = rowIdx;
+      vscode.postMessage({ type: "pickMergeMesh", target: "loadCombine" });
+    },
+    onEvaluate: requestLoadCombine,
+    onClear: clearCombineOverlay,
+    onChanged: () => scheduleViewSave(),
+  });
+}
+
+function requestLoadCombine(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  if (combineState.mode === "combine") {
+    const def = combineState.combinations[combineState.activeIndex];
+    if (!def || def.terms.some((t) => !t.path.trim())) {
+      combineState = { ...combineState, busy: false, summary: "Provide a result file path for every term.", isError: true };
+      renderCombine();
+      return;
+    }
+    combineSeq += 1;
+    combineState = { ...combineState, busy: true, summary: "Evaluating…", isError: false, linearityWarnings: [] };
+    renderCombine();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "loadCombine",
+      seq: combineSeq,
+      loadCombine: { mode: "combine", def },
+    });
+  } else {
+    const def = combineState.envelopes[combineState.activeIndex];
+    if (!def || def.sources.some((s) => !s.path?.trim() && !s.combination?.trim())) {
+      combineState = { ...combineState, busy: false, summary: "Provide a file path or combination name for every source.", isError: true };
+      renderCombine();
+      return;
+    }
+    combineSeq += 1;
+    combineState = { ...combineState, busy: true, summary: "Evaluating…", isError: false, linearityWarnings: [] };
+    renderCombine();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "loadCombine",
+      seq: combineSeq,
+      loadCombine: { mode: "envelope", def, combinations: combineState.combinations },
+    });
+  }
+}
+
+function applyLoadCombineResult(msg: {
+  seq?: number;
+  cancelled?: boolean;
+  message?: string;
+  loadCombineResult?: CombineResult | EnvelopeResult;
+}): void {
+  if (msg.seq !== undefined && msg.seq !== combineSeq) return;
+  if (msg.cancelled) {
+    combineState = { ...combineState, busy: false, isError: false };
+    if (combineVisible) renderCombine();
+    return;
+  }
+  if (!combineVisible) return;
+  const res = msg.loadCombineResult;
+  if (!res || !model) {
+    combineState = { ...combineState, busy: false, summary: msg.message ?? "Load-case evaluation failed.", isError: true };
+    renderCombine();
+    return;
+  }
+  const prevKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
+  const rawFields = "governingFields" in res ? [...res.fields, ...res.governingFields] : res.fields;
+  combineDerivedFields = rawFields.map((f) => ({
+    ...f,
+    ids: Int32Array.from(f.ids),
+    values: Float64Array.from(f.values),
+  }));
+  const newInfos = combineDerivedFields.map((f) => {
+    const info = buildFieldInfo(f);
+    info.recovered = true;
+    return info;
+  });
+  const newKeys = new Set(newInfos.map((i) => i.key));
+  fieldInfos = [
+    ...fieldInfos.filter((i) => !prevKeys.has(i.key) && !newKeys.has(i.key)),
+    ...newInfos,
+  ];
+  combineState = {
+    ...combineState,
+    busy: false,
+    hasOverlay: combineDerivedFields.length > 0,
+    linearityWarnings: res.linearityWarnings,
+    summary: `${res.summary} (hash ${res.baseHash})`,
+    isError: false,
+  };
+  renderCombine();
+  if (newInfos[0]) focusVariableField(newInfos[0].key);
 }
 
 // --- Mode animation (roadmap item 48) -----------------------------------------
@@ -10266,6 +10710,8 @@ function captureViewState(): ViewState {
   // The live array is shared; `serializeViewState` copies it, so no aliasing
   // reaches the sidecar or the JSON baseline.
   v.selections = selectionSets;
+  if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
+  if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
   return v;
 }
 
@@ -10409,6 +10855,15 @@ function applyPendingView(): void {
     syncPaneChrome();
     if (bookmarksVisible) renderBookmarksUI();
     if (showNodeIds) requestLabelUpdate();
+    if (view.combinations || view.envelopes) {
+      combineState = {
+        ...combineState,
+        combinations: (view.combinations ?? []).map((c) => ({ ...c, terms: c.terms.map((t) => ({ ...t })) })),
+        envelopes: (view.envelopes ?? []).map((e) => ({ ...e, sources: e.sources.map((s) => ({ ...s })) })),
+        activeIndex: 0,
+      };
+      if (combineVisible) renderCombine();
+    }
     render();
     if (dropped.length > 0) toast(`View state: ${dropped.join(" ")}`);
   } finally {

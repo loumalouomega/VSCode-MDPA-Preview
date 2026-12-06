@@ -17,6 +17,12 @@ import type { FeatureEdgeOptions, PeriodicOptions } from "./parser/analysisOps";
 import type { checkTetrahedraReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
+import type {
+  SectionResultantOptions,
+  SectionResultantReport,
+  StressLinearizationParams,
+  StressLinearizationReport,
+} from "./parser/sectionResultant";
 import type { AnalysisKind, AnalysisParams, AnalysisWorkRequest, AnalysisWorkResponse } from "./analysisWorker";
 
 /** The rejection message of an analysis that was cancelled (superseded, closed or disposed). */
@@ -137,3 +143,26 @@ export const runTensorInvariantsInWorker = (
   opts?: RunOpts
 ): Promise<TensorInvariantsWorkerResult> =>
   runInAnalysisWorker("tensorInvariants", model, params, opts) as Promise<TensorInvariantsWorkerResult>;
+
+export const runSectionResultantInWorker = (
+  model: MdpaModel,
+  params: SectionResultantOptions,
+  opts?: RunOpts
+): Promise<SectionResultantReport> =>
+  runInAnalysisWorker("sectionResultant", model, params, opts) as Promise<SectionResultantReport>;
+
+export const runLinearizeStressInWorker = (
+  model: MdpaModel,
+  params: StressLinearizationParams,
+  opts?: RunOpts
+): Promise<StressLinearizationReport> =>
+  runInAnalysisWorker("linearizeStress", model, params, opts) as Promise<StressLinearizationReport>;
+
+export const runLoadCombineInWorker = (
+  model: MdpaModel,
+  params: AnalysisParams["loadCombine"],
+  opts?: RunOpts
+): Promise<import("./parser/loadCaseCombine").CombineResult | import("./parser/loadCaseCombine").EnvelopeResult> =>
+  runInAnalysisWorker("loadCombine", model, params, opts) as Promise<
+    import("./parser/loadCaseCombine").CombineResult | import("./parser/loadCaseCombine").EnvelopeResult
+  >;

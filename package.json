@@ -632,6 +632,16 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.sectionResultant",
+        "title": "%command.kratos.mdpa.sectionResultant.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.loadCombine",
+        "title": "%command.kratos.mdpa.loadCombine.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.modeAnimation",
         "title": "%command.kratos.mdpa.modeAnimation.title%",
         "category": "%category.KratosMdpa%"
