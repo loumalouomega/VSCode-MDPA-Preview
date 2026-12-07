@@ -25,11 +25,28 @@ import { flowBalance } from "./parser/flowBalance";
 import type { FlowBalanceSpec } from "./parser/flowBalance";
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams } from "./parser/boundaryFlux";
+import { computeTensorInvariants } from "./parser/tensorInvariants";
+import type { TensorInvariantsParams } from "./parser/tensorInvariants";
+import { computeSectionResultant, linearizeStressAlongPath } from "./parser/sectionResultant";
+import type { SectionResultantOptions, StressLinearizationParams } from "./parser/sectionResultant";
+import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombine";
+import type {
+  CombinationTerm,
+  CombineResult,
+  EnvelopeDef,
+  EnvelopeResult,
+  LoadCombinationDef,
+  LoadedLoadCase,
+} from "./parser/loadCaseCombine";
 import type { MdpaModel } from "./parser/types";
 import { markSingleOperationThread } from "./parser/meshio";
 
 // One analysis per worker thread, which then ends (see markSingleOperationThread).
 markSingleOperationThread();
+
+export type LoadCombineWorkerParams =
+  | { mode: "combine"; def: LoadCombinationDef; loadedTerms: Array<{ term: CombinationTerm; caseData: LoadedLoadCase }> }
+  | { mode: "envelope"; def: EnvelopeDef; loadedSources: LoadedLoadCase[] };
 
 /** The analyses that run here, with the (structured-cloned) parameters each takes. */
 export interface AnalysisParams {
@@ -47,6 +64,10 @@ export interface AnalysisParams {
   checkTetrahedra: TetrahedraCheckParams;
   flowBalance: { spec: FlowBalanceSpec };
   recoverFlux: RecoverFluxParams;
+  tensorInvariants: TensorInvariantsParams;
+  sectionResultant: SectionResultantOptions;
+  linearizeStress: StressLinearizationParams;
+  loadCombine: LoadCombineWorkerParams;
 }
 export type AnalysisKind = keyof AnalysisParams;
 
@@ -72,6 +93,16 @@ async function execute(req: AnalysisWorkRequest): Promise<unknown> {
     case "checkTetrahedra": return checkTetrahedraReport(req.model, req.params);
     case "flowBalance": return flowBalance(req.model, req.params.spec);
     case "recoverFlux": return recoverBoundaryFluxField(req.model, req.params);
+    case "tensorInvariants": {
+      const res = computeTensorInvariants(req.model, req.params);
+      return { fields: res.fields, principalGlyphs: res.principalGlyphs, summary: res.summary };
+    }
+    case "sectionResultant": return computeSectionResultant(req.model, req.params);
+    case "linearizeStress": return linearizeStressAlongPath(req.model, req.params);
+    case "loadCombine":
+      return req.params.mode === "combine"
+        ? (combineLoadCases(req.model, req.params.loadedTerms, req.params.def) satisfies CombineResult)
+        : (computeLoadEnvelope(req.model, req.params.loadedSources, req.params.def) satisfies EnvelopeResult);
     default: throw new Error(`Unknown analysis "${(req as { type: string }).type}".`);
   }
 }

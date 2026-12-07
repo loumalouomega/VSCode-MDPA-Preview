@@ -27,12 +27,17 @@ import {
   transformStops,
 } from "../src/parser/fieldScalars";
 import { ThresholdRule } from "../src/parser/thresholdCells";
-import { FieldMode, ScalarBarOrientation } from "../src/parser/paneView";
+import { FieldMode, GaussDisplayMode, ScalarBarOrientation } from "../src/parser/paneView";
+import {
+  TENSOR_INVARIANT_LABELS,
+  TensorInvariant,
+  VIEWER_TENSOR_INVARIANTS,
+} from "../src/parser/tensorInvariants";
 
 // Defined in the pure src/parser/paneView.ts (which holds the per-pane field
 // state and cannot import a DOM module) and re-exported here unchanged, so no
 // import site moved — the src/parser/opLabels.ts arrangement.
-export type { FieldMode, ScalarBarOrientation };
+export type { FieldMode, GaussDisplayMode, ScalarBarOrientation };
 
 export interface FieldPanelState {
   infos: FieldInfo[];
@@ -66,6 +71,10 @@ export interface FieldPanelState {
   thresholdRange?: [number, number];
   /** Nodal fields only: does a cell need every node in range, or just one? */
   thresholdRule: ThresholdRule;
+  /** Derived tensor invariant for symmetric tensor fields ("raw" uses raw components). */
+  tensorInvariant?: TensorInvariant | "raw";
+  /** Optional cylindrical coordinate transform axis for tensor fields. */
+  tensorCylindrical?: "none" | "x" | "y" | "z";
   /**
    * "Pane 2 of 4" while the split view is showing more than one viewport —
    * the panel edits the FOCUSED pane, so it has to say which one that is.
@@ -74,6 +83,8 @@ export interface FieldPanelState {
   paneLabel?: string;
   /** Display unit label for coloring/legends/inputs; undefined = the field's own unit. View-only. */
   displayUnit?: string;
+  /** Display mode when viewing an integration-point field (roadmap item 47). */
+  gaussDisplayMode?: GaussDisplayMode;
   /** Minimized to just the header — everything below it is skipped. */
   collapsed: boolean;
 }
@@ -86,7 +97,10 @@ export interface FieldPanelHandlers {
   onToggleMode(mode: FieldMode): void;
   onSelectColormap(name: string): void;
   onSelectComponent(c: FieldComponent): void;
+  onSelectTensorInvariant(inv: TensorInvariant | "raw"): void;
+  onSelectTensorCylindrical(axis: "none" | "x" | "y" | "z"): void;
   onSelectDisplayUnit(unit: string | undefined): void;
+  onSelectGaussDisplayMode?(mode: GaussDisplayMode): void;
   onRangeOverride(range: [number, number] | undefined): void;
   onLog(v: boolean): void;
   onBands(n: number): void;
@@ -231,7 +245,7 @@ export function renderFieldPanel(
   if (info?.recovered) {
     const rn = document.createElement("div");
     rn.className = "field-summary";
-    rn.textContent = t("Recovered from nodal reactions: a derived field, never saved or exported.");
+    rn.textContent = info.derivedNote ? t(info.derivedNote) : t("Recovered from nodal reactions: a derived field, never saved or exported.");
     container.appendChild(rn);
   }
   if (info?.hasVariableRow) {
@@ -258,6 +272,53 @@ export function renderFieldPanel(
     container.appendChild(row);
   }
 
+  // --- integration-point display choice (roadmap item 47) ---
+  // Shown only when the selected field carries integration-point data or is an
+  // Elemental field with a matching Nodal extrapolation.
+  if (info) {
+    const hasGp = !!info.integrationField;
+    const hasNodalCounterpart = state.infos.some(
+      (other) => other.field.kind === "Nodal" && other.field.variable === info.field.variable
+    );
+    const showGaussChoice = hasGp || (info.field.kind === "Elemental" && hasNodalCounterpart);
+    if (showGaussChoice) {
+      const segs = document.createElement("div");
+      segs.className = "ui-segments field-gauss-modes";
+      const activeMode: GaussDisplayMode = state.gaussDisplayMode ?? "elementMean";
+      const opts: { mode: GaussDisplayMode; label: string; title: string; enabled: boolean }[] = [
+        {
+          mode: "elementMean",
+          label: t("Element mean"),
+          title: t("Per-element constant mean of integration points (unsmoothed across elements)"),
+          enabled: true,
+        },
+        {
+          mode: "glyphs",
+          label: t("GP glyphs"),
+          title: t("Point glyphs at each integration point"),
+          enabled: !!info.integrationField?.coords,
+        },
+        {
+          mode: "nodalExtrapolated",
+          label: t("Nodal extrap."),
+          title: t("Solver's own nodal extrapolation when present"),
+          enabled: hasNodalCounterpart,
+        },
+      ];
+      for (const opt of opts) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ui-seg" + (activeMode === opt.mode ? " active" : "");
+        b.textContent = opt.label;
+        b.title = opt.title;
+        b.disabled = !opt.enabled;
+        b.addEventListener("click", () => handlers.onSelectGaussDisplayMode?.(opt.mode));
+        segs.appendChild(b);
+      }
+      container.appendChild(labeledRow("Gauss", segs));
+    }
+  }
+
   // --- mode selector (multi-toggle) ---
   container.appendChild(labeledRow("Modes", buildModeSelect(state, info, handlers)));
   const hint = document.createElement("div");
@@ -266,9 +327,16 @@ export function renderFieldPanel(
   container.appendChild(hint);
 
   const wantsColor = info && (state.modes.has("contour") || state.modes.has("quiver"));
+  const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
+
+  // --- tensor invariant & cylindrical frame controls ---
+  if (info?.isTensor) {
+    container.appendChild(buildTensorInvariantSelect(state, handlers));
+    container.appendChild(buildTensorCylindricalSelect(state, handlers));
+  }
 
   // --- vector component select (contour/iso/threshold — quiver stays magnitude) ---
-  if (info?.isVector && (state.modes.has("contour") || state.modes.has("iso") || state.modes.has("threshold"))) {
+  if (info?.isVector && !tensorDerived && (state.modes.has("contour") || state.modes.has("iso") || state.modes.has("threshold"))) {
     container.appendChild(buildComponentSelect(state, handlers, info.field.components));
   }
 
@@ -282,7 +350,7 @@ export function renderFieldPanel(
   }
 
   // --- iso controls ---
-  if (info && !info.isVector && state.modes.has("iso")) {
+  if (info && (!info.isVector || tensorDerived) && state.modes.has("iso")) {
     if (!state.hasVolume) {
       const note = document.createElement("div");
       note.className = "field-summary";
@@ -292,8 +360,8 @@ export function renderFieldPanel(
     container.appendChild(buildIsoControls(state, info, handlers));
   }
 
-  // --- quiver controls ---
-  if (info && info.isVector && state.modes.has("quiver")) {
+  // --- quiver / principal-direction controls ---
+  if (info && (info.isVector || info.isTensor) && state.modes.has("quiver")) {
     container.appendChild(buildScaleSlider(state, handlers));
   }
 
@@ -329,7 +397,7 @@ function buildVariableSelect(state: FieldPanelState, handlers: FieldPanelHandler
     // A ● marks fields claimed by a Variables row — the two panels share one
     // inventory (see webview/fieldRegistry.ts), so the lists cannot disagree.
     opt.textContent =
-      `${labelWithUnit(info.field)} (${info.field.kind}, ${tag}${info.recovered ? ", recovered" : ""})` + (info.hasVariableRow ? " ●" : "");
+      `${labelWithUnit(info.field)} (${info.field.kind}, ${tag}${info.recovered ? (info.derivedNote ? ", derived" : ", recovered") : ""})` + (info.hasVariableRow ? " ●" : "");
     if (info.key === state.selectedKey) opt.selected = true;
     sel.appendChild(opt);
   }
@@ -351,21 +419,26 @@ function buildModeSelect(
   handlers: FieldPanelHandlers
 ): HTMLElement {
   const wrap = document.createElement("div");
-  wrap.className = "field-modes";
+  wrap.className = "ui-segments ui-segments-bordered ui-segments-grid";
   const hasVector = state.infos.some(isDeformable);
+  const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
   const modes: { mode: FieldMode; label: string; enabled: boolean; title: string }[] = [
     { mode: "contour", label: "Contour", enabled: !!info, title: "Color map on the mesh" },
     {
       mode: "quiver",
-      label: "Quiver",
-      enabled: !!info?.isVector,
-      title: info?.isVector ? "Vector arrows" : "Requires a vector field",
+      label: info?.isTensor ? "Principal" : "Quiver",
+      enabled: !!(info?.isVector || info?.isTensor),
+      title: info?.isTensor
+        ? "Principal-direction line glyphs (tension / compression)"
+        : info?.isVector
+        ? "Vector arrows"
+        : "Requires a vector or tensor field",
     },
     {
       mode: "iso",
       label: "Isosurface",
-      enabled: !!info && !info.isVector,
-      title: info && !info.isVector ? "Scalar isosurface" : "Requires a scalar field",
+      enabled: !!info && (!info.isVector || tensorDerived),
+      title: info && (!info.isVector || tensorDerived) ? "Scalar isosurface" : "Requires a scalar field",
     },
     {
       mode: "deformed",
@@ -411,6 +484,51 @@ function buildComponentSelect(state: FieldPanelState, handlers: FieldPanelHandle
     handlers.onSelectComponent(v === "mag" ? "mag" : (Number(v) as FieldComponent));
   });
   return labeledRow("Component", sel);
+}
+
+function buildTensorInvariantSelect(state: FieldPanelState, handlers: FieldPanelHandlers): HTMLElement {
+  const sel = document.createElement("select");
+  sel.className = "field-select";
+  const current = state.tensorInvariant ?? "vonMises";
+  for (const inv of VIEWER_TENSOR_INVARIANTS) {
+    const opt = document.createElement("option");
+    opt.value = inv;
+    opt.textContent = `${TENSOR_INVARIANT_LABELS[inv]} (derived)`;
+    if (inv === current) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  const raw = document.createElement("option");
+  raw.value = "raw";
+  raw.textContent = t("Raw components");
+  if (current === "raw") raw.selected = true;
+  sel.appendChild(raw);
+  sel.addEventListener("change", () => {
+    handlers.onSelectTensorInvariant(sel.value as TensorInvariant | "raw");
+  });
+  return labeledRow("Invariant", sel);
+}
+
+function buildTensorCylindricalSelect(state: FieldPanelState, handlers: FieldPanelHandlers): HTMLElement {
+  const sel = document.createElement("select");
+  sel.className = "field-select";
+  const current = state.tensorCylindrical ?? "none";
+  const opts: { value: "none" | "x" | "y" | "z"; label: string }[] = [
+    { value: "none", label: t("Cartesian (off)") },
+    { value: "x", label: t("Cylindrical about X") },
+    { value: "y", label: t("Cylindrical about Y") },
+    { value: "z", label: t("Cylindrical about Z") },
+  ];
+  for (const o of opts) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.value === current) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", () => {
+    handlers.onSelectTensorCylindrical(sel.value as "none" | "x" | "y" | "z");
+  });
+  return labeledRow("Frame", sel);
 }
 
 function buildUnitSelect(state: FieldPanelState, info: FieldInfo, handlers: FieldPanelHandlers): HTMLElement | undefined {

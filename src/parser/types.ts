@@ -3,6 +3,7 @@
 // `operations.ts` uses for `OpRecord`/`opLabels.ts`).
 import type { PropertySet } from "./propertiesParser";
 import type { ConstraintBlock } from "./constraintsParser";
+import type { IntegrationPointField } from "./gaussPoints";
 
 export type EntityKind = "Elements" | "Conditions" | "Geometries";
 
@@ -137,6 +138,12 @@ export interface MdpaModel {
    * Plain JSON, never a `Map`, for the reason stated on `properties`.
    */
   constraints?: ConstraintBlock[];
+  /**
+   * Integration-point (Gauss-point) results read from GiD `.post.res` `OnGaussPoints`
+   * blocks or VTK cell-data Gauss fields (roadmap item 47). Kept separate from
+   * `fields` so `.mdpa` writers never serialize multi-GP arrays into `ElementalData`.
+   */
+  integrationFields?: IntegrationPointField[];
   /**
    * Global (scalar) variable SPECS, by output name — e.g. `max_h →
    * {variable: "h", kind: "Nodal", reduction: "max"}` (see `globalReduce.ts`).

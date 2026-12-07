@@ -26,7 +26,7 @@ import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
 import { lodSurface } from "./parser/lodSurface";
-import { probeAlongPath } from "./parser/pathProbe";
+import { downsampleProbeResult, probeAlongPath } from "./parser/pathProbe";
 import type { ProbeParams, ProbeResult } from "./parser/pathProbe";
 import { ANALYSIS_CANCELLED } from "./analysisWorkerClient";
 import type { WatertightReport } from "./parser/watertight";
@@ -34,12 +34,36 @@ import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlines";
 import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { traceParticlesFromPath } from "./parser/particleSeries";
+import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
+import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
+import {
+  computeSectionResultant,
+  linearizeStressAlongPath,
+  SectionResultantOptions,
+  SectionResultantReport,
+  StressLinearizationParams,
+  StressLinearizationReport,
+} from "./parser/sectionResultant";
+import {
+  combineLoadCases,
+  computeLoadEnvelope,
+  computeMeshGeometryHash,
+  type CombineResult,
+  type EnvelopeDef,
+  type EnvelopeResult,
+  type LoadCombinationDef,
+  type LoadedLoadCase,
+} from "./parser/loadCaseCombine";
+import { loadCaseFromFile } from "./loadCaseHost";
+import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
-  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "recoverFlux",
+  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "recoverFlux", "tensorInvariants",
+  "sectionResultant", "linearizeStress", "loadCombine",
 ]);
 
 export interface MeshAnalysisMessage extends FeatureEdgeOptions {
@@ -65,6 +89,10 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   seq?: number;
   /** Streamlines kind (`variable` names the Nodal vector field): where to seed and the integration bounds — see streamlines.ts. */
   seeds?: StreamSeeds;
+  traceMode?: "streamline" | "pathline" | "streakline";
+  sourcePath?: string;
+  substepsPerFrame?: number;
+  releaseCount?: number;
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
   maxLength?: number;
@@ -76,6 +104,16 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   /** Recover-flux kind: the SubModelPart of faces and the output name (`variable` names the nodal reactions) — see boundaryFlux.ts. */
   part?: string;
   output?: string;
+  /** Tensor-invariants kind: parameters for derived invariants, cylindrical transform, and principal glyphs. */
+  tensor?: TensorInvariantsParams;
+  /** Section-resultant kind: cut plane and stress/section-force options. */
+  sectionResultant?: SectionResultantOptions;
+  /** Linearize-stress kind: two-point path and stress tensor options. */
+  linearizeStress?: StressLinearizationParams;
+  /** Load-combine kind: combination or envelope definition. */
+  loadCombine?:
+    | { mode: "combine"; def: LoadCombinationDef }
+    | { mode: "envelope"; def: EnvelopeDef; combinations?: LoadCombinationDef[] };
 }
 
 /**
@@ -93,6 +131,7 @@ export async function runMeshAnalysis(
   model: MdpaModel | undefined,
   opts: StreamlineOptions & {
     traceRunner?: (model: MdpaModel, params: StreamlineParams, opts?: StreamlineOptions) => Promise<StreamlineResult>;
+    particleRunner?: (fsPath: string, params: ParticleTraceParams, opts?: ParticleTraceOptions) => Promise<ParticleTraceResult>;
     /** Worker seam for the line probe (roadmap item 2): the providers pass `runProbeInWorker`. */
     probeRunner?: (model: MdpaModel, params: ProbeParams, opts?: { signal?: AbortSignal }) => Promise<ProbeResult>;
     /** Worker seams for the other wasm-backed analyses (roadmap item 2): the providers pass the `run*InWorker` wrappers. */
@@ -107,6 +146,14 @@ export async function runMeshAnalysis(
     checkTetrahedraRunner?: (model: MdpaModel, params: { zeroVolumeFactor?: number }, opts?: { signal?: AbortSignal }) => ReturnType<typeof checkTetrahedraReport>;
     flowBalanceRunner?: (model: MdpaModel, spec: FlowBalanceSpec, opts?: { signal?: AbortSignal }) => Promise<FlowBalance>;
     recoverFluxRunner?: (model: MdpaModel, params: RecoverFluxParams, opts?: { signal?: AbortSignal }) => Promise<RecoveredFlux>;
+    tensorInvariantsRunner?: (
+      model: MdpaModel,
+      params: TensorInvariantsParams,
+      opts?: { signal?: AbortSignal }
+    ) => Promise<Pick<TensorInvariantsResult, "fields" | "principalGlyphs" | "summary">>;
+    sectionResultantRunner?: (model: MdpaModel, params: SectionResultantOptions, opts?: { signal?: AbortSignal }) => Promise<SectionResultantReport>;
+    linearizeStressRunner?: (model: MdpaModel, params: StressLinearizationParams, opts?: { signal?: AbortSignal }) => Promise<StressLinearizationReport>;
+    loadCombineRunner?: (model: MdpaModel, params: LoadCombineWorkerParams, opts?: { signal?: AbortSignal }) => Promise<CombineResult | EnvelopeResult>;
   } = {}
 ): Promise<Record<string, unknown>> {
   const kind = msg.kind ?? "";
@@ -197,15 +244,85 @@ export async function runMeshAnalysis(
         { points: points as [number, number, number][], samples: msg.samples ?? 101, variable },
         { signal: opts.signal }
       );
-      return { type: "meshAnalysisResult", kind, probe, seq: msg.seq };
+      return { type: "meshAnalysisResult", kind, probe: downsampleProbeResult(probe), seq: msg.seq };
     }
     if (kind === "streamlines") {
-      // Steady streamlines of the CURRENT frame, drawn as a live overlay. The same
-      // `traceStreamlines` core `mesh_derive` kind "streamlines" writes to a file,
-      // so the picture and the export cannot disagree. The reply repeats `seq` so
-      // the webview can drop a straggler that a newer request has superseded.
+      // Steady streamlines of the CURRENT frame, or transient pathlines /
+      // streaklines across the series. The reply repeats `seq` so the webview
+      // can drop a straggler that a newer request has superseded.
       if (!msg.variable) return { type: "meshAnalysisResult", kind, message: "Pick a Nodal vector field to trace.", seq: msg.seq };
       if (!msg.seeds) return { type: "meshAnalysisResult", kind, message: "Choose where to seed the streamlines.", seq: msg.seq };
+      if (msg.traceMode === "pathline" || msg.traceMode === "streakline") {
+        if (!msg.sourcePath) {
+          return { type: "meshAnalysisResult", kind, message: "Pathlines and streaklines require a file-backed time series.", seq: msg.seq };
+        }
+        const pr = await (opts.particleRunner ?? traceParticlesFromPath)(
+          msg.sourcePath,
+          {
+            mode: msg.traceMode,
+            variable: msg.variable,
+            seeds: msg.seeds,
+            substepsPerFrame: msg.substepsPerFrame,
+            releaseCount: msg.releaseCount,
+            maxSeeds: msg.maxSeeds,
+          },
+          { signal: opts.signal, onProgress: opts.onProgress }
+        );
+        let totalPts = 0;
+        let totalSegs = 0;
+        for (const l of pr.lines) {
+          const n = l.points.length / 3;
+          if (n >= 2) {
+            totalPts += n;
+            totalSegs += n - 1;
+          }
+        }
+        const points = new Float32Array(totalPts * 3);
+        const speed = new Float32Array(totalPts);
+        const lines = new Uint32Array(totalSegs * 3);
+        const termination = new Int32Array(totalSegs);
+        let pi = 0;
+        let li = 0;
+        for (const l of pr.lines) {
+          const n = l.points.length / 3;
+          if (n < 2) continue;
+          const start = pi;
+          for (let k = 0; k < n; k++) {
+            points[pi * 3] = l.points[k * 3];
+            points[pi * 3 + 1] = l.points[k * 3 + 1];
+            points[pi * 3 + 2] = l.points[k * 3 + 2];
+            speed[pi] = l.speed[k];
+            if (k > 0) {
+              lines[li * 3] = 2;
+              lines[li * 3 + 1] = start + k - 1;
+              lines[li * 3 + 2] = start + k;
+              termination[li] = l.termination;
+              li++;
+            }
+            pi++;
+          }
+        }
+        const label = pr.mode === "pathline" ? "Pathlines" : "Streaklines";
+        const movingNote = pr.usedMovingMesh ? " (moving mesh: MESH_DISPLACEMENT)" : "";
+        const cancelNote = pr.cancelled ? " — cancelled (partial)" : "";
+        const summary = `${label}: ${pr.lines.length} trace${pr.lines.length === 1 ? "" : "s"} from ${pr.seeds.length} seed${pr.seeds.length === 1 ? "" : "s"} over t=[${pr.times[0].toPrecision(3)}, ${pr.times[1].toPrecision(3)}]${movingNote}${cancelNote}.`;
+        return {
+          type: "meshAnalysisResult",
+          kind,
+          seq: msg.seq,
+          summary,
+          streamlines: {
+            points,
+            lines,
+            speed,
+            termination,
+            lineCount: pr.lines.length,
+            seedCount: pr.seeds.length,
+            rejected: Math.max(0, pr.seeds.length - pr.lines.length),
+            truncated: pr.cancelled,
+          },
+        };
+      }
       const r = await (opts.traceRunner ?? traceStreamlines)(
         model,
         {
@@ -258,6 +375,79 @@ export async function runMeshAnalysis(
         signal
       );
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: report.message, recovered: { field, report } };
+    }
+    if (kind === "tensorInvariants") {
+      if (!msg.tensor?.variable) return { type: "meshAnalysisResult", kind, message: "Choose a tensor field.", seq: msg.seq };
+      const res = await (opts.tensorInvariantsRunner ?? (async (m, p) => {
+        const r = computeTensorInvariants(m, p);
+        return { fields: r.fields, principalGlyphs: r.principalGlyphs, summary: r.summary };
+      }))(model, msg.tensor, signal);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, tensorResult: res };
+    }
+    if (kind === "sectionResultant") {
+      if (!msg.sectionResultant) return { type: "meshAnalysisResult", kind, message: "Specify the section plane and field.", seq: msg.seq };
+      const report = await (opts.sectionResultantRunner ?? (async (m, p) => computeSectionResultant(m, p)))(
+        model,
+        msg.sectionResultant,
+        signal
+      );
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report };
+    }
+    if (kind === "linearizeStress") {
+      if (!msg.linearizeStress) return { type: "meshAnalysisResult", kind, message: "Specify the two-point path and stress field.", seq: msg.seq };
+      const report = await (opts.linearizeStressRunner ?? (async (m, p) => linearizeStressAlongPath(m, p)))(
+        model,
+        msg.linearizeStress,
+        signal
+      );
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report };
+    }
+    if (kind === "loadCombine") {
+      if (!msg.loadCombine) return { type: "meshAnalysisResult", kind, message: "Specify a combination or envelope.", seq: msg.seq };
+      const lc = msg.loadCombine;
+      let workerParams: LoadCombineWorkerParams;
+      if (lc.mode === "combine") {
+        const loadedTerms = await Promise.all(
+          lc.def.terms.map(async (term) => ({
+            term,
+            caseData: await loadCaseFromFile(term.path, { frame: term.frame, label: term.label, signal: opts.signal }),
+          }))
+        );
+        workerParams = { mode: "combine", def: lc.def, loadedTerms };
+      } else {
+        const comboByName = new Map((lc.combinations ?? []).map((c) => [c.name, c]));
+        const loadedSources: LoadedLoadCase[] = [];
+        for (const src of lc.def.sources) {
+          if (src.combination) {
+            const cdef = comboByName.get(src.combination);
+            if (!cdef) throw new Error(`Unknown combination "${src.combination}" referenced by envelope "${lc.def.name}".`);
+            const cTerms = await Promise.all(
+              cdef.terms.map(async (term) => ({
+                term,
+                caseData: await loadCaseFromFile(term.path, { frame: term.frame, label: term.label, signal: opts.signal }),
+              }))
+            );
+            const comb = combineLoadCases(model, cTerms, cdef);
+            loadedSources.push({
+              label: src.label?.trim() || cdef.name,
+              path: cTerms[0].caseData.path,
+              model: { ...model, fields: comb.fields },
+              meshHash: computeMeshGeometryHash(model),
+              isNonlinear: comb.linearityWarnings.length > 0,
+              analysisType: comb.linearityWarnings.length > 0 ? "non_linear" : undefined,
+            });
+          } else if (src.path) {
+            loadedSources.push(await loadCaseFromFile(src.path, { frame: src.frame, label: src.label, signal: opts.signal }));
+          }
+        }
+        workerParams = { mode: "envelope", def: lc.def, loadedSources };
+      }
+      const res = await (opts.loadCombineRunner ?? (async (m, p) => (
+        p.mode === "combine"
+          ? combineLoadCases(m, p.loadedTerms, p.def)
+          : computeLoadEnvelope(m, p.loadedSources, p.def)
+      )))(model, workerParams, signal);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, loadCombineResult: res };
     }
     return { type: "meshAnalysisResult", kind, message: `Unknown analysis "${kind}".` };
   } catch (err) {

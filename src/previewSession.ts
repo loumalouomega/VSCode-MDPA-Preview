@@ -46,6 +46,13 @@ import {
   sessionFileName,
   tabMarkerAction,
 } from "./parser/previewSessionCore";
+import {
+  EMBEDDER_PROTOCOL_VERSION,
+  buildCommandCatalogue,
+  buildHistoryState,
+  resolveEmbedderCommandInvocation,
+} from "./parser/embedderContract";
+import { MENU_ACTION_COMMANDS } from "./webviewChrome";
 
 /**
  * Messages addressed to the preview of a given mesh file, delivered once that
@@ -179,10 +186,13 @@ export class PreviewSession {
 
   constructor(private readonly deps: PreviewSessionDeps) {
     liveSessions.add(this);
-    this.disposables.push(deps.panel.webview.onDidReceiveMessage((m: { type?: unknown }) => {
+    this.disposables.push(deps.panel.webview.onDidReceiveMessage((m: { type?: unknown } & Record<string, unknown>) => {
       if (m?.type === "ready") {
         this.webviewReady = true;
         this.flushPending();
+        this.postHistoryState();
+      } else {
+        this.handleEmbedderMessage(m);
       }
     }));
     this.engineOff = onEngineChange(() => this.postEngineStatus());
@@ -427,6 +437,89 @@ export class PreviewSession {
       this.deps.onDirty(this.document);
     }
     this.docInfo?.sync();
+    this.postHistoryState();
+  }
+
+  /** Emits the additive `historyState` embedder event (roadmap item 73b). */
+  public postHistoryState(): void {
+    if (this.disposed) return;
+    const st = this.history.state();
+    this.postRaw(
+      buildHistoryState({
+        canUndo: st.canUndo,
+        canRedo: st.canRedo,
+        undoLabel: st.canUndo ? st.ops[st.cursor - 1]?.label : undefined,
+        redoLabel: st.canRedo ? st.ops[st.cursor]?.label : undefined,
+        appliedCount: st.cursor,
+        undoneCount: st.ops.length - st.cursor,
+      }) as unknown as Record<string, unknown>
+    );
+  }
+
+  /**
+   * Handles additive embedder-contract messages (`getCommandCatalogue`,
+   * `getHistoryState`, `invokeCommand`); returns true when handled.
+   */
+  public handleEmbedderMessage(msg: Record<string, unknown>): boolean {
+    if (!msg || typeof msg.type !== "string") return false;
+    if (msg.type === "getCommandCatalogue") {
+      const st = this.history.state();
+      const commands = buildCommandCatalogue(
+        {
+          hasModel: Boolean(this.lastModel),
+          canUndo: st.canUndo,
+          canRedo: st.canRedo,
+          hasHistory: st.ops.length > 0,
+          isBusy: this.opRunner?.busy() ?? false,
+        },
+        MENU_ACTION_COMMANDS
+      );
+      this.postRaw({
+        type: "commandCatalogue",
+        version: EMBEDDER_PROTOCOL_VERSION,
+        requestId: msg.requestId,
+        commands,
+      });
+      return true;
+    }
+    if (msg.type === "getHistoryState") {
+      this.postHistoryState();
+      return true;
+    }
+    if (msg.type === "invokeCommand") {
+      const id = typeof msg.id === "string" ? msg.id : "";
+      const args =
+        msg.args && (typeof msg.args === "object" || typeof msg.args === "string")
+          ? (msg.args as Record<string, unknown> | string)
+          : undefined;
+      const resolved = resolveEmbedderCommandInvocation(id, args, MENU_ACTION_COMMANDS);
+      if (!resolved.ok) {
+        this.postRaw({
+          type: "commandResult",
+          cmdId: msg.requestId,
+          ok: false,
+          message: resolved.error,
+        });
+        return true;
+      }
+      if ("menuAction" in resolved) {
+        void vscode.commands.executeCommand(resolved.commandId);
+        return true;
+      }
+      const action = resolved.action;
+      if (action.kind === "op") {
+        if (this.opRunner) void this.opRunner.applyOperation(action.message);
+        else this.postRaw({ type: "embedderInvoke", action });
+      } else if (action.kind === "post" && action.message.type === "opUndo") {
+        this.doUndo();
+      } else if (action.kind === "post" && action.message.type === "opRedo") {
+        this.doRedo();
+      } else {
+        this.postRaw({ type: "embedderInvoke", action });
+      }
+      return true;
+    }
+    return false;
   }
 
   /**

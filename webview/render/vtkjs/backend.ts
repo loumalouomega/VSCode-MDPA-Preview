@@ -36,6 +36,7 @@ import vtkHardwareSelector from "@kitware/vtk.js/Rendering/OpenGL/HardwareSelect
 import * as HardwareSelectorConstants from "@kitware/vtk.js/Rendering/OpenGL/HardwareSelector/Constants";
 import { FieldAssociations } from "@kitware/vtk.js/Common/DataModel/DataSet/Constants";
 import vtkPolyDataNormals from "@kitware/vtk.js/Filters/Core/PolyDataNormals";
+import { computeFeatureNormals } from "../../../src/parser/render/featureNormals";
 import vtkCellPicker from "@kitware/vtk.js/Rendering/Core/CellPicker";
 import vtkArrowSource from "@kitware/vtk.js/Filters/Sources/ArrowSource";
 import vtkSphereSource from "@kitware/vtk.js/Filters/Sources/SphereSource";
@@ -140,21 +141,58 @@ class VtkJsGeometry implements RGeometry {
     readonly data?: DisplayGeometry,
     readonly glyphs?: { set: GlyphSet; source: any }
   ) {}
-  private smooth: any;
-  /** The polydata with averaged point normals attached, built once on first use. */
-  smoothPolyData(): any {
-    if (!this.smooth) {
-      const f: any = vtkPolyDataNormals.newInstance();
-      f.setInputData(this.polyData);
-      f.update();
-      this.smooth = f.getOutputData();
+  private smooth = new Map<number, any>();
+  /**
+   * The polydata with point normals attached, built once per feature angle.
+   * At 180 degrees every cell at a point is averaged (vtk.js
+   * `PolyDataNormals`); below that the points are split along hard edges by
+   * `computeFeatureNormals` (display only, cell order unchanged).
+   */
+  smoothPolyData(angle = 180): any {
+    const key = angle >= 180 ? 180 : angle;
+    let out = this.smooth.get(key);
+    if (!out) {
+      if (key >= 180 || !this.polyData.getPolys().getNumberOfValues()) {
+        const f: any = vtkPolyDataNormals.newInstance();
+        f.setInputData(this.polyData);
+        f.update();
+        out = f.getOutputData();
+      } else {
+        out = splitNormalsPolyData(this.polyData, key);
+      }
+      this.smooth.set(key, out);
     }
-    return this.smooth;
+    return out;
   }
   // vtk.js data objects are garbage collected with the mappers that reference
   // them; the scene code never deleted polydata explicitly, and removing a
   // layer already deletes every actor over it.
   dispose(): void {}
+}
+
+/** Builds the feature-angle smooth copy of `src` (points split along hard edges, normals attached). */
+function splitNormalsPolyData(src: any, angle: number): any {
+  const pts: Float32Array = src.getPoints().getData();
+  const polys: Uint32Array = src.getPolys().getData();
+  const r = computeFeatureNormals(pts, polys, angle);
+  const pd = vtkPolyData.newInstance();
+  pd.getPoints().setData(r.points, 3);
+  pd.getPolys().setData(r.polys);
+  const lines = src.getLines().getData();
+  if (lines && lines.length > 0) pd.getLines().setData(lines);
+  const verts = src.getVerts().getData();
+  if (verts && verts.length > 0) pd.getVerts().setData(verts);
+  const ps = src.getPointData().getScalars();
+  if (ps) {
+    const from: ArrayLike<number> = ps.getData();
+    const to = new (from.constructor as { new (n: number): Float32Array })(r.pointSource.length);
+    for (let i = 0; i < r.pointSource.length; i++) to[i] = from[r.pointSource[i]];
+    pd.getPointData().setScalars(vtkDataArray.newInstance({ name: ps.getName(), numberOfComponents: 1, values: to }));
+  }
+  const cs = src.getCellData().getScalars();
+  if (cs) pd.getCellData().setScalars(cs);
+  pd.getPointData().setNormals(vtkDataArray.newInstance({ name: "Normals", numberOfComponents: 3, values: r.normals }));
+  return pd;
 }
 
 function meshPolyData(g: DisplayGeometry): any {
@@ -246,7 +284,7 @@ class VtkJsProp implements RProp {
       }
     } else {
       mapper = vtkMapper.newInstance();
-      mapper.setInputData(this.smoothShading ? g.smoothPolyData() : g.polyData);
+      mapper.setInputData(this.smoothShading ? g.smoothPolyData(this.smoothAngle) : g.polyData);
     }
     this.mapper = mapper;
     if (this.coloring) this.applyColoring(this.coloring);
@@ -264,14 +302,17 @@ class VtkJsProp implements RProp {
   }
 
   private smoothShading = false;
+  private smoothAngle = 30;
 
   setStyle(s: PropStyle): void {
     const p = this.actor.getProperty();
-    if (s.smoothShading !== undefined && s.smoothShading !== this.smoothShading) {
-      this.smoothShading = s.smoothShading;
+    const angleChanged = s.smoothAngle !== undefined && s.smoothAngle !== this.smoothAngle;
+    if (angleChanged) this.smoothAngle = s.smoothAngle as number;
+    if ((s.smoothShading !== undefined && s.smoothShading !== this.smoothShading) || (angleChanged && this.smoothShading)) {
+      if (s.smoothShading !== undefined) this.smoothShading = s.smoothShading;
       if (this.geometry?.kind === "mesh" && this.mapper) {
-        this.mapper.setInputData(s.smoothShading ? this.geometry.smoothPolyData() : this.geometry.polyData);
-        if (s.smoothShading) p.setInterpolationToPhong();
+        this.mapper.setInputData(this.smoothShading ? this.geometry.smoothPolyData(this.smoothAngle) : this.geometry.polyData);
+        if (this.smoothShading) p.setInterpolationToPhong();
         else p.setInterpolationToGouraud(); // vtk.js default
       }
     }
@@ -541,17 +582,31 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
   const istyle = vtkInteractorStyleManipulator.newInstance();
   const rotateManip = vtkMouseCameraTrackballRotateManipulator.newInstance({ button: 1 });
   const panManipLeft = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 1 });
+  const panManipLeftShift = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 1, shift: true });
   const panManipMiddle = vtkMouseCameraTrackballPanManipulator.newInstance({ button: 2 });
+  const rotateManipMiddleShift = vtkMouseCameraTrackballRotateManipulator.newInstance({ button: 2, shift: true });
   const zoomManip = vtkMouseCameraTrackballZoomManipulator.newInstance({ scrollEnabled: true, dragEnabled: false });
   const zoomManipRight = vtkMouseCameraTrackballZoomManipulator.newInstance({ button: 3 });
-  const setMode = (mode: "rotate" | "pan"): void => {
+  let curMode: "rotate" | "pan" = "rotate";
+  let curPreset: "default" | "fusion" | "touchpad" = "default";
+  const applyInteractor = (): void => {
     istyle.removeAllMouseManipulators();
-    istyle.addMouseManipulator(mode === "rotate" ? rotateManip : panManipLeft);
+    istyle.addMouseManipulator(curMode === "rotate" ? rotateManip : panManipLeft);
+    if (curPreset === "touchpad") istyle.addMouseManipulator(panManipLeftShift);
     istyle.addMouseManipulator(panManipMiddle);
+    if (curPreset === "fusion") istyle.addMouseManipulator(rotateManipMiddleShift);
     istyle.addMouseManipulator(zoomManip);
     istyle.addMouseManipulator(zoomManipRight);
   };
-  setMode("rotate");
+  const setMode = (mode: "rotate" | "pan"): void => {
+    curMode = mode;
+    applyInteractor();
+  };
+  const setNavPreset = (preset: "default" | "fusion" | "touchpad"): void => {
+    curPreset = preset;
+    applyInteractor();
+  };
+  applyInteractor();
   grw.getInteractor().setInteractorStyle(istyle);
   grw.resize();
 
@@ -679,6 +734,7 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
       return views.get(grw.getInteractor().getCurrentRenderer());
     },
     setInteractionMode: setMode,
+    setNavPreset,
     createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker {
       // vtk.js's widget follows the poked renderer itself, so `getView` is not needed here.
       void getView;

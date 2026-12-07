@@ -82,11 +82,15 @@ export interface PropStyle {
   backfaceCulling?: boolean;
   /**
    * Gouraud-style smooth shading from averaged point normals (vtk.js
-   * `PolyDataNormals`). Display only; it rounds hard edges because the filter
-   * has no feature angle, so it suits smooth surfaces. Mesh geometry only —
-   * glyph layers ignore it. Needs `caps.displayFilters`.
+   * `PolyDataNormals`), or split normals above `smoothAngle`. Display only.
+   * Mesh geometry only — glyph layers ignore it. Needs `caps.displayFilters`.
    */
   smoothShading?: boolean;
+  /**
+   * Feature angle in degrees for `smoothShading` (default 30): faces meeting at
+   * a sharper angle keep a crisp edge; 180 averages every cell at a point.
+   */
+  smoothAngle?: number;
 }
 
 /** A per-point array carried by a glyph set. */

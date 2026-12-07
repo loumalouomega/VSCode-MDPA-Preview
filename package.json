@@ -2,7 +2,7 @@
   "name": "vscode-mdpa",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "5.42.0",
+  "version": "5.43.0",
   "icon": "images/icon_transparency.png",
   "publisher": "kratos-multiphysics",
   "license": "AGPL-3.0-or-later",
@@ -629,6 +629,21 @@
       {
         "command": "kratos.mdpa.recoverFlux",
         "title": "%command.kratos.mdpa.recoverFlux.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.sectionResultant",
+        "title": "%command.kratos.mdpa.sectionResultant.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.loadCombine",
+        "title": "%command.kratos.mdpa.loadCombine.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.modeAnimation",
+        "title": "%command.kratos.mdpa.modeAnimation.title%",
         "category": "%category.KratosMdpa%"
       },
       {
@@ -1339,6 +1354,7 @@
     "package": "node esbuild.js --production",
     "typecheck": "tsc --noEmit -p ./",
     "build:icons": "cd icons && make ts",
+    "icons:sheet": "node icons/icon-sheet.mjs",
     "build:mdpa-wasm": "node scripts/build-mdpa-wasm.mjs",
     "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261018",
     "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
@@ -1360,14 +1376,14 @@
     "@types/cors": "^2.8.17",
     "@types/ejs": "^3.1.5",
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/vscode": "^1.146.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.4.5"
   },
   "dependencies": {
-    "@kitware/vtk.js": "^38.1.0",
+    "@kitware/vtk.js": "^38.1.1",
     "@kratos-flowgraph/flowgraph": "^1.0.2",
     "@loumalouomega/mmg-wasm": "^0.1.0",
     "@meshioplusplus/wasm": "^20.1.0",
@@ -1376,8 +1392,8 @@
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "gifenc": "1.0.3",
-    "mediabunny": "1.66.2",
-    "plotly.js-strict-dist-min": "4.3.0",
+    "mediabunny": "1.66.5",
+    "plotly.js-strict-dist-min": "4.3.1",
     "pyodide": "^314.0.8",
     "seek-bzip": "^2.0.0",
     "zod": "^4.6.7"
@@ -1401,6 +1417,7 @@
     "qs": "^6.16.0",
     "browserslist": "^4.28.8",
     "fast-uri": "^3.1.8",
+    "cross-spawn": "^8.0.0",
     "@kitware/vtk.js": {
       "shelljs": "^0.10.0"
     },

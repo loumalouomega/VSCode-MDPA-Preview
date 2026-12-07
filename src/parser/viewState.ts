@@ -37,6 +37,7 @@ import { PaneLayoutId, isPaneLayout, paneCount } from "./paneLayout";
 import { validatePaneHidden } from "./paneVisibility";
 import { SavedLink, validateSavedLink } from "./previewLink";
 import { SelectionSet, serializeSelectionSets, validateSelectionSets } from "./selectionCore";
+import type { EnvelopeDef, LoadCombinationDef } from "./loadCaseCombine";
 import {
   ClipAxis,
   FieldMode,
@@ -93,6 +94,8 @@ export interface ViewState {
   sector?: { axis: "x" | "y" | "z"; copies: number; angleDeg?: number };
   /** View-only exploded view by top-level SubModelPart (roadmap item 61). Exclusive with the symmetry views. Omitted = off. */
   explode?: { factor: number; axis?: "x" | "y" | "z" };
+  /** View-only mode-shape animation state (roadmap item 48). Omitted = off. */
+  mode?: { vector: string; frames: number; phase: number };
   /** Element or condition id labels (roadmap item 60). Omitted = node labels / labels off. */
   labels?: { target: "element" | "condition"; source: "id" | "propertyId" | "smp" | "field" };
   /** The Field panel was open (so the saved field overlays are drawn on restore). Omitted = closed. */
@@ -130,6 +133,10 @@ export interface ViewState {
    * installs them, so a second prune here would be the same rule in two places.
    */
   selections: SelectionSet[];
+  /** Saved load-case combinations (roadmap item 54). */
+  combinations?: LoadCombinationDef[];
+  /** Saved load-case envelopes (roadmap item 54). */
+  envelopes?: EnvelopeDef[];
 }
 
 export const MAX_PANES = 4;
@@ -184,6 +191,7 @@ export function isEmptyViewState(v: ViewState): boolean {
     v.revolve === undefined &&
     v.sector === undefined &&
     v.explode === undefined &&
+    v.mode === undefined &&
     v.labels === undefined &&
     v.panes.length === 0 &&
     !v.fieldPanel &&
@@ -192,7 +200,9 @@ export function isEmptyViewState(v: ViewState): boolean {
     Object.keys(v.layerOpacity).length === 0 &&
     Object.keys(v.layerPaneHidden).length === 0 &&
     v.selections.length === 0 &&
-    v.link === undefined
+    v.link === undefined &&
+    !(v.combinations && v.combinations.length > 0) &&
+    !(v.envelopes && v.envelopes.length > 0)
   );
 }
 
@@ -422,6 +432,23 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
     } else warnings.push("View sidecar explode is malformed — ignored.");
   }
 
+  if (r.mode !== undefined) {
+    const m = r.mode as { vector?: unknown; frames?: unknown; phase?: unknown } | null;
+    if (
+      m &&
+      typeof m.vector === "string" &&
+      m.vector.length > 0 &&
+      typeof m.frames === "number" &&
+      Number.isInteger(m.frames) &&
+      m.frames >= 4 &&
+      m.frames <= 240 &&
+      typeof m.phase === "number" &&
+      Number.isFinite(m.phase)
+    ) {
+      view.mode = { vector: m.vector, frames: m.frames, phase: m.phase };
+    } else warnings.push("View sidecar mode is malformed — ignored.");
+  }
+
   if (r.labels !== undefined) {
     const m = r.labels as { target?: unknown; source?: unknown } | null;
     if (m && (m.target === "element" || m.target === "condition") && (m.source === "id" || m.source === "propertyId" || m.source === "smp" || m.source === "field")) {
@@ -555,6 +582,56 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
     view.selections = parsed.sets;
     warnings.push(...parsed.warnings);
   }
+  const rawRec = raw as Record<string, unknown>;
+  if (Array.isArray(rawRec.combinations)) {
+    const combos: LoadCombinationDef[] = [];
+    for (const item of rawRec.combinations) {
+      if (!item || typeof item !== "object") { warnings.push("Dropped malformed combination."); continue; }
+      const c = item as Record<string, unknown>;
+      if (typeof c.name !== "string" || !c.name.trim() || !Array.isArray(c.terms)) {
+        warnings.push("Dropped invalid combination entry.");
+        continue;
+      }
+      const terms = c.terms
+        .filter((t): t is Record<string, unknown> => !!t && typeof t === "object")
+        .filter((t) => typeof t.path === "string" && t.path.trim().length > 0 && isFiniteNumber(t.factor))
+        .map((t) => ({
+          path: String(t.path),
+          factor: Number(t.factor),
+          ...(typeof t.frame === "number" && Number.isInteger(t.frame) && t.frame >= 0 ? { frame: t.frame } : {}),
+          ...(typeof t.label === "string" && t.label.trim() ? { label: t.label.trim() } : {}),
+        }));
+      if (terms.length === 0) { warnings.push(`Combination "${c.name}" had no valid terms.`); continue; }
+      const fields = Array.isArray(c.fields) ? c.fields.filter((f): f is string => typeof f === "string" && f.length > 0) : undefined;
+      combos.push({ name: c.name.trim(), terms, ...(fields && fields.length > 0 ? { fields } : {}) });
+    }
+    if (combos.length > 0) view.combinations = combos;
+  }
+  if (Array.isArray(rawRec.envelopes)) {
+    const envs: EnvelopeDef[] = [];
+    for (const item of rawRec.envelopes) {
+      if (!item || typeof item !== "object") { warnings.push("Dropped malformed envelope."); continue; }
+      const e = item as Record<string, unknown>;
+      const mode = e.mode === "max" || e.mode === "min" || e.mode === "absMax" ? e.mode : undefined;
+      if (typeof e.name !== "string" || !e.name.trim() || !mode || !Array.isArray(e.sources)) {
+        warnings.push("Dropped invalid envelope entry.");
+        continue;
+      }
+      const sources = e.sources
+        .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+        .filter((s) => (typeof s.path === "string" && s.path.trim().length > 0) || (typeof s.combination === "string" && s.combination.trim().length > 0))
+        .map((s) => ({
+          ...(typeof s.path === "string" && s.path.trim() ? { path: s.path.trim() } : {}),
+          ...(typeof s.combination === "string" && s.combination.trim() ? { combination: s.combination.trim() } : {}),
+          ...(typeof s.frame === "number" && Number.isInteger(s.frame) && s.frame >= 0 ? { frame: s.frame } : {}),
+          ...(typeof s.label === "string" && s.label.trim() ? { label: s.label.trim() } : {}),
+        }));
+      if (sources.length === 0) { warnings.push(`Envelope "${e.name}" had no valid sources.`); continue; }
+      const fields = Array.isArray(e.fields) ? e.fields.filter((f): f is string => typeof f === "string" && f.length > 0) : undefined;
+      envs.push({ name: e.name.trim(), mode, sources, ...(fields && fields.length > 0 ? { fields } : {}) });
+    }
+    if (envs.length > 0) view.envelopes = envs;
+  }
 
   return { view, warnings };
 }
@@ -607,8 +684,24 @@ export function serializeViewState(v: ViewState): Record<string, unknown> {
   if (v.revolve) out.revolve = { ...v.revolve };
   if (v.sector) out.sector = { ...v.sector };
   if (v.explode) out.explode = { ...v.explode };
+  if (v.mode) out.mode = { ...v.mode };
   if (v.labels) out.labels = { ...v.labels };
   if (v.fieldPanel) out.fieldPanel = true;
+  if (v.combinations && v.combinations.length > 0) {
+    out.combinations = v.combinations.map((c) => ({
+      name: c.name,
+      terms: c.terms.map((t) => ({ ...t })),
+      ...(c.fields ? { fields: [...c.fields] } : {}),
+    }));
+  }
+  if (v.envelopes && v.envelopes.length > 0) {
+    out.envelopes = v.envelopes.map((e) => ({
+      name: e.name,
+      mode: e.mode,
+      sources: e.sources.map((s) => ({ ...s })),
+      ...(e.fields ? { fields: [...e.fields] } : {}),
+    }));
+  }
   return out;
 }
 

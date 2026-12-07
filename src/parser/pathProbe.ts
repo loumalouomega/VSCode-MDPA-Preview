@@ -20,6 +20,8 @@ import { fieldUnitLabel } from "./fieldDimensions";
 export type Vec3 = [number, number, number];
 
 export const PROBE_MAX_SAMPLES = 100_000;
+/** Maximum rows sent to the interactive webview chart (prevents 100k-row IPC stalls). */
+export const PROBE_DISPLAY_MAX_ROWS = 4_000;
 
 export interface ProbeParams {
   /** The polyline's vertices (at least two, not all equal). */
@@ -49,6 +51,9 @@ export interface ProbeResult {
   rows: ProbeRow[];
   covered: number;
   uncovered: number;
+  /** Original sample count before interactive display downsampling, when downsampled. */
+  totalRows?: number;
+  downsampled?: boolean;
 }
 
 /** Equidistant points along a polyline, with their arclength; both ends included. */
@@ -120,4 +125,140 @@ export function probeToCsv(r: ProbeResult): string {
     lines.push([row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
   }
   return lines.join("\n") + "\n";
+}
+
+function rowScalar(row: ProbeRow): number | undefined {
+  const v0 = row.values[0];
+  if (row.values.length <= 1) return v0 !== null && Number.isFinite(v0) ? v0 : undefined;
+  let sum = 0;
+  for (const v of row.values) {
+    if (v === null || !Number.isFinite(v)) return undefined;
+    sum += v * v;
+  }
+  return Math.sqrt(sum);
+}
+
+/**
+ * Min/max/gap-preserving bucket downsampling for interactive probe delivery
+ * (roadmap item 2): bounds `rows.length <= maxRows` so a 100,000-sample probe
+ * never stalls the extension host or webview IPC, while preserving endpoints,
+ * peaks, troughs, and gap transitions.
+ */
+export function downsampleProbeResult(probe: ProbeResult, maxRows = PROBE_DISPLAY_MAX_ROWS): ProbeResult {
+  const n = probe.rows.length;
+  if (n <= maxRows || maxRows < 4) return probe;
+
+  const keep = new Set<number>([0, n - 1]);
+  const innerBuckets = Math.max(1, Math.floor((maxRows - 2) / 3));
+  const step = (n - 2) / innerBuckets;
+
+  for (let b = 0; b < innerBuckets; b++) {
+    const start = 1 + Math.floor(b * step);
+    const end = Math.min(n - 1, 1 + Math.floor((b + 1) * step));
+    if (start >= end) continue;
+    let minIdx = -1, maxIdx = -1, gapIdx = -1;
+    let minVal = Infinity, maxVal = -Infinity;
+    for (let i = start; i < end; i++) {
+      const s = rowScalar(probe.rows[i]);
+      if (s === undefined) {
+        if (gapIdx < 0) gapIdx = i;
+        continue;
+      }
+      if (s < minVal) { minVal = s; minIdx = i; }
+      if (s > maxVal) { maxVal = s; maxIdx = i; }
+    }
+    if (minIdx >= 0) keep.add(minIdx);
+    if (maxIdx >= 0) keep.add(maxIdx);
+    if (gapIdx >= 0) keep.add(gapIdx);
+  }
+
+  const indices = Array.from(keep).sort((a, b) => a - b);
+  return {
+    ...probe,
+    rows: indices.map((i) => probe.rows[i]),
+    totalRows: n,
+    downsampled: true,
+  };
+}
+
+/**
+ * Probes an integration-point field along a polyline by taking the nearest
+ * Gauss point within the model bounds for each sample (no cross-element
+ * averaging). Reports `reduction: "nearestGaussPoint"`.
+ */
+export function probeIntegrationPointsAlongPath(
+  model: MdpaModel,
+  params: ProbeParams
+): ProbeResult & { reduction: "nearestGaussPoint" } {
+  const gp = model.integrationFields?.find((f) => f.variable === params.variable);
+  if (!gp) {
+    throw new Error(`No integration-point field named "${params.variable}".`);
+  }
+  if (!gp.coords || gp.coords.length === 0) {
+    throw new Error(`Integration-point field "${params.variable}" has no world coordinates.`);
+  }
+  const { positions, distances, length } = samplePolyline(params.points, params.samples ?? 101);
+  const nGp = Math.floor(gp.coords.length / 3);
+  const c = Math.max(1, gp.components);
+  const b = model.bounds;
+  const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  const tol = Math.max(diag * 1e-5, 1e-9);
+  const rows: ProbeRow[] = [];
+  let ok = 0;
+
+  for (let i = 0; i < distances.length; i++) {
+    const px = positions[i * 3];
+    const py = positions[i * 3 + 1];
+    const pz = positions[i * 3 + 2];
+    const inBounds =
+      px >= b.min[0] - tol && px <= b.max[0] + tol &&
+      py >= b.min[1] - tol && py <= b.max[1] + tol &&
+      pz >= b.min[2] - tol && pz <= b.max[2] + tol;
+    if (!inBounds) {
+      rows.push({
+        distance: distances[i],
+        position: [px, py, pz],
+        values: new Array(c).fill(null),
+      });
+      continue;
+    }
+    let bestIdx = -1;
+    let bestDist2 = Infinity;
+    for (let g = 0; g < nGp; g++) {
+      const dx = gp.coords[g * 3] - px;
+      const dy = gp.coords[g * 3 + 1] - py;
+      const dz = gp.coords[g * 3 + 2] - pz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestDist2) {
+        bestDist2 = d2;
+        bestIdx = g;
+      }
+    }
+    if (bestIdx < 0) {
+      rows.push({
+        distance: distances[i],
+        position: [px, py, pz],
+        values: new Array(c).fill(null),
+      });
+      continue;
+    }
+    const vals: (number | null)[] = [];
+    for (let k = 0; k < c; k++) {
+      const v = gp.values[bestIdx * c + k];
+      vals.push(Number.isFinite(v) ? v : null);
+    }
+    ok++;
+    rows.push({ distance: distances[i], position: [px, py, pz], values: vals });
+  }
+
+  return {
+    variable: gp.variable,
+    components: gp.components,
+    columns: componentColumnNames(gp.variable, gp.components),
+    length,
+    rows,
+    covered: ok,
+    uncovered: rows.length - ok,
+    reduction: "nearestGaussPoint",
+  };
 }

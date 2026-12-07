@@ -20,6 +20,7 @@
 
 import { FieldComponent } from "./fieldScalars";
 import { ThresholdRule } from "./thresholdCells";
+import type { TensorInvariant } from "./tensorInvariants";
 
 /**
  * The independently-combinable field-visualization modes.
@@ -36,6 +37,9 @@ export type ClipAxis = 0 | 1 | 2 | "free";
 
 /** In-scene scalar bar layout. "horizontal" is the joke name "Cornejo's mode". */
 export type ScalarBarOrientation = "vertical" | "horizontal";
+
+/** Explicit display mode for integration-point results (roadmap item 47). */
+export type GaussDisplayMode = "elementMean" | "glyphs" | "nodalExtrapolated";
 
 /** Everything the Field panel edits, for one pane. */
 export interface PaneFieldState {
@@ -57,7 +61,7 @@ export interface PaneFieldState {
   scalarBarOrientation: ScalarBarOrientation;
   /** One or more iso values (evenly spaced by default; user-editable). */
   isoValues: number[];
-  /** Quiver arrow scale. */
+  /** Quiver / principal-direction glyph scale. */
   scale: number;
   /** The vector field driving the deformation (may differ from the coloring field). */
   deformKey: string;
@@ -73,6 +77,12 @@ export interface PaneFieldState {
   /** [lo,hi] window of cells to show; undefined = everything passes. */
   thresholdRange?: [number, number];
   thresholdRule: ThresholdRule;
+  /** Derived tensor invariant for symmetric tensor fields ("raw" uses raw components). */
+  tensorInvariant?: TensorInvariant | "raw";
+  /** Optional cylindrical coordinate transform axis for tensor fields. */
+  tensorCylindrical?: "none" | "x" | "y" | "z";
+  /** Display mode when viewing an integration-point field (roadmap item 47). */
+  gaussDisplayMode?: GaussDisplayMode;
 }
 
 /**

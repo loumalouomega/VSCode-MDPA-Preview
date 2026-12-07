@@ -6,8 +6,12 @@
  * recording webview harness. Everything decidable therefore lives here.
  */
 
+import type { CameraState } from "./cameraState";
+import { interpolateCamera } from "./cameraInterpolate";
+import { modePhases } from "./render/modeAnimation";
+
 /** Where the frames come from. */
-export type RecordSource = "timeline" | "turntable";
+export type RecordSource = "timeline" | "turntable" | "keyframes" | "mode";
 
 /** What the recording is saved as. */
 export type RecordFormat = "webm" | "png" | "gif";
@@ -23,6 +27,9 @@ export interface RecordSettings {
   firstStep?: number;
   lastStep?: number;
   stride?: number;
+  /** Keyframes only: ordered cameras (at least two) and the seconds each segment takes. */
+  keyframes?: CameraState[];
+  keyframeSeconds?: number;
 }
 
 export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
@@ -49,7 +56,19 @@ export interface TurntableStep {
   azimuthDelta: number;
 }
 
-export type RecordStep = TimelineStep | TurntableStep;
+export interface KeyframeStep {
+  kind: "keyframes";
+  /** The camera to apply BEFORE capturing this frame. */
+  camera: CameraState;
+}
+
+export interface ModeStep {
+  kind: "mode";
+  /** The mode-shape phase (radians) to apply BEFORE capturing this frame. */
+  phase: number;
+}
+
+export type RecordStep = TimelineStep | TurntableStep | KeyframeStep | ModeStep;
 
 export interface RecordPlan {
   source: RecordSource;
@@ -95,6 +114,20 @@ export function buildRecordPlan(settings: RecordSettings, availableFrames: numbe
       steps.push({ kind: "timeline", frameIndex: i });
     }
     if (count < 2) steps.length = 0;
+  } else if (settings.source === "keyframes") {
+    const cams = settings.keyframes ?? [];
+    const seconds = Number.isFinite(settings.keyframeSeconds) && (settings.keyframeSeconds as number) > 0 ? (settings.keyframeSeconds as number) : 2;
+    if (cams.length >= 2) {
+      const perSegment = Math.max(1, Math.round(seconds * fps));
+      if (perSegment * (cams.length - 1) + 1 > MAX_FRAMES) throw new Error(`Keyframes would need more than ${MAX_FRAMES} frames; shorten the segments or lower the fps.`);
+      for (let seg = 0; seg < cams.length - 1; seg++) {
+        for (let k = 0; k < perSegment; k++) steps.push({ kind: "keyframes", camera: interpolateCamera(cams[seg], cams[seg + 1], k / perSegment) });
+      }
+      steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
+    }
+  } else if (settings.source === "mode") {
+    // One period at `turntableFrames` phases; the frame after the last would repeat the first, so the loop closes.
+    for (const phase of modePhases(clampFrames(settings.turntableFrames))) steps.push({ kind: "mode", phase });
   } else {
     const n = clampFrames(settings.turntableFrames);
     const delta = 360 / n;

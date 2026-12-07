@@ -99,6 +99,31 @@ export function radiusColoring(color: RGB, byRadius?: GlyphRangeColor): ScalarCo
   return glyphColoring(byRadius.stops, byRadius.min, byRadius.max, "radius");
 }
 
+/**
+ * Integration-point (Gauss-point) glyphs: uniform-radius spheres at each
+ * integration point's world coordinate, colored by the `value` scalar array.
+ */
+export function gaussGlyphSet(points: Float32Array, values: Float32Array, radius: number): GlyphSet {
+  const count = Math.floor(points.length / 3);
+  const radii = new Float32Array(count);
+  radii.fill(radius > 0 ? radius : 1);
+  return {
+    anchors: points,
+    arrays: [
+      { name: "radius", values: radii, components: 1, role: "scalars" },
+      { name: "gpValue", values, components: 1, role: "scalars" },
+    ],
+    source: { kind: "impostorSphere" },
+    scaleArray: "radius",
+    scaleMode: "magnitude",
+    scaleFactor: 1,
+  };
+}
+
+export function gaussColoring(stops: ColorStop[], min: number, max: number): ScalarColoring {
+  return glyphColoring(stops, min, max, "gpValue");
+}
+
 export interface BeamGlyphData {
   /** Midpoint x,y,z per cell — the glyph anchor. */
   centers: Float32Array;
@@ -188,4 +213,65 @@ export function stickImpostorSet(data: BeamGlyphData, thickness: number): GlyphS
     scaleMode: "components",
     scaleFactor: 1,
   };
+}
+
+export interface PrincipalGlyphInput {
+  points: Float32Array;
+  axes: Float32Array;
+  values: Float32Array;
+  count: number;
+}
+
+/**
+ * Principal-direction line glyphs (roadmap item 49): centered unit cylinders
+ * along +X oriented along each principal eigenvector, scaled by
+ * `[|sigma_i| * lengthScale, diameter, diameter]`, and carrying the signed
+ * principal value so tension (> 0) and compression (< 0) colour distinctly.
+ */
+export function principalGlyphSet(
+  data: PrincipalGlyphInput,
+  lengthScale: number,
+  diameter: number,
+  resolution = 6
+): GlyphSet {
+  const scales = new Float32Array(data.count * 3);
+  for (let i = 0; i < data.count; i++) {
+    const o = i * 3;
+    const len = Math.abs(data.values[i]) * lengthScale;
+    scales[o] = len;
+    scales[o + 1] = diameter;
+    scales[o + 2] = diameter;
+  }
+  return {
+    anchors: data.points,
+    arrays: [
+      { name: "principalAxis", values: data.axes, components: 3, role: "vectors" },
+      { name: "principalScale", values: scales, components: 3, role: "array" },
+      { name: "principalValue", values: data.values.slice(0, data.count), components: 1, role: "scalars" },
+    ],
+    source: { kind: "cylinderX", resolution },
+    orientationArray: "principalAxis",
+    scaleArray: "principalScale",
+    scaleMode: "components",
+    scaleFactor: 1,
+  };
+}
+
+/**
+ * Two-tone diverging colouring for principal-direction glyphs: compression (< 0)
+ * in cool blue and tension (> 0) in warm red.
+ */
+export function principalSignColoring(maxAbs: number): ScalarColoring {
+  const m = maxAbs > 0 && Number.isFinite(maxAbs) ? maxAbs : 1;
+  return glyphColoring(
+    [
+      [0, 0.22, 0.45, 0.85],
+      [0.499, 0.22, 0.45, 0.85],
+      [0.501, 0.85, 0.22, 0.2],
+      [1, 0.85, 0.22, 0.2],
+    ],
+    -m,
+    m,
+    "principalValue"
+  );
 }

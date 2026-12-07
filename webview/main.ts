@@ -21,6 +21,11 @@ import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/comm
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
 import {
   beamGlyphSet,
+  gaussColoring,
+  gaussGlyphSet,
+  PrincipalGlyphInput,
+  principalGlyphSet,
+  principalSignColoring,
   QuiverData,
   quiverColoring,
   quiverGlyphSet,
@@ -29,6 +34,8 @@ import {
   sphereImpostorSet,
   stickImpostorSet,
 } from "../src/parser/render/glyphSets";
+import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
+import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
@@ -60,12 +67,24 @@ import { emptyOptimizationPanelState, renderOptimizationPanel, OptimizationPanel
 import { optimizationSummaryToCsv } from "../src/problemtype/optimization/summaryLog";
 import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/flowBalanceForm";
 import type { FlowBalance } from "../src/parser/flowBalance";
+import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
+import { complexComponents, complexViewName, modeFrequencyLabel, pairComplexFields, type ComplexView } from "../src/parser/render/modeAnimation";
 import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxReport } from "./recoverFluxPanel";
+import { renderSectionResultantPanel, type SectionResultantPanelState } from "./sectionResultantPanel";
+import {
+  sectionResultantToCsv,
+  stressLinearizationToCsv,
+  type SectionResultantReport,
+  type StressLinearizationReport,
+} from "../src/parser/sectionResultantTypes";
+import { renderCombinePanel, type CombinePanelState } from "./combinePanel";
+import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombine";
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
-import { computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeGeometricMetricField, computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { computeMeshSize, MeshSizeResult } from "../src/parser/meshSize";
 import {
   computePartMeasures,
@@ -263,6 +282,12 @@ import {
 } from "../src/parser/paneView";
 import { CameraState } from "../src/parser/cameraState";
 import {
+  buildCameraChangedPayload,
+  buildPanelFocusedPayload,
+  buildSelectionChangedPayload,
+  isNavPreset,
+} from "../src/parser/embedderContract";
+import {
   PanelId,
   PANEL_IDS,
   ViewState,
@@ -273,6 +298,7 @@ import {
   serializeViewState,
   validateViewState,
 } from "../src/parser/viewState";
+import { applyViewTemplate, parseViewTemplate, toTemplate } from "../src/parser/viewTemplate";
 import { RGB, getThemePalette, getThemeBackground } from "./themes";
 import { NavControls, NavSlot } from "./navControls";
 import { PanelDock } from "./panelDock";
@@ -606,6 +632,18 @@ const recoverPanelEl = document.createElement("div");
 recoverPanelEl.id = "recover-panel";
 recoverPanelEl.style.display = "none";
 vtkSub.appendChild(recoverPanelEl);
+const sectionResultantPanelEl = document.createElement("div");
+sectionResultantPanelEl.id = "section-resultant-panel";
+sectionResultantPanelEl.style.display = "none";
+vtkSub.appendChild(sectionResultantPanelEl);
+const combinePanelEl = document.createElement("div");
+combinePanelEl.id = "combine-panel";
+combinePanelEl.style.display = "none";
+vtkSub.appendChild(combinePanelEl);
+const modePanelEl = document.createElement("div");
+modePanelEl.id = "mode-panel";
+modePanelEl.style.display = "none";
+vtkSub.appendChild(modePanelEl);
 const alePanelEl = document.createElement("div");
 alePanelEl.id = "ale-panel";
 alePanelEl.style.display = "none";
@@ -813,6 +851,61 @@ let linkFramePending: number | undefined;
 /** The compared runs a restored view remembers while their previews are not open yet. */
 let pendingLinkIdentity: SavedLink | undefined;
 
+let embedderCamTimer: number | undefined;
+let lastEmbedderCamJson = "";
+let embedderSelTimer: number | undefined;
+let lastEmbedderSelJson = "";
+
+function emitPanelFocused(panelId: string): void {
+  vscode.postMessage(buildPanelFocusedPayload(panelId));
+}
+
+function emitEmbedderCameraChangedNow(): void {
+  if (embedderCamTimer !== undefined) {
+    clearTimeout(embedderCamTimer);
+    embedderCamTimer = undefined;
+  }
+  if (!model || panes.length === 0) return;
+  const payload = buildCameraChangedPayload(captureCameraState());
+  const json = JSON.stringify(payload.camera);
+  if (json === lastEmbedderCamJson) return;
+  lastEmbedderCamJson = json;
+  vscode.postMessage(payload);
+}
+
+function scheduleEmbedderCameraChanged(): void {
+  if (!model || embedderCamTimer !== undefined) return;
+  embedderCamTimer = window.setTimeout(() => {
+    embedderCamTimer = undefined;
+    emitEmbedderCameraChangedNow();
+  }, 80);
+}
+
+function flushEmbedderSelectionChanged(): void {
+  embedderSelTimer = undefined;
+  const active = selectionSets[selectionActiveIndex];
+  const nodeIds = active?.nodes ?? [];
+  const elementIds = active?.kinds.Elements ?? [];
+  const conditionIds = active?.kinds.Conditions ?? [];
+  const geometryIds = active?.kinds.Geometries ?? [];
+  const payload = buildSelectionChangedPayload({
+    nodeIds,
+    elementIds,
+    conditionIds,
+    geometryIds,
+    subModelParts: active?.name ? [active.name] : [],
+  });
+  const json = JSON.stringify(payload);
+  if (json === lastEmbedderSelJson) return;
+  lastEmbedderSelJson = json;
+  vscode.postMessage(payload);
+}
+
+function scheduleEmbedderSelectionChanged(): void {
+  if (embedderSelTimer !== undefined) clearTimeout(embedderSelTimer);
+  embedderSelTimer = window.setTimeout(flushEmbedderSelectionChanged, 80);
+}
+
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
@@ -820,6 +913,7 @@ function render(): void {
   positionIsoLabels();
   scheduleViewSave();
   scheduleLinkSync();
+  scheduleEmbedderCameraChanged();
 }
 
 // --- Orientation cube + grid --------------------------------------------
@@ -1112,10 +1206,48 @@ let aleVisible = false;
 let aleState: AlePanelState = { variable: "", vectors: [] };
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
+// Mode animation (roadmap item 48): display-only phase of a mode shape and a derived complex view.
+let modeVisible = false;
+let modeComplexField: FieldData | undefined;
+let modeTimer: number | undefined;
+let modeLastTick = 0;
+let modeState: ModePanelState = { vectors: [], vector: "", on: false, playing: false, frames: 24, phase: 0, pairs: [], pair: "", view: "" };
 let recoverVisible = false;
 let recoverSeq = 0;
 let recoveredField: FieldData | undefined;
 let recoverState: RecoverFluxPanelState = { parts: [], loads: [], part: "", variable: "", output: "", busy: false };
+let sectionResultantVisible = false;
+let sectionResultantSeq = 0;
+let sectionResultantState: SectionResultantPanelState = {
+  mode: "resultant",
+  tensorFields: [],
+  vectorFields: [],
+  sourceMode: "solidStress",
+  stressField: "",
+  sectionForceField: "",
+  sectionMomentField: "",
+  origin: ["0", "0", "0"],
+  normal: ["1", "0", "0"],
+  referencePoint: ["", "", ""],
+  linField: "",
+  p0: ["0", "0", "0"],
+  p1: ["1", "0", "0"],
+  samples: "101",
+  busy: false,
+};
+let combineVisible = false;
+let combineSeq = 0;
+let combineBrowseRow = 0;
+let combineDerivedFields: FieldData[] = [];
+let combineState: CombinePanelState = {
+  mode: "combine",
+  combinations: [],
+  envelopes: [],
+  activeIndex: 0,
+  busy: false,
+  linearityWarnings: [],
+  hasOverlay: false,
+};
 let flowState: FlowBalancePanelState = {
   form: defaultFlowBalanceForm(),
   vectors: [],
@@ -1243,6 +1375,7 @@ let geometryById = new Map<number, Cell>();
 let qualityReport: QualityReport | undefined;
 let qualityVisible = false;
 const QUALITY_HIGHLIGHT_ID = "quality:highlight";
+const QUALITY_COLOR_ID = "quality:color";
 const QUALITY_HIGHLIGHT_COLOR: RGB = [0.85, 0.16, 0.18];
 
 // Mesh-size panel state (a Field-like colouring + a box-whisker of element size).
@@ -1787,6 +1920,7 @@ let propertiesVisible = false;
 const FIELD_CONTOUR_ID = "field:contour";
 const FIELD_QUIVER_ID = "field:quiver";
 const FIELD_THRESHOLD_ID = "field:threshold";
+const FIELD_GAUSS_ID = "field:gauss";
 // Min/max markers: one tiny point overlay per extreme ("field:extremes:min"/"…:max").
 const FIELD_EXTREMES_PREFIX = "field:extremes:";
 // Multiple simultaneous iso values (Phase 1.5) each get their own layer id
@@ -1797,6 +1931,7 @@ function isFieldLayerId(id: string): boolean {
     id === FIELD_CONTOUR_ID ||
     id === FIELD_QUIVER_ID ||
     id === FIELD_THRESHOLD_ID ||
+    id === FIELD_GAUSS_ID ||
     id.startsWith(FIELD_ISO_PREFIX) ||
     id.startsWith(FIELD_EXTREMES_PREFIX)
   );
@@ -2089,6 +2224,12 @@ function handleHostMessage(event: MessageEvent): void {
       if (n > 0) toast(`Appended ${n} operation(s) to the queue.`);
       break;
     }
+    case "viewTemplateResult": {
+      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown };
+      if (r.action === "apply" && r.ok) applyTemplateFromHost(r.template);
+      else if (r.message) toast(r.message);
+      break;
+    }
     case "viewLayers": {
       const { layers, warnings } = validateUserLayers((msg as unknown as { layers: unknown }).layers);
       viewLayers = layers;
@@ -2256,6 +2397,10 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "streamlines") applyStreamlineResult(msg as Parameters<typeof applyStreamlineResult>[0]);
       else if (r.kind === "flowBalance") applyFlowBalanceResult(msg as Parameters<typeof applyFlowBalanceResult>[0]);
       else if (r.kind === "recoverFlux") applyRecoverFluxResult(msg as Parameters<typeof applyRecoverFluxResult>[0]);
+      else if (r.kind === "sectionResultant") applySectionResultantResult(msg as Parameters<typeof applySectionResultantResult>[0]);
+      else if (r.kind === "linearizeStress") applyLinearizeStressResult(msg as Parameters<typeof applyLinearizeStressResult>[0]);
+      else if (r.kind === "loadCombine") applyLoadCombineResult(msg as Parameters<typeof applyLoadCombineResult>[0]);
+      else if (r.kind === "tensorInvariants") applyTensorInvariantsResult(msg as Parameters<typeof applyTensorInvariantsResult>[0]);
       break;
     }
     case "mergeMeshPicked": {
@@ -2263,6 +2408,7 @@ function handleHostMessage(event: MessageEvent): void {
       const paths = (msg as { paths: string[] }).paths;
       if (target === "variableDistance") setVariableDistancePath(paths);
       else if (target === "variableTransfer") setVariableTransferPath(paths);
+      else if (target === "loadCombine") setCombinePickedPath(paths);
       else setMergeMeshPaths(paths, target);
       break;
     }
@@ -2341,6 +2487,24 @@ function handleHostMessage(event: MessageEvent): void {
     // action. Adding the next one is a manifest entry and a registerCommand.
     case "uiAction":
       dispatchToolbarAction((msg as { action?: string }).action);
+      break;
+    case "undo":
+      vscode.postMessage({ type: "opUndo" });
+      break;
+    case "redo":
+      vscode.postMessage({ type: "opRedo" });
+      break;
+    case "setCamera":
+      if (msg.camera && model && panes.length > 0) {
+        applyCameraState(msg.camera as CameraState);
+        emitEmbedderCameraChangedNow();
+      }
+      break;
+    case "setNavPreset":
+      if (isNavPreset(msg.preset)) backend?.setNavPreset?.(msg.preset);
+      break;
+    case "embedderInvoke":
+      if (msg.action) void runCommandAction(msg.action as Parameters<typeof runCommandAction>[0]);
       break;
     // Outcome of an operation typed into the command line (see opApply.ts).
     case "commandResult":
@@ -2693,12 +2857,35 @@ function buildScene(resetCam = true): void {
   // Rebuild field lookups; keep each pane's selection if its variable still
   // exists. Per pane, since the panes need not be showing the same field.
   fieldInfos = model.fields.map(buildFieldInfo);
+  if (model.integrationFields?.length) {
+    for (const gp of model.integrationFields) {
+      const existing = fieldInfos.find((i) => i.field.kind === "Elemental" && i.field.variable === gp.variable);
+      if (existing) {
+        existing.integrationField = gp;
+      } else {
+        const info = buildFieldInfo(integrationFieldMeanPerElement(gp));
+        info.integrationField = gp;
+        fieldInfos.push(info);
+      }
+    }
+  }
+  tensorCache.clear();
+  tensorInFlight.clear();
   // A recovered field belongs to the frame it was computed for: keep it only while its panel is
   // open (the tail re-asks), otherwise drop it with the frame.
   if (recoveredField && !recoverVisible) { recoveredField = undefined; recoverState = { ...recoverState, report: undefined, summary: undefined }; }
   if (recoveredField && !model.fields.some((f) => f.kind === "Nodal" && f.variable === recoveredField!.variable)) {
     const info = buildFieldInfo(recoveredField);
     info.recovered = true;
+    fieldInfos.push(info);
+  }
+  // A complex view belongs to the model it was derived from; recompute it from this one while its panel is open.
+  if (modeComplexField && !modeVisible) modeComplexField = undefined;
+  if (modeVisible) refreshModeChoices(false);
+  if (modeComplexField && !model.fields.some((f) => f.kind === "Nodal" && f.variable === modeComplexField!.variable)) {
+    const info = buildFieldInfo(modeComplexField);
+    info.recovered = true;
+    info.derivedNote = "Derived from a real/imaginary pair: never saved or exported.";
     fieldInfos.push(info);
   }
   // Shared inventory with the Variables panel (fieldRegistry.ts): mark the
@@ -3168,6 +3355,7 @@ function lightingStyle(): PropStyle {
     diffuse: lightingState.diffuse,
     backfaceCulling: lightingState.cullBackFace,
     smoothShading: lightingState.smoothShading,
+    smoothAngle: lightingState.smoothAngle,
   };
 }
 
@@ -3859,7 +4047,7 @@ function setGlobalOpacity(v: number): void {
     const b = document.createElement("button");
     b.type = "button";
     b.id = id;
-    b.className = "nav-seg nav-step-btn";
+    b.className = "ui-seg nav-step-btn";
     b.title = title;
     b.textContent = label;
     b.addEventListener("click", on);
@@ -4431,6 +4619,9 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "streamlines") toggleStreamlinePanel();
   else if (action === "flowBalance") toggleFlowPanel();
   else if (action === "recoverFlux") toggleRecoverPanel();
+  else if (action === "sectionResultant") toggleSectionResultantPanel();
+  else if (action === "loadCombine") toggleCombinePanel();
+  else if (action === "modeAnimation") toggleModePanel();
   else if (action === "aleQuality") toggleAlePanel();
   else if (action === "linkPreviews") toggleLinkPanel();
   else if (action === "optimizationProgress") toggleOptimizationPanel();
@@ -4564,6 +4755,41 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       }
       if (typeof args.flip === "boolean" && pane.clip.flipped !== args.flip) {
         document.getElementById("cut-flip")?.click();
+      }
+      return undefined;
+    }
+    case "mode": {
+      if (!model) return "No mesh loaded";
+      if (args.state === "off") { setModeOn(false); return undefined; }
+      refreshModeChoices(false);
+      if (typeof args.vector === "string" && args.vector) modeState = { ...modeState, vector: args.vector };
+      if (typeof args.frames === "number") modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(args.frames) || 24)) };
+      if (typeof args.phase === "number" && Number.isFinite(args.phase)) modeState = { ...modeState, phase: args.phase };
+      if (!modeState.vector) return "No deformable vector field";
+      setModeOn(true);
+      return undefined;
+    }
+    case "viewTemplate": {
+      const action = String(args.action);
+      if (action === "list") {
+        vscode.postMessage({ type: "viewTemplateList" });
+        return undefined;
+      }
+      const name = String(args.name ?? "");
+      if (name === "") return `viewTemplate ${action} needs a template name`;
+      if (!model) return "No mesh loaded";
+      if (action === "apply") {
+        vscode.postMessage({ type: "viewTemplateApply", name });
+        return undefined;
+      }
+      try {
+        const template = toTemplate(captureViewState(), name, {
+          keepRanges: args.keepRanges === true,
+          ...(typeof args.description === "string" ? { description: args.description } : {}),
+        });
+        vscode.postMessage({ type: "viewTemplateSave", template, overwrite: args.overwrite === true });
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
       }
       return undefined;
     }
@@ -4736,6 +4962,9 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
   { action: "recoverFlux", dismiss: () => dismissRecoverPanel() },
+  { action: "sectionResultant", dismiss: () => dismissSectionResultantPanel() },
+  { action: "loadCombine", dismiss: () => dismissCombinePanel() },
+  { action: "modeAnimation", dismiss: () => dismissModePanel() },
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
   { action: "optimizationProgress", dismiss: () => dismissOptimizationPanel() },
@@ -4744,6 +4973,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
 
 function closeLeftDockExcept(action: string): void {
   for (const p of LEFT_DOCK) if (p.action !== action) p.dismiss();
+  emitPanelFocused(action);
 }
 
 function showExportReportPanel(): void {
@@ -4761,12 +4991,22 @@ function toggleQualityPanel(): void {
 function showQualityPanel(): void {
   if (!model) return;
   closeLeftDockExcept("quality");
-  if (!qualityReport) qualityReport = computeMeshQuality(model);
+  if (!qualityReport) {
+    const base = computeMeshQuality(model);
+    const solver = computeSolverMetricsTs(model);
+    qualityReport = {
+      ...base,
+      metrics: [...base.metrics, ...solver],
+      overallOk: base.overallOk && solver.every((m) => !m.failed),
+    };
+  }
   const report = qualityReport;
   renderQualityPanel(qualityPanelEl, report, {
     onClose: () => hideQualityPanel(),
     onHighlight: (key) => setQualityHighlight(key),
     onClearHighlight: () => setQualityHighlight(null),
+    onColorBy: (key) => setQualityColorBy(key),
+    onClearColorBy: () => setQualityColorBy(null),
     onFrame: () => frameLayer(QUALITY_HIGHLIGHT_ID),
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
@@ -4790,6 +5030,44 @@ function dismissQualityPanel(): void {
 function hideQualityPanel(): void {
   dismissQualityPanel();
   setQualityHighlight(null);
+  setQualityColorBy(null);
+}
+
+function setQualityColorBy(metricKey: string | null): void {
+  removeLayer(QUALITY_COLOR_ID);
+  if (metricKey && model && prepared) {
+    const field = (SOLVER_METRIC_KEYS as readonly string[]).includes(metricKey)
+      ? computeSolverMetricField(model, metricKey as SolverMetricKey)
+      : metricKey === "edgeRatio" || metricKey === "minAngle" || metricKey === "maxAngle"
+      ? computeGeometricMetricField(model, metricKey)
+      : undefined;
+    if (field && field.ids.length > 0) {
+      const info = buildFieldInfo(field);
+      const cells = collectCells(["Elements"], focusedPane());
+      const built = buildDisplayGeometry(prepared, cells, contourAttach(info, "mag", 1));
+      if (built) {
+        const geometry = backend.createGeometry(built.geometry);
+        const coloring = fieldColoringFor(info, {
+          colormap: DEFAULT_COLORMAP,
+          component: "mag",
+          min: info.scalarMin,
+          max: info.scalarMax,
+        });
+        registerGlobalOverlay(
+          QUALITY_COLOR_ID,
+          () => {
+            const prop = backend.createProp();
+            prop.setGeometry(geometry);
+            prop.setColoring(coloring);
+            prop.setStyle({ edgeVisible: false });
+            return prop;
+          },
+          geometry
+        );
+      }
+    }
+  }
+  render();
 }
 
 // Builds (or clears) the red overlay of bad elements for the given metric.
@@ -5248,9 +5526,45 @@ function compareBlocksAnalysis(): boolean {
   return false;
 }
 
+function selectionSeedPoints(): Vec3[] {
+  const set = activeSelectionSet();
+  if (!model || !set) return [];
+  const nodeIndex = new Map<number, number>();
+  for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
+  const pts: Vec3[] = [];
+  if (set.nodes && set.nodes.length > 0) {
+    for (const nid of set.nodes) {
+      const i = nodeIndex.get(nid);
+      if (i !== undefined) pts.push([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
+    }
+    return pts;
+  }
+  const elemSet = new Set(set.kinds.Elements);
+  const condSet = new Set(set.kinds.Conditions);
+  for (const block of model.blocks) {
+    const wanted = block.kind === "Elements" ? elemSet : block.kind === "Conditions" ? condSet : undefined;
+    if (!wanted || wanted.size === 0) continue;
+    for (let r = 0; r < block.count; r++) {
+      if (!wanted.has(block.entityIds[r])) continue;
+      let cx = 0, cy = 0, cz = 0, cnt = 0;
+      const b = r * block.stride;
+      for (let k = 0; k < block.stride; k++) {
+        const ni = nodeIndex.get(block.connectivity[b + k]);
+        if (ni === undefined) continue;
+        cx += model.coords[ni * 3];
+        cy += model.coords[ni * 3 + 1];
+        cz += model.coords[ni * 3 + 2];
+        cnt++;
+      }
+      if (cnt > 0) pts.push([cx / cnt, cy / cnt, cz / cnt]);
+    }
+  }
+  return pts;
+}
+
 function requestStreamlines(): void {
   if (!model || compareBlocksAnalysis()) return;
-  const built = buildStreamlineRequest(streamlineState.form);
+  const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
   if (!built.ok) {
     streamlineState = { ...streamlineState, busy: false, progress: undefined, summary: built.error, isError: true };
     if (streamlineVisible) renderStreamlines();
@@ -5264,12 +5578,15 @@ function requestStreamlines(): void {
   vscode.postMessage({
     type: "meshAnalysis",
     kind: "streamlines",
+    traceMode: r.traceMode,
     variable: r.variable,
     seeds: r.seeds,
     direction: r.direction,
     maxSteps: r.maxSteps,
     maxLength: r.maxLength,
     stepFraction: r.stepFraction,
+    substepsPerFrame: r.substepsPerFrame,
+    releaseCount: r.releaseCount,
     seq: streamlineSeq,
   });
 }
@@ -5289,7 +5606,7 @@ function refreshStreamlineSeeds(): void {
     render();
     return;
   }
-  const built = buildStreamlineRequest(streamlineState.form);
+  const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
   if (!built.ok) {
     render();
     return;
@@ -5341,13 +5658,22 @@ function useClipPlaneForSeeds(): void {
 }
 
 function renderStreamlines(): void {
-  renderStreamlinePanel(streamlinePanelEl, streamlineState, {
+  const uiState: StreamlinePanelState = {
+    ...streamlineState,
+    hasTimeline: timelineFrameCount > 1,
+    hasSelection: selectionSeedPoints().length > 0,
+  };
+  renderStreamlinePanel(streamlinePanelEl, uiState, {
     onClose: hideStreamlinePanel,
     onSeedKind: (kind: StreamSeedKind) => {
       streamlineState.form.seedKind = kind;
       if (kind !== "points") streamlineState = { ...streamlineState, picking: false };
       renderStreamlines();
       refreshStreamlineSeeds();
+    },
+    onTraceMode: (mode) => {
+      streamlineState.form.traceMode = mode;
+      renderStreamlines();
     },
     onTrace: requestStreamlines,
     onCancel: cancelStreamlines,
@@ -5360,7 +5686,7 @@ function renderStreamlines(): void {
     },
     onUseClipPlane: useClipPlaneForSeeds,
     onExport: () => {
-      const built = buildStreamlineRequest(streamlineState.form);
+      const built = buildStreamlineRequest(streamlineState.form, selectionSeedPoints());
       if (!built.ok) {
         streamlineState = { ...streamlineState, summary: built.error, isError: true };
         renderStreamlines();
@@ -5671,6 +5997,561 @@ function applyRecoverFluxResult(msg: { seq?: number; cancelled?: boolean; messag
   recoverState = { ...recoverState, busy: false, report, summary: undefined, isError: false };
   renderRecover();
   focusVariableField(info.key);
+}
+
+// --- Section resultant & stress linearisation (roadmap item 53, viewer half) ---
+
+function parseVec3Inputs(v: [string, string, string]): [number, number, number] | undefined {
+  const nums = v.map((s) => Number(s.trim()));
+  if (nums.some((n) => !Number.isFinite(n))) return undefined;
+  return [nums[0], nums[1], nums[2]];
+}
+
+function refreshSectionResultantChoices(): void {
+  const tensors = model?.fields
+    .filter((f) => (f.kind === "Nodal" || f.kind === "Elemental") && (f.components === 4 || f.components === 6 || f.components === 9))
+    .map((f) => f.variable) ?? [];
+  const nodalTensors = model?.fields
+    .filter((f) => f.kind === "Nodal" && (f.components === 4 || f.components === 6 || f.components === 9))
+    .map((f) => f.variable) ?? [];
+  const vectors = model?.fields
+    .filter((f) => f.kind === "Elemental" || f.kind === "Nodal")
+    .map((f) => f.variable) ?? [];
+  let { stressField, sectionForceField, sectionMomentField, linField } = sectionResultantState;
+  if (!tensors.includes(stressField)) stressField = tensors.find((v) => /STRESS|CAUCHY|PK2/i.test(v)) ?? tensors[0] ?? "";
+  if (!nodalTensors.includes(linField)) linField = nodalTensors.find((v) => /STRESS|CAUCHY/i.test(v)) ?? nodalTensors[0] ?? "";
+  if (!vectors.includes(sectionForceField)) sectionForceField = vectors.find((v) => /FORCE/i.test(v)) ?? "";
+  if (!vectors.includes(sectionMomentField)) sectionMomentField = vectors.find((v) => /MOMENT/i.test(v)) ?? "";
+  sectionResultantState = {
+    ...sectionResultantState,
+    tensorFields: sectionResultantState.mode === "linearize" ? nodalTensors : tensors,
+    vectorFields: vectors,
+    stressField,
+    sectionForceField,
+    sectionMomentField,
+    linField,
+  };
+  if (sectionResultantVisible) renderSectionResultant();
+}
+
+function toggleSectionResultantPanel(): void {
+  if (sectionResultantVisible) hideSectionResultantPanel();
+  else showSectionResultantPanel();
+}
+
+function showSectionResultantPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("sectionResultant");
+  sectionResultantPanelEl.style.display = "";
+  sectionResultantVisible = true;
+  document.querySelector('[data-action="sectionResultant"]')?.classList.add("active");
+  refreshSectionResultantChoices();
+}
+
+function dismissSectionResultantPanel(): void {
+  sectionResultantPanelEl.style.display = "none";
+  sectionResultantVisible = false;
+  document.querySelector('[data-action="sectionResultant"]')?.classList.remove("active");
+}
+
+function hideSectionResultantPanel(): void {
+  dismissSectionResultantPanel();
+  sectionResultantSeq += 1;
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "sectionResultant" });
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "linearizeStress" });
+}
+
+function renderSectionResultant(): void {
+  renderSectionResultantPanel(sectionResultantPanelEl, sectionResultantState, {
+    onClose: hideSectionResultantPanel,
+    onModeChange: (mode) => {
+      sectionResultantState = { ...sectionResultantState, mode, summary: undefined, isError: false };
+      refreshSectionResultantChoices();
+    },
+    onUseClipPlane: () => {
+      const p = focusedPane();
+      const o = p.clipPlane.getOrigin();
+      const n = p.clipPlane.getNormal();
+      sectionResultantState = {
+        ...sectionResultantState,
+        origin: [String(o[0]), String(o[1]), String(o[2])],
+        normal: [String(n[0]), String(n[1]), String(n[2])],
+      };
+      renderSectionResultant();
+    },
+    onCompute: requestSectionResultant,
+    onExportCsv: () => {
+      if (sectionResultantState.mode === "resultant" && sectionResultantState.resultantReport) {
+        postAnalysisCsv(sectionResultantToCsv(sectionResultantState.resultantReport), "section-resultant");
+      } else if (sectionResultantState.mode === "linearize" && sectionResultantState.linearizeReport) {
+        postAnalysisCsv(stressLinearizationToCsv(sectionResultantState.linearizeReport), "stress-linearisation");
+      }
+    },
+  });
+}
+
+function requestSectionResultant(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  const s = sectionResultantState;
+  if (s.mode === "resultant") {
+    const origin = parseVec3Inputs(s.origin);
+    const normal = parseVec3Inputs(s.normal);
+    if (!origin || !normal) {
+      sectionResultantState = { ...s, busy: false, summary: "Origin and normal must be valid 3D coordinates.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    const hasRef = s.referencePoint.some((c) => c.trim() !== "");
+    const refPt = hasRef ? parseVec3Inputs(s.referencePoint) : undefined;
+    if (hasRef && !refPt) {
+      sectionResultantState = { ...s, busy: false, summary: "Reference point must be blank or three numbers.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (s.sourceMode === "solidStress" && !s.stressField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a stress tensor field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (s.sourceMode === "sectionForces" && !s.sectionForceField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a section force field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    sectionResultantSeq += 1;
+    sectionResultantState = { ...s, busy: true, summary: "Computing…", isError: false, resultantReport: undefined };
+    renderSectionResultant();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "sectionResultant",
+      seq: sectionResultantSeq,
+      sectionResultant: {
+        origin,
+        normal,
+        referencePoint: refPt,
+        ...(s.sourceMode === "solidStress"
+          ? { stressField: s.stressField }
+          : { sectionForceField: s.sectionForceField, sectionMomentField: s.sectionMomentField || undefined }),
+      },
+    });
+  } else {
+    const a = parseVec3Inputs(s.p0);
+    const b = parseVec3Inputs(s.p1);
+    const samples = Math.max(3, Math.round(Number(s.samples) || 101));
+    if (!a || !b) {
+      sectionResultantState = { ...s, busy: false, summary: "Path endpoints A and B must be valid 3D coordinates.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    if (!s.linField) {
+      sectionResultantState = { ...s, busy: false, summary: "Choose a Nodal stress tensor field.", isError: true };
+      renderSectionResultant();
+      return;
+    }
+    sectionResultantSeq += 1;
+    sectionResultantState = { ...s, busy: true, summary: "Computing…", isError: false, linearizeReport: undefined };
+    renderSectionResultant();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "linearizeStress",
+      seq: sectionResultantSeq,
+      linearizeStress: { points: [a, b], variable: s.linField, samples },
+    });
+  }
+}
+
+function applySectionResultantResult(msg: { seq?: number; cancelled?: boolean; message?: string; report?: SectionResultantReport }): void {
+  if (msg.seq !== undefined && msg.seq !== sectionResultantSeq) return;
+  if (msg.cancelled) {
+    sectionResultantState = { ...sectionResultantState, busy: false, isError: false };
+    if (sectionResultantVisible) renderSectionResultant();
+    return;
+  }
+  if (!sectionResultantVisible) return;
+  if (!msg.report) {
+    sectionResultantState = { ...sectionResultantState, busy: false, summary: msg.message ?? "Section resultant failed.", isError: true };
+    renderSectionResultant();
+    return;
+  }
+  sectionResultantState = { ...sectionResultantState, busy: false, resultantReport: msg.report, summary: undefined, isError: false };
+  renderSectionResultant();
+}
+
+function applyLinearizeStressResult(msg: { seq?: number; cancelled?: boolean; message?: string; report?: StressLinearizationReport }): void {
+  if (msg.seq !== undefined && msg.seq !== sectionResultantSeq) return;
+  if (msg.cancelled) {
+    sectionResultantState = { ...sectionResultantState, busy: false, isError: false };
+    if (sectionResultantVisible) renderSectionResultant();
+    return;
+  }
+  if (!sectionResultantVisible) return;
+  if (!msg.report) {
+    sectionResultantState = { ...sectionResultantState, busy: false, summary: msg.message ?? "Stress linearisation failed.", isError: true };
+    renderSectionResultant();
+    return;
+  }
+  sectionResultantState = { ...sectionResultantState, busy: false, linearizeReport: msg.report, summary: undefined, isError: false };
+  renderSectionResultant();
+}
+
+// --- Load-case combination & envelopes (roadmap item 54) --------------------
+
+function toggleCombinePanel(): void {
+  if (combineVisible) hideCombinePanel();
+  else showCombinePanel();
+}
+
+function showCombinePanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("loadCombine");
+  combinePanelEl.style.display = "";
+  combineVisible = true;
+  document.querySelector('[data-action="loadCombine"]')?.classList.add("active");
+  renderCombine();
+}
+
+function dismissCombinePanel(): void {
+  combinePanelEl.style.display = "none";
+  combineVisible = false;
+  document.querySelector('[data-action="loadCombine"]')?.classList.remove("active");
+}
+
+function hideCombinePanel(): void {
+  dismissCombinePanel();
+  combineSeq += 1;
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "loadCombine" });
+}
+
+function clearCombineOverlay(): void {
+  if (combineDerivedFields.length === 0) return;
+  const dropKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
+  combineDerivedFields = [];
+  combineState = { ...combineState, hasOverlay: false, linearityWarnings: [], summary: undefined, isError: false };
+  fieldInfos = fieldInfos.filter((i) => !dropKeys.has(i.key));
+  eachPane((p) => {
+    const infos = scopeInfos(p);
+    if (!infos.some((i) => i.key === p.field.selectedKey)) {
+      p.field.selectedKey = infos[0]?.key ?? "";
+      resetFieldStateForSelection(p);
+    }
+  });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+  if (combineVisible) renderCombine();
+}
+
+function setCombinePickedPath(paths: string[]): void {
+  if (!paths.length) return;
+  const picked = paths[0];
+  if (combineState.mode === "combine") {
+    const def = combineState.combinations[combineState.activeIndex];
+    if (def && def.terms[combineBrowseRow]) {
+      def.terms[combineBrowseRow].path = picked;
+    }
+  } else {
+    const def = combineState.envelopes[combineState.activeIndex];
+    if (def && def.sources[combineBrowseRow]) {
+      def.sources[combineBrowseRow].path = picked;
+      delete def.sources[combineBrowseRow].combination;
+    }
+  }
+  scheduleViewSave();
+  if (combineVisible) renderCombine();
+}
+
+function renderCombine(): void {
+  renderCombinePanel(combinePanelEl, combineState, {
+    onClose: hideCombinePanel,
+    onModeChange: (mode) => {
+      combineState = { ...combineState, mode, activeIndex: 0, summary: undefined, isError: false };
+      renderCombine();
+    },
+    onSelectIndex: (idx) => {
+      combineState = { ...combineState, activeIndex: idx, summary: undefined, isError: false };
+      renderCombine();
+    },
+    onNew: () => {
+      if (combineState.mode === "combine") {
+        const n = combineState.combinations.length + 1;
+        combineState.combinations.push({ name: `Combo ${n}`, terms: [{ path: "", factor: 1 }] });
+        combineState.activeIndex = combineState.combinations.length - 1;
+      } else {
+        const n = combineState.envelopes.length + 1;
+        combineState.envelopes.push({ name: `Envelope ${n}`, mode: "max", sources: [{ path: "" }] });
+        combineState.activeIndex = combineState.envelopes.length - 1;
+      }
+      scheduleViewSave();
+      renderCombine();
+    },
+    onDelete: () => {
+      const list = combineState.mode === "combine" ? combineState.combinations : combineState.envelopes;
+      if (list.length === 0) return;
+      list.splice(combineState.activeIndex, 1);
+      combineState.activeIndex = Math.max(0, combineState.activeIndex - 1);
+      scheduleViewSave();
+      renderCombine();
+    },
+    onBrowseFile: (rowIdx) => {
+      combineBrowseRow = rowIdx;
+      vscode.postMessage({ type: "pickMergeMesh", target: "loadCombine" });
+    },
+    onEvaluate: requestLoadCombine,
+    onClear: clearCombineOverlay,
+    onChanged: () => scheduleViewSave(),
+  });
+}
+
+function requestLoadCombine(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  if (combineState.mode === "combine") {
+    const def = combineState.combinations[combineState.activeIndex];
+    if (!def || def.terms.some((t) => !t.path.trim())) {
+      combineState = { ...combineState, busy: false, summary: "Provide a result file path for every term.", isError: true };
+      renderCombine();
+      return;
+    }
+    combineSeq += 1;
+    combineState = { ...combineState, busy: true, summary: "Evaluating…", isError: false, linearityWarnings: [] };
+    renderCombine();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "loadCombine",
+      seq: combineSeq,
+      loadCombine: { mode: "combine", def },
+    });
+  } else {
+    const def = combineState.envelopes[combineState.activeIndex];
+    if (!def || def.sources.some((s) => !s.path?.trim() && !s.combination?.trim())) {
+      combineState = { ...combineState, busy: false, summary: "Provide a file path or combination name for every source.", isError: true };
+      renderCombine();
+      return;
+    }
+    combineSeq += 1;
+    combineState = { ...combineState, busy: true, summary: "Evaluating…", isError: false, linearityWarnings: [] };
+    renderCombine();
+    vscode.postMessage({
+      type: "meshAnalysis",
+      kind: "loadCombine",
+      seq: combineSeq,
+      loadCombine: { mode: "envelope", def, combinations: combineState.combinations },
+    });
+  }
+}
+
+function applyLoadCombineResult(msg: {
+  seq?: number;
+  cancelled?: boolean;
+  message?: string;
+  loadCombineResult?: CombineResult | EnvelopeResult;
+}): void {
+  if (msg.seq !== undefined && msg.seq !== combineSeq) return;
+  if (msg.cancelled) {
+    combineState = { ...combineState, busy: false, isError: false };
+    if (combineVisible) renderCombine();
+    return;
+  }
+  if (!combineVisible) return;
+  const res = msg.loadCombineResult;
+  if (!res || !model) {
+    combineState = { ...combineState, busy: false, summary: msg.message ?? "Load-case evaluation failed.", isError: true };
+    renderCombine();
+    return;
+  }
+  const prevKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
+  const rawFields = "governingFields" in res ? [...res.fields, ...res.governingFields] : res.fields;
+  combineDerivedFields = rawFields.map((f) => ({
+    ...f,
+    ids: Int32Array.from(f.ids),
+    values: Float64Array.from(f.values),
+  }));
+  const newInfos = combineDerivedFields.map((f) => {
+    const info = buildFieldInfo(f);
+    info.recovered = true;
+    return info;
+  });
+  const newKeys = new Set(newInfos.map((i) => i.key));
+  fieldInfos = [
+    ...fieldInfos.filter((i) => !prevKeys.has(i.key) && !newKeys.has(i.key)),
+    ...newInfos,
+  ];
+  combineState = {
+    ...combineState,
+    busy: false,
+    hasOverlay: combineDerivedFields.length > 0,
+    linearityWarnings: res.linearityWarnings,
+    summary: `${res.summary} (hash ${res.baseHash})`,
+    isError: false,
+  };
+  renderCombine();
+  if (newInfos[0]) focusVariableField(newInfos[0].key);
+}
+
+// --- Mode animation (roadmap item 48) -----------------------------------------
+//
+// The displayed shape is `scale · sin φ · mode` (src/parser/render/modeAnimation.ts). Everything here
+// is display-only: the stored model, the operation history and every export never see the phase.
+
+/** Factor on the deform scale for a pane: sin φ for the animated mode, 1 for everything else. */
+function modeFactor(pane: Pane): number {
+  return modeState.on && modeState.vector && pane.field.deformKey === `Nodal:${modeState.vector}` ? Math.sin(modeState.phase) : 1;
+}
+
+function refreshModeChoices(render = true): void {
+  const vectors = model?.fields.filter((f) => f.kind === "Nodal" && f.components >= 2).map((f) => f.variable) ?? [];
+  const names = model?.fields.filter((f) => f.kind === "Nodal").map((f) => f.variable) ?? [];
+  const pairs = pairComplexFields(names);
+  let { vector, pair, view } = modeState;
+  if (!vectors.includes(vector)) vector = vectors.find((v) => /DISPLACEMENT|MODE|EIGEN/i.test(v)) ?? vectors[0] ?? "";
+  if (!pairs.some((p) => p.base === pair)) { pair = pairs[0]?.base ?? ""; view = ""; }
+  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) };
+  if (!vector) stopModePlayback();
+  if (render && modeVisible) renderMode();
+}
+
+function toggleModePanel(): void {
+  if (modeVisible) hideModePanel();
+  else showModePanel();
+}
+
+function showModePanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("modeAnimation");
+  modePanelEl.style.display = "";
+  modeVisible = true;
+  document.querySelector('[data-action="modeAnimation"]')?.classList.add("active");
+  refreshModeChoices();
+}
+
+/** Off screen only; playback stops, the shape and derived field are dropped by hideModePanel. */
+function dismissModePanel(): void {
+  stopModePlayback();
+  modePanelEl.style.display = "none";
+  modeVisible = false;
+  document.querySelector('[data-action="modeAnimation"]')?.classList.remove("active");
+}
+
+function hideModePanel(): void {
+  dismissModePanel();
+  setModeOn(false);
+  clearModeComplex();
+}
+
+function renderMode(): void {
+  renderModeAnimationPanel(modePanelEl, modeState, {
+    onClose: hideModePanel,
+    onToggle: setModeOn,
+    onVector: (name) => { modeState = { ...modeState, vector: name }; if (modeState.on) setModeOn(true); else renderMode(); },
+    onPlay: (playing) => (playing ? startModePlayback() : stopModePlayback()),
+    onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
+    onPhase: (phase) => setModePhase(phase),
+    onPair: (base, view) => setModeComplex(base, view),
+  });
+}
+
+/** Turning the mode on selects the vector as the focused pane's deformed shape; off restores the static view. */
+function setModeOn(on: boolean): void {
+  if (on && !modeState.vector) return;
+  modeState = { ...modeState, on, phase: on ? modeState.phase : 0 };
+  if (!on) stopModePlayback();
+  const pane = focusedPane();
+  if (on) {
+    const info = scopeInfos(pane).find((i) => i.field.variable === modeState.vector && isDeformable(i));
+    if (info) {
+      pane.field.deformKey = info.key;
+      pane.field.deformAutoScale = undefined;
+      pane.field.modes.add("deformed");
+    }
+  }
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+  if (modeVisible) renderMode();
+}
+
+function setModePhase(phase: number): void {
+  const twoPi = 2 * Math.PI;
+  modeState = { ...modeState, phase: ((phase % twoPi) + twoPi) % twoPi };
+  if (modeState.view === "atPhase") rebuildModeComplex();
+  applyFieldModeAll();
+  updateModePhase(modePanelEl, modeState.phase);
+}
+
+function startModePlayback(): void {
+  if (!modeState.on || modeState.playing) return;
+  modeState = { ...modeState, playing: true };
+  modeLastTick = performance.now();
+  const tick = (now: number): void => {
+    if (!modeState.playing) return;
+    // One period takes `frames` steps at 12 fps, the recorder's default pace.
+    const step = Math.floor((now - modeLastTick) / (1000 / 12));
+    if (step >= 1) {
+      modeLastTick = now;
+      setModePhase(modeState.phase + (step * 2 * Math.PI) / modeState.frames);
+    }
+    modeTimer = requestAnimationFrame(tick);
+  };
+  modeTimer = requestAnimationFrame(tick);
+  if (modeVisible) renderMode();
+}
+
+function stopModePlayback(): void {
+  if (modeTimer !== undefined) cancelAnimationFrame(modeTimer);
+  modeTimer = undefined;
+  if (!modeState.playing) return;
+  modeState = { ...modeState, playing: false };
+  if (modeVisible) renderMode();
+}
+
+/** Builds the derived field of a pair view from the model's own real and imaginary fields. */
+function rebuildModeComplex(): void {
+  const { pair, view } = modeState;
+  const p = modeState.pairs.find((x) => x.base === pair);
+  const re = model?.fields.find((f) => f.kind === "Nodal" && f.variable === p?.real);
+  const im = model?.fields.find((f) => f.kind === "Nodal" && f.variable === p?.imag);
+  if (!p || !re || !im || !view) return;
+  if (re.ids.length !== im.ids.length || re.components !== im.components || re.ids.some((id, i) => id !== im.ids[i])) {
+    modeState = { ...modeState, message: `${p.real} and ${p.imag} are not written on the same nodes; no derived view.` };
+    return;
+  }
+  const field: FieldData = {
+    kind: "Nodal",
+    variable: complexViewName(p.base, view),
+    components: re.components,
+    ids: re.ids,
+    values: complexComponents(re.values, im.values, view, modeState.phase),
+  };
+  modeComplexField = field;
+  const info = buildFieldInfo(field);
+  info.recovered = true;
+  info.derivedNote = "Derived from a real/imaginary pair: never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== info.key), info];
+  modeState = { ...modeState, message: undefined };
+}
+
+function setModeComplex(base: string, view: ComplexView | ""): void {
+  modeState = { ...modeState, pair: base, view };
+  if (!view) { clearModeComplex(); return; }
+  rebuildModeComplex();
+  if (modeVisible) renderMode();
+  const info = modeComplexField ? fieldInfos.find((i) => i.field === modeComplexField) : undefined;
+  if (info) focusVariableField(info.key);
+}
+
+function clearModeComplex(): void {
+  const had = modeComplexField;
+  modeComplexField = undefined;
+  modeState = { ...modeState, view: "", message: undefined };
+  if (modeVisible) renderMode();
+  if (!had || !model) return;
+  fieldInfos = fieldInfos.filter((i) => i.field !== had);
+  eachPane((p) => {
+    const infos = scopeInfos(p);
+    if (!infos.some((i) => i.key === p.field.selectedKey)) {
+      p.field.selectedKey = infos[0]?.key ?? "";
+      resetFieldStateForSelection(p);
+    }
+  });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
 }
 
 // ALE mesh quality (roadmap item 46): the scan walks the timeline on the host
@@ -6467,15 +7348,17 @@ function resetFieldStateForSelection(pane: Pane): void {
   fs.rangeOverride = undefined; // the old override belonged to a different field's range
   fs.thresholdRange = undefined; // ditto — the window was scaled to the previous field's data
   fs.displayUnit = undefined; // ditto — the unit belonged to the previous field's dimensions
+  fs.tensorInvariant = info.isTensor ? "vonMises" : undefined;
+  fs.tensorCylindrical = "none";
   const [min, max] = rangeForComponent(info, "mag");
   fs.isoValues = [(min + max) / 2];
-  // Drop modes the newly-selected variable can't drive (quiver needs a vector,
-  // iso needs a scalar). Contour + deformed are unaffected here.
-  if (!info.isVector) fs.modes.delete("quiver");
-  if (info.isVector) fs.modes.delete("iso");
+  // Drop modes the newly-selected variable can't drive (quiver needs a vector
+  // or tensor, iso needs a scalar or derived tensor invariant).
+  if (!info.isVector && !info.isTensor) fs.modes.delete("quiver");
+  if (info.isVector && !info.isTensor) fs.modes.delete("iso");
   // Ensure at least one applicable mode is on so the panel isn't inert.
   if (fs.modes.size === 0) {
-    fs.modes.add(info.isVector ? "quiver" : "contour");
+    fs.modes.add(info.isVector && !info.isTensor ? "quiver" : "contour");
   }
 }
 
@@ -6491,6 +7374,7 @@ function showFieldPanel(): void {
   fieldVisible = true;
   document.querySelector('#toolbar button[data-action="field"]')?.classList.add("active");
   applyFieldModeAll();
+  emitPanelFocused("field");
 }
 
 /**
@@ -6546,8 +7430,14 @@ function hideFieldPanel(): void {
 function renderFieldPanelUI(): void {
   const pane = focusedPane();
   const fs = pane.field;
+  const rawInfos = scopeInfos(pane);
+  const resolved = resolvedFieldInfo(pane);
+  const infos =
+    resolved && resolved.key !== fs.selectedKey
+      ? rawInfos.map((i) => (i.key === fs.selectedKey ? { ...resolved, key: fs.selectedKey, isTensor: true } : i))
+      : rawInfos;
   const state: FieldPanelState = {
-    infos: scopeInfos(pane),
+    infos,
     selectedKey: fs.selectedKey,
     modes: fs.modes,
     colormap: fs.colormap,
@@ -6569,6 +7459,9 @@ function renderFieldPanelUI(): void {
     hasVolume: modelHasVolume(scopeModel(pane)),
     thresholdRange: fs.thresholdRange,
     thresholdRule: fs.thresholdRule,
+    tensorInvariant: fs.tensorInvariant,
+    tensorCylindrical: fs.tensorCylindrical,
+    gaussDisplayMode: fs.gaussDisplayMode,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
   };
@@ -6583,6 +7476,11 @@ function renderFieldPanelUI(): void {
     onSelectVariable: (key) => {
       fs.selectedKey = key;
       resetFieldStateForSelection(pane);
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectGaussDisplayMode: (mode) => {
+      fs.gaussDisplayMode = mode;
       renderFieldPanelUI();
       rebuild();
     },
@@ -6616,6 +7514,21 @@ function renderFieldPanelUI(): void {
     onSelectComponent: (c) => {
       fs.component = c;
       // Both windows were scaled to the previous component's data range.
+      fs.rangeOverride = undefined;
+      fs.thresholdRange = undefined;
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectTensorInvariant: (inv) => {
+      fs.tensorInvariant = inv;
+      fs.rangeOverride = undefined;
+      fs.thresholdRange = undefined;
+      if (inv === "raw") fs.modes.delete("iso");
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onSelectTensorCylindrical: (axis) => {
+      fs.tensorCylindrical = axis;
       fs.rangeOverride = undefined;
       fs.thresholdRange = undefined;
       renderFieldPanelUI();
@@ -6939,7 +7852,7 @@ function computeWarpedGeometry(pane: Pane): { prepared: PreparedNodes; model: Md
   const info = selectedDeformInfo(pane);
   if (!info) return null;
   const coords = new Float32Array(scopePrep.coords); // copy (never mutate the reference)
-  const scale = effectiveDeformScale(pane);
+  const scale = effectiveDeformScale(pane) * modeFactor(pane);
   for (let i = 0; i < scope.nodeCount; i++) {
     if (!info.isVector) {
       // Relief: a nodal scalar lifts the point along +Z.
@@ -7065,13 +7978,158 @@ function applyFieldModeAll(): void {
 
 // Rebuilds one pane's active field overlays. Modes are combinable: deformed
 // shape is a per-pane warp so that pane's contour/quiver/iso all render on the
+interface CachedTensorResult {
+  byInvariant: Map<string, FieldInfo>;
+  principalGlyphs?: PrincipalGlyphInput;
+}
+const tensorCache = new Map<string, CachedTensorResult>();
+const tensorInFlight = new Set<string>();
+let tensorSeq = 0;
+const tensorSeqKeys = new Map<number, string>();
+
+function tensorCacheKey(info: FieldInfo, pane: Pane): string {
+  return `${info.key}::${pane.field.tensorCylindrical ?? "none"}`;
+}
+
+function requestTensorInvariants(info: FieldInfo, pane: Pane): void {
+  const key = tensorCacheKey(info, pane);
+  if (tensorCache.has(key) || tensorInFlight.has(key)) return;
+  tensorInFlight.add(key);
+  const seq = ++tensorSeq;
+  tensorSeqKeys.set(seq, key);
+  const cyl = pane.field.tensorCylindrical ?? "none";
+  const axis: [number, number, number] | undefined =
+    cyl === "x" ? [1, 0, 0] : cyl === "y" ? [0, 1, 0] : cyl === "z" ? [0, 0, 1] : undefined;
+  vscode.postMessage({
+    type: "meshAnalysis",
+    kind: "tensorInvariants",
+    seq,
+    tensor: {
+      variable: info.field.variable,
+      kind: info.field.kind as "Nodal" | "Elemental" | "Conditional",
+      invariants: [...VIEWER_TENSOR_INVARIANTS],
+      ...(axis ? { cylindrical: { axis } } : {}),
+      includePrincipalGlyphs: true,
+    },
+  });
+}
+
+function applyTensorInvariantsResult(msg: {
+  seq?: number;
+  message?: string;
+  cancelled?: boolean;
+  tensorResult?: {
+    fields: FieldData[];
+    principalGlyphs?: PrincipalGlyphInput;
+    summary: string;
+  };
+}): void {
+  const key = msg.seq !== undefined ? tensorSeqKeys.get(msg.seq) : undefined;
+  if (msg.seq !== undefined) tensorSeqKeys.delete(msg.seq);
+  if (key) tensorInFlight.delete(key);
+  if (msg.cancelled || msg.message || !msg.tensorResult || !key) {
+    if (msg.message) toast(msg.message);
+    return;
+  }
+  const byInvariant = new Map<string, FieldInfo>();
+  const prefix = key.split("::")[0].split(":")[1] + "_";
+  for (const f of msg.tensorResult.fields) {
+    const info = buildFieldInfo(f);
+    const invName = f.variable.startsWith(prefix) ? f.variable.slice(prefix.length) : f.variable;
+    byInvariant.set(invName, info);
+  }
+  tensorCache.set(key, { byInvariant, principalGlyphs: msg.tensorResult.principalGlyphs });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+}
+
+function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
+  let raw = selectedFieldInfo(pane);
+  if (raw && pane.field.gaussDisplayMode === "nodalExtrapolated") {
+    const nodal = scopeInfos(pane).find(
+      (i) => i.field.kind === "Nodal" && i.field.variable === raw!.field.variable
+    );
+    if (nodal) raw = nodal;
+  }
+  if (!raw || !raw.isTensor) return raw;
+  const inv = pane.field.tensorInvariant ?? "vonMises";
+  if (inv === "raw") return raw;
+  const key = tensorCacheKey(raw, pane);
+  const cached = tensorCache.get(key);
+  if (!cached) {
+    requestTensorInvariants(raw, pane);
+    return raw;
+  }
+  return cached.byInvariant.get(inv) ?? raw;
+}
+
+function buildGaussGlyphLayer(pane: Pane, gpInfo: FieldInfo, displayInfo: FieldInfo): void {
+  const gp = gpInfo.integrationField;
+  if (!gp || !gp.coords || gp.coords.length === 0) return;
+  const totalPts = Math.floor(gp.coords.length / 3);
+  const c = gp.components;
+  const comp = currentComponent(pane);
+  const scale = paneDisplayScale(pane, displayInfo);
+  const vals = new Float32Array(totalPts);
+  for (let p = 0; p < totalPts; p++) {
+    const base = p * c;
+    let v = 0;
+    if (c === 1) {
+      v = gp.values[base];
+    } else if (comp === "mag") {
+      let sumSq = 0;
+      for (let k = 0; k < c; k++) sumSq += gp.values[base + k] * gp.values[base + k];
+      v = Math.sqrt(sumSq);
+    } else {
+      v = gp.values[base + comp] ?? NaN;
+    }
+    vals[p] = v / scale;
+  }
+  const b = scopeModel(pane)?.bounds;
+  const diag = b
+    ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2])
+    : 1;
+  const radius = Math.max(diag * 0.008, 1e-6);
+  const style = currentScalarStyle(pane, displayInfo);
+  const prop = glyphProp(
+    backend.createGlyphGeometry(gaussGlyphSet(gp.coords, vals, radius)),
+    gaussColoring(getColormap(style.colormap).stops, style.min, style.max)
+  );
+  registerPaneOverlay(pane, FIELD_GAUSS_ID, prop);
+}
+
+function buildPrincipalGlyphLayer(pane: Pane, rawInfo: FieldInfo): void {
+  const key = tensorCacheKey(rawInfo, pane);
+  const cached = tensorCache.get(key);
+  if (!cached) {
+    requestTensorInvariants(rawInfo, pane);
+    return;
+  }
+  const glyphs = cached.principalGlyphs;
+  if (!glyphs || glyphs.count === 0) return;
+  let maxAbs = 0;
+  for (let i = 0; i < glyphs.count; i++) {
+    const a = Math.abs(glyphs.values[i]);
+    if (a > maxAbs) maxAbs = a;
+  }
+  if (!(maxAbs > 0)) return;
+  const scaleFactor = quiverBaseScale(rawInfo) * pane.field.scale;
+  const diameter = Math.max(scaleFactor * maxAbs * 0.04, 1e-6);
+  const prop = glyphProp(
+    backend.createGlyphGeometry(principalGlyphSet(glyphs, scaleFactor, diameter)),
+    principalSignColoring(maxAbs)
+  );
+  registerPaneOverlay(pane, FIELD_QUIVER_ID, prop);
+}
+
 // deformed geometry; deformed + contour share one warped, colored surface.
 function applyFieldMode(pane: Pane): void {
   clearPaneFieldOverlays(pane);
   const fs = pane.field;
   // Staged delivery: fetch the rows this pane needs; the reply re-applies.
   if (stagedFields) ensureFieldValues([fs.selectedKey, fs.deformKey].filter(Boolean));
-  const info = selectedFieldInfo(pane);
+  const rawInfo = selectedFieldInfo(pane);
+  const info = resolvedFieldInfo(pane);
   const deformed = fs.modes.has("deformed");
   const scope = scopeModel(pane);
   const scopePrep = scopePrepared(pane);
@@ -7090,10 +8148,13 @@ function applyFieldMode(pane: Pane): void {
   // Threshold takes over this job when active — it draws the same surface
   // restricted to the passing cells, so the full-mesh version is skipped
   // rather than drawn underneath it (same geometry, would just z-fight).
-  const wantContour = !!info && fs.modes.has("contour");
+  const wantGaussGlyphs = !!rawInfo?.integrationField && fs.gaussDisplayMode === "glyphs";
+  const wantContour = !!info && fs.modes.has("contour") && !wantGaussGlyphs;
   const wantThreshold = !!info && fs.modes.has("threshold");
   if ((wantContour || deformed) && !wantThreshold) buildSurfaceLayer(pane, info, prep, wantContour);
-  if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
+  if (wantGaussGlyphs && rawInfo && info) buildGaussGlyphLayer(pane, rawInfo, info);
+  if (rawInfo?.isTensor && fs.modes.has("quiver")) buildPrincipalGlyphLayer(pane, rawInfo);
+  else if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
   if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
@@ -7542,7 +8603,7 @@ async function playRecordPreview(): Promise<void> {
   await next();
 }
 function renderRecordUI(): void {
-  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
+  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
   renderRecordPanel(recordPanelEl, state, {
     onClose: hideRecordPanel,
     onSettings: next => { recordSettings = next; recordMessage = undefined; renderRecordUI(); },
@@ -7664,6 +8725,8 @@ async function startRecording(): Promise<void> {
   try { plan = buildRecordPlan(recordSettings, timelineFrameCount); } catch (error) { recordError(error); return; }
   if (!plan.steps.length) { recordMessage = "Nothing to record."; renderRecordUI(); return; }
   const startFrame = currentFrameIndex, startLabel = currentStepLabel, startKind = currentStepKind;
+  const startPhase = modeState.phase, startPlaying = modeState.playing;
+  if (plan.source === "mode") stopModePlayback();
   const snapshots = panes.map(p => {
     const c = p.view.getActiveCamera();
     const info = selectedFieldInfo(p);
@@ -7705,6 +8768,8 @@ async function startRecording(): Promise<void> {
         if (s.field.modes.has("deformed") && !fieldInfos.some(f => f.key === s.field.deformKey && isDeformable(f))) throw new Error(`Deformation field is missing at step ${currentFrameIndex + 1}.`);
       }
       restorePanes(true, step.kind === "timeline" || i === 0);
+      if (step.kind === "mode") setModePhase(step.phase);
+      if (step.kind === "keyframes") { setCameraOf(focusedView(), step.camera); backend.render(); }
       if (step.kind === "turntable") {
         const camera = focusedView().getActiveCamera(); camera.azimuth(step.azimuthDelta); camera.orthogonalizeViewUp(); focusedView().resetCameraClippingRange();
       }
@@ -7735,6 +8800,7 @@ async function startRecording(): Promise<void> {
       currentFrameIndex = startFrame; currentStepLabel = startLabel; currentStepKind = startKind;
       timeline.update(startFrame, startLabel ?? String(startFrame), timelineFrameCount);
     }
+    if (plan.source === "mode") { setModePhase(startPhase); if (startPlaying) startModePlayback(); }
     try { restorePanes(false, true); } catch (error) { failure = `${failure ?? ""} View restoration failed: ${String(error)}`; }
     if (id) {
       try { recordDraft = await recordingClient.request<RecordManifest>({ op: "finish", id, error: failure }); }
@@ -8070,6 +9136,38 @@ function recordEvaluationRow(selection: InspectSelection, pickKind: "Elements" |
   const e = selection.entity;
   const n = selection.node;
   if (!e && !n) return;
+  if (e && pickKind === "Elements" && model?.integrationFields?.length) {
+    const gpMap = new Map<number, { coords?: [number, number, number]; fields: EvaluationFieldInput[] }>();
+    for (const gpField of model.integrationFields) {
+      const pts = integrationValuesForElement(gpField, e.id);
+      if (!pts) continue;
+      for (const pt of pts) {
+        let entry = gpMap.get(pt.gpIndex);
+        if (!entry) {
+          entry = { coords: pt.coords, fields: [] };
+          gpMap.set(pt.gpIndex, entry);
+        }
+        entry.fields.push({
+          variable: gpField.variable,
+          value: pt.value.length === 1 ? pt.value[0] : pt.value,
+        });
+      }
+    }
+    if (gpMap.size > 0) {
+      for (const [gpIndex, entry] of gpMap) {
+        const row = buildEvaluationRow({
+          frame: timelineFrameCount > 1 ? currentStepLabel : undefined,
+          kind: "Element GP",
+          id: e.id,
+          nodeId: gpIndex,
+          coords: entry.coords ?? n?.coords,
+          fields: entry.fields,
+        });
+        evaluationRows = appendEvaluationRow(evaluationRows, row);
+      }
+      return;
+    }
+  }
   const fieldKind = e ? PICK_FIELD_KIND[pickKind] : undefined;
   const fields = [
     ...(e && fieldKind ? evaluationFields(e.fields, fieldKind) : []),
@@ -8242,6 +9340,7 @@ function refreshAndApplySelection(): void {
 }
 
 function applySelectionOverlays(): void {
+  scheduleEmbedderSelectionChanged();
   for (let i = 0; i < selectionSets.length; i++) {
     removeLayer(`${SEL_LAYER_PREFIX}${i}`);
   }
@@ -9579,6 +10678,7 @@ function captureViewState(): ViewState {
   if (revolveState) v.revolve = { ...revolveState };
   if (sectorState) v.sector = { ...sectorState };
   if (explodeState) v.explode = { ...explodeState };
+  if (modeState.on && modeState.vector) v.mode = { vector: modeState.vector, frames: modeState.frames, phase: modeState.phase };
   v.panes = panes.map((p, i) => ({
     field: fieldToSaved(p.field),
     clip: clonePaneClipState(p.clip),
@@ -9610,6 +10710,8 @@ function captureViewState(): ViewState {
   // The live array is shared; `serializeViewState` copies it, so no aliasing
   // reaches the sidecar or the JSON baseline.
   v.selections = selectionSets;
+  if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
+  if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
   return v;
 }
 
@@ -9673,6 +10775,12 @@ function applyPendingView(): void {
     if (view.revolve) setRevolve({ ...view.revolve });
     if (view.sector) setSector({ ...view.sector });
     if (view.explode) setExplode({ ...view.explode });
+    if (view.mode) {
+      modeState = { ...modeState, vector: view.mode.vector, frames: view.mode.frames, phase: view.mode.phase };
+      setModeOn(true);
+    } else if (modeState.on) {
+      setModeOn(false);
+    }
     if (view.labels) setLabelMode(view.labels.target, view.labels.source);
 
     view.panes.forEach((sp, i) => {
@@ -9747,12 +10855,51 @@ function applyPendingView(): void {
     syncPaneChrome();
     if (bookmarksVisible) renderBookmarksUI();
     if (showNodeIds) requestLabelUpdate();
+    if (view.combinations || view.envelopes) {
+      combineState = {
+        ...combineState,
+        combinations: (view.combinations ?? []).map((c) => ({ ...c, terms: c.terms.map((t) => ({ ...t })) })),
+        envelopes: (view.envelopes ?? []).map((e) => ({ ...e, sources: e.sources.map((s) => ({ ...s })) })),
+        activeIndex: 0,
+      };
+      if (combineVisible) renderCombine();
+    }
     render();
     if (dropped.length > 0) toast(`View state: ${dropped.join(" ")}`);
   } finally {
     restoringView = false;
   }
   lastViewJson = viewStateJson();
+}
+
+/**
+ * Applies a view template to the open result (roadmap item 65). The template
+ * is validated and pruned like a saved view (a field or layer the target lacks
+ * is dropped and reported), then goes through the same path as the sidecar
+ * restore. The target's own bookmarks are kept. Nothing here touches the
+ * operation history or the document's dirty state.
+ */
+function applyTemplateFromHost(raw: unknown): void {
+  if (!model) return;
+  const parsed = parseViewTemplate(JSON.stringify(raw ?? null));
+  if (!parsed.template) {
+    toast(`View template: ${parsed.warnings.join(" ")}`);
+    return;
+  }
+  const applied = applyViewTemplate(
+    parsed.template,
+    { fieldKeys: new Set(fieldInfos.map((i) => i.key)), layerIds: new Set(layers.keys()) },
+    DEFAULT_COLORMAP
+  );
+  applied.view.bookmarks = [];
+  pendingView = applied.view;
+  applyPendingView();
+  const notes = [...applied.warnings, ...applied.unmatched];
+  toast(
+    notes.length > 0
+      ? `Applied view template "${parsed.template.name}"; not matched: ${notes.join(" ")}`
+      : `Applied view template "${parsed.template.name}".`
+  );
 }
 
 /** Prunes vanished members after every new model/frame, then re-applies. */

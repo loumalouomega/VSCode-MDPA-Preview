@@ -100,10 +100,15 @@ export function validatePlotRecipe(value: unknown): PlotRecipe {
     if (s.uncertainty) requireValue(object(s.uncertainty) && text(s.uncertainty.column) && text(s.uncertainty.meaning), "Error bars need a supplied column and its meaning.");
     requireValue(s.transforms === undefined || (Array.isArray(s.transforms) && s.transforms.length <= 32), "Invalid transformation list.");
     for (const t of s.transforms ?? []) {
-      requireValue(object(t) && ["smooth", "regression", "derivative", "integral", "normalize", "convert"].includes(t.op), "Unknown plot transformation.");
+      requireValue(object(t) && ["smooth", "regression", "derivative", "integral", "normalize", "convert", "spectrum"].includes(t.op), "Unknown plot transformation.");
       if (t.op === "smooth") requireValue(Number.isInteger(t.window) && t.window >= 1 && t.window <= 10001 && t.window % 2 === 1, "Smoothing window must be an odd integer from 1 to 10001.");
       if (t.op === "normalize") requireValue(number(t.divisor) && t.divisor !== 0, "Normalization divisor must be finite and nonzero.");
       if (t.op === "convert") requireValue(number(t.factor) && t.factor > 0 && text(t.unit) && (t.dimensions === undefined || dimensions(t.dimensions)), "Conversion needs a positive factor and target unit.");
+      if (t.op === "spectrum") {
+        requireValue(t.mode === undefined || t.mode === "amplitude" || t.mode === "psd", 'Spectrum mode must be "amplitude" or "psd".');
+        requireValue(t.window === undefined || t.window === "rectangular" || t.window === "hann", 'Spectrum window must be "rectangular" or "hann".');
+        requireValue(t.detrend === undefined || t.detrend === "mean" || t.detrend === "none", 'Spectrum detrend must be "mean" or "none".');
+      }
     }
     if (s.alignment) requireValue(object(s.alignment) && text(s.alignment.reference) && ["exact", "nearest", "linear"].includes(s.alignment.method) && number(s.alignment.tolerance) && s.alignment.tolerance >= 0 && s.alignment.reference !== s.id, "Invalid reference alignment.");
     if (s.grid) {
@@ -151,7 +156,7 @@ export const PLOT_CAPABILITIES = {
   presets: [{ id: "fieldDistribution", label: "Distribution of a displayed field" }, { id: "sectionComparison", label: "Section comparison over time" }, { id: "volumeTotal", label: "Measure-weighted total of an Elemental field" }, { id: "tensorComponents", label: "Components of a tensor/vector field over time" }, { id: "tensorInvariants", label: "Tensor invariants (von Mises, principal) from a supplied layout" }, { id: "heatFluxBalance", label: "Heat-flux balance through boundary sections" }, { id: "tableRelationship", label: "Table column relationship" }],
   thresholdCheck: "plot_preset threshold: user-supplied limit and direction on an evaluated curve; equality is not a violation and gaps are counted separately, never passed or failed",
   exteriorBoundary: "boundary: \"exterior\" integrates over faces owned by exactly one Element of the region (Nodal fields, outward normals); faces shared with an Element outside the region, faces shared by three or more Elements (non-manifold) and cells of unsupported type are excluded or flagged and reported (partial), never assigned to a side (unless interface: \"region\" explicitly includes interface faces on the region's own side); owners that are non-convex about a face are excluded and reported; higher-order Elements integrate and read Nodal values on their corner skeleton; outward normals use the centroid rule of the single owning Element",
-  transforms: ["smooth", "regression", "derivative", "integral", "normalize", "convert"] as PlotTransform["op"][],
+  transforms: ["smooth", "regression", "derivative", "integral", "normalize", "convert", "spectrum"] as PlotTransform["op"][],
   alignment: ["exact", "nearest", "linear"], gridding: ["regular", "nearest (explicit radius; convex-hull mask)"],
   lineModes: ["lines", "lines+markers"], barModes: ["group", "stack"], barOrientations: ["v", "h"],
   circular: "explicit per-category statistic; nonnegative weights, positive total; separate series are separate pies, not an exclusive physical partition",

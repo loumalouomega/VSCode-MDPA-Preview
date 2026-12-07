@@ -13,6 +13,8 @@ export interface LightingState {
   cullBackFace: boolean;
   /** Smooth shading from averaged point normals (display only). */
   smoothShading: boolean;
+  /** Feature angle (degrees) for smooth shading; 180 averages every cell at a point. */
+  smoothAngle: number;
   /** Where the light sits (headlight = follows the camera). */
   light: LightSpec;
 }
@@ -23,6 +25,7 @@ export const DEFAULT_LIGHTING_STATE: LightingState = {
   diffuse: 0.7,
   cullBackFace: false,
   smoothShading: false,
+  smoothAngle: 30,
   light: { ...DEFAULT_LIGHT_SPEC },
 };
 
@@ -130,8 +133,30 @@ export function renderLightingPanel(
     smoothLabel.appendChild(smoothCk);
     smoothLabel.appendChild(document.createTextNode("Smooth shading"));
     smoothLabel.title =
-      "Shade with averaged point normals. Suits curved surfaces (scans, spheres); it rounds the hard edges of a boxy mesh because there is no feature angle";
+      "Shade with point normals averaged across faces that meet at less than the feature angle, so hard edges of a mechanical part stay crisp while curved surfaces look smooth";
     container.appendChild(smoothLabel);
+    if (state.smoothShading) {
+      const arow = document.createElement("div");
+      arow.className = "field-row";
+      const al = document.createElement("label");
+      al.className = "field-label";
+      al.textContent = t("Feature angle");
+      arow.appendChild(al);
+      const range = document.createElement("input");
+      range.type = "range";
+      range.min = "5";
+      range.max = "180";
+      range.step = "5";
+      range.value = String(state.smoothAngle);
+      const readout = document.createElement("span");
+      readout.textContent = `${state.smoothAngle}°`;
+      range.title = t("Faces meeting at a sharper angle keep a crisp edge. 180° averages every face at a point (the old behaviour)");
+      range.addEventListener("input", () => { readout.textContent = `${range.value}°`; });
+      range.addEventListener("change", () => handlers.onChange({ ...state, smoothAngle: Number(range.value) }));
+      arow.appendChild(range);
+      arow.appendChild(readout);
+      container.appendChild(arow);
+    }
   }
 
   if (options.onCurvedLevel) {

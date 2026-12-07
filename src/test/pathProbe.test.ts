@@ -68,3 +68,30 @@ test("a multi-segment path is sampled by arclength across its corners", () => {
   assert.deepEqual(s.distances.map((d) => +d.toFixed(9)), [0, 1, 2, 3]);
   assert.deepEqual(Array.from(s.positions).map((v) => +v.toFixed(9)), [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 2, 0]);
 });
+
+test("downsampleProbeResult bounds 100k-sample probe replies while preserving peaks and gaps", async () => {
+  const { downsampleProbeResult, PROBE_DISPLAY_MAX_ROWS } = await import("../parser/pathProbe");
+  const n = 100_000;
+  const rows = Array.from({ length: n }, (_, i) => ({
+    distance: i * 0.001,
+    position: [i * 0.001, 0, 0] as [number, number, number],
+    values: i === 50_000 ? [999] : i === 75_000 ? [null] : [Math.sin(i * 0.01)],
+  }));
+  const probe = {
+    variable: "T",
+    components: 1,
+    columns: ["T"],
+    length: (n - 1) * 0.001,
+    rows,
+    covered: n - 1,
+    uncovered: 1,
+  };
+  const ds = downsampleProbeResult(probe);
+  assert.equal(ds.downsampled, true);
+  assert.equal(ds.totalRows, n);
+  assert.equal(ds.covered, n - 1);
+  assert.equal(ds.uncovered, 1);
+  assert.ok(ds.rows.length <= PROBE_DISPLAY_MAX_ROWS);
+  assert.ok(ds.rows.some((r) => r.values[0] === 999), "peak preserved");
+  assert.ok(ds.rows.some((r) => r.values[0] === null), "gap preserved");
+});

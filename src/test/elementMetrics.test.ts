@@ -109,3 +109,23 @@ test("unrequested metrics are not computed", () => {
   const m = makeModel(CUBE, VtkCellType.HEXAHEDRON, HEXCONN);
   assert.deepStrictEqual(computeSolverMetrics(m, ["taper"]).map((r) => r.key), ["taper"]);
 });
+
+test("regular unit-edge pyramid reads scaled Jacobian 1 and inverted apex reads negative", async () => {
+  const { computeSolverMetricField } = await import("../parser/elementMetrics");
+  const { computeGeometricMetricField } = await import("../parser/meshQuality");
+  const h = 1 / Math.SQRT2;
+  const reg = makeModel([[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0.5,0.5,h]], VtkCellType.PYRAMID, [1,2,3,4,5]);
+  close(get(reg, "scaledJacobian")!.min, 1);
+
+  const inv = makeModel([[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0.5,0.5,-h]], VtkCellType.PYRAMID, [1,2,3,4,5]);
+  assert.ok(get(inv, "scaledJacobian")!.min < 0);
+
+  const f = computeSolverMetricField(reg, "scaledJacobian");
+  assert.equal(f.kind, "Elemental");
+  assert.equal(f.ids.length, 1);
+  close(f.values[0], 1);
+
+  const g = computeGeometricMetricField(makeModel(CUBE, VtkCellType.HEXAHEDRON, HEXCONN), "edgeRatio");
+  assert.equal(g.kind, "Elemental");
+  close(g.values[0], 1);
+});

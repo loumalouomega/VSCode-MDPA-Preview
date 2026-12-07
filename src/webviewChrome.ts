@@ -183,6 +183,9 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   streamlines: "kratos.mdpa.streamlines",
   flowBalance: "kratos.mdpa.flowBalance",
   recoverFlux: "kratos.mdpa.recoverFlux",
+  sectionResultant: "kratos.mdpa.sectionResultant",
+  loadCombine: "kratos.mdpa.loadCombine",
+  modeAnimation: "kratos.mdpa.modeAnimation",
   aleQuality: "kratos.mdpa.aleQuality",
   linkPreviews: "kratos.mdpa.linkPreviews",
   optimizationProgress: "kratos.mdpa.optimizationProgress",
@@ -228,6 +231,9 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
         <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
         <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
+        <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
+        <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
+        <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
         <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
         <div class="file-menu-sep"></div>
         <div class="file-menu-group-label" role="presentation">Special problemtypes</div>
@@ -351,11 +357,11 @@ export const LOADING_HTML = `<div id="loading">
  * Every id here is wired by id from `main.ts` — moving a node keeps its wiring.
  */
 export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-pill" title="Toggle clipping">Off</button>
-        <div id="cut-axes" class="nav-segments nav-clip-axes" role="group" aria-label="Clip axis">
-          <label class="nav-seg nav-step-btn" title="Clip along X"><input type="radio" name="cut-axis" value="0"><span>X</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along Y"><input type="radio" name="cut-axis" value="1"><span>Y</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along Z"><input type="radio" name="cut-axis" value="2" checked><span>Z</span></label>
-          <label class="nav-seg nav-step-btn" title="Clip along an arbitrary normal"><input type="radio" name="cut-axis" value="free"><span>Free</span></label>
+        <div id="cut-axes" class="ui-segments nav-clip-axes" role="group" aria-label="Clip axis">
+          <label class="ui-seg nav-step-btn" title="Clip along X"><input type="radio" name="cut-axis" value="0"><span>X</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along Y"><input type="radio" name="cut-axis" value="1"><span>Y</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along Z"><input type="radio" name="cut-axis" value="2" checked><span>Z</span></label>
+          <label class="ui-seg nav-step-btn" title="Clip along an arbitrary normal"><input type="radio" name="cut-axis" value="free"><span>Free</span></label>
         </div>
         <input type="range" id="cut-slider" min="0" max="100" value="50" step="0.5" title="Clip plane position">
         <span id="cut-position" class="ui-num"></span>

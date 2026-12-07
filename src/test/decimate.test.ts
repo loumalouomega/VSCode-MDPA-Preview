@@ -225,3 +225,30 @@ test("the host serves it as a read-only meshAnalysis kind, and an unavailable me
   assert.equal(bad.lod, undefined);
   assert.match(bad.message!, /no surface faces/);
 });
+
+import { applyOpAsync } from "../parser/operations";
+import { getMeshCapabilities } from "../parser/meshCapabilities";
+
+test("in-place decimate OpRecord preserves surviving ids, kinds, properties, fields and SubModelParts", async () => {
+  const src = decorated();
+  const res = await applyOpAsync(src, { op: "decimate", ratio: 0.5 });
+  assert.equal(res.noop, undefined);
+  assert.match(res.message ?? "", /Decimated/);
+  assert.equal(res.model.blocks.length, 2);
+  assert.ok(res.model.blocks.every((b) => b.kind === src.blocks[0].kind));
+  assert.ok(res.model.fields.some((f) => f.kind === "Conditional" && f.variable === "TAG"));
+  assert.ok(res.model.fields.some((f) => f.kind === "Nodal" && f.variable === "T"));
+  assert.ok(res.model.subModelParts.some((p) => p.name === "Cap" && p.conditionIds.length > 0));
+});
+
+test("mesh_capabilities publishes dated operationFidelity rows for adopting and promoted ops", async () => {
+  const caps = await getMeshCapabilities();
+  const rows = caps.fidelity.operationFidelity;
+  assert.ok(rows.length >= 14);
+  for (const op of caps.fidelity.adoptingOperations) {
+    assert.ok(rows.some((r) => r.op === op && r.measuredDate === "2026-12-01"), `missing fidelity row for ${op}`);
+  }
+  const dec = rows.find((r) => r.op === "decimate");
+  assert.ok(dec && dec.status === "promoted-native" && dec.returnsMaps === "point+cell");
+});
+

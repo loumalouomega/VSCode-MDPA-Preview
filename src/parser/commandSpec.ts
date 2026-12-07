@@ -67,6 +67,8 @@ export type ViewFn =
   | "revolve"
   | "sector"
   | "explode"
+  | "viewTemplate"
+  | "mode"
   | "opacity"
   | "theme"
   | "find"
@@ -282,6 +284,7 @@ const OPERATIONS: CommandSpec[] = [
   op("volumeMesh", "Generate a tetrahedral volume mesh from a surface", "cellSize:number resolution paddingRelative:number warpFraction:number maxTets:int keepSurface:bool", "volumeMesh cellSize=0.1"),
   op("optimizeVolume", "Flip/relocate to improve tetrahedra quality", "maxIterations:int minImprovement:number relocate:bool flip:bool preserveBoundary:bool objective(energy|worst) maxRingSize:int", "optimizeVolume objective=worst maxIterations=5"),
   op("adaptVolume", "Adapt tetrahedra to a graded size field (collapse/split/swap/smooth)", "hmin:number hmax:number hgrad:number hausd:number hausdRelative:bool sizeArray:field curvatureSizing:bool featureAngle:number cornerAngle:number maxNormalDeviation:number preserveBoundary:bool preserveFeatures:bool qualityMetric(min_dihedral|mean_ratio|amips) qualityMin:number maxIterations:int targetMinDihedral:number collapse:bool split:bool swap:bool smooth:bool boundarySizing(input|geometry)", "adaptVolume hmin=0.1 hmax=0.5 hgrad=1.3"),
+  op("decimate", "Simplify a triangle surface or tetrahedral volume by edge collapse, keeping surviving ids, fields and parts", "ratio:number targetFaces:int maxError:number placement(optimal|midpoint|endpoint) preserveBoundary:bool preserveFeatures:bool featureAngle:number maxDeviation:number coverage:number maxFaces:int frozenPart:part mode(surface|volume)", "decimate ratio=0.5"),
   op("remesh", "MMG remesh (factor, hsiz, optimize, expr, aniso or wall)", `mode(factor|hsiz|optimize|expr|aniso|wall) firstHeight:number growth:number tangentialSize:number tangentialGrowth:number maxAspect:number factor:number hsiz:number sizeExpr sizeParts:json variable:field method(${GM}) distanceSurfacePath distanceSurfacePart:part distanceSurfaceSkin:bool frozen:json localSizes:json ${MMG_TUNING} angleDetection:number nosurf:bool noinsert:bool noswap:bool nomove:bool module(mmg3d|mmgs|mmg2d)`, "remesh mode=factor factor=0.5"),
   op("levelset", "MMG level-set split along an isovalue of a nodal field", `variable:field! isovalue:number isosurf:bool rmc:number keepMaterials:bool noSplit:json baseRefs:json ${MMG_TUNING} module(mmg3d|mmgs|mmg2d)`, "levelset variable=SDF isovalue=0.1"),
   op("mergeMesh", "Merge other mesh files into this one", "paths:list! weld:bool tolerance:number name", "mergeMesh paths=other.mdpa weld=true"),
@@ -370,6 +373,24 @@ const VIEW: CommandSpec[] = [
     { positional: ["state"] }
   ),
   cmd(
+    "mode",
+    "view",
+    "Mode-shape animation: sweep a vector field as scale · sin φ · mode (display only)",
+    "state:enum(on|off) vector:string phase:number frames:int",
+    { kind: "view", fn: "mode" },
+    "mode on vector=DISPLACEMENT frames=24",
+    { positional: ["state"] }
+  ),
+  cmd(
+    "viewTemplate",
+    "view",
+    "Save the current view as a named template, apply one to this result, or list them (files under .kratos/recipes/views)",
+    "action:enum(save|apply|list)! name:string description:string keepRanges:bool overwrite:bool",
+    { kind: "view", fn: "viewTemplate" },
+    "viewTemplate save Thermal",
+    { positional: ["action", "name"] }
+  ),
+  cmd(
     "explode",
     "view",
     "View-only exploded view: each top-level SubModelPart is moved away from the model centre (nothing is written)",
@@ -406,7 +427,10 @@ const PANELS: CommandSpec[] = [
   ui("integrals", "panel", "Field integrals panel", "integrals"),
   ui("streamlines", "panel", "Streamlines panel", "streamlines"),
   ui("flowBalance", "panel", "Boundary flow balance panel", "flowBalance"),
+  ui("modeAnimation", "panel", "Mode animation panel (mode shape sweep and complex real/imaginary views)", "modeAnimation"),
   ui("recoverFlux", "panel", "Recovered flux panel (traction from nodal reactions)", "recoverFlux"),
+  ui("sectionResultant", "panel", "Section resultant and stress linearisation panel", "sectionResultant"),
+  ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),
   ui("aleQuality", "panel", "ALE mesh quality panel (per-frame element quality of the deformed mesh)", "aleQuality"),
   ui("windTunnel", "panel", "Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate", "windTunnel"),
   ui("linkPreviews", "panel", "Link two previews", "linkPreviews"),

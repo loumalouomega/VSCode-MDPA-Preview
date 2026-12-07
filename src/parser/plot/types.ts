@@ -103,7 +103,8 @@ export type PlotTransform =
   | { op: "derivative" }
   | { op: "integral" }
   | { op: "normalize"; divisor: number }
-  | { op: "convert"; factor: number; unit: string; dimensions?: number[] };
+  | { op: "convert"; factor: number; unit: string; dimensions?: number[] }
+  | { op: "spectrum"; mode?: "amplitude" | "psd"; window?: "rectangular" | "hann"; detrend?: "mean" | "none" };
 export type PlotFamily = "line" | "step" | "area" | "scatter" | "bubble" | "histogram" | "box" | "bar" | "pie" | "doughnut" | "heatmap" | "contour" | "polar";
 export const PLOT_FAMILIES: PlotFamily[] = ["line", "step", "area", "scatter", "bubble", "bar", "pie", "doughnut", "histogram", "box", "heatmap", "contour", "polar"];
 export interface PlotSeriesSpec {
@@ -172,6 +173,7 @@ export interface PlotSeriesData {
   diagnostics: string[];
   statistics: { count: number; missing: number; min: number | null; max: number | null; mean: number | null; std: number | null; q1: number | null; median: number | null; q3: number | null };
   regression?: { slope: number; intercept: number; rSquared: number | null };
+  spectrum?: { dt: number; df: number; window: "rectangular" | "hann"; mode: "amplitude" | "psd"; peaks: { frequency: number; value: number }[] };
   /** Full-resolution maximum, even when renderer delivery is sampled. */
   peak?: PlotPoint;
   grid?: { x: number[]; y: number[]; z: (number | null)[][] };

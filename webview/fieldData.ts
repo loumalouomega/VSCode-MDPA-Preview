@@ -4,12 +4,15 @@
 // X/Y/Z component (see FieldComponent in src/parser/fieldScalars.ts).
 
 import { FieldData } from "../src/parser/types";
+import type { IntegrationPointField } from "../src/parser/gaussPoints";
 import { FieldComponent, componentScalar, computeFieldRange } from "../src/parser/fieldScalars";
+import { isSymmetricTensorField } from "../src/parser/tensorInvariants";
 
 export interface FieldInfo {
   field: FieldData;
   key: string; // `${kind}:${variable}`
   isVector: boolean;
+  isTensor?: boolean;
   indexById: Map<number, number>;
   scalarMin: number;
   scalarMax: number;
@@ -19,8 +22,12 @@ export interface FieldInfo {
   hasVariableRow?: boolean;
   /** A viewer-only field recovered from nodal reactions (roadmap item 45): not in the model, never saved. */
   recovered?: boolean;
+  /** Note shown in the Field panel for a viewer-only derived field (replaces the "recovered" sentence). */
+  derivedNote?: string;
   /** Staged delivery: the rows have not arrived yet; lookups are empty and the range is a placeholder. */
   pending?: boolean;
+  /** Backing IntegrationPointField when this Elemental field represents Gauss-point data (roadmap item 47). */
+  integrationField?: IntegrationPointField;
 }
 
 export function fieldKey(field: FieldData): string {
@@ -33,8 +40,9 @@ function componentSlot(component: FieldComponent): number {
 
 export function buildFieldInfo(field: FieldData): FieldInfo {
   const isVector = field.components > 1;
+  const isTensor = isSymmetricTensorField(field);
   if (field.pendingRows) {
-    return { field, key: fieldKey(field), isVector, indexById: new Map(), scalarMin: 0, scalarMax: 1, rangeCache: [[0, 1]], pending: true };
+    return { field, key: fieldKey(field), isVector, isTensor, indexById: new Map(), scalarMin: 0, scalarMax: 1, rangeCache: [[0, 1]], pending: true };
   }
   const indexById = new Map<number, number>();
   for (let i = 0; i < field.ids.length; i++) indexById.set(field.ids[i], i);
@@ -43,6 +51,7 @@ export function buildFieldInfo(field: FieldData): FieldInfo {
     field,
     key: fieldKey(field),
     isVector,
+    isTensor,
     indexById,
     scalarMin,
     scalarMax,

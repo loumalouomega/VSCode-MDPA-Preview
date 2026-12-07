@@ -491,3 +491,55 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
     overallOk,
   };
 }
+
+/**
+ * Computes a per-element 1-component `Elemental` FieldData for a geometric
+ * quality metric (`edgeRatio`, `minAngle`, `maxAngle`) for Quality panel colouring.
+ */
+export function computeGeometricMetricField(
+  model: MdpaModel,
+  metricKey: "edgeRatio" | "minAngle" | "maxAngle"
+): import("./types").FieldData {
+  const nodeIndex = new Map<number, number>();
+  for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
+
+  let blocks = model.blocks.filter((b) => b.kind === "Elements");
+  if (blocks.length === 0) blocks = model.blocks.filter((b) => topo(b.vtkCellType).category === "surface" || topo(b.vtkCellType).category === "volume");
+
+  const ids: number[] = [];
+  const vals: number[] = [];
+  for (const block of blocks) {
+    const t = topo(block.vtkCellType);
+    if (t.category !== "surface" && t.category !== "volume") continue;
+    for (let i = 0; i < block.count; i++) {
+      const base = i * block.stride;
+      const pts: Vec3[] = [];
+      let ok = true;
+      for (let k = 0; k < t.corners; k++) {
+        const idx = nodeIndex.get(block.connectivity[base + k]);
+        if (idx === undefined) { ok = false; break; }
+        pts.push([model.coords[idx * 3], model.coords[idx * 3 + 1], model.coords[idx * 3 + 2]]);
+      }
+      if (!ok) continue;
+      const g = cellGeometry(pts, t);
+      if (!g) continue;
+      const v =
+        metricKey === "edgeRatio"
+          ? g.edgeRatio
+          : metricKey === "minAngle"
+          ? g.minAngle
+          : g.maxAngle;
+      if (v !== undefined && Number.isFinite(v)) {
+        ids.push(block.entityIds[i]);
+        vals.push(v);
+      }
+    }
+  }
+  return {
+    kind: "Elemental",
+    variable: SPECS[metricKey].label,
+    components: 1,
+    ids: Int32Array.from(ids),
+    values: Float64Array.from(vals),
+  };
+}

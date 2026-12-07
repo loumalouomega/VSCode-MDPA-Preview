@@ -67,6 +67,7 @@ import { takePendingOps } from "./problemArchive";
 import { RecentMeshStore } from "./recentMeshes";
 import { PreviewSession } from "./previewSession";
 import { ViewSidecarHost } from "./viewSidecarHost";
+import { ViewTemplateHost, isViewTemplateMessage } from "./viewTemplateHost";
 
 // ---- Document ----------------------------------------------------------------
 
@@ -292,6 +293,7 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
      * different file re-posts instead of clobbering edits with a stale list). */
     let viewLayersPostedFor: string | undefined;
     const viewSidecar = new ViewSidecarHost(webviewPanel.webview);
+    const viewTemplates = new ViewTemplateHost(webviewPanel.webview);
     const ensureViewLayers = (): void => {
       if (viewLayersPostedFor === fsPath || session.disposed) return;
       viewLayersPostedFor = fsPath;
@@ -978,7 +980,7 @@ const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScan
     };
     const streamlines = createStreamlineController();
     const runStreamlineAnalysis = (msg: MeshAnalysisMessage): Promise<void> =>
-      streamlines.run(msg, session.lastModel, (reply) => {
+      streamlines.run({ ...msg, sourcePath: msg.sourcePath ?? fsPath }, session.lastModel, (reply) => {
         if (!session.disposed) void webviewPanel.webview.postMessage(reply);
       });
 
@@ -1138,6 +1140,9 @@ const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScan
         session.ptController?.onState(msg.state as CaseState);
       } else if (msg?.type === "ptPreflightRequest") {
         session.ptController?.requestPreflight();
+      } else if (isViewTemplateMessage(msg?.type)) {
+        // View templates are files beside the recipes, not mesh edits: no dirty marker, no history.
+        viewTemplates.handle(msg);
       } else if (msg?.type === "viewLayersLoad") {
         viewLayersPostedFor = fsPath;
         viewSidecar.post(fsPath);

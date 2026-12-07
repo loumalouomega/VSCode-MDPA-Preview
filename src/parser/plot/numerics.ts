@@ -59,6 +59,100 @@ function transform(data: PlotSeriesData, t: PlotTransform): void {
     data.regression = { slope, intercept, rSquared: yy ? xy*xy/(xx*yy) : null };
     for (const p of points) if (numeric(p.x) && numeric(p.y)) { p.y = slope * p.x + intercept; p.error = undefined; }
     data.diagnostics.push("Linear least-squares fit over finite original pairs; coefficients and R² recorded. Gaps retained.");
+  } else if (t.op === "spectrum") {
+    if (data.xColumn.type !== "number") throw new Error("spectrum requires numeric X; supply physical times.");
+    if (old.some((p) => !numeric(p.x) || !numeric(p.y))) {
+      throw new Error("Spectrum requires a complete series without gaps or missing frames.");
+    }
+    const n = old.length;
+    if (n < 4) throw new Error("Spectrum requires at least 4 samples.");
+    let minDt = Infinity, maxDt = -Infinity, sumDt = 0;
+    for (let i = 1; i < n; i++) {
+      const dt = (old[i].x as number) - (old[i - 1].x as number);
+      if (!(dt > 0)) throw new Error("Spectrum requires strictly increasing X values.");
+      if (dt < minDt) minDt = dt;
+      if (dt > maxDt) maxDt = dt;
+      sumDt += dt;
+    }
+    const dtMean = sumDt / (n - 1);
+    const spread = (maxDt - minDt) / dtMean;
+    if (spread > 1e-3) {
+      throw new Error(
+        `Spectrum requires uniform sampling (no silent resampling); measured Δt spread ${(spread * 100).toFixed(2)}% (min ${minDt.toPrecision(4)}, max ${maxDt.toPrecision(4)}).`
+      );
+    }
+
+    const mode = t.mode ?? "amplitude";
+    const win = t.window ?? "rectangular";
+    const detrend = t.detrend ?? "none";
+
+    const yVals = old.map((p) => p.y as number);
+    if (detrend === "mean") {
+      const m = yVals.reduce((a, b) => a + b, 0) / n;
+      for (let i = 0; i < n; i++) yVals[i] -= m;
+    }
+
+    const w = new Float64Array(n);
+    let sumW = 0, sumW2 = 0;
+    for (let i = 0; i < n; i++) {
+      const wi = win === "hann" ? 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1))) : 1;
+      w[i] = wi;
+      sumW += wi;
+      sumW2 += wi * wi;
+    }
+    const half = Math.floor(n / 2);
+    const df = 1 / (n * dtMean);
+    const specPoints: PlotPoint[] = [];
+    for (let k = 0; k <= half; k++) {
+      let re = 0, im = 0;
+      const omega = (2 * Math.PI * k) / n;
+      for (let j = 0; j < n; j++) {
+        const yw = yVals[j] * w[j];
+        re += yw * Math.cos(omega * j);
+        im -= yw * Math.sin(omega * j);
+      }
+      const mag2 = re * re + im * im;
+      const oneSided = k > 0 && (n % 2 === 1 || k < half) ? 2 : 1;
+      const val =
+        mode === "psd"
+          ? (oneSided * mag2 * dtMean) / sumW2
+          : (oneSided * Math.sqrt(mag2)) / sumW;
+      specPoints.push({ x: k * df, y: val });
+    }
+
+    const peaks: { frequency: number; value: number }[] = [];
+    for (let k = 1; k < specPoints.length - 1; k++) {
+      const v = specPoints[k].y!;
+      if (v >= specPoints[k - 1].y! && v >= specPoints[k + 1].y! && v > 0) {
+        peaks.push({ frequency: specPoints[k].x as number, value: v });
+      }
+    }
+    peaks.sort((a, b) => b.value - a.value);
+    const topPeaks = peaks.slice(0, 5);
+
+    const xUnit = data.xColumn.unit;
+    const freqUnit = xUnit === "s" ? "Hz" : xUnit ? `1/(${xUnit})` : undefined;
+    data.xColumn = {
+      ...data.xColumn,
+      label: "Frequency",
+      ...(freqUnit ? { unit: freqUnit } : { unit: undefined }),
+      dimensions: xUnit === "s" ? [0, 0, -1, 0, 0, 0, 0] : undefined,
+    };
+    const yUnit = data.yColumn.unit;
+    data.yColumn = {
+      ...data.yColumn,
+      label: mode === "psd" ? `${data.yColumn.label} PSD` : `${data.yColumn.label} amplitude`,
+      ...(mode === "psd"
+        ? { unit: yUnit && freqUnit ? `(${yUnit})²/${freqUnit}` : undefined, dimensions: undefined }
+        : {}),
+    };
+    data.spectrum = { dt: dtMean, df, window: win, mode, peaks: topPeaks };
+    data.points = specPoints;
+    data.statistics = plotStatistics(specPoints);
+    data.diagnostics.push(
+      `spectrum (${mode}, ${win} window): Δt=${dtMean.toPrecision(4)}, Δf=${df.toPrecision(4)}${topPeaks.length ? `, peak at ${topPeaks[0].frequency.toPrecision(4)}` : ""}.`
+    );
+    return;
   } else {
     if (data.xColumn.type !== "number") throw new Error(`${t.op} requires numeric X; supply physical times or select a numeric column.`);
     segments(old, (start, end) => {

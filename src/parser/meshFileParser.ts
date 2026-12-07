@@ -28,6 +28,7 @@ import {
 } from "./meshFormats";
 import { isMeshioReadExtension, meshioSiblingNames } from "./meshioFormats";
 import { meditSolCompanionNames, meditMeshForSolNames, parseMeditSol } from "./meditSol";
+import { parseGidPostResGaussPoints } from "./gaussPoints";
 import {
   cleanFlac3dPartNames,
   dropFlac3dInternalFields,
@@ -708,6 +709,22 @@ export async function parseMeshFile(
         }
         if ((ext === ".mesh" || ext === ".meshb") && opts?.meshioFormat !== "mfem") {
           await attachMeditSolFields(fsPath, model);
+        }
+        if (ext === ".post.msh" || ext === ".post.res") {
+          const resFile = files.find((f) => f.name.toLowerCase().endsWith(".post.res"));
+          if (resFile) {
+            const head = Buffer.from(resFile.data.subarray(0, 64)).toString("utf8");
+            if (head.includes("GiD Post Results File")) {
+              const gpFields = parseGidPostResGaussPoints(
+                Buffer.from(resFile.data).toString("utf8"),
+                model,
+                opts?.timeStep
+              );
+              if (gpFields.length > 0) {
+                model.integrationFields = gpFields;
+              }
+            }
+          }
         }
         return model;
       }
