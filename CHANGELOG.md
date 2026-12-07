@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.43.0] - 2026-12-07
+
 ### Added
 
 - **Load-case combinations and envelopes (roadmap item 54).** Added `src/parser/loadCaseCombine.ts`, `src/loadCaseHost.ts`, `webview/combinePanel.ts` (**Advanced ▸ Load combinations & envelopes…**, command `loadCombine`), `viewState.ts` persistence (`combinations`, `envelopes`), worker support (`loadCombine`), and MCP `mesh_combine` (write-class). Validates mesh geometry hashes (refusing mismatches with both hashes), warns when any source `ProjectParameters.json` declares a nonlinear `analysis_type`, and computes linear combinations and `max`/`min`/`absMax` envelopes with `<FIELD>_GOVERNING` 1-based source index fields. Guide: `doc/guide/load-combinations.md`.
@@ -1627,7 +1629,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.42.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...HEAD
+[5.43.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.42.0...v5.43.0
 [5.42.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.41.0...v5.42.0
 [5.41.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.40.0...v5.41.0
 [5.40.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.39.0...v5.40.0
