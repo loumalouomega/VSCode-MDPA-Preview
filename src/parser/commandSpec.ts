@@ -248,7 +248,7 @@ const OPERATIONS: CommandSpec[] = [
   op("reduceField", "Record a global scalar (min/max/mean/...) of a field", `variable:field! kind(${LOC}) reduction(min|max|minAbs|maxAbs|mean|std|median|sum|count|q1|q3|iqr)! output`, "reduceField variable=T reduction=max"),
   op("writeMeshSizeFields", "Persist NODAL_H / ELEMENT_H into the mesh", "target(nodal|element|both)!", "writeMeshSizeFields target=both", ["target"]),
   op("markComponents", "Write COMPONENT_INDEX (connected bodies)", "output fragmentFraction:number", "markComponents"),
-  op("fieldGradient", "Gradient / divergence / curl of a nodal field", `variable:field! operator(gradient|divergence|curl) method(${GM}) output`, "fieldGradient variable=T"),
+  op("fieldGradient", "Gradient / divergence / curl of a nodal field", `variable:field! operator(gradient|divergence|curl|vorticity_magnitude|q_criterion|lambda2|strain_rate|green_lagrange|helicity) method(${GM}) output`, "fieldGradient variable=T"),
   op("fieldHessian", "Hessian of a scalar nodal field", `variable:field! method(${GM}) output`, "fieldHessian variable=T"),
   op("estimateError", "Zienkiewicz-Zhu error indicator of a nodal field", "variable:field! marking(none|absolute|fraction|dorfler) markingValue:number output", "estimateError variable=T marking=fraction markingValue=0.3"),
   op("sdfDistance", "Signed distance to a surface (file, SubModelPart or the mesh skin)", "path part:part skin:bool sign(pseudonormal|winding|none) band:number output", "sdfDistance part=Wall"),

@@ -151,17 +151,17 @@ export function xdmfDataFiles(xml: string): string[] {
 }
 
 /**
- * The piece files a `.pvtu`/`.pvtp` (parallel/partitioned VTK XML)
- * references — an ARBITRARY number of `<Piece Source="…"/>` entries, unlike
- * every other multi-file meshio format this extension stages (a FIXED pair,
- * `meshioSiblingNames`). Reading a `.pvtu` itself works fine through
- * meshio++ (measured against the live 15.4.0 build — see
- * meshioFormats.ts's docblock), so this function, not the wasm, is what
+ * The piece files a parallel VTK XML index (`.pvtu`/`.pvtp`, and since 21.0.0
+ * `.pvti`/`.pvtr`/`.pvts`) references — an ARBITRARY number of
+ * `<Piece Source="…"/>` entries, unlike every other multi-file meshio format
+ * this extension stages (a FIXED pair, `meshioSiblingNames`). Reading an index
+ * itself works fine through meshio++ (measured against the live 15.4.0 build —
+ * see meshioFormats.ts's docblock), so this function, not the wasm, is what
  * closes roadmap item 3's remaining gap: without it the pieces never reach
  * MEMFS and the read fails naming a missing file.
  *
  * Same shape as `xdmfDataFiles` just below: a regex over the light XML
- * (a `.pvtu`/`.pvtp` carries no heavy data of its own, only references),
+ * (an index carries no heavy data of its own, only references),
  * de-duplicated, `isSafeEntryName`-guarded.
  */
 export function pvtuPieceFiles(xml: string): string[] {
@@ -242,15 +242,17 @@ export interface ParseMeshOptions {
   timeStep?: number;
   /**
    * meshio++ >= 14.0.0 (roadmap item 3): keep one partition/composite block
-   * of a partitioned file (.pvtu/.pvtp, a Steps-carrying .vtkhdf's own
-   * composite blocks). Reaches the meshio dispatch only — ignored by every
-   * native parser, including .pvd, which uses `timeStep` for its own
-   * `part=` selection instead (a .pvd has no upstream `piece` concept).
+   * of a partitioned file (`.pvtu`/`.pvtp`, since 21.0.0 also `.pvti`/`.pvtr`/
+   * `.pvts`, a Steps-carrying .vtkhdf's own composite blocks). Reaches the
+   * meshio dispatch only — ignored by every native parser, including .pvd,
+   * which uses `timeStep` for its own `part=` selection instead (a .pvd has
+   * no upstream `piece` concept).
    */
   piece?: number | null;
   /**
-   * meshio++ >= 14.0.0: drop ghost cells from a partitioned `.pvtu`/`.pvtp`.
-   * Reaches the meshio dispatch only, same as `piece`.
+   * meshio++ >= 14.0.0: drop ghost cells from a partitioned index (`.pvtu`/
+   * `.pvtp`, since 21.0.0 also `.pvti`/`.pvtr`/`.pvts`). Reaches the meshio
+   * dispatch only, same as `piece`.
    */
   dropGhosts?: boolean;
   /**
@@ -358,7 +360,7 @@ const VTK_XML_FORMAT_KEY: Record<string, string> = {
 };
 
 /** Formats whose bytes live in sibling files, which a decompressed single file cannot bring along. */
-const COMPRESSED_NEEDS_SIBLINGS = [".vtm", ".pvd", ".pvtu", ".pvtp", ".foam", ".xdmf", ".xmf", ".elmer", ".mfem-rank", ".node", ".ele", ".case", ".geo", ".poly", ".post.msh", ".post.res"];
+const COMPRESSED_NEEDS_SIBLINGS = [".vtm", ".pvd", ".pvtu", ".pvtp", ".pvti", ".pvtr", ".pvts", ".foam", ".xdmf", ".xmf", ".elmer", ".mfem-rank", ".node", ".ele", ".case", ".geo", ".poly", ".post.msh", ".post.res"];
 
 /**
  * A compressed mesh file (`case.vtu.gz`, `part.stl.zip`, …): decompressed to a temporary file named as the inner
@@ -672,14 +674,15 @@ export async function parseMeshFile(
           undefined,
           {
             piece: opts?.piece,
-            // Parallel VTK XML (.pvtu/.pvtp) is written by a partitioned
-            // solver run, so its pieces routinely carry duplicate boundary
-            // cells at the partition seams (upstream's own "ghost" concept);
-            // dropping them is the sane default for a preview/export and
-            // matches the plan's stated default, while an explicit
-            // `dropGhosts: false` still overrides it.
+            // Parallel VTK XML indexes (`.pvtu`/`.pvtp`, since 21.0.0 also
+            // `.pvti`/`.pvtr`/`.pvts`) are written by a partitioned solver
+            // run, so its pieces routinely carry duplicate boundary cells at
+            // the partition seams (upstream's own "ghost" concept); dropping
+            // them is the sane default for a preview/export and matches the
+            // plan's stated default, while an explicit `dropGhosts: false`
+            // still overrides it.
             dropGhosts:
-              opts?.dropGhosts ?? (ext === ".pvtu" || ext === ".pvtp" ? true : undefined),
+              opts?.dropGhosts ?? (ext === ".pvtu" || ext === ".pvtp" || ext === ".pvti" || ext === ".pvtr" || ext === ".pvts" ? true : undefined),
             arrays: opts?.fields,
             cadRead: opts?.cadRead,
             signal,
@@ -946,10 +949,11 @@ export function meshCompanionNames(
     ...(mainText !== undefined && ext === ".pvd"
       ? parsePvdIndex(Buffer.from(mainText)).map((e) => e.file)
       : []),
-    // .pvtu/.pvtp (roadmap item 3): every piece the index references —
-    // without these the meshio read throws naming a missing file, since
-    // the pieces never reach MEMFS.
-    ...(mainText !== undefined && (ext === ".pvtu" || ext === ".pvtp")
+    // Parallel VTK XML indexes (roadmap item 3): every piece the index
+    // references — without these the meshio read throws naming a missing
+    // file, since the pieces never reach MEMFS. Since 21.0.0 this covers the
+    // structured parallels (`.pvti`/`.pvtr`/`.pvts`) too.
+    ...(mainText !== undefined && (ext === ".pvtu" || ext === ".pvtp" || ext === ".pvti" || ext === ".pvtr" || ext === ".pvts")
       ? pvtuPieceFiles(mainText)
       : []),
     // glTF's JSON spelling (meshio++ >= 17.0.0 reader): the heavy arrays live
@@ -1023,7 +1027,7 @@ export async function statMeshSource(fsPath: string): Promise<MeshSourceStat> {
 
   let mainText: string | undefined;
   if (
-    (ext === ".xdmf" || ext === ".xmf" || ext === ".pvd" || ext === ".pvtu" || ext === ".pvtp") &&
+    (ext === ".xdmf" || ext === ".xmf" || ext === ".pvd" || ext === ".pvtu" || ext === ".pvtp" || ext === ".pvti" || ext === ".pvtr" || ext === ".pvts") &&
     main.size <= XDMF_SCAN_CAP
   ) {
     try {

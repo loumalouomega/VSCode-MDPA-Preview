@@ -18,7 +18,7 @@ async function tetBox(): Promise<MdpaModel> {
 }
 
 test("the installed kernel is 19.0.0 or later and exposes checkTetrahedra", async () => {
-  assert.match(meshioPackageVersion()!, /^(19|20)\./);
+  assert.match(meshioPackageVersion()!, /^(19|20|21)\./);
   assert.equal(typeof (await loadMeshio()).checkTetrahedra, "function");
 });
 
