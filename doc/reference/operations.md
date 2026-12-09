@@ -33,7 +33,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `dropFields` | Drop fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `dropFields variables=A,B` |
 | `estimateError` | Error estimate (Zienkiewicz-Zhu) | `variable` (field, required), `marking` (enum: none/absolute/fraction/dorfler), `markingValue` (number), `output` (string) | `estimateError variable=T marking=fraction markingValue=0.3` |
 | `fieldCalc` | Field calculator | `expr` (string, required), `location` (enum: Nodal/Elemental/Conditional, required), `output` (string, required) | `fieldCalc expr="x*2+y" location=Nodal output=F` |
-| `fieldGradient` | Field gradient / divergence / curl | `variable` (field, required), `operator` (enum: gradient/divergence/curl), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
+| `fieldGradient` | Field gradient / divergence / curl | `variable` (field, required), `operator` (enum: gradient/divergence/curl/vorticity_magnitude/q_criterion/lambda2/strain_rate/green_lagrange/helicity), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
 | `fieldHessian` | Field Hessian (second derivative) | `variable` (field, required), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldHessian variable=T` |
 | `flipNormals` | Flip the winding of a surface (or a part) | `part` (part) | `flipNormals part=Skin` |
 | `geodesicDistance` | Geodesic distance on a surface | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
