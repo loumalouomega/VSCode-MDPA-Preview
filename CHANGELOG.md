@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Updated to meshio++ 21.0.0 (roadmap Tier 0, item 0). Fourteen new format keys, all routed: 3MF (`.3mf`), ADCIRC (`.grd`/`.14`), GIFTI (`.gii`), LAS point cloud (`.las`), Nek5000 (`.re2`/`.fld`), PyFR (`.pyfrm`), Selafin/Telemac (`.slf`/`.srf`), UGRID netCDF (`.nc`), PLOT3D (`.p3d`/`.p3dfmt`), FreeSurfer surfaces (`.pial`/`.white`/`.inflated`/`.orig`/`.smoothwm`/`.sphere`), OpenVDB (`.vdb`, throws naming its provider add-on without it) and the parallel structured indexes `.pvti`/`.pvtr`/`.pvts` (read-only, same piece staging and dropGhosts default as `.pvtu`/`.pvtp`), plus Fluent `.cas` on the existing `ansys` key. EnSight turns transient: `two-step.case` now reports `[0, 1]` and selects both steps, so `.case`/`.geo` join the probe list. Gradient gains six operators (`vorticity_magnitude`, `q_criterion`, `lambda2`, `strain_rate`, `green_lagrange`, `helicity`) in the sidebar, command line and `mesh_transform`. The remaining 21.0.0 kernels are recorded in `mesh_capabilities` `operations.unavailable` with reasons. Live key audits pass (lean 97/98, full 99/98); packaged `.vsix` is 67.99 MB.
+
 ## [5.43.0] - 2026-12-07
 
 ### Added
