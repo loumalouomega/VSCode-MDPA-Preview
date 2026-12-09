@@ -3828,6 +3828,23 @@ input.outline-label-input {
   font-size: var(--ui-fs-label);
   opacity: 0.85;
 }
+/* The Output card's contact-result suggestions (roadmap item 55): variable-name
+   chips that add themselves to the nodal-vars list on click. */
+.pt-contact-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-s-1);
+}
+button.pt-chip {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button.pt-chip:hover {
+  opacity: 1;
+  border-color: var(--ds-border);
+}
 
 /* Stage captions: the separators between Domain / Conditions / Solution /
    Results / Run — an uppercase label with a hairline running out of it. */

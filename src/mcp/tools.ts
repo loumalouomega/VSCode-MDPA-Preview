@@ -189,6 +189,7 @@ import {
 import { beamStats, defaultBeamRadius } from "../parser/beamElements";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
+import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { generateCase, subModelPartPaths } from "../problemtype/generate";
 import { solverDocumentNames } from "../problemtype/documentNames";
@@ -3738,6 +3739,12 @@ export async function problemtypeDescribe(args: {
     defaultState: defaultCaseState(runtime.decl),
     solverDocuments: solverDocumentNames(runtime.decl),
     fieldUnits,
+    ...(supportsContact(d.id)
+      ? {
+          contactFormulations: [...CONTACT_FORMULATIONS],
+          contact: "CaseState.contact.pairs author structural contact (roadmap item 55): each pair {slave, master, formulation: tie|frictionless|frictional|penalty, frictionCoefficient?, tieVariable?, staticCondensation?, searchFactor?}. Generate writes solver_settings.contact_settings (mortar_type) and processes.contact_process_list; eigenvalue, harmonic and MPI-parallel cases are refused.",
+        }
+      : {}),
     expressions: "Numeric and vector3 fields accept a number, a unit-suffixed value (10[mm], 20[degC]) or an expression over the case's `parameters` table ({name, expr} entries in the case state); they are resolved to numbers in the field's unit at generation.",
   };
 }

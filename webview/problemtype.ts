@@ -20,6 +20,7 @@ import {
   CollectionEntry,
   CollectionSpec,
   ConditionSpec,
+  ContactPairState,
   FieldSpec,
   JsonValue,
   MaterialAssignment,
@@ -28,6 +29,7 @@ import {
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
 import { supportsMpi } from "../src/problemtype/parallel";
+import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { defaultCaseState, fieldDefault, flattenValues } from "../src/problemtype/api";
 import { solverDocumentNames } from "../src/problemtype/documentNames";
 import { additionalSettingsDocuments, parsePatchText } from "../src/problemtype/additionalSettings";
@@ -564,6 +566,7 @@ function render(): void {
   renderOutput(decl);
   renderRestart(decl);
   renderParallel(decl);
+  renderContact(decl);
   // Built after the cards: badges come from the last report, never from a rebuild.
   applyConflictBadges();
 }
@@ -1893,6 +1896,40 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  // Contact results the mortar formulations publish at nodes (roadmap item 55);
+  // one click adds the variable to the list above. Offered only while a
+  // structural case declares pairs, and only those that are missing.
+  const contactPairs = state.contact?.pairs ?? [];
+  if (supportsContact(decl.id) && contactPairs.length > 0) {
+    const frictional = contactPairs.some(
+      (p) => (p.formulation === "frictional" || (p.formulation === "penalty" && (p.frictionCoefficient ?? 0) > 0))
+    );
+    const offered = [...CONTACT_RESULT_VARIABLES, ...(frictional ? [CONTACT_FRICTION_VARIABLE] : [])].filter(
+      (name) => !out.nodalVariables.includes(name)
+    );
+    if (offered.length > 0) {
+      const row = document.createElement("div");
+      row.className = "pt-contact-results";
+      const caption = document.createElement("span");
+      caption.className = "pt-assign-path";
+      caption.textContent = t("contact results:");
+      row.appendChild(caption);
+      for (const name of offered) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "pt-chip";
+        chip.textContent = name;
+        chip.title = t("Add to nodal vars");
+        chip.addEventListener("click", () => {
+          if (!out.nodalVariables.includes(name)) out.nodalVariables.push(name);
+          renderOutput(decl);
+          scheduleSend();
+        });
+        row.appendChild(chip);
+      }
+      body.appendChild(row);
+    }
+  }
   body.appendChild(
     fieldInput(
       {
@@ -2072,6 +2109,212 @@ export function setProblemtypeRestartPicked(msg: { runDirectory?: string; label?
   };
   renderRestart(decl);
   scheduleSend();
+}
+
+/** Drops an empty `contact` so a card nobody used leaves the case file unchanged. */
+function tidyContact(): void {
+  if (state?.contact && state.contact.pairs.length === 0) delete state.contact;
+}
+
+/** The Contact card (roadmap item 55): the structural problemtype's contact pairs. */
+function renderContact(decl: ProblemtypeDeclaration): void {
+  const host = el("pt-contact");
+  if (!host) return;
+  host.textContent = "";
+  if (!state || !supportsContact(decl.id)) return;
+  const { form, body } = cardBlock({ key: `${decl.id}:contact`, title: t("Contact"), icon: "ptCoupling", collapsed: true });
+  const contact = state.contact;
+  const pairs = contact?.pairs ?? [];
+  body.appendChild(
+    fieldInput(
+      {
+        id: "contactEnable",
+        label: t("contact pairs"),
+        type: "bool",
+        help: t("Tie two surfaces together or press them against each other (ContactStructuralMechanicsApplication). Eigenvalue, harmonic and MPI cases are refused."),
+      },
+      pairs.length > 0,
+      (v) => {
+        if (v === true) {
+          state!.contact = {
+            pairs: [{ slave: smpPaths[0] ?? "", master: smpPaths[1] ?? smpPaths[0] ?? "", formulation: "tie" }],
+          };
+        } else {
+          delete state!.contact;
+        }
+        renderContact(decl);
+        // The Output card's contact-result suggestions follow the pairs.
+        renderOutput(decl);
+        scheduleSend();
+      }
+    )
+  );
+  if (contact) {
+    contact.pairs.forEach((pair, i) => body.appendChild(contactPairBox(pair, i, decl)));
+    const add = document.createElement("button");
+    add.type = "button";
+    add.id = "pt-contact-add";
+    add.className = "panel-btn";
+    add.textContent = t("Add pair");
+    add.title = t("Kratos takes the pairs of one process entry 0–9; more are chunked into further entries");
+    add.addEventListener("click", () => {
+      contact.pairs.push({
+        slave: smpPaths[0] ?? "",
+        master: smpPaths[1] ?? smpPaths[0] ?? "",
+        formulation: "tie",
+      });
+      renderContact(decl);
+      scheduleSend();
+    });
+    body.appendChild(add);
+  }
+  host.appendChild(form);
+}
+
+/** One contact pair: its two sides, the formulation and the settings it takes. */
+function contactPairBox(pair: ContactPairState, index: number, decl: ProblemtypeDeclaration): HTMLElement {
+  // fieldInput marks the field on the row's data attribute; the pair's controls
+  // get a DOM id each, so a check can reach pair N's control specifically.
+  const withId = (wrap: HTMLElement, id: string): HTMLElement => {
+    const control = wrap.querySelector<HTMLInputElement | HTMLSelectElement>("input, select");
+    if (control) control.id = id;
+    return wrap;
+  };
+  const box = document.createElement("div");
+  box.className = "pt-assign pt-entry";
+  box.dataset.contactPair = String(index);
+  const head = document.createElement("div");
+  head.className = "pt-assign-head";
+  const glyph = iconSpan("ptCoupling", "toolbar-icon pt-assign-icon");
+  if (glyph) head.appendChild(glyph);
+  const label = document.createElement("span");
+  label.className = "pt-assign-label";
+  label.textContent = t("Pair {n}", { n: String(index + 1) });
+  head.appendChild(label);
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "pt-assign-del";
+  del.textContent = "×";
+  del.title = t("Remove pair {n}", { n: String(index + 1) });
+  del.addEventListener("click", () => {
+    const contact = state!.contact!;
+    contact.pairs.splice(index, 1);
+    tidyContact();
+    renderContact(decl);
+    scheduleSend();
+  });
+  head.appendChild(del);
+  box.appendChild(head);
+  const slave = smpSelect(pair.slave, (v) => {
+    pair.slave = v;
+    scheduleSend();
+  });
+  slave.id = `pt-contact-slave-${index}`;
+  const slaveRow = document.createElement("label");
+  slaveRow.className = "edit-field pt-field";
+  const slaveCaption = document.createElement("span");
+  slaveCaption.textContent = t("slave");
+  slaveRow.append(slaveCaption, slave);
+  box.appendChild(slaveRow);
+  const master = smpSelect(pair.master, (v) => {
+    pair.master = v;
+    scheduleSend();
+  });
+  master.id = `pt-contact-master-${index}`;
+  const masterRow = document.createElement("label");
+  masterRow.className = "edit-field pt-field";
+  const masterCaption = document.createElement("span");
+  masterCaption.textContent = t("master");
+  masterRow.append(masterCaption, master);
+  box.appendChild(masterRow);
+  box.appendChild(
+    withId(
+      fieldInput(
+        {
+          id: `pt-contact-formulation-${index}`,
+          label: t("formulation"),
+          type: "enum",
+          options: [
+            { value: "tie", label: t("Tie (mesh tying)") },
+            { value: "frictionless", label: t("ALM frictionless") },
+            { value: "frictional", label: t("ALM frictional") },
+            { value: "penalty", label: t("Penalty") },
+          ],
+        },
+        pair.formulation,
+        (v) => {
+          pair.formulation = (v === "frictional" || v === "penalty" ? v : v === "frictionless" ? "frictionless" : "tie") as typeof pair.formulation;
+          renderContact(decl);
+          scheduleSend();
+        }
+      ),
+      `pt-contact-formulation-${index}`
+    )
+  );
+  if (pair.formulation === "frictional" || pair.formulation === "penalty") {
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-friction-${index}`, label: t("friction coefficient"), type: "number", help: t("Coulomb μ; 0 makes a penalty pair frictionless") },
+          pair.frictionCoefficient ?? 0,
+          (v) => {
+            const n = Number(v);
+            if (Number.isFinite(n) && n > 0) pair.frictionCoefficient = n;
+            else delete pair.frictionCoefficient;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-friction-${index}`
+      )
+    );
+  }
+  if (pair.formulation === "tie") {
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-variable-${index}`, label: t("tied variable"), type: "string", help: t("The Kratos variable the pair ties; DISPLACEMENT unless named") },
+          pair.tieVariable ?? "DISPLACEMENT",
+          (v) => {
+            const text = String(v).trim();
+            if (text && text !== "DISPLACEMENT") pair.tieVariable = text;
+            else delete pair.tieVariable;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-variable-${index}`
+      )
+    );
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-condensation-${index}`, label: t("static condensation"), type: "bool", help: t("Condense the tying constraints out of the system") },
+          pair.staticCondensation === true,
+          (v) => {
+            if (v === true) pair.staticCondensation = true;
+            else delete pair.staticCondensation;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-condensation-${index}`
+      )
+    );
+  }
+  box.appendChild(
+    withId(
+      fieldInput(
+        { id: `pt-contact-search-${index}`, label: t("search factor"), type: "number", help: t("Contact-search radius in element sizes; Kratos' default is 3.5") },
+        pair.searchFactor ?? 3.5,
+        (v) => {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0 && n !== 3.5) pair.searchFactor = n;
+          else delete pair.searchFactor;
+          scheduleSend();
+        }
+      ),
+      `pt-contact-search-${index}`
+    )
+  );
+  return box;
 }
 
 /** Host-computed time-step guidance (fluid only); empty lines hides it. */

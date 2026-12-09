@@ -34,6 +34,7 @@ import { isFieldVisible } from "./layout";
 import { planCaseMesh } from "./caseMesh";
 import { sharedNodeConflicts } from "./nodeConflicts";
 import { ransPeriodicIdProblems } from "./periodicCheck";
+import { contactPairProblems, type ContactPairProblem } from "./interfaceCheck";
 import { FLUID_NOT_BOUNDARY, NO_SKIN } from "./builtins/fluid";
 import { handoffFindings, type HandoffRead } from "./handoff";
 import {
@@ -41,6 +42,7 @@ import {
   domainOfLaw,
   generateCase,
   partsConditionIds,
+  resolveDomainSize,
   subModelPartPaths,
 } from "./generate";
 
@@ -166,6 +168,11 @@ function refusalLines(message: string): string[] {
     .map((l) => l.slice(2).trim())
     .filter((l) => l.length > 0);
   return bullets.length > 0 ? bullets : [message.trim()];
+}
+
+/** The domain size the generated case will use (the model's, clamped to the declaration's). */
+function domainSizeOf(model: MdpaModel, runtime: ProblemtypeRuntime): 2 | 3 {
+  return resolveDomainSize(runtime, model, []);
 }
 
 /** Generator warnings the structural layer reports itself, with a target. */
@@ -316,7 +323,16 @@ export async function preflightCase(
     // A collection problem keeps its own code and the part it names, so the
     // card can frame it; the wording is the generator's, so it is not repeated.
     const byMessage = new Map(collectionProblems(decl, state, [...knownPaths]).map((p) => [p.message, p]));
+    const contactMessage = (p: ContactPairProblem): string => p.message;
+    const byContactMessage = new Map(
+      contactPairProblems(model, state.contact, domainSizeOf(model, runtime)).map((p) => [contactMessage(p), p])
+    );
     for (const line of refusalLines(message)) {
+      const contact = byContactMessage.get(line);
+      if (contact) {
+        add("error", contact.code, line, contact.target ? { ...contact.target } : undefined);
+        continue;
+      }
       const problem = byMessage.get(line);
       if (problem) add("error", problem.code, line, problem.smpPath ? { smpPath: problem.smpPath } : undefined);
       else add("error", "generate-refused", line);
@@ -324,6 +340,14 @@ export async function preflightCase(
   }
 
   for (const problem of opts.restartProblems ?? []) add("error", "restart-source", problem);
+
+  // Contact pair problems that do not refuse (nodes-only sides, far-apart
+  // sides) are deterministic, so they are added directly with their code and
+  // target; the errors of the same list arrived through the refusal above.
+  for (const p of contactPairProblems(model, state.contact, domainSizeOf(model, runtime))) {
+    if (p.severity === "error") continue;
+    add(p.severity, p.code, p.message, p.target ? { ...p.target } : undefined);
+  }
 
   // --- 2. Assignments and materials against the mesh and the declaration. ---
   const seen = new Set<string>();

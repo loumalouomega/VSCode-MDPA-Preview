@@ -592,6 +592,36 @@ export interface RestartState {
   from?: { runDirectory: string; label?: number; inputFilename?: string };
 }
 
+/**
+ * One contact pair of the structural problemtype (roadmap item 55). The slave
+ * side carries (or is) the interface the formulation ties to; the master side
+ * is what it presses against. Settings the user leaves unset are not written —
+ * Kratos' contact processes `ValidateAndAssignDefaults` the rest, so the
+ * generated document stays small and stays valid across Kratos versions.
+ */
+export interface ContactPairState {
+  /** Slave side: a SubModelPart path (its dotted name enters `contact_model_part`). */
+  slave: string;
+  /** Master side: a SubModelPart path (its dotted name enters `assume_master_slave`). */
+  master: string;
+  /** The formulation Kratos' ContactStructuralMechanicsApplication offers. */
+  formulation: "tie" | "frictionless" | "frictional" | "penalty";
+  /** Coulomb coefficient of a frictional pair (ALM or penalty); unset = 0. */
+  frictionCoefficient?: number;
+  /** The variable a mesh-tying pair ties (default DISPLACEMENT, Kratos' own default). */
+  tieVariable?: string;
+  /** Static condensation of the tying constraints (`consider_static_condensation`). */
+  staticCondensation?: boolean;
+  /** Contact search radius factor (`search_parameters.search_factor`); unset = Kratos' 3.5. */
+  searchFactor?: number;
+}
+
+/** Contact authoring (roadmap item 55). Absent = no contact. */
+export interface ContactState {
+  /** 1–10 pairs: Kratos' contact processes index them "0".."9". */
+  pairs: ContactPairState[];
+}
+
 /** MPI variant of the case (roadmap item 32). Absent = OpenMP. */
 export interface ParallelState {
   type: "mpi";
@@ -610,6 +640,8 @@ export interface CaseState {
   restart?: RestartState;
   /** MPI/Trilinos variant (roadmap item 32). */
   parallel?: ParallelState;
+  /** Structural contact pairs (roadmap item 55). */
+  contact?: ContactState;
   /** Optional explicit Kratos output-process settings, preserved by headless workflows. */
   outputProcesses?: JsonObject;
   /**

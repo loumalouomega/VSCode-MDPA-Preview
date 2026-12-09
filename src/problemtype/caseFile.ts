@@ -161,6 +161,48 @@ function readRestart(raw: unknown, warnings: string[]): import("./types").Restar
 }
 
 /**
+ * `contact`: the structural contact pairs (roadmap item 55). Tolerant per pair;
+ * a malformed pair is dropped with a warning, an empty result is not stored,
+ * which keeps a case without contact byte-identical on disk.
+ */
+function readContact(raw: unknown, warnings: string[]): import("./types").ContactState | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw) || !Array.isArray(raw.pairs)) {
+    warnings.push("Case contact settings were malformed and ignored.");
+    return undefined;
+  }
+  const FORMULATIONS = ["tie", "frictionless", "frictional", "penalty"];
+  const pairs: import("./types").ContactPairState[] = [];
+  for (const entry of raw.pairs) {
+    const e = entry as {
+      slave?: unknown;
+      master?: unknown;
+      formulation?: unknown;
+      frictionCoefficient?: unknown;
+      tieVariable?: unknown;
+      staticCondensation?: unknown;
+      searchFactor?: unknown;
+    };
+    if (typeof e?.slave !== "string" || typeof e?.master !== "string" || !FORMULATIONS.includes(String(e?.formulation))) {
+      warnings.push("Skipped a malformed contact pair (it needs slave, master and a known formulation).");
+      continue;
+    }
+    const coefficient = Number(e.frictionCoefficient);
+    const searchFactor = Number(e.searchFactor);
+    pairs.push({
+      slave: e.slave,
+      master: e.master,
+      formulation: String(e.formulation) as import("./types").ContactPairState["formulation"],
+      ...(FORMULATIONS.slice(2).includes(String(e.formulation)) && Number.isFinite(coefficient) ? { frictionCoefficient: coefficient } : {}),
+      ...(typeof e.tieVariable === "string" && e.tieVariable ? { tieVariable: e.tieVariable } : {}),
+      ...(e.staticCondensation === true ? { staticCondensation: true } : {}),
+      ...(Number.isFinite(searchFactor) && searchFactor > 0 ? { searchFactor } : {}),
+    });
+  }
+  return pairs.length > 0 ? { pairs } : undefined;
+}
+
+/**
  * `collections`: collectionId → entries. A malformed entry is dropped with a
  * warning (the rest survive); names and types are NOT checked against a
  * declaration here — the case file is read before one is chosen, and
@@ -256,6 +298,10 @@ export function parseCaseJson(text: string): { state?: CaseState; warnings: stri
       ...(isRecord(raw.parallel) && raw.parallel.type === "mpi"
         ? { parallel: { type: "mpi" as const, ...(raw.parallel.partitionInMemory === true ? { partitionInMemory: true } : {}), ...(raw.parallel.solver === "amesos" || raw.parallel.solver === "multi_level" ? { solver: raw.parallel.solver } : {}) } }
         : {}),
+      ...(() => {
+        const contact = readContact(raw.contact, warnings);
+        return contact ? { contact } : {};
+      })(),
       ...(isRecord(raw.outputProcesses) ? { outputProcesses: raw.outputProcesses as import("./types").JsonObject } : {}),
       ...(() => {
         const additionalSettings = readAdditionalSettings(raw.additionalSettings, warnings);

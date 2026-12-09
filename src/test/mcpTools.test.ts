@@ -3449,10 +3449,16 @@ test("problemtype_describe returns the declaration plus a default state", async 
   const result = (await problemtypeDescribe({ problemtype: "structural" })) as {
     declaration: { id: string; conditions: { id: string }[] };
     defaultState: { problemtypeId: string; version: number };
+    contactFormulations?: string[];
   };
   assert.equal(result.declaration.id, "structural");
   assert.ok(result.declaration.conditions.some((c) => c.id === "displacement"));
   assert.equal(result.defaultState.problemtypeId, "structural");
+  // Roadmap item 55: the formulations the state's contact pairs may take, listed
+  // for structural and absent for a problemtype without contact.
+  assert.deepEqual(result.contactFormulations, ["tie", "frictionless", "frictional", "penalty"]);
+  const fsi = (await problemtypeDescribe({ problemtype: "fsi" })) as { contactFormulations?: string[] };
+  assert.equal(fsi.contactFormulations, undefined);
   await assert.rejects(problemtypeDescribe({ problemtype: "nope" }), /Unknown problemtype.*structural/s);
 });
 

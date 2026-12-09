@@ -9,6 +9,7 @@ import { materialJson } from "./materialJson";
 
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
+import { applyContact, contactRefusals } from "./contact";
 import { MdpaModel, SubModelPart } from "../parser/types";
 import {
   Assignment,
@@ -29,7 +30,7 @@ import { validateFluidTimeStepping } from "./timeStepEstimate";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
-import { interfacePairProblems } from "./interfaceCheck";
+import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { computePartMeasures } from "../parser/partMeasures";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
@@ -391,13 +392,22 @@ export async function generateCase(
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   const values = ctx.values;
   const loadMeasures: LoadMeasure[] = [];
+  // Option-level contact refusals gate the pair checks: a wrong problemtype,
+  // analysis or parallelism is the user's first problem to fix, not the pair's
+  // parts (the same reason restartRefusals run before applyRestart).
+  const contactIssues = contactRefusals(decl.id, state.contact, { solverType: values.solverType, parallel: state.parallel !== undefined });
+  if (contactIssues.length > 0) {
+    throw new Error(`The contact options cannot be applied, so no case files were written:\n- ${contactIssues.join("\n- ")}`);
+  }
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
   const collectionIssues = collectionProblems(decl, state, ctx.subModelParts).map((p) => p.message);
+  const contactPairs = contactPairProblems(model, state.contact, ctx.domainSize);
   const missing = [
     ...domainProblems(decl, state.assignments),
     ...interfacePairProblems(decl, model, state.assignments, ctx.domainSize),
+    ...contactPairs.filter((p) => p.severity === "error").map((p) => p.message),
     ...periodicPairProblems(model, state.assignments),
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
@@ -405,6 +415,9 @@ export async function generateCase(
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
   }
+  // Contact pair problems that do not refuse (nodes-only sides, far-apart sides)
+  // ride the warnings, so the sidebar and case_validate report them either way.
+  warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }
@@ -434,7 +447,9 @@ export async function generateCase(
     state
   );
   warnings.push(...parallelApplied.warnings);
-  const projectParameters = parallelApplied.document;
+  const contactApplied = applyContact(parallelApplied.document, state);
+  warnings.push(...contactApplied.warnings);
+  const projectParameters = contactApplied.document;
 
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
