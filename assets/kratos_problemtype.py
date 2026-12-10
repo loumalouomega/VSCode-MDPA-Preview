@@ -177,7 +177,8 @@ def _normalize_when(when, what):
 
 
 def field(id, label, type, default=None, options=None, visible_when=None, unit=None, help=None,
-          group=None, min=None, max=None, step=None, advanced=None, ref_collection=None):
+          group=None, min=None, max=None, step=None, advanced=None, ref_collection=None,
+          temporal=None, table=None):
     """A form field spec (mirrors the JS ``FieldSpec``). See the module docstring.
 
     ``unit`` is the unit the value is entered in (e.g. ``"kg/m³"``). Material
@@ -190,6 +191,12 @@ def field(id, label, type, default=None, options=None, visible_when=None, unit=N
     values keep the same ``values[section][field]`` address. ``min``/``max``/
     ``step`` are advisory bounds for number/int inputs, and ``advanced=True``
     files the field under the section's collapsed "Advanced" group.
+
+    ``temporal=True`` lets an assignment's value be a Kratos function of
+    ``x, y, z, t``, and ``table=True`` lets it be a time table written as a
+    ``csv_table`` beside a generated CSV (roadmap item 56). Only the fields
+    whose process provably takes the form carry the flags; elsewhere a free
+    x/y/z/t symbol keeps the unknown-symbol refusal.
 
     ``type="ref"`` needs ``ref_collection``: the id of the collection whose entry
     names are the choices. ``caseValue`` fields are only valid inside a
@@ -229,6 +236,10 @@ def field(id, label, type, default=None, options=None, visible_when=None, unit=N
             f[key] = value
     if advanced is not None:
         f["advanced"] = bool(advanced)
+    if temporal is not None:
+        f["temporal"] = bool(temporal)
+    if table is not None:
+        f["table"] = bool(table)
     return f
 
 

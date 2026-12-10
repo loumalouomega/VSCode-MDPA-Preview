@@ -32,6 +32,7 @@ import { applicationCheckPy, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
 import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
+import { caseEndTime, resolveStateTables } from "./caseTables";
 import { computePartMeasures } from "../parser/partMeasures";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
@@ -387,8 +388,12 @@ export async function generateCase(
   // Unit-suffixed values and case parameters become plain numbers here, before any
   // document is built; a mismatch is a warning, a bad expression a refusal.
   const resolvedState = resolveStateExpressions(decl, state);
-  state = resolvedState.state;
   warnings.push(...resolvedState.warnings);
+  // Time tables become Kratos `{name: "csv_table", …}` value objects beside a
+  // generated CSV file (roadmap item 56); refusals name the row.
+  const tablesState = resolveStateTables(decl, resolvedState.state, mdpaStem, caseEndTime(decl, resolvedState.state.values));
+  warnings.push(...tablesState.warnings);
+  state = tablesState.state;
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   const values = ctx.values;
   const loadMeasures: LoadMeasure[] = [];
@@ -472,6 +477,10 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  // The table CSVs are ordinary case inputs beside the documents (item 56):
+  // written, hashed into the preparation record, and regenerated inside an
+  // isolated run's own workspace.
+  extraFiles.push(...tablesState.tables);
   // Roadmap item 80: the patch is merged last, after every hook and before the
   // application scan, so an added linear solver or process is checked too.
   const withAdditional = applyAdditionalSettings(decl, state, projectParameters, extraFiles);

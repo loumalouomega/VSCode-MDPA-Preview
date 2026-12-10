@@ -104,6 +104,23 @@ export interface FieldSpec {
   step?: number;
   /** Draw the field under the section's collapsed "Advanced" group. */
   advanced?: boolean;
+  /**
+   * The assignment's value may be a Kratos function of x, y, z, t (roadmap
+   * item 56): a text that does not resolve against the case parameters is
+   * passed through as a string the solver parses. Only the fields whose
+   * process provably takes a function carry the flag; elsewhere a free
+   * x/y/z/t symbol keeps item 27's unknown-symbol refusal.
+   */
+  temporal?: boolean;
+  /**
+   * The assignment's value may be a time table (`{"table": "t,v; …"}` pairs
+   * text), written as Kratos' `{name: "csv_table", filename, …}` value object
+   * beside a generated CSV. Only the nodal value processes accept one —
+   * Kratos' by-direction and field processes take a constant or a function —
+   * so the flag marks exactly those fields and the item's refusals name the
+   * others.
+   */
+  table?: boolean;
   /** For `type: "ref"`: the id of the collection whose entry names are the choices. */
   refCollection?: string;
 }

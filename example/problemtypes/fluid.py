@@ -508,7 +508,7 @@ CONDITIONS = [
               },
               help="Marks a SubModelPart as the fluid domain; assign a material to it."),
     condition("initialVelocity", "Initial velocity", list="initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -524,7 +524,7 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("initialPressure", "Initial pressure", list="initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -540,7 +540,7 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("initialTemperature", "Initial temperature", list="initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [K]", "number", default=293.15),
+              fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -556,8 +556,8 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("inlet", "Inlet velocity", list="constraints_process_list", target="surface",
-              fields=[field("modulus", "|v| [m/s]", "number", default=1),
-                      field("modulusExpression", "|v| expression", "string", default="", help="A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above.", advanced=True),
+              fields=[field("modulus", "|v| [m/s]", "number", default=1, temporal=True),
+                      field("modulusExpression", "|v| expression", "string", default="", help="A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above. Superseded by item 56: the |v| field itself takes the same function now.", advanced=True),
                       field("intervalStart", "Active from [s]", "number", default=0, help="The process applies from this time on. Two inlet assignments on one surface with disjoint windows write a two-phase inlet (the fsi_mok benchmark ramps up until 10 s, then holds).", advanced=True),
                       field("intervalEnd", "Active until [s]", "string", default="End", help="\"End\" keeps the process active to the end of the simulation; a number deactivates it there.", advanced=True),
                       field("direction", "Direction", "enum", default="automatic_inwards_normal", options=[{"value": "automatic_inwards_normal", "label": "Inwards normal"}, {"value": "automatic_outwards_normal", "label": "Outwards normal"}, {"value": "x", "label": "+X"}, {"value": "y", "label": "+Y"}, {"value": "z", "label": "+Z"}])],
@@ -574,7 +574,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("outlet", "Outlet pressure", list="constraints_process_list", target="surface",
-              fields=[field("value", "Pressure [Pa]", "number", default=0),
+              fields=[field("value", "Pressure [Pa]", "number", default=0, temporal=True, table=True),
                       field("hydrostatic", "Add hydrostatic contribution", "bool", default=False),
                       field("hTop", "Top height [m]", "number", default=0, visible_when={"field": "hydrostatic", "equals": True}, help="Fluid height above the outlet.")],
               process_template={
@@ -626,7 +626,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("velocityConstraints", "Custom velocity constraints", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -642,7 +642,7 @@ CONDITIONS = [
               },
               help="Imposes velocity components on a SubModelPart that is not a skin boundary.", category="constraints", icon="ptConstraint"),
     condition("pressureConstraints", "Custom pressure constraints", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -811,6 +811,22 @@ MATERIAL_LAWS = [
                  domain_size=2),
 ]
 
+# define_problemtype(...) arguments:
+#   description="Incompressible Navier-Stokes: monolithic (QSVMS, DVMS, FIC) or fractional step (FluidDynamicsApplication)",
+#   icon="ptFluid",
+#   family="fluid",
+#   analysis_stage="KratosMultiphysics.FluidDynamicsApplication.fluid_dynamics_analysis",
+#   model_part_name="FluidModelPart",
+#   materials_file_name="FluidMaterials.json",
+#   domain_sizes=[2, 3],
+#   parts_condition="parts",
+#   mesh_naming={
+#       "elements": "Element",
+#       "conditions": "WallCondition",
+#   },
+#   output={
+#       "nodal_defaults": ["VELOCITY", "PRESSURE"],
+#   },
 define_problemtype(
     id="fluid_py",
     name=NAME,

@@ -3845,6 +3845,29 @@ button.pt-chip:hover {
   opacity: 1;
   border-color: var(--ds-border);
 }
+/* Time-value forms (roadmap item 56): a function's preview curve under its
+   input, and the case-table grid's action row. */
+.pt-fn-spark-box {
+  flex-basis: 100%;
+  display: block;
+}
+.pt-fn-spark {
+  width: 140px;
+  height: 30px;
+  display: block;
+}
+.pt-fn-spark polyline {
+  stroke: var(--ds-primary);
+  stroke-width: 1.5;
+}
+.pt-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-s-1);
+}
+.pt-table-nested {
+  flex-basis: 100%;
+}
 
 /* Stage captions: the separators between Domain / Conditions / Solution /
    Results / Run — an uppercase label with a hairline running out of it. */

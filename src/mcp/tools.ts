@@ -3734,11 +3734,23 @@ export async function problemtypeDescribe(args: {
     conditions: Object.fromEntries(d.conditions.map((c) => [c.id, unitsOf(c.fields)])),
     materialLaws: Object.fromEntries(d.materialLaws.map((l) => [l.id, unitsOf(l.variables)])),
   };
+  // Roadmap item 56: which assignment fields take a Kratos function of x/y/z/t
+  // and which take a time table, so a client authors values the solver parses.
+  const temporalFields = Object.fromEntries(
+    d.conditions
+      .map((c) => {
+        const functions = (c.fields ?? []).filter((f) => f.temporal && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        const tables = (c.fields ?? []).filter((f) => f.table && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        return functions.length > 0 || tables.length > 0 ? [c.id, { functions, tables }] : undefined;
+      })
+      .filter((x) => x !== undefined)
+  );
   return {
     declaration: runtime.decl,
     defaultState: defaultCaseState(runtime.decl),
     solverDocuments: solverDocumentNames(runtime.decl),
     fieldUnits,
+    ...(Object.keys(temporalFields).length > 0 ? { temporalFields } : {}),
     ...(supportsContact(d.id)
       ? {
           contactFormulations: [...CONTACT_FORMULATIONS],

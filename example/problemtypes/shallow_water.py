@@ -132,7 +132,7 @@ CONDITIONS = [
               help="Marks a SubModelPart as computing domain; assign a Manning roughness to it."),
     condition("initialWaterLevel", "Initial water level", list="initial_conditions_process_list", target="volume",
               fields=[field("variable", "Variable", "enum", default="HEIGHT", options=["HEIGHT", "FREE_SURFACE_ELEVATION"]),
-                      field("value", "Value [m]", "number", default=1),
+                      field("value", "Value [m]", "number", default=1, temporal=True, table=True),
                       field("setMinimumHeight", "Set a minimum height", "bool", default=False),
                       field("minimumHeight", "Minimum height [m]", "number", default=0.001, visible_when={"field": "setMinimumHeight", "equals": True}, min=0)],
               process_template={
@@ -170,7 +170,7 @@ CONDITIONS = [
               },
               help="A localised bump on the initial water level, centred on given coordinates.", category="initial", icon="ptInitial"),
     condition("imposedFlowRate", "Imposed flow rate", list="boundary_conditions_process_list", target="surface",
-              fields=[field("value", "q [m²/s]", "vector3", default=[0, 0, 0])],
+              fields=[field("value", "q [m²/s]", "vector3", default=[0, 0, 0], temporal=True, table=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
                   "kratos_module": "KratosMultiphysics",
@@ -184,7 +184,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("imposedVelocity", "Imposed velocity", list="boundary_conditions_process_list", target="surface",
-              fields=[field("value", "v [m/s]", "vector3", default=[0, 0, 0])],
+              fields=[field("value", "v [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
                   "kratos_module": "KratosMultiphysics",
@@ -198,7 +198,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("imposedFreeSurface", "Imposed free surface", list="boundary_conditions_process_list", target="surface",
-              fields=[field("value", "Elevation [m]", "number", default=0)],
+              fields=[field("value", "Elevation [m]", "number", default=0, temporal=True, table=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
                   "kratos_module": "KratosMultiphysics",
@@ -241,8 +241,24 @@ MATERIAL_LAWS = [
                  variables=[field("MANNING", "Manning coefficient", "number", default=0.01)]),
 ]
 
-
-
+# define_problemtype(...) arguments:
+#   description="2D free-surface shallow-water flows: stabilized, Boussinesq and linear waves (ShallowWaterApplication)",
+#   icon="ptShallowWater",
+#   family="fluid",
+#   analysis_stage="KratosMultiphysics.ShallowWaterApplication.shallow_water_analysis",
+#   model_part_name="main_model_part",
+#   materials_file_name="TopographyMaterials.json",
+#   domain_sizes=[2],
+#   parts_condition="parts",
+#   mesh_naming={
+#       "elements": "Element",
+#       "conditions": {
+#           "2": "LineCondition",
+#       },
+#   },
+#   output={
+#       "nodal_defaults": ["HEIGHT", "MOMENTUM", "VELOCITY"],
+#   },
 define_problemtype(
     id="shallowWater_py",
     name=NAME,

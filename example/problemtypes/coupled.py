@@ -1152,7 +1152,7 @@ FLUID_CONDITIONS = [
               },
               help="Marks a SubModelPart as the fluid domain; assign a material to it."),
     condition("f_initialVelocity", "Initial velocity", list="fluid_initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1168,7 +1168,7 @@ FLUID_CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("f_initialPressure", "Initial pressure", list="fluid_initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -1184,7 +1184,7 @@ FLUID_CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("f_initialTemperature", "Initial temperature", list="fluid_initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [K]", "number", default=293.15),
+              fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -1200,8 +1200,8 @@ FLUID_CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("f_inlet", "Inlet velocity", list="fluid_boundary_conditions_process_list", target="surface",
-              fields=[field("modulus", "|v| [m/s]", "number", default=1),
-                      field("modulusExpression", "|v| expression", "string", default="", help="A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above.", advanced=True),
+              fields=[field("modulus", "|v| [m/s]", "number", default=1, temporal=True),
+                      field("modulusExpression", "|v| expression", "string", default="", help="A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above. Superseded by item 56: the |v| field itself takes the same function now.", advanced=True),
                       field("intervalStart", "Active from [s]", "number", default=0, help="The process applies from this time on. Two inlet assignments on one surface with disjoint windows write a two-phase inlet (the fsi_mok benchmark ramps up until 10 s, then holds).", advanced=True),
                       field("intervalEnd", "Active until [s]", "string", default="End", help="\"End\" keeps the process active to the end of the simulation; a number deactivates it there.", advanced=True),
                       field("direction", "Direction", "enum", default="automatic_inwards_normal", options=[{"value": "automatic_inwards_normal", "label": "Inwards normal"}, {"value": "automatic_outwards_normal", "label": "Outwards normal"}, {"value": "x", "label": "+X"}, {"value": "y", "label": "+Y"}, {"value": "z", "label": "+Z"}])],
@@ -1218,7 +1218,7 @@ FLUID_CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("f_outlet", "Outlet pressure", list="fluid_boundary_conditions_process_list", target="surface",
-              fields=[field("value", "Pressure [Pa]", "number", default=0),
+              fields=[field("value", "Pressure [Pa]", "number", default=0, temporal=True, table=True),
                       field("hydrostatic", "Add hydrostatic contribution", "bool", default=False),
                       field("hTop", "Top height [m]", "number", default=0, visible_when={"field": "hydrostatic", "equals": True}, help="Fluid height above the outlet.")],
               process_template={
@@ -1270,7 +1270,7 @@ FLUID_CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("f_velocityConstraints", "Custom velocity constraints", list="fluid_boundary_conditions_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1286,7 +1286,7 @@ FLUID_CONDITIONS = [
               },
               help="Imposes velocity components on a SubModelPart that is not a skin boundary.", category="constraints", icon="ptConstraint"),
     condition("f_pressureConstraints", "Custom pressure constraints", list="fluid_boundary_conditions_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -1393,7 +1393,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="Marks a SubModelPart as computing domain; assign a material to it."),
     condition("s_displacement", "Displacement", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1409,7 +1409,7 @@ STRUCTURE_CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("s_rotation", "Rotation", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [rad]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1425,7 +1425,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="Rotational DOFs: beam elements.", category="constraints", icon="ptConstraint"),
     condition("s_pressure", "Pressure", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -1441,7 +1441,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="Nodal pressure for mixed (u-p) formulations.", category="constraints", icon="ptConstraint"),
     condition("s_volumetricStrain", "Volumetric strain", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value", "number", default=0),
+              fields=[field("value", "Value", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -1457,7 +1457,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="For the mixed u-εvol formulation.", category="constraints", icon="ptConstraint"),
     condition("s_initialVelocity", "Initial velocity", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1473,7 +1473,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="Dynamic analysis: velocity at the first step only.", category="initial", icon="ptInitial"),
     condition("s_initialAcceleration", "Initial acceleration", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [m/s²]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s²]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1489,7 +1489,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="Dynamic analysis: acceleration at the first step only.", category="initial", icon="ptInitial"),
     condition("s_angularVelocity", "Angular velocity", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [rad/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1505,7 +1505,7 @@ STRUCTURE_CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("s_angularAcceleration", "Angular acceleration", list="structure_constraints_process_list", target="any",
-              fields=[field("value", "Value [rad/s²]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad/s²]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1521,8 +1521,8 @@ STRUCTURE_CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("s_selfWeight", "Self weight", list="structure_loads_process_list", target="volume",
-              fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_process",
                   "kratos_module": "KratosMultiphysics",
@@ -1538,8 +1538,8 @@ STRUCTURE_CONDITIONS = [
               },
               category="loads", icon="ptGravity"),
     condition("s_pointLoad", "Point load", list="structure_loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -1554,8 +1554,8 @@ STRUCTURE_CONDITIONS = [
               },
               category="loads", icon="ptLoad", emit={"sibling":"PointLoad","source":"nodes","family":"point","formulationField":"s_elementBase","axisymmetricPoint":"AxisymPointLoadCondition2D1N"}),
     condition("s_pointMoment", "Point moment", list="structure_loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N·m]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N·m]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -1570,8 +1570,8 @@ STRUCTURE_CONDITIONS = [
               },
               help="3D only.", category="loads", icon="ptLoad", emit={"sibling":"PointMoment","source":"nodes","family":"moment"}),
     condition("s_imaginaryPointLoad", "Imaginary point load", list="structure_loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -1588,7 +1588,7 @@ STRUCTURE_CONDITIONS = [
     condition("s_movingLoad", "Moving load", list="structure_loads_process_list", target="surface",
               fields=[field("modulus", "Modulus [N]", "number", default=0),
                       field("direction", "Direction", "vector3", default=[0, 0, -1]),
-                      field("velocity", "Velocity [m/s]", "number", default=1),
+                      field("velocity", "Velocity [m/s]", "number", default=1, temporal=True),
                       field("motionDirection", "Motion direction", "vector3", default=[1, 0, 0]),
                       field("origin", "Origin [m]", "vector3", default=[0, 0, 0]),
                       field("motionType", "Motion type", "enum", default="base", options=[{"value": "base", "label": "Base"}, {"value": "total", "label": "Total"}])],
@@ -1603,8 +1603,8 @@ STRUCTURE_CONDITIONS = [
               },
               help="A load travelling along the part's line entities (bridge traffic): the lines are re-emitted as MovingLoadCondition blocks in a sibling part.", category="loads", icon="ptLoad", emit={"sibling":"MovingLoad","source":"lines","family":"moving"}),
     condition("s_lineLoad", "Line load", list="structure_loads_process_list", target="surface",
-              fields=[field("modulus", "Modulus [N/m]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1]),
+              fields=[field("modulus", "Modulus [N/m]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True),
                       field("loadMode", "Modulus is", "enum", default="distributed", options=[{"value": "distributed", "label": "Distributed [N/m]"}, {"value": "total", "label": "Total force [N]"}])],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
@@ -1620,8 +1620,8 @@ STRUCTURE_CONDITIONS = [
               },
               category="loads", icon="ptLoad"),
     condition("s_surfaceLoad", "Surface load", list="structure_loads_process_list", target="surface",
-              fields=[field("modulus", "Modulus [N/m²]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1]),
+              fields=[field("modulus", "Modulus [N/m²]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True),
                       field("loadMode", "Modulus is", "enum", default="distributed", options=[{"value": "distributed", "label": "Distributed [N/m²]"}, {"value": "total", "label": "Total force [N]"}])],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
@@ -1637,7 +1637,7 @@ STRUCTURE_CONDITIONS = [
               },
               help="3D only.", category="loads", icon="ptLoad"),
     condition("s_surfacePressure", "Surface pressure", list="structure_loads_process_list", target="surface",
-              fields=[field("value", "Value [Pa]", "number", default=0)],
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True)],
               process_template={
                   "python_module": "assign_scalar_variable_to_conditions_process",
                   "kratos_module": "KratosMultiphysics",
@@ -1654,7 +1654,7 @@ STRUCTURE_CONDITIONS = [
 
 FSI_INTERFACE_CONDITIONS = [
     condition("aleMeshBC", "ALE mesh displacement", list="fluid_boundary_conditions_process_list", target="any",
-              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -1685,7 +1685,7 @@ FSI_INTERFACE_CONDITIONS = [
 
 COSIM_INTERFACE_CONDITIONS = [
     condition("aleMeshBC", "ALE mesh displacement", list="list_other_processes", target="any",
-              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",

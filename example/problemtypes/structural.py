@@ -283,7 +283,7 @@ CONDITIONS = [
               },
               help="Marks a SubModelPart as computing domain; assign a material to it."),
     condition("displacement", "Displacement", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -299,7 +299,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("rotation", "Rotation", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [rad]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -315,7 +315,7 @@ CONDITIONS = [
               },
               help="Rotational DOFs: beam elements.", category="constraints", icon="ptConstraint"),
     condition("pressure", "Pressure", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [Pa]", "number", default=0),
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -331,7 +331,7 @@ CONDITIONS = [
               },
               help="Nodal pressure for mixed (u-p) formulations.", category="constraints", icon="ptConstraint"),
     condition("volumetricStrain", "Volumetric strain", list="constraints_process_list", target="any",
-              fields=[field("value", "Value", "number", default=0),
+              fields=[field("value", "Value", "number", default=0, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -347,7 +347,7 @@ CONDITIONS = [
               },
               help="For the mixed u-εvol formulation.", category="constraints", icon="ptConstraint"),
     condition("initialVelocity", "Initial velocity", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -363,7 +363,7 @@ CONDITIONS = [
               },
               help="Dynamic analysis: velocity at the first step only.", category="initial", icon="ptInitial"),
     condition("initialAcceleration", "Initial acceleration", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [m/s²]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [m/s²]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -379,7 +379,7 @@ CONDITIONS = [
               },
               help="Dynamic analysis: acceleration at the first step only.", category="initial", icon="ptInitial"),
     condition("angularVelocity", "Angular velocity", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [rad/s]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad/s]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -395,7 +395,7 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("angularAcceleration", "Angular acceleration", list="constraints_process_list", target="any",
-              fields=[field("value", "Value [rad/s²]", "vector3", default=[0, 0, 0]),
+              fields=[field("value", "Value [rad/s²]", "vector3", default=[0, 0, 0], temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_vector_variable_process",
@@ -411,8 +411,8 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("selfWeight", "Self weight", list="loads_process_list", target="volume",
-              fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_process",
                   "kratos_module": "KratosMultiphysics",
@@ -428,8 +428,8 @@ CONDITIONS = [
               },
               category="loads", icon="ptGravity"),
     condition("pointLoad", "Point load", list="loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -444,8 +444,8 @@ CONDITIONS = [
               },
               category="loads", icon="ptLoad", emit={"sibling":"PointLoad","source":"nodes","family":"point","formulationField":"elementBase","axisymmetricPoint":"AxisymPointLoadCondition2D1N"}),
     condition("pointMoment", "Point moment", list="loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N·m]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N·m]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -460,8 +460,8 @@ CONDITIONS = [
               },
               help="3D only.", category="loads", icon="ptLoad", emit={"sibling":"PointMoment","source":"nodes","family":"moment"}),
     condition("imaginaryPointLoad", "Imaginary point load", list="loads_process_list", target="nodes",
-              fields=[field("modulus", "Modulus [N]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1])],
+              fields=[field("modulus", "Modulus [N]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
                   "kratos_module": "KratosMultiphysics",
@@ -478,7 +478,7 @@ CONDITIONS = [
     condition("movingLoad", "Moving load", list="loads_process_list", target="surface",
               fields=[field("modulus", "Modulus [N]", "number", default=0),
                       field("direction", "Direction", "vector3", default=[0, 0, -1]),
-                      field("velocity", "Velocity [m/s]", "number", default=1),
+                      field("velocity", "Velocity [m/s]", "number", default=1, temporal=True),
                       field("motionDirection", "Motion direction", "vector3", default=[1, 0, 0]),
                       field("origin", "Origin [m]", "vector3", default=[0, 0, 0]),
                       field("motionType", "Motion type", "enum", default="base", options=[{"value": "base", "label": "Base"}, {"value": "total", "label": "Total"}])],
@@ -493,8 +493,8 @@ CONDITIONS = [
               },
               help="A load travelling along the part's line entities (bridge traffic): the lines are re-emitted as MovingLoadCondition blocks in a sibling part.", category="loads", icon="ptLoad", emit={"sibling":"MovingLoad","source":"lines","family":"moving"}),
     condition("lineLoad", "Line load", list="loads_process_list", target="surface",
-              fields=[field("modulus", "Modulus [N/m]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1]),
+              fields=[field("modulus", "Modulus [N/m]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True),
                       field("loadMode", "Modulus is", "enum", default="distributed", options=[{"value": "distributed", "label": "Distributed [N/m]"}, {"value": "total", "label": "Total force [N]"}])],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
@@ -510,8 +510,8 @@ CONDITIONS = [
               },
               category="loads", icon="ptLoad"),
     condition("surfaceLoad", "Surface load", list="loads_process_list", target="surface",
-              fields=[field("modulus", "Modulus [N/m²]", "number", default=0),
-                      field("direction", "Direction", "vector3", default=[0, 0, -1]),
+              fields=[field("modulus", "Modulus [N/m²]", "number", default=0, temporal=True),
+                      field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True),
                       field("loadMode", "Modulus is", "enum", default="distributed", options=[{"value": "distributed", "label": "Distributed [N/m²]"}, {"value": "total", "label": "Total force [N]"}])],
               process_template={
                   "python_module": "assign_vector_by_direction_to_condition_process",
@@ -527,7 +527,7 @@ CONDITIONS = [
               },
               help="3D only.", category="loads", icon="ptLoad"),
     condition("surfacePressure", "Surface pressure", list="loads_process_list", target="surface",
-              fields=[field("value", "Value [Pa]", "number", default=0)],
+              fields=[field("value", "Value [Pa]", "number", default=0, temporal=True)],
               process_template={
                   "python_module": "assign_scalar_variable_to_conditions_process",
                   "kratos_module": "KratosMultiphysics",
@@ -949,6 +949,373 @@ MATERIAL_LAWS = [
                  domain_size=3),
 ]
 
+# define_problemtype(...) arguments:
+#   description="Static / dynamic / eigenvalue / harmonic solid, beam, truss, shell, membrane and mass/spring mechanics (StructuralMechanicsApplication)",
+#   icon="ptStructural",
+#   family="solid",
+#   analysis_stage="KratosMultiphysics.StructuralMechanicsApplication.structural_mechanics_analysis",
+#   model_part_name="Structure",
+#   materials_file_name="StructuralMaterials.json",
+#   domain_sizes=[2, 3],
+#   parts_condition="parts",
+#   mesh_naming={
+#       "elements": {
+#           "field": "elementBase",
+#           "names": {
+#               "SmallDisplacementElement": {
+#                   "2": {
+#                       "3": "SmallDisplacementElement2D3N",
+#                       "4": "SmallDisplacementElement2D4N",
+#                       "6": "SmallDisplacementElement2D6N",
+#                       "8": "SmallDisplacementElement2D8N",
+#                       "9": "SmallDisplacementElement2D9N",
+#                       "10": "SmallDisplacementElement2D10N",
+#                       "15": "SmallDisplacementElement2D15N",
+#                   },
+#                   "3": {
+#                       "4": "SmallDisplacementElement3D4N",
+#                       "5": "SmallDisplacementElement3D5N",
+#                       "6": "SmallDisplacementElement3D6N",
+#                       "8": "SmallDisplacementElement3D8N",
+#                       "10": "SmallDisplacementElement3D10N",
+#                       "13": "SmallDisplacementElement3D13N",
+#                       "15": "SmallDisplacementElement3D15N",
+#                       "20": "SmallDisplacementElement3D20N",
+#                       "27": "SmallDisplacementElement3D27N",
+#                   },
+#               },
+#               "SmallDisplacementBbarElement": {
+#                   "2": {
+#                       "4": "SmallDisplacementBbarElement2D4N",
+#                   },
+#                   "3": {
+#                       "8": "SmallDisplacementBbarElement3D8N",
+#                   },
+#               },
+#               "SmallDisplacementMixedVolumetricStrainElement": {
+#                   "2": {
+#                       "3": "SmallDisplacementMixedVolumetricStrainElement2D3N",
+#                       "4": "SmallDisplacementMixedVolumetricStrainElement2D4N",
+#                   },
+#                   "3": {
+#                       "4": "SmallDisplacementMixedVolumetricStrainElement3D4N",
+#                       "8": "SmallDisplacementMixedVolumetricStrainElement3D8N",
+#                   },
+#               },
+#               "SmallDisplacementMixedVolumetricStrainOssElement": {
+#                   "2": {
+#                       "3": "SmallDisplacementMixedVolumetricStrainOssElement2D3N",
+#                       "4": "SmallDisplacementMixedVolumetricStrainOssElement2D4N",
+#                   },
+#                   "3": {
+#                       "4": "SmallDisplacementMixedVolumetricStrainOssElement3D4N",
+#                       "8": "SmallDisplacementMixedVolumetricStrainOssElement3D8N",
+#                   },
+#               },
+#               "SmallDisplacementMixedVolumetricStrainOssNonLinearElement": {
+#                   "2": {
+#                       "3": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement2D3N",
+#                       "4": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement2D4N",
+#                   },
+#                   "3": {
+#                       "4": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement3D4N",
+#                       "8": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement3D8N",
+#                   },
+#               },
+#               "SmallDisplacementMixedStrainElement": {
+#                   "2": {
+#                       "3": "SmallDisplacementMixedStrainElement2D3N",
+#                       "4": "SmallDisplacementMixedStrainElement2D4N",
+#                   },
+#                   "3": {
+#                       "4": "SmallDisplacementMixedStrainElement3D4N",
+#                       "8": "SmallDisplacementMixedStrainElement3D8N",
+#                   },
+#               },
+#               "TotalLagrangianElement": {
+#                   "2": {
+#                       "3": "TotalLagrangianElement2D3N",
+#                       "4": "TotalLagrangianElement2D4N",
+#                       "6": "TotalLagrangianElement2D6N",
+#                       "8": "TotalLagrangianElement2D8N",
+#                       "9": "TotalLagrangianElement2D9N",
+#                       "10": "TotalLagrangianElement2D10N",
+#                       "15": "TotalLagrangianElement2D15N",
+#                   },
+#                   "3": {
+#                       "4": "TotalLagrangianElement3D4N",
+#                       "5": "TotalLagrangianElement3D5N",
+#                       "6": "TotalLagrangianElement3D6N",
+#                       "8": "TotalLagrangianElement3D8N",
+#                       "10": "TotalLagrangianElement3D10N",
+#                       "13": "TotalLagrangianElement3D13N",
+#                       "15": "TotalLagrangianElement3D15N",
+#                       "20": "TotalLagrangianElement3D20N",
+#                       "27": "TotalLagrangianElement3D27N",
+#                   },
+#               },
+#               "UpdatedLagrangianElement": {
+#                   "2": {
+#                       "3": "UpdatedLagrangianElement2D3N",
+#                       "4": "UpdatedLagrangianElement2D4N",
+#                       "6": "UpdatedLagrangianElement2D6N",
+#                       "8": "UpdatedLagrangianElement2D8N",
+#                       "9": "UpdatedLagrangianElement2D9N",
+#                       "10": "UpdatedLagrangianElement2D10N",
+#                       "15": "UpdatedLagrangianElement2D15N",
+#                   },
+#                   "3": {
+#                       "4": "UpdatedLagrangianElement3D4N",
+#                       "5": "UpdatedLagrangianElement3D5N",
+#                       "6": "UpdatedLagrangianElement3D6N",
+#                       "8": "UpdatedLagrangianElement3D8N",
+#                       "10": "UpdatedLagrangianElement3D10N",
+#                       "13": "UpdatedLagrangianElement3D13N",
+#                       "15": "UpdatedLagrangianElement3D15N",
+#                       "20": "UpdatedLagrangianElement3D20N",
+#                       "27": "UpdatedLagrangianElement3D27N",
+#                   },
+#               },
+#               "TotalLagrangianMixedVolumetricStrainElement": {
+#                   "2": {
+#                       "3": "TotalLagrangianMixedVolumetricStrainElement2D3N",
+#                   },
+#                   "3": {
+#                       "4": "TotalLagrangianMixedVolumetricStrainElement3D4N",
+#                   },
+#               },
+#               "TotalLagrangianQ1P0MixedElement": {
+#                   "2": {
+#                       "3": "TotalLagrangianQ1P0MixedElement2D3N",
+#                       "4": "TotalLagrangianQ1P0MixedElement2D4N",
+#                   },
+#                   "3": {
+#                       "4": "TotalLagrangianQ1P0MixedElement3D4N",
+#                       "8": "TotalLagrangianQ1P0MixedElement3D8N",
+#                       "10": "TotalLagrangianQ1P0MixedElement3D10N",
+#                       "20": "TotalLagrangianQ1P0MixedElement3D20N",
+#                   },
+#               },
+#               "AxisymSmallDisplacementElement": {
+#                   "2": {
+#                       "3": "AxisymSmallDisplacementElement2D3N",
+#                       "4": "AxisymSmallDisplacementElement2D4N",
+#                       "6": "AxisymSmallDisplacementElement2D6N",
+#                       "8": "AxisymSmallDisplacementElement2D8N",
+#                       "9": "AxisymSmallDisplacementElement2D9N",
+#                   },
+#               },
+#               "AxisymTotalLagrangianElement": {
+#                   "2": {
+#                       "3": "AxisymTotalLagrangianElement2D3N",
+#                       "4": "AxisymTotalLagrangianElement2D4N",
+#                       "6": "AxisymTotalLagrangianElement2D6N",
+#                       "8": "AxisymTotalLagrangianElement2D8N",
+#                       "9": "AxisymTotalLagrangianElement2D9N",
+#                   },
+#               },
+#               "AxisymUpdatedLagrangianElement": {
+#                   "2": {
+#                       "3": "AxisymUpdatedLagrangianElement2D3N",
+#                       "4": "AxisymUpdatedLagrangianElement2D4N",
+#                       "6": "AxisymUpdatedLagrangianElement2D6N",
+#                       "8": "AxisymUpdatedLagrangianElement2D8N",
+#                       "9": "AxisymUpdatedLagrangianElement2D9N",
+#                   },
+#               },
+#               "SolidShellElementSprism": {
+#                   "3": {
+#                       "6": "SolidShellElementSprism3D6N",
+#                   },
+#               },
+#               "LinearTimoshenkoBeamElement": {
+#                   "2": {
+#                       "2": "LinearTimoshenkoBeamElement2D2N",
+#                       "3": "LinearTimoshenkoBeamElement2D3N",
+#                   },
+#                   "3": {
+#                       "2": "LinearTimoshenkoBeamElement3D2N",
+#                   },
+#               },
+#               "LinearTimoshenkoCurvedBeamElement": {
+#                   "2": {
+#                       "3": "LinearTimoshenkoCurvedBeamElement2D3N",
+#                   },
+#                   "3": {
+#                       "3": "LinearTimoshenkoCurvedBeamElement3D3N",
+#                   },
+#               },
+#               "CrBeamElement": {
+#                   "2": {
+#                       "2": "CrBeamElement2D2N",
+#                   },
+#                   "3": {
+#                       "2": "CrBeamElement3D2N",
+#                   },
+#               },
+#               "CrLinearBeamElement": {
+#                   "2": {
+#                       "2": "CrLinearBeamElement2D2N",
+#                   },
+#                   "3": {
+#                       "2": "CrLinearBeamElement3D2N",
+#                   },
+#               },
+#               "LinearTrussElement": {
+#                   "2": {
+#                       "2": "LinearTrussElement2D2N",
+#                       "3": "LinearTrussElement2D3N",
+#                   },
+#                   "3": {
+#                       "2": "LinearTrussElement3D2N",
+#                       "3": "LinearTrussElement3D3N",
+#                   },
+#               },
+#               "TotalLagrangianTrussElement": {
+#                   "2": {
+#                       "2": "TotalLagrangianTrussElement2D2N",
+#                   },
+#                   "3": {
+#                       "2": "TotalLagrangianTrussElement3D2N",
+#                   },
+#               },
+#               "TrussElement": {
+#                   "2": {
+#                       "2": "TrussElement3D2N",
+#                   },
+#                   "3": {
+#                       "2": "TrussElement3D2N",
+#                   },
+#               },
+#               "TrussLinearElement": {
+#                   "2": {
+#                       "2": "TrussLinearElement3D2N",
+#                   },
+#                   "3": {
+#                       "2": "TrussLinearElement3D2N",
+#                   },
+#               },
+#               "CableElement": {
+#                   "2": {
+#                       "2": "CableElement3D2N",
+#                   },
+#                   "3": {
+#                       "2": "CableElement3D2N",
+#                   },
+#               },
+#               "ShellThinElementCorotational": {
+#                   "3": {
+#                       "3": "ShellThinElementCorotational3D3N",
+#                       "4": "ShellThinElementCorotational3D4N",
+#                   },
+#               },
+#               "ShellThickElementCorotational": {
+#                   "3": {
+#                       "3": "ShellThickElementCorotational3D3N",
+#                       "4": "ShellThickElementCorotational3D4N",
+#                   },
+#               },
+#               "ShellThinElement": {
+#                   "3": {
+#                       "3": "ShellThinElement3D3N",
+#                   },
+#               },
+#               "MITCThickShellElement": {
+#                   "3": {
+#                       "4": "MITCThickShellElement3D4N",
+#                   },
+#               },
+#               "MITCThickShellCorotationalElement": {
+#                   "3": {
+#                       "4": "MITCThickShellCorotationalElement3D4N",
+#                   },
+#               },
+#               "CSDSG3ThickShellLinearElement": {
+#                   "3": {
+#                       "3": "CSDSG3ThickShellLinearElement3D3N",
+#                   },
+#               },
+#               "CSDSG3ThickShellCorotationalElement": {
+#                   "3": {
+#                       "3": "CSDSG3ThickShellCorotationalElement3D3N",
+#                   },
+#               },
+#               "MembraneElement": {
+#                   "2": {
+#                       "2": "MembraneElement2D2N",
+#                   },
+#                   "3": {
+#                       "3": "MembraneElement3D3N",
+#                       "4": "MembraneElement3D4N",
+#                   },
+#               },
+#               "NodalConcentratedElement": {
+#                   "2": {
+#                       "1": "NodalConcentratedElement2D1N",
+#                   },
+#                   "3": {
+#                       "1": "NodalConcentratedElement3D1N",
+#                   },
+#               },
+#               "NodalConcentratedDampedElement": {
+#                   "2": {
+#                       "1": "NodalConcentratedDampedElement2D1N",
+#                   },
+#                   "3": {
+#                       "1": "NodalConcentratedDampedElement3D1N",
+#                   },
+#               },
+#               "LineMassElement": {
+#                   "3": {
+#                       "2": "LineMassElement3D2N",
+#                   },
+#               },
+#               "SurfaceMassElement": {
+#                   "3": {
+#                       "3": "SurfaceMassElement3D3N",
+#                       "4": "SurfaceMassElement3D4N",
+#                   },
+#               },
+#               "BushingElement": {
+#                   "3": {
+#                       "2": "BushingElement3D2N",
+#                   },
+#               },
+#               "SpringDamperElement": {
+#                   "2": {
+#                       "2": "SpringDamperElement2D",
+#                   },
+#                   "3": {
+#                       "2": "SpringDamperElement3D",
+#                   },
+#               },
+#           },
+#       },
+#       "conditions": {
+#           "2": "LineLoadCondition",
+#           "3": "SurfaceLoadCondition",
+#       },
+#   },
+#   applications=[{
+#       "application": "LinearSolversApplication",
+#       "when": {
+#           "field": "solverType",
+#           "equals": "eigen_value",
+#       },
+#   }, {
+#       "application": "LinearSolversApplication",
+#       "when": [{
+#           "field": "solverType",
+#           "equals": "harmonic_analysis",
+#       }, {
+#           "field": "harmonicType",
+#           "equals": "direct",
+#       }],
+#   }],
+#   output={
+#       "nodal_defaults": ["DISPLACEMENT", "REACTION"],
+#       "gauss_defaults": ["VON_MISES_STRESS"],
+#   },
 define_problemtype(
     id="structural_py",
     name=NAME,

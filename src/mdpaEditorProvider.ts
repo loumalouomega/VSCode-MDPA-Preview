@@ -907,6 +907,8 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         void session.ptController?.importPresets();
       } else if (msg?.type === "ptRestartPick") {
         void session.ptController?.pickRestartRun();
+      } else if (msg?.type === "ptTableImport") {
+        void session.ptController?.importTableCsv(String(msg.key ?? ""));
       } else if (msg?.type === "ptPresetExport") {
         void session.ptController?.exportPreset(String(msg.preset ?? ""));
       } else if (msg?.type === "ptPreviewTables") {
