@@ -429,6 +429,16 @@ export function stopFilePath(meshFsPath: string): string {
   return `${sidecarBase(meshFsPath)}.kratosstop`;
 }
 
+/**
+ * The rule-defined SubModelParts: `<stem>.kratosrules.json` (roadmap item 66).
+ * Each entry keeps the selector beside the part it defines, so a remesh, a
+ * refinement or a re-export from CAD can re-derive the membership instead of
+ * invalidating it. Same stem rule as every other sidecar.
+ */
+export function ruleFilePath(meshFsPath: string): string {
+  return `${sidecarBase(meshFsPath)}.kratosrules.json`;
+}
+
 /** Where a detached run tees its output: `<stem>.kratosrun.log`. */
 export function runLogPath(meshFsPath: string): string {
   return `${sidecarBase(meshFsPath)}.kratosrun.log`;

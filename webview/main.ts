@@ -9981,16 +9981,30 @@ function renderSelectionUI(): void {
         toast("The active set is empty — pick something first.");
         return;
       }
-      vscode.postMessage({
-        type: "applyOp",
-        op: "createSubModelPartFromSelection",
-        parentPath,
-        name,
-        elements: kinds.Elements,
-        conditions: kinds.Conditions,
-        geometries: kinds.Geometries,
-        ...(nodes.length > 0 ? { nodes } : {}),
-      });
+      // A predicate set travels as its seed, not its ids: the host resolves it
+      // against the current model (the same ids) AND keeps the seed as the new
+      // part's rule, so the part re-derives after remeshing (roadmap item 66).
+      // Explicit picks have no rule and travel as ids, as before.
+      if (activeSet.seed.kind !== "explicit") {
+        vscode.postMessage({
+          type: "applyOp",
+          op: "createSubModelPartFromSelection",
+          parentPath,
+          name,
+          seed: activeSet.seed,
+        });
+      } else {
+        vscode.postMessage({
+          type: "applyOp",
+          op: "createSubModelPartFromSelection",
+          parentPath,
+          name,
+          elements: kinds.Elements,
+          conditions: kinds.Conditions,
+          geometries: kinds.Geometries,
+          ...(nodes.length > 0 ? { nodes } : {}),
+        });
+      }
       toast(`Creating SubModelPart "${name}" from the set (${total} entities${nodes.length ? `, ${nodes.length} picked node(s)` : ""}; nodes follow their cells).`);
     },
     onExportActive: () => {

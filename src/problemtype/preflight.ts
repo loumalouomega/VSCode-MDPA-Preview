@@ -118,6 +118,13 @@ export interface PreflightOptions {
    * not repeat the same reason in another wording.
    */
   restartProblems?: string[];
+  /**
+   * Rule-defined SubModelParts evaluated against this model (roadmap item 66).
+   * The caller (sidebar, `case_validate`) resolves the sidecar rules and
+   * passes the outcome; an `empty` rule keeps its old ids and is an error
+   * (the case refuses to generate), a `missing` one only a warning.
+   */
+  ruleParts?: { path: string; status: "empty" | "missing"; reason?: string }[];
 }
 
 export const DEFAULT_QUALITY_MAX_ELEMENTS = 200_000;
@@ -158,6 +165,40 @@ function covers(materialPath: string, partPath: string): boolean {
 /** Related by ancestry in either direction. */
 function related(a: string, b: string): boolean {
   return covers(a, b) || covers(b, a);
+}
+
+/**
+ * Findings for rule-defined SubModelParts evaluated against the model
+ * (roadmap item 66). An empty rule keeps its previous ids — so the part still
+ * lists entities, and the `part-empty` checks above stay quiet — but the case
+ * cannot generate until the rule matches again: that is the error. A rule
+ * whose part is missing (deleted, or never created) only warns: there is
+ * nothing to solve with, but also nothing stale to protect.
+ */
+export function rulePartFindings(
+  states: NonNullable<PreflightOptions["ruleParts"]>
+): Finding[] {
+  const out: Finding[] = [];
+  for (const s of states) {
+    if (s.status === "empty") {
+      out.push({
+        severity: "error",
+        code: "rule-part-empty",
+        message:
+          `Rule-defined SubModelPart "${s.path}" matched nothing${s.reason ? ` (${s.reason})` : ""} — ` +
+          `its previous ids were kept, and the case cannot generate until the rule matches again.`,
+        target: { smpPath: s.path },
+      });
+    } else {
+      out.push({
+        severity: "warning",
+        code: "rule-part-missing",
+        message: `Rule "${s.path}" names a SubModelPart that is not in the mesh — the rule was kept.`,
+        target: { smpPath: s.path },
+      });
+    }
+  }
+  return out;
 }
 
 /** Splits `generateCase`'s "...:\n- a\n- b" refusal into its individual problems. */
@@ -472,6 +513,11 @@ export async function preflightCase(
   if (state.assignments.length + state.materials.length > 0 && unusedPaths.length > 0) {
     add("info", "part-unused", `${unusedPaths.length} SubModelPart(s) are not used by any assignment or material: ${listNames(unusedPaths)}.`);
   }
+
+  // --- 4b. Rule-defined SubModelParts (roadmap item 66): the caller resolved
+  // the sidecar rules against this model. An empty rule is an error (the case
+  // refuses to generate); a missing one only warns.
+  if (opts.ruleParts) findings.push(...rulePartFindings(opts.ruleParts));
 
   // --- 5. Properties references. ---
   if (model.properties !== undefined) {

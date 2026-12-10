@@ -27,6 +27,7 @@ import { planRunWorkspace, runWorkspaceFolder, snapshotRunInputs, type RunInputS
 import { planCaseMesh } from "./problemtype/caseMesh";
 import { resolveFieldSources } from "./problemtype/fieldSourceResolve";
 import { preflightCase } from "./problemtype/preflight";
+import { rulePreflightStates } from "./rulePartsIO";
 import { readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
 import { materialTablesFromCase } from "./problemtype/materialsJsonPlot";
@@ -440,6 +441,10 @@ export class PtController {
       // The sidebar re-runs this on every edit, so the quality layer is capped
       // lower than MCP's default; the cap is stated in the finding when hit.
       const restartCheck = checkRestart(path.dirname(this.fsPath), this.stem, this.fsPath, state);
+      // Rule-defined SubModelParts (roadmap item 66): the sidecar rules
+      // evaluated against this model. An empty rule is an error finding (the
+      // case refuses to generate); a missing one only warns.
+      const ruleStates = rulePreflightStates(model, this.fsPath);
       const report = await preflightCase(runtime, model, restartCheck.state, this.stem, {
         restartProblems: restartCheck.problems,
         isMdpaSource: meshExtname(this.fsPath) === ".mdpa",
@@ -447,6 +452,7 @@ export class PtController {
         // An exported CAD mesh carries its handoff receipt beside it; the
         // findings say whether this case's assignments still describe it.
         handoff: readHandoff(this.fsPath),
+        ruleParts: ruleStates.states,
       });
       if (this.disposed || seq !== this.preflightSeq) return;
       this.post({ type: "ptPreflight", active: true, counts: report.counts, findings: report.findings });
@@ -582,6 +588,18 @@ export class PtController {
     const runtime = this.runtimeFor(state);
     if (!runtime) {
       vscode.window.showWarningMessage(`Unknown problemtype "${state.problemtypeId}".`);
+      return false;
+    }
+    // Rule-defined SubModelParts (roadmap item 66): an empty rule keeps its
+    // old ids and refuses generation, the same verdict `case_validate` and
+    // the MCP `case_generate` report.
+    const ruleStates = rulePreflightStates(model, this.fsPath);
+    const ruleEmpty = ruleStates.states.filter((s) => s.status === "empty");
+    if (ruleEmpty.length > 0) {
+      const message =
+        `Case generation refused: ${ruleEmpty.map((s) => `rule-defined SubModelPart "${s.path}" matched nothing (${s.reason ?? "no reason given"}) — its previous ids were kept`).join("; ")}.`;
+      this.post({ type: "ptStatus", kind: "error", message });
+      vscode.window.showErrorMessage(message);
       return false;
     }
     // An isolated run writes into its own workspace and generates from the

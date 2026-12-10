@@ -27,6 +27,8 @@ import { DocumentInfoReporter, EngineStatusMessage } from "./documentInfo";
 import { engineState, onEngineChange } from "./engineActivity";
 import { PtController } from "./ptController";
 import { createOpRunner, OpRunner } from "./opApply";
+import { describeRuleChange } from "./parser/ruleParts";
+import { refreshRuleParts as refreshRulePartsForFile } from "./rulePartsIO";
 import { FlowgraphController } from "./flowgraphController";
 import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
@@ -330,6 +332,31 @@ export class PreviewSession {
   }
 
   /**
+   * Re-derives rule-defined SubModelParts (roadmap item 66) against `model`.
+   * The providers call this on every model they post (render funnels) and on
+   * every base they adopt from disk, so a topology-changing operation or a
+   * reload shows the rule's membership. An empty rule keeps its old ids and
+   * warns; a missing part is silent here (the outline owns it, and preflight
+   * reports it). Never throws: a broken sidecar only warns through the
+   * callers that persist (creation, `mesh_transform`), never through a render.
+   */
+  public refreshRuleParts(model: MdpaModel): MdpaModel {
+    if (!this.fsPath || this.disposed) return model;
+    let refreshed;
+    try {
+      refreshed = refreshRulePartsForFile(model, this.fsPath);
+    } catch {
+      return model;
+    }
+    for (const c of refreshed.changes) {
+      if (c.missing) continue;
+      if (c.empty) void vscode.window.showWarningMessage(describeRuleChange(c));
+      else void vscode.window.showInformationMessage(describeRuleChange(c));
+    }
+    return refreshed.model;
+  }
+
+  /**
    * Bind (or re-bind) a document, (re-)creating the file-scoped controllers.
    *
    * The history resets only when the file actually changes (`flagsForBind`):
@@ -397,6 +424,7 @@ export class PreviewSession {
       isDisposed: () => this.disposed,
       rerender: (o) => this.rerenderFn?.(o) ?? Promise.resolve(),
       onHistoryChanged: () => this.markDirty(),
+      meshFsPath: nextFsPath,
     });
     document.hooks = this.makeHooks();
     this.ptInitialized = false;
