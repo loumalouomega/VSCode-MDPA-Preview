@@ -6,6 +6,8 @@
  * (with periodic stdout flushing so terminal output stays live under OpenMP).
  */
 
+import { MULTISTAGE_WRAPPER_MODULE } from "./multistage";
+
 /** The cooperative-stop check every driver shares: the launcher names a file and the run it addresses. */
 const STOP_REQUESTED_PY = `def StopRequested():
     # Cooperative stop: the launcher names a file (KRATOS_PREVIEW_STOP_FILE) and
@@ -834,4 +836,220 @@ if __name__ == "__main__":
         WriteSummary(stopped)
     sys.stdout.flush()
 `;
+}
+
+// --- multi-stage analyses (roadmap item 57) -----------------------------------
+
+/**
+ * The cooperative stop raised by a stage wrapper (`kkss_multistage_stages.py`)
+ * after its stage has finalized, so the sequential orchestrator stops between
+ * stages instead of running the next one. The driver catches it and exits 0:
+ * a stopped multi-stage run finalizes the current stage and reads as partial.
+ */
+export const MULTISTAGE_STOP_ERROR = "KKSSStopRequested";
+
+/**
+ * The driver for a multi-stage case: the project file's `orchestrator` names
+ * the registry entry, so no stage class is created here. The wrapper module
+ * beside the case owns the per-stage convergence records and the stop check.
+ */
+export function multistageMainKratosPy(primaryDocumentName: string): string {
+  return `import os
+import sys
+
+import KratosMultiphysics
+
+${STOP_REQUESTED_PY}if __name__ == "__main__":
+
+    try:
+        os.remove(os.path.join(os.path.dirname(__file__), "kkss-convergence-v2.jsonl"))
+    except FileNotFoundError:
+        pass
+
+    with open(${JSON.stringify(primaryDocumentName)}, 'r') as parameter_file:
+        settings = KratosMultiphysics.Parameters(parameter_file.read())
+
+    # The orchestrator and the project are core Kratos (python_scripts); the
+    # stages' wrapper classes come from kkss_multistage_stages.py beside the case.
+    from KratosMultiphysics.project import Project
+    from KratosMultiphysics.orchestrators.sequential_orchestrator import SequentialOrchestrator
+    from ${MULTISTAGE_WRAPPER_MODULE} import ${MULTISTAGE_STOP_ERROR}
+
+    project = Project(settings)
+    orchestrator = SequentialOrchestrator(project)
+    # Kratos cannot add nodal variables once the mesh is read, and a later stage
+    # may need more than the first (another solver). Building every stage once on
+    # the still-empty model declares all of them up front.
+    for stage_name in settings["orchestrator"]["settings"]["execution_list"].GetStringArray():
+        orchestrator.CreateStage(stage_name)
+    try:
+        orchestrator.Run()
+        print("[multi-stage run finished]")
+    except ${MULTISTAGE_STOP_ERROR}:
+        print("[stop requested - the multi-stage run stopped after the current stage]")
+    sys.stdout.flush()
+`;
+}
+
+/**
+ * The per-stage analysis-stage wrapper the orchestrator instantiates: one
+ * class per stage, each subclassing the real analysis stage and carrying the
+ * same convergence monitor and cooperative stop the single-stage driver
+ * installs, with the stage's name in every record. A stage whose
+ * `KeepAdvancingSolutionLoop` sees the stop sentinel finalizes normally and
+ * then raises, so the orchestrator stops between stages.
+ *
+ * The convergence code mirrors the monitored single-stage drivers
+ * (`monitoredMainScript`): the same adapter framing, criterion expressions and
+ * ProcessInfo reads, with the analysis/criterion text substituted per
+ * problemtype exactly as that function does. An adapter this module does not
+ * know (the coupled drivers write their own) is not offered stages.
+ */
+export function multistageWrapperPy(options: {
+  analysisStage: string;
+  stageClass: string;
+  adapter: string;
+  labels: readonly string[];
+}): string {
+  const { analysisStage, stageClass, adapter, labels } = options;
+  const problemtype = Object.entries(CONVERGENCE_ADAPTERS).find(([, a]) => a === adapter)?.[0] ?? "structural";
+  const analysis = problemtype === "potentialFlow"
+    ? 'solver._GetStrategyType() if callable(getattr(solver, "_GetStrategyType", None)) else "unavailable"'
+    : problemtype === "shallowWater"
+      ? '"non_linear" if solver._TimeBufferIsInitialized() else "buffer_warmup"'
+      : 'settings["analysis_type"].GetString() if settings.Has("analysis_type") else "unavailable"';
+  const criterion = problemtype === "fluid"
+    ? '("residual_criterion" if settings["time_scheme"].GetString() == "steady" else "mixed_velocity_pressure") if settings.Has("time_scheme") else "unavailable"'
+    : problemtype === "shallowWater"
+      ? '("residual_criterion" if settings["convergence_criterion"].GetString() == "residual" else "displacement_criterion")'
+      : 'settings["convergence_criterion"].GetString() if settings.Has("convergence_criterion") else "unavailable"';
+  const classes = labels
+    .map((label, i) => `class ${stageClassOf(`stage_${i + 1}`)}(KKSSStageBase):
+    _kkss_stage = ${JSON.stringify(label)}
+`)
+    .join("\n");
+  const modules = labels.map((_, i) => `"stage_${i + 1}"`).join(", ");
+  return `# Generated by the Kratos MDPA Preview case generator (roadmap item 57): one
+# analysis-stage wrapper per stage of the multi-stage project. Each class
+# subclasses the real analysis stage and carries the convergence monitor and
+# the cooperative stop the single-stage driver installs, with the stage's name
+# in every record. A stage that sees the stop sentinel finalizes normally and
+# then raises, so the orchestrator stops between stages.
+import importlib
+import json
+import math
+import os
+import sys
+import time
+
+import KratosMultiphysics
+
+${STOP_REQUESTED_PY}
+class KKSSStopRequested(Exception):
+    """Raised after a stage finalized when the launcher asked the run to stop."""
+
+
+_real_module = importlib.import_module(${JSON.stringify(analysisStage)})
+_RealStage = getattr(_real_module, ${JSON.stringify(stageClass)})
+
+
+class KKSSStageBase(_RealStage):
+    """The monitored analysis stage of one multi-stage run."""
+
+    _kkss_stage = "unknown"
+
+    def Initialize(self):
+        super().Initialize()
+        sys.stdout.flush()
+
+    def SolveSolutionStep(self):
+        try:
+            solver_result = super().SolveSolutionStep()
+        except Exception as error:
+            self._kkss_write_convergence(None, None, error)
+            raise
+        solver = self._GetSolver()
+        settings = solver.settings
+        analysis_type = ${analysis}
+        convergence = solver_result if analysis_type == "non_linear" and isinstance(solver_result, bool) else None
+        self._kkss_write_convergence(convergence, solver_result if isinstance(solver_result, bool) else None)
+        return solver_result
+
+    def KeepAdvancingSolutionLoop(self):
+        if not super().KeepAdvancingSolutionLoop():
+            return False
+        if StopRequested():
+            print("[stop requested - finalizing stage " + self._kkss_stage + "]")
+            sys.stdout.flush()
+            self._kkss_stopping = True
+            return False
+        return True
+
+    def _kkss_monitor_record(self, record):
+        record.update({"adapter": ${JSON.stringify(adapter)}, "version": 2, "stage": self._kkss_stage})
+        with open(os.path.join(os.path.dirname(__file__), "kkss-convergence-v2.jsonl"), "a", encoding="utf-8") as monitor:
+            monitor.write(json.dumps(record, sort_keys=True, allow_nan=False) + "\\n")
+            monitor.flush()
+
+    def _kkss_write_convergence(self, converged, solver_result, error=None):
+        solver = self._GetSolver()
+        info = solver.GetComputingModelPart().ProcessInfo
+        settings = solver.settings
+        analysis_type = ${analysis}
+        criterion = ${criterion}
+        record = {
+            "event": "step",
+            "iteration": int(info[KratosMultiphysics.STEP]),
+            "time": float(info[KratosMultiphysics.TIME]),
+            "converged": converged,
+            "solverStepResult": solver_result,
+            "analysisType": analysis_type,
+            "criterion": criterion,
+            "residualDefinition": "For residual_criterion: Kratos ResidualCriteria L2 norm of the free-DOF RHS divided by active DOF count; convergence_ratio is current/reference norm. Physical units are undeclared.",
+            "runtime": {"kratosVersion": KratosMultiphysics.KratosGlobals.Kernel.Version(), "pythonVersion": sys.version.split()[0]},
+        }
+        for name in ["residual_relative_tolerance", "residual_absolute_tolerance", "displacement_relative_tolerance", "displacement_absolute_tolerance", "max_iteration"]:
+            if settings.Has(name):
+                record.setdefault("criterionParameters", {})[name] = settings[name].GetDouble() if name != "max_iteration" else settings[name].GetInt()
+        # Only ResidualCriteria owns these ProcessInfo values. Other
+        # criteria may leave old values from a prior step in place.
+        residual_criterion = analysis_type == "non_linear" and criterion.lower() == "residual_criterion"
+        variables = [("nonlinearIteration", "NL_ITERATION_NUMBER")]
+        if residual_criterion:
+            variables = [("residual", "RESIDUAL_NORM"), ("convergenceRatio", "CONVERGENCE_RATIO")] + variables
+        for key, name in variables:
+            variable = getattr(KratosMultiphysics, name, None)
+            if variable is not None and info.Has(variable):
+                value = float(info[variable])
+                if math.isfinite(value) and value >= 0:
+                    record[key] = int(value) if key == "nonlinearIteration" else value
+        if "residual" not in record:
+            if analysis_type == "linear":
+                record["residualUnavailableReason"] = "The linear strategy completed without evaluating an iterative convergence criterion."
+            elif criterion.lower() != "residual_criterion":
+                record["residualUnavailableReason"] = "The selected convergence criterion does not publish a residual norm."
+            else:
+                record["residualUnavailableReason"] = "The solver did not publish RESIDUAL_NORM for this step."
+        if error is not None:
+            record["error"] = str(error)
+        self._kkss_monitor_record(record)
+
+    def Finalize(self):
+        super().Finalize()
+        self._kkss_monitor_record({"event": "end", "completed": True, "stopped": bool(getattr(self, "_kkss_stopping", False))})
+        if getattr(self, "_kkss_stopping", False):
+            raise KKSSStopRequested()
+
+
+${classes}
+# The orchestrator imports each stage's "analysis_stage" string as a module
+# (kkss_multistage_stages.stage_<n>); every one of them is this file.
+for _name in [${modules}]:
+    sys.modules[__name__ + "." + _name] = sys.modules[__name__]
+`;
+}
+
+/** The orchestrator's CamelCase rule: the class name it derives from a module tail. */
+export function stageClassOf(moduleName: string): string {
+  return "".concat(...moduleName.split("_").map((part) => (part ? part[0].toUpperCase() + part.slice(1) : "")));
 }

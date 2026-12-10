@@ -10,7 +10,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { discoverOutputs } from "./outputDiscovery";
+import { discoverOutputs, lastStageOutputFolder } from "./outputDiscovery";
 import { discoverSeriesFiles } from "../parser/fieldSeriesScan";
 import { meshStem } from "../parser/meshFormats";
 import { isExportableExtension } from "../parser/writers/exportFormats";
@@ -80,7 +80,14 @@ export async function exportCaseResults(
     }
   }
 
-  const first = discovered.results[0];
+  // A multi-stage case has one series per stage: convert the last one.
+  const stageFolder = lastStageOutputFolder(caseDir);
+  const inStage = stageFolder ? discovered.results.find((r) => path.dirname(r) === path.resolve(caseDir, stageFolder)) : undefined;
+  if (stageFolder) {
+    if (!inStage) throw new Error(`The last stage has written no output yet (${stageFolder}/).`);
+    outcome.warnings.push(`Multi-stage case: only the last stage's frames (${stageFolder}/) were converted.`);
+  }
+  const first = inStage ?? discovered.results[0];
   const series = await discoverSeriesFiles(first);
   const frames = series.length > 0 ? series.map((f) => f.fsPath) : [first];
   outcome.frames = frames.length;

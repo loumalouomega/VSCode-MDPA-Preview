@@ -181,6 +181,8 @@ interface ExampleCase {
   values?: Record<string, Record<string, unknown>>;
   /** Case-level options applied OUTSIDE the hooks (applyContact); parity proves the port needs no copy of them. */
   contact?: CaseState["contact"];
+  /** Multi-stage list (roadmap item 57): every stage is built through the port's own hooks. */
+  stages?: CaseState["stages"];
 }
 
 // Assignments deliberately exercise each port's hook paths: structural's
@@ -267,6 +269,18 @@ const CASES: ExampleCase[] = [
     ],
     materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
     values: { problem: { solverType: "harmonic_analysis", harmonicType: "modal" } },
+  },
+  {
+    label: "two stages, the load released in the second",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+      { conditionId: "pointLoad", smpPath: "Support", values: { modulus: 100, direction: [0, 0, -1] } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    stages: [{}, { solverType: "dynamic", startTime: 1, endTime: 2, activeConditions: ["displacement"] }],
   },
   {
     label: "mesh-tying pair (applyContact outside the port)",
@@ -510,6 +524,7 @@ function stateFor(runtime: ProblemtypeRuntime, c: ExampleCase) {
   state.assignments = c.assignments as Assignment[];
   state.materials = c.materials;
   if (c.contact) state.contact = c.contact;
+  if (c.stages) state.stages = c.stages;
   for (const [sectionId, overrides] of Object.entries(c.values ?? {})) {
     Object.assign(state.values[sectionId], overrides);
   }

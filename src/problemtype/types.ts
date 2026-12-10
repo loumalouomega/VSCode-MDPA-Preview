@@ -639,6 +639,38 @@ export interface ContactState {
   pairs: ContactPairState[];
 }
 
+/**
+ * One stage of a multi-stage analysis (roadmap item 57). The stages share the
+ * mesh, the materials and the SubModelPart assignments; a stage owns what
+ * differs — the analysis (solver/analysis type), its time span, which
+ * conditions are active in it, and its output cadence. Absent fields inherit
+ * the case's. The generated project runs the stages through Kratos'
+ * `SequentialOrchestrator` on one shared Model.
+ */
+export interface StageState {
+  /** The stage's name in the project file; default `stage_<n>`, slugified. */
+  label?: string;
+  /**
+   * The solver this stage uses: absent = the case's. Structural static/dynamic,
+   * convection-diffusion transient/stationary, fluid the solver strategy
+   * (see `stageChoices` in multistage.ts).
+   */
+  solverType?: string;
+  /** Linearity of this stage (the fluid's time scheme): absent = the case's. */
+  analysisType?: string;
+  /** This stage's time span; absent = 0 / the case's end. */
+  startTime?: number;
+  endTime?: number;
+  /**
+   * The condition ids active in this stage; absent = every assignment is
+   * active. The Parts pseudo-condition is always active: it marks the
+   * computing domain, it emits no process.
+   */
+  activeConditions?: string[];
+  /** This stage's output cadence; absent = the case's output settings. */
+  output?: { controlType: "step" | "time"; interval: number };
+}
+
 /** MPI variant of the case (roadmap item 32). Absent = OpenMP. */
 export interface ParallelState {
   type: "mpi";
@@ -659,6 +691,10 @@ export interface CaseState {
   parallel?: ParallelState;
   /** Structural contact pairs (roadmap item 55). */
   contact?: ContactState;
+  /** Ordered stages of a multi-stage analysis (roadmap item 57). */
+  stages?: StageState[];
+  /** Pickle each stage's state between stages (the orchestrator's own checkpointing) for resuming an interrupted run. */
+  stageCheckpoints?: boolean;
   /** Optional explicit Kratos output-process settings, preserved by headless workflows. */
   outputProcesses?: JsonObject;
   /**

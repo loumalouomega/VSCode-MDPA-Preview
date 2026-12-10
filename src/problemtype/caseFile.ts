@@ -261,6 +261,53 @@ function readAdditionalSettings(raw: unknown, warnings: string[]): Record<string
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/**
+ * `stages`: the ordered stages of a multi-stage analysis (roadmap item 57).
+ * Tolerant per stage; a malformed stage is dropped with a warning, an empty
+ * result is not stored.
+ */
+function readStages(raw: unknown, warnings: string[]): import("./types").StageState[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    warnings.push('"stages" is not an array — ignored.');
+    return undefined;
+  }
+  const out: import("./types").StageState[] = [];
+  for (const entry of raw) {
+    const e = entry as {
+      label?: unknown;
+      solverType?: unknown;
+      analysisType?: unknown;
+      startTime?: unknown;
+      endTime?: unknown;
+      activeConditions?: unknown;
+      output?: unknown;
+    };
+    if (!isRecord(e)) {
+      warnings.push("Skipped a malformed stage (it must be an object).");
+      continue;
+    }
+    const start = Number(e.startTime);
+    const end = Number(e.endTime);
+    const interval = e.output !== undefined && isRecord(e.output) ? Number((e.output as { interval?: unknown }).interval) : NaN;
+    out.push({
+      ...(typeof e.label === "string" && e.label.trim() ? { label: e.label } : {}),
+      // Which values are valid depends on the problemtype: the generator refuses a wrong one by name.
+      ...(typeof e.solverType === "string" && e.solverType ? { solverType: e.solverType } : {}),
+      ...(typeof e.analysisType === "string" && e.analysisType ? { analysisType: e.analysisType } : {}),
+      ...(Number.isFinite(start) ? { startTime: start } : {}),
+      ...(Number.isFinite(end) ? { endTime: end } : {}),
+      ...(Array.isArray(e.activeConditions) && e.activeConditions.length > 0
+        ? { activeConditions: e.activeConditions.filter((c): c is string => typeof c === "string") }
+        : {}),
+      ...(e.output !== undefined && isRecord(e.output) && Number.isFinite(interval) && interval > 0
+        ? { output: { controlType: (e.output as { controlType?: unknown }).controlType === "time" ? "time" as const : "step" as const, interval } }
+        : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** Parses a case file; returns undefined state when nothing usable is inside. */
 export function parseCaseJson(text: string): { state?: CaseState; warnings: string[] } {
   const warnings: string[] = [];
@@ -302,6 +349,11 @@ export function parseCaseJson(text: string): { state?: CaseState; warnings: stri
         const contact = readContact(raw.contact, warnings);
         return contact ? { contact } : {};
       })(),
+      ...(() => {
+        const stages = readStages(raw.stages, warnings);
+        return stages ? { stages } : {};
+      })(),
+      ...(raw.stageCheckpoints === true ? { stageCheckpoints: true } : {}),
       ...(isRecord(raw.outputProcesses) ? { outputProcesses: raw.outputProcesses as import("./types").JsonObject } : {}),
       ...(() => {
         const additionalSettings = readAdditionalSettings(raw.additionalSettings, warnings);

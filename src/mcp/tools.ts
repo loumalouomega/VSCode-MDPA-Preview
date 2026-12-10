@@ -190,6 +190,7 @@ import { beamStats, defaultBeamRadius } from "../parser/beamElements";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
 import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";
+import { stageChoices, supportsStages } from "../problemtype/multistage";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { generateCase, subModelPartPaths } from "../problemtype/generate";
 import { solverDocumentNames } from "../problemtype/documentNames";
@@ -3757,6 +3758,14 @@ export async function problemtypeDescribe(args: {
           contact: "CaseState.contact.pairs author structural contact (roadmap item 55): each pair {slave, master, formulation: tie|frictionless|frictional|penalty, frictionCoefficient?, tieVariable?, staticCondensation?, searchFactor?}. Generate writes solver_settings.contact_settings (mortar_type) and processes.contact_process_list; eigenvalue, harmonic and MPI-parallel cases are refused.",
         }
       : {}),
+    ...(supportsStages(d.id)
+      ? {
+          stages: {
+            note: "CaseState.stages (at least two) run in order on one shared model (roadmap item 57): each {label?, solverType?, analysisType?, startTime?, endTime?, activeConditions?: conditionId[], output?: {controlType, interval}}; an absent key inherits the case's. Each stage writes vtk_output_<label>/. CaseState.stageCheckpoints saves between stages. Restart, contact, MPI, eigenvalue and harmonic cases are refused.",
+            choices: Object.fromEntries(stageChoices(d.id).map((c) => [c.key, { field: c.field, values: [...c.options] }])),
+          },
+        }
+      : {}),
     expressions: "Numeric and vector3 fields accept a number, a unit-suffixed value (10[mm], 20[degC]) or an expression over the case's `parameters` table ({name, expr} entries in the case state); they are resolved to numbers in the field's unit at generation.",
   };
 }
@@ -5000,7 +5009,7 @@ function briefConvergence(parsed: Parameters<typeof summarizeConvergence>[0], st
   const s = summarizeConvergence(parsed, status);
   return {
     verdict: s.verdict, reason: s.reason, steps: s.steps, lastStep: s.lastStep ?? null, lastTime: s.lastTime ?? null,
-    completed: s.completed, restarts: s.restarts,
+    completed: s.completed, restarts: s.restarts, ...(s.stage ? { stage: s.stage } : {}),
     lastResidual: s.last?.residual ?? null, lastConvergenceRatio: s.last?.convergenceRatio ?? null,
     note: "Details and the full history: case_convergence.",
   };

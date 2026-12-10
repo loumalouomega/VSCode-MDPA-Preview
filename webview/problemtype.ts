@@ -26,12 +26,14 @@ import {
   MaterialAssignment,
   MaterialLawSpec,
   ProblemtypeDeclaration,
+  StageState,
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
 import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
+import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
 
 /** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
 function isCsvTableValue(v: JsonValue | undefined): boolean {
@@ -577,6 +579,7 @@ function render(): void {
   renderRestart(decl);
   renderParallel(decl);
   renderContact(decl);
+  renderStages(decl);
   // Built after the cards: badges come from the last report, never from a rebuild.
   applyConflictBadges();
 }
@@ -2631,9 +2634,195 @@ function contactPairBox(pair: ContactPairState, index: number, decl: Problemtype
   return box;
 }
 
+/** The Stages card (roadmap item 57): the ordered stages of a multi-stage analysis. */
+function renderStages(decl: ProblemtypeDeclaration): void {
+  const host = el("pt-stages");
+  if (!host) return;
+  host.textContent = "";
+  if (!state || !supportsStages(decl.id)) return;
+  const { form, body } = cardBlock({ key: `${decl.id}:stages`, title: t("Stages"), icon: "play", collapsed: true });
+  const stages = state.stages;
+  body.appendChild(
+    fieldInput(
+      {
+        id: "stagesEnable",
+        label: t("multi-stage analysis"),
+        type: "bool",
+        help: t("Run the case as an ordered list of stages through Kratos' sequential orchestrator: one shared model, each stage with its own time span, analysis and active loads. Eigenvalue, harmonic, contact, restart and MPI cases are refused."),
+      },
+      (stages?.length ?? 0) > 0,
+      (v) => {
+        if (v === true) {
+          state!.stages = [{}, {}];
+        } else {
+          delete state!.stages;
+          delete state!.stageCheckpoints;
+        }
+        renderStages(decl);
+        scheduleSend();
+      }
+    )
+  );
+  if (stages && stages.length > 0) {
+    const parts = decl.partsCondition;
+    const movable = decl.conditions.filter((c) => c.id !== parts && c.list !== "list_other_processes");
+    stages.forEach((stage, i) => {
+      body.appendChild(stageBox(stage, i, decl, movable));
+    });
+    const add = document.createElement("button");
+    add.type = "button";
+    add.id = "pt-stages-add";
+    add.className = "panel-btn";
+    add.textContent = t("Add stage");
+    add.addEventListener("click", () => {
+      state!.stages!.push({});
+      renderStages(decl);
+      scheduleSend();
+    });
+    body.appendChild(add);
+    body.appendChild(
+      fieldInput(
+        { id: "stageCheckpoints", label: t("checkpoint between stages"), type: "bool", help: t("Pickle each stage's state so an interrupted run can resume (the orchestrator's own checkpointing; not the .rest restart files).") },
+        state.stageCheckpoints === true,
+        (v) => {
+          if (v === true) state!.stageCheckpoints = true;
+          else delete state!.stageCheckpoints;
+          scheduleSend();
+        }
+      )
+    );
+  }
+  host.appendChild(form);
+}
+
+/** One stage of the multi-stage list: what differs from the case's own setup. */
+function stageBox(stage: StageState, index: number, decl: ProblemtypeDeclaration, movable: ConditionSpec[]): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "pt-assign pt-entry";
+  box.dataset.stage = String(index);
+  const head = document.createElement("div");
+  head.className = "pt-assign-head";
+  const glyph = iconSpan("play", "toolbar-icon pt-assign-icon");
+  if (glyph) head.appendChild(glyph);
+  const label = document.createElement("span");
+  label.className = "pt-assign-label";
+  label.textContent = stageLabel(stage, index, new Set());
+  head.appendChild(label);
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "pt-assign-del";
+  del.textContent = "×";
+  del.title = t("Remove stage {n}", { n: String(index + 1) });
+  del.addEventListener("click", () => {
+    state!.stages!.splice(index, 1);
+    if (state!.stages!.length === 0) delete state!.stages;
+    renderStages(decl);
+    scheduleSend();
+  });
+  head.appendChild(del);
+  box.appendChild(head);
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-label-${index}`, label: t("name"), type: "string", help: t("The stage's name in the project file; blank names one stage_<n>") },
+      stage.label ?? "",
+      (v) => {
+        const text = String(v).trim();
+        if (text) stage.label = text;
+        else delete stage.label;
+        scheduleSend();
+      }
+    )
+  );
+  // What a stage may switch, labelled by the problemtype's own fields.
+  const problemFields = decl.sections.find((s) => s.id === "problem")?.fields ?? [];
+  for (const choice of stageChoices(decl.id)) {
+    const spec = problemFields.find((f) => f.id === choice.field);
+    if (!spec) continue;
+    box.appendChild(
+      fieldInput(
+        {
+          id: `pt-stage-${choice.key}-${index}`,
+          label: spec.label,
+          type: "enum",
+          options: [{ value: "", label: t("as the case") }, ...(spec.options ?? []).filter((o) => choice.options.includes(String(o.value)))],
+        },
+        stage[choice.key] ?? "",
+        (v) => {
+          if (v) stage[choice.key] = String(v);
+          else delete stage[choice.key];
+          scheduleSend();
+        }
+      )
+    );
+  }
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-start-${index}`, label: t("start time [s]"), type: "number" },
+      stage.startTime ?? 0,
+      (v) => {
+        const n = Number(v);
+        if (Number.isFinite(n)) stage.startTime = n;
+        else delete stage.startTime;
+        scheduleSend();
+      }
+    )
+  );
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-end-${index}`, label: t("end time [s]"), type: "number" },
+      stage.endTime ?? 1,
+      (v) => {
+        const n = Number(v);
+        if (Number.isFinite(n)) stage.endTime = n;
+        else delete stage.endTime;
+        scheduleSend();
+      }
+    )
+  );
+  if (movable.length > 0) {
+    const active = stage.activeConditions ?? [];
+    box.appendChild(
+      fieldInput(
+        { id: `pt-stage-active-${index}`, label: t("conditions active in this stage"), type: "string", help: t("Comma-separated condition ids; blank keeps every assignment active. The Parts condition is always active.") },
+        active.join(", "),
+        (v) => {
+          const list = String(v)
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0);
+          if (list.length > 0) stage.activeConditions = list;
+          else delete stage.activeConditions;
+          scheduleSend();
+        }
+      )
+    );
+    const known = document.createElement("div");
+    known.className = "pt-contact-results";
+    const caption = document.createElement("span");
+    caption.className = "pt-assign-path";
+    caption.textContent = t("conditions:");
+    known.appendChild(caption);
+    for (const c of movable) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "pt-chip";
+      chip.textContent = c.label;
+      chip.title = c.id;
+      chip.addEventListener("click", () => {
+        const list = stage.activeConditions ?? [];
+        if (!list.includes(c.id)) stage.activeConditions = [...list, c.id];
+        renderStages(decl);
+        scheduleSend();
+      });
+      known.appendChild(chip);
+    }
+    box.appendChild(known);
+  }
+  return box;
+}
+
 /** Host-computed time-step guidance (fluid only); empty lines hides it. */
-export function setProblemtypeEstimate(msg: { lines?: string[] }): void {
-  const box = el("pt-estimate");
+export function setProblemtypeEstimate(msg: { lines?: string[] }): void {  const box = el("pt-estimate");
   if (!box) return;
   const lines = msg.lines ?? [];
   box.replaceChildren(
