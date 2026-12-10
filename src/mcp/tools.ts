@@ -208,6 +208,7 @@ import { adviseElementSize, adviseWavelengthSize } from "../problemtype/sizeAdvi
 import { unitOfField } from "../problemtype/materialCatalog";
 import { runQuantityPlotRecipe } from "../problemtype/runQuantityPlot";
 import { planCaseMesh } from "../problemtype/caseMesh";
+import { resolveFieldSources } from "../problemtype/fieldSourceResolve";
 import {
   BUILTIN_PRESETS,
   MaterialPreset,
@@ -3746,12 +3747,18 @@ export async function problemtypeDescribe(args: {
       })
       .filter((x) => x !== undefined)
   );
+  // Roadmap item 58: initial conditions also take a field source,
+  // `{"fieldSource": {"file", "field", "match": "same"|"spatial", ...}}`, written as NodalData in the case mesh.
+  const initialFromField = d.conditions
+    .filter((c) => c.category === "initial")
+    .map((c) => c.id);
   return {
     declaration: runtime.decl,
     defaultState: defaultCaseState(runtime.decl),
     solverDocuments: solverDocumentNames(runtime.decl),
     fieldUnits,
     ...(Object.keys(temporalFields).length > 0 ? { temporalFields } : {}),
+    ...(initialFromField.length > 0 ? { initialFromField } : {}),
     ...(supportsContact(d.id)
       ? {
           contactFormulations: [...CONTACT_FORMULATIONS],
@@ -3860,8 +3867,20 @@ export async function caseValidate(args: {
     };
   }
   const solverInfo = adviseLinearSolver(runtime.decl.id, flattenValues(runtime.decl, state), model.nodeIds.length, model.is3D);
+  // Initial conditions sampled from a field (roadmap item 58): mapping
+  // statistics without writing anything, so a missing file, an unknown field
+  // or an uncovered part is an `issue` here, not a surprise at Generate.
+  let fieldSources: import("../problemtype/fieldSourceResolve").FieldSourceStat[] | undefined;
+  let fieldSourceIssues: string[] = [];
+  try {
+    const { dryRunFieldSources } = await import("../problemtype/fieldSourceResolve");
+    fieldSources = await dryRunFieldSources(path.dirname(path.resolve(args.meshPath)), model, state, runtime.decl);
+  } catch (err) {
+    fieldSourceIssues = [err instanceof Error ? err.message : String(err)];
+  }
+  const issues = [...report.findings.filter((f) => f.severity === "error").map((f) => f.message), ...fieldSourceIssues];
   return {
-    ok: report.ok,
+    ok: report.ok && fieldSourceIssues.length === 0,
     problemtype: ptId,
     source: from,
     warnings,
@@ -3871,10 +3890,13 @@ export async function caseValidate(args: {
     ...(report.applications ? { applications: report.applications } : {}),
     ...(install ? { install } : {}),
     // Errors only: a case with none generates. Warnings and info are advisories.
-    issues: report.findings.filter((f) => f.severity === "error").map((f) => f.message),
+    issues,
     advisories: report.findings.filter((f) => f.severity !== "error").map((f) => f.message),
-    counts: report.counts,
-    findings: report.findings,
+    counts: { ...report.counts, error: report.counts.error + fieldSourceIssues.length },
+    findings: [
+      ...report.findings,
+      ...fieldSourceIssues.map((message) => ({ severity: "error" as const, code: "field-source", message })),
+    ],
     // Paths the additional settings override (roadmap item 80); empty when none.
     overrides: report.overrides ?? [],
     // Recommended element size and the inputs it came from; absent when the problemtype has no defensible rule.
@@ -3896,6 +3918,7 @@ export async function caseValidate(args: {
       const law = runtime.decl.materialLaws.find((l) => l.id === m.lawId);
       return law ? [{ smpPath: m.smpPath, lawId: m.lawId, law: law.name || law.id, rows: materialContents(law, m.values, m.preset) }] : [];
     }),
+    ...(fieldSources && fieldSources.length > 0 ? { fieldSources } : {}),
     state,
   };
 }
@@ -4028,7 +4051,13 @@ export async function caseGenerate(args: {
   // unless the mesh-name adaptation renames a block, while any other source
   // is always converted to a `<stem>_case.mdpa` case mesh.
   const plan = planCaseMesh(runtime, src.model, state, stem, ext === ".mdpa");
-  const caseModel = plan.caseModel;
+  // Initial conditions sampled from a field live in the case mesh's NodalData
+  // (roadmap item 58): resolve them before the mesh is written, so the written
+  // `<stem>_case.mdpa` carries the sampled values and the source is never read
+  // again at run time. The Assign processes for those assignments are omitted
+  // by generateCase itself.
+  const fieldResolved = await resolveFieldSources(caseDir, plan.caseModel, state, runtime.decl);
+  const caseModel = fieldResolved.model;
   const caseStem = plan.caseStem;
   const written: string[] = [];
   if (plan.shouldWriteMesh) {
@@ -4059,10 +4088,11 @@ export async function caseGenerate(args: {
   const identity = handoff.manifest ? handoffIdentity(handoff.manifest) : undefined;
   const prepared = writePreparedCase({ directory: caseDir, sourcePath: args.meshPath, restart: restartIdentity(caseDir, state),
     solverMeshPath: domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`), runtime, state, generated: out,
-    warnings: [...warnings, ...plan.warnings], extraMeshPaths: domainPaths.slice(1), ...(args.run ? { run: args.run } : {}),
-    ...(identity ? { handoff: identity } : {}) });
+    warnings: [...warnings, ...plan.warnings, ...fieldResolved.warnings], extraMeshPaths: domainPaths.slice(1), ...(args.run ? { run: args.run } : {}),
+    ...(identity ? { handoff: identity } : {}),
+    ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
   written.push(...prepared.written);
-  warnings.push(...plan.warnings, ...out.warnings);
+  warnings.push(...plan.warnings, ...fieldResolved.warnings, ...out.warnings);
   return {
     written,
     problemtype: runtime.decl.id,
@@ -4072,6 +4102,7 @@ export async function caseGenerate(args: {
     renames: plan.renames,
     warnings,
     preparation: prepared.preparation,
+    ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),
     ...(out.additionalSettings ? { additionalSettings: out.additionalSettings } : {}),
   };
 }

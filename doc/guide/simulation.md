@@ -169,6 +169,16 @@ A boundary value or load modulus can vary over time without editing the generate
 
 Every process does not take every form: the load processes Kratos drives through a modulus (`assign_vector_by_direction_to_condition_process`, the fluid inlet) take a constant or a function but **no table**, and Kratos' scalar field process (a pressure or flux on conditions) parses a function only. A table typed on such a field is refused by name before anything is generated, with the reason. The moving load takes a function for its travel velocity; its load vector is composed from the numeric modulus and direction.
 
+## Initial conditions from a field
+
+An initial condition (`Initial temperature`, `Initial velocity`, … — `interval: INITIAL`) is constant per SubModelPart by default, and item 29's restart carries a whole state or nothing. The middle case — a temperature distribution from a previous thermal result, a velocity field from a coarser mesh, a prestress from a formula — takes three forms (item 58, no-solver half):
+
+- **A constant**, as before, including units and case parameters.
+- **An expression in `x`, `y`, `z`** (and `t`, read at `t = 0`): every initial field is `temporal`, so item 56's pass-through applies unchanged — type `300+10*x` and it rides as the Kratos function the solver parses, with the same finiteness check.
+- **A field source** `{"fieldSource": {"file", "field", "match": "same"|"spatial"}}` on the value: a Nodal field of a result file. `same` copies by node id (the same mesh); `spatial` samples pointwise at this mesh's nodes (exact on linear fields). A vector takes one whole-vector source; a scalar from a vector names its `component`; `maxUnmatchedFraction` (default 0.05) refuses a source that leaves more of the part uncovered, naming the fraction.
+
+The sidebar's **From field…** button on initial values opens the file/field/match form (**Constant…** reverses it). At Generate the sampled values are written as NodalData in the case's own input (`<stem>_case.mdpa` is forced even for an `.mdpa` source; the user's file is never touched), the Assign processes for those assignments are omitted, the source SHA-256 joins the preparation record (`fieldSources`) so a changed source is detectable, and the run never reads the source again. `case_validate` reports per-assignment coverage; a missing file, an unknown field (naming the available Nodal variables) or an uncovered part refuses by name. Coupled problemtypes are refused for now (one mesh per domain has no single case model to write into).
+
 ## Element types and the case mesh
 
 Kratos solvers expect specific element/condition block names in the mdpa, and your mesh may be named for different physics (or come from a generic mesher). Each problemtype declares what its solver needs, and **Generate checks the mesh**: when any block name differs, a renamed copy **`<name>_case.mdpa`** is written next to the original (which stays untouched) and `model_import_settings.input_filename` points at it. A notification lists the renames; `Properties` blocks are preserved verbatim.

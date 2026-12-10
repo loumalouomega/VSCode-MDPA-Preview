@@ -18,6 +18,7 @@ import { MdpaModel } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
 import { CaseState, ConditionEmitSpec, JsonValue, ProblemtypeRuntime } from "./types";
 import { asStr, flattenValues, resolveMeshNaming } from "./api";
+import { isFieldSourceValue } from "./fieldSource";
 import { domainOfLaw, resolveDomainSize } from "./generate";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
@@ -183,7 +184,15 @@ export function planCaseMesh(
       domainMeshes,
     };
   }
-  const shouldWriteMesh = !isMdpaSource || adapted.renames.length > 0 || emitted.model !== adapted.model;
+  // An initial condition sampled from a field is written as NodalData in the
+  // case's own input (roadmap item 58), so the user's file is never touched:
+  // the copy is forced even for an .mdpa source with no renames.
+  const needsFieldCopy = state.assignments.some((a) =>
+    Object.values(a.values).some(
+      (v) => isFieldSourceValue(v as import("./types").JsonValue) || (Array.isArray(v) && (v as unknown[]).some((c) => isFieldSourceValue(c as import("./types").JsonValue)))
+    )
+  );
+  const shouldWriteMesh = !isMdpaSource || adapted.renames.length > 0 || emitted.model !== adapted.model || needsFieldCopy;
   return {
     caseModel: emitted.model,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,

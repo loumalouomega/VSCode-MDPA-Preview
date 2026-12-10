@@ -25,6 +25,7 @@ import { checkRestart, listRestartLabels, resolveStateRestart, restartIdentity }
 import type { PreparationHandoff } from "./problemtype/preparation";
 import { planRunWorkspace, runWorkspaceFolder, snapshotRunInputs, type RunInputSnapshot } from "./problemtype/runWorkspace";
 import { planCaseMesh } from "./problemtype/caseMesh";
+import { resolveFieldSources } from "./problemtype/fieldSourceResolve";
 import { preflightCase } from "./problemtype/preflight";
 import { readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
@@ -593,7 +594,8 @@ export class PtController {
       // source is always converted — see planCaseMesh.
       const isMdpaSource = meshExtname(meshPath) === ".mdpa";
       const plan = planCaseMesh(runtime, model, state, this.stem, isMdpaSource);
-      const caseModel = plan.caseModel;
+      const fieldResolved = await resolveFieldSources(caseDir, plan.caseModel, state, runtime.decl);
+      const caseModel = fieldResolved.model;
       const files: string[] = [];
       if (plan.shouldWriteMesh) {
         let sourceText: string | undefined;
@@ -638,15 +640,16 @@ export class PtController {
       const handoff = this.handoff();
       const prepared = writePreparedCase({ directory: caseDir, sourcePath: meshPath, restart: restartIdentity(caseDir, generating),
         solverMeshPath: domainStems[0] ?? path.join(caseDir, `${plan.caseStem}.mdpa`), runtime, state,
-        generated: out, warnings: plan.warnings, extraMeshPaths: domainStems.slice(1),
+        generated: out, warnings: [...plan.warnings, ...fieldResolved.warnings], extraMeshPaths: domainStems.slice(1),
         // The run identity is recorded only for an isolated workspace: an
         // in-folder case file is shared by every run and identifies none.
         ...(workspace ? { run: { runId: workspace.runId } } : {}),
         // The CAD export chain, when this mesh came with one: identity only.
-        ...(handoff ? { handoff } : {}) });
+        ...(handoff ? { handoff } : {}),
+        ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
       files.push(...prepared.written.map(file => path.basename(file)));
       this.post({ type: "ptStatus", kind: "generated", files });
-      const allWarnings = [...plan.warnings, ...out.warnings];
+      const allWarnings = [...plan.warnings, ...fieldResolved.warnings, ...out.warnings];
       if (allWarnings.length > 0) {
         vscode.window.showWarningMessage(`Case generated with warnings: ${allWarnings.join(" ")}`);
       }
