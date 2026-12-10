@@ -349,6 +349,12 @@ export interface MeshioModule {
   cutLevelSet(mesh: MeshioMesh, options?: Record<string, unknown>): unknown;
   cutQuadrature(mesh: MeshioMesh, options?: Record<string, unknown>): unknown;
   remeshQuads(mesh: MeshioMesh, options?: Record<string, unknown>): unknown;
+  /**
+   * meshio++ 21.0.0: whether a surface-boolean provider is registered. Neither
+   * artifact registers one (no Manifold provider), so `meshBoolean` always
+   * throws by name — recorded in `meshCapabilities.operations.unavailable`.
+   */
+  hasBooleanProvider(): boolean;
 
   /**
    * meshio++ >= 18.0.0 MMG kernels (full artifact only; options are named-option objects

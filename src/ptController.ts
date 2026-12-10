@@ -267,6 +267,32 @@ export class PtController {
     this.post({ type: "ptRestartPicked", runDirectory: rel, label: label.value });
   }
 
+  /**
+   * Time-table CSV import (roadmap item 56): the webview's Import CSV… button
+   * asks for a file; the host reads it and replies `ptTableImported` with the
+   * text, addressed by the key the webview gave (`key`), so the editor that
+   * asked fills itself. Two-column `time,value` text, rows on newlines.
+   */
+  async importTableCsv(key: string): Promise<void> {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectMany: false,
+      openLabel: "Import time table",
+      filters: { "Time table": ["csv", "txt", "dat"], "All files": ["*"] },
+    });
+    if (!picked || picked.length === 0) return;
+    try {
+      const stat = await fs.promises.stat(picked[0].fsPath);
+      if (stat.size > 4_000_000) {
+        this.post({ type: "ptTableImported", key, problem: "The file is larger than 4 MB; a time table is a few hundred rows." });
+        return;
+      }
+      const text = await fs.promises.readFile(picked[0].fsPath, "utf8");
+      this.post({ type: "ptTableImported", key, text });
+    } catch (err) {
+      this.post({ type: "ptTableImported", key, problem: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   /** Copies a preset file chosen by the user into the library. */
   async importPresets(): Promise<void> {
     const picked = await vscode.window.showOpenDialog({

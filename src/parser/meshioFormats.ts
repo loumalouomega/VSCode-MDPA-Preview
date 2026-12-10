@@ -298,6 +298,35 @@ export const MESHIO_READ_CANDIDATES: Readonly<Record<string, readonly string[]>>
   ".xyz": ["xyz"],
   ".xyzn": ["xyz"],
   ".xyzrgb": ["xyz"],
+  // meshio++ 21.0.0: fourteen new reader keys land in the WASM build, none
+  // removed. Routed with the same "one canonical extension per format, never
+  // claim a generic one" policy the xyz comment above states:
+  // `.x`/`.g` (plot3d) and `.txt`/`.asc`/`.pts`-style generic names stay
+  // unclaimed; `.cas` (Fluent) joins its existing `ansys` key on read only.
+  ".3mf": ["3mf"],
+  ".grd": ["adcirc"],
+  ".14": ["adcirc"],
+  ".gii": ["gifti"],
+  ".las": ["las"],
+  ".re2": ["nek5000"],
+  ".fld": ["nek5000"],
+  ".pyfrm": ["pyfr"],
+  ".slf": ["selafin"],
+  ".srf": ["selafin"],
+  ".nc": ["ugrid_nc"],
+  ".p3d": ["plot3d"],
+  ".p3dfmt": ["plot3d"],
+  ".pial": ["freesurfer"],
+  ".white": ["freesurfer"],
+  ".inflated": ["freesurfer"],
+  ".orig": ["freesurfer"],
+  ".smoothwm": ["freesurfer"],
+  ".sphere": ["freesurfer"],
+  ".vdb": ["openvdb"],
+  ".pvti": ["pvti"],
+  ".pvtr": ["pvtr"],
+  ".pvts": ["pvts"],
+  ".cas": ["ansys"],
 };
 
 /**
@@ -396,9 +425,15 @@ export const MESHIO_READER_KEYS: readonly string[] = [
   "frd", "freefem", "gid", "gltf", "gmsh", "h5m", "hmf", "iges", "ip", "lsdyna",
   "lsdyna_binout", "lsdyna_d3plot", "marc_t19", "med", "medit", "mff", "mfm",
   "mphtxt", "nastran", "nastran_h5", "nastran_op2", "netgen", "obj", "off",
-  "openfoam", "pcd", "permas", "ply", "pvtp", "pvtu", "radioss_anim",
-  "radioss_th", "step", "stl", "su2", "tecplot", "tetgen", "triangle", "ugrid", "unv",
+  "openfoam", "pcd", "permas", "ply", "pvtp", "pvtu", "pvti", "pvtr", "pvts", "radioss_anim",
+  "radioss_th", "step", "stl", "su2", "tecplot", "tetgen", "triangle", "ugrid", "ugrid_nc", "unv",
   "vtk", "vtkhdf", "vtp", "vtu", "wkt", "xdmf", "xplt", "xyz",
+  // meshio++ 21.0.0: fourteen new keys, all present in both artifacts' writer
+  // lists too (measured) and all routed (`.vdb` routes to `openvdb`, which
+  // throws naming its provider add-on when that is absent — a loud refusal,
+  // not a silent gap).
+  "3mf", "adcirc", "freesurfer", "gifti", "las", "nek5000", "openvdb", "plot3d",
+  "pyfr", "selafin", "ugrid_nc", "pvti", "pvtr", "pvts",
 ];
 
 /**
@@ -701,6 +736,22 @@ export const MESHIO_WRITE_FORMAT: Readonly<Record<string, string>> = {
   ".xml": "dolfin", // writes a "<stem>_<field>.xml" companion per data array
   ".xmf": "xdmf",
   ".xyz": "xyz",
+  // meshio++ 21.0.0: one canonical write target per new key (the same policy
+  // that keeps `.e`/`.ex2` out while only `.exo` exports, and `.xyzn` out
+  // while only `.xyz` exports). `.14`/`.srf`/`.fld`/`.p3dfmt` stay read-only
+  // aliases; `.pvti`/`.pvtr`/`.pvts` stay key-only like `.pvtu`/`.pvtp`
+  // (no partitioned-dataset writer here); `.cas` stays read-only (Fluent).
+  ".3mf": "3mf",
+  ".grd": "adcirc",
+  ".gii": "gifti",
+  ".las": "las",
+  ".re2": "nek5000",
+  ".pyfrm": "pyfr",
+  ".slf": "selafin",
+  ".nc": "ugrid_nc",
+  ".p3d": "plot3d",
+  ".pial": "freesurfer",
+  ".vdb": "openvdb",
 };
 
 /** Extensions meshio++ reads for us (87; the four CAD spellings need the full artifact). */
@@ -759,6 +810,9 @@ export const MESHIO_EXPORT_EXTENSIONS = [
   ".off", ".pcd", ".pf3", ".poly", ".post", ".post.msh", ".fil", ".op2", ".t19", ".xplt", ".rst", ".cad.json", ".su2", ".svg",
   ".step", ".tec", ".tikz", ".ugrid", ".unv", ".vol", ".vtkhdf", ".wkt", ".xdmf",
   ".xml", ".xmf", ".xyz",
+  // meshio++ 21.0.0: one canonical write target per new key (see
+  // MESHIO_WRITE_FORMAT). `.nc` is the UGRID netCDF target.
+  ".3mf", ".grd", ".gii", ".las", ".re2", ".pyfrm", ".slf", ".nc", ".p3d", ".pial", ".vdb",
 ] as const;
 
 /** True when meshio++ (rather than one of our own parsers) handles `ext`. */

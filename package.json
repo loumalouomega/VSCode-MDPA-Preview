@@ -387,6 +387,78 @@
           },
           {
             "filenamePattern": "*.mesh.??????"
+          },
+          {
+            "filenamePattern": "*.3mf"
+          },
+          {
+            "filenamePattern": "*.grd"
+          },
+          {
+            "filenamePattern": "*.14"
+          },
+          {
+            "filenamePattern": "*.gii"
+          },
+          {
+            "filenamePattern": "*.las"
+          },
+          {
+            "filenamePattern": "*.re2"
+          },
+          {
+            "filenamePattern": "*.fld"
+          },
+          {
+            "filenamePattern": "*.pyfrm"
+          },
+          {
+            "filenamePattern": "*.slf"
+          },
+          {
+            "filenamePattern": "*.srf"
+          },
+          {
+            "filenamePattern": "*.nc"
+          },
+          {
+            "filenamePattern": "*.p3d"
+          },
+          {
+            "filenamePattern": "*.p3dfmt"
+          },
+          {
+            "filenamePattern": "*.pial"
+          },
+          {
+            "filenamePattern": "*.white"
+          },
+          {
+            "filenamePattern": "*.inflated"
+          },
+          {
+            "filenamePattern": "*.orig"
+          },
+          {
+            "filenamePattern": "*.smoothwm"
+          },
+          {
+            "filenamePattern": "*.sphere"
+          },
+          {
+            "filenamePattern": "*.vdb"
+          },
+          {
+            "filenamePattern": "*.pvti"
+          },
+          {
+            "filenamePattern": "*.pvtr"
+          },
+          {
+            "filenamePattern": "*.pvts"
+          },
+          {
+            "filenamePattern": "*.cas"
           }
         ],
         "priority": "option"
@@ -1112,7 +1184,7 @@
         },
         {
           "command": "kratos.vtk.openPreview",
-          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i) && activeCustomEditorId != kratos.vtkPreview",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i) && activeCustomEditorId != kratos.vtkPreview",
           "group": "navigation"
         }
       ],
@@ -1136,7 +1208,7 @@
         },
         {
           "command": "kratos.vtk.openPreview",
-          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i)",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i)",
           "group": "navigation"
         }
       ],
@@ -1386,7 +1458,7 @@
     "@kitware/vtk.js": "^38.1.1",
     "@kratos-flowgraph/flowgraph": "^1.0.2",
     "@loumalouomega/mmg-wasm": "^0.1.0",
-    "@meshioplusplus/wasm": "^20.1.0",
+    "@meshioplusplus/wasm": "^21.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "cors": "^2.8.5",
     "ejs": "^7.0.2",

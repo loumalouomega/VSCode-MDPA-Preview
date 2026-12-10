@@ -254,16 +254,17 @@ test("Abaqus *NSET/*ELSET/*SURFACE all survive, surfaces as Conditions", async (
   const model = await readFixture("UUea.inp", ".inp");
 
   // *NSET and *ELSET under one name merge into a single part carrying both.
-  const set14 = part(model, "_PickedSet14");
+  // 21.0.0: a part-based deck names every region by its `/` path.
+  const set14 = part(model, "Assembly/_PickedSet14");
   assert.ok(set14.nodeIds.length > 0 && set14.elementIds.length > 0);
 
   // *SURFACE became real Conditions blocks (the mesh is 2D, so facets = edges).
   const conditions = model.blocks.filter((b) => b.kind === "Conditions");
   assert.deepEqual(
     conditions.map((b) => b.name).sort(),
-    ["_PickedSurf12", "_PickedSurf13", "_PickedSurf18"]
+    ["Assembly/_PickedSurf12", "Assembly/_PickedSurf13", "Assembly/_PickedSurf18"]
   );
-  const surf13 = part(model, "_PickedSurf13");
+  const surf13 = part(model, "Assembly/_PickedSurf13");
   assert.equal(surf13.conditionIds.length, 10);
 
   // Every materialized facet references real nodes and real condition ids.
@@ -320,8 +321,8 @@ test("an Abaqus file with sets exports to .mdpa with its groups intact", async (
   );
   assert.deepEqual(
     back.blocks.filter((b) => b.kind === "Conditions").map((b) => b.name).sort(),
-    ["_PickedSurf12", "_PickedSurf13", "_PickedSurf18"]
+    ["Assembly/_PickedSurf12", "Assembly/_PickedSurf13", "Assembly/_PickedSurf18"]
   );
-  const surf13 = back.subModelParts.find((p) => p.path === "_PickedSurf13");
+  const surf13 = back.subModelParts.find((p) => p.path === "Assembly/_PickedSurf13");
   assert.equal(surf13?.conditionIds.length, 10);
 });

@@ -1275,6 +1275,12 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                     <option value="gradient" selected>gradient</option>
                     <option value="divergence">divergence</option>
                     <option value="curl">curl</option>
+                    <option value="vorticity_magnitude">vorticity_magnitude</option>
+                    <option value="q_criterion">q_criterion</option>
+                    <option value="lambda2">lambda2</option>
+                    <option value="strain_rate">strain_rate</option>
+                    <option value="green_lagrange">green_lagrange</option>
+                    <option value="helicity">helicity</option>
                   </select></label>
                   <label class="edit-field edit-field-grow"><span>output</span><input type="text" id="grad-output" class="edit-text" placeholder="auto"></label>
                 </div>
@@ -1508,6 +1514,8 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
             <div id="pt-output"></div>
             <div id="pt-restart"></div>
             <div id="pt-parallel"></div>
+            <div id="pt-contact"></div>
+            <div id="pt-stages"></div>
             <div class="pt-sep" role="separator"><span class="pt-sep-label">Run</span></div>
             <div class="pt-actions">
               <button type="button" id="pt-generate" class="sb-action" title="Write ProjectParameters.json, the materials file and MainKratos.py next to the mdpa">${ic("generateCase")}<span>Generate case files</span></button>

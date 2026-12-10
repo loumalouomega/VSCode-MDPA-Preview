@@ -189,6 +189,8 @@ import {
 import { beamStats, defaultBeamRadius } from "../parser/beamElements";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
+import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";
+import { stageChoices, supportsStages } from "../problemtype/multistage";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { generateCase, subModelPartPaths } from "../problemtype/generate";
 import { solverDocumentNames } from "../problemtype/documentNames";
@@ -3733,11 +3735,37 @@ export async function problemtypeDescribe(args: {
     conditions: Object.fromEntries(d.conditions.map((c) => [c.id, unitsOf(c.fields)])),
     materialLaws: Object.fromEntries(d.materialLaws.map((l) => [l.id, unitsOf(l.variables)])),
   };
+  // Roadmap item 56: which assignment fields take a Kratos function of x/y/z/t
+  // and which take a time table, so a client authors values the solver parses.
+  const temporalFields = Object.fromEntries(
+    d.conditions
+      .map((c) => {
+        const functions = (c.fields ?? []).filter((f) => f.temporal && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        const tables = (c.fields ?? []).filter((f) => f.table && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        return functions.length > 0 || tables.length > 0 ? [c.id, { functions, tables }] : undefined;
+      })
+      .filter((x) => x !== undefined)
+  );
   return {
     declaration: runtime.decl,
     defaultState: defaultCaseState(runtime.decl),
     solverDocuments: solverDocumentNames(runtime.decl),
     fieldUnits,
+    ...(Object.keys(temporalFields).length > 0 ? { temporalFields } : {}),
+    ...(supportsContact(d.id)
+      ? {
+          contactFormulations: [...CONTACT_FORMULATIONS],
+          contact: "CaseState.contact.pairs author structural contact (roadmap item 55): each pair {slave, master, formulation: tie|frictionless|frictional|penalty, frictionCoefficient?, tieVariable?, staticCondensation?, searchFactor?}. Generate writes solver_settings.contact_settings (mortar_type) and processes.contact_process_list; eigenvalue, harmonic and MPI-parallel cases are refused.",
+        }
+      : {}),
+    ...(supportsStages(d.id)
+      ? {
+          stages: {
+            note: "CaseState.stages (at least two) run in order on one shared model (roadmap item 57): each {label?, solverType?, analysisType?, startTime?, endTime?, activeConditions?: conditionId[], output?: {controlType, interval}}; an absent key inherits the case's. Each stage writes vtk_output_<label>/. CaseState.stageCheckpoints saves between stages. Restart, contact, MPI, eigenvalue and harmonic cases are refused.",
+            choices: Object.fromEntries(stageChoices(d.id).map((c) => [c.key, { field: c.field, values: [...c.options] }])),
+          },
+        }
+      : {}),
     expressions: "Numeric and vector3 fields accept a number, a unit-suffixed value (10[mm], 20[degC]) or an expression over the case's `parameters` table ({name, expr} entries in the case state); they are resolved to numbers in the field's unit at generation.",
   };
 }
@@ -4981,7 +5009,7 @@ function briefConvergence(parsed: Parameters<typeof summarizeConvergence>[0], st
   const s = summarizeConvergence(parsed, status);
   return {
     verdict: s.verdict, reason: s.reason, steps: s.steps, lastStep: s.lastStep ?? null, lastTime: s.lastTime ?? null,
-    completed: s.completed, restarts: s.restarts,
+    completed: s.completed, restarts: s.restarts, ...(s.stage ? { stage: s.stage } : {}),
     lastResidual: s.last?.residual ?? null, lastConvergenceRatio: s.last?.convergenceRatio ?? null,
     note: "Details and the full history: case_convergence.",
   };

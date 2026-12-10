@@ -121,10 +121,15 @@ export const IN_FILE_TIMELINE_EXTENSIONS: readonly string[] = [
  *  - `.msh`: Gmsh `$NodeData`/`$ElementData` sections. Upstream metadata is
  *    empty for these, so `gmshTimeValues` counts them with one text scan of an
  *    ASCII file (a binary or non-Gmsh `.msh` reports no steps).
+ *  - `.case`/`.geo`: EnSight Gold. Since meshio++ 21.0.0 the reader selects a
+ *    transient step distinctly (measured: `two-step.case` reports timeValues
+ *    `[0, 1]` and both steps read), but `readMetadata` still falls back to a
+ *    full read -- the same `frd` shape, so the same probe rule applies instead
+ *    of joining the header-cheap in-file list.
  *
  * Disjoint from `IN_FILE_TIMELINE_EXTENSIONS` by construction.
  */
-export const IN_FILE_PROBE_EXTENSIONS: readonly string[] = [".frd", ".msh"];
+export const IN_FILE_PROBE_EXTENSIONS: readonly string[] = [".frd", ".msh", ".case", ".geo"];
 
 /** True when `fsPath` is a filename-series format that should also be probed for in-file steps. */
 export function probesInFileSteps(fsPath: string): boolean {

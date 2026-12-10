@@ -127,7 +127,7 @@ export const shallowWater = defineProblemtype(
             default: "HEIGHT",
             options: [{ value: "HEIGHT" }, { value: "FREE_SURFACE_ELEVATION" }],
           },
-          { id: "value", label: "Value [m]", type: "number", default: 1.0 },
+          { id: "value", label: "Value [m]", type: "number", default: 1.0, temporal: true, table: true },
           { id: "setMinimumHeight", label: "Set a minimum height", type: "bool", default: false },
           {
             id: "minimumHeight",
@@ -194,7 +194,7 @@ export const shallowWater = defineProblemtype(
         target: "surface",
         category: "constraints",
         icon: "ptConstraint",
-        fields: [{ id: "value", label: "q [m²/s]", type: "vector3", default: [0, 0, 0] }],
+        fields: [{ id: "value", label: "q [m²/s]", type: "vector3", default: [0, 0, 0], temporal: true, table: true }],
         processTemplate: {
           python_module: "assign_vector_variable_process",
           kratos_module: "KratosMultiphysics",
@@ -214,7 +214,7 @@ export const shallowWater = defineProblemtype(
         target: "surface",
         category: "constraints",
         icon: "ptConstraint",
-        fields: [{ id: "value", label: "v [m/s]", type: "vector3", default: [0, 0, 0] }],
+        fields: [{ id: "value", label: "v [m/s]", type: "vector3", default: [0, 0, 0], temporal: true, table: true }],
         processTemplate: {
           python_module: "assign_vector_variable_process",
           kratos_module: "KratosMultiphysics",
@@ -234,7 +234,7 @@ export const shallowWater = defineProblemtype(
         target: "surface",
         category: "constraints",
         icon: "ptConstraint",
-        fields: [{ id: "value", label: "Elevation [m]", type: "number", default: 0 }],
+        fields: [{ id: "value", label: "Elevation [m]", type: "number", default: 0, temporal: true, table: true }],
         processTemplate: {
           python_module: "assign_scalar_variable_process",
           kratos_module: "KratosMultiphysics",

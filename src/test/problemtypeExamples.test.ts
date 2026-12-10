@@ -8,7 +8,7 @@ import { generateCase } from "../problemtype/generate";
 import { defaultCaseState } from "../problemtype/api";
 import { loadPyProblemtypes } from "../problemtype/pyRuntime";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
-import { Assignment, MaterialAssignment, ProblemtypeRuntime } from "../problemtype/types";
+import { Assignment, CaseState, MaterialAssignment, ProblemtypeRuntime } from "../problemtype/types";
 
 let pyodideAvailable = true;
 try {
@@ -64,6 +64,24 @@ End SubModelPart
 const PERIODIC_MDPA = MDPA.replace("4 0.0 0.0 1.0\nEnd Nodes", "4 0.0 0.0 1.0\n5 0.0 2.0 0.0\nEnd Nodes")
   .replace("Begin SubModelPart Support\n  Begin SubModelPartNodes\n  1\n  2\n  3\n", "Begin SubModelPart Support\n  Begin SubModelPartNodes\n  1\n")
   .replace("Begin SubModelPart Loaded\n  Begin SubModelPartNodes\n  4\n", "Begin SubModelPart Loaded\n  Begin SubModelPartNodes\n  5\n");
+
+// MDPA with two node-list contact sides (roadmap item 55): both are node lists,
+// which Kratos accepts and reports with a "use conditions instead" info note.
+const CONTACT_MDPA = MDPA + `
+Begin SubModelPart Contact
+  Begin SubModelPart Slave
+    Begin SubModelPartNodes
+    2
+    3
+    End SubModelPartNodes
+  End SubModelPart
+  Begin SubModelPart Master
+    Begin SubModelPartNodes
+    1
+    End SubModelPartNodes
+  End SubModelPart
+End SubModelPart
+`;
 
 // Two 2-node beam elements sharing node 2: the mesh a beam formulation can
 // actually be adapted to (a tetrahedron mesh would be refused for it).
@@ -161,6 +179,10 @@ interface ExampleCase {
   materials: MaterialAssignment[];
   /** Extra per-section value overrides to exercise hooks (e.g. dynamic scheme). */
   values?: Record<string, Record<string, unknown>>;
+  /** Case-level options applied OUTSIDE the hooks (applyContact); parity proves the port needs no copy of them. */
+  contact?: CaseState["contact"];
+  /** Multi-stage list (roadmap item 57): every stage is built through the port's own hooks. */
+  stages?: CaseState["stages"];
 }
 
 // Assignments deliberately exercise each port's hook paths: structural's
@@ -247,6 +269,30 @@ const CASES: ExampleCase[] = [
     ],
     materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
     values: { problem: { solverType: "harmonic_analysis", harmonicType: "modal" } },
+  },
+  {
+    label: "two stages, the load released in the second",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+      { conditionId: "pointLoad", smpPath: "Support", values: { modulus: 100, direction: [0, 0, -1] } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    stages: [{}, { solverType: "dynamic", startTime: 1, endTime: 2, activeConditions: ["displacement"] }],
+  },
+  {
+    label: "mesh-tying pair (applyContact outside the port)",
+    file: "structural.py",
+    builtinId: "structural",
+    mdpa: CONTACT_MDPA,
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+    contact: { pairs: [{ slave: "Contact/Slave", master: "Contact/Master", formulation: "tie" }] },
   },
   {
     file: "fluid.py",
@@ -477,6 +523,8 @@ function stateFor(runtime: ProblemtypeRuntime, c: ExampleCase) {
   const state = defaultCaseState(runtime.decl);
   state.assignments = c.assignments as Assignment[];
   state.materials = c.materials;
+  if (c.contact) state.contact = c.contact;
+  if (c.stages) state.stages = c.stages;
   for (const [sectionId, overrides] of Object.entries(c.values ?? {})) {
     Object.assign(state.values[sectionId], overrides);
   }

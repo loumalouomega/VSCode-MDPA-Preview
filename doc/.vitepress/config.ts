@@ -81,6 +81,8 @@ export default defineConfig({
         items: [
           { text: 'Running Kratos Simulations', link: '/guide/simulation' },
           { text: 'Running a Case', link: '/guide/running-a-case' },
+          { text: 'Contact', link: '/guide/contact' },
+          { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
           { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
           { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
           { text: 'Structural Optimization', link: '/guide/optimization' },
@@ -180,6 +182,8 @@ export default defineConfig({
           items: [
             { text: 'Running Kratos Simulations', link: '/guide/simulation' },
             { text: 'Running a Case', link: '/guide/running-a-case' },
+            { text: 'Contact', link: '/guide/contact' },
+            { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
             { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
           { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
             { text: 'Structural Optimization', link: '/guide/optimization' },

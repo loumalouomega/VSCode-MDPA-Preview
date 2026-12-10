@@ -24,6 +24,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { convergenceIconId, convergenceRowText, convergenceToCsv } from "./problemtype/convergence";
+import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
@@ -244,7 +245,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
     }),
     vscode.commands.registerCommand("kratos.runs.packResults", (node?: Node) => {
       if (node?.kind !== "run") return;
-      void packSeries(path.join(node.record.caseDir, "vtk_output"), node.record.stem);
+      void packSeries(path.join(node.record.caseDir, lastStageOutputFolder(node.record.caseDir) ?? "vtk_output"), node.record.stem);
     }),
     vscode.commands.registerCommand("kratos.runs.exportResults", async (node?: Node) => {
       if (node?.kind !== "run") return;

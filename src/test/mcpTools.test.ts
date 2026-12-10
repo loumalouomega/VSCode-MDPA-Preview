@@ -1408,7 +1408,7 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
       adoptingOperations: string[];
     };
   };
-  assert.equal(caps.packageVersion, "20.1.0");
+  assert.equal(caps.packageVersion, "21.0.0");
   assert.ok(caps.backend.length > 0);
   assert.equal(caps.hasCgnslib, true);
   // 15.x bump (roadmap item 3) added vtkhdf/pvd/pvtu/pvtp/pcd/xyz/lsdyna/frd/
@@ -1447,9 +1447,14 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // planar-domain generators and fifteen new fitCad options — the first two
   // unrouted (see meshCapabilities' operations.unavailable), the last adopted
   // by the .step export (faceDeviation: the fitted solid is measured against
-  // the skin it came from).
-  assert.equal(caps.live.readers.length, 83);
-  assert.equal(caps.live.writers.length, 84);
+  // the skin it came from). The 20.1.0 bump adds `adaptVolume` (adopted) and
+  // no format key change (lean 83/84, full 85/84). The 21.0.0 bump adds
+  // fourteen reader/writer keys (lean 97/98, full 99/98): 3mf, adcirc,
+  // freesurfer, gifti, las, nek5000, openvdb, plot3d, pyfr, selafin, ugrid_nc,
+  // pvti, pvtr and pvts — all routed, plus the `.cas` Fluent extension on the
+  // existing `ansys` key.
+  assert.equal(caps.live.readers.length, 97);
+  assert.equal(caps.live.writers.length, 98);
   // 17.2.0 ships a FULL artifact beside the lean one; mesh_capabilities
   // reports both, live (see meshCapabilities.ts's `full`). The lean build is
   // what `live`/`readers` describe; `build` names its flavour, and the full
@@ -1470,8 +1475,8 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   assert.equal(caps.full.build?.lz4, true);
   assert.equal(caps.full.build?.bzip2, true);
   assert.equal((caps.full.build as { kahip?: boolean } | undefined)?.kahip, true, "KaHIP is linked into the full build");
-  assert.equal(caps.full.build?.readers.length, 85);
-  assert.equal(caps.full.build?.writers.length, 84);
+  assert.equal(caps.full.build?.readers.length, 99);
+  assert.equal(caps.full.build?.writers.length, 98);
   assert.ok(caps.full.build?.readers.includes("step"));
   assert.ok(caps.full.build?.readers.includes("iges"));
   assert.ok(caps.live.readers.includes("vtm"));
@@ -1568,6 +1573,25 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
     assert.ok(!unrouted.has(key), `${key} is routed`);
     assert.ok(byKey.has(key), `${key} has a reader entry`);
   }
+  // The 21.0.0 batch, by name: fourteen new keys, all routed by extension
+  // (openvdb included — its provider-missing refusal is loud, not a gap).
+  for (const key of [
+    "3mf", "adcirc", "freesurfer", "gifti", "las", "nek5000", "openvdb",
+    "plot3d", "pyfr", "selafin", "ugrid_nc", "pvti", "pvtr", "pvts",
+  ]) {
+    assert.ok(!unrouted.has(key), `${key} is routed, not deferred`);
+    assert.ok(caps.live.readers.includes(key), `${key} is still in the build`);
+    assert.ok(
+      caps.readers.some((r) => r.key === key),
+      `${key} appears in the routed reader table`
+    );
+  }
+  // The 21.0.0 batch's extensions, spot-checked (the full table is pinned by
+  // meshFormats.test.ts's customEditor/menu parity).
+  assert.deepEqual(byKey.get("3mf")?.extensions, [".3mf"]);
+  assert.deepEqual(byKey.get("adcirc")?.extensions, [".grd", ".14"]);
+  assert.deepEqual(byKey.get("ugrid_nc")?.extensions, [".nc"]);
+  assert.deepEqual(byKey.get("pvti")?.extensions, [".pvti"]);
   // The 11.3.0 promotions are visible here too.
   for (const ext of [".med", ".cgns", ".dat", ".tec"]) {
     assert.ok(caps.timelines.inFile.includes(ext), `${ext} drives an in-file timeline`);
@@ -3425,10 +3449,16 @@ test("problemtype_describe returns the declaration plus a default state", async 
   const result = (await problemtypeDescribe({ problemtype: "structural" })) as {
     declaration: { id: string; conditions: { id: string }[] };
     defaultState: { problemtypeId: string; version: number };
+    contactFormulations?: string[];
   };
   assert.equal(result.declaration.id, "structural");
   assert.ok(result.declaration.conditions.some((c) => c.id === "displacement"));
   assert.equal(result.defaultState.problemtypeId, "structural");
+  // Roadmap item 55: the formulations the state's contact pairs may take, listed
+  // for structural and absent for a problemtype without contact.
+  assert.deepEqual(result.contactFormulations, ["tie", "frictionless", "frictional", "penalty"]);
+  const fsi = (await problemtypeDescribe({ problemtype: "fsi" })) as { contactFormulations?: string[] };
+  assert.equal(fsi.contactFormulations, undefined);
   await assert.rejects(problemtypeDescribe({ problemtype: "nope" }), /Unknown problemtype.*structural/s);
 });
 

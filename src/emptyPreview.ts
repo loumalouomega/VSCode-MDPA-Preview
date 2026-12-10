@@ -883,6 +883,8 @@ const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScan
       await session.ptController?.importPresets();
     } else if (msg?.type === "ptRestartPick") {
       await session.ptController?.pickRestartRun();
+    } else if (msg?.type === "ptTableImport") {
+      await session.ptController?.importTableCsv(String(msg.key ?? ""));
     } else if (msg?.type === "ptPresetExport") {
       await session.ptController?.exportPreset(String(msg.preset ?? ""));
     } else if (msg?.type === "ptPreviewTables") {

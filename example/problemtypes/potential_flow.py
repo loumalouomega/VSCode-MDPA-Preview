@@ -134,8 +134,25 @@ CONDITIONS = [
 MATERIAL_LAWS = [
 ]
 
-
-
+# define_problemtype(...) arguments:
+#   description="Incompressible / compressible potential flow around bodies (CompressiblePotentialFlowApplication)",
+#   icon="ptPotentialFlow",
+#   family="fluid",
+#   analysis_stage="KratosMultiphysics.CompressiblePotentialFlowApplication.potential_flow_analysis",
+#   model_part_name="FluidModelPart",
+#   materials_file_name="FluidMaterials.json",
+#   domain_sizes=[2, 3],
+#   parts_condition="parts",
+#   mesh_naming={
+#       "elements": "Element",
+#       "conditions": {
+#           "2": "LineCondition",
+#           "3": "SurfaceCondition",
+#       },
+#   },
+#   output={
+#       "nodal_defaults": ["VELOCITY_POTENTIAL", "AUXILIARY_VELOCITY_POTENTIAL"],
+#   },
 define_problemtype(
     id="potentialFlow_py",
     name=NAME,

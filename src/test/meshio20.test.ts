@@ -36,7 +36,7 @@ const cells = (m: MdpaModel) => m.blocks.reduce((a, b) => a + b.count, 0);
 const field = (m: MdpaModel, name: string) => m.fields.find((f) => f.variable === name);
 
 test("the installed kernel is 20.0.0 and exposes the twenty-four new functions", async () => {
-  assert.match(meshioPackageVersion()!, /^20\./);
+  assert.match(meshioPackageVersion()!, /^(20|21)\./);
   const k = (await loadMeshio()) as unknown as Record<string, unknown>;
   for (const fn of NEW_FUNCTIONS) assert.equal(typeof k[fn], "function", fn);
 });

@@ -346,6 +346,7 @@ import {
   setProblemtypeCatalog,
   setProblemtypeCase,
   setProblemtypeRestartPicked,
+  setProblemtypeTableImported,
   setMaterialPresets,
   setProblemtypeModel,
   setProblemtypePreflight,
@@ -2422,6 +2423,9 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     case "ptRestartPicked":
       setProblemtypeRestartPicked(msg as unknown as Parameters<typeof setProblemtypeRestartPicked>[0]);
+      break;
+    case "ptTableImported":
+      setProblemtypeTableImported(msg as unknown as Parameters<typeof setProblemtypeTableImported>[0]);
       break;
     case "ptPresets":
       setMaterialPresets(

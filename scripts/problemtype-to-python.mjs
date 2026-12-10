@@ -66,6 +66,9 @@ function fieldSrc(f, indent) {
   if (f.group !== undefined) args.push(`group=${JSON.stringify(f.group)}`);
   for (const k of ["min", "max", "step"]) if (f[k] !== undefined) args.push(`${k}=${py(f[k])}`);
   if (f.advanced !== undefined) args.push(`advanced=${py(f.advanced)}`);
+  // Roadmap item 56: the time-value capability the field declares.
+  if (f.temporal !== undefined) args.push(`temporal=${py(f.temporal)}`);
+  if (f.table !== undefined) args.push(`table=${py(f.table)}`);
   return `${pad}field(${args.join(", ")})`;
 }
 

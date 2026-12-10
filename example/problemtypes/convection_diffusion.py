@@ -129,7 +129,7 @@ CONDITIONS = [
               },
               help="Marks a SubModelPart as computing domain; assign a material to it."),
     condition("initialTemperature", "Initial temperature", list="initial_conditions_process_list", target="any",
-              fields=[field("value", "Value [K]", "number", default=293.15),
+              fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
@@ -145,7 +145,7 @@ CONDITIONS = [
               },
               category="initial", icon="ptInitial"),
     condition("temperature", "Fixed temperature", list="constraints_process_list", target="any",
-              fields=[field("value", "Temperature [K]", "number", default=293.15)],
+              fields=[field("value", "Temperature [K]", "number", default=293.15, temporal=True, table=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
                   "kratos_module": "KratosMultiphysics",
@@ -160,7 +160,7 @@ CONDITIONS = [
               },
               category="constraints", icon="ptConstraint"),
     condition("heatFlux", "Heat flux (volume)", list="constraints_process_list", target="volume",
-              fields=[field("value", "Heat flux [W/m³]", "number", default=0)],
+              fields=[field("value", "Heat flux [W/m³]", "number", default=0, temporal=True, table=True)],
               process_template={
                   "python_module": "assign_scalar_variable_process",
                   "kratos_module": "KratosMultiphysics",
@@ -175,7 +175,7 @@ CONDITIONS = [
               },
               category="loads", icon="ptLoad"),
     condition("faceHeatFlux", "Face heat flux", list="constraints_process_list", target="surface",
-              fields=[field("value", "Value [W/m²]", "number", default=0)],
+              fields=[field("value", "Value [W/m²]", "number", default=0, temporal=True)],
               process_template={
                   "python_module": "assign_scalar_variable_to_conditions_process",
                   "kratos_module": "KratosMultiphysics",
@@ -217,8 +217,25 @@ MATERIAL_LAWS = [
                             field("SPECIFIC_HEAT", "Specific heat [J/(kg·K)]", "number", default=4184, unit="J/(kg·K)")]),
 ]
 
-
-
+# define_problemtype(...) arguments:
+#   description="Transient / stationary heat transfer (ConvectionDiffusionApplication)",
+#   icon="ptThermal",
+#   family="thermal",
+#   analysis_stage="KratosMultiphysics.ConvectionDiffusionApplication.convection_diffusion_analysis",
+#   model_part_name="ThermalModelPart",
+#   materials_file_name="ConvectionDiffusionMaterials.json",
+#   domain_sizes=[2, 3],
+#   parts_condition="parts",
+#   mesh_naming={
+#       "elements": "Element",
+#       "conditions": {
+#           "2": "LineCondition",
+#           "3": "SurfaceCondition",
+#       },
+#   },
+#   output={
+#       "nodal_defaults": ["TEMPERATURE"],
+#   },
 define_problemtype(
     id="convectionDiffusion_py",
     name=NAME,

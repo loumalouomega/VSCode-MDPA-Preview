@@ -20,18 +20,32 @@ import {
   CollectionEntry,
   CollectionSpec,
   ConditionSpec,
+  ContactPairState,
   FieldSpec,
   JsonValue,
   MaterialAssignment,
   MaterialLawSpec,
   ProblemtypeDeclaration,
+  StageState,
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
 import { supportsMpi } from "../src/problemtype/parallel";
+import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
+import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
+import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
+import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
+
+/** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
+function isCsvTableValue(v: JsonValue | undefined): boolean {
+  return (
+    !!v && typeof v === "object" && !Array.isArray(v) && (v as { name?: unknown }).name === "csv_table" && typeof (v as { filename?: unknown }).filename === "string"
+  );
+}
 import { defaultCaseState, fieldDefault, flattenValues } from "../src/problemtype/api";
 import { solverDocumentNames } from "../src/problemtype/documentNames";
 import { additionalSettingsDocuments, parsePatchText } from "../src/problemtype/additionalSettings";
-import { parseNumericText, previewParameters } from "../src/problemtype/caseExpressions";
+import { parseNumericText, previewParameters, evaluateParameters } from "../src/problemtype/caseExpressions";
+import { unitOfField } from "../src/problemtype/materialCatalog";
 import {
   collectionProblems,
   entriesOf,
@@ -564,6 +578,8 @@ function render(): void {
   renderOutput(decl);
   renderRestart(decl);
   renderParallel(decl);
+  renderContact(decl);
+  renderStages(decl);
   // Built after the cards: badges come from the last report, never from a rebuild.
   applyConflictBadges();
 }
@@ -591,6 +607,12 @@ function fieldInput(
   value: JsonValue,
   onChange: (v: JsonValue) => void
 ): HTMLElement {
+  // A table-capable numeric field may hold a time table (`{"table": text}`):
+  // the row then carries the grid instead of the number input, and the grid
+  // writes the pairs text back into the marker object (item 56).
+  if (f.table === true && (f.type === "number" || f.type === "int") && isTableValue(value)) {
+    return caseTableField(f, value as { table: string }, onChange, false);
+  }
   const wrap = document.createElement("label");
   wrap.className = "edit-field pt-field";
   wrap.dataset.field = f.id;
@@ -619,19 +641,56 @@ function fieldInput(
     wrap.insertBefore(input, caption);
   } else if (f.type === "vector3") {
     const vec = Array.isArray(value) ? [...value] : [0, 0, 0];
+    const tabled = f.table === true ? vec.map((c, i) => (isTableValue(c) ? i : -1)).filter((i) => i >= 0) : [];
+    // The row wraps once tables, chips or grids join the three inputs.
+    if (f.table === true) wrap.classList.add("pt-table-field");
     for (let i = 0; i < 3; i++) {
+      if (tabled.includes(i)) {
+        // The component is a table: a chip names it and its grid renders below.
+        const chip = document.createElement("span");
+        chip.className = "pt-chip";
+        chip.textContent = `${t("table")} ${"xyz"[i]}`;
+        chip.title = t("This component holds a time table; its grid is below");
+        wrap.appendChild(chip);
+        continue;
+      }
       const input = document.createElement("input");
-      // Text, not number: a component may be an expression (`F * 2`, `1[kN]`); see caseExpressions.ts.
+      // Text, not number: a component may be an expression (`F * 2`, `1[kN]`) or a Kratos function of x/y/z/t.
       input.type = "text";
       input.inputMode = "decimal";
       input.className = "edit-num";
       input.value = String(vec[i] ?? 0);
-      input.title = t("A number, a value with a unit such as 10[mm], or an expression over the case parameters");
+      input.title = f.temporal
+        ? t("A number, a unit such as 10[mm], a case parameter, or a Kratos function of x, y, z, t")
+        : t("A number, a value with a unit such as 10[mm], or an expression over the case parameters");
       input.addEventListener("change", () => {
         vec[i] = parseNumericText(input.value);
         onChange([...vec] as JsonValue);
       });
       wrap.appendChild(input);
+    }
+    if (f.table === true) {
+      // One Table… per free component; each tabled component's grid below.
+      for (let i = 0; i < 3; i++) {
+        if (tabled.includes(i)) {
+          wrap.appendChild(caseTableField(f, vec[i] as { table: string }, (v) => {
+            vec[i] = v;
+            onChange([...vec] as JsonValue);
+          }, true, `pt-table-focus-${f.id}-${i}`));
+          continue;
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "panel-btn";
+        btn.textContent = t("Table…");
+        btn.title = t("Give the {axis} component a time table instead of a constant", { axis: "xyz"[i] });
+        btn.addEventListener("click", () => {
+          vec[i] = { table: "" } as unknown as JsonValue;
+          onChange([...vec] as JsonValue);
+          render();
+        });
+        wrap.appendChild(btn);
+      }
     }
   } else if (f.type === "ref") {
     wrap.appendChild(refSelect(f, value, onChange));
@@ -655,21 +714,77 @@ function fieldInput(
   } else if (f.type === "caseValue") {
     wrap.appendChild(caseValueSelect(typeof value === "string" ? value : "", onChange));
   } else {
+    // A resolved `{name: "csv_table", …}` value (a client-authored state) shows
+    // as a chip naming its file, with the way out to a constant.
+    if (f.table === true && f.type !== "string" && isCsvTableValue(value)) {
+      const chip = document.createElement("span");
+      chip.className = "pt-chip";
+      chip.textContent = `${t("table")}: ${String((value as { filename?: unknown }).filename ?? "")}`;
+      chip.title = t("This value is a generated csv_table; press Constant… to replace it");
+      wrap.appendChild(chip);
+      const constant = document.createElement("button");
+      constant.type = "button";
+      constant.className = "panel-btn";
+      constant.textContent = t("Constant…");
+      constant.addEventListener("click", () => {
+        onChange(0);
+        render();
+      });
+      wrap.appendChild(constant);
+      if (f.unit && !f.label.includes("[")) {
+        const unit = document.createElement("span");
+        unit.className = "pt-unit";
+        unit.textContent = f.unit;
+        wrap.appendChild(unit);
+      }
+      return wrap;
+    }
     const input = document.createElement("input");
     input.className = "edit-num edit-num-wide";
-    // Numeric fields are text inputs: they accept a number, a unit-suffixed value (`10[mm]`) or an
-    // expression over the case parameters, all resolved at generation (caseExpressions.ts).
+    // Numeric fields are text inputs: they accept a number, a unit-suffixed value (`10[mm]`), an
+    // expression over the case parameters, or — on a temporal field — a Kratos function of x/y/z/t
+    // (all resolved or passed through at generation, caseExpressions.ts).
     input.type = "text";
     if (f.type !== "string") {
       input.inputMode = "decimal";
-      input.title = t("A number, a value with a unit such as 10[mm], or an expression over the case parameters");
+      input.title = f.temporal
+        ? t("A number, a unit such as 10[mm], a case parameter, or a Kratos function of x, y, z, t")
+        : t("A number, a value with a unit such as 10[mm], or an expression over the case parameters");
       if (f.min !== undefined || f.max !== undefined) input.dataset.range = `${f.min ?? ""}..${f.max ?? ""}`;
     }
     input.value = String(value ?? "");
     input.addEventListener("change", () => {
-      onChange(f.type === "string" ? input.value : parseNumericText(input.value));
+      const v = f.type === "string" ? input.value : parseNumericText(input.value);
+      onChange(v);
+      // The function preview follows the text without a full re-render, so the
+      // input keeps its focus while the curve redraws.
+      if (f.temporal) {
+        wrap.querySelector(".pt-fn-spark-box")?.remove();
+        if (typeof v === "string" && v.trim() !== "") {
+          const spark = functionSparkline(f, v);
+          if (spark) wrap.appendChild(spark);
+        }
+      }
     });
     wrap.appendChild(input);
+    // A temporal field previews its function over the case's time span (item 56).
+    if (f.temporal && typeof value === "string" && value.trim() !== "") {
+      const spark = functionSparkline(f, value);
+      if (spark) wrap.appendChild(spark);
+    }
+    // A table-capable field gets the Table… affordance beside the input.
+    if (f.table === true && f.type !== "string") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "panel-btn";
+      btn.textContent = t("Table…");
+      btn.title = t("Give this value a time table instead of a constant");
+      btn.addEventListener("click", () => {
+        onChange({ table: "" } as unknown as JsonValue);
+        render();
+      });
+      wrap.appendChild(btn);
+    }
   }
   // The declared unit, unless the label already carries one in brackets.
   if (f.unit && f.type !== "bool" && !f.label.includes("[")) {
@@ -678,6 +793,211 @@ function fieldInput(
     unit.textContent = f.unit;
     wrap.appendChild(unit);
   }
+  return wrap;
+}
+
+/** The host's `ptTableImported` reply lands in the editor that asked, by key. */
+const pendingTableImports = new Map<string, (text: string) => void>();
+
+/** The case's end time from the raw section values (numbers only; unknown otherwise). */
+function caseEndTimeRaw(decl: ProblemtypeDeclaration): number | undefined {
+  if (!state) return undefined;
+  for (const section of decl.sections) {
+    if (!section.fields.some((f) => f.id === "endTime")) continue;
+    const v = state.values[section.id]?.endTime;
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return undefined;
+}
+
+/** A small static curve of the function over [0, end]; nothing when it does not sample. */
+function functionSparkline(f: FieldSpec, text: string): HTMLElement | undefined {
+  const params = evaluateParameters(state?.parameters ?? []);
+  const decl = currentDecl();
+  if (!decl) return undefined;
+  const end = caseEndTimeRaw(decl) ?? 1;
+  const points = sampleKratosFunction(text, unitOfField(f), params, 0, end, 48);
+  if (!points || points.length < 2) return undefined;
+  const W = 120, H = 28;
+  const vs = points.map((p) => p.v);
+  const vmin = Math.min(...vs), vmax = Math.max(...vs);
+  const span = vmax - vmin || 1;
+  const coords = points.map((p, i) => `${((W - 2) * i) / (points.length - 1) + 1},${H - 2 - ((H - 4) * (p.v - vmin)) / span}`).join(" ");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("class", "pt-fn-spark");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", t("Preview of the function over the case's time span"));
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  line.setAttribute("points", coords);
+  line.setAttribute("fill", "none");
+  svg.appendChild(line);
+  const box = document.createElement("span");
+  box.className = "pt-fn-spark-box";
+  box.title = t("The function over t = 0 … {end} s at x = y = z = 0", { end: String(Number(end.toPrecision(6))) });
+  box.appendChild(svg);
+  return box;
+}
+
+/** The host's `ptTableImported` reply lands in the editor that asked, by key. */
+
+/** The host's reply to a table CSV import (roadmap item 56). */
+export function setProblemtypeTableImported(msg: { key?: string; text?: string; problem?: string }): void {
+  if (typeof msg.key !== "string" || typeof msg.text !== "string") return;
+  pendingTableImports.get(msg.key)?.(msg.text);
+  pendingTableImports.delete(msg.key);
+}
+
+/**
+ * The grid editor of a case field's time table (roadmap item 56): rows edit in
+ * place like the materials-table grid, the pairs text lives in the field's
+ * `{"table": …}` marker, and Import CSV… asks the host to read a file. A
+ * **Constant…** button leaves table mode. A div, not a label: the plot holds
+ * focusable points a label would hijack.
+ */
+function caseTableField(
+  f: FieldSpec,
+  value: { table: string },
+  onChange: (v: JsonValue) => void,
+  nested: boolean,
+  key = `${f.id}`
+): HTMLElement {
+  const wrap = document.createElement(nested ? "div" : "div");
+  wrap.className = nested ? "pt-table-field pt-table-nested" : "edit-field pt-field pt-table-field";
+  if (!nested) wrap.dataset.field = f.id;
+  if (f.help) wrap.title = f.help;
+  if (!nested) {
+    const caption = document.createElement("span");
+    caption.textContent = f.label;
+    wrap.appendChild(caption);
+  }
+  const grid = document.createElement("div");
+  grid.className = "pt-table-grid";
+  const headIn = document.createElement("span");
+  headIn.className = "pt-table-head";
+  headIn.textContent = t("time [s]");
+  const headOut = document.createElement("span");
+  headOut.className = "pt-table-head";
+  headOut.textContent = f.unit ?? t("value");
+  const headDel = document.createElement("span");
+  grid.append(headIn, headOut, headDel);
+  const err = document.createElement("div");
+  err.className = "pt-preset-problem";
+  err.hidden = true;
+  const commit = (): void => {
+    onChange({ table: gridRowsToText(readRows()) } as unknown as JsonValue);
+    refreshError();
+    plot.refresh();
+    scheduleSend();
+  };
+  const readRows = (): { input: string; output: string }[] => {
+    const rows: { input: string; output: string }[] = [];
+    for (const row of Array.from(grid.querySelectorAll(":scope > .pt-table-row"))) {
+      const cells = row.querySelectorAll("input");
+      rows.push({ input: cells[0]?.value ?? "", output: cells[1]?.value ?? "" });
+    }
+    return rows;
+  };
+  const plot = createTablePlot({
+    inputLabel: t("time"),
+    outputLabel: f.unit ?? t("value"),
+    getRows: readRows,
+    onRows: (rows) => writeRows(rows),
+  });
+  const refreshError = (): void => {
+    const problem = tableValueProblem({ table: gridRowsToText(readRows()) });
+    if (problem === undefined) err.hidden = true;
+    else {
+      err.hidden = false;
+      err.textContent = problem;
+    }
+  };
+  const writeRows = (rows: { input: string; output: string }[]): void => {
+    const existing = Array.from(grid.querySelectorAll(":scope > .pt-table-row"));
+    if (existing.length === rows.length) {
+      rows.forEach((r, i) => {
+        const cells = existing[i].querySelectorAll("input");
+        cells[0].value = r.input;
+        cells[1].value = r.output;
+      });
+    } else {
+      for (const row of existing) row.remove();
+      for (const r of rows) addRow(r.input, r.output);
+    }
+    onChange({ table: gridRowsToText(rows) } as unknown as JsonValue);
+    refreshError();
+  };
+  const addRow = (input: string, output: string): void => {
+    const row = document.createElement("div");
+    row.className = "pt-table-row";
+    row.style.display = "contents";
+    const a = document.createElement("input");
+    a.type = "text";
+    a.className = "edit-num";
+    a.value = input;
+    a.setAttribute("aria-label", `${t("time")} row value`);
+    a.addEventListener("input", commit);
+    const b = document.createElement("input");
+    b.type = "text";
+    b.className = "edit-num";
+    b.value = output;
+    b.setAttribute("aria-label", `${f.unit ?? t("value")} row value`);
+    b.addEventListener("input", commit);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "pt-assign-del";
+    del.textContent = t("×");
+    del.title = t("Remove row");
+    del.addEventListener("click", () => {
+      row.remove();
+      commit();
+    });
+    row.append(a, b, del);
+    grid.appendChild(row);
+  };
+  for (const r of tableRowsForGrid(value)) addRow(r.input, r.output);
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "panel-btn";
+  add.textContent = t("Add row");
+  add.addEventListener("click", () => {
+    addRow("", "");
+    const inputs = grid.querySelectorAll("input");
+    (inputs[inputs.length - 2] as HTMLInputElement | undefined)?.focus();
+  });
+  const importBtn = document.createElement("button");
+  importBtn.type = "button";
+  importBtn.className = "panel-btn";
+  importBtn.textContent = t("Import CSV…");
+  importBtn.title = t("Read a two-column CSV of time,value pairs from a file");
+  importBtn.addEventListener("click", () => {
+    pendingTableImports.set(key, (text: string) => {
+      const rows = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l !== "" && !/^[a-z]/i.test(l)) // drop a header line
+        .map((l) => l.split(/[;,\t]/).map((x) => x.trim()));
+      if (rows.length > 0) {
+        writeRows(rows.map((r) => ({ input: r[0] ?? "", output: r[1] ?? "" })));
+      }
+    });
+    post({ type: "ptTableImport", key });
+  });
+  const constant = document.createElement("button");
+  constant.type = "button";
+  constant.className = "panel-btn";
+  constant.textContent = t("Constant…");
+  constant.title = t("Leave table mode and type a number or a function again");
+  constant.addEventListener("click", () => {
+    onChange(f.type === "vector3" ? (0 as unknown as JsonValue) : 0);
+    render();
+  });
+  const actions = document.createElement("div");
+  actions.className = "pt-table-actions";
+  actions.append(add, importBtn, constant);
+  wrap.append(grid, err, actions, plot.element);
+  refreshError();
+  plot.refresh();
   return wrap;
 }
 
@@ -1893,6 +2213,40 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  // Contact results the mortar formulations publish at nodes (roadmap item 55);
+  // one click adds the variable to the list above. Offered only while a
+  // structural case declares pairs, and only those that are missing.
+  const contactPairs = state.contact?.pairs ?? [];
+  if (supportsContact(decl.id) && contactPairs.length > 0) {
+    const frictional = contactPairs.some(
+      (p) => (p.formulation === "frictional" || (p.formulation === "penalty" && (p.frictionCoefficient ?? 0) > 0))
+    );
+    const offered = [...CONTACT_RESULT_VARIABLES, ...(frictional ? [CONTACT_FRICTION_VARIABLE] : [])].filter(
+      (name) => !out.nodalVariables.includes(name)
+    );
+    if (offered.length > 0) {
+      const row = document.createElement("div");
+      row.className = "pt-contact-results";
+      const caption = document.createElement("span");
+      caption.className = "pt-assign-path";
+      caption.textContent = t("contact results:");
+      row.appendChild(caption);
+      for (const name of offered) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "pt-chip";
+        chip.textContent = name;
+        chip.title = t("Add to nodal vars");
+        chip.addEventListener("click", () => {
+          if (!out.nodalVariables.includes(name)) out.nodalVariables.push(name);
+          renderOutput(decl);
+          scheduleSend();
+        });
+        row.appendChild(chip);
+      }
+      body.appendChild(row);
+    }
+  }
   body.appendChild(
     fieldInput(
       {
@@ -2074,9 +2428,401 @@ export function setProblemtypeRestartPicked(msg: { runDirectory?: string; label?
   scheduleSend();
 }
 
+/** Drops an empty `contact` so a card nobody used leaves the case file unchanged. */
+function tidyContact(): void {
+  if (state?.contact && state.contact.pairs.length === 0) delete state.contact;
+}
+
+/** The Contact card (roadmap item 55): the structural problemtype's contact pairs. */
+function renderContact(decl: ProblemtypeDeclaration): void {
+  const host = el("pt-contact");
+  if (!host) return;
+  host.textContent = "";
+  if (!state || !supportsContact(decl.id)) return;
+  const { form, body } = cardBlock({ key: `${decl.id}:contact`, title: t("Contact"), icon: "ptCoupling", collapsed: true });
+  const contact = state.contact;
+  const pairs = contact?.pairs ?? [];
+  body.appendChild(
+    fieldInput(
+      {
+        id: "contactEnable",
+        label: t("contact pairs"),
+        type: "bool",
+        help: t("Tie two surfaces together or press them against each other (ContactStructuralMechanicsApplication). Eigenvalue, harmonic and MPI cases are refused."),
+      },
+      pairs.length > 0,
+      (v) => {
+        if (v === true) {
+          state!.contact = {
+            pairs: [{ slave: smpPaths[0] ?? "", master: smpPaths[1] ?? smpPaths[0] ?? "", formulation: "tie" }],
+          };
+        } else {
+          delete state!.contact;
+        }
+        renderContact(decl);
+        // The Output card's contact-result suggestions follow the pairs.
+        renderOutput(decl);
+        scheduleSend();
+      }
+    )
+  );
+  if (contact) {
+    contact.pairs.forEach((pair, i) => body.appendChild(contactPairBox(pair, i, decl)));
+    const add = document.createElement("button");
+    add.type = "button";
+    add.id = "pt-contact-add";
+    add.className = "panel-btn";
+    add.textContent = t("Add pair");
+    add.title = t("Kratos takes the pairs of one process entry 0–9; more are chunked into further entries");
+    add.addEventListener("click", () => {
+      contact.pairs.push({
+        slave: smpPaths[0] ?? "",
+        master: smpPaths[1] ?? smpPaths[0] ?? "",
+        formulation: "tie",
+      });
+      renderContact(decl);
+      scheduleSend();
+    });
+    body.appendChild(add);
+  }
+  host.appendChild(form);
+}
+
+/** One contact pair: its two sides, the formulation and the settings it takes. */
+function contactPairBox(pair: ContactPairState, index: number, decl: ProblemtypeDeclaration): HTMLElement {
+  // fieldInput marks the field on the row's data attribute; the pair's controls
+  // get a DOM id each, so a check can reach pair N's control specifically.
+  const withId = (wrap: HTMLElement, id: string): HTMLElement => {
+    const control = wrap.querySelector<HTMLInputElement | HTMLSelectElement>("input, select");
+    if (control) control.id = id;
+    return wrap;
+  };
+  const box = document.createElement("div");
+  box.className = "pt-assign pt-entry";
+  box.dataset.contactPair = String(index);
+  const head = document.createElement("div");
+  head.className = "pt-assign-head";
+  const glyph = iconSpan("ptCoupling", "toolbar-icon pt-assign-icon");
+  if (glyph) head.appendChild(glyph);
+  const label = document.createElement("span");
+  label.className = "pt-assign-label";
+  label.textContent = t("Pair {n}", { n: String(index + 1) });
+  head.appendChild(label);
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "pt-assign-del";
+  del.textContent = "×";
+  del.title = t("Remove pair {n}", { n: String(index + 1) });
+  del.addEventListener("click", () => {
+    const contact = state!.contact!;
+    contact.pairs.splice(index, 1);
+    tidyContact();
+    renderContact(decl);
+    scheduleSend();
+  });
+  head.appendChild(del);
+  box.appendChild(head);
+  const slave = smpSelect(pair.slave, (v) => {
+    pair.slave = v;
+    scheduleSend();
+  });
+  slave.id = `pt-contact-slave-${index}`;
+  const slaveRow = document.createElement("label");
+  slaveRow.className = "edit-field pt-field";
+  const slaveCaption = document.createElement("span");
+  slaveCaption.textContent = t("slave");
+  slaveRow.append(slaveCaption, slave);
+  box.appendChild(slaveRow);
+  const master = smpSelect(pair.master, (v) => {
+    pair.master = v;
+    scheduleSend();
+  });
+  master.id = `pt-contact-master-${index}`;
+  const masterRow = document.createElement("label");
+  masterRow.className = "edit-field pt-field";
+  const masterCaption = document.createElement("span");
+  masterCaption.textContent = t("master");
+  masterRow.append(masterCaption, master);
+  box.appendChild(masterRow);
+  box.appendChild(
+    withId(
+      fieldInput(
+        {
+          id: `pt-contact-formulation-${index}`,
+          label: t("formulation"),
+          type: "enum",
+          options: [
+            { value: "tie", label: t("Tie (mesh tying)") },
+            { value: "frictionless", label: t("ALM frictionless") },
+            { value: "frictional", label: t("ALM frictional") },
+            { value: "penalty", label: t("Penalty") },
+          ],
+        },
+        pair.formulation,
+        (v) => {
+          pair.formulation = (v === "frictional" || v === "penalty" ? v : v === "frictionless" ? "frictionless" : "tie") as typeof pair.formulation;
+          renderContact(decl);
+          scheduleSend();
+        }
+      ),
+      `pt-contact-formulation-${index}`
+    )
+  );
+  if (pair.formulation === "frictional" || pair.formulation === "penalty") {
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-friction-${index}`, label: t("friction coefficient"), type: "number", help: t("Coulomb μ; 0 makes a penalty pair frictionless") },
+          pair.frictionCoefficient ?? 0,
+          (v) => {
+            const n = Number(v);
+            if (Number.isFinite(n) && n > 0) pair.frictionCoefficient = n;
+            else delete pair.frictionCoefficient;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-friction-${index}`
+      )
+    );
+  }
+  if (pair.formulation === "tie") {
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-variable-${index}`, label: t("tied variable"), type: "string", help: t("The Kratos variable the pair ties; DISPLACEMENT unless named") },
+          pair.tieVariable ?? "DISPLACEMENT",
+          (v) => {
+            const text = String(v).trim();
+            if (text && text !== "DISPLACEMENT") pair.tieVariable = text;
+            else delete pair.tieVariable;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-variable-${index}`
+      )
+    );
+    box.appendChild(
+      withId(
+        fieldInput(
+          { id: `pt-contact-condensation-${index}`, label: t("static condensation"), type: "bool", help: t("Condense the tying constraints out of the system") },
+          pair.staticCondensation === true,
+          (v) => {
+            if (v === true) pair.staticCondensation = true;
+            else delete pair.staticCondensation;
+            scheduleSend();
+          }
+        ),
+        `pt-contact-condensation-${index}`
+      )
+    );
+  }
+  box.appendChild(
+    withId(
+      fieldInput(
+        { id: `pt-contact-search-${index}`, label: t("search factor"), type: "number", help: t("Contact-search radius in element sizes; Kratos' default is 3.5") },
+        pair.searchFactor ?? 3.5,
+        (v) => {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0 && n !== 3.5) pair.searchFactor = n;
+          else delete pair.searchFactor;
+          scheduleSend();
+        }
+      ),
+      `pt-contact-search-${index}`
+    )
+  );
+  return box;
+}
+
+/** The Stages card (roadmap item 57): the ordered stages of a multi-stage analysis. */
+function renderStages(decl: ProblemtypeDeclaration): void {
+  const host = el("pt-stages");
+  if (!host) return;
+  host.textContent = "";
+  if (!state || !supportsStages(decl.id)) return;
+  const { form, body } = cardBlock({ key: `${decl.id}:stages`, title: t("Stages"), icon: "play", collapsed: true });
+  const stages = state.stages;
+  body.appendChild(
+    fieldInput(
+      {
+        id: "stagesEnable",
+        label: t("multi-stage analysis"),
+        type: "bool",
+        help: t("Run the case as an ordered list of stages through Kratos' sequential orchestrator: one shared model, each stage with its own time span, analysis and active loads. Eigenvalue, harmonic, contact, restart and MPI cases are refused."),
+      },
+      (stages?.length ?? 0) > 0,
+      (v) => {
+        if (v === true) {
+          state!.stages = [{}, {}];
+        } else {
+          delete state!.stages;
+          delete state!.stageCheckpoints;
+        }
+        renderStages(decl);
+        scheduleSend();
+      }
+    )
+  );
+  if (stages && stages.length > 0) {
+    const parts = decl.partsCondition;
+    const movable = decl.conditions.filter((c) => c.id !== parts && c.list !== "list_other_processes");
+    stages.forEach((stage, i) => {
+      body.appendChild(stageBox(stage, i, decl, movable));
+    });
+    const add = document.createElement("button");
+    add.type = "button";
+    add.id = "pt-stages-add";
+    add.className = "panel-btn";
+    add.textContent = t("Add stage");
+    add.addEventListener("click", () => {
+      state!.stages!.push({});
+      renderStages(decl);
+      scheduleSend();
+    });
+    body.appendChild(add);
+    body.appendChild(
+      fieldInput(
+        { id: "stageCheckpoints", label: t("checkpoint between stages"), type: "bool", help: t("Pickle each stage's state so an interrupted run can resume (the orchestrator's own checkpointing; not the .rest restart files).") },
+        state.stageCheckpoints === true,
+        (v) => {
+          if (v === true) state!.stageCheckpoints = true;
+          else delete state!.stageCheckpoints;
+          scheduleSend();
+        }
+      )
+    );
+  }
+  host.appendChild(form);
+}
+
+/** One stage of the multi-stage list: what differs from the case's own setup. */
+function stageBox(stage: StageState, index: number, decl: ProblemtypeDeclaration, movable: ConditionSpec[]): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "pt-assign pt-entry";
+  box.dataset.stage = String(index);
+  const head = document.createElement("div");
+  head.className = "pt-assign-head";
+  const glyph = iconSpan("play", "toolbar-icon pt-assign-icon");
+  if (glyph) head.appendChild(glyph);
+  const label = document.createElement("span");
+  label.className = "pt-assign-label";
+  label.textContent = stageLabel(stage, index, new Set());
+  head.appendChild(label);
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "pt-assign-del";
+  del.textContent = "×";
+  del.title = t("Remove stage {n}", { n: String(index + 1) });
+  del.addEventListener("click", () => {
+    state!.stages!.splice(index, 1);
+    if (state!.stages!.length === 0) delete state!.stages;
+    renderStages(decl);
+    scheduleSend();
+  });
+  head.appendChild(del);
+  box.appendChild(head);
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-label-${index}`, label: t("name"), type: "string", help: t("The stage's name in the project file; blank names one stage_<n>") },
+      stage.label ?? "",
+      (v) => {
+        const text = String(v).trim();
+        if (text) stage.label = text;
+        else delete stage.label;
+        scheduleSend();
+      }
+    )
+  );
+  // What a stage may switch, labelled by the problemtype's own fields.
+  const problemFields = decl.sections.find((s) => s.id === "problem")?.fields ?? [];
+  for (const choice of stageChoices(decl.id)) {
+    const spec = problemFields.find((f) => f.id === choice.field);
+    if (!spec) continue;
+    box.appendChild(
+      fieldInput(
+        {
+          id: `pt-stage-${choice.key}-${index}`,
+          label: spec.label,
+          type: "enum",
+          options: [{ value: "", label: t("as the case") }, ...(spec.options ?? []).filter((o) => choice.options.includes(String(o.value)))],
+        },
+        stage[choice.key] ?? "",
+        (v) => {
+          if (v) stage[choice.key] = String(v);
+          else delete stage[choice.key];
+          scheduleSend();
+        }
+      )
+    );
+  }
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-start-${index}`, label: t("start time [s]"), type: "number" },
+      stage.startTime ?? 0,
+      (v) => {
+        const n = Number(v);
+        if (Number.isFinite(n)) stage.startTime = n;
+        else delete stage.startTime;
+        scheduleSend();
+      }
+    )
+  );
+  box.appendChild(
+    fieldInput(
+      { id: `pt-stage-end-${index}`, label: t("end time [s]"), type: "number" },
+      stage.endTime ?? 1,
+      (v) => {
+        const n = Number(v);
+        if (Number.isFinite(n)) stage.endTime = n;
+        else delete stage.endTime;
+        scheduleSend();
+      }
+    )
+  );
+  if (movable.length > 0) {
+    const active = stage.activeConditions ?? [];
+    box.appendChild(
+      fieldInput(
+        { id: `pt-stage-active-${index}`, label: t("conditions active in this stage"), type: "string", help: t("Comma-separated condition ids; blank keeps every assignment active. The Parts condition is always active.") },
+        active.join(", "),
+        (v) => {
+          const list = String(v)
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0);
+          if (list.length > 0) stage.activeConditions = list;
+          else delete stage.activeConditions;
+          scheduleSend();
+        }
+      )
+    );
+    const known = document.createElement("div");
+    known.className = "pt-contact-results";
+    const caption = document.createElement("span");
+    caption.className = "pt-assign-path";
+    caption.textContent = t("conditions:");
+    known.appendChild(caption);
+    for (const c of movable) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "pt-chip";
+      chip.textContent = c.label;
+      chip.title = c.id;
+      chip.addEventListener("click", () => {
+        const list = stage.activeConditions ?? [];
+        if (!list.includes(c.id)) stage.activeConditions = [...list, c.id];
+        renderStages(decl);
+        scheduleSend();
+      });
+      known.appendChild(chip);
+    }
+    box.appendChild(known);
+  }
+  return box;
+}
+
 /** Host-computed time-step guidance (fluid only); empty lines hides it. */
-export function setProblemtypeEstimate(msg: { lines?: string[] }): void {
-  const box = el("pt-estimate");
+export function setProblemtypeEstimate(msg: { lines?: string[] }): void {  const box = el("pt-estimate");
   if (!box) return;
   const lines = msg.lines ?? [];
   box.replaceChildren(

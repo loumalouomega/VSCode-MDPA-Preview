@@ -130,7 +130,8 @@ export const convectionDiffusion = defineProblemtype(
         target: "any",
         category: "constraints",
         icon: "ptConstraint",
-        fields: [{ id: "value", label: "Temperature [K]", type: "number", default: 293.15 }],
+        // The nodal process: a double, a function of x/y/z/t or a CSV table.
+        fields: [{ id: "value", label: "Temperature [K]", type: "number", default: 293.15, temporal: true, table: true }],
         processTemplate: {
           python_module: "assign_scalar_variable_process",
           kratos_module: "KratosMultiphysics",
@@ -153,7 +154,7 @@ export const convectionDiffusion = defineProblemtype(
         target: "volume",
         category: "loads",
         icon: "ptLoad",
-        fields: [{ id: "value", label: "Heat flux [W/m³]", type: "number", default: 0 }],
+        fields: [{ id: "value", label: "Heat flux [W/m³]", type: "number", default: 0, temporal: true, table: true }],
         processTemplate: {
           python_module: "assign_scalar_variable_process",
           kratos_module: "KratosMultiphysics",
