@@ -1,9 +1,9 @@
 /** Dedicated, offline encoder worker. Exactly one decoded frame and one write await acknowledgement. */
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
-import { Output, WebMOutputFormat, StreamTarget, CanvasSource, canEncodeVideo } from "mediabunny";
+import { Output, WebMOutputFormat, Mp4OutputFormat, StreamTarget, CanvasSource, canEncodeVideo } from "mediabunny";
 import { gifDelayMs } from "../src/parser/recordSession";
 
-interface Job { width: number; height: number; indices: number[]; fps: number; loop: boolean; matte: string; format: "gif" | "webm" }
+interface Job { width: number; height: number; indices: number[]; fps: number; loop: boolean; matte: string; format: "gif" | "webm" | "mp4" }
 const worker = globalThis as unknown as { postMessage(message: unknown, transfer?: Transferable[]): void; onmessage: ((event: MessageEvent) => void) | null };
 let serial = 0;
 const pending = new Map<number, { resolve(value: string): void; reject(error: Error): void }>();
@@ -56,6 +56,23 @@ async function encode(job: Job): Promise<void> {
         worker.postMessage({ op: "progress", done: i + 1, total: job.indices.length, phase: "Encoding GIF" });
       }
       gif.finish(); await write(gif.bytesView(), position);
+    } else if (job.format === "mp4") {
+      // H.264 in an MP4 container (mediabunny's Mp4OutputFormat, pure JS mux).
+      // WebM prefers VP9 over VP8; MP4 has one widely-supported codec, so the
+      // probe names it directly and the error names H.264, never a fallback.
+      if (!(await canEncodeVideo("avc", { width: job.width, height: job.height, frameRate: job.fps }))) {
+        throw new Error("MP4/H.264 encoding is unavailable at this resolution. Export WebM, GIF or PNG frames instead.");
+      }
+      output = new Output({ format: new Mp4OutputFormat(), target: new StreamTarget(new WritableStream({ write: chunk => write(chunk.data, chunk.position) }), { chunked: true, chunkSize: 1024 * 1024 }) });
+      const source = new CanvasSource(canvas, { codec: "avc", bitrate: Math.max(1_000_000, Math.min(20_000_000, job.width * job.height * job.fps * 0.2)) });
+      output.addVideoTrack(source, { frameRate: job.fps });
+      await output.start();
+      for (let i = 0; i < job.indices.length; i++) {
+        await frame(job.indices[i]);
+        await source.add(i / job.fps, 1 / job.fps);
+        worker.postMessage({ op: "progress", done: i + 1, total: job.indices.length, phase: "Encoding MP4" });
+      }
+      source.close(); await output.finalize();
     } else {
       let codec: "vp9" | "vp8" | undefined;
       for (const candidate of ["vp9", "vp8"] as const) {

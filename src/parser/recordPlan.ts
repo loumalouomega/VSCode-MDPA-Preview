@@ -14,7 +14,7 @@ import { modePhases } from "./render/modeAnimation";
 export type RecordSource = "timeline" | "turntable" | "keyframes" | "mode";
 
 /** What the recording is saved as. */
-export type RecordFormat = "webm" | "png" | "gif";
+export type RecordFormat = "webm" | "png" | "gif" | "mp4";
 
 export interface RecordSettings {
   source: RecordSource;

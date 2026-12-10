@@ -4,7 +4,17 @@ import { RecordManifest, includedFrames } from "../src/parser/recordSession";
 import { RecordingClient } from "./recordingClient";
 
 export function canRecordVideo(): boolean { return typeof VideoEncoder !== "undefined"; }
-export async function encodeRecording(client: RecordingClient, manifest: RecordManifest, format: "gif" | "webm", signal: AbortSignal, progress: (done: number, total: number, phase: string) => void): Promise<void> {
+
+/** Whether this host can encode H.264 for the MP4 path (WebCodecs underneath, probed per resolution). */
+export async function canEncodeMp4(width: number, height: number, fps: number): Promise<boolean> {
+  try {
+    const { canEncodeVideo } = await import("mediabunny");
+    return await canEncodeVideo("avc", { width, height, frameRate: fps });
+  } catch {
+    return false;
+  }
+}
+export async function encodeRecording(client: RecordingClient, manifest: RecordManifest, format: "gif" | "webm" | "mp4", signal: AbortSignal, progress: (done: number, total: number, phase: string) => void): Promise<void> {
   const frames = includedFrames(manifest);
   if (!frames.length) throw new Error("No frames selected.");
   if (format === "gif" && manifest.review.fps > 50) throw new Error("GIF supports at most 50 FPS; lower the playback rate.");

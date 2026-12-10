@@ -40,7 +40,8 @@ export class RecordingController {
           case "encodeBegin": {
             await this.store.load(c.id);
             this.cancelled = false;
-            const destination = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(this.source.replace(/\.[^.\/\\]+$/, "") + `.${c.format}`), filters: c.format === "gif" ? { GIF: ["gif"] } : { WebM: ["webm"] }, title: "Export animation" });
+            const filters: { [name: string]: string[] } = c.format === "gif" ? { GIF: ["gif"] } : c.format === "mp4" ? { "MP4 video": ["mp4"] } : { WebM: ["webm"] };
+            const destination = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(this.source.replace(/\.[^.\/\\]+$/, "") + `.${c.format}`), filters, title: "Export animation" });
             if (destination && !this.cancelled) { await this.output.begin(destination.fsPath); reply.result = true; } else reply.result = false;
             break;
           }

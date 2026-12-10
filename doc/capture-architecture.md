@@ -12,6 +12,6 @@ Pixel memory is independent of sequence length: capture has its bounded render/o
 
 `recordCaptureLock`, correlated frame request IDs and cancellation generations prevent stale loads from replacing the restored scene. The host serializes timeline loads. The webview locks conflicting interaction until restoration has completed; missing source fields and failed loads stop the sequence rather than silently substituting another field.
 
-The worker is embedded by esbuild and started from a `blob:` URL permitted by the existing CSP. It requires no network, fetch, eval or policy relaxation. `gifenc` is MIT-licensed; Mediabunny is MPL-2.0. Their licenses, versions and upstream source locations are packaged in `media/recording-licenses`. Only the GIF and WebM paths are exposed; no headless rendering API or MCP tool is added.
+The worker is embedded by esbuild and started from a `blob:` URL permitted by the existing CSP. It requires no network, fetch, eval or policy relaxation. `gifenc` is MIT-licensed; Mediabunny is MPL-2.0. Their licenses, versions and upstream source locations are packaged in `media/recording-licenses`. Only the GIF, WebM and MP4 paths are exposed; no headless rendering API or MCP tool is added.
 
 Validation includes pure frame-plan/timing tests, disk-store and provider-controller tests, and browser harness checks using the production UI, controller and encoder worker under the real CSP. Both vtk.js and VTK-wasm are exercised. The screenshot and split-legend regression harnesses share the same compositor.

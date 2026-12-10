@@ -222,7 +222,7 @@ import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPa
 import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
 import type { ProbeResult } from "../src/parser/pathProbe";
 import { RecordPanelState, renderRecordPanel } from "./recordPanel";
-import { canRecordVideo, encodeRecording } from "./videoRecord";
+import { canRecordVideo, canEncodeMp4, encodeRecording } from "./videoRecord";
 import { RecordingClient } from "./recordingClient";
 import { RecordManifest, includedFrames, validateReview } from "../src/parser/recordSession";
 import {
@@ -1439,6 +1439,9 @@ let recordSettings: RecordSettings = { ...DEFAULT_RECORD_SETTINGS };
 let recordProgress: { done: number; total: number } | undefined;
 let recordCancelled = false;
 let recordMessage: string | undefined;
+/** Last probed MP4/H.264 availability (async per host and draft size; see renderRecordUI). */
+let recordCanEncodeMp4 = false;
+let recordMp4ProbeKey = "";
 let pendingFrame: { index: number; requestId: number; resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> } | undefined;
 /** Suppresses the loading overlay, which sets `#app { display: none }` and
  *  would blank the canvas mid-capture. */
@@ -8607,7 +8610,26 @@ async function playRecordPreview(): Promise<void> {
   await next();
 }
 function renderRecordUI(): void {
-  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
+  // H.264 availability is probed per host and draft size (open-source Chromium
+  // builds typically lack the proprietary codec). The probe is async, so the
+  // panel renders with the last answer and re-renders when a new one lands.
+  const mp4Key = recordDraft ? `${recordDraft.width}x${recordDraft.height}@${recordDraft.review.fps}` : "";
+  if (mp4Key !== recordMp4ProbeKey) {
+    recordMp4ProbeKey = mp4Key;
+    recordCanEncodeMp4 = false;
+    if (recordDraft) {
+      const key = mp4Key, { width, height } = recordDraft, fps = recordDraft.review.fps;
+      void canEncodeMp4(width, height, fps).then(ok => {
+        if (recordMp4ProbeKey !== key) return;
+        recordCanEncodeMp4 = ok;
+        // A stale MP4 choice must not survive the probe: fall back to WebM
+        // when it encodes, else GIF (always available).
+        if (!ok && recordSettings.format === "mp4") recordSettings = { ...recordSettings, format: canRecordVideo() ? "webm" : "gif" };
+        if (recordVisible) renderRecordUI();
+      });
+    }
+  }
+  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), canEncodeMp4: recordCanEncodeMp4, message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
   renderRecordPanel(recordPanelEl, state, {
     onClose: hideRecordPanel,
     onSettings: next => { recordSettings = next; recordMessage = undefined; renderRecordUI(); },
