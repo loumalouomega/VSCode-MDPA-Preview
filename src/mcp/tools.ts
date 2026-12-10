@@ -55,6 +55,7 @@ import { assertFreshElmerDestination } from "../parser/caeFiles";
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
@@ -76,6 +77,19 @@ import type { StreamSeeds } from "../parser/streamlines";
 import { pathlinesToModel } from "../parser/particleTrace";
 import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
+import {
+  findHeadlessBrowser,
+  resolveRenderSize,
+  resolveRenderView,
+  renderPageHtml,
+  taggedJson,
+  fileMediaBase,
+  makeRenderDir,
+  findMediaDir,
+  HEADLESS_THEME_VARS,
+} from "../parser/headlessRender";
+import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
+import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { probeAlongPath, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import {
   computeSectionResultant,
@@ -3080,6 +3094,162 @@ export async function meshExportTable(args: {
     offset,
     rows,
   };
+}
+
+/**
+ * Headless rendering of a saved view (roadmap item 64): given a mesh or
+ * result path plus an optional saved view (inline object, `.kratosview.json`
+ * sidecar, or a named view template), render one PNG in a headless Chromium.
+ *
+ * Write-class: writes a PNG. This is a rendering of a view, not an editor
+ * mirror, so it sits outside the standing exclusion of MCP tools for embedded
+ * editors: no other tool can produce an image. Without a Chromium on the
+ * machine the tool answers `supported: false` with the reason, never an
+ * error — never download one.
+ */
+export async function viewRender(args: {
+  path: string;
+  /** PNG to write (`.png` only). Refuses an existing file unless `overwrite`. */
+  outputPath: string;
+  overwrite?: boolean;
+  inputFormat?: string;
+  /** In-file series step (Exodus, MED, GiD, CGNS/Tecplot, XDMF, OpenFOAM). One of `timeStep` or `frame`. */
+  timeStep?: number;
+  /** Series frame, 0-based; defaults to the last step (the money shot of a run). One of `timeStep` or `frame`. */
+  frame?: number;
+  piece?: number;
+  dropGhosts?: boolean;
+  region?: string;
+  fields?: string[];
+  cadRead?: MeshioCadReadOptions;
+  /** An inline view state object, as stored under a sidecar's `view` key. */
+  viewState?: unknown;
+  /** Explicit `.kratosview.json` sidecar to restore. */
+  viewPath?: string;
+  /** A named view template (item 65's remainder rides this tool). */
+  template?: string;
+  /** Template search roots; defaults to the mesh's folder. */
+  workspaceDirs?: string[];
+  /** Capture width in px (default 1280). */
+  width?: number;
+  /** Capture height in px (default 720). */
+  height?: number;
+  /** Explicit Chromium binary (else auto-detected, else `KRATOS_VIEW_RENDER_BROWSER`). */
+  browserPath?: string;
+  /** Give up after this long (default 120 s — a cold software rasterizer is slow). */
+  timeoutMs?: number;
+}, execution: PlotExecution = {}): Promise<object> {
+  const outAbs = path.resolve(args.outputPath);
+  if (!outAbs.toLowerCase().endsWith(".png")) {
+    throw new Error(`view_render writes a PNG; "${args.outputPath}" does not end in .png.`);
+  }
+  if (fs.existsSync(outAbs) && !args.overwrite) {
+    throw new Error(`Refusing to overwrite existing file: ${outAbs}. Pass overwrite: true or choose another path.`);
+  }
+  if (args.timeStep !== undefined && args.frame !== undefined) {
+    throw new Error("Pass one of timeStep or frame — not both.");
+  }
+  const abs = path.resolve(args.path);
+  const view = resolveRenderView({
+    meshPath: abs,
+    ...(args.viewState !== undefined ? { viewState: args.viewState } : {}),
+    ...(args.viewPath !== undefined ? { viewPath: args.viewPath } : {}),
+    ...(args.template !== undefined ? { template: args.template, ...(args.workspaceDirs ? { workspaceDirs: args.workspaceDirs } : {}) } : {}),
+  });
+  const size = resolveRenderSize(args.width, args.height);
+  const browser = browserOrUnsupported(findHeadlessBrowser(args.browserPath));
+  if (!browser.ok) return browser;
+  // The frame: an explicit in-file step, a discovered series step (default:
+  // the last), or the lone file.
+  let model: MdpaModel;
+  let stepLabel = "";
+  let seriesSource: SeriesSource = "single";
+  let frameIndex = 0;
+  let stepCount = 1;
+  let stepFile = abs;
+  if (args.timeStep !== undefined) {
+    const loaded = await loadMesh(abs, args.inputFormat, args.timeStep, args.piece, args.dropGhosts, args.region, execution.signal, args.fields, args.cadRead);
+    model = loaded.model;
+  } else {
+    const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+    seriesSource = source;
+    stepCount = steps.length;
+    frameIndex = args.frame ?? steps.length - 1;
+    if (!Number.isInteger(frameIndex) || frameIndex < 0 || frameIndex >= steps.length) {
+      throw new Error(`Frame ${String(args.frame)} is out of range: "${args.path}" has ${steps.length} step(s).`);
+    }
+    if (source === "single") {
+      const loaded = await loadMesh(abs, args.inputFormat, undefined, args.piece, args.dropGhosts, args.region, execution.signal, args.fields, args.cadRead);
+      model = loaded.model;
+    } else {
+      model = await steps[frameIndex].load(execution.signal);
+      stepLabel = steps[frameIndex].label;
+      const stepPath = steps[frameIndex].path;
+      if (stepPath) stepFile = stepPath;
+    }
+  }
+  const startDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+  const mediaDir = findMediaDir(startDir);
+  if (!mediaDir) {
+    throw new Error("The preview bundle (media/webview.js) was not found next to the server; reinstall the extension.");
+  }
+  const fileName = path.basename(stepFile);
+  const messages = [
+    {
+      type: "documentInfo",
+      name: fileName,
+      path: fileName,
+      format: fileName.includes(".") ? fileName.slice(fileName.indexOf(".") + 1).toLowerCase() : null,
+      dirty: false,
+      unsavedEdits: 0,
+    },
+    { type: "engineStatus", state: { meshio: "idle", mmg: "idle", pyodide: "idle" } },
+    { type: "model", model, fileName },
+    ...(view.view ? [{ type: "viewLayers", layers: [], view: view.view }] : [{ type: "viewLayers", layers: [] }]),
+  ];
+  const renderDir = makeRenderDir();
+  try {
+    const html = renderPageHtml({
+      messages: { inlineJson: taggedJson(messages) },
+      mediaBase: fileMediaBase(mediaDir),
+      themeVars: HEADLESS_THEME_VARS,
+      title: `MDPA Preview render`,
+      bare: true,
+    });
+    const pageFile = path.join(renderDir, "index.html");
+    fs.writeFileSync(pageFile, html);
+    const pngFile = "render.png";
+    const { pngPath, consoleErrors } = await renderPageToPng({
+      chromiumPath: browser.path,
+      pageUrl: pathToFileURL(pageFile).href,
+      outDir: renderDir,
+      outFile: pngFile,
+      width: size.width,
+      height: size.height,
+      ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
+      ...(execution.signal ? { signal: execution.signal } : {}),
+    });
+    fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+    fs.copyFileSync(pngPath, outAbs);
+    const stat = fs.statSync(outAbs);
+    return {
+      supported: true,
+      outputPath: outAbs,
+      bytes: stat.size,
+      width: size.width,
+      height: size.height,
+      view: { source: view.source, warnings: view.warnings },
+      series: { source: seriesSource, frame: frameIndex, steps: stepCount, ...(stepLabel ? { label: stepLabel } : {}) },
+      nodeCount: model.nodeCount,
+      ...(consoleErrors.length > 0 ? { consoleErrors } : {}),
+    };
+  } finally {
+    try {
+      fs.rmSync(renderDir, { recursive: true, force: true });
+    } catch {
+      /* best effort */
+    }
+  }
 }
 
 /** JSON mode is bounded: a 5 000-step run must not be one unbounded call. */

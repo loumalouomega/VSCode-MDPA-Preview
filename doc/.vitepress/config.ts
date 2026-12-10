@@ -73,6 +73,7 @@ export default defineConfig({
           { text: 'Linked Previews', link: '/guide/linked-previews' },
           { text: 'Compare in Split', link: '/guide/compare-split' },
           { text: 'Recording a Video', link: '/guide/video-recording' },
+          { text: 'Headless Rendering', link: '/guide/headless-rendering' },
           { text: 'Rendering Backend', link: '/guide/renderer' },
           { text: 'Settings Reference', link: '/guide/settings' }
         ]
@@ -174,6 +175,7 @@ export default defineConfig({
             { text: 'Linked Previews', link: '/guide/linked-previews' },
           { text: 'Compare in Split', link: '/guide/compare-split' },
             { text: 'Recording a Video', link: '/guide/video-recording' },
+            { text: 'Headless Rendering', link: '/guide/headless-rendering' },
             { text: 'Rendering Backend', link: '/guide/renderer' },
             { text: 'Settings Reference', link: '/guide/settings' }
           ]

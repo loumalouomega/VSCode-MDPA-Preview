@@ -49,6 +49,7 @@ import {
   meshExtractSubModelPart,
   meshExtractSkin,
   meshExportTable,
+  viewRender,
   meshFieldSeries,
   meshPackSeries,
   meshFindEntity,
@@ -1180,6 +1181,40 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshExportTable)
+  );
+
+  server.registerTool(
+    "view_render",
+    {
+      description:
+        "Render a mesh or result to a PNG in a headless Chromium — a picture of a saved view with no person driving the viewer, for reports, batch runs and assistants. " +
+        "Without a Chromium on the machine the tool answers supported:false with the reason (never downloads one). " +
+        "The view is whatever the file opens with by default, unless one is given: an inline viewState object (as stored under a sidecar's `view` key), an explicit viewPath (.kratosview.json sidecar), or a named view template (template names ride this tool; the in-page prune reports unmatched fields). " +
+        "frame selects a series step (default: the last); timeStep selects an in-file step instead. " +
+        "This is a rendering of a view, not an editor mirror: no other tool can produce an image. Write-class: always writes the PNG (refuses an existing outputPath unless overwrite).",
+      inputSchema: {
+        path: meshPath,
+        outputPath: z.string().describe("PNG to write (.png only)"),
+        overwrite: z.boolean().optional().describe("Replace an existing output file"),
+        inputFormat,
+        timeStep,
+        frame: z.number().int().optional().describe("Series step to render, 0-based (default: the last). One of timeStep or frame. Read modifiers (inputFormat, piece, fields, …) apply to single-file and timeStep reads; discovered series steps load with defaults."),
+        piece,
+        dropGhosts,
+        region,
+        fields,
+        cadRead,
+        viewState: z.unknown().optional().describe("Inline view state object, as stored under a sidecar's `view` key"),
+        viewPath: z.string().optional().describe("Explicit .kratosview.json sidecar to restore"),
+        template: z.string().optional().describe("Named view template from the recipes views folders"),
+        workspaceDirs: z.array(z.string()).optional().describe("Template search roots (defaults to the mesh's folder)"),
+        width: z.number().int().optional().describe("Capture width in px (default 1280, max 4096 per side)"),
+        height: z.number().int().optional().describe("Capture height in px (default 720, max 4096 per side)"),
+        browserPath: z.string().optional().describe("Explicit Chromium binary (else auto-detected, else KRATOS_VIEW_RENDER_BROWSER)"),
+        timeoutMs: z.number().int().optional().describe("Give up after this long (default 120000 ms)"),
+      },
+    },
+    runCancellable(viewRender)
   );
 
   server.registerTool(

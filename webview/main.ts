@@ -931,6 +931,9 @@ function scheduleEmbedderSelectionChanged(): void {
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
+  // Headless `view_render` polls this counter: the loop renders on demand, so
+  // a settled count means the scene settled (no fixed sleep to race).
+  (window as unknown as { __mdpaFramesDrawn?: number }).__mdpaFramesDrawn = captureSceneRevision;
   backend?.render();
   positionIsoLabels();
   scheduleViewSave();
