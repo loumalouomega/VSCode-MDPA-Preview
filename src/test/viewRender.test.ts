@@ -130,9 +130,24 @@ test("the render page carries the bundle, the messages and the root", () => {
 });
 
 test("findMediaDir locates the preview bundle from a build tree", () => {
-  const root = path.resolve(__dirname, "..", "..");
-  const found = findMediaDir(path.join(root, "out", "mcp"));
-  assert.equal(found, path.join(root, "media"));
+  // Hermetic: the CI test legs do not all compile the bundle (Windows never
+  // does — `compile` runs on Linux only), so this builds its own tree with a
+  // stand-in `media/webview.js` instead of assuming the repo's own build.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "view-render-media-"));
+  try {
+    const proj = path.join(dir, "proj");
+    const media = path.join(proj, "media");
+    fs.mkdirSync(path.join(proj, "out", "mcp"), { recursive: true });
+    fs.mkdirSync(media, { recursive: true });
+    fs.writeFileSync(path.join(media, "webview.js"), "// bundle");
+    // From the project itself and from a nested build directory.
+    assert.equal(findMediaDir(proj), media);
+    assert.equal(findMediaDir(path.join(proj, "out", "mcp")), media);
+    // No bundle anywhere: silent undefined, never an exception.
+    assert.equal(findMediaDir(path.join(dir, "empty")), undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("makeRenderDir creates an empty temp dir", () => {
