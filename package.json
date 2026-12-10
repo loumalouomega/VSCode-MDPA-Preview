@@ -649,6 +649,16 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.shellSections",
+        "title": "%command.kratos.mdpa.shellSections.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.localAxes",
+        "title": "%command.kratos.mdpa.localAxes.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.meshSize",
         "title": "%command.kratos.mdpa.meshSize.title%",
         "category": "%category.KratosMdpa%"

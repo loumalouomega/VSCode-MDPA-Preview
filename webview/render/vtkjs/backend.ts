@@ -41,6 +41,8 @@ import vtkCellPicker from "@kitware/vtk.js/Rendering/Core/CellPicker";
 import vtkArrowSource from "@kitware/vtk.js/Filters/Sources/ArrowSource";
 import vtkSphereSource from "@kitware/vtk.js/Filters/Sources/SphereSource";
 import vtkCylinderSource from "@kitware/vtk.js/Filters/Sources/CylinderSource";
+import vtkCubeSource from "@kitware/vtk.js/Filters/Sources/CubeSource";
+import { unitIBeamX } from "../../../src/parser/render/glyphSources";
 import vtkInteractorStyleManipulator from "@kitware/vtk.js/Interaction/Style/InteractorStyleManipulator";
 import vtkMouseCameraTrackballRotateManipulator from "@kitware/vtk.js/Interaction/Manipulators/MouseCameraTrackballRotateManipulator";
 import vtkMouseCameraTrackballPanManipulator from "@kitware/vtk.js/Interaction/Manipulators/MouseCameraTrackballPanManipulator";
@@ -234,6 +236,18 @@ function glyphSource(set: GlyphSet): any {
         direction: [1, 0, 0],
         capping: true,
       });
+    case "boxX":
+      return vtkCubeSource.newInstance({
+        xLength: 1,
+        yLength: 1,
+        zLength: 1,
+        center: [0, 0, 0],
+      });
+    case "iBeamX":
+      // No vtk I-beam source exists: the unit section is polydata built by
+      // `unitIBeamX`, handed to the mapper as input data (port 1) instead of
+      // through an output port — see setGeometry.
+      return { __iBeamPolyData: meshPolyData(unitIBeamX()) };
     case "impostorSphere":
     case "impostorStick":
       return undefined; // no source shape: the mapper draws the glyph itself
@@ -271,7 +285,12 @@ class VtkJsProp implements RProp {
       } else {
         mapper = vtkGlyph3DMapper.newInstance();
         mapper.setInputData(g.polyData, 0);
-        mapper.setInputConnection(source.getOutputPort(), 1);
+        if (set.source.kind === "iBeamX") {
+          // Polydata, not a source algorithm: feed it as input data on port 1.
+          mapper.setInputData((source as { __iBeamPolyData: unknown }).__iBeamPolyData, 1);
+        } else {
+          mapper.setInputConnection(source.getOutputPort(), 1);
+        }
         if (set.orientationArray) {
           mapper.setOrientationArray(set.orientationArray);
           mapper.setOrientationModeToDirection();

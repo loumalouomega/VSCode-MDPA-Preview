@@ -187,6 +187,7 @@ import {
   undefinedConstraintIds,
 } from "../parser/constraintsParser";
 import { beamStats, defaultBeamRadius } from "../parser/beamElements";
+import { beamLocalAxes, sectionRecords, shellCells } from "../parser/render/sections";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
 import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";
@@ -683,6 +684,8 @@ export async function meshInfo(args: {
   // cells in question, so every other report is unchanged.
   const spheres = sphereStats(model);
   const beams = beamStats(model);
+  const sections = sectionRecords(model);
+  const shellData = shellCells(model);
   const measures = computePartMeasures(model, args.revolveAbout ? { revolveAbout: args.revolveAbout } : {});
   // Nodes referenced by no cell connectivity (connectivity-only: a node listed
   // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
@@ -844,6 +847,38 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    // Per-Properties section data plus the elements no local frame can be
+    // built for (roadmap item 59): the headless counterpart of the Shell
+    // sections and Local axes panels. Reported when the mesh carries any
+    // section variable or any beam/shell cell to take an axis from.
+    ...(() => {
+      const axes = beamLocalAxes(model);
+      const hasAxesCells = axes.order.length + shellData.cells.length > 0;
+      if (sections.length === 0 && !hasAxesCells) return {};
+      return {
+        sections: {
+          ...(sections.length > 0
+            ? {
+                properties: sections.map((s) => ({
+                  propertyId: s.propertyId,
+                  ...(s.thickness !== undefined ? { thickness: s.thickness } : {}),
+                  ...(s.shellOffset !== 0 ? { shellOffset: s.shellOffset } : {}),
+                  ...(s.crossArea !== undefined ? { crossArea: s.crossArea } : {}),
+                  ...(s.i22 !== undefined ? { i22: s.i22 } : {}),
+                  ...(s.i33 !== undefined ? { i33: s.i33 } : {}),
+                  ...(s.torsionalInertia !== undefined ? { torsionalInertia: s.torsionalInertia } : {}),
+                  ...(s.angRot !== 0 ? { angRot: s.angRot } : {}),
+                  shape: s.shape,
+                })),
+              }
+            : {}),
+          ...(shellData.cells.length > 0 || shellData.skipped > 0
+            ? { shellCells: shellData.cells.length, ...(shellData.skipped > 0 ? { shellSkipped: shellData.skipped } : {}) }
+            : {}),
+          ...(hasAxesCells ? { unresolvableLocalAxes: axes.unresolvable } : {}),
+        },
+      };
+    })(),
     ...(isolatedIds.length > 0
       ? {
           isolatedNodes: {

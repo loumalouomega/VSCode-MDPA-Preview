@@ -30,6 +30,8 @@
   "command.kratos.mdpa.fieldVisualization.title": "Feldvisualisierung",
   "command.kratos.mdpa.sphereGlyphs.title": "Kugeln (Partikeldarstellung)",
   "command.kratos.mdpa.beamGlyphs.title": "Balken (Darstellung von Linienelementen)",
+  "command.kratos.mdpa.shellSections.title": "Schalen (Schalensektionen)",
+  "command.kratos.mdpa.localAxes.title": "Lokale Achsen (Elementachsen)",
   "command.kratos.mdpa.meshSize.title": "Netzgröße",
   "command.kratos.mdpa.findEntity.title": "Entität nach ID suchen",
   "command.kratos.mdpa.screenshot.title": "Bildschirmfoto als PNG…",

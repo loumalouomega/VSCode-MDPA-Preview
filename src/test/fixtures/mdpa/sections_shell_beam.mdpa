@@ -1,0 +1,62 @@
+Begin ModelPartData
+//  Fixture for roadmap item 59: a shell plate plus two profiled beams.
+End ModelPartData
+Begin Properties 1
+THICKNESS 0.01
+SHELL_OFFSET 0.002
+End Properties
+Begin Properties 2
+CROSS_AREA 0.01
+I22 8.333333333333334e-06
+I33 8.333333333333334e-06
+SECTION_TYPE RECT
+ANG_ROT 0.0
+End Properties
+Begin Properties 3
+CROSS_AREA 0.0038
+I22 1.6816666666666667e-06
+I33 2.2926666666666666e-05
+SECTION_TYPE I
+End Properties
+Begin Nodes
+1 0 0 0
+2 1 0 0
+3 1 1 0
+4 0 1 0
+5 0 0 0.5
+6 1 0 0.5
+7 2 0 0.5
+End Nodes
+Begin Elements ShellThinElementCorotational3D4N
+10 1 1 2 3 4
+End Elements
+Begin Elements TrussElement3D2N
+20 2 5 6
+21 3 6 7
+End Elements
+Begin ElementalData LOCAL_AXIS_2
+20 (0,0,1)
+21 (0,0,1)
+End ElementalData
+Begin SubModelPart Plate
+Begin SubModelPartNodes
+1
+2
+3
+4
+End SubModelPartNodes
+Begin SubModelPartElements
+10
+End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Frame
+Begin SubModelPartNodes
+5
+6
+7
+End SubModelPartNodes
+Begin SubModelPartElements
+20
+21
+End SubModelPartElements
+End SubModelPart

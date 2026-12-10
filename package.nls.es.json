@@ -30,6 +30,8 @@
   "command.kratos.mdpa.fieldVisualization.title": "Visualización de campos",
   "command.kratos.mdpa.sphereGlyphs.title": "Esferas (renderizado de partículas)",
   "command.kratos.mdpa.beamGlyphs.title": "Vigas (renderizado de elementos de línea)",
+  "command.kratos.mdpa.shellSections.title": "Láminas (secciones de lámina)",
+  "command.kratos.mdpa.localAxes.title": "Ejes locales (ejes por elemento)",
   "command.kratos.mdpa.meshSize.title": "Tamaño de malla",
   "command.kratos.mdpa.findEntity.title": "Buscar entidad por ID",
   "command.kratos.mdpa.screenshot.title": "Captura de pantalla a PNG…",
