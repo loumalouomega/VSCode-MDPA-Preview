@@ -29,6 +29,7 @@ import {
   StageState,
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
+import { computeRayleigh, describeRayleigh } from "../src/problemtype/rayleighHelper";
 import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
@@ -698,8 +699,14 @@ function fieldInput(
   }
   // A table-capable numeric field may hold a time table (`{"table": text}`):
   // the row then carries the grid instead of the number input, and the grid
-  // writes the pairs text back into the marker object (item 56).
-  if (f.table === true && (f.type === "number" || f.type === "int") && isTableValue(value)) {
+  // writes the pairs text back into the marker object (item 56). A solver
+  // table (item 103) renders the same grid; its marker is parsed by the
+  // generator, never converted to a csv_table process value.
+  if (
+    (f.table === true || f.solverTable === true) &&
+    (f.type === "number" || f.type === "int") &&
+    isTableValue(value)
+  ) {
     return caseTableField(f, value as { table: string }, onChange, false);
   }
   const wrap = document.createElement("label");
@@ -876,7 +883,7 @@ function fieldInput(
       if (spark) wrap.appendChild(spark);
     }
     // A table-capable field gets the Table… affordance beside the input.
-    if (f.table === true && f.type !== "string") {
+    if ((f.table === true || f.solverTable === true) && f.type !== "string") {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
@@ -1167,6 +1174,7 @@ function renderSections(decl: ProblemtypeDeclaration): void {
       });
       for (const f of g.fields) addField(gbody, f);
       body.appendChild(group);
+      if (decl.id === "structural" && g.spec.id === "dynamic") appendRayleighHelper(gbody);
     }
     if (layout.advanced.length > 0) {
       const { group, body: gbody } = groupBlock({
@@ -1183,6 +1191,92 @@ function renderSections(decl: ProblemtypeDeclaration): void {
   });
   host.appendChild(parametersCard(decl));
   host.appendChild(additionalSettingsCard(decl));
+}
+
+/** Transient inputs of the Rayleigh helper, kept across re-renders (roadmap item 103). */
+const rayleighHelperDraft: { f1: string; f2: string; zeta: string } = { f1: "", f2: "", zeta: "" };
+
+/**
+ * Rayleigh mass/stiffness coefficients from two measured frequencies and a
+ * damping ratio (roadmap item 103): three transient inputs plus a Compute
+ * button that fills the dynamic group's Rayleigh α/β fields. Appended to the
+ * structural dynamic group only; the inputs never enter the case state.
+ */
+function appendRayleighHelper(gbody: HTMLElement): void {
+  const wrap = document.createElement("div");
+  wrap.className = "pt-rayleigh-helper";
+  const title = document.createElement("div");
+  title.className = "field-label";
+  title.textContent = t("Compute from frequencies");
+  title.title = t("Rayleigh damping from two measured frequencies and a damping ratio: exact at both, under-damped between, over-damped outside");
+  wrap.appendChild(title);
+  const row = document.createElement("div");
+  row.className = "field-row";
+  const inputs: Record<"f1" | "f2" | "zeta", HTMLInputElement> = {} as Record<"f1" | "f2" | "zeta", HTMLInputElement>;
+  for (const [key, label, placeholder] of [
+    ["f1", "f₁ [Hz]", "12.4"],
+    ["f2", "f₂ [Hz]", "38.1"],
+    ["zeta", "ζ [-]", "0.05"],
+  ] as const) {
+    const lab = document.createElement("label");
+    lab.className = "field-label";
+    lab.textContent = label;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.className = "edit-num";
+    input.placeholder = placeholder;
+    input.value = rayleighHelperDraft[key];
+    input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => {
+      rayleighHelperDraft[key] = input.value;
+    });
+    lab.appendChild(input);
+    row.appendChild(lab);
+    inputs[key] = input;
+  }
+  const compute = document.createElement("button");
+  compute.type = "button";
+  compute.className = "panel-btn";
+  compute.textContent = t("Compute α, β");
+  compute.title = t("Fill Rayleigh α (mass) and β (stiffness) above from f₁, f₂ and ζ");
+  row.appendChild(compute);
+  wrap.appendChild(row);
+  const note = document.createElement("div");
+  note.className = "meshsize-summary";
+  note.hidden = true;
+  wrap.appendChild(note);
+  const say = (text: string, isError: boolean): void => {
+    note.textContent = text;
+    note.hidden = false;
+    note.classList.toggle("flow-error", isError);
+  };
+  compute.addEventListener("click", () => {
+    const parsed = {
+      f1: Number(inputs.f1.value),
+      f2: Number(inputs.f2.value),
+      zeta: Number(inputs.zeta.value),
+    };
+    const coeffs = computeRayleigh({ zeta: parsed.zeta, f1: parsed.f1, f2: parsed.f2 });
+    if ("problem" in coeffs) {
+      say(coeffs.problem, true);
+      return;
+    }
+    const setField = (id: string, v: number): boolean => {
+      const input = gbody.querySelector(`[data-field="${id}"] input`) as HTMLInputElement | null;
+      if (!input) return false;
+      input.value = String(v);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    if (!setField("rayleighAlpha", coeffs.alpha) || !setField("rayleighBeta", coeffs.beta)) {
+      say("Rayleigh fields not found on this form.", true);
+      return;
+    }
+    say(describeRayleigh(coeffs, parsed.zeta), false);
+  });
+  gbody.appendChild(wrap);
 }
 
 /** The case-level Parameters table: `name = expression`, usable by name in any numeric field. */

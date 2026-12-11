@@ -47,6 +47,38 @@ FORMULATIONS = {
 }
 
 
+def _parse_step_table(text):
+    """Row-named twin of the TS ``parseStepTable``: strictly increasing t, positive dt."""
+    rows = []
+    for i, line in enumerate([l.strip() for l in str(text).replace(";", "\n").split("\n") if l.strip()]):
+        pair = [x.strip() for x in line.split(",")]
+        if len(pair) != 2:
+            raise ValueError(f"row {i + 1} (\"{line}\") is not a \"time,value\" pair")
+        try:
+            t, dt = float(pair[0]), float(pair[1])
+        except ValueError:
+            raise ValueError(f"row {i + 1} (\"{line}\") is not a \"time,value\" pair of finite numbers")
+        if not math.isfinite(t) or not math.isfinite(dt):
+            raise ValueError(f"row {i + 1} (\"{line}\") is not a \"time,value\" pair of finite numbers")
+        if i > 0 and t <= rows[-1][0]:
+            raise ValueError(f"row {i + 1} (t = {t}) does not increase on row {i} (t = {rows[-1][0]})")
+        if not dt > 0:
+            raise ValueError(f"row {i + 1} (t = {t}) has a non-positive step {dt}; every dt must be > 0")
+        rows.append([t, dt])
+    if not rows:
+        raise ValueError("the table is empty")
+    return rows
+
+
+def _time_stepping(values):
+    """A set table replaces the fixed step (Kratos reads ``time_step`` first)."""
+    v = values.get("timeStepTable")
+    text = v.get("table", "") if isinstance(v, dict) else (v if isinstance(v, str) else "")
+    if isinstance(text, str) and text.strip():
+        return {"time_step_table": _parse_step_table(text)}
+    return {"time_step": values["timeStep"]}
+
+
 def solver_settings(values, ctx):
     kind = values["solverType"]
     dynamic = kind == "dynamic"
@@ -62,7 +94,7 @@ def solver_settings(values, ctx):
         "echo_level": values["echoLevel"],
         "model_import_settings": {"input_type": "mdpa", "input_filename": ctx["mdpa_stem"]},
         "material_import_settings": {"materials_filename": ctx["materials_file_name"]},
-        "time_stepping": {"time_step": values["timeStep"]},
+        "time_stepping": _time_stepping(values),
         "rotation_dofs": flags.get("rotation", False),
     }
     if flags.get("strain"):
@@ -252,6 +284,7 @@ SECTION_0 = section("problem", "Problem data",
     field("startTime", "Start time", "number", default=0, unit="s", group="time"),
     field("timeStep", "Time step", "number", default=0.1, unit="s", group="time", min=0),
     field("endTime", "End time", "number", default=1, unit="s", group="time"),
+    field("timeStepTable", "Time-step table", "number", default=0, visible_when=[{"field": "solverType", "equals": "dynamic"}], unit="s", help="Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.", group="time", table=True, solver_table=True),
     field("convergenceCriterion", "Convergence criterion", "enum", default="residual_criterion", options=[{"value": "residual_criterion", "label": "Residual"}, {"value": "displacement_criterion", "label": "Displacement"}, {"value": "and_criterion", "label": "Residual and displacement"}, {"value": "or_criterion", "label": "Residual or displacement"}], visible_when=[{"field": "analysisType", "equals": "non_linear"}, {"field": "solverType", "one_of": ["static", "dynamic"]}], group="nonlinear"),
     field("residualRelTol", "Residual rel. tol.", "number", default=0.0001, visible_when=[{"field": "analysisType", "equals": "non_linear"}, {"field": "convergenceCriterion", "one_of": ["residual_criterion", "and_criterion", "or_criterion"]}], group="nonlinear", min=0),
     field("residualAbsTol", "Residual abs. tol.", "number", default=1e-9, visible_when=[{"field": "analysisType", "equals": "non_linear"}, {"field": "convergenceCriterion", "one_of": ["residual_criterion", "and_criterion", "or_criterion"]}], group="nonlinear", min=0),
