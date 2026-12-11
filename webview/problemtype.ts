@@ -616,29 +616,24 @@ function fieldSourceField(
   caption.textContent = `${f.label} (from field)`;
   wrap.appendChild(caption);
   const spec = marker.fieldSource;
-  const row = (label: string, key: string, placeholder: string): void => {
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "edit-num edit-num-wide";
-    input.placeholder = placeholder;
-    input.value = typeof spec[key] === "string" || typeof spec[key] === "number" ? String(spec[key]) : "";
-    input.title = label;
-    input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => {
-      const next = { ...spec, [key]: input.value.trim() } as Record<string, JsonValue>;
-      onChange({ fieldSource: next } as unknown as JsonValue);
-    });
-    const lab = document.createElement("span");
-    lab.className = "pt-unit";
-    lab.textContent = label;
-    wrap.appendChild(input);
-    wrap.appendChild(lab);
-  };
-  row("file", "file", "source.vtu / result.mdpa");
-  row("field", "field", "TEMPERATURE");
-  const matchLab = document.createElement("span");
-  matchLab.className = "pt-unit";
-  matchLab.textContent = "match";
+  // Every commit re-reads all three live controls: the form never re-renders
+  // on edit, so merging into the render-time `spec` would drop a key committed
+  // just before (file then field keeps only the field). Unknown extra keys
+  // ride along from the last render, as before.
+  const fileInput = document.createElement("input");
+  fileInput.type = "text";
+  fileInput.className = "edit-num edit-num-wide";
+  fileInput.placeholder = "source.vtu / result.mdpa";
+  fileInput.value = typeof spec.file === "string" ? spec.file : "";
+  fileInput.title = "file";
+  fileInput.setAttribute("aria-label", "file");
+  const fieldInput = document.createElement("input");
+  fieldInput.type = "text";
+  fieldInput.className = "edit-num edit-num-wide";
+  fieldInput.placeholder = "TEMPERATURE";
+  fieldInput.value = typeof spec.field === "string" ? spec.field : "";
+  fieldInput.title = "field";
+  fieldInput.setAttribute("aria-label", "field");
   const match = document.createElement("select");
   match.className = "edit-sel";
   for (const m of ["spatial", "same"]) {
@@ -648,9 +643,31 @@ function fieldSourceField(
     match.appendChild(opt);
   }
   match.value = typeof spec.match === "string" ? String(spec.match) : "spatial";
-  match.addEventListener("change", () => {
-    onChange({ fieldSource: { ...spec, match: match.value } } as unknown as JsonValue);
-  });
+  const commit = (): void => {
+    onChange({
+      fieldSource: {
+        ...spec,
+        file: fileInput.value.trim(),
+        field: fieldInput.value.trim(),
+        match: match.value,
+      },
+    } as unknown as JsonValue);
+  };
+  fileInput.addEventListener("change", commit);
+  fieldInput.addEventListener("change", commit);
+  const row = (label: string, input: HTMLElement): void => {
+    const lab = document.createElement("span");
+    lab.className = "pt-unit";
+    lab.textContent = label;
+    wrap.appendChild(input);
+    wrap.appendChild(lab);
+  };
+  row("file", fileInput);
+  row("field", fieldInput);
+  const matchLab = document.createElement("span");
+  matchLab.className = "pt-unit";
+  matchLab.textContent = "match";
+  match.addEventListener("change", commit);
   wrap.appendChild(match);
   wrap.appendChild(matchLab);
   const constant = document.createElement("button");

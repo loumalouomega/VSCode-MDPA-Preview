@@ -78,7 +78,11 @@ async function boxSelect(x0, y0, x1, y1) {
   await page.mouse.up();
   await page.waitForTimeout(1200);
   await page.fill("#sel-smp-name", "S");
-  await (await page.$('#selection-panel button[title*="SubModelPart"]')).click();
+  // Exact label: the seed builder's "Add & create SubModelPart" shares a
+  // title substring and would silently no-op without a seed name.
+  await (await page.evaluateHandle(() =>
+    [...document.querySelectorAll("#selection-panel button")].find((b) => b.textContent.trim() === "New SubModelPart")
+  )).click();
   await page.waitForTimeout(400);
   const ids = await page.evaluate(() => {
     const m = window.SENT_MESSAGES.filter((x) => x.type === "applyOp").pop();

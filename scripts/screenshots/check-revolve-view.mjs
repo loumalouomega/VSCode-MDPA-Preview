@@ -1,13 +1,23 @@
 // Harness check for the view-only Revolve (roadmap item 24): `revolve` on doubles the displayed
 // mesh (stats change, `_revolve` layers appear), posts no applyOp/save, and `revolve off` restores
-// the original scene.
+// the original scene. Revolve needs a planar xy mesh, so the check builds its
+// own harness over the axisymmetric rectangle fixture (the default scene is 3D
+// and correctly refuses).
 // Run (after `npm run compile` + `node scripts/screenshots/build-harness.mjs`):
 //   NODE_PATH=/tmp/pw/node_modules CHROMIUM_PATH=... node scripts/screenshots/check-revolve-view.mjs
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright-core");
+execFileSync("node", [path.join(process.cwd(), "scripts", "screenshots", "build-harness.mjs")], {
+  env: {
+    ...process.env,
+    HARNESS_MESH: path.join(process.cwd(), "src", "test", "fixtures", "mdpa", "axisym_rect.mdpa"),
+  },
+  stdio: "pipe",
+});
 const harnessDir = path.resolve(process.cwd(), "out/screenshot-harness");
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
