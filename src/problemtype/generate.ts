@@ -9,6 +9,17 @@ import { materialJson } from "./materialJson";
 
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
+import { applyContact, contactRefusals } from "./contact";
+import {
+  MULTISTAGE_WRAPPER_MODULE,
+  SEQUENTIAL_ORCHESTRATOR,
+  multistageRefusals,
+  stageLabel,
+  stageOutputFolder, stageModule,
+  stageState,
+  supportsStages,
+} from "./multistage";
+import { multistageMainKratosPy, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
 import { MdpaModel, SubModelPart } from "../parser/types";
 import {
   Assignment,
@@ -29,8 +40,10 @@ import { validateFluidTimeStepping } from "./timeStepEstimate";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
-import { interfacePairProblems } from "./interfaceCheck";
+import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
+import { caseEndTime, resolveStateTables } from "./caseTables";
+import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasures";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
@@ -328,6 +341,11 @@ export async function buildProcesses(
     // The Parts pseudo-condition names the domain; it emits no process entry,
     // and neither does a condition that only marks a SubModelPart for the hooks.
     if (partIds.has(cond.id) || cond.noProcess) continue;
+    // An initial condition sampled from a field lives in the case mesh's
+    // NodalData (roadmap item 58), not in a process: the values vary per node,
+    // which no Assign process can express. The marker is validated when the
+    // sources are resolved; here it only suppresses the constant process.
+    if (isFieldSourcedAssignment(cond, a.values)) continue;
     // A coupled problemtype builds each condition against ITS domain's model part.
     const owner = domainOfCondition(decl, cond.id);
     let process = await runtime.buildProcess(cond, a, owner && ctx.domains ? { ...ctx.domains[owner.id], domains: ctx.domains } : ctx);
@@ -386,18 +404,40 @@ export async function generateCase(
   // Unit-suffixed values and case parameters become plain numbers here, before any
   // document is built; a mismatch is a warning, a bad expression a refusal.
   const resolvedState = resolveStateExpressions(decl, state);
-  state = resolvedState.state;
   warnings.push(...resolvedState.warnings);
+  // Time tables become Kratos `{name: "csv_table", …}` value objects beside a
+  // generated CSV file (roadmap item 56); refusals name the row.
+  const tablesState = resolveStateTables(decl, resolvedState.state, mdpaStem, caseEndTime(decl, resolvedState.state.values));
+  warnings.push(...tablesState.warnings);
+  state = tablesState.state;
+  // Field-source markers are validated here (a marker off an initial condition,
+  // a malformed spec or a coupled case refuses); the per-node sampling itself
+  // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
+  collectFieldSources(decl, state);
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   const values = ctx.values;
   const loadMeasures: LoadMeasure[] = [];
+  // Option-level contact refusals gate the pair checks: a wrong problemtype,
+  // analysis or parallelism is the user's first problem to fix, not the pair's
+  // parts (the same reason restartRefusals run before applyRestart).
+  const contactIssues = contactRefusals(decl.id, state.contact, { solverType: values.solverType, parallel: state.parallel !== undefined });
+  if (contactIssues.length > 0) {
+    throw new Error(`The contact options cannot be applied, so no case files were written:\n- ${contactIssues.join("\n- ")}`);
+  }
+  const stageIssues = multistageRefusals(decl, state);
+  if (stageIssues.length > 0) {
+    throw new Error(`The stage options cannot be applied, so no case files were written:\n- ${stageIssues.join("\n- ")}`);
+  }
+  const isMultistage = (state.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
   const collectionIssues = collectionProblems(decl, state, ctx.subModelParts).map((p) => p.message);
+  const contactPairs = contactPairProblems(model, state.contact, ctx.domainSize);
   const missing = [
     ...domainProblems(decl, state.assignments),
     ...interfacePairProblems(decl, model, state.assignments, ctx.domainSize),
+    ...contactPairs.filter((p) => p.severity === "error").map((p) => p.message),
     ...periodicPairProblems(model, state.assignments),
     ...collectionIssues,
     ...(collectionIssues.length === 0 ? await runtime.validate(ctx) : []),
@@ -405,6 +445,9 @@ export async function generateCase(
   if (missing.length > 0) {
     throw new Error(`The case is incomplete, so no case files were written:\n- ${missing.join("\n- ")}`);
   }
+  // Contact pair problems that do not refuse (nodes-only sides, far-apart sides)
+  // ride the warnings, so the sidebar and case_validate report them either way.
+  warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
   }
@@ -434,7 +477,17 @@ export async function generateCase(
     state
   );
   warnings.push(...parallelApplied.warnings);
-  const projectParameters = parallelApplied.document;
+  const contactApplied = applyContact(parallelApplied.document, state);
+  warnings.push(...contactApplied.warnings);
+  let projectParameters = contactApplied.document;
+  // Multi-stage cases write a project file (the orchestrator's shape) instead
+  // of a single solver document (roadmap item 57); the branch runs after the
+  // base gates, so the shared state is validated first. The wrapper module the
+  // per-stage analysis classes come from joins the extra files below.
+  const multistageFiles: { name: string; content: string }[] = [];
+  if (isMultistage) {
+    projectParameters = await buildMultistagePrimary(runtime, model, state, ctx, mdpaStem, warnings, loadMeasures, multistageFiles);
+  }
 
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
@@ -457,6 +510,12 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  // The table CSVs are ordinary case inputs beside the documents (item 56):
+  // written, hashed into the preparation record, and regenerated inside an
+  // isolated run's own workspace.
+  extraFiles.push(...tablesState.tables);
+  // The per-stage analysis-stage wrapper of a multi-stage case (item 57).
+  extraFiles.push(...multistageFiles);
   // Roadmap item 80: the patch is merged last, after every hook and before the
   // application scan, so an added linear solver or process is checked too.
   const withAdditional = applyAdditionalSettings(decl, state, projectParameters, extraFiles);
@@ -480,7 +539,8 @@ export async function generateCase(
   applications.sort();
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + (await runtime.mainScript(ctx));
+  const driverScript = isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + driverScript;
 
   return {
     projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
@@ -503,4 +563,111 @@ function parseJsonOrNull(text: string): JsonValue {
   } catch {
     return null;
   }
+}
+
+const isDocObject = (v: JsonValue | undefined): v is JsonObject => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Builds the primary document of a multi-stage case: the orchestrator project
+ * file (roadmap item 57). Each stage's `stage_settings` is built through the
+ * problemtype's own hooks with the stage's value overlay and only its active
+ * assignments' processes, so every per-stage validation runs; stage 1 imports
+ * the case mdpa through `ImportMDPAModeler` and every stage reads the shared
+ * model part (`use_input_model_part`), writes its own `vtk_output_<label>`
+ * folder, and names the generated wrapper class as its analysis stage. The
+ * wrapper module itself is returned through `files` (an extraFile beside the
+ * case, like the table CSVs).
+ */
+async function buildMultistagePrimary(
+  runtime: ProblemtypeRuntime,
+  model: MdpaModel,
+  state: CaseState,
+  ctx: GenContext,
+  mdpaStem: string,
+  warnings: string[],
+  loadMeasures: LoadMeasure[],
+  files: { name: string; content: string }[]
+): Promise<JsonObject> {
+  const decl = runtime.decl;
+  const partsIds = partsConditionIds(decl);
+  const taken = new Set<string>();
+  const labels: string[] = [];
+  const stageSettings: Record<string, JsonObject> = {};
+  for (const [i, stage] of (state.stages ?? []).entries()) {
+    const label = stageLabel(stage, i, taken);
+    labels.push(label);
+    const stageWarnings: string[] = [];
+    const stageCtx = buildGenContext(runtime, model, stageState(state, stage, partsIds), mdpaStem, stageWarnings);
+    // Every hook's own validation runs per stage: a stage may switch the
+    // analysis type, so its solver settings are validated with its values.
+    const stageProblems = await runtime.validate(stageCtx);
+    if (stageProblems.length > 0) {
+      throw new Error(`Stage "${label}" is incomplete, so no case files were written:\n- ${stageProblems.join("\n- ")}`);
+    }
+    const stageProcesses = await buildProcesses(runtime, stageCtx, stageState(state, stage, partsIds), stageWarnings, loadMeasures);
+    const doc = await buildSolverDocument(runtime, stageCtx, stageState(state, stage, partsIds), stageProcesses);
+    warnings.push(...stageWarnings.map((w) => `Stage "${label}": ${w}`));
+    // The orchestrator imports this whole string as a module and instantiates
+    // the class named by its CamelCased tail; the solver reads the shared model
+    // part, and the stage writes its own output folder.
+    doc.analysis_stage = stageModule(i);
+    if (isDocObject(doc.solver_settings)) {
+      doc.solver_settings = { ...doc.solver_settings, model_import_settings: { input_type: "use_input_model_part" } };
+    }
+    if (isDocObject(doc.output_processes) && Array.isArray(doc.output_processes.vtk_output)) {
+      doc.output_processes = {
+        ...doc.output_processes,
+        vtk_output: (doc.output_processes.vtk_output as JsonObject[]).map((entry) =>
+          isDocObject(entry.Parameters) ? { ...entry, Parameters: { ...entry.Parameters, output_path: stageOutputFolder(label) } } : entry
+        ),
+      };
+    }
+    stageSettings[label] = doc;
+  }
+  if (ctx.partsModelParts.length === 0) {
+    warnings.push("No SubModelPart assigned as Parts/body — the stages' solver settings may be incomplete.");
+  }
+  // The project: the orchestrator block, stage 1 importing the mdpa (the later
+  // stages continue on the shared Model), and one stage_settings per stage.
+  const project: JsonObject = {
+    orchestrator: {
+      name: SEQUENTIAL_ORCHESTRATOR,
+      settings: {
+        echo_level: 0,
+        execution_list: labels,
+        load_from_checkpoint: null,
+        stage_checkpoints: state.stageCheckpoints === true,
+        stage_checkpoints_folder: "checkpoints",
+      },
+    },
+    stages: Object.fromEntries(
+      labels.map((label, i) => {
+        const entry: JsonObject = { stage_settings: stageSettings[label] };
+        if (i === 0) {
+          entry.stage_preprocess = {
+            modelers: [
+              {
+                name: "KratosMultiphysics.modelers.import_mdpa_modeler.ImportMDPAModeler",
+                Parameters: { input_filename: mdpaStem, model_part_name: ctx.modelPartName },
+              },
+            ],
+          };
+        }
+        return [label, entry];
+      })
+    ),
+  };
+  // The wrapper module: one class per stage, each carrying the convergence
+  // adapter and the cooperative stop of the problemtype's monitored driver.
+  const adapter = CONVERGENCE_ADAPTERS[decl.id] ?? "kkss.structural-convergence";
+  files.push({
+    name: `${MULTISTAGE_WRAPPER_MODULE}.py`,
+    content: multistageWrapperPy({
+      analysisStage: decl.analysisStage,
+      stageClass: stageClassOf(decl.analysisStage.split(".").pop() ?? ""),
+      adapter,
+      labels,
+    }),
+  });
+  return project;
 }

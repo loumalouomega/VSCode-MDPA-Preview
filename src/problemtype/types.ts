@@ -104,6 +104,23 @@ export interface FieldSpec {
   step?: number;
   /** Draw the field under the section's collapsed "Advanced" group. */
   advanced?: boolean;
+  /**
+   * The assignment's value may be a Kratos function of x, y, z, t (roadmap
+   * item 56): a text that does not resolve against the case parameters is
+   * passed through as a string the solver parses. Only the fields whose
+   * process provably takes a function carry the flag; elsewhere a free
+   * x/y/z/t symbol keeps item 27's unknown-symbol refusal.
+   */
+  temporal?: boolean;
+  /**
+   * The assignment's value may be a time table (`{"table": "t,v; …"}` pairs
+   * text), written as Kratos' `{name: "csv_table", filename, …}` value object
+   * beside a generated CSV. Only the nodal value processes accept one —
+   * Kratos' by-direction and field processes take a constant or a function —
+   * so the flag marks exactly those fields and the item's refusals name the
+   * others.
+   */
+  table?: boolean;
   /** For `type: "ref"`: the id of the collection whose entry names are the choices. */
   refCollection?: string;
 }
@@ -592,6 +609,68 @@ export interface RestartState {
   from?: { runDirectory: string; label?: number; inputFilename?: string };
 }
 
+/**
+ * One contact pair of the structural problemtype (roadmap item 55). The slave
+ * side carries (or is) the interface the formulation ties to; the master side
+ * is what it presses against. Settings the user leaves unset are not written —
+ * Kratos' contact processes `ValidateAndAssignDefaults` the rest, so the
+ * generated document stays small and stays valid across Kratos versions.
+ */
+export interface ContactPairState {
+  /** Slave side: a SubModelPart path (its dotted name enters `contact_model_part`). */
+  slave: string;
+  /** Master side: a SubModelPart path (its dotted name enters `assume_master_slave`). */
+  master: string;
+  /** The formulation Kratos' ContactStructuralMechanicsApplication offers. */
+  formulation: "tie" | "frictionless" | "frictional" | "penalty";
+  /** Coulomb coefficient of a frictional pair (ALM or penalty); unset = 0. */
+  frictionCoefficient?: number;
+  /** The variable a mesh-tying pair ties (default DISPLACEMENT, Kratos' own default). */
+  tieVariable?: string;
+  /** Static condensation of the tying constraints (`consider_static_condensation`). */
+  staticCondensation?: boolean;
+  /** Contact search radius factor (`search_parameters.search_factor`); unset = Kratos' 3.5. */
+  searchFactor?: number;
+}
+
+/** Contact authoring (roadmap item 55). Absent = no contact. */
+export interface ContactState {
+  /** 1–10 pairs: Kratos' contact processes index them "0".."9". */
+  pairs: ContactPairState[];
+}
+
+/**
+ * One stage of a multi-stage analysis (roadmap item 57). The stages share the
+ * mesh, the materials and the SubModelPart assignments; a stage owns what
+ * differs — the analysis (solver/analysis type), its time span, which
+ * conditions are active in it, and its output cadence. Absent fields inherit
+ * the case's. The generated project runs the stages through Kratos'
+ * `SequentialOrchestrator` on one shared Model.
+ */
+export interface StageState {
+  /** The stage's name in the project file; default `stage_<n>`, slugified. */
+  label?: string;
+  /**
+   * The solver this stage uses: absent = the case's. Structural static/dynamic,
+   * convection-diffusion transient/stationary, fluid the solver strategy
+   * (see `stageChoices` in multistage.ts).
+   */
+  solverType?: string;
+  /** Linearity of this stage (the fluid's time scheme): absent = the case's. */
+  analysisType?: string;
+  /** This stage's time span; absent = 0 / the case's end. */
+  startTime?: number;
+  endTime?: number;
+  /**
+   * The condition ids active in this stage; absent = every assignment is
+   * active. The Parts pseudo-condition is always active: it marks the
+   * computing domain, it emits no process.
+   */
+  activeConditions?: string[];
+  /** This stage's output cadence; absent = the case's output settings. */
+  output?: { controlType: "step" | "time"; interval: number };
+}
+
 /** MPI variant of the case (roadmap item 32). Absent = OpenMP. */
 export interface ParallelState {
   type: "mpi";
@@ -610,6 +689,12 @@ export interface CaseState {
   restart?: RestartState;
   /** MPI/Trilinos variant (roadmap item 32). */
   parallel?: ParallelState;
+  /** Structural contact pairs (roadmap item 55). */
+  contact?: ContactState;
+  /** Ordered stages of a multi-stage analysis (roadmap item 57). */
+  stages?: StageState[];
+  /** Pickle each stage's state between stages (the orchestrator's own checkpointing) for resuming an interrupted run. */
+  stageCheckpoints?: boolean;
   /** Optional explicit Kratos output-process settings, preserved by headless workflows. */
   outputProcesses?: JsonObject;
   /**

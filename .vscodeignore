@@ -6,7 +6,7 @@
 .vscode/**
 .vscode-test/**
 .github/**
-.claude/**
+.agents/**
 .worktrees/**
 .superpowers/**
 src/**

@@ -310,10 +310,11 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
       if (session.disposed || !session.history.hasBase()) return;
       const cur = await session.history.current(opts);
       if (session.disposed) return;
-      session.lastModel = cur.model;
+      const corrected = session.refreshRuleParts(cur.model);
+      session.lastModel = corrected;
       webviewPanel.webview.postMessage({
         type: "vtkFrame",
-        ...stager.wire(cur.model, true),
+        ...stager.wire(corrected, true),
         frameIndex: session.lastFrame.frameIndex,
         stepLabel: session.lastFrame.stepLabel,
         stepLabelKind: session.lastFrame.stepLabelKind,
@@ -381,10 +382,11 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
       replayWithProgress(async (opts) => {
         const r = await session.history.replayOntoBase(opts);
         if (session.disposed) return;
-        session.lastModel = r.model;
+        const corrected = session.refreshRuleParts(r.model);
+        session.lastModel = corrected;
         webviewPanel.webview.postMessage({
           type: "vtkFrame",
-          ...stager.wire(r.model, true),
+          ...stager.wire(corrected, true),
           frameIndex: session.lastFrame.frameIndex,
           stepLabel: session.lastFrame.stepLabel,
         stepLabelKind: session.lastFrame.stepLabelKind,
@@ -758,14 +760,16 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
           );
           if (solo === undefined) return;
           // A watcher re-run reaches here too (the file grew on disk), so the
-          // edit stack is kept and re-applied rather than discarded.
-          const adopted = await adoptFrame(solo, reason !== "reload");
-          session.lastModel = adopted.model;
+          // edit stack is kept and re-applied rather than discarded. Rules
+          // re-derive before the history adopts the base (roadmap item 66).
+          const adopted = await adoptFrame(session.refreshRuleParts(solo), reason !== "reload");
+          const corrected = session.refreshRuleParts(adopted.model);
+          session.lastModel = corrected;
           session.lastFrame = { frameIndex: 0, stepLabel: "", totalFrames: 1 };
           if (!session.disposed) {
             webviewPanel.webview.postMessage({
               type: "vtkFrame",
-              ...stager.wire(adopted.model, true),
+              ...stager.wire(corrected, true),
               frameIndex: 0,
               stepLabel: "",
             totalFrames: 1,
@@ -1162,6 +1166,8 @@ const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScan
         void session.ptController?.importPresets();
       } else if (msg?.type === "ptRestartPick") {
         void session.ptController?.pickRestartRun();
+      } else if (msg?.type === "ptTableImport") {
+        void session.ptController?.importTableCsv(String(msg.key ?? ""));
       } else if (msg?.type === "ptPresetExport") {
         void session.ptController?.exportPreset(String(msg.preset ?? ""));
       } else if (msg?.type === "ptPreviewTables") {

@@ -31,7 +31,9 @@ Saved cases from earlier versions keep working: field ids are unchanged and regr
 
 ## Not provided
 
-Dam, GeoMechanics, PFEM and its variants, Stent, CDEM, DEMPFEM, FluidDEM, StenosisWizard, structural Contact, MPM and DEM. MPM needs particle generation from a background grid and DEM writes a different output and materials schema; neither fits the shared case-generation pipeline without a dedicated design.
+Dam, GeoMechanics, PFEM and its variants, Stent, CDEM, DEMPFEM, FluidDEM, StenosisWizard, MPM and DEM. MPM needs particle generation from a background grid and DEM writes a different output and materials schema; neither fits the shared case-generation pipeline without a dedicated design.
+
+Structural **Contact** left this list in 5.44.0 (roadmap item 55): it is authored for the structural problemtype from Kratos' ContactStructuralMechanicsApplication (mortar ALM frictionless/frictional, penalty and mesh tying) rather than from GiDInterface, which has no structural Contact app of its own — see [Contact](./contact).
 
 ## Updating
 

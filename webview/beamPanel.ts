@@ -13,7 +13,9 @@
 // belongs in the mdpa Properties block, and the writer copies Properties
 // verbatim from the source text — so an operation could only write it as an
 // Elemental field, creating a second source of truth that Kratos itself would
-// not read. The constant stays a viewing aid.
+// not read. The constant stays a viewing aid. Profiles (SECTION_TYPE + I22/I33
+// in Properties) draw from sections.ts; a bare area stays the equivalent
+// circle, and the local-axes overlay lives under Advanced ▸ Local axes….
 
 import { t } from "../src/parser/i18n/runtime";
 import { BeamStats } from "../src/parser/beamElements";
@@ -45,6 +47,8 @@ export interface BeamPanelState {
 export interface BeamPanelInfo extends BeamStats {
   /** The suggested constant (a twentieth of the median element length). */
   suggested: number;
+  /** Drawn shapes this session: circles (equivalent where named), rectangles, I-beams. */
+  shapes?: { circle: number; rect: number; ibeam: number; equivalent: number };
 }
 
 export interface BeamPanelHandlers {
@@ -224,8 +228,19 @@ export function renderBeamPanel(
   // --- the limit worth stating ---
   const note = document.createElement("div");
   note.className = "meshsize-summary";
-  note.textContent =
-    "Tubes are circular: a section area alone cannot orient a non-circular profile.";
+  if (info.shapes && (info.shapes.rect > 0 || info.shapes.ibeam > 0)) {
+    const parts: string[] = [];
+    if (info.shapes.circle > 0) parts.push(`${info.shapes.circle.toLocaleString()} circular`);
+    if (info.shapes.rect > 0) parts.push(`${info.shapes.rect.toLocaleString()} rectangular`);
+    if (info.shapes.ibeam > 0) parts.push(`${info.shapes.ibeam.toLocaleString()} I-beam`);
+    note.textContent =
+      `Profiles from the Properties SECTION_TYPE: ${parts.join(" · ")}. ` +
+      `The circle is the equivalent of CROSS_AREA where no profile is named or the numbers refuse it. ` +
+      `I-beam flange proportions are a fixed display convention.`;
+  } else {
+    note.textContent =
+      "Tubes are circular: a section area alone cannot orient a non-circular profile. Name SECTION_TYPE (RECT or I with I22/I33) in Properties for true profiles.";
+  }
   container.appendChild(note);
 }
 

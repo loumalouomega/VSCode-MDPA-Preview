@@ -26,7 +26,7 @@ const fineBar = (): MdpaModel => {
 };
 
 test("the installed kernel is 20.1.x and exposes adaptVolume", async () => {
-  assert.match(meshioPackageVersion()!, /^20\.(1|[2-9])/);
+  assert.match(meshioPackageVersion()!, /^(20\.(1|[2-9])|21)\./);
   const k = (await loadMeshio()) as unknown as Record<string, unknown>;
   assert.equal(typeof k.adaptVolume, "function");
 });

@@ -106,7 +106,9 @@ export function vectorConstraint(variable: string, o: ConditionBase & { unit?: s
     icon: o.icon,
     help: o.help,
     fields: [
-      { id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "vector3", default: [0, 0, 0] },
+      // The nodal process passes each component verbatim (a number, a Kratos
+      // function of x/y/z/t, or a time table) — item 56's widest path.
+      { id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "vector3", default: [0, 0, 0], temporal: true, table: true },
       { id: "constrained", label: "Fixed", type: "bool", default: o.fixed ?? true },
     ],
     processTemplate: {
@@ -138,7 +140,8 @@ export function scalarConstraint(
     icon: o.icon,
     help: o.help,
     fields: [
-      { id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0 },
+      // The nodal process takes a double, a function of x/y/z/t or a CSV table (item 56).
+      { id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0, temporal: true, table: true },
       { id: "constrained", label: "Fixed", type: "bool", default: o.fixed ?? true },
     ],
     processTemplate: {
@@ -167,8 +170,10 @@ export function vectorByDirection(variable: string, o: ConditionBase & { unit?: 
     icon: o.icon,
     help: o.help,
     fields: [
-      { id: "modulus", label: `Modulus${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0 },
-      { id: "direction", label: "Direction", type: "vector3", default: o.direction ?? [0, 0, -1] },
+      // The by-direction process takes a double or a function of x/y/z/t for the
+      // modulus (it wraps "(dir)*(modulus)" per component) — a table is refused.
+      { id: "modulus", label: `Modulus${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0, temporal: true },
+      { id: "direction", label: "Direction", type: "vector3", default: o.direction ?? [0, 0, -1], temporal: true },
     ],
     processTemplate: {
       python_module: "assign_vector_by_direction_process",
@@ -198,8 +203,10 @@ export function vectorLoadOnConditions(variable: string, o: ConditionBase & { un
     help: o.help,
     emit: o.emit,
     fields: [
-      { id: "modulus", label: `Modulus${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0 },
-      { id: "direction", label: "Direction", type: "vector3", default: o.direction ?? [0, 0, -1] },
+      // The by-direction process takes a double or a function of x/y/z/t for the
+      // modulus (it wraps "(dir)*(modulus)" per component) — a table is refused.
+      { id: "modulus", label: `Modulus${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0, temporal: true },
+      { id: "direction", label: "Direction", type: "vector3", default: o.direction ?? [0, 0, -1], temporal: true },
       ...(o.totalMode
         ? [
             {
@@ -240,7 +247,9 @@ export function scalarOnConditions(variable: string, o: ConditionBase & { unit?:
     category: o.category ?? "loads",
     icon: o.icon,
     help: o.help,
-    fields: [{ id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0 }],
+    // A non-numeric value routes to Kratos' field process, which parses a
+    // function of x/y/z/t; a table is refused (a CSV object would crash it).
+    fields: [{ id: "value", label: `Value${o.unit ? ` [${o.unit}]` : ""}`, type: "number", default: o.dflt ?? 0, temporal: true }],
     processTemplate: {
       python_module: "assign_scalar_variable_to_conditions_process",
       kratos_module: "KratosMultiphysics",

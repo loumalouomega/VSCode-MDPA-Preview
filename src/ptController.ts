@@ -25,7 +25,9 @@ import { checkRestart, listRestartLabels, resolveStateRestart, restartIdentity }
 import type { PreparationHandoff } from "./problemtype/preparation";
 import { planRunWorkspace, runWorkspaceFolder, snapshotRunInputs, type RunInputSnapshot } from "./problemtype/runWorkspace";
 import { planCaseMesh } from "./problemtype/caseMesh";
+import { resolveFieldSources } from "./problemtype/fieldSourceResolve";
 import { preflightCase } from "./problemtype/preflight";
+import { rulePreflightStates } from "./rulePartsIO";
 import { readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
 import { materialTablesFromCase } from "./problemtype/materialsJsonPlot";
@@ -267,6 +269,32 @@ export class PtController {
     this.post({ type: "ptRestartPicked", runDirectory: rel, label: label.value });
   }
 
+  /**
+   * Time-table CSV import (roadmap item 56): the webview's Import CSV… button
+   * asks for a file; the host reads it and replies `ptTableImported` with the
+   * text, addressed by the key the webview gave (`key`), so the editor that
+   * asked fills itself. Two-column `time,value` text, rows on newlines.
+   */
+  async importTableCsv(key: string): Promise<void> {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectMany: false,
+      openLabel: "Import time table",
+      filters: { "Time table": ["csv", "txt", "dat"], "All files": ["*"] },
+    });
+    if (!picked || picked.length === 0) return;
+    try {
+      const stat = await fs.promises.stat(picked[0].fsPath);
+      if (stat.size > 4_000_000) {
+        this.post({ type: "ptTableImported", key, problem: "The file is larger than 4 MB; a time table is a few hundred rows." });
+        return;
+      }
+      const text = await fs.promises.readFile(picked[0].fsPath, "utf8");
+      this.post({ type: "ptTableImported", key, text });
+    } catch (err) {
+      this.post({ type: "ptTableImported", key, problem: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   /** Copies a preset file chosen by the user into the library. */
   async importPresets(): Promise<void> {
     const picked = await vscode.window.showOpenDialog({
@@ -413,6 +441,10 @@ export class PtController {
       // The sidebar re-runs this on every edit, so the quality layer is capped
       // lower than MCP's default; the cap is stated in the finding when hit.
       const restartCheck = checkRestart(path.dirname(this.fsPath), this.stem, this.fsPath, state);
+      // Rule-defined SubModelParts (roadmap item 66): the sidecar rules
+      // evaluated against this model. An empty rule is an error finding (the
+      // case refuses to generate); a missing one only warns.
+      const ruleStates = rulePreflightStates(model, this.fsPath);
       const report = await preflightCase(runtime, model, restartCheck.state, this.stem, {
         restartProblems: restartCheck.problems,
         isMdpaSource: meshExtname(this.fsPath) === ".mdpa",
@@ -420,6 +452,7 @@ export class PtController {
         // An exported CAD mesh carries its handoff receipt beside it; the
         // findings say whether this case's assignments still describe it.
         handoff: readHandoff(this.fsPath),
+        ruleParts: ruleStates.states,
       });
       if (this.disposed || seq !== this.preflightSeq) return;
       this.post({ type: "ptPreflight", active: true, counts: report.counts, findings: report.findings });
@@ -557,6 +590,18 @@ export class PtController {
       vscode.window.showWarningMessage(`Unknown problemtype "${state.problemtypeId}".`);
       return false;
     }
+    // Rule-defined SubModelParts (roadmap item 66): an empty rule keeps its
+    // old ids and refuses generation, the same verdict `case_validate` and
+    // the MCP `case_generate` report.
+    const ruleStates = rulePreflightStates(model, this.fsPath);
+    const ruleEmpty = ruleStates.states.filter((s) => s.status === "empty");
+    if (ruleEmpty.length > 0) {
+      const message =
+        `Case generation refused: ${ruleEmpty.map((s) => `rule-defined SubModelPart "${s.path}" matched nothing (${s.reason ?? "no reason given"}) — its previous ids were kept`).join("; ")}.`;
+      this.post({ type: "ptStatus", kind: "error", message });
+      vscode.window.showErrorMessage(message);
+      return false;
+    }
     // An isolated run writes into its own workspace and generates from the
     // snapshot copied there; everything else works in the case's own folder.
     const caseDir = workspace?.runDirectory ?? this.caseDir;
@@ -567,7 +612,8 @@ export class PtController {
       // source is always converted — see planCaseMesh.
       const isMdpaSource = meshExtname(meshPath) === ".mdpa";
       const plan = planCaseMesh(runtime, model, state, this.stem, isMdpaSource);
-      const caseModel = plan.caseModel;
+      const fieldResolved = await resolveFieldSources(caseDir, plan.caseModel, state, runtime.decl);
+      const caseModel = fieldResolved.model;
       const files: string[] = [];
       if (plan.shouldWriteMesh) {
         let sourceText: string | undefined;
@@ -612,15 +658,16 @@ export class PtController {
       const handoff = this.handoff();
       const prepared = writePreparedCase({ directory: caseDir, sourcePath: meshPath, restart: restartIdentity(caseDir, generating),
         solverMeshPath: domainStems[0] ?? path.join(caseDir, `${plan.caseStem}.mdpa`), runtime, state,
-        generated: out, warnings: plan.warnings, extraMeshPaths: domainStems.slice(1),
+        generated: out, warnings: [...plan.warnings, ...fieldResolved.warnings], extraMeshPaths: domainStems.slice(1),
         // The run identity is recorded only for an isolated workspace: an
         // in-folder case file is shared by every run and identifies none.
         ...(workspace ? { run: { runId: workspace.runId } } : {}),
         // The CAD export chain, when this mesh came with one: identity only.
-        ...(handoff ? { handoff } : {}) });
+        ...(handoff ? { handoff } : {}),
+        ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
       files.push(...prepared.written.map(file => path.basename(file)));
       this.post({ type: "ptStatus", kind: "generated", files });
-      const allWarnings = [...plan.warnings, ...out.warnings];
+      const allWarnings = [...plan.warnings, ...fieldResolved.warnings, ...out.warnings];
       if (allWarnings.length > 0) {
         vscode.window.showWarningMessage(`Case generated with warnings: ${allWarnings.join(" ")}`);
       }

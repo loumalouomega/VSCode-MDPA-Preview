@@ -63,19 +63,23 @@ test("audit covers every registered reader's live options capability", async () 
   const optionsAware = new Set([
     "abaqus_fil", "ansys_rst", "ansys_rst_cyclic", "ansysinp", "cgns", "ensight",
     "exodus", "frd", "gid", "gltf", "gmsh", "lsdyna_binout", "lsdyna_d3plot", "med",
-    "marc_t19", "nastran_h5", "nastran_op2", "openfoam", "pvtp", "pvtu",
-    "radioss_th", "tecplot", "unv", "vtkhdf", "xdmf", "xplt", "elmer", "febio",
+    "marc_t19", "nastran_h5", "nastran_op2", "openfoam", "pvtp", "pvtu", "pvti",
+    "pvtr", "pvts", "radioss_th", "tecplot", "unv", "vtkhdf", "xdmf", "xplt", "elmer", "febio",
     "femap", "mfem",
+    // 21.0.0: eight more options-aware readers (measured live). 3mf, gifti,
+    // freesurfer, openvdb and plot3d stay false (no step axis); adcirc, las,
+    // nek5000, pyfr, selafin and ugrid_nc join the true set.
+    "adcirc", "las", "nek5000", "pyfr", "selafin", "ugrid_nc",
   ]);
   const audited = [
-    "abaqus", "abaqus_fil", "ansys", "ansys_rst", "ansysinp", "avsucd", "cad_json",
+    "3mf", "abaqus", "abaqus_fil", "adcirc", "ansys", "ansys_rst", "ansysinp", "avsucd", "cad_json",
     "cgns", "code_aster", "dex", "dolfin", "dxf", "elmer", "ensight", "exodus", "febio", "femap",
-    "flac3d", "flux", "frd", "freefem", "gid", "gltf", "gmsh", "h5m", "hmf", "iges", "ip",
-    "libmesh", "lsdyna", "lsdyna_d3plot", "marc", "marc_t19", "med", "medit",
+    "flac3d", "flux", "frd", "freefem", "freesurfer", "gid", "gifti", "gltf", "gmsh", "h5m", "hmf", "iges", "ip",
+    "las", "libmesh", "lsdyna", "lsdyna_d3plot", "marc", "marc_t19", "med", "medit",
     "mfem", "mff", "mfm", "mphbin", "mphtxt", "nastran", "nastran_h5",
-    "nastran_op2", "netgen", "off", "openfoam", "patran", "pcd", "permas",
-    "pvtp", "pvtu", "radioss", "step", "su2", "tecplot", "tetgen", "triangle", "ugrid",
-    "unv", "vtkhdf", "wkt", "xdmf", "xplt", "xyz", "z88",
+    "nastran_op2", "nek5000", "netgen", "off", "openfoam", "openvdb", "patran", "pcd", "permas", "plot3d",
+    "pvtp", "pvtu", "pvti", "pvtr", "pvts", "pyfr", "radioss", "selafin", "step", "su2", "tecplot", "tetgen", "triangle", "ugrid",
+    "ugrid_nc", "unv", "vtkhdf", "wkt", "xdmf", "xplt", "xyz", "z88",
   ].sort();
   const readers = [...new Set(Object.values(MESHIO_READ_CANDIDATES).flat())].sort();
   assert.deepEqual(readers, audited, "new reader keys require a temporal audit");
@@ -331,18 +335,27 @@ test("a non-transient multi-zone Tecplot file reads ALL its zones, not just the 
   }
 });
 
-test("EnSight rejects a complete transient case even with both valid geometry frames staged", async () => {
+test("EnSight reads a transient case since 21.0.0, probed rather than header-cheap", async () => {
+  // meshio++ 21.0.0 learned transient EnSight: the same two-step.case that
+  // earlier builds refused with /transient.*not supported/ now reports
+  // timeValues [0, 1] and selects both steps distinctly. readMetadata still
+  // falls back to a full read to compute them, so `.case`/`.geo` join the
+  // probe list (like `.frd`) instead of the header-cheap in-file list.
   const m = await staged();
   // Positive controls: neither a missing companion nor an invalid geometry
-  // file can explain the failure to read the temporal case.
+  // file can explain the temporal read.
   const frames = [0, 1].map((i) => m.readMesh(`/two-step.000${i}.geo`, "ensight"));
   assert.equal(Math.max(...frames[0].points), 1);
   assert.equal(Math.max(...frames[1].points), 2);
-  assert.throws(() => m.readMetadata("/two-step.case", "ensight"), /transient.*not supported/);
+  const md = m.readMetadata("/two-step.case", "ensight");
+  assert.deepEqual(md.timeValues, [0, 1]);
+  assert.equal(md.fellBackToFullRead, true);
   for (const timeStep of [0, 1]) {
-    assert.throws(() => m.readMeshSelective("/two-step.case", { format: "ensight", timeStep }), /transient.*not supported/);
+    const raw = m.readMeshSelective("/two-step.case", { format: "ensight", timeStep });
+    assert.equal(Math.max(...raw.points), timeStep + 1);
   }
   assert.ok(!IN_FILE_TIMELINE_EXTENSIONS.includes(".case"));
+  assert.ok(!IN_FILE_TIMELINE_EXTENSIONS.includes(".geo"));
 });
 
 test("HMF's single-grid schema is not a temporal candidate (static capability control)", async () => {

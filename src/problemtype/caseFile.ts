@@ -161,6 +161,48 @@ function readRestart(raw: unknown, warnings: string[]): import("./types").Restar
 }
 
 /**
+ * `contact`: the structural contact pairs (roadmap item 55). Tolerant per pair;
+ * a malformed pair is dropped with a warning, an empty result is not stored,
+ * which keeps a case without contact byte-identical on disk.
+ */
+function readContact(raw: unknown, warnings: string[]): import("./types").ContactState | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw) || !Array.isArray(raw.pairs)) {
+    warnings.push("Case contact settings were malformed and ignored.");
+    return undefined;
+  }
+  const FORMULATIONS = ["tie", "frictionless", "frictional", "penalty"];
+  const pairs: import("./types").ContactPairState[] = [];
+  for (const entry of raw.pairs) {
+    const e = entry as {
+      slave?: unknown;
+      master?: unknown;
+      formulation?: unknown;
+      frictionCoefficient?: unknown;
+      tieVariable?: unknown;
+      staticCondensation?: unknown;
+      searchFactor?: unknown;
+    };
+    if (typeof e?.slave !== "string" || typeof e?.master !== "string" || !FORMULATIONS.includes(String(e?.formulation))) {
+      warnings.push("Skipped a malformed contact pair (it needs slave, master and a known formulation).");
+      continue;
+    }
+    const coefficient = Number(e.frictionCoefficient);
+    const searchFactor = Number(e.searchFactor);
+    pairs.push({
+      slave: e.slave,
+      master: e.master,
+      formulation: String(e.formulation) as import("./types").ContactPairState["formulation"],
+      ...(FORMULATIONS.slice(2).includes(String(e.formulation)) && Number.isFinite(coefficient) ? { frictionCoefficient: coefficient } : {}),
+      ...(typeof e.tieVariable === "string" && e.tieVariable ? { tieVariable: e.tieVariable } : {}),
+      ...(e.staticCondensation === true ? { staticCondensation: true } : {}),
+      ...(Number.isFinite(searchFactor) && searchFactor > 0 ? { searchFactor } : {}),
+    });
+  }
+  return pairs.length > 0 ? { pairs } : undefined;
+}
+
+/**
  * `collections`: collectionId → entries. A malformed entry is dropped with a
  * warning (the rest survive); names and types are NOT checked against a
  * declaration here — the case file is read before one is chosen, and
@@ -219,6 +261,53 @@ function readAdditionalSettings(raw: unknown, warnings: string[]): Record<string
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/**
+ * `stages`: the ordered stages of a multi-stage analysis (roadmap item 57).
+ * Tolerant per stage; a malformed stage is dropped with a warning, an empty
+ * result is not stored.
+ */
+function readStages(raw: unknown, warnings: string[]): import("./types").StageState[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    warnings.push('"stages" is not an array — ignored.');
+    return undefined;
+  }
+  const out: import("./types").StageState[] = [];
+  for (const entry of raw) {
+    const e = entry as {
+      label?: unknown;
+      solverType?: unknown;
+      analysisType?: unknown;
+      startTime?: unknown;
+      endTime?: unknown;
+      activeConditions?: unknown;
+      output?: unknown;
+    };
+    if (!isRecord(e)) {
+      warnings.push("Skipped a malformed stage (it must be an object).");
+      continue;
+    }
+    const start = Number(e.startTime);
+    const end = Number(e.endTime);
+    const interval = e.output !== undefined && isRecord(e.output) ? Number((e.output as { interval?: unknown }).interval) : NaN;
+    out.push({
+      ...(typeof e.label === "string" && e.label.trim() ? { label: e.label } : {}),
+      // Which values are valid depends on the problemtype: the generator refuses a wrong one by name.
+      ...(typeof e.solverType === "string" && e.solverType ? { solverType: e.solverType } : {}),
+      ...(typeof e.analysisType === "string" && e.analysisType ? { analysisType: e.analysisType } : {}),
+      ...(Number.isFinite(start) ? { startTime: start } : {}),
+      ...(Number.isFinite(end) ? { endTime: end } : {}),
+      ...(Array.isArray(e.activeConditions) && e.activeConditions.length > 0
+        ? { activeConditions: e.activeConditions.filter((c): c is string => typeof c === "string") }
+        : {}),
+      ...(e.output !== undefined && isRecord(e.output) && Number.isFinite(interval) && interval > 0
+        ? { output: { controlType: (e.output as { controlType?: unknown }).controlType === "time" ? "time" as const : "step" as const, interval } }
+        : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** Parses a case file; returns undefined state when nothing usable is inside. */
 export function parseCaseJson(text: string): { state?: CaseState; warnings: string[] } {
   const warnings: string[] = [];
@@ -256,6 +345,15 @@ export function parseCaseJson(text: string): { state?: CaseState; warnings: stri
       ...(isRecord(raw.parallel) && raw.parallel.type === "mpi"
         ? { parallel: { type: "mpi" as const, ...(raw.parallel.partitionInMemory === true ? { partitionInMemory: true } : {}), ...(raw.parallel.solver === "amesos" || raw.parallel.solver === "multi_level" ? { solver: raw.parallel.solver } : {}) } }
         : {}),
+      ...(() => {
+        const contact = readContact(raw.contact, warnings);
+        return contact ? { contact } : {};
+      })(),
+      ...(() => {
+        const stages = readStages(raw.stages, warnings);
+        return stages ? { stages } : {};
+      })(),
+      ...(raw.stageCheckpoints === true ? { stageCheckpoints: true } : {}),
       ...(isRecord(raw.outputProcesses) ? { outputProcesses: raw.outputProcesses as import("./types").JsonObject } : {}),
       ...(() => {
         const additionalSettings = readAdditionalSettings(raw.additionalSettings, warnings);
@@ -329,6 +427,16 @@ export function runFilePath(meshFsPath: string): string {
  */
 export function stopFilePath(meshFsPath: string): string {
   return `${sidecarBase(meshFsPath)}.kratosstop`;
+}
+
+/**
+ * The rule-defined SubModelParts: `<stem>.kratosrules.json` (roadmap item 66).
+ * Each entry keeps the selector beside the part it defines, so a remesh, a
+ * refinement or a re-export from CAD can re-derive the membership instead of
+ * invalidating it. Same stem rule as every other sidecar.
+ */
+export function ruleFilePath(meshFsPath: string): string {
+  return `${sidecarBase(meshFsPath)}.kratosrules.json`;
 }
 
 /** Where a detached run tees its output: `<stem>.kratosrun.log`. */

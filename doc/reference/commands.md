@@ -50,7 +50,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `reduceField` | Record a global scalar (min/max/mean/...) of a field | `variable` (field, required), `kind` (enum: Nodal/Elemental/Conditional), `reduction` (enum: min/max/minAbs/maxAbs/mean/std/median/sum/count/q1/q3/iqr, required), `output` (string) | `reduceField variable=T reduction=max` |
 | `writeMeshSizeFields` | Persist NODAL_H / ELEMENT_H into the mesh | `target` (enum: nodal/element/both, required) | `writeMeshSizeFields target=both` |
 | `markComponents` | Write COMPONENT_INDEX (connected bodies) | `output` (string), `fragmentFraction` (number) | `markComponents` |
-| `fieldGradient` | Gradient / divergence / curl of a nodal field | `variable` (field, required), `operator` (enum: gradient/divergence/curl), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
+| `fieldGradient` | Gradient / divergence / curl of a nodal field | `variable` (field, required), `operator` (enum: gradient/divergence/curl/vorticity_magnitude/q_criterion/lambda2/strain_rate/green_lagrange/helicity), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
 | `fieldHessian` | Hessian of a scalar nodal field | `variable` (field, required), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldHessian variable=T` |
 | `estimateError` | Zienkiewicz-Zhu error indicator of a nodal field | `variable` (field, required), `marking` (enum: none/absolute/fraction/dorfler), `markingValue` (number), `output` (string) | `estimateError variable=T marking=fraction markingValue=0.3` |
 | `sdfDistance` | Signed distance to a surface (file, SubModelPart or the mesh skin) | `path` (string), `part` (part), `skin` (bool), `sign` (enum: pseudonormal/winding/none), `band` (number), `output` (string) | `sdfDistance part=Wall` |
@@ -147,6 +147,8 @@ Every command accepted by the command line. The table below is generated from `C
 | `meshSize` | Mesh size panel | `state` (enum: on/off) | `meshSize` |
 | `spheres` | Sphere/particle rendering panel | `state` (enum: on/off) | `spheres` |
 | `beams` | Beam rendering panel | `state` (enum: on/off) | `beams` |
+| `shells` | Shell section slab panel | `state` (enum: on/off) | `shells` |
+| `axes` | Local axes panel | `state` (enum: on/off) | `axes` |
 | `normals` | Face normals overlay | `state` (enum: on/off) | `normals` |
 | `integrals` | Field integrals panel | `state` (enum: on/off) | `integrals` |
 | `streamlines` | Streamlines panel | `state` (enum: on/off) | `streamlines` |

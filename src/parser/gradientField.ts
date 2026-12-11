@@ -25,9 +25,13 @@
  * `gradient` of an `nc`-component field has `3 * nc` components, row-major as
  * [component][derivative] — so a scalar gives 3 and a 3-vector gives 9.
  * `divergence` gives 1 and `curl` gives 3, and both need a 2- or 3-component
- * input. The width is read back from the returned mesh's components map rather
- * than assumed, so an upstream change surfaces as a rejected result instead of
- * a silently misinterpreted array.
+ * input, as do the 21.0.0 quantities built from the gradient:
+ * `vorticity_magnitude`, `q_criterion` and `lambda2` give 1 component, and
+ * `strain_rate` and `green_lagrange` the six of a symmetric tensor
+ * (`xx yy zz xy yz zx`); `helicity` is `u . curl u`, one component. The width
+ * is read back from the returned mesh's components map rather than assumed,
+ * so an upstream change surfaces as a rejected result instead of a silently
+ * misinterpreted array.
  *
  * ## The two caveats worth surfacing to a user
  *
@@ -44,13 +48,28 @@ import { MdpaDiagnostic, MdpaModel } from "./types";
 import { derivativeDimensions } from "./fieldDimensions";
 import { prepareMeshioOp, expectCount, attachNodalField, requireNodalSource, nodeIdsOf } from "./meshioAdapter";
 
-export type GradientOperator = "gradient" | "divergence" | "curl";
+export type GradientOperator =
+  | "gradient"
+  | "divergence"
+  | "curl"
+  | "vorticity_magnitude"
+  | "q_criterion"
+  | "lambda2"
+  | "strain_rate"
+  | "green_lagrange"
+  | "helicity";
 export type GradientMethod = "green-gauss" | "least-squares";
 
 export const GRADIENT_OPERATORS: readonly GradientOperator[] = [
   "gradient",
   "divergence",
   "curl",
+  "vorticity_magnitude",
+  "q_criterion",
+  "lambda2",
+  "strain_rate",
+  "green_lagrange",
+  "helicity",
 ];
 export const GRADIENT_METHODS: readonly GradientMethod[] = [
   "green-gauss",
@@ -60,7 +79,7 @@ export const GRADIENT_METHODS: readonly GradientMethod[] = [
 export interface GradientParams {
   /** The NODAL field to differentiate. */
   variable: string;
-  /** Default `gradient`. `divergence`/`curl` need a 2- or 3-component field. */
+  /** Default `gradient`. `divergence`/`curl` and the 21.0.0 derived quantities need a 2- or 3-component field. */
   operator?: GradientOperator;
   /**
    * `green-gauss` (default) applies the divergence theorem over the cell's own
@@ -76,7 +95,7 @@ export interface GradientResult {
   model: MdpaModel;
   /** The field that was created, or "" when the op was a noop. */
   output: string;
-  /** Components of the new field: 3/9 for gradient, 1 for divergence, 3 for curl. */
+  /** Components of the new field: 3/9 for gradient, 1 for divergence, 3 for curl, 1/6/1 for the 21.0.0 derived quantities. */
   components: number;
   /** Nodes whose value could not be computed and came back NaN. */
   numSkipped: number;

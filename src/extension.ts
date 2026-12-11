@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
 import { setRuntimeLocale } from "./parser/i18n/runtime";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -345,6 +346,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("kratos.mdpa.beamGlyphs", () =>
       postOrExplain({ type: "beams" }, "show beam elements")
     ),
+    vscode.commands.registerCommand("kratos.mdpa.shellSections", () =>
+      postOrExplain({ type: "shells" }, "show shell sections")
+    ),
+    vscode.commands.registerCommand("kratos.mdpa.localAxes", () =>
+      postOrExplain({ type: "axes" }, "show local axes")
+    ),
     vscode.commands.registerCommand("kratos.mdpa.meshSize", () =>
       postOrExplain({ type: "meshSize" }, "inspect mesh size")
     ),
@@ -370,7 +377,9 @@ export function activate(context: vscode.ExtensionContext): void {
       async (caseDir: string, opts?: { excludeNewest?: boolean; outputFolder?: string }) => {
         // An optimization case writes its design fields elsewhere (the folder
         // its optimization_parameters.json names); every other case uses vtk_output.
-        const folder = opts?.outputFolder ?? "vtk_output";
+        // A multi-stage case (roadmap item 57) writes one folder per stage —
+        // Open results lands on the LAST stage, the final state of the run.
+        const folder = opts?.outputFolder ?? lastStageOutputFolder(caseDir) ?? "vtk_output";
         const outDir = path.join(caseDir, folder);
         let names: string[] = [];
         try {

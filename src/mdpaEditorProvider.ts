@@ -281,8 +281,9 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       if (session.disposed || !session.history.hasBase()) return;
       const cur = await session.history.current(opts);
       if (session.disposed) return;
-      session.lastModel = cur.model;
-      postEdited(cur.model, cur.highlightNodes);
+      const corrected = session.refreshRuleParts(cur.model);
+      session.lastModel = corrected;
+      postEdited(corrected, cur.highlightNodes);
       webviewPanel.webview.postMessage({ type: "opState", ...session.history.state() });
     };
 
@@ -301,8 +302,9 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       replayWithProgress(async (runOpts) => {
         const r = await session.history.replayOntoBase({ ...runOpts, ...opts });
         if (session.disposed) return;
-        session.lastModel = r.model;
-        postEdited(r.model, r.highlightNodes);
+        const corrected = session.refreshRuleParts(r.model);
+        session.lastModel = corrected;
+        postEdited(corrected, r.highlightNodes);
         webviewPanel.webview.postMessage({ type: "opState", ...session.history.state() });
         if (r.noops > 0) {
           vscode.window.showWarningMessage(
@@ -482,7 +484,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         }
         session.currentGroup = undefined;
         session.frameFile = fsPath;
-        const model = await parseMdpaFile(
+        const parsed = await parseMdpaFile(
           fsPath,
           (phase, bytesRead, totalBytes) => {
             if (!session.disposed) {
@@ -496,6 +498,9 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
           },
           loadSignal
         );
+        // Rule-defined parts (roadmap item 66) re-derive on every reload from
+        // disk, before the history adopts its base.
+        const model = session.refreshRuleParts(parsed);
         session.lastModel = model;
         // Two questions, and they used to share one boolean — which is how a
         // re-parse came to destroy work.
@@ -907,6 +912,8 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         void session.ptController?.importPresets();
       } else if (msg?.type === "ptRestartPick") {
         void session.ptController?.pickRestartRun();
+      } else if (msg?.type === "ptTableImport") {
+        void session.ptController?.importTableCsv(String(msg.key ?? ""));
       } else if (msg?.type === "ptPresetExport") {
         void session.ptController?.exportPreset(String(msg.preset ?? ""));
       } else if (msg?.type === "ptPreviewTables") {

@@ -15,6 +15,8 @@ export interface RecordPanelState {
   bookmarks: { name: string; state: CameraState }[];
   progress?: { done: number; total: number };
   canEncode: boolean;
+  /** H.264/MP4 availability at the draft's size (probed per host; open-source Chromium builds lack it). */
+  canEncodeMp4: boolean;
   message?: string;
   draft?: RecordManifest;
   drafts: RecordManifest[];
@@ -87,11 +89,12 @@ export function renderRecordPanel(root: HTMLElement, state: RecordPanelState, h:
     const exclude = document.createElement("input"); exclude.type = "checkbox"; exclude.checked = r.excluded.includes(state.selected); exclude.disabled = busy; exclude.onchange = () => review({ excluded: exclude.checked ? [...r.excluded, state.selected] : r.excluded.filter(i => i !== state.selected) }); row("Exclude this frame", exclude);
     number("Playback FPS", r.fps, 1, s.format === "gif" ? 50 : 60, fps => review({ fps }));
     select("Loop (preview / GIF)", r.loop ? "forever" : "once", [["forever", "Forever"], ["once", "Once"]], value => review({ loop: value === "forever" }));
-    const matte = document.createElement("input"); matte.type = "color"; matte.value = r.matte; matte.disabled = busy; matte.onchange = () => review({ matte: matte.value }); row("GIF / WebM matte", matte);
-    select("Export format", s.format, [["png", "Numbered PNG frames"], ["gif", "GIF (256 colors)"], ...(state.canEncode ? [["webm", "WebM video"] as [string, string]] : [])], value => set({ format: value as RecordFormat }));
-    if (!state.canEncode) { const reason = document.createElement("p"); reason.textContent = t("WebM encoding is unavailable in this environment. GIF and PNG remain available."); root.append(reason); }
+    const matte = document.createElement("input"); matte.type = "color"; matte.value = r.matte; matte.disabled = busy; matte.onchange = () => review({ matte: matte.value }); row("GIF / video matte", matte);
+    select("Export format", s.format, [["png", "Numbered PNG frames"], ["gif", "GIF (256 colors)"], ...(state.canEncode ? [["webm", "WebM video"] as [string, string]] : []), ...(state.canEncodeMp4 ? [["mp4", "MP4 video (H.264)"] as [string, string]] : [])], value => set({ format: value as RecordFormat }));
+    if (!state.canEncode && !state.canEncodeMp4) { const reason = document.createElement("p"); reason.textContent = t("Video encoding is unavailable in this environment. GIF and PNG remain available."); root.append(reason); }
+    else if (!state.canEncodeMp4) { const reason = document.createElement("p"); reason.textContent = t("MP4/H.264 encoding is unavailable in this environment. WebM, GIF and PNG remain available."); root.append(reason); }
     const count = includedFrames(d).length; const timing = document.createElement("p"); timing.textContent = `${count} included frames · ${(count / r.fps).toFixed(2)} s. Source time labels do not control playback.`; root.append(timing);
-    root.append(button(state.playing ? "Pause preview" : "Play preview", h.onPlay, busy || !count), button("Export…", h.onExport, busy || !count || (s.format === "webm" && !state.canEncode)), button("Discard draft", h.onDiscard, busy));
+    root.append(button(state.playing ? "Pause preview" : "Play preview", h.onPlay, busy || !count), button("Export…", h.onExport, busy || !count || ((s.format === "webm" && !state.canEncode) || (s.format === "mp4" && !state.canEncodeMp4))), button("Discard draft", h.onDiscard, busy));
   } else if (d) root.append(button("Discard draft", h.onDiscard, busy));
   if (state.progress) { const p = document.createElement("progress"); p.max = state.progress.total || 1; p.value = state.progress.done; const label = document.createElement("span"); label.className = "record-progress-label"; label.textContent = `${state.progress.done} / ${state.progress.total}`; root.append(p, label, button("Cancel", h.onCancel)); }
   const message = document.createElement("div"); message.setAttribute("role", "status"); message.textContent = state.message ?? "Captured drafts are stored locally until discarded."; root.append(message);

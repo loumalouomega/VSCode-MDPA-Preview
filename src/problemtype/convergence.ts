@@ -57,6 +57,11 @@ export interface ConvergenceStep {
    * them `nonlinearIteration` counts coupling iterations.
    */
   couplingResiduals?: (number | null)[];
+  /**
+   * Multi-stage drivers only (roadmap item 57): the stage this step belongs
+   * to, as the wrapper named it. Absent on a single-stage record.
+   */
+  stage?: string;
   /** 0-based; increments whenever step or time goes backwards. */
   segment: number;
 }
@@ -151,6 +156,7 @@ export function parseConvergenceJsonl(text: string): ParsedConvergence {
     if (finite(rec.nonlinearIteration)) step.nonlinearIteration = rec.nonlinearIteration;
     if (typeof rec.residualUnavailableReason === "string") step.residualUnavailableReason = rec.residualUnavailableReason;
     if (typeof rec.error === "string") step.error = rec.error;
+    if (typeof rec.stage === "string") step.stage = rec.stage;
     if (Array.isArray(rec.couplingResiduals)) {
       step.couplingResiduals = rec.couplingResiduals.map((v) => (finite(v) && v >= 0 ? v : null));
     }
@@ -174,7 +180,10 @@ export interface ConvergenceSummary {
   /** Records read (progress). */
   steps: number;
   segments: number;
+  /** Step counters going backwards, not counting multi-stage boundaries. */
   restarts: number;
+  /** The stage of the last record (multi-stage runs only). */
+  stage?: string;
   lastStep?: number;
   lastTime?: number;
   /** An `end` record closed the stream (process completion, as the script saw it). */
@@ -212,13 +221,16 @@ export function summarizeConvergence(parsed: ParsedConvergence, runStatus?: stri
     if (s.residual !== undefined) residualAvailable = true;
   }
   const segments = steps.length ? steps[steps.length - 1].segment + 1 : 0;
+  // A new stage restarts the step counter by design: not a solver restart.
+  const stageBoundaries = steps.filter((s, i) => i > 0 && s.stage !== steps[i - 1].stage && s.segment !== steps[i - 1].segment).length;
 
   const base: ConvergenceSummary = {
     verdict: "unavailable",
     reason: "",
     steps: steps.length,
     segments,
-    restarts: Math.max(0, segments - 1),
+    restarts: Math.max(0, segments - 1 - stageBoundaries),
+    ...(last?.stage ? { stage: last.stage } : {}),
     completed: parsed.ended,
     convergedSteps: converged,
     notConvergedSteps: notConverged,
@@ -340,7 +352,7 @@ const sci = (v: number): string => (v !== 0 && (Math.abs(v) < 1e-3 || Math.abs(v
 /** The one-line label for the Kratos Runs tree. Decisions live here, not in the view. */
 export function convergenceRowText(s: ConvergenceSummary): string {
   if (!s.steps) return "Convergence — no records yet";
-  const parts = [`step ${s.lastStep}`];
+  const parts = [...(s.stage ? [s.stage] : []), `step ${s.lastStep}`];
   if (s.last?.residual !== undefined) parts.push(`res ${sci(s.last.residual)}`);
   if (s.last?.convergenceRatio !== undefined) parts.push(`ratio ${sci(s.last.convergenceRatio)}`);
   if (s.adapter && COUPLING_ADAPTERS.has(s.adapter) && s.last?.nonlinearIteration !== undefined) {

@@ -379,14 +379,17 @@ export const fluid = defineProblemtype(
         category: "constraints",
         icon: "ptConstraint",
         fields: [
-          { id: "modulus", label: "|v| [m/s]", type: "number", default: 1.0 },
+          // `apply_inlet_process` takes the modulus as a double or a function of
+          // x/y/z/t (the old modulusExpression field, now redundant, still wins
+          // while it is set); a table is refused by the by-direction process.
+          { id: "modulus", label: "|v| [m/s]", type: "number", default: 1.0, temporal: true },
           {
             id: "modulusExpression",
             label: "|v| expression",
             type: "string",
             default: "",
             advanced: true,
-            help: "A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above.",
+            help: "A Kratos expression in the inlet's own coordinates and the current time t, e.g. 0.1214*(1-cos(0.1*pi*t))*y*(1-y). When set it replaces the numeric |v| above. Superseded by item 56: the |v| field itself takes the same function now.",
           },
           {
             id: "intervalStart",
@@ -438,7 +441,9 @@ export const fluid = defineProblemtype(
         category: "constraints",
         icon: "ptConstraint",
         fields: [
-          { id: "value", label: "Pressure [Pa]", type: "number", default: 0 },
+          // apply_outlet_process delegates to AssignScalarVariableProcess, which
+          // takes a double, a function of x/y/z/t or a CSV table (item 56).
+          { id: "value", label: "Pressure [Pa]", type: "number", default: 0, temporal: true, table: true },
           { id: "hydrostatic", label: "Add hydrostatic contribution", type: "bool", default: false },
           {
             id: "hTop",

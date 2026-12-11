@@ -135,6 +135,83 @@ export interface BeamGlyphData {
   count: number;
 }
 
+/** Per-cell outer dimensions for a non-circular profile. */
+export interface BeamProfileGlyphData {
+  /** Midpoint x,y,z per cell — the glyph anchor. */
+  centers: Float32Array;
+  /** Endpoint-to-endpoint vector per cell: direction AND length. */
+  axes: Float32Array;
+  /** Outer section height (local y) and width (local z) per cell. */
+  heights: Float32Array;
+  widths: Float32Array;
+  /** Cells in the arrays above. */
+  count: number;
+}
+
+/**
+ * Rectangular tubes: a unit box along +X per cell, scaled per component by
+ * `[length, h·thickness, w·thickness]` in its own local frame. `thickness`
+ * multiplies the section only, never the length — the same knob contract as
+ * `beamGlyphSet`.
+ */
+export function beamBoxGlyphSet(data: BeamProfileGlyphData, thickness: number): GlyphSet {
+  const scales = new Float32Array(data.count * 3);
+  const sizes = new Float32Array(data.count);
+  for (let i = 0; i < data.count; i++) {
+    const o = i * 3;
+    const length = Math.hypot(data.axes[o], data.axes[o + 1], data.axes[o + 2]);
+    scales[o] = length;
+    scales[o + 1] = data.heights[i] * thickness;
+    scales[o + 2] = data.widths[i] * thickness;
+    sizes[i] = Math.max(data.heights[i], data.widths[i]) / 2;
+  }
+  return {
+    anchors: data.centers,
+    arrays: [
+      { name: "axis", values: data.axes, components: 3, role: "vectors" },
+      { name: "beamScale", values: scales, components: 3, role: "array" },
+      { name: "radius", values: sizes, components: 1, role: "scalars" },
+    ],
+    source: { kind: "boxX" },
+    orientationArray: "axis",
+    scaleArray: "beamScale",
+    scaleMode: "components",
+    scaleFactor: 1,
+  };
+}
+
+/**
+ * I-beam tubes: the unit I section along +X per cell, scaled per component by
+ * `[length, h·thickness, w·thickness]`. The unit section's flange/web
+ * proportions are fixed (a display convention, stated in the Beams panel);
+ * per-cell height and width come from the solved inertias.
+ */
+export function beamIBeamGlyphSet(data: BeamProfileGlyphData, thickness: number): GlyphSet {
+  const scales = new Float32Array(data.count * 3);
+  const sizes = new Float32Array(data.count);
+  for (let i = 0; i < data.count; i++) {
+    const o = i * 3;
+    const length = Math.hypot(data.axes[o], data.axes[o + 1], data.axes[o + 2]);
+    scales[o] = length;
+    scales[o + 1] = data.heights[i] * thickness;
+    scales[o + 2] = data.widths[i] * thickness;
+    sizes[i] = Math.max(data.heights[i], data.widths[i]) / 2;
+  }
+  return {
+    anchors: data.centers,
+    arrays: [
+      { name: "axis", values: data.axes, components: 3, role: "vectors" },
+      { name: "beamScale", values: scales, components: 3, role: "array" },
+      { name: "radius", values: sizes, components: 1, role: "scalars" },
+    ],
+    source: { kind: "iBeamX" },
+    orientationArray: "axis",
+    scaleArray: "beamScale",
+    scaleMode: "components",
+    scaleFactor: 1,
+  };
+}
+
 /**
  * Tubes: a unit cylinder along +X per cell, anchored at the midpoint,
  * oriented by the endpoint vector and scaled per component by

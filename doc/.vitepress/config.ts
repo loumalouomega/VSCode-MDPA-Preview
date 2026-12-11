@@ -44,6 +44,7 @@ export default defineConfig({
           { text: 'Field Visualization', link: '/guide/field-visualization' },
           { text: 'Sphere / Particle Elements', link: '/guide/sphere-elements' },
           { text: 'Beam / Line Elements', link: '/guide/beam-elements' },
+          { text: 'Shell Sections & Local Axes', link: '/guide/shell-sections' },
           { text: 'Volume View', link: '/guide/volume-view' },
           { text: 'Face Normals', link: '/guide/face-normals' },
           { text: 'Field Integrals', link: '/guide/field-integrals' },
@@ -72,6 +73,7 @@ export default defineConfig({
           { text: 'Linked Previews', link: '/guide/linked-previews' },
           { text: 'Compare in Split', link: '/guide/compare-split' },
           { text: 'Recording a Video', link: '/guide/video-recording' },
+          { text: 'Headless Rendering', link: '/guide/headless-rendering' },
           { text: 'Rendering Backend', link: '/guide/renderer' },
           { text: 'Settings Reference', link: '/guide/settings' }
         ]
@@ -81,6 +83,8 @@ export default defineConfig({
         items: [
           { text: 'Running Kratos Simulations', link: '/guide/simulation' },
           { text: 'Running a Case', link: '/guide/running-a-case' },
+          { text: 'Contact', link: '/guide/contact' },
+          { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
           { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
           { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
           { text: 'Structural Optimization', link: '/guide/optimization' },
@@ -142,6 +146,7 @@ export default defineConfig({
             { text: 'Field Visualization', link: '/guide/field-visualization' },
             { text: 'Sphere / Particle Elements', link: '/guide/sphere-elements' },
             { text: 'Beam / Line Elements', link: '/guide/beam-elements' },
+            { text: 'Shell Sections & Local Axes', link: '/guide/shell-sections' },
             { text: 'Volume View', link: '/guide/volume-view' },
             { text: 'Face Normals', link: '/guide/face-normals' },
             { text: 'Field Integrals', link: '/guide/field-integrals' },
@@ -170,6 +175,7 @@ export default defineConfig({
             { text: 'Linked Previews', link: '/guide/linked-previews' },
           { text: 'Compare in Split', link: '/guide/compare-split' },
             { text: 'Recording a Video', link: '/guide/video-recording' },
+            { text: 'Headless Rendering', link: '/guide/headless-rendering' },
             { text: 'Rendering Backend', link: '/guide/renderer' },
             { text: 'Settings Reference', link: '/guide/settings' }
           ]
@@ -180,6 +186,8 @@ export default defineConfig({
           items: [
             { text: 'Running Kratos Simulations', link: '/guide/simulation' },
             { text: 'Running a Case', link: '/guide/running-a-case' },
+            { text: 'Contact', link: '/guide/contact' },
+            { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
             { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
           { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
             { text: 'Structural Optimization', link: '/guide/optimization' },

@@ -2168,6 +2168,8 @@ input.outline-label-input {
   #meshsize-panel,
   #sphere-panel,
   #beam-panel,
+  #shell-panel,
+  #axes-panel,
   #volume-panel,
   #integral-panel,
   #streamline-panel,
@@ -2212,7 +2214,7 @@ input.outline-label-input {
    out of the top of the viewport. The panels scroll internally
    (`overflow-y: auto`), so the lost height costs nothing but a scrollbar on a
    short window. */
-:is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
+:is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel, #ale-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
@@ -3014,6 +3016,8 @@ input.outline-label-input {
 #meshsize-panel,
 #sphere-panel,
 #beam-panel,
+#shell-panel,
+#axes-panel,
 #volume-panel,
 #integral-panel,
 #streamline-panel,
@@ -3827,6 +3831,46 @@ input.outline-label-input {
   border: 1px solid var(--ds-hairline);
   font-size: var(--ui-fs-label);
   opacity: 0.85;
+}
+/* The Output card's contact-result suggestions (roadmap item 55): variable-name
+   chips that add themselves to the nodal-vars list on click. */
+.pt-contact-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-s-1);
+}
+button.pt-chip {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button.pt-chip:hover {
+  opacity: 1;
+  border-color: var(--ds-border);
+}
+/* Time-value forms (roadmap item 56): a function's preview curve under its
+   input, and the case-table grid's action row. */
+.pt-fn-spark-box {
+  flex-basis: 100%;
+  display: block;
+}
+.pt-fn-spark {
+  width: 140px;
+  height: 30px;
+  display: block;
+}
+.pt-fn-spark polyline {
+  stroke: var(--ds-primary);
+  stroke-width: 1.5;
+}
+.pt-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-s-1);
+}
+.pt-table-nested {
+  flex-basis: 100%;
 }
 
 /* Stage captions: the separators between Domain / Conditions / Solution /

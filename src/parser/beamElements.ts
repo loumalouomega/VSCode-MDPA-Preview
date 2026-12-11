@@ -29,8 +29,11 @@
  *    but never on their own say-so.
  *
  * Known limit, stated here so it is not rediscovered as a bug: the drawn tube
- * is circular. Orienting a non-circular profile needs a roll angle about the
- * beam axis, which the section area alone does not carry.
+ * is circular when only a section AREA is known. Orienting a non-circular
+ * profile needs a roll angle about the beam axis, which the section area
+ * alone does not carry — `LOCAL_AXIS_2`/ANG_ROT orient the frame (see
+ * sections.ts), and named SECTION_TYPE profiles draw as rectangles or
+ * I-beams.
  */
 
 import { EntityBlock, MdpaModel } from "./types";

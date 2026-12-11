@@ -221,7 +221,10 @@ const norm3 = (v: number[]): number => Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 
 const MOVING_LOAD_FIELDS: FieldSpec[] = [
   { id: "modulus", label: "Modulus [N]", type: "number", default: 0 },
   { id: "direction", label: "Direction", type: "vector3", default: [0, 0, -1] },
-  { id: "velocity", label: "Velocity [m/s]", type: "number", default: 1 },
+  // `SetMovingLoadProcess` documents velocity as "a double or a function of
+  // time, written as a string"; its `load` vector is composed here from the
+  // numeric modulus and direction, so only the velocity takes a function.
+  { id: "velocity", label: "Velocity [m/s]", type: "number", default: 1, temporal: true },
   { id: "motionDirection", label: "Motion direction", type: "vector3", default: [1, 0, 0] },
   { id: "origin", label: "Origin [m]", type: "vector3", default: [0, 0, 0] },
   {
@@ -268,7 +271,9 @@ function movingLoadProcess(cond: ConditionSpec, a: Assignment, ctx: GenContext):
       variable_name: "POINT_LOAD",
       load: unit.map((x) => modulus * x),
       direction: asVec3(movingValue(a, "motionDirection"), [1, 0, 0]),
-      velocity: asNum(movingValue(a, "velocity"), 1),
+      // A function velocity passes through (Kratos takes "a double or a
+      // function of time"); a number keeps the numeric form.
+      velocity: (movingValue(a, "velocity") ?? 1) as JsonValue,
       origin: asVec3(movingValue(a, "origin")),
       motion_type: asStr(movingValue(a, "motionType"), "base"),
     },

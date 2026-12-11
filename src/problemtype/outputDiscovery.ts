@@ -13,6 +13,23 @@ export function resultCompanions(file: string): string[] {
   const text = /\.(xdmf|xmf|pvd|pvtu|pvtp)$/i.test(file) ? fs.readFileSync(file, 'utf8') : undefined;
   return meshCompanionNames(path.basename(file), ext, text).map(name => path.resolve(path.dirname(file), name));
 }
+/**
+ * The output folder of a multi-stage case's LAST stage (roadmap item 57), the
+ * final state of the run; undefined for every other case. Opening, packing and
+ * converting "the results" mean this folder.
+ */
+export function lastStageOutputFolder(caseDir: string): string | undefined {
+  try {
+    const parameters: unknown = JSON.parse(fs.readFileSync(path.join(caseDir, 'ProjectParameters.json'), 'utf8'));
+    if (!object(parameters) || !object(parameters.orchestrator) || !object(parameters.stages)) return undefined;
+    const list = object(parameters.orchestrator.settings) ? parameters.orchestrator.settings.execution_list : undefined;
+    const labels = Array.isArray(list) ? list : Object.keys(parameters.stages);
+    const last = labels[labels.length - 1];
+    return typeof last === 'string' && /^[A-Za-z0-9_-]+$/.test(last) ? `vtk_output_${last}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export function discoverOutputs(directory: string): OutputDiscovery {
   const root = path.resolve(directory);
   const out: OutputDiscovery = { results: [], companions: [], missing: [], findings: [], unsafe: [] };
@@ -37,7 +54,28 @@ export function discoverOutputs(directory: string): OutputDiscovery {
     const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<[^>]+>/g, '.*');
     specs.push({ folder, pattern: new RegExp(`^${escaped}.*\\.(?:${extensions})$`, 'i') });
   };
-  if (parameters.output_processes === undefined) {
+  // A multi-stage project (roadmap item 57) holds each stage's output processes
+  // in `stages.<name>.stage_settings`; every stage writes its own folder, whose
+  // name carries the stage label. It has no top-level output_processes.
+  if (object(parameters.stages) && object(parameters.orchestrator)) {
+    for (const [label, stage] of Object.entries(parameters.stages)) {
+      if (!object(stage)) continue;
+      const settings = object(stage.stage_settings) ? stage.stage_settings : undefined;
+      const outputs = settings && object(settings.output_processes) ? settings.output_processes : undefined;
+      if (!outputs) { out.findings.push(`Stage ${label} declares no output processes.`); continue; }
+      let found = false;
+      for (const group of Object.values(outputs)) for (const entry of Array.isArray(group) ? group : []) {
+        if (!object(entry)) continue;
+        const module = String(entry.python_module ?? 'unknown');
+        const p = object(entry.Parameters) ? entry.Parameters : {};
+        if (module === 'vtk_output_process') {
+          found = true;
+          destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
+        } else out.findings.push(`Unsupported output process in stage ${label}: ${module}.`);
+      }
+      if (!found) out.findings.push(`Stage ${label} declares no vtk_output process.`);
+    }
+  } else if (parameters.output_processes === undefined) {
     destination('vtk_output', '', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
     out.findings.push('Legacy case without output_processes: using vtk_output.');
   } else if (object(parameters.output_processes)) {

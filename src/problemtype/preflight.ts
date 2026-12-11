@@ -34,6 +34,7 @@ import { isFieldVisible } from "./layout";
 import { planCaseMesh } from "./caseMesh";
 import { sharedNodeConflicts } from "./nodeConflicts";
 import { ransPeriodicIdProblems } from "./periodicCheck";
+import { contactPairProblems, type ContactPairProblem } from "./interfaceCheck";
 import { FLUID_NOT_BOUNDARY, NO_SKIN } from "./builtins/fluid";
 import { handoffFindings, type HandoffRead } from "./handoff";
 import {
@@ -41,6 +42,7 @@ import {
   domainOfLaw,
   generateCase,
   partsConditionIds,
+  resolveDomainSize,
   subModelPartPaths,
 } from "./generate";
 
@@ -116,6 +118,13 @@ export interface PreflightOptions {
    * not repeat the same reason in another wording.
    */
   restartProblems?: string[];
+  /**
+   * Rule-defined SubModelParts evaluated against this model (roadmap item 66).
+   * The caller (sidebar, `case_validate`) resolves the sidecar rules and
+   * passes the outcome; an `empty` rule keeps its old ids and is an error
+   * (the case refuses to generate), a `missing` one only a warning.
+   */
+  ruleParts?: { path: string; status: "empty" | "missing"; reason?: string }[];
 }
 
 export const DEFAULT_QUALITY_MAX_ELEMENTS = 200_000;
@@ -158,6 +167,40 @@ function related(a: string, b: string): boolean {
   return covers(a, b) || covers(b, a);
 }
 
+/**
+ * Findings for rule-defined SubModelParts evaluated against the model
+ * (roadmap item 66). An empty rule keeps its previous ids — so the part still
+ * lists entities, and the `part-empty` checks above stay quiet — but the case
+ * cannot generate until the rule matches again: that is the error. A rule
+ * whose part is missing (deleted, or never created) only warns: there is
+ * nothing to solve with, but also nothing stale to protect.
+ */
+export function rulePartFindings(
+  states: NonNullable<PreflightOptions["ruleParts"]>
+): Finding[] {
+  const out: Finding[] = [];
+  for (const s of states) {
+    if (s.status === "empty") {
+      out.push({
+        severity: "error",
+        code: "rule-part-empty",
+        message:
+          `Rule-defined SubModelPart "${s.path}" matched nothing${s.reason ? ` (${s.reason})` : ""} — ` +
+          `its previous ids were kept, and the case cannot generate until the rule matches again.`,
+        target: { smpPath: s.path },
+      });
+    } else {
+      out.push({
+        severity: "warning",
+        code: "rule-part-missing",
+        message: `Rule "${s.path}" names a SubModelPart that is not in the mesh — the rule was kept.`,
+        target: { smpPath: s.path },
+      });
+    }
+  }
+  return out;
+}
+
 /** Splits `generateCase`'s "...:\n- a\n- b" refusal into its individual problems. */
 function refusalLines(message: string): string[] {
   const bullets = message
@@ -166,6 +209,11 @@ function refusalLines(message: string): string[] {
     .map((l) => l.slice(2).trim())
     .filter((l) => l.length > 0);
   return bullets.length > 0 ? bullets : [message.trim()];
+}
+
+/** The domain size the generated case will use (the model's, clamped to the declaration's). */
+function domainSizeOf(model: MdpaModel, runtime: ProblemtypeRuntime): 2 | 3 {
+  return resolveDomainSize(runtime, model, []);
 }
 
 /** Generator warnings the structural layer reports itself, with a target. */
@@ -316,7 +364,16 @@ export async function preflightCase(
     // A collection problem keeps its own code and the part it names, so the
     // card can frame it; the wording is the generator's, so it is not repeated.
     const byMessage = new Map(collectionProblems(decl, state, [...knownPaths]).map((p) => [p.message, p]));
+    const contactMessage = (p: ContactPairProblem): string => p.message;
+    const byContactMessage = new Map(
+      contactPairProblems(model, state.contact, domainSizeOf(model, runtime)).map((p) => [contactMessage(p), p])
+    );
     for (const line of refusalLines(message)) {
+      const contact = byContactMessage.get(line);
+      if (contact) {
+        add("error", contact.code, line, contact.target ? { ...contact.target } : undefined);
+        continue;
+      }
       const problem = byMessage.get(line);
       if (problem) add("error", problem.code, line, problem.smpPath ? { smpPath: problem.smpPath } : undefined);
       else add("error", "generate-refused", line);
@@ -324,6 +381,14 @@ export async function preflightCase(
   }
 
   for (const problem of opts.restartProblems ?? []) add("error", "restart-source", problem);
+
+  // Contact pair problems that do not refuse (nodes-only sides, far-apart
+  // sides) are deterministic, so they are added directly with their code and
+  // target; the errors of the same list arrived through the refusal above.
+  for (const p of contactPairProblems(model, state.contact, domainSizeOf(model, runtime))) {
+    if (p.severity === "error") continue;
+    add(p.severity, p.code, p.message, p.target ? { ...p.target } : undefined);
+  }
 
   // --- 2. Assignments and materials against the mesh and the declaration. ---
   const seen = new Set<string>();
@@ -448,6 +513,11 @@ export async function preflightCase(
   if (state.assignments.length + state.materials.length > 0 && unusedPaths.length > 0) {
     add("info", "part-unused", `${unusedPaths.length} SubModelPart(s) are not used by any assignment or material: ${listNames(unusedPaths)}.`);
   }
+
+  // --- 4b. Rule-defined SubModelParts (roadmap item 66): the caller resolved
+  // the sidecar rules against this model. An empty rule is an error (the case
+  // refuses to generate); a missing one only warns.
+  if (opts.ruleParts) findings.push(...rulePartFindings(opts.ruleParts));
 
   // --- 5. Properties references. ---
   if (model.properties !== undefined) {

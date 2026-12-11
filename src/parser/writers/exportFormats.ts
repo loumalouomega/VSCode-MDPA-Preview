@@ -115,6 +115,20 @@ export const EXPORT_FORMAT_LABELS: Record<ExportableExtension, string> = {
   ".xml": "DOLFIN XML (simplicial only)",
   ".xmf": "XDMF (.xmf)",
   ".xyz": "Point Cloud (XYZ, no cells)",
+  // meshio++ 21.0.0: one canonical write target per new key (see
+  // meshioFormats.ts). `.nc` is the UGRID netCDF target; `.vdb` needs its
+  // provider add-on and throws naming it when absent.
+  ".3mf": "3MF",
+  ".grd": "ADCIRC",
+  ".gii": "GIFTI",
+  ".las": "LAS point cloud (no cells)",
+  ".re2": "Nek5000",
+  ".pyfrm": "PyFR",
+  ".slf": "Selafin/Telemac",
+  ".nc": "UGRID netCDF",
+  ".p3d": "PLOT3D",
+  ".pial": "FreeSurfer surface",
+  ".vdb": "OpenVDB (needs provider)",
 };
 
 /** One group of export formats, for the File ▸ Export and outline menus. */
@@ -134,7 +148,7 @@ export const EXPORT_MENU_GROUPS: readonly ExportGroup[] = [
   { label: "VTK", extensions: [".vtk", ".vtu", ".vtp", ".vtm", ".xdmf", ".vtkhdf"] },
   {
     label: "Surface",
-    extensions: [".stl", ".obj", ".ply", ".off", ".dxf", ".wkt", ".pcd", ".xyz"],
+    extensions: [".stl", ".obj", ".ply", ".off", ".dxf", ".wkt", ".pcd", ".xyz", ".3mf", ".gii", ".pial", ".las"],
   },
   {
     label: "Solvers",
@@ -142,6 +156,10 @@ export const EXPORT_MENU_GROUPS: readonly ExportGroup[] = [
       ".msh", ".mesh", ".meshb", ".inp", ".bdf", ".unv", ".vol", ".su2", ".dat",
       ".avs", ".f3grid", ".pf3", ".mfm", ".mphtxt", ".post", ".ugrid", ".poly",
       ".k", ".xml",
+      // meshio++ 21.0.0: ADCIRC, Nek5000, PyFR, Selafin and PLOT3D join the
+      // solver meshes (one canonical target each; `.14`/`.srf`/`.fld`/
+      // `.p3dfmt` stay read-only aliases).
+      ".grd", ".re2", ".pyfrm", ".slf", ".p3d",
       // Each writes a SECOND file (.node / .geo), returned as a companion by
       // writeMeshioBytes exactly like XDMF's .h5; refused up front by
       // exportEligibility.ts when the mesh has no representable cells.
@@ -172,8 +190,9 @@ export const EXPORT_MENU_GROUPS: readonly ExportGroup[] = [
   // is writable since meshio++ 9.9.0 and carries SubModelParts as families;
   // `.exo` writes lossily (block names survive as SubModelParts, but genuine
   // SubModelParts and time steps do not) — see MESHIO_WRITE_FORMAT's docblock
-  // in meshioFormats.ts for what each one measured.
-  { label: "HDF5 / netCDF", extensions: [".cgns", ".h5m", ".hmf", ".med", ".exo"] },
+  // in meshioFormats.ts for what each one measured. 21.0.0 adds UGRID netCDF
+  // (`.nc`) and OpenVDB (`.vdb`, needs its provider add-on).
+  { label: "HDF5 / netCDF", extensions: [".cgns", ".h5m", ".hmf", ".med", ".exo", ".nc", ".vdb"] },
   // meshio++ field-only formats: geometry is dropped, only point fields kept.
   { label: "Fields", extensions: [".dex", ".ip", ".mff"] },
   // Write-only figure formats: a 2D/3D-projected drawing, not a re-readable mesh.

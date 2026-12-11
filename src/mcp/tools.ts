@@ -55,6 +55,7 @@ import { assertFreshElmerDestination } from "../parser/caeFiles";
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
@@ -76,6 +77,19 @@ import type { StreamSeeds } from "../parser/streamlines";
 import { pathlinesToModel } from "../parser/particleTrace";
 import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
+import {
+  findHeadlessBrowser,
+  resolveRenderSize,
+  resolveRenderView,
+  renderPageHtml,
+  taggedJson,
+  fileMediaBase,
+  makeRenderDir,
+  findMediaDir,
+  HEADLESS_THEME_VARS,
+} from "../parser/headlessRender";
+import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
+import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { probeAlongPath, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import {
   computeSectionResultant,
@@ -171,7 +185,8 @@ import { getRuntimeWiring } from "../parser/runtimeWiring";
 import { writeXlsx } from "../parser/writers/xlsxWriter";
 import { computeMeshQuality } from "../parser/meshQuality";
 import { computeSolverMetrics, SOLVER_METRIC_KEYS, SolverMetricKey } from "../parser/elementMetrics";
-import { SelectionSeed, resolveSeed } from "../parser/selectionCore";
+import { SelectionSeed, describeSeed, resolveSeed } from "../parser/selectionCore";
+import { createSubModelPart } from "../parser/subModelPartTree";
 import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduce";
 import { computeMeshSize } from "../parser/meshSize";
 import { watertightReport } from "../parser/watertight";
@@ -187,12 +202,26 @@ import {
   undefinedConstraintIds,
 } from "../parser/constraintsParser";
 import { beamStats, defaultBeamRadius } from "../parser/beamElements";
+import { beamLocalAxes, sectionRecords, shellCells } from "../parser/render/sections";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
+import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";
+import { stageChoices, supportsStages } from "../problemtype/multistage";
 import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 import { generateCase, subModelPartPaths } from "../problemtype/generate";
 import { solverDocumentNames } from "../problemtype/documentNames";
-import { preflightCase } from "../problemtype/preflight";
+import { preflightCase, rulePartFindings } from "../problemtype/preflight";
+import {
+  RuleChange,
+  SavedRulePart,
+  applyRuleParts,
+  describeRuleChange,
+  evaluateRuleParts,
+  isRuleSeed,
+  ruleSeedRefusal,
+  summarizeRuleIds,
+} from "../parser/ruleParts";
+import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
 import { readHandoff } from "../problemtype/handoffFile";
 import { handoffIdentity } from "../problemtype/handoff";
 import { preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
@@ -206,6 +235,7 @@ import { adviseElementSize, adviseWavelengthSize } from "../problemtype/sizeAdvi
 import { unitOfField } from "../problemtype/materialCatalog";
 import { runQuantityPlotRecipe } from "../problemtype/runQuantityPlot";
 import { planCaseMesh } from "../problemtype/caseMesh";
+import { resolveFieldSources } from "../problemtype/fieldSourceResolve";
 import {
   BUILTIN_PRESETS,
   MaterialPreset,
@@ -565,6 +595,74 @@ export async function meshHeaderInfo(fsPath: string, inputFormat?: string): Prom
   };
 }
 
+/**
+ * Rule-defined SubModelParts (roadmap item 66) for the read-only tools: the
+ * sidecar rules beside `meshPath`, evaluated against `model`. The quality
+ * pass runs only when a quality rule needs it.
+ */
+function evaluatedRules(
+  model: MdpaModel,
+  meshPath: string
+): {
+  rules: SavedRulePart[];
+  warnings: string[];
+  empty: { path: string; reason: string }[];
+  missing: { path: string }[];
+} {
+  const loaded = loadRuleParts(meshPath);
+  if (loaded.rules.length === 0) return { rules: [], warnings: loaded.warnings, empty: [], missing: [] };
+  const report = loaded.rules.some((r) => r.seed.kind === "quality") ? computeMeshQuality(model) : undefined;
+  const live = evaluateRuleParts(model, loaded.rules, report);
+  const empty: { path: string; reason: string }[] = [];
+  const missing: { path: string }[] = [];
+  for (const e of live) {
+    if (!findSubModelPart(model, e.rule.path)) missing.push({ path: e.rule.path });
+    else if (e.empty) empty.push({ path: e.rule.path, reason: e.reason ?? "The rule matched no entities in this mesh." });
+  }
+  return { rules: loaded.rules, warnings: loaded.warnings, empty, missing };
+}
+
+/** The `mesh_info` section for rule-defined parts: rule, live membership and last evaluation. */
+function rulePartsSection(model: MdpaModel, meshPath: string): object {
+  const { rules, warnings, empty } = evaluatedRules(model, meshPath);
+  if (rules.length === 0) return {};
+  const emptyPaths = new Set(empty.map((e) => e.path));
+  return {
+    ruleParts: rules.map((r) => {
+      const part = findSubModelPart(model, r.path);
+      return {
+        path: r.path,
+        seed: r.seed,
+        description: describeSeed(r.seed),
+        inMesh: part !== undefined,
+        ...(part
+          ? {
+              counts: {
+                elements: part.elementIds.length,
+                conditions: part.conditionIds.length,
+                geometries: part.geometryIds.length,
+                nodes: part.nodeIds.length,
+              },
+            }
+          : {}),
+        ...(emptyPaths.has(r.path) ? { empty: true } : {}),
+        ...(r.lastEvaluation
+      ? {
+          lastEvaluation: {
+            elements: r.lastEvaluation.elements,
+            conditions: r.lastEvaluation.conditions,
+            geometries: r.lastEvaluation.geometries,
+            empty: r.lastEvaluation.empty,
+            ...(r.lastEvaluation.reason !== undefined ? { reason: r.lastEvaluation.reason } : {}),
+          },
+        }
+      : {}),
+      };
+    }),
+    ...(warnings.length > 0 ? { rulePartWarnings: warnings } : {}),
+  };
+}
+
 export async function meshInfo(args: {
   path: string;
   inputFormat?: string;
@@ -680,6 +778,8 @@ export async function meshInfo(args: {
   // cells in question, so every other report is unchanged.
   const spheres = sphereStats(model);
   const beams = beamStats(model);
+  const sections = sectionRecords(model);
+  const shellData = shellCells(model);
   const measures = computePartMeasures(model, args.revolveAbout ? { revolveAbout: args.revolveAbout } : {});
   // Nodes referenced by no cell connectivity (connectivity-only: a node listed
   // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
@@ -841,6 +941,38 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    // Per-Properties section data plus the elements no local frame can be
+    // built for (roadmap item 59): the headless counterpart of the Shell
+    // sections and Local axes panels. Reported when the mesh carries any
+    // section variable or any beam/shell cell to take an axis from.
+    ...(() => {
+      const axes = beamLocalAxes(model);
+      const hasAxesCells = axes.order.length + shellData.cells.length > 0;
+      if (sections.length === 0 && !hasAxesCells) return {};
+      return {
+        sections: {
+          ...(sections.length > 0
+            ? {
+                properties: sections.map((s) => ({
+                  propertyId: s.propertyId,
+                  ...(s.thickness !== undefined ? { thickness: s.thickness } : {}),
+                  ...(s.shellOffset !== 0 ? { shellOffset: s.shellOffset } : {}),
+                  ...(s.crossArea !== undefined ? { crossArea: s.crossArea } : {}),
+                  ...(s.i22 !== undefined ? { i22: s.i22 } : {}),
+                  ...(s.i33 !== undefined ? { i33: s.i33 } : {}),
+                  ...(s.torsionalInertia !== undefined ? { torsionalInertia: s.torsionalInertia } : {}),
+                  ...(s.angRot !== 0 ? { angRot: s.angRot } : {}),
+                  shape: s.shape,
+                })),
+              }
+            : {}),
+          ...(shellData.cells.length > 0 || shellData.skipped > 0
+            ? { shellCells: shellData.cells.length, ...(shellData.skipped > 0 ? { shellSkipped: shellData.skipped } : {}) }
+            : {}),
+          ...(hasAxesCells ? { unresolvableLocalAxes: axes.unresolvable } : {}),
+        },
+      };
+    })(),
     ...(isolatedIds.length > 0
       ? {
           isolatedNodes: {
@@ -850,6 +982,10 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    // Rule-defined SubModelParts (roadmap item 66): the part's rule, its live
+    // membership and the stored last evaluation. Reported only when the
+    // mesh's sidecar carries rules, so every other report is unchanged.
+    ...rulePartsSection(model, args.path),
     diagnostics: diagnosticsBlock(model),
   };
 }
@@ -1818,7 +1954,27 @@ export async function meshTransform(args: {
     throw new Error("No operations: provide `ops` (array of op records) or `recipePath`.");
   }
   const applied = await applyRecipeToModel(src.model, raw, execution.signal, execution.progress);
-  const model = applied.model;
+  // Rule-defined SubModelParts (roadmap item 66): the recipe's topology ops
+  // carry parts structurally; the rules re-derive them exactly, and the
+  // corrected membership is what gets written. The rules travel to the output
+  // sidecar so the chain stays alive across files.
+  const destPath = args.outputPath ?? args.path;
+  const ruleLoaded = loadRuleParts(args.path);
+  let model = applied.model;
+  let ruleChanges: RuleChange[] = [];
+  let ruleEmpty: { path: string; reason: string }[] = [];
+  if (ruleLoaded.rules.length > 0) {
+    const needsQuality = ruleLoaded.rules.some((r) => r.seed.kind === "quality");
+    const persisted = applyRulesAndPersist(
+      model,
+      ruleLoaded.rules,
+      destPath,
+      needsQuality ? computeMeshQuality(model) : undefined
+    );
+    model = persisted.model;
+    ruleChanges = persisted.changes;
+    ruleEmpty = persisted.empty;
+  }
   const outcomes = applied.outcomes;
   const { path: written, report } = await writeModelReported(
     model,
@@ -1838,7 +1994,16 @@ export async function meshTransform(args: {
     outputPath: written,
     report,
     outcomes,
-    warnings,
+    warnings: [...warnings, ...ruleLoaded.warnings],
+    ...(ruleLoaded.rules.length > 0
+      ? {
+          ruleParts: {
+            evaluated: ruleLoaded.rules.length,
+            ...(ruleChanges.length > 0 ? { changes: ruleChanges.map(describeRuleChange) } : {}),
+            ...(ruleEmpty.length > 0 ? { empty: ruleEmpty } : {}),
+          },
+        }
+      : {}),
     diagnostics: diagnosticsBlock(model),
     nodeCount: { before: src.model.nodeCount, after: model.nodeCount },
     elementCount: { before: countByKind(src.model, "Elements"), after: countByKind(model, "Elements") },
@@ -1980,8 +2145,22 @@ export async function meshBatchTransform(args: {
       process: async (entry, signal) => {
         const src = await loadMesh(entry.input, undefined, undefined, undefined, undefined, undefined, signal);
         const applied = await applyRecipeToModel(src.model, raw!, signal);
-        const w: string[] = [];
-        const { report } = await writeModelReported(applied.model, entry.output, src.sourceText, undefined, w, {
+        // Rule-defined parts (roadmap item 66), same as mesh_transform: the
+        // corrected membership is what gets written, and the rules travel to
+        // the output sidecar.
+        const ruleLoaded = loadRuleParts(entry.input);
+        let model = applied.model;
+        if (ruleLoaded.rules.length > 0) {
+          const needsQuality = ruleLoaded.rules.some((r) => r.seed.kind === "quality");
+          model = applyRulesAndPersist(
+            model,
+            ruleLoaded.rules,
+            entry.output,
+            needsQuality ? computeMeshQuality(model) : undefined
+          ).model;
+        }
+        const w: string[] = [...ruleLoaded.warnings];
+        const { report } = await writeModelReported(model, entry.output, src.sourceText, undefined, w, {
           sourceFile: entry.input,
           ops: applied.operations,
           provenance: args.provenance,
@@ -3044,6 +3223,162 @@ export async function meshExportTable(args: {
   };
 }
 
+/**
+ * Headless rendering of a saved view (roadmap item 64): given a mesh or
+ * result path plus an optional saved view (inline object, `.kratosview.json`
+ * sidecar, or a named view template), render one PNG in a headless Chromium.
+ *
+ * Write-class: writes a PNG. This is a rendering of a view, not an editor
+ * mirror, so it sits outside the standing exclusion of MCP tools for embedded
+ * editors: no other tool can produce an image. Without a Chromium on the
+ * machine the tool answers `supported: false` with the reason, never an
+ * error — never download one.
+ */
+export async function viewRender(args: {
+  path: string;
+  /** PNG to write (`.png` only). Refuses an existing file unless `overwrite`. */
+  outputPath: string;
+  overwrite?: boolean;
+  inputFormat?: string;
+  /** In-file series step (Exodus, MED, GiD, CGNS/Tecplot, XDMF, OpenFOAM). One of `timeStep` or `frame`. */
+  timeStep?: number;
+  /** Series frame, 0-based; defaults to the last step (the money shot of a run). One of `timeStep` or `frame`. */
+  frame?: number;
+  piece?: number;
+  dropGhosts?: boolean;
+  region?: string;
+  fields?: string[];
+  cadRead?: MeshioCadReadOptions;
+  /** An inline view state object, as stored under a sidecar's `view` key. */
+  viewState?: unknown;
+  /** Explicit `.kratosview.json` sidecar to restore. */
+  viewPath?: string;
+  /** A named view template (item 65's remainder rides this tool). */
+  template?: string;
+  /** Template search roots; defaults to the mesh's folder. */
+  workspaceDirs?: string[];
+  /** Capture width in px (default 1280). */
+  width?: number;
+  /** Capture height in px (default 720). */
+  height?: number;
+  /** Explicit Chromium binary (else auto-detected, else `KRATOS_VIEW_RENDER_BROWSER`). */
+  browserPath?: string;
+  /** Give up after this long (default 120 s — a cold software rasterizer is slow). */
+  timeoutMs?: number;
+}, execution: PlotExecution = {}): Promise<object> {
+  const outAbs = path.resolve(args.outputPath);
+  if (!outAbs.toLowerCase().endsWith(".png")) {
+    throw new Error(`view_render writes a PNG; "${args.outputPath}" does not end in .png.`);
+  }
+  if (fs.existsSync(outAbs) && !args.overwrite) {
+    throw new Error(`Refusing to overwrite existing file: ${outAbs}. Pass overwrite: true or choose another path.`);
+  }
+  if (args.timeStep !== undefined && args.frame !== undefined) {
+    throw new Error("Pass one of timeStep or frame — not both.");
+  }
+  const abs = path.resolve(args.path);
+  const view = resolveRenderView({
+    meshPath: abs,
+    ...(args.viewState !== undefined ? { viewState: args.viewState } : {}),
+    ...(args.viewPath !== undefined ? { viewPath: args.viewPath } : {}),
+    ...(args.template !== undefined ? { template: args.template, ...(args.workspaceDirs ? { workspaceDirs: args.workspaceDirs } : {}) } : {}),
+  });
+  const size = resolveRenderSize(args.width, args.height);
+  const browser = browserOrUnsupported(findHeadlessBrowser(args.browserPath));
+  if (!browser.ok) return browser;
+  // The frame: an explicit in-file step, a discovered series step (default:
+  // the last), or the lone file.
+  let model: MdpaModel;
+  let stepLabel = "";
+  let seriesSource: SeriesSource = "single";
+  let frameIndex = 0;
+  let stepCount = 1;
+  let stepFile = abs;
+  if (args.timeStep !== undefined) {
+    const loaded = await loadMesh(abs, args.inputFormat, args.timeStep, args.piece, args.dropGhosts, args.region, execution.signal, args.fields, args.cadRead);
+    model = loaded.model;
+  } else {
+    const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+    seriesSource = source;
+    stepCount = steps.length;
+    frameIndex = args.frame ?? steps.length - 1;
+    if (!Number.isInteger(frameIndex) || frameIndex < 0 || frameIndex >= steps.length) {
+      throw new Error(`Frame ${String(args.frame)} is out of range: "${args.path}" has ${steps.length} step(s).`);
+    }
+    if (source === "single") {
+      const loaded = await loadMesh(abs, args.inputFormat, undefined, args.piece, args.dropGhosts, args.region, execution.signal, args.fields, args.cadRead);
+      model = loaded.model;
+    } else {
+      model = await steps[frameIndex].load(execution.signal);
+      stepLabel = steps[frameIndex].label;
+      const stepPath = steps[frameIndex].path;
+      if (stepPath) stepFile = stepPath;
+    }
+  }
+  const startDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+  const mediaDir = findMediaDir(startDir);
+  if (!mediaDir) {
+    throw new Error("The preview bundle (media/webview.js) was not found next to the server; reinstall the extension.");
+  }
+  const fileName = path.basename(stepFile);
+  const messages = [
+    {
+      type: "documentInfo",
+      name: fileName,
+      path: fileName,
+      format: fileName.includes(".") ? fileName.slice(fileName.indexOf(".") + 1).toLowerCase() : null,
+      dirty: false,
+      unsavedEdits: 0,
+    },
+    { type: "engineStatus", state: { meshio: "idle", mmg: "idle", pyodide: "idle" } },
+    { type: "model", model, fileName },
+    ...(view.view ? [{ type: "viewLayers", layers: [], view: view.view }] : [{ type: "viewLayers", layers: [] }]),
+  ];
+  const renderDir = makeRenderDir();
+  try {
+    const html = renderPageHtml({
+      messages: { inlineJson: taggedJson(messages) },
+      mediaBase: fileMediaBase(mediaDir),
+      themeVars: HEADLESS_THEME_VARS,
+      title: `MDPA Preview render`,
+      bare: true,
+    });
+    const pageFile = path.join(renderDir, "index.html");
+    fs.writeFileSync(pageFile, html);
+    const pngFile = "render.png";
+    const { pngPath, consoleErrors } = await renderPageToPng({
+      chromiumPath: browser.path,
+      pageUrl: pathToFileURL(pageFile).href,
+      outDir: renderDir,
+      outFile: pngFile,
+      width: size.width,
+      height: size.height,
+      ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
+      ...(execution.signal ? { signal: execution.signal } : {}),
+    });
+    fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+    fs.copyFileSync(pngPath, outAbs);
+    const stat = fs.statSync(outAbs);
+    return {
+      supported: true,
+      outputPath: outAbs,
+      bytes: stat.size,
+      width: size.width,
+      height: size.height,
+      view: { source: view.source, warnings: view.warnings },
+      series: { source: seriesSource, frame: frameIndex, steps: stepCount, ...(stepLabel ? { label: stepLabel } : {}) },
+      nodeCount: model.nodeCount,
+      ...(consoleErrors.length > 0 ? { consoleErrors } : {}),
+    };
+  } finally {
+    try {
+      fs.rmSync(renderDir, { recursive: true, force: true });
+    } catch {
+      /* best effort */
+    }
+  }
+}
+
 /** JSON mode is bounded: a 5 000-step run must not be one unbounded call. */
 const SERIES_DEFAULT_LIMIT = 200;
 const SERIES_MAX_LIMIT = 5_000;
@@ -3459,6 +3794,16 @@ export async function meshSelect(args: {
   limit?: number;
   /** Writes the ids as JSON (uncapped) instead of only returning them. */
   outputPath?: string;
+  /**
+   * Saves the selection as a rule-defined SubModelPart (roadmap item 66):
+   * the part is materialized in the mesh (written back in place) and the
+   * seed is kept as its rule in the `<stem>.kratosrules.json` sidecar, so a
+   * remesh, refinement or re-export re-derives the membership instead of
+   * invalidating it. Only predicate seeds qualify (`formula`, `field`,
+   * `property`, `quality`); `explicit` and `part` seeds are refused by name.
+   * Cannot target a series step.
+   */
+  saveAsRule?: { name: string; parentPath?: string };
 }, execution: PlotExecution = {}): Promise<object> {
   const src = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
   const raw = args.seed as { kind?: unknown } | null;
@@ -3469,6 +3814,14 @@ export async function meshSelect(args: {
     seed = JSON.parse(JSON.stringify(raw)) as SelectionSeed;
   } catch {
     throw new Error("seed is not valid JSON data.");
+  }
+  if (args.saveAsRule !== undefined) {
+    if (args.timeStep !== undefined) {
+      throw new Error("saveAsRule cannot target a series step: open the step's own file instead.");
+    }
+    const refusal = ruleSeedRefusal(seed);
+    if (refusal) throw new Error(`saveAsRule refused: ${refusal}`);
+    if (!isRuleSeed(seed)) throw new Error("saveAsRule refused: the seed is not a predicate seed.");
   }
   const report = kind === "quality" ? computeMeshQuality(src.model) : undefined;
   const r = resolveSeed(src.model, seed, report);
@@ -3502,9 +3855,77 @@ export async function meshSelect(args: {
       : path.join(path.dirname(path.resolve(args.path)), args.outputPath);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, JSON.stringify({ ...result, elementIds: Array.from(r.kinds.Elements).sort((a, b) => a - b), conditionIds: Array.from(r.kinds.Conditions).sort((a, b) => a - b), geometryIds: Array.from(r.kinds.Geometries).sort((a, b) => a - b) }, null, 2));
-    return { ...result, outputPath: abs };
+    if (!args.saveAsRule) return { ...result, outputPath: abs };
+    const saved = await saveSelectionAsRule(args.path, src, seed, args.saveAsRule);
+    return { ...result, outputPath: abs, ...saved };
   }
-  return result;
+  if (!args.saveAsRule) return result;
+  return { ...result, ...(await saveSelectionAsRule(args.path, src, seed, args.saveAsRule)) };
+}
+
+/**
+ * Materializes a selection as a rule-defined SubModelPart (roadmap item 66):
+ * the part is created when missing (adopted when present — its membership is
+ * reset to what the rule selects now), the mesh is written back in place, and
+ * the seed is kept as the part's rule in the sidecar.
+ */
+async function saveSelectionAsRule(
+  meshPath: string,
+  src: { model: MdpaModel; sourceText?: string },
+  seed: SelectionSeed,
+  saveAs: { name: string; parentPath?: string }
+): Promise<object> {
+  if (!isRuleSeed(seed)) throw new Error("saveAsRule refused: the seed is not a predicate seed.");
+  if (typeof saveAs.name !== "string" || saveAs.name.length === 0) {
+    throw new Error("saveAsRule.name is required.");
+  }
+  const parentPath = saveAs.parentPath ?? "";
+  if (typeof parentPath !== "string") throw new Error("saveAsRule.parentPath must be a string.");
+  const childPath = parentPath ? `${parentPath}/${saveAs.name}` : saveAs.name;
+  let model = src.model;
+  const existed = findSubModelPart(model, childPath) !== undefined;
+  if (!existed) {
+    if (parentPath && !findSubModelPart(model, parentPath)) {
+      throw new Error(`No SubModelPart at "${parentPath}".`);
+    }
+    const created = createSubModelPart(model, parentPath, saveAs.name);
+    if (!created.created) throw new Error(created.message ?? `Could not create SubModelPart "${saveAs.name}".`);
+    model = created.model;
+  }
+  // Re-derived through the rule rather than written from the resolved ids, so
+  // an adopted hand-built part is rule-defined from here on.
+  const applied = applyRuleParts(model, [{ path: childPath, seed }]);
+  model = applied.model;
+  const part = findSubModelPart(model, childPath);
+  const counts = {
+    elements: part?.elementIds.length ?? 0,
+    conditions: part?.conditionIds.length ?? 0,
+    geometries: part?.geometryIds.length ?? 0,
+    nodes: part?.nodeIds.length ?? 0,
+  };
+  const writeWarnings: string[] = [];
+  await writeModelReported(model, meshPath, src.sourceText, undefined, writeWarnings, {
+    sourceFile: meshPath,
+    ops: [{ op: "createSubModelPartFromSelection", label: OP_LABELS.createSubModelPartFromSelection }],
+    inPlace: true,
+  });
+  invalidateCache(meshPath);
+  const loaded = loadRuleParts(meshPath);
+  const kept = loaded.rules.filter((x) => x.path !== childPath);
+  const stored = summarizeRuleIds(part ?? { elementIds: [], conditionIds: [], geometryIds: [], nodeIds: [] });
+  const save = saveRuleParts(meshPath, [...kept, { path: childPath, seed, lastEvaluation: { ...stored.counts, empty: false, ids: stored.ids } }]);
+  const warnings = [...loaded.warnings, ...writeWarnings, ...save.warnings];
+  return {
+    rulePart: {
+      path: childPath,
+      created: !existed,
+      ...(existed ? { adopted: true } : {}),
+      counts,
+      description: describeSeed(seed),
+      ...(applied.changes.length > 0 ? { changes: applied.changes.map(describeRuleChange) } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    },
+  };
 }
 
 /**
@@ -3733,11 +4154,43 @@ export async function problemtypeDescribe(args: {
     conditions: Object.fromEntries(d.conditions.map((c) => [c.id, unitsOf(c.fields)])),
     materialLaws: Object.fromEntries(d.materialLaws.map((l) => [l.id, unitsOf(l.variables)])),
   };
+  // Roadmap item 56: which assignment fields take a Kratos function of x/y/z/t
+  // and which take a time table, so a client authors values the solver parses.
+  const temporalFields = Object.fromEntries(
+    d.conditions
+      .map((c) => {
+        const functions = (c.fields ?? []).filter((f) => f.temporal && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        const tables = (c.fields ?? []).filter((f) => f.table && (f.type === "number" || f.type === "int" || f.type === "vector3")).map((f) => f.id);
+        return functions.length > 0 || tables.length > 0 ? [c.id, { functions, tables }] : undefined;
+      })
+      .filter((x) => x !== undefined)
+  );
+  // Roadmap item 58: initial conditions also take a field source,
+  // `{"fieldSource": {"file", "field", "match": "same"|"spatial", ...}}`, written as NodalData in the case mesh.
+  const initialFromField = d.conditions
+    .filter((c) => c.category === "initial")
+    .map((c) => c.id);
   return {
     declaration: runtime.decl,
     defaultState: defaultCaseState(runtime.decl),
     solverDocuments: solverDocumentNames(runtime.decl),
     fieldUnits,
+    ...(Object.keys(temporalFields).length > 0 ? { temporalFields } : {}),
+    ...(initialFromField.length > 0 ? { initialFromField } : {}),
+    ...(supportsContact(d.id)
+      ? {
+          contactFormulations: [...CONTACT_FORMULATIONS],
+          contact: "CaseState.contact.pairs author structural contact (roadmap item 55): each pair {slave, master, formulation: tie|frictionless|frictional|penalty, frictionCoefficient?, tieVariable?, staticCondensation?, searchFactor?}. Generate writes solver_settings.contact_settings (mortar_type) and processes.contact_process_list; eigenvalue, harmonic and MPI-parallel cases are refused.",
+        }
+      : {}),
+    ...(supportsStages(d.id)
+      ? {
+          stages: {
+            note: "CaseState.stages (at least two) run in order on one shared model (roadmap item 57): each {label?, solverType?, analysisType?, startTime?, endTime?, activeConditions?: conditionId[], output?: {controlType, interval}}; an absent key inherits the case's. Each stage writes vtk_output_<label>/. CaseState.stageCheckpoints saves between stages. Restart, contact, MPI, eigenvalue and harmonic cases are refused.",
+            choices: Object.fromEntries(stageChoices(d.id).map((c) => [c.key, { field: c.field, values: [...c.options] }])),
+          },
+        }
+      : {}),
     expressions: "Numeric and vector3 fields accept a number, a unit-suffixed value (10[mm], 20[degC]) or an expression over the case's `parameters` table ({name, expr} entries in the case state); they are resolved to numbers in the field's unit at generation.",
   };
 }
@@ -3800,6 +4253,11 @@ export async function caseValidate(args: {
   // One rulebook with the sidebar's Preflight card: a dry run of the generator
   // plus the structural, entity, Properties and mesh-quality checks.
   const restartCheck = checkRestart(path.dirname(path.resolve(args.meshPath)), meshStem(args.meshPath), path.resolve(args.meshPath), state);
+  // Rule-defined SubModelParts (roadmap item 66): the sidecar rules evaluated
+  // against this model. An empty rule is an error finding (the case refuses
+  // to generate); a missing one only warns.
+  const ruleEval = evaluatedRules(model, args.meshPath);
+  warnings.push(...ruleEval.warnings);
   const report = await preflightCase(runtime, model, restartCheck.state, meshStem(args.meshPath), {
     restartProblems: restartCheck.problems,
     isMdpaSource: meshExtname(args.meshPath) === ".mdpa",
@@ -3808,6 +4266,10 @@ export async function caseValidate(args: {
     // The handoff receipt beside an exported CAD mesh: Part/group coverage,
     // staleness after a remesh, and the export's units.
     handoff: readHandoff(args.meshPath),
+    ruleParts: [
+      ...ruleEval.empty.map((e) => ({ path: e.path, status: "empty" as const, reason: e.reason })),
+      ...ruleEval.missing.map((m) => ({ path: m.path, status: "missing" as const })),
+    ],
   });
   let install: object | undefined;
   if (args.checkInstall && report.applications) {
@@ -3832,8 +4294,20 @@ export async function caseValidate(args: {
     };
   }
   const solverInfo = adviseLinearSolver(runtime.decl.id, flattenValues(runtime.decl, state), model.nodeIds.length, model.is3D);
+  // Initial conditions sampled from a field (roadmap item 58): mapping
+  // statistics without writing anything, so a missing file, an unknown field
+  // or an uncovered part is an `issue` here, not a surprise at Generate.
+  let fieldSources: import("../problemtype/fieldSourceResolve").FieldSourceStat[] | undefined;
+  let fieldSourceIssues: string[] = [];
+  try {
+    const { dryRunFieldSources } = await import("../problemtype/fieldSourceResolve");
+    fieldSources = await dryRunFieldSources(path.dirname(path.resolve(args.meshPath)), model, state, runtime.decl);
+  } catch (err) {
+    fieldSourceIssues = [err instanceof Error ? err.message : String(err)];
+  }
+  const issues = [...report.findings.filter((f) => f.severity === "error").map((f) => f.message), ...fieldSourceIssues];
   return {
-    ok: report.ok,
+    ok: report.ok && fieldSourceIssues.length === 0,
     problemtype: ptId,
     source: from,
     warnings,
@@ -3843,10 +4317,13 @@ export async function caseValidate(args: {
     ...(report.applications ? { applications: report.applications } : {}),
     ...(install ? { install } : {}),
     // Errors only: a case with none generates. Warnings and info are advisories.
-    issues: report.findings.filter((f) => f.severity === "error").map((f) => f.message),
+    issues,
     advisories: report.findings.filter((f) => f.severity !== "error").map((f) => f.message),
-    counts: report.counts,
-    findings: report.findings,
+    counts: { ...report.counts, error: report.counts.error + fieldSourceIssues.length },
+    findings: [
+      ...report.findings,
+      ...fieldSourceIssues.map((message) => ({ severity: "error" as const, code: "field-source", message })),
+    ],
     // Paths the additional settings override (roadmap item 80); empty when none.
     overrides: report.overrides ?? [],
     // Recommended element size and the inputs it came from; absent when the problemtype has no defensible rule.
@@ -3868,6 +4345,7 @@ export async function caseValidate(args: {
       const law = runtime.decl.materialLaws.find((l) => l.id === m.lawId);
       return law ? [{ smpPath: m.smpPath, lawId: m.lawId, law: law.name || law.id, rows: materialContents(law, m.values, m.preset) }] : [];
     }),
+    ...(fieldSources && fieldSources.length > 0 ? { fieldSources } : {}),
     state,
   };
 }
@@ -3979,6 +4457,17 @@ export async function caseGenerate(args: {
   const src = await loadMesh(args.meshPath, undefined, undefined, undefined, undefined, undefined, execution.signal);
   const read = readState(args);
   const warnings = [...read.warnings];
+  // Rule-defined SubModelParts (roadmap item 66): an empty rule keeps its old
+  // ids and refuses generation, the same verdict `case_validate` reports.
+  const ruleEval = evaluatedRules(src.model, args.meshPath);
+  warnings.push(...ruleEval.warnings);
+  for (const m of ruleEval.missing) {
+    warnings.push(`Rule "${m.path}" names a SubModelPart that is not in the mesh — the rule was kept.`);
+  }
+  if (ruleEval.empty.length > 0) {
+    const lines = ruleEval.empty.map((e) => `- Rule-defined SubModelPart "${e.path}" matched nothing (${e.reason}) — its previous ids were kept.`);
+    throw new Error(`Case generation refused:\n${lines.join("\n")}`);
+  }
   let state = read.state;
   let runtime: ProblemtypeRuntime;
   if (state) {
@@ -4000,7 +4489,13 @@ export async function caseGenerate(args: {
   // unless the mesh-name adaptation renames a block, while any other source
   // is always converted to a `<stem>_case.mdpa` case mesh.
   const plan = planCaseMesh(runtime, src.model, state, stem, ext === ".mdpa");
-  const caseModel = plan.caseModel;
+  // Initial conditions sampled from a field live in the case mesh's NodalData
+  // (roadmap item 58): resolve them before the mesh is written, so the written
+  // `<stem>_case.mdpa` carries the sampled values and the source is never read
+  // again at run time. The Assign processes for those assignments are omitted
+  // by generateCase itself.
+  const fieldResolved = await resolveFieldSources(caseDir, plan.caseModel, state, runtime.decl);
+  const caseModel = fieldResolved.model;
   const caseStem = plan.caseStem;
   const written: string[] = [];
   if (plan.shouldWriteMesh) {
@@ -4031,10 +4526,11 @@ export async function caseGenerate(args: {
   const identity = handoff.manifest ? handoffIdentity(handoff.manifest) : undefined;
   const prepared = writePreparedCase({ directory: caseDir, sourcePath: args.meshPath, restart: restartIdentity(caseDir, state),
     solverMeshPath: domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`), runtime, state, generated: out,
-    warnings: [...warnings, ...plan.warnings], extraMeshPaths: domainPaths.slice(1), ...(args.run ? { run: args.run } : {}),
-    ...(identity ? { handoff: identity } : {}) });
+    warnings: [...warnings, ...plan.warnings, ...fieldResolved.warnings], extraMeshPaths: domainPaths.slice(1), ...(args.run ? { run: args.run } : {}),
+    ...(identity ? { handoff: identity } : {}),
+    ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
   written.push(...prepared.written);
-  warnings.push(...plan.warnings, ...out.warnings);
+  warnings.push(...plan.warnings, ...fieldResolved.warnings, ...out.warnings);
   return {
     written,
     problemtype: runtime.decl.id,
@@ -4044,6 +4540,7 @@ export async function caseGenerate(args: {
     renames: plan.renames,
     warnings,
     preparation: prepared.preparation,
+    ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),
     ...(out.additionalSettings ? { additionalSettings: out.additionalSettings } : {}),
   };
 }
@@ -4981,7 +5478,7 @@ function briefConvergence(parsed: Parameters<typeof summarizeConvergence>[0], st
   const s = summarizeConvergence(parsed, status);
   return {
     verdict: s.verdict, reason: s.reason, steps: s.steps, lastStep: s.lastStep ?? null, lastTime: s.lastTime ?? null,
-    completed: s.completed, restarts: s.restarts,
+    completed: s.completed, restarts: s.restarts, ...(s.stage ? { stage: s.stage } : {}),
     lastResidual: s.last?.residual ?? null, lastConvergenceRatio: s.last?.convergenceRatio ?? null,
     note: "Details and the full history: case_convergence.",
   };
