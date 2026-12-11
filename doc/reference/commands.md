@@ -147,6 +147,8 @@ Every command accepted by the command line. The table below is generated from `C
 | `meshSize` | Mesh size panel | `state` (enum: on/off) | `meshSize` |
 | `spheres` | Sphere/particle rendering panel | `state` (enum: on/off) | `spheres` |
 | `beams` | Beam rendering panel | `state` (enum: on/off) | `beams` |
+| `shells` | Shell section slab panel | `state` (enum: on/off) | `shells` |
+| `axes` | Local axes panel | `state` (enum: on/off) | `axes` |
 | `normals` | Face normals overlay | `state` (enum: on/off) | `normals` |
 | `integrals` | Field integrals panel | `state` (enum: on/off) | `integrals` |
 | `streamlines` | Streamlines panel | `state` (enum: on/off) | `streamlines` |

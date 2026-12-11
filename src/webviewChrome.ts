@@ -202,6 +202,8 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   meshSize: "kratos.mdpa.meshSize",
   spheres: "kratos.mdpa.sphereGlyphs",
   beams: "kratos.mdpa.beamGlyphs",
+  shells: "kratos.mdpa.shellSections",
+  axes: "kratos.mdpa.localAxes",
   volume: "kratos.mdpa.volume",
   exportSkin: "kratos.mesh.exportSkin",
   exportPartitions: "kratos.mesh.exportPartitions",
@@ -222,6 +224,8 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         <div class="file-menu-group-label" role="presentation">Special entities</div>
         <button type="button" class="file-menu-item" data-action="spheres" role="menuitem" title="Render one-node (particle) elements as spheres sized by RADIUS">${ic("spheres")}<span>Spheres…</span></button>
         <button type="button" class="file-menu-item" data-action="beams" role="menuitem" title="Render line (1D) elements as tubes sized by their CROSS_AREA section">${ic("beam")}<span>Beams…</span></button>
+        <button type="button" class="file-menu-item" data-action="shells" role="menuitem" title="Extrude shell surfaces with THICKNESS into solid slabs, offset by SHELL_OFFSET">${ic("crop")}<span>Shell sections…</span></button>
+        <button type="button" class="file-menu-item" data-action="axes" role="menuitem" title="Draw per-element local axes: beam frames from LOCAL_AXIS_2/ANG_ROT, shell frames from the face geometry">${ic("fieldQuiver")}<span>Local axes…</span></button>
         <button type="button" class="file-menu-item" data-action="volume" role="menuitem" title="Show a regular lattice (.vti, sampled grids) as a volume, slices or iso surfaces">${ic("fieldContour")}<span>Volume view…</span></button>
         <div class="file-menu-sep"></div>
         <div class="file-menu-group-label" role="presentation">Analysis</div>

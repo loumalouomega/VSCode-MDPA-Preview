@@ -32,7 +32,7 @@ import { validateRenderCapture } from "../captureLimits";
 import type { PaneViewport } from "../../../src/parser/paneLayout";
 import type { ScalarBarOrientation } from "../../../src/parser/paneView";
 import { legacyToOffsets } from "../../../src/parser/render/cellArrays";
-import { unitCylinderX } from "../../../src/parser/render/glyphSources";
+import { unitBoxX, unitCylinderX, unitIBeamX } from "../../../src/parser/render/glyphSources";
 import { VTK_WASM_BOOL_PARAM_METHODS } from "../../../src/parser/render/vtkWasmApiUsage";
 import {
   WheelNormalizer,
@@ -258,6 +258,10 @@ function glyphSource(vtk: Vtk, set: GlyphSet): { pd: number; owned: number[] } {
     }
     case "cylinderX":
       return buildPolyData(vtk, unitCylinderX(set.source.resolution));
+    case "boxX":
+      return buildPolyData(vtk, unitBoxX());
+    case "iBeamX":
+      return buildPolyData(vtk, unitIBeamX());
     case "impostorSphere":
     case "impostorStick":
       // Guarded by caps.impostors === false: the caller builds tessellated sets here.

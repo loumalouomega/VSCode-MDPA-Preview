@@ -423,6 +423,8 @@ const PANELS: CommandSpec[] = [
   ui("meshSize", "panel", "Mesh size panel", "meshSize"),
   ui("spheres", "panel", "Sphere/particle rendering panel", "spheres"),
   ui("beams", "panel", "Beam rendering panel", "beams"),
+  ui("shells", "panel", "Shell section slab panel", "shells"),
+  ui("axes", "panel", "Local axes panel", "axes"),
   ui("normals", "panel", "Face normals overlay", "normals"),
   ui("integrals", "panel", "Field integrals panel", "integrals"),
   ui("streamlines", "panel", "Streamlines panel", "streamlines"),

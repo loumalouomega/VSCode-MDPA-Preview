@@ -156,6 +156,8 @@ export const PANEL_IDS = [
   "meshSize",
   "spheres",
   "beams",
+  "shells",
+  "axes",
   "normals",
   "integrals",
   "flow",

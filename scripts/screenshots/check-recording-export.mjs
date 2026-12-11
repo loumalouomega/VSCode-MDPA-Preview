@@ -76,6 +76,21 @@ try {
   const track = await input.getPrimaryVideoTrack(); const packets = new EncodedPacketSink(track); const stamps = [];
   for await (const packet of packets.packets()) stamps.push(packet.timestamp);
   assert.equal(stamps.length, 3); stamps.forEach((t, i) => assert.ok(Math.abs(t - i / 12) < 0.002)); input.dispose();
+  // MP4 (roadmap item 62b): where the host encodes H.264, export and
+  // decode-verify (frame count, pacing, codec); where it cannot (open-source
+  // Chromium builds typically lack the proprietary codec), the option is
+  // hidden and the panel names H.264. Both outcomes are a pass.
+  if ((await control('Export format').locator('option[value="mp4"]').count()) === 0) {
+    assert.match(await page.locator('#record-panel').textContent(), /H\.264/i);
+  } else {
+    await control('Export format').selectOption('mp4'); await button('Export…').click();
+    await page.waitForFunction(() => /Saved .*mp4/.test(document.querySelector('#record-panel [role=status]').textContent), { timeout: 120000 });
+    const mp4in = new Input({ source: new BufferSource(await fs.readFile(path.join(directory, 'animation.mp4'))), formats: ALL_FORMATS });
+    const mp4track = await mp4in.getPrimaryVideoTrack(); assert.match(String(mp4track?.codec ?? ''), /avc/i);
+    const mp4sink = new EncodedPacketSink(mp4track); const mp4stamps = [];
+    for await (const packet of mp4sink.packets()) mp4stamps.push(packet.timestamp);
+    assert.equal(mp4stamps.length, 3); mp4stamps.forEach((t, i) => assert.ok(Math.abs(t - i / 12) < 0.05)); mp4in.dispose();
+  }
   await control('Export format').selectOption('gif'); await button('Export…').click();
   await page.waitForFunction(() => document.querySelector('#record-panel [role=status]').textContent.includes('Sampling GIF colors'));
   await button('Cancel').click();
@@ -113,7 +128,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#record-panel .meshsize-header').textContent.includes('Review'));
   assert.match(await page.locator('#record-panel [role=status]').textContent(), /cancelled/i);
   assert.deepEqual(errors, []);
-  host.controller.dispose(); await page.close(); console.log(`${renderer}: capture, GIF/WebM, delayed timeline, save errors and cancellation passed`);
+  host.controller.dispose(); await page.close(); console.log(`${renderer}: capture, GIF/WebM/MP4, delayed timeline, save errors and cancellation passed`);
  }
  console.log(`Artifacts: ${root}`);
 } finally { await browser.close(); await server.close(); }

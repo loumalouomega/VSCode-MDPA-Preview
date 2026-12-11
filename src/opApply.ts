@@ -19,6 +19,9 @@ import * as vscode from "vscode";
 import { MdpaModel } from "./parser/types";
 import { OperationHistory } from "./parser/opHistoryCore";
 import { opRecordFromMessage, isAsyncOp, OP_LABELS, MmgRunOptions, OpRecord } from "./parser/operations";
+import { isRuleSeed, RuleSeed, summarizeRuleIds } from "./parser/ruleParts";
+import { findSubModelPart } from "./parser/subModelPartExtract";
+import { loadRuleParts, saveRuleParts } from "./rulePartsIO";
 import { explainOpMessage } from "./parser/opExplain";
 
 export interface OpRunnerDeps {
@@ -40,6 +43,13 @@ export interface OpRunnerDeps {
    * before a later one throws, and those steps are real unsaved edits.
    */
   onHistoryChanged?: () => void;
+  /**
+   * The panel's mesh file. When set, a successful
+   * `createSubModelPartFromSelection` carrying a predicate seed also persists
+   * that seed as the new part's rule in the `<stem>.kratosrules.json` sidecar
+   * (roadmap item 66), so the part re-derives after remeshing.
+   */
+  meshFsPath?: string;
 }
 
 export interface OpRunner {
@@ -53,6 +63,47 @@ export interface OpRunner {
 
 export function createOpRunner(deps: OpRunnerDeps): OpRunner {
   const { history, webviewPanel, getLastModel, isDisposed, rerender, onHistoryChanged } = deps;
+
+  /**
+   * Persists a predicate seed as its part's rule after a successful
+   * seed-spelled `createSubModelPartFromSelection`. Returns the sentence the
+   * success message gains, or undefined when there is nothing to keep (an
+   * explicit pick has no rule) or the sidecar write failed (warned about).
+   */
+  const persistRulePartForRec = (rec: OpRecord): string | undefined => {
+    if (rec.op !== "createSubModelPartFromSelection" || !rec.seed || !isRuleSeed(rec.seed)) return undefined;
+    if (!deps.meshFsPath) return undefined;
+    const seed: RuleSeed = rec.seed;
+    try {
+      const childPath = rec.parentPath ? `${rec.parentPath}/${rec.name}` : rec.name;
+      const loaded = loadRuleParts(deps.meshFsPath);
+      const kept = loaded.rules.filter((r) => r.path !== childPath);
+      const model = getLastModel();
+      const part = model ? findSubModelPart(model, childPath) : undefined;
+      const saved = saveRuleParts(deps.meshFsPath, [
+        ...kept,
+        {
+          path: childPath,
+          seed,
+          ...(part
+            ? (() => {
+                const { counts, ids } = summarizeRuleIds(part);
+                return { lastEvaluation: { ...counts, empty: false as const, ids } };
+              })()
+            : {}),
+        },
+      ]);
+      for (const w of [...loaded.warnings, ...saved.warnings]) {
+        vscode.window.showWarningMessage(w);
+      }
+      return `Kept as a rule part — it will re-derive after remeshing (roadmap item 66).`;
+    } catch (err) {
+      vscode.window.showWarningMessage(
+        `The SubModelPart was created, but its rule could not be saved: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return undefined;
+    }
+  };
   let opInFlight = false;
   let opAbort: AbortController | undefined;
 
@@ -108,16 +159,23 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
       } else {
         outcome = await history.applyNew(rec);
       }
-      if (outcome.message && cmdId === undefined) {
+      if (outcome.message && cmdId === undefined && outcome.noop) {
         // A noop (rejected/cancelled/no-effect op) changes nothing on screen,
-        // so make its explanation stand out.
-        if (outcome.noop) vscode.window.showWarningMessage(outcome.message);
-        else vscode.window.showInformationMessage(outcome.message);
+        // so make its explanation stand out. A successful op's message is shown
+        // with the rule note, after the re-render below.
+        vscode.window.showWarningMessage(outcome.message);
       }
       if (!outcome.noop) {
         onHistoryChanged?.();
         await rerender();
-        reply(true, outcome.message ?? `${OP_LABELS[rec.op]} applied.`);
+        const ruleNote = persistRulePartForRec(rec);
+        const message = ruleNote
+          ? `${outcome.message ?? `${OP_LABELS[rec.op]} applied.`} ${ruleNote}`
+          : (outcome.message ?? `${OP_LABELS[rec.op]} applied.`);
+        if (cmdId === undefined && (outcome.message || ruleNote)) {
+          vscode.window.showInformationMessage(message);
+        }
+        reply(true, message);
       } else if (!isDisposed()) {
         // No model is re-posted for a noop, so without this the webview hears
         // nothing at all: the Edit history is trivially current, but a

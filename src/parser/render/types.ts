@@ -107,6 +107,10 @@ export type GlyphSource =
   | { kind: "sphere"; resolution: number }
   /** A unit cylinder along +X (height 1, radius 0.5), capped. */
   | { kind: "cylinderX"; resolution: number }
+  /** A unit box along +X (x, y, z each span [-0.5, 0.5]). */
+  | { kind: "boxX" }
+  /** A unit I-beam along +X (length, height, width each span [-0.5, 0.5]). */
+  | { kind: "iBeamX" }
   /**
    * Ray-cast impostors (roadmap item 22 A): no tessellation, one point per
    * glyph. `impostorSphere` reads the scale array as the radius (times

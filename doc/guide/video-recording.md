@@ -25,16 +25,16 @@ Drafts are stored on disk in VS Code's extension storage, including after cancel
 | **Numbered PNG frames** | Lossless images with original alpha, written into a new folder. Includes a manifest mapping images to source steps and playback timestamps, plus FFmpeg instructions. |
 | **GIF** | A shared palette of up to 256 colors, fixed playback timing rounded to GIF's centisecond precision, and once/forever looping. Maximum 50 FPS. |
 | **WebM** | VP9 or VP8 encoding when supported by the browser at the requested dimensions. Explicit timestamps give the chosen playback rate regardless of loading speed. One playback pass; looping belongs to the player. |
+| **MP4** | H.264 video when the host can encode it (probed per host and draft size — open-source Chromium builds typically cannot, and the option is then hidden with the reason). Same fixed-timing playback as WebM. |
 
-GIF and WebM composite transparent captures onto the **GIF / WebM matte**, white by default. PNG exports retain transparency. GIF quantization and WebM compression can change pixel colors; use PNG for lossless scientific images.
+GIF and video composite transparent captures onto the **GIF / video matte**, white by default. PNG exports retain transparency. GIF quantization and video compression can change pixel colors; use PNG for lossless scientific images.
 
-Encoders are bundled for offline use. If the browser cannot encode WebM, use GIF or PNG. Cancelling a save dialog or encountering an encoding/write error preserves the draft. “Saved” appears only after the host finishes writing the export.
+Encoders are bundled for offline use. If the browser cannot encode video at all, use GIF or PNG; if only H.264 is missing, WebM remains. Cancelling a save dialog or encountering an encoding/write error preserves the draft. “Saved” appears only after the host finishes writing the export.
 
-Native MP4 is not offered. The PNG folder includes commands such as the following, with the selected FPS and filename width filled in. Run them inside that folder using your own FFmpeg installation:
+The PNG folder includes an FFmpeg command with the selected FPS and filename width filled in, for hosts without a video encoder. Run it inside that folder using your own FFmpeg installation:
 
 ```sh
 ffmpeg -framerate 12 -start_number 0 -i "frame_%04d.png" -c:v libvpx-vp9 "output.webm"
-ffmpeg -framerate 12 -start_number 0 -i "frame_%04d.png" -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -pix_fmt yuv420p "output.mp4"
 ```
 
 ## Split views
@@ -45,4 +45,4 @@ For implementation details, see [Capture architecture](../capture-architecture).
 
 ## Camera keyframes
 
-When two or more camera bookmarks exist, the Source list offers Camera keyframes. Tick the bookmarks in the order they should be visited and set the seconds per segment. The camera orbits between bookmarks (it does not cut through the model) and the first and last frames match the first and last bookmarks exactly. There is still no MP4 output.
+When two or more camera bookmarks exist, the Source list offers Camera keyframes. Tick the bookmarks in the order they should be visited and set the seconds per segment. The camera orbits between bookmarks (it does not cut through the model) and the first and last frames match the first and last bookmarks exactly. Keyframe recordings export to every format, MP4 included where the host encodes H.264.

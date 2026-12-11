@@ -23,6 +23,10 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+// Shared page builder + typed-array tagger (src/parser/headlessRender.ts,
+// compiled by `npm run build:tests`): the harness and MCP `view_render` use
+// one page and cannot drift.
+const { renderPageHtml, taggedJson, HEADLESS_THEME_VARS } = require(path.join(ROOT, "out", "parser", "headlessRender.js"));
 // HARNESS_RENDERER=vtkwasm selects the experimental VTK-wasm backend (roadmap
 // item 12) exactly as the host would: the body carries data-renderer and the
 // runtime's base URL. The runtime is an ES module plus a .wasm, which file://
@@ -263,63 +267,8 @@ export { TOOLBAR_ICONS } from "${path.join(ROOT, "src", "toolbarIcons").replace(
   return require(outfile);
 }
 
-/** JSON.stringify replacer tagging typed arrays so the page can revive them. */
-function replacer(_key, value) {
-  for (const T of [Int32Array, Float32Array, Float64Array, Uint8Array]) {
-    if (value instanceof T) return { __ta: T.name, data: Array.from(value) };
-  }
-  return value;
-}
-
-// VS Code Dark Modern values for every --vscode-* variable style.css and
-// design-system.css use.
-const THEME_VARS = `
-  --vscode-sideBar-background: #181818;
-  --vscode-sideBar-border: #2b2b2b;
-  --vscode-sideBarSectionHeader-foreground: #cccccc;
-  --vscode-editorWidget-border: #454545;
-  --vscode-editorGroupHeader-tabsBackground: #181818;
-  --vscode-inputValidation-infoBackground: #063b49;
-  --vscode-scrollbarSlider-background: rgba(121, 121, 121, 0.4);
-  --vscode-list-activeSelectionBackground: #04395e;
-  --vscode-list-activeSelectionForeground: #ffffff;
-  --vscode-list-inactiveSelectionBackground: #37373d;
-  --vscode-font-family: system-ui, "Ubuntu", "Droid Sans", sans-serif;
-  --vscode-font-size: 13px;
-  --vscode-foreground: #cccccc;
-  --vscode-descriptionForeground: #9d9d9d;
-  --vscode-editor-background: #1f1f1f;
-  --vscode-editorWidget-background: #202020;
-  --vscode-editorCodeLens-foreground: #999999;
-  --vscode-editorWarning-foreground: #cca700;
-  --vscode-errorForeground: #f85149;
-  --vscode-focusBorder: #0078d4;
-  --vscode-input-background: #313131;
-  --vscode-input-foreground: #cccccc;
-  --vscode-input-border: #3c3c3c;
-  --vscode-dropdown-background: #313131;
-  --vscode-dropdown-foreground: #cccccc;
-  --vscode-dropdown-border: #3c3c3c;
-  --vscode-button-background: #0078d4;
-  --vscode-button-foreground: #ffffff;
-  --vscode-button-hoverBackground: #026ec1;
-  --vscode-button-secondaryBackground: #313131;
-  --vscode-button-secondaryForeground: #cccccc;
-  --vscode-button-secondaryHoverBackground: #3c3c3c;
-  --vscode-list-hoverBackground: #2a2d2e;
-  --vscode-menu-background: #1f1f1f;
-  --vscode-menu-foreground: #cccccc;
-  --vscode-menu-border: #454545;
-  --vscode-menu-selectionBackground: #0078d4;
-  --vscode-menu-selectionForeground: #ffffff;
-  --vscode-menu-separatorBackground: #454545;
-  --vscode-panel-border: #2b2b2b;
-  --vscode-progressBar-background: #0078d4;
-  --vscode-progressBar-foreground: #0078d4;
-  --vscode-sash-hoverBorder: #0078d4;
-  --vscode-textLink-foreground: #4daafc;
-  --vscode-toolbar-hoverBackground: rgba(90, 93, 94, 0.31);
-`;
+// (Typed-array tagging for harness-data.js comes from the shared `taggedJson`
+// in src/parser/headlessRender.ts — one tagger for the harness and view_render.)
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -494,7 +443,7 @@ async function main() {
   ];
   fs.writeFileSync(
     path.join(OUT_DIR, "harness-data.js"),
-    `window.HARNESS_MESSAGES = ${JSON.stringify(messages, replacer)};\n`
+    `window.HARNESS_MESSAGES = ${taggedJson(messages)};\n`
   );
 
   const renderer = process.env.HARNESS_RENDERER === "vtkwasm" ? "vtkwasm" : "vtkjs";
@@ -506,87 +455,20 @@ async function main() {
   const bodyAttrs =
     (renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${MEDIA_REL}/vtk-wasm"` : "") +
     (process.env.HARNESS_RIBBON === "1" ? ` data-ribbon="1"` : "");
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  ${cspMeta}
-  <style>:root { ${THEME_VARS} }</style>
-  <link href="${MEDIA_REL}/design-system.css" rel="stylesheet" />
-  <link href="${MEDIA_REL}/style.css" rel="stylesheet" />
-  <title>MDPA Preview harness</title>
-  <script${nonceAttr}>
-    // VS Code webview API stub — the harness only renders, it never round-trips.
-    // Outgoing messages are recorded (not swallowed) so a capture script can
-    // drive a real host-bound flow headlessly — e.g. click Screenshot… and read
-    // back the PNG bytes the webview would have posted to VS Code.
-    window.__HARNESS__ = true;
-    function acquireVsCodeApi() { return { postMessage(m) { (window.SENT_MESSAGES ||= []).push(m); window.HARNESS_POST?.(m); }, getState() {}, setState() {} }; }
-  </script>
-</head>
-<body data-theme="dark"${bodyAttrs}>
-  ${LOADING_HTML}
-  <div id="app" style="display:none">
-    ${MENUBAR_HTML}
-    ${RIBBON_HTML}
-    <div id="main">
-    ${SIDEBAR_HTML.replace('<aside id="sidebar">', '<aside id="sidebar" style="width:320px">')}
-    <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0" title="Drag or press ArrowLeft/ArrowRight to resize the sidebar"></div>
-    <div id="viewport">
-      <div id="cut-panel" class="hidden">${CUT_PANEL_HTML}
-      </div>
-      <div id="toolbar">${TOOLBAR_HTML}
-      </div>
-      ${VIEW_MENU_HTML}
-      ${ADVANCED_MENU_HTML}
-      <div id="find-bar">
-        <select id="find-type"><option>Node</option><option>Element</option><option>Condition</option><option>Geometry</option></select>
-        <input id="find-id" type="number" min="1" placeholder="ID" />
-        <button id="find-go">Go</button>
-        <button id="find-label" title="Locate it and label it">Label</button>
-        <button id="find-close" title="Close">x</button>
-        <span id="find-status"></span>
-      </div>
-      <div id="label-bar"><span>Label by</span>
-        <select id="label-source">
-          <option value="id">Id</option>
-          <option value="propertyId">Properties id</option>
-          <option value="smp">SubModelPart</option>
-          <option value="field">Active field</option>
-        </select>
-      </div>
-      <div id="render-root"></div>
-      ${FLOWGRAPH_PANE_HTML}
-      ${PLOT_PANE_HTML}
-    </div>
-    </div>
-    ${COMMANDLINE_HTML}
-    ${STATUSBAR_HTML}
-  </div>
-  <script${nonceAttr} id="preview-main" src="${MEDIA_REL}/webview.js"></script>
-  <script${nonceAttr} src="./harness-data.js"></script>
-  <script${nonceAttr}>
-    (function () {
-      function revive(value) {
-        if (value && typeof value === "object") {
-          if (value.__ta) return new self[value.__ta](value.data);
-          if (Array.isArray(value)) return value.map(revive);
-          const out = {};
-          for (const key of Object.keys(value)) out[key] = revive(value[key]);
-          return out;
-        }
-        return value;
-      }
-      for (const msg of window.HARNESS_MESSAGES) window.postMessage(revive(msg), "*");
-    })();
-  </script>
-</body>
-</html>`;
-  // HARNESS_LOCALE=qps-ploc|es localises the body exactly as buildPreviewHtml does.
-  const loc = process.env.HARNESS_LOCALE;
-  const bodyAt = html.indexOf("<body");
-  const out = loc ? html.slice(0, bodyAt) + localizeHtml(html.slice(bodyAt), pickCatalogue(loc)) : html;
-  fs.writeFileSync(path.join(OUT_DIR, "index.html"), out);
+  // The page shape lives in src/parser/headlessRender.ts (shared with MCP
+  // `view_render`) — this script only assembles this scene's messages.
+  const html = renderPageHtml({
+    messages: { scriptSrc: "./harness-data.js" },
+    mediaBase: MEDIA_REL,
+    themeVars: HEADLESS_THEME_VARS,
+    nonceAttr: nonceAttr || undefined,
+    cspMeta: cspMeta || undefined,
+    bodyAttrs: bodyAttrs || undefined,
+    localize: process.env.HARNESS_LOCALE
+      ? (body) => localizeHtml(body, pickCatalogue(process.env.HARNESS_LOCALE))
+      : undefined,
+  });
+  fs.writeFileSync(path.join(OUT_DIR, "index.html"), html);
   console.log(`Harness written to ${OUT_DIR}`);
 }
 

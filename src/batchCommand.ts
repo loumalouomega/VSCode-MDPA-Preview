@@ -25,6 +25,8 @@ import {
   stampOfPath,
   writeModelReported,
 } from "./mcp/tools";
+import { applyRulesAndPersist, loadRuleParts } from "./rulePartsIO";
+import { computeMeshQuality } from "./parser/meshQuality";
 import {
   BATCH_MANIFEST_NAME,
   BatchEntry,
@@ -202,8 +204,20 @@ export async function runBatchCommand(): Promise<void> {
           process: async (entry, signal) => {
             const src = await loadMesh(entry.input);
             const applied = await applyRecipeToModel(src.model, recipe.raw, signal);
-            const w: string[] = [];
-            const { report } = await writeModelReported(applied.model, entry.output, src.sourceText, undefined, w, {
+            // Rule-defined parts (roadmap item 66), same as mesh_transform.
+            const ruleLoaded = loadRuleParts(entry.input);
+            let model = applied.model;
+            if (ruleLoaded.rules.length > 0) {
+              const needsQuality = ruleLoaded.rules.some((r) => r.seed.kind === "quality");
+              model = applyRulesAndPersist(
+                model,
+                ruleLoaded.rules,
+                entry.output,
+                needsQuality ? computeMeshQuality(model) : undefined
+              ).model;
+            }
+            const w: string[] = [...ruleLoaded.warnings];
+            const { report } = await writeModelReported(model, entry.output, src.sourceText, undefined, w, {
               sourceFile: entry.input,
               ops: applied.operations,
             });

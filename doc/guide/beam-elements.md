@@ -33,6 +33,27 @@ End Elements
 
 The section is resolved **per cell, not per block**. That matters more than it looks: repeated `Begin Elements <Name>` blocks are merged into a single layer, so one layer routinely contains members on several different properties. In the example above, the braces and the tie live in one merged block and still get their own sections.
 
+## Profiles: rectangles and I-beams
+
+A section name in `Properties` draws more than a tube. `SECTION_TYPE` (this extension's own reading — Kratos defines no such variable, and it is never written back) selects the shape, and the inertias size it:
+
+```
+Begin Properties 2
+    CROSS_AREA 0.01
+    I22 8.33e-06
+    I33 8.33e-06
+    SECTION_TYPE RECT
+End Properties
+```
+
+- **`SECTION_TYPE RECT`** with `I22`/`I33` draws a rectangular tube, `h = √(12·I33/A)` by `w = √(12·I22/A)`.
+- **`SECTION_TYPE I`** with `I22`/`I33` draws an I-beam, solved with equal flange and web thickness.
+- **Anything else — or dimensions that refuse to solve — draws the equivalent circle**, `d = 2·√(A/π)`, and the panel says which cells are equivalents.
+
+Rotating a member's local y axis rotates its drawn profile with it: the frame comes from an `ElementalData LOCAL_AXIS_2` field when the mesh carries one, else Kratos' own default rule (global z × beam axis, with vertical special cases) rolled by `ANG_ROT`. **Advanced ▸ Local axes…** draws that frame per element — X red, Y green, Z blue — so a mis-oriented section is visible before it is a wrong result.
+
+The I-beam's flange/web proportions are fixed (a display convention, stated in the panel); per-cell height and width come from the solved inertias, and **Thickness** multiplies the section as before.
+
 ## What is *not* drawn as a tube
 
 This is the important half. A line cell is also the shape a **2D boundary** takes: a `LineCondition2D2N` skin around a plate, or a `WallCondition2D2N` around a fluid domain, is topologically identical to a truss. So the rendering turns itself on only when the mesh gives it a reason to:
@@ -64,11 +85,11 @@ The tubes follow the [deformed-shape warp](./field-visualization) like every oth
 }
 ```
 
-`sectioned` counts every line cell that resolves a section; `elementsSectioned` is the stricter count the viewer gates on. A mesh where the two differ sharply is usually a boundary sharing a structural part's properties.
+`sectioned` counts every line cell that resolves a section; `elementsSectioned` is the stricter count the viewer gates on. A mesh where the two differ sharply is usually a boundary sharing a structural part's properties. A `sections` object alongside reports the per-`Properties` section data the slab and profile layers read (`thickness`, `shellOffset`, `crossArea`, `i22`, `i33`, `torsionalInertia`, `angRot`, `shape`), the shell-cell count, and the beam cells with no resolvable local frame.
 
 ## Limits worth knowing
 
-- **Tubes are circular.** A section *area* cannot orient a non-circular profile — an I-beam needs a roll angle about its own axis, which the area alone does not carry.
+- **A bare section area draws a circle.** Without `SECTION_TYPE` + solved inertias there is nothing to orient a profile by — an I-beam needs a roll angle about its own axis, which the area alone does not carry. The panel lists the equivalents.
 - **A quadratic line draws straight.** Its mid node is dropped and the tube chords its two end nodes, exactly as the underlying line already did.
 - **`Line2D3` and `CrLinearBeamElement3D3N` are read as triangles.** A name of the form `<X>3D3N` is ambiguous — `Element3D3N` is a triangle far more often than it is a quadratic beam — and the extension resolves it that way. Only a suffix-less name such as `Line3` is read as a quadratic edge.
 - **The section is read, not written.** There is no operation that edits `CROSS_AREA`: it belongs in the `Properties` block, which a Save emits from the model so the round-trip preserves it. The panel's constant is a viewing aid, not mesh data.

@@ -281,8 +281,9 @@ function attachEmptyPanel(
     if (session.disposed || !session.history.hasBase()) return;
     const cur = await session.history.current(opts);
     if (session.disposed) return;
-    session.lastModel = cur.model;
-    postModelMessage(cur.model, true);
+    const corrected = session.refreshRuleParts(cur.model);
+    session.lastModel = corrected;
+    postModelMessage(corrected, true);
   };
 
   const replayHistory = (): Thenable<void> => replayWithProgress(rerenderFromHistory);
@@ -291,8 +292,9 @@ function attachEmptyPanel(
     replayWithProgress(async (runOpts) => {
       const r = await session.history.replayOntoBase(runOpts);
       if (session.disposed) return;
-      session.lastModel = r.model;
-      postModelMessage(r.model, true);
+      const corrected = session.refreshRuleParts(r.model);
+      session.lastModel = corrected;
+      postModelMessage(corrected, true);
       if (r.noops > 0) {
         void vscode.window.showWarningMessage(
           `${r.noops} operation(s) no longer apply to the reloaded file; they are kept in the history, marked.`
@@ -496,9 +498,12 @@ function attachEmptyPanel(
         session.currentGroup = undefined;
         session.inFileTimeValues = undefined;
         session.frameFile = fsPath;
-        const model = await parseMdpaFile(fsPath, (phase, bytesRead, totalBytes) => {
+        const parsed = await parseMdpaFile(fsPath, (phase, bytesRead, totalBytes) => {
           if (!session.disposed) panel.webview.postMessage({ type: "progress", phase, bytesRead, totalBytes });
         }, loadSignal);
+        // Rule-defined parts (roadmap item 66) re-derive on every reload from
+        // disk, before the history adopts its base.
+        const model = session.refreshRuleParts(parsed);
         const hadBase = session.history.hasBase();
         if (hadBase) session.history.rebase(model);
         else session.history.setBase(model);
@@ -575,13 +580,14 @@ function attachEmptyPanel(
         )
       );
       if (solo === undefined) return;
-      const adopted = await adoptModel(solo, reason !== "reload");
+      const adopted = await adoptModel(session.refreshRuleParts(solo), reason !== "reload");
       if (session.disposed) return;
-      session.lastModel = adopted;
+      const corrected = session.refreshRuleParts(adopted);
+      session.lastModel = corrected;
       session.lastFrame = { frameIndex: 0, stepLabel: "", totalFrames: 1 };
       panel.webview.postMessage({
         type: "vtkFrame",
-        ...stager.wire(adopted, true),
+        ...stager.wire(corrected, true),
         frameIndex: 0,
         stepLabel: "",
         totalFrames: 1,

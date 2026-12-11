@@ -43,6 +43,7 @@ import { isFieldVisible } from "./layout";
 import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
+import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasures";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
@@ -340,6 +341,11 @@ export async function buildProcesses(
     // The Parts pseudo-condition names the domain; it emits no process entry,
     // and neither does a condition that only marks a SubModelPart for the hooks.
     if (partIds.has(cond.id) || cond.noProcess) continue;
+    // An initial condition sampled from a field lives in the case mesh's
+    // NodalData (roadmap item 58), not in a process: the values vary per node,
+    // which no Assign process can express. The marker is validated when the
+    // sources are resolved; here it only suppresses the constant process.
+    if (isFieldSourcedAssignment(cond, a.values)) continue;
     // A coupled problemtype builds each condition against ITS domain's model part.
     const owner = domainOfCondition(decl, cond.id);
     let process = await runtime.buildProcess(cond, a, owner && ctx.domains ? { ...ctx.domains[owner.id], domains: ctx.domains } : ctx);
@@ -404,6 +410,10 @@ export async function generateCase(
   const tablesState = resolveStateTables(decl, resolvedState.state, mdpaStem, caseEndTime(decl, resolvedState.state.values));
   warnings.push(...tablesState.warnings);
   state = tablesState.state;
+  // Field-source markers are validated here (a marker off an initial condition,
+  // a malformed spec or a coupled case refuses); the per-node sampling itself
+  // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
+  collectFieldSources(decl, state);
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
   const values = ctx.values;
   const loadMeasures: LoadMeasure[] = [];

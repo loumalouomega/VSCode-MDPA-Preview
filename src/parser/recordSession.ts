@@ -56,7 +56,7 @@ export type RecordingCommand =
   | { op: "read"; id: string; index: number }
   | { op: "discard"; id: string }
   | { op: "png"; id: string }
-  | { op: "encodeBegin"; id: string; format: "gif" | "webm" }
+  | { op: "encodeBegin"; id: string; format: "gif" | "webm" | "mp4" }
   | { op: "encodeChunk"; data: number[]; position: number }
   | { op: "encodeEnd" }
   | { op: "encodeCancel" };

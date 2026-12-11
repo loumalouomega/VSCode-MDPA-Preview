@@ -88,6 +88,15 @@ test("the plan carries the timing the player and the loop both need", () => {
   assert.equal(describePlan(plan), "24 frames · 2.0s at 12 fps");
 });
 
+test("the plan is format-agnostic: mp4 rides the same steps as webm", () => {
+  // Roadmap item 62b: MP4 changes only the mux, never the visit order.
+  for (const format of ["webm", "mp4"] as const) {
+    const plan = buildRecordPlan(settings({ source: "turntable", turntableFrames: 8, format }), 0);
+    assert.equal(plan.format, format);
+    assert.equal(plan.steps.length, 8);
+  }
+});
+
 test("frame names are zero-padded so a glob sorts them correctly", () => {
   // The lexicographic trap: "_10" must not sort before "_2".
   const names = [2, 10].map((i) => frameFileName("beam", i, 100));

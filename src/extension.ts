@@ -346,6 +346,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("kratos.mdpa.beamGlyphs", () =>
       postOrExplain({ type: "beams" }, "show beam elements")
     ),
+    vscode.commands.registerCommand("kratos.mdpa.shellSections", () =>
+      postOrExplain({ type: "shells" }, "show shell sections")
+    ),
+    vscode.commands.registerCommand("kratos.mdpa.localAxes", () =>
+      postOrExplain({ type: "axes" }, "show local axes")
+    ),
     vscode.commands.registerCommand("kratos.mdpa.meshSize", () =>
       postOrExplain({ type: "meshSize" }, "inspect mesh size")
     ),

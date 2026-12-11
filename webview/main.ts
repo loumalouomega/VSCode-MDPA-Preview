@@ -20,7 +20,9 @@ import { initCommandLine } from "./commandLine";
 import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/commandSpec";
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
 import {
+  beamBoxGlyphSet,
   beamGlyphSet,
+  beamIBeamGlyphSet,
   gaussColoring,
   gaussGlyphSet,
   PrincipalGlyphInput,
@@ -165,15 +167,24 @@ import {
   sphereStats,
 } from "../src/parser/sphereElements";
 import { BeamPanelInfo, BeamPanelState, renderBeamPanel } from "./beamPanel";
+import { ShellPanelInfo, ShellPanelState, renderShellPanel } from "./shellPanel";
+import { AxesPanelInfo, AxesPanelState, renderAxesPanel } from "./axesPanel";
 import { renderVolumePanel, type VolumePanelState, type VolumeViewMode } from "./volumePanel";
 import { detectLattice, type Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
 import {
   BeamStats,
   beamStats,
-  buildBeamSegments,
   defaultBeamRadius,
 } from "../src/parser/beamElements";
+import {
+  beamLocalAxes,
+  buildBeamDrawing,
+  decimateAnchors,
+  newellNormal,
+  shellCells,
+} from "../src/parser/render/sections";
+import { buildShellSlab } from "../src/parser/render/shellSlab";
 import { buildFieldInfo, FieldInfo, isDeformable, rangeForComponent, scalarAt, vectorAt } from "./fieldData";
 import {
   contourAttach,
@@ -222,7 +233,7 @@ import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPa
 import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
 import type { ProbeResult } from "../src/parser/pathProbe";
 import { RecordPanelState, renderRecordPanel } from "./recordPanel";
-import { canRecordVideo, encodeRecording } from "./videoRecord";
+import { canRecordVideo, canEncodeMp4, encodeRecording } from "./videoRecord";
 import { RecordingClient } from "./recordingClient";
 import { RecordManifest, includedFrames, validateReview } from "../src/parser/recordSession";
 import {
@@ -612,6 +623,16 @@ beamPanelEl.id = "beam-panel";
 beamPanelEl.style.display = "none";
 vtkSub.appendChild(beamPanelEl);
 
+const shellPanelEl = document.createElement("div");
+shellPanelEl.id = "shell-panel";
+shellPanelEl.style.display = "none";
+vtkSub.appendChild(shellPanelEl);
+
+const axesPanelEl = document.createElement("div");
+axesPanelEl.id = "axes-panel";
+axesPanelEl.style.display = "none";
+vtkSub.appendChild(axesPanelEl);
+
 const volumePanelEl = document.createElement("div");
 volumePanelEl.id = "volume-panel";
 volumePanelEl.style.display = "none";
@@ -910,6 +931,9 @@ function scheduleEmbedderSelectionChanged(): void {
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
+  // Headless `view_render` polls this counter: the loop renders on demand, so
+  // a settled count means the scene settled (no fixed sleep to race).
+  (window as unknown as { __mdpaFramesDrawn?: number }).__mdpaFramesDrawn = captureSceneRevision;
   backend?.render();
   positionIsoLabels();
   scheduleViewSave();
@@ -1267,6 +1291,8 @@ function rebuildGlobalOverlays(): void {
   if (normalsVisible) applyNormalsLayer();
   if (sphereState.enabled) applySphereLayer();
   if (beamState.enabled) applyBeamLayer();
+  if (shellState.enabled) applyShellLayer();
+  if (axesState.enabled) applyAxesLayer();
   if (streamlineResult) applyStreamlineLayer();
 }
 
@@ -1439,6 +1465,9 @@ let recordSettings: RecordSettings = { ...DEFAULT_RECORD_SETTINGS };
 let recordProgress: { done: number; total: number } | undefined;
 let recordCancelled = false;
 let recordMessage: string | undefined;
+/** Last probed MP4/H.264 availability (async per host and draft size; see renderRecordUI). */
+let recordCanEncodeMp4 = false;
+let recordMp4ProbeKey = "";
 let pendingFrame: { index: number; requestId: number; resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> } | undefined;
 /** Suppresses the loading overlay, which sets `#app { display: none }` and
  *  would blank the canvas mid-capture. */
@@ -1529,6 +1558,8 @@ function sphereConstant(): number {
 const BEAM_LAYER_ID = "beam:glyphs";
 const BEAM_COLOR: RGB = [0.72, 0.76, 0.85];
 let beamVisible = false; // panel open
+let shellVisible = false; // panel open
+let axesVisible = false; // panel open
 /** Per-model memos, invalidated in buildScene like sphereStatsCache. */
 let beamStatsCache: BeamStats | undefined;
 let beamSuggested: number | undefined;
@@ -2476,6 +2507,12 @@ function handleHostMessage(event: MessageEvent): void {
     case "beams":
       toggleBeamPanel();
       break;
+    case "shells":
+      toggleShellPanel();
+      break;
+    case "axes":
+      toggleAxesPanel();
+      break;
     case "volume":
       toggleVolumePanel();
       break;
@@ -2669,6 +2706,7 @@ function buildScene(resetCam = true): void {
   sphereSuggested = undefined;
   beamStatsCache = undefined;
   beamSuggested = undefined;
+  shellCellsCache = undefined;
   normalsReport = undefined;
   defectsReport = undefined;
   sphereState.constant = undefined;
@@ -2973,6 +3011,11 @@ function buildScene(resetCam = true): void {
   if (beams().elementsWithSection > 0) beamState.enabled = true;
   if (beamState.enabled) applyBeamLayer();
   if (beamVisible) renderBeamUI();
+  // Shell slabs and local axes rebuild against the new model like the beams.
+  if (shellState.enabled) applyShellLayer();
+  if (shellVisible) renderShellUI();
+  if (axesState.enabled) applyAxesLayer();
+  if (axesVisible) renderAxesUI();
   // clearScene() dropped the arrows; rebuild them against the new model so the
   // toggle survives a timeline step or an edit.
   if (normalsVisible) applyNormalsLayer();
@@ -4617,6 +4660,8 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "viewMenu") viewMenu?.toggle();
   else if (action === "spheres") toggleSpherePanel();
   else if (action === "beams") toggleBeamPanel();
+  else if (action === "shells") toggleShellPanel();
+  else if (action === "axes") toggleAxesPanel();
   else if (action === "volume") toggleVolumePanel();
   else if (action === "normals") toggleNormals();
   else if (action === "integrals") toggleIntegralPanel();
@@ -4961,6 +5006,8 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "meshSize", dismiss: () => dismissMeshSizePanel() },
   { action: "spheres", dismiss: () => dismissSpherePanel() },
   { action: "beams", dismiss: () => dismissBeamPanel() },
+  { action: "shells", dismiss: () => dismissShellPanel() },
+  { action: "axes", dismiss: () => dismissAxesPanel() },
   { action: "volume", dismiss: () => dismissVolumePanel() },
   { action: "integrals", dismiss: () => dismissIntegralPanel() },
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
@@ -7154,7 +7201,23 @@ function hideBeamPanel(): void {
 
 /** What the panel needs to describe the mesh's line cells. */
 function beamInfo(): BeamPanelInfo {
-  return { ...beams(), suggested: suggestedBeamRadius() };
+  const info = { ...beams(), suggested: suggestedBeamRadius() };
+  if (!model) return info;
+  // Profile shapes (SECTION_TYPE + solved inertias) for the panel summary.
+  // Counted on undeformed coordinates: warping never changes a cell's shape,
+  // only its position.
+  const { profiles } = buildBeamDrawing(model, {
+    includeConditions: beamState.includeConditions,
+    fallbackDiameter: 2 * beamConstant(),
+  });
+  const shapes = { circle: 0, rect: 0, ibeam: 0, equivalent: 0 };
+  for (const p of profiles) {
+    if (p.shape === 0) shapes.circle++;
+    else if (p.shape === 1) shapes.rect++;
+    else shapes.ibeam++;
+    if (p.equivalent) shapes.equivalent++;
+  }
+  return { ...info, shapes };
 }
 
 function renderBeamUI(): void {
@@ -7178,8 +7241,131 @@ function renderBeamUI(): void {
     onIncludeConditions: () => update({ includeConditions: !beamState.includeConditions }),
     onColorBySection: () => update({ colorBySection: !beamState.colorBySection }),
     onColormap: (name) => update({ colormap: name }),
-    onFrame: () => frameLayer(BEAM_LAYER_ID),
+    onFrame: () => {
+      for (const id of BEAM_LAYER_IDS) frameLayer(id);
+    },
   });
+}
+
+// --- Shell sections / local axes panels (roadmap item 59) -------------------
+
+function toggleShellPanel(): void {
+  if (shellVisible) hideShellPanel();
+  else showShellPanel();
+}
+
+function showShellPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("shells");
+  shellPanelEl.style.display = "";
+  shellVisible = true;
+  scheduleViewSave();
+  document.querySelector('[data-action="shells"]')?.classList.add("active");
+  renderShellUI();
+}
+
+/** Take the panel off screen, LEAVING the slab alone — see LEFT_DOCK. */
+function dismissShellPanel(): void {
+  shellPanelEl.style.display = "none";
+  shellVisible = false;
+  scheduleViewSave();
+  document.querySelector('[data-action="shells"]')?.classList.remove("active");
+}
+
+function hideShellPanel(): void {
+  dismissShellPanel();
+  shellState.enabled = false;
+  applyShellLayer();
+}
+
+function renderShellUI(): void {
+  const info = shellInfo();
+  const state: ShellPanelState = { ...shellState };
+  const update = (patch: Partial<typeof shellState>): void => {
+    Object.assign(shellState, patch);
+    renderShellUI();
+    applyShellLayer();
+  };
+  renderShellPanel(shellPanelEl, info, state, {
+    onClose: () => hideShellPanel(),
+    onToggle: () => update({ enabled: !shellState.enabled }),
+    onExaggeration: (v) => update({ exaggeration: v }),
+    onFrame: () => frameLayer(SHELL_LAYER_ID),
+  });
+}
+
+function toggleAxesPanel(): void {
+  if (axesVisible) hideAxesPanel();
+  else showAxesPanel();
+}
+
+function showAxesPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("axes");
+  axesPanelEl.style.display = "";
+  axesVisible = true;
+  scheduleViewSave();
+  document.querySelector('[data-action="axes"]')?.classList.add("active");
+  renderAxesUI();
+}
+
+/** Take the panel off screen, LEAVING the glyphs alone — see LEFT_DOCK. */
+function dismissAxesPanel(): void {
+  axesPanelEl.style.display = "none";
+  axesVisible = false;
+  scheduleViewSave();
+  document.querySelector('[data-action="axes"]')?.classList.remove("active");
+}
+
+function hideAxesPanel(): void {
+  dismissAxesPanel();
+  axesState.enabled = false;
+  applyAxesLayer();
+}
+
+function axesInfo(): AxesPanelInfo {
+  if (!model) return { anchors: 0, drawn: 0, cap: AXES_CAP, unresolvable: 0 };
+  let anchors = 0;
+  let unresolvable = 0;
+  if (axesState.showBeams) {
+    const frames = beamLocalAxes(model, { includeConditions: beamState.includeConditions });
+    anchors += frames.order.length;
+    unresolvable += frames.unresolvable;
+  }
+  if (axesState.showShells) anchors += shellCellData().cells.length;
+  const drawn = Math.min(anchors, AXES_CAP);
+  return { anchors, drawn, cap: AXES_CAP, unresolvable };
+}
+
+function renderAxesUI(): void {
+  const info = axesInfo();
+  const state: AxesPanelState = {
+    ...axesState,
+    size: axesSize(),
+    suggested: suggestedAxesSize(),
+  };
+  const update = (patch: Partial<typeof axesState>): void => {
+    Object.assign(axesState, patch);
+    renderAxesUI();
+    applyAxesLayer();
+  };
+  renderAxesPanel(axesPanelEl, info, state, {
+    onClose: () => hideAxesPanel(),
+    onToggle: () => update({ enabled: !axesState.enabled }),
+    onSize: (v) => update({ size: v }),
+    onShowBeams: () => update({ showBeams: !axesState.showBeams }),
+    onShowShells: () => update({ showShells: !axesState.showShells }),
+    onFrame: () => {
+      for (const id of AXES_LAYER_IDS) frameLayer(id);
+    },
+  });
+}
+
+/** Suggested arrow length: 2% of the bounding diagonal. */
+function suggestedAxesSize(): number {
+  if (!model) return 1;
+  const b = model.bounds;
+  return 0.02 * (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1);
 }
 
 /** Rebuilds (or removes) the glyph layer from the current state. */
@@ -7236,35 +7422,271 @@ function beamsUseImpostors(): boolean {
   return backend.caps.impostors && !panes.some((p) => p.clip.active);
 }
 
+/** One overlay layer per drawn profile shape (a glyph set has one source). */
+const BEAM_LAYER_IDS = [BEAM_LAYER_ID, "beam:glyphs:rect", "beam:glyphs:ibeam"] as const;
+
 function applyBeamLayer(): void {
-  removeLayer(BEAM_LAYER_ID);
+  for (const id of BEAM_LAYER_IDS) removeLayer(id);
   if (beamState.enabled && model && prepared) {
     // The focused pane's warp — see applySphereLayer.
     const warp = computeWarpedGeometry(focusedPane());
     const prep = warp?.prepared ?? prepared;
     const info = beams();
-    const data = buildBeamSegments(model, {
+    const coordOf = (nodeId: number) => coordOfPrep(prep, nodeId);
+    const drawing = buildBeamDrawing(model, {
       includeConditions: beamState.includeConditions,
-      fallbackRadius: beamConstant(),
-      coordOf: (nodeId) => coordOfPrep(prep, nodeId),
+      fallbackDiameter: 2 * beamConstant(),
+      coordOf,
     });
-    if (data.count > 0) {
-      const geometry = backend.createGlyphGeometry(
-        beamsUseImpostors()
-          ? stickImpostorSet(data, beamState.thickness)
-          : beamGlyphSet(data, beamState.thickness, beamState.resolution)
-      );
+    if (drawing.profiles.length > 0) {
+      // Impostor sticks cannot draw boxes or I-beams, and a clipped stick is
+      // kept or dropped whole by its centre — so any non-circle profile forces
+      // the tessellated path even where the backend could ray-cast.
+      const impostors = beamsUseImpostors() && drawing.profiles.every((p) => p.shape === 0);
+      let rMin = Infinity;
+      let rMax = -Infinity;
+      for (const p of drawing.profiles) {
+        const r = Math.max(p.h, p.w) / 2;
+        if (r < rMin) rMin = r;
+        if (r > rMax) rMax = r;
+      }
+      if (!(rMax > rMin)) {
+        rMin = 0;
+        rMax = Math.max(rMax, 1e-12);
+      }
+      // Colour by the drawn size (area-equivalent radius for circles), so one
+      // scale covers mixed shapes instead of clipping the profiles.
       const coloring = radiusColoring(
         BEAM_COLOR,
         beamState.colorBySection && info.withSection > 0
           ? {
               stops: getColormap(beamState.colormap).stops,
-              min: info.radiusMin,
-              max: info.radiusMax > info.radiusMin ? info.radiusMax : info.radiusMin + 1e-12,
+              min: rMin,
+              max: rMax,
             }
           : undefined
       );
-      registerGlobalOverlay(BEAM_LAYER_ID, () => glyphProp(geometry, coloring), geometry);
+      const groups = new Map<0 | 1 | 2, number[]>();
+      drawing.profiles.forEach((p, i) => {
+        const list = groups.get(p.shape);
+        if (list) list.push(i);
+        else groups.set(p.shape, [i]);
+      });
+      for (const [shape, at] of groups) {
+        const n = at.length;
+        const centers = new Float32Array(n * 3);
+        const axes = new Float32Array(n * 3);
+        const radii = new Float32Array(n);
+        const heights = new Float32Array(n);
+        const widths = new Float32Array(n);
+        for (let k = 0; k < n; k++) {
+          const i = at[k];
+          centers.set(drawing.centers.subarray(i * 3, i * 3 + 3), k * 3);
+          axes.set(drawing.axes.subarray(i * 3, i * 3 + 3), k * 3);
+          const p = drawing.profiles[i];
+          radii[k] = p.h / 2;
+          heights[k] = p.h;
+          widths[k] = p.w;
+        }
+        const id = shape === 0 ? BEAM_LAYER_IDS[0] : shape === 1 ? BEAM_LAYER_IDS[1] : BEAM_LAYER_IDS[2];
+        const geometry = backend.createGlyphGeometry(
+          impostors
+            ? stickImpostorSet({ centers, axes, radii, count: n }, beamState.thickness)
+            : shape === 0
+              ? beamGlyphSet({ centers, axes, radii, count: n }, beamState.thickness, beamState.resolution)
+              : shape === 1
+                ? beamBoxGlyphSet({ centers, axes, heights, widths, count: n }, beamState.thickness)
+                : beamIBeamGlyphSet({ centers, axes, heights, widths, count: n }, beamState.thickness)
+        );
+        registerGlobalOverlay(id, () => glyphProp(geometry, coloring), geometry);
+      }
+    }
+  }
+  render();
+}
+
+// --- Shell sections / local axes (roadmap item 59) --------------------------
+
+const SHELL_LAYER_ID = "shell:slab";
+const AXES_LAYER_IDS = ["axes:x", "axes:y", "axes:z"] as const;
+/** Anchor cap for the axes overlay: zooming reveals no more, by design. */
+const AXES_CAP = 3000;
+const AXES_COLORS: Record<"x" | "y" | "z", [number, number, number]> = {
+  x: [0.85, 0.22, 0.2],
+  y: [0.22, 0.65, 0.25],
+  z: [0.22, 0.45, 0.85],
+};
+/** Solid slab tone: neutral, distinct from the cut cap. */
+const SHELL_COLOR: [number, number, number] = [0.62, 0.68, 0.78];
+
+/** Per-model memo, invalidated in buildScene next to beamStatsCache. */
+let shellCellsCache: { cells: import("../src/parser/render/sections").ShellCell[]; skipped: number } | undefined;
+
+function shellCellData(): { cells: import("../src/parser/render/sections").ShellCell[]; skipped: number } {
+  if (!shellCellsCache) shellCellsCache = model ? shellCells(model) : { cells: [], skipped: 0 };
+  return shellCellsCache;
+}
+
+const shellState = {
+  enabled: false,
+  /** Multiplier on thickness and offset (1 = faces measure exactly THICKNESS apart). */
+  exaggeration: 1,
+};
+
+const axesState = {
+  enabled: false,
+  /** Arrow length in model units; undefined = the suggested 2% of the diagonal. */
+  size: undefined as number | undefined,
+  showBeams: true,
+  showShells: true,
+};
+
+/** Arrow length to draw axes at: the panel constant, or 2% of the diagonal. */
+function axesSize(): number {
+  if (model && axesState.size !== undefined && Number.isFinite(axesState.size) && axesState.size > 0) {
+    return axesState.size;
+  }
+  if (!model) return 1;
+  const b = model.bounds;
+  return 0.02 * (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1);
+}
+
+function shellInfo(): ShellPanelInfo {
+  const { cells, skipped } = shellCellData();
+  const properties = [...new Set(cells.map((c) => c.block.propertyIds?.[c.index]).filter((p): p is number => p !== undefined))];
+  let thicknessMin = Infinity;
+  let thicknessMax = -Infinity;
+  for (const c of cells) {
+    if (c.thickness < thicknessMin) thicknessMin = c.thickness;
+    if (c.thickness > thicknessMax) thicknessMax = c.thickness;
+  }
+  return {
+    cells: cells.length,
+    skipped,
+    properties,
+    thicknessMin: cells.length > 0 ? thicknessMin : 0,
+    thicknessMax: cells.length > 0 ? thicknessMax : 0,
+  };
+}
+
+function applyShellLayer(): void {
+  removeLayer(SHELL_LAYER_ID);
+  if (shellState.enabled && model && prepared) {
+    // The focused pane's warp — see applySphereLayer. Normals recompute from
+    // the placed points, so a deformed shell slab stays valid.
+    const warp = computeWarpedGeometry(focusedPane());
+    const prep = warp?.prepared ?? prepared;
+    const coordOf = (nodeId: number) => coordOfPrep(prep, nodeId);
+    const { cells } = shellCellData();
+    if (cells.length > 0) {
+      const { geometry } = buildShellSlab(cells, coordOf, { exaggeration: shellState.exaggeration });
+      if (geometry.points.length > 0) {
+        const g = backend.createGeometry(geometry);
+        registerGlobalOverlay(
+          SHELL_LAYER_ID,
+          () => {
+            const prop = backend.createProp();
+            prop.setGeometry(g);
+            prop.setColoring({ kind: "none" });
+            prop.setStyle({ color: SHELL_COLOR });
+            return prop;
+          },
+          g
+        );
+      }
+    }
+  }
+  render();
+}
+
+function applyAxesLayer(): void {
+  for (const id of AXES_LAYER_IDS) removeLayer(id);
+  if (!axesState.enabled || !model || !prepared) {
+    render();
+    return;
+  }
+  // Anchors + frames from the focused pane's warp (vectors follow the warp
+  // exactly like quiver), decimated on a uniform grid to AXES_CAP.
+  const warp = computeWarpedGeometry(focusedPane());
+  const prep = warp?.prepared ?? prepared;
+  const coordOf = (nodeId: number) => coordOfPrep(prep, nodeId);
+  const anchors: number[] = [];
+  const fx: number[] = [];
+  const fy: number[] = [];
+  const fz: number[] = [];
+  if (axesState.showBeams) {
+    const frames = beamLocalAxes(model, { includeConditions: beamState.includeConditions, coordOf });
+    for (let i = 0; i < frames.order.length; i++) {
+      const { block, index } = frames.order[i];
+      const a = coordOf(block.connectivity[index * block.stride]);
+      const c = coordOf(block.connectivity[index * block.stride + 1]);
+      if (!a || !c) continue;
+      anchors.push((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2);
+      fx.push(frames.x[i * 3], frames.x[i * 3 + 1], frames.x[i * 3 + 2]);
+      fy.push(frames.y[i * 3], frames.y[i * 3 + 1], frames.y[i * 3 + 2]);
+      fz.push(frames.z[i * 3], frames.z[i * 3 + 1], frames.z[i * 3 + 2]);
+    }
+  }
+  if (axesState.showShells) {
+    const { cells } = shellCellData();
+    for (const cell of cells) {
+      const pts: Array<readonly [number, number, number]> = [];
+      let missing = false;
+      for (const id of cell.corners) {
+        const p = coordOf(id);
+        if (!p) {
+          missing = true;
+          break;
+        }
+        pts.push(p);
+      }
+      if (missing || pts.length < 3) continue;
+      // Display frame: x along the first edge, z along the face normal, y to
+      // complete the right-handed set. Geometric, not the Kratos material
+      // axes — the panel says so.
+      const ex: [number, number, number] = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
+      const exLen = Math.hypot(ex[0], ex[1], ex[2]);
+      if (!(exLen > 0)) continue;
+      const ux: [number, number, number] = [ex[0] / exLen, ex[1] / exLen, ex[2] / exLen];
+      const n = newellNormal(pts);
+      const uy: [number, number, number] = [n[1] * ux[2] - n[2] * ux[1], n[2] * ux[0] - n[0] * ux[2], n[0] * ux[1] - n[1] * ux[0]];
+      const uyLen = Math.hypot(uy[0], uy[1], uy[2]);
+      if (!(uyLen > 0)) continue;
+      const vy: [number, number, number] = [uy[0] / uyLen, uy[1] / uyLen, uy[2] / uyLen];
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      for (const p of pts) {
+        cx += p[0];
+        cy += p[1];
+        cz += p[2];
+      }
+      anchors.push(cx / pts.length, cy / pts.length, cz / pts.length);
+      fx.push(...ux);
+      fy.push(...vy);
+      fz.push(...n);
+    }
+  }
+  const kept = decimateAnchors(Float32Array.from(anchors), AXES_CAP);
+  if (kept.length > 0) {
+    const size = axesSize();
+    const at = (src: number[], k: number): [number, number, number] => [src[k * 3], src[k * 3 + 1], src[k * 3 + 2]];
+    for (const [axis, values, layerId] of [
+      ["x", fx, AXES_LAYER_IDS[0]],
+      ["y", fy, AXES_LAYER_IDS[1]],
+      ["z", fz, AXES_LAYER_IDS[2]],
+    ] as const) {
+      const points = new Float32Array(kept.length * 3);
+      const vectors = new Float32Array(kept.length * 3);
+      kept.forEach((src, dst) => {
+        points.set(anchors.slice(src * 3, src * 3 + 3), dst * 3);
+        const [vx, vy, vz] = at(values, src);
+        vectors.set([vx, vy, vz], dst * 3);
+      });
+      const magnitudes = new Float32Array(kept.length).fill(1);
+      const geometry = backend.createGlyphGeometry(quiverGlyphSet({ points, vectors, magnitudes }, size));
+      const coloring = quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 1, 1, AXES_COLORS[axis]);
+      registerGlobalOverlay(layerId, () => glyphProp(geometry, coloring), geometry);
     }
   }
   render();
@@ -7736,7 +8158,7 @@ function isOverlayLayer(id: string): boolean {
     id.startsWith(SEL_LAYER_PREFIX) ||
     id.startsWith(USER_LAYER_PREFIX) ||
     id === SPHERE_LAYER_ID ||
-    id === BEAM_LAYER_ID ||
+    (BEAM_LAYER_IDS as readonly string[]).includes(id) ||
     id === NORMALS_LAYER_ID ||
     id === NORMALS_BAD_ID
   );
@@ -8607,7 +9029,26 @@ async function playRecordPreview(): Promise<void> {
   await next();
 }
 function renderRecordUI(): void {
-  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
+  // H.264 availability is probed per host and draft size (open-source Chromium
+  // builds typically lack the proprietary codec). The probe is async, so the
+  // panel renders with the last answer and re-renders when a new one lands.
+  const mp4Key = recordDraft ? `${recordDraft.width}x${recordDraft.height}@${recordDraft.review.fps}` : "";
+  if (mp4Key !== recordMp4ProbeKey) {
+    recordMp4ProbeKey = mp4Key;
+    recordCanEncodeMp4 = false;
+    if (recordDraft) {
+      const key = mp4Key, { width, height } = recordDraft, fps = recordDraft.review.fps;
+      void canEncodeMp4(width, height, fps).then(ok => {
+        if (recordMp4ProbeKey !== key) return;
+        recordCanEncodeMp4 = ok;
+        // A stale MP4 choice must not survive the probe: fall back to WebM
+        // when it encodes, else GIF (always available).
+        if (!ok && recordSettings.format === "mp4") recordSettings = { ...recordSettings, format: canRecordVideo() ? "webm" : "gif" };
+        if (recordVisible) renderRecordUI();
+      });
+    }
+  }
+  const state: RecordPanelState = { settings: recordSettings, capture: recordCaptureSettings, availableFrames: timelineFrameCount, modeAvailable: modeState.on, bookmarks, progress: recordProgress, canEncode: canRecordVideo(), canEncodeMp4: recordCanEncodeMp4, message: recordMessage, draft: recordDraft, drafts: recordDrafts, selected: recordSelected, image: recordImage, playing: recordPlaying, phase: recordPhase };
   renderRecordPanel(recordPanelEl, state, {
     onClose: hideRecordPanel,
     onSettings: next => { recordSettings = next; recordMessage = undefined; renderRecordUI(); },
@@ -9540,16 +9981,30 @@ function renderSelectionUI(): void {
         toast("The active set is empty — pick something first.");
         return;
       }
-      vscode.postMessage({
-        type: "applyOp",
-        op: "createSubModelPartFromSelection",
-        parentPath,
-        name,
-        elements: kinds.Elements,
-        conditions: kinds.Conditions,
-        geometries: kinds.Geometries,
-        ...(nodes.length > 0 ? { nodes } : {}),
-      });
+      // A predicate set travels as its seed, not its ids: the host resolves it
+      // against the current model (the same ids) AND keeps the seed as the new
+      // part's rule, so the part re-derives after remeshing (roadmap item 66).
+      // Explicit picks have no rule and travel as ids, as before.
+      if (activeSet.seed.kind !== "explicit") {
+        vscode.postMessage({
+          type: "applyOp",
+          op: "createSubModelPartFromSelection",
+          parentPath,
+          name,
+          seed: activeSet.seed,
+        });
+      } else {
+        vscode.postMessage({
+          type: "applyOp",
+          op: "createSubModelPartFromSelection",
+          parentPath,
+          name,
+          elements: kinds.Elements,
+          conditions: kinds.Conditions,
+          geometries: kinds.Geometries,
+          ...(nodes.length > 0 ? { nodes } : {}),
+        });
+      }
       toast(`Creating SubModelPart "${name}" from the set (${total} entities${nodes.length ? `, ${nodes.length} picked node(s)` : ""}; nodes follow their cells).`);
     },
     onExportActive: () => {
@@ -10618,6 +11073,8 @@ function panelOpen(id: PanelId): boolean {
     case "meshSize": return meshSizeVisible;
     case "spheres": return sphereVisible;
     case "beams": return beamVisible;
+    case "shells": return shellVisible;
+    case "axes": return axesVisible;
     case "normals": return normalsVisible;
     case "integrals": return integralVisible;
     case "flow": return flowVisible;
@@ -10645,6 +11102,8 @@ function openPanel(id: PanelId): void {
     case "meshSize": if (!meshSizeVisible) showMeshSizePanel(); break;
     case "spheres": if (!sphereVisible) showSpherePanel(); break;
     case "beams": if (!beamVisible) showBeamPanel(); break;
+    case "shells": if (!shellVisible) showShellPanel(); break;
+    case "axes": if (!axesVisible) showAxesPanel(); break;
     case "normals": if (!normalsVisible) toggleNormals(); break;
     case "integrals": if (!integralVisible) showIntegralPanel(); break;
     case "flow": if (!flowVisible) showFlowPanel(); break;

@@ -49,6 +49,7 @@ import {
   meshExtractSubModelPart,
   meshExtractSkin,
   meshExportTable,
+  viewRender,
   meshFieldSeries,
   meshPackSeries,
   meshFindEntity,
@@ -375,7 +376,8 @@ export function registerAllTools(server: McpServer): void {
         "`source` (a MED file's own mesh name, description and units — coordinate, time and per-field, when the file actually sets them), " +
         "`spheres` (one-node/particle cells: how many, whether they carry a RADIUS, and a suggested one if not), and " +
         "`beams` (line cells: `sectioned` counts those resolving a CROSS_AREA, while the stricter `elementsSectioned` counts only Elements — a mesh where the two differ sharply is usually a 2D boundary skin sharing a structural part's properties, not a frame), and " +
-        "`isolatedNodes` (nodes referenced by no cell connectivity — connectivity-only, so a node listed in a SubModelPart but in no block still counts: `count` plus the `ids`, capped at 1000 with `truncated: true` when capped). Pass `summary: true` to report the file shape WITHOUT parsing it, for every supported format, with an explicit `cost` saying what that took.",
+        "`isolatedNodes` (nodes referenced by no cell connectivity — connectivity-only, so a node listed in a SubModelPart but in no block still counts: `count` plus the `ids`, capped at 1000 with `truncated: true` when capped). Pass `summary: true` to report the file shape WITHOUT parsing it, for every supported format, with an explicit `cost` saying what that took. " +
+        "When the mesh carries a `<stem>.kratosrules.json` sidecar (roadmap item 66), a `ruleParts` section lists each rule-defined SubModelPart with its rule, whether it is in the mesh, its live membership counts, an `empty` flag when the rule currently matches nothing, and the stored `lastEvaluation`.",
       inputSchema: { path: meshPath, inputFormat, timeStep, metadataOnly, summary, piece, dropGhosts, region, fields, cadRead, revolveAbout: z.enum(["x", "y"]).optional().describe("Revolve the part measures of a planar xy mesh about this in-plane axis (an axisymmetric result): lengths become swept areas, areas become volumes (measure x 2*pi x centroid radius). Explicit; never inferred. The reply carries measure.revolvedAbout.") },
     },
     runCancellable(meshInfo)
@@ -1029,6 +1031,7 @@ export function registerAllTools(server: McpServer): void {
     {
       description:
         "Apply a sequence of mesh operations and write the result. Accepts inline `ops` or a `recipePath` (a JSON recipe saved from the extension's Edit sidebar — same format). " +
+        "Rule-defined SubModelParts (roadmap item 66) are re-derived after the recipe: the `<stem>.kratosrules.json` sidecar beside the input is evaluated against the transformed mesh, the corrected membership is what gets written (an empty rule keeps its old ids and is reported), and the rules travel to the output sidecar. " +
         "WARNING: when `outputPath` is omitted the input file is overwritten (like File ▸ Save). For an OpenFOAM `.foam` case that is the in-place save: only the files the edit can own are written (a geometry-only edit rewrites just constant/polyMesh/points and an edited field's internalField in the first time directory; a topology change rewrites the polyMesh files), everything else in the case is left as it is and nothing is deleted, and the call is refused with the offending file names when a rewrite would leave `faceZones`, `pointZones`, `sets/`, a moving-mesh time polyMesh or a `nonuniform` time-directory field keyed by the old numbering, or when a multi-region/decomposed case is edited beyond its coordinates (those shapes save coordinate-only edits by rewriting each region's/processor's `points` file; fields stay as they are). Any other `outputPath` inside the source case is refused.\n" +
         OPS_HELP,
       inputSchema: {
@@ -1183,6 +1186,40 @@ export function registerAllTools(server: McpServer): void {
   );
 
   server.registerTool(
+    "view_render",
+    {
+      description:
+        "Render a mesh or result to a PNG in a headless Chromium — a picture of a saved view with no person driving the viewer, for reports, batch runs and assistants. " +
+        "Without a Chromium on the machine the tool answers supported:false with the reason (never downloads one). " +
+        "The view is whatever the file opens with by default, unless one is given: an inline viewState object (as stored under a sidecar's `view` key), an explicit viewPath (.kratosview.json sidecar), or a named view template (template names ride this tool; the in-page prune reports unmatched fields). " +
+        "frame selects a series step (default: the last); timeStep selects an in-file step instead. " +
+        "This is a rendering of a view, not an editor mirror: no other tool can produce an image. Write-class: always writes the PNG (refuses an existing outputPath unless overwrite).",
+      inputSchema: {
+        path: meshPath,
+        outputPath: z.string().describe("PNG to write (.png only)"),
+        overwrite: z.boolean().optional().describe("Replace an existing output file"),
+        inputFormat,
+        timeStep,
+        frame: z.number().int().optional().describe("Series step to render, 0-based (default: the last). One of timeStep or frame. Read modifiers (inputFormat, piece, fields, …) apply to single-file and timeStep reads; discovered series steps load with defaults."),
+        piece,
+        dropGhosts,
+        region,
+        fields,
+        cadRead,
+        viewState: z.unknown().optional().describe("Inline view state object, as stored under a sidecar's `view` key"),
+        viewPath: z.string().optional().describe("Explicit .kratosview.json sidecar to restore"),
+        template: z.string().optional().describe("Named view template from the recipes views folders"),
+        workspaceDirs: z.array(z.string()).optional().describe("Template search roots (defaults to the mesh's folder)"),
+        width: z.number().int().optional().describe("Capture width in px (default 1280, max 4096 per side)"),
+        height: z.number().int().optional().describe("Capture height in px (default 720, max 4096 per side)"),
+        browserPath: z.string().optional().describe("Explicit Chromium binary (else auto-detected, else KRATOS_VIEW_RENDER_BROWSER)"),
+        timeoutMs: z.number().int().optional().describe("Give up after this long (default 120000 ms)"),
+      },
+    },
+    runCancellable(viewRender)
+  );
+
+  server.registerTool(
     "mesh_field_series",
     {
       description:
@@ -1270,13 +1307,17 @@ export function registerAllTools(server: McpServer): void {
         '{kind:"part","path":<part path>} (the part subtree) | ' +
         '{kind:"field", variable, blockKind:"Nodal|Elemental|Conditional", lo, hi, rule?:"all|any", component?:<mag|index>} (the viewer Threshold-mode cell set) | ' +
         '{kind:"quality", metric:"edgeRatio|minAngle|maxAngle|gradation"} (bad/unacceptable elements) | ' +
-        '{kind:"property", propertyId} | {kind:"formula", expr:"z <= 0.0", rule?:"all"|"any"|"centroid"}. Read-only; ids are capped in the reply (pass outputPath for the uncapped JSON file).',
+        '{kind:"property", propertyId} | {kind:"formula", expr:"z <= 0.0", rule?:"all"|"any"|"centroid"}. Read-only, unless `saveAsRule` is given: then the selection is materialized as a rule-defined SubModelPart (roadmap item 66 — the mesh is written back in place and the seed is kept as the part\'s rule in the `<stem>.kratosrules.json` sidecar, so a remesh, refinement or re-export re-derives the membership; only predicate seeds qualify and a series step is refused). Ids are capped in the reply (pass outputPath for the uncapped JSON file).',
       inputSchema: {
         path: meshPath,
         timeStep,
         seed: z.object({ kind: z.string().describe('"part" | "field" | "quality" | "property" | "formula"') }).passthrough().describe("The selection predicate (see the kind list above)"),
         limit: z.number().int().positive().optional().describe("Per-kind id cap in the reply (default 10000)"),
         outputPath: z.string().optional().describe("Write the uncapped ids as JSON next to the chain instead of only returning them"),
+        saveAsRule: z.object({
+          name: z.string().describe("Name of the SubModelPart to create (or adopt, resetting its membership to this selection)"),
+          parentPath: z.string().optional().describe('Parent SubModelPart path ("" = top level, the default)'),
+        }).optional().describe("Save the selection as a rule-defined SubModelPart (writes the mesh in place plus the rules sidecar)"),
       },
     },
     runCancellable(meshSelect)
@@ -1306,7 +1347,7 @@ export function registerAllTools(server: McpServer): void {
     "problemtype_describe",
     {
       description:
-        "Full authoring spec of one problemtype: its section forms (field ids/types/defaults/enums), conditions (boundary conditions/loads with their parameters), material laws with each variable's unit, and output options — plus a default CaseState skeleton to edit and feed to case_write_state / case_generate. A material law's variable `unit` is what material_preset_list converts a preset's values into. `solverDocuments` lists the solver JSON documents this problemtype writes (primary first); their names are the keys of the state's `additionalSettings` map. `contactFormulations` (structural) lists the contact formulations CaseState.contact.pairs may take. `stages` (structural, fluid, convection-diffusion) describes CaseState.stages and the values a stage may switch. `temporalFields` lists, per condition, which fields take a Kratos function of x/y/z/t and which take a time table (`{\"table\": \"t,v; …\"}`); a function on an unlisted field is refused.",
+        "Full authoring spec of one problemtype: its section forms (field ids/types/defaults/enums), conditions (boundary conditions/loads with their parameters), material laws with each variable's unit, and output options — plus a default CaseState skeleton to edit and feed to case_write_state / case_generate. A material law's variable `unit` is what material_preset_list converts a preset's values into. `solverDocuments` lists the solver JSON documents this problemtype writes (primary first); their names are the keys of the state's `additionalSettings` map. `contactFormulations` (structural) lists the contact formulations CaseState.contact.pairs may take. `stages` (structural, fluid, convection-diffusion) describes CaseState.stages and the values a stage may switch. `temporalFields` lists, per condition, which fields take a Kratos function of x/y/z/t and which take a time table (`{\"table\": \"t,v; …\"}`); a function on an unlisted field is refused. `initialFromField` lists the initial-category conditions whose value also takes a field source (`{\"fieldSource\": {\"file\", \"field\", \"match\": \"same\"|\"spatial\"}}`, sampled into the case mesh's NodalData).",
       inputSchema: {
         problemtype: z.string().describe('Problemtype id, e.g. "structural" (see problemtype_list)'),
         workspaceDirs: WORKSPACE_DIRS,
@@ -1319,7 +1360,7 @@ export function registerAllTools(server: McpServer): void {
     "case_validate",
     {
       description:
-        "Preflight a case setup against a mesh and its problemtype declaration, as structured findings (severity error|warning|info, a stable code, and a target naming the SubModelPart/condition/law/Properties id/entities concerned). The core is a dry run of case_generate (nothing is written), so a report with no error — `ok: true` — is a case that generates; the converse does not hold, because preflight is stricter than Generate for a SubModelPart that is not in the mesh and a condition the problemtype does not declare (Generate skips both). On top of what Generate refuses on (material values, time stepping, coupled-domain interfaces, structural contact pairs, the problemtype's own checks) it reports computing parts without a material, materials off the computing parts, empty / wrong-kind / unused SubModelParts, Properties ids the mesh does not define or never uses, and mesh-wide quality concerns (bad-band metrics, isolated nodes, inconsistently wound or zero-area surface faces; open shell boundaries are not reported). `issues` lists error messages only, `advisories` the warnings and info. `applications` lists the Kratos applications the case needs (the generated driver checks them before running); `checkInstall` asks the configured Python which of them it cannot import. `overrides` lists the paths the state's `additionalSettings` patch overrides (roadmap item 80), each with its document and set/remove action; a malformed patch is an `additional-settings-invalid` error and `ok` is false. Reads <stem>.kratoscase.json next to the mesh unless `state`/`casePath` is given. With `wavelength` (or `frequency` + `waveSpeed`) it also returns `wavelengthAdvice`, the largest element size h <= lambda/n that resolves the wave.",
+        "Preflight a case setup against a mesh and its problemtype declaration, as structured findings (severity error|warning|info, a stable code, and a target naming the SubModelPart/condition/law/Properties id/entities concerned). The core is a dry run of case_generate (nothing is written), so a report with no error — `ok: true` — is a case that generates; the converse does not hold, because preflight is stricter than Generate for a SubModelPart that is not in the mesh and a condition the problemtype does not declare (Generate skips both). On top of what Generate refuses on (material values, time stepping, coupled-domain interfaces, structural contact pairs, the problemtype's own checks) it reports computing parts without a material, materials off the computing parts, empty / wrong-kind / unused SubModelParts, rule-defined SubModelParts whose rule currently matches nothing (`rule-part-empty`, an error — the old ids are kept and the case refuses to generate), Properties ids the mesh does not define or never uses, and mesh-wide quality concerns (bad-band metrics, isolated nodes, inconsistently wound or zero-area surface faces; open shell boundaries are not reported). `issues` lists error messages only, `advisories` the warnings and info. `applications` lists the Kratos applications the case needs (the generated driver checks them before running); `checkInstall` asks the configured Python which of them it cannot import. `overrides` lists the paths the state's `additionalSettings` patch overrides (roadmap item 80), each with its document and set/remove action; a malformed patch is an `additional-settings-invalid` error and `ok` is false. Reads <stem>.kratoscase.json next to the mesh unless `state`/`casePath` is given. With `wavelength` (or `frequency` + `waveSpeed`) it also returns `wavelengthAdvice`, the largest element size h <= lambda/n that resolves the wave.",
       inputSchema: {
         meshPath: z.string().describe("Path to the mesh (any supported format)"),
         problemtype: z.string().optional().describe("Problemtype id (default: the state's problemtypeId)"),

@@ -55,6 +55,27 @@ export interface PreparationReport {
   handoff?: PreparationHandoff;
   /** The restart this case started from, when it did. */
   restart?: PreparationRestart;
+  /**
+   * Initial-condition fields sampled from source result files (roadmap item 58):
+   * one entry per source file, identity-only like the rest of the report (no
+   * paths), so a changed source is detectable without pinning a location.
+   */
+  fieldSources?: PreparationFieldSource[];
+}
+
+/** One source result an initial condition was sampled from (roadmap item 58). */
+export interface PreparationFieldSource {
+  /** Basename of the source file (no directory, so the report stays relocatable). */
+  file: string;
+  /** SHA-256 of the source file's bytes at generate time. */
+  revision: string;
+  /** Nodal variable sampled in the source. */
+  field: string;
+  /** How the values reached the case mesh. */
+  match: "same" | "spatial";
+  /** Nodes the source covered vs the assigned part's nodes. */
+  covered: number;
+  total: number;
 }
 
 /** The run and restart label this case started from (roadmap item 29); identity only. */
@@ -103,7 +124,12 @@ export function parsePreparationReport(text: string): PreparationReport {
         (value.run.clonedFrom === undefined || isRunIdentity(value.run.clonedFrom)))) ||
       (value.restart !== undefined && !(typeof value.restart?.requestId === "string" && Number.isInteger(value.restart?.label) && value.restart.label >= 0)) ||
       (value.handoff !== undefined && !(plainName(value.handoff?.source) && plainName(value.handoff?.sourceRevision) &&
-        (value.handoff.replay === undefined || plainName(value.handoff.replay))))) {
+        (value.handoff.replay === undefined || plainName(value.handoff.replay)))) ||
+      (value.fieldSources !== undefined && !(Array.isArray(value.fieldSources) && value.fieldSources.every((s: any) =>
+        plainName(s?.file) && revision(s?.revision) && typeof s?.field === "string" && s.field.length > 0 &&
+        (s?.match === "same" || s?.match === "spatial") &&
+        Number.isInteger(s?.covered) && (s.covered as number) >= 0 &&
+        Number.isInteger(s?.total) && (s.total as number) > 0 && (s.covered as number) <= (s.total as number))))) {
     throw new Error("Malformed preparation report.");
   }
   return value as PreparationReport;
@@ -158,6 +184,8 @@ export function writePreparedCase(options: {
   handoff?: PreparationHandoff;
   /** The restart source, from `restartIdentity`. */
   restart?: PreparationRestart;
+  /** Initial-condition field sources, from `resolveFieldSources`. */
+  fieldSources?: PreparationFieldSource[];
 }): { written: string[]; preparation: PreparationReport } {
   const { directory, generated, runtime, state } = options;
   const manifest = path.join(directory, PREPARATION_FILE);
@@ -179,6 +207,7 @@ export function writePreparedCase(options: {
     ...(options.run ? { run: { ...options.run } } : {}),
     ...(options.handoff ? { handoff: { ...options.handoff } } : {}),
     ...(options.restart ? { restart: { ...options.restart } } : {}),
+    ...(options.fieldSources ? { fieldSources: options.fieldSources.map((s) => ({ ...s })) } : {}),
     settings: structuredClone(state), settingsRevision: hash(JSON.stringify(state)),
     effectiveParameters: JSON.parse(generated.projectParameters),
     units: { state: "undeclared", reason: "This case has no declared unit system. Mesh, material and load values must use consistent units; no conversion was inferred." },

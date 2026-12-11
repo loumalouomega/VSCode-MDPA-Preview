@@ -33,6 +33,7 @@ import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
+import { isFieldSourceValue } from "../src/problemtype/fieldSource";
 import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
 
 /** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
@@ -601,12 +602,83 @@ function renderHeader(decl: ProblemtypeDeclaration): void {
   );
 }
 
+/** One initial value sampled from a source file (roadmap item 58). */
+function fieldSourceField(
+  f: FieldSpec,
+  marker: { fieldSource: Record<string, JsonValue> },
+  onChange: (v: JsonValue) => void
+): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "edit-field pt-field pt-field-source";
+  wrap.dataset.field = f.id;
+  wrap.title = "Sampled at generate time from a Nodal field of a result file; written as NodalData in the case mesh.";
+  const caption = document.createElement("span");
+  caption.textContent = `${f.label} (from field)`;
+  wrap.appendChild(caption);
+  const spec = marker.fieldSource;
+  const row = (label: string, key: string, placeholder: string): void => {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "edit-num edit-num-wide";
+    input.placeholder = placeholder;
+    input.value = typeof spec[key] === "string" || typeof spec[key] === "number" ? String(spec[key]) : "";
+    input.title = label;
+    input.setAttribute("aria-label", label);
+    input.addEventListener("change", () => {
+      const next = { ...spec, [key]: input.value.trim() } as Record<string, JsonValue>;
+      onChange({ fieldSource: next } as unknown as JsonValue);
+    });
+    const lab = document.createElement("span");
+    lab.className = "pt-unit";
+    lab.textContent = label;
+    wrap.appendChild(input);
+    wrap.appendChild(lab);
+  };
+  row("file", "file", "source.vtu / result.mdpa");
+  row("field", "field", "TEMPERATURE");
+  const matchLab = document.createElement("span");
+  matchLab.className = "pt-unit";
+  matchLab.textContent = "match";
+  const match = document.createElement("select");
+  match.className = "edit-sel";
+  for (const m of ["spatial", "same"]) {
+    const opt = document.createElement("option");
+    opt.value = m;
+    opt.textContent = m;
+    match.appendChild(opt);
+  }
+  match.value = typeof spec.match === "string" ? String(spec.match) : "spatial";
+  match.addEventListener("change", () => {
+    onChange({ fieldSource: { ...spec, match: match.value } } as unknown as JsonValue);
+  });
+  wrap.appendChild(match);
+  wrap.appendChild(matchLab);
+  const constant = document.createElement("button");
+  constant.type = "button";
+  constant.className = "panel-btn";
+  constant.textContent = "Constant…";
+  constant.title = "Replace the field source with a constant";
+  constant.addEventListener("click", () => {
+    onChange(f.type === "vector3" ? ([0, 0, 0] as unknown as JsonValue) : (0 as unknown as JsonValue));
+    render();
+  });
+  wrap.appendChild(constant);
+  return wrap;
+}
+
 /** Builds the input element(s) for one field spec. */
 function fieldInput(
   f: FieldSpec,
   value: JsonValue,
-  onChange: (v: JsonValue) => void
+  onChange: (v: JsonValue) => void,
+  allowFieldSource = false
 ): HTMLElement {
+  // An initial value sampled from a field (`{"fieldSource": {...}}`, item 58):
+  // the row carries a small form (file, field, match) instead of the number
+  // input, with a Constant… way out. Vector whole-markers land here too.
+  if ((f.type === "number" || f.type === "int" || f.type === "vector3") && isFieldSourceValue(value)) {
+    return fieldSourceField(f, value as { fieldSource: Record<string, JsonValue> }, onChange);
+  }
   // A table-capable numeric field may hold a time table (`{"table": text}`):
   // the row then carries the grid instead of the number input, and the grid
   // writes the pairs text back into the marker object (item 56).
@@ -640,6 +712,8 @@ function fieldInput(
     wrap.className = "edit-check pt-field";
     wrap.insertBefore(input, caption);
   } else if (f.type === "vector3") {
+    // A whole-vector field source (item 58) is handled above; an array with a
+    // marker inside is refused at Generate, so it renders as plain inputs.
     const vec = Array.isArray(value) ? [...value] : [0, 0, 0];
     const tabled = f.table === true ? vec.map((c, i) => (isTableValue(c) ? i : -1)).filter((i) => i >= 0) : [];
     // The row wraps once tables, chips or grids join the three inputs.
@@ -668,6 +742,18 @@ function fieldInput(
         onChange([...vec] as JsonValue);
       });
       wrap.appendChild(input);
+    }
+    if (allowFieldSource) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "panel-btn";
+      btn.textContent = "From field…";
+      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.addEventListener("click", () => {
+        onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
+        render();
+      });
+      wrap.appendChild(btn);
     }
     if (f.table === true) {
       // One Table… per free component; each tabled component's grid below.
@@ -781,6 +867,19 @@ function fieldInput(
       btn.title = t("Give this value a time table instead of a constant");
       btn.addEventListener("click", () => {
         onChange({ table: "" } as unknown as JsonValue);
+        render();
+      });
+      wrap.appendChild(btn);
+    }
+    // An initial value may come from a field of another file (item 58).
+    if (allowFieldSource && (f.type === "number" || f.type === "int")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "panel-btn";
+      btn.textContent = "From field…";
+      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.addEventListener("click", () => {
+        onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
       });
       wrap.appendChild(btn);
@@ -1529,7 +1628,8 @@ function appliedRow(
   onDelete: () => void,
   icon?: string,
   onEdit?: () => void,
-  customField?: (f: FieldSpec) => HTMLElement | undefined
+  customField?: (f: FieldSpec) => HTMLElement | undefined,
+  allowFieldSource = false
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = "pt-assign";
@@ -1570,7 +1670,7 @@ function appliedRow(
           values[f.id] = v;
           scheduleSend();
           onEdit?.();
-        })
+        }, allowFieldSource)
     );
   }
   return box;
@@ -1796,7 +1896,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon)
+        }, cond!.icon ?? branch.icon, undefined, undefined, cond!.category === "initial")
       );
     }
     body.appendChild(group);

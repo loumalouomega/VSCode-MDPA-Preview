@@ -380,6 +380,17 @@ Kratos requires a child SubModelPart's entities to be a subset of its parent's. 
 
 Adding and removing entity ids directly is available as the `mesh_transform` ops `addSubModelPartEntities` / `removeSubModelPartEntities` (and in a saved recipe). Note that removing an entity from a part only changes **membership** — the node or element itself stays in the mesh.
 
+### Rule-defined SubModelParts
+
+A SubModelPart is a list of ids, so every remesh, refinement or re-export from CAD silently invalidates boundary assignments that were made by picking. A **rule-defined** part keeps its selector beside its ids in a `<stem>.kratosrules.json` sidecar next to the mesh, and is re-derived from that selector after every topology-changing operation and every reload from disk. The `.mdpa` itself stays plain Kratos input — the rule never goes into it.
+
+- **Creating one.** In the viewer, **New SubModelPart from set** on a *predicate* selection set (a formula, field window, property or quality seed — anything but explicit picks) creates the part **and** keeps the seed as its rule; the toast confirms it. Explicit picks create an ordinary part, as before. Headless, `mesh_select` with `saveAsRule: {name, parentPath?}` does the same: the part is materialized in the mesh (written back in place) and the seed is kept as its rule.
+- **What re-derivation does.** After a refine, an MMG remesh, a crop, a recipe or a reload, each rule is resolved against the new mesh and the part's membership is reset to exactly what the rule selects — nodes follow their cells, ancestors keep the subset rule. When something changed, the message says what (`+12/−4 condition(s)`); `mesh_transform` reports it in `ruleParts.changes` and carries the rules to the output sidecar.
+- **Never silently emptied.** A rule that matches nothing does **not** empty its part: the last materialized ids are restored and the rule is flagged. The case preflight then reports `rule-part-empty` as an **error**, so the case refuses to generate until the rule matches again; `mesh_info` shows the part with an `empty` flag beside its live counts and the stored `lastEvaluation`.
+- **Manual edits lose to the rule.** Editing a rule part's membership by hand lasts until the next topology-changing operation or reload — that is what "rule-defined" means. To make the part ordinary again, drop its entry from `<stem>.kratosrules.json` (or delete the sidecar). A rule whose part was deleted is kept and reported as missing, not recreated.
+
+Seeds that name another SubModelPart (`part`) or explicit ids cannot be rules and are refused by name when saving.
+
 ### Simplify surface
 
 **Advanced ▸ Simplify surface…** (or **Kratos Mesh: Simplify Surface**) writes a **simplified copy** of a triangle surface through meshio++'s quadric-error edge collapse — an *export*, never an edit, because decimation is lossy by intent. It asks what percentage of the faces to **keep**; the `mesh_derive` tool (`kind: "decimate"`) also takes an absolute `targetFaces`, or a `maxError` (collapse only while the cheapest candidate's quadric error is at most this, in squared mesh units), with the placement of the surviving vertex (`optimal`, `midpoint`, `endpoint`).

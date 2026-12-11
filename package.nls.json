@@ -34,6 +34,8 @@
   "command.kratos.mdpa.fieldVisualization.title": "Field Visualization",
   "command.kratos.mdpa.sphereGlyphs.title": "Spheres (Particle Rendering)",
   "command.kratos.mdpa.beamGlyphs.title": "Beams (Line-Element Rendering)",
+  "command.kratos.mdpa.shellSections.title": "Shells (Shell-Section Slabs)",
+  "command.kratos.mdpa.localAxes.title": "Local Axes (Per-Element Frames)",
   "command.kratos.mdpa.meshSize.title": "Mesh Size",
   "command.kratos.mdpa.findEntity.title": "Find Entity by ID",
   "command.kratos.mdpa.screenshot.title": "Screenshot to PNG…",
