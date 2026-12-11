@@ -69,6 +69,8 @@ export interface PaneFieldState {
   /** Auto deformation scale (default on); the held factor is `deformAutoScale`. */
   deformAuto: boolean;
   deformAutoScale?: number;
+  /** Draw the base layers' edges at the original coordinates while deformed (roadmap item 90). */
+  deformOutline?: boolean;
   /** Symmetric colour range (-m..+m). Follows the colormap until the user touches it. */
   symmetric: boolean;
   symmetricTouched: boolean;
@@ -125,6 +127,7 @@ export function defaultPaneFieldState(colormap: string): PaneFieldState {
     deformScale: 1,
     deformAuto: true,
     deformAutoScale: undefined,
+    deformOutline: false,
     symmetric: false,
     symmetricTouched: false,
     showExtremes: false,

@@ -29,6 +29,7 @@ import {
   StageState,
 } from "../src/problemtype/types";
 import { supportsRestart } from "../src/problemtype/restart";
+import { computeRayleigh, describeRayleigh } from "../src/problemtype/rayleighHelper";
 import { supportsMpi } from "../src/problemtype/parallel";
 import { supportsContact, CONTACT_FORMULATIONS, CONTACT_FRICTION_VARIABLE, CONTACT_RESULT_VARIABLES } from "../src/problemtype/contact";
 import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } from "../src/problemtype/caseTables";
@@ -616,29 +617,24 @@ function fieldSourceField(
   caption.textContent = `${f.label} (from field)`;
   wrap.appendChild(caption);
   const spec = marker.fieldSource;
-  const row = (label: string, key: string, placeholder: string): void => {
-    const input = document.createElement("input");
-    input.type = "text";
-    input.className = "edit-num edit-num-wide";
-    input.placeholder = placeholder;
-    input.value = typeof spec[key] === "string" || typeof spec[key] === "number" ? String(spec[key]) : "";
-    input.title = label;
-    input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => {
-      const next = { ...spec, [key]: input.value.trim() } as Record<string, JsonValue>;
-      onChange({ fieldSource: next } as unknown as JsonValue);
-    });
-    const lab = document.createElement("span");
-    lab.className = "pt-unit";
-    lab.textContent = label;
-    wrap.appendChild(input);
-    wrap.appendChild(lab);
-  };
-  row("file", "file", "source.vtu / result.mdpa");
-  row("field", "field", "TEMPERATURE");
-  const matchLab = document.createElement("span");
-  matchLab.className = "pt-unit";
-  matchLab.textContent = "match";
+  // Every commit re-reads all three live controls: the form never re-renders
+  // on edit, so merging into the render-time `spec` would drop a key committed
+  // just before (file then field keeps only the field). Unknown extra keys
+  // ride along from the last render, as before.
+  const fileInput = document.createElement("input");
+  fileInput.type = "text";
+  fileInput.className = "edit-num edit-num-wide";
+  fileInput.placeholder = "source.vtu / result.mdpa";
+  fileInput.value = typeof spec.file === "string" ? spec.file : "";
+  fileInput.title = "file";
+  fileInput.setAttribute("aria-label", "file");
+  const fieldInput = document.createElement("input");
+  fieldInput.type = "text";
+  fieldInput.className = "edit-num edit-num-wide";
+  fieldInput.placeholder = "TEMPERATURE";
+  fieldInput.value = typeof spec.field === "string" ? spec.field : "";
+  fieldInput.title = "field";
+  fieldInput.setAttribute("aria-label", "field");
   const match = document.createElement("select");
   match.className = "edit-sel";
   for (const m of ["spatial", "same"]) {
@@ -648,9 +644,31 @@ function fieldSourceField(
     match.appendChild(opt);
   }
   match.value = typeof spec.match === "string" ? String(spec.match) : "spatial";
-  match.addEventListener("change", () => {
-    onChange({ fieldSource: { ...spec, match: match.value } } as unknown as JsonValue);
-  });
+  const commit = (): void => {
+    onChange({
+      fieldSource: {
+        ...spec,
+        file: fileInput.value.trim(),
+        field: fieldInput.value.trim(),
+        match: match.value,
+      },
+    } as unknown as JsonValue);
+  };
+  fileInput.addEventListener("change", commit);
+  fieldInput.addEventListener("change", commit);
+  const row = (label: string, input: HTMLElement): void => {
+    const lab = document.createElement("span");
+    lab.className = "pt-unit";
+    lab.textContent = label;
+    wrap.appendChild(input);
+    wrap.appendChild(lab);
+  };
+  row("file", fileInput);
+  row("field", fieldInput);
+  const matchLab = document.createElement("span");
+  matchLab.className = "pt-unit";
+  matchLab.textContent = "match";
+  match.addEventListener("change", commit);
   wrap.appendChild(match);
   wrap.appendChild(matchLab);
   const constant = document.createElement("button");
@@ -681,8 +699,14 @@ function fieldInput(
   }
   // A table-capable numeric field may hold a time table (`{"table": text}`):
   // the row then carries the grid instead of the number input, and the grid
-  // writes the pairs text back into the marker object (item 56).
-  if (f.table === true && (f.type === "number" || f.type === "int") && isTableValue(value)) {
+  // writes the pairs text back into the marker object (item 56). A solver
+  // table (item 103) renders the same grid; its marker is parsed by the
+  // generator, never converted to a csv_table process value.
+  if (
+    (f.table === true || f.solverTable === true) &&
+    (f.type === "number" || f.type === "int") &&
+    isTableValue(value)
+  ) {
     return caseTableField(f, value as { table: string }, onChange, false);
   }
   const wrap = document.createElement("label");
@@ -859,7 +883,7 @@ function fieldInput(
       if (spark) wrap.appendChild(spark);
     }
     // A table-capable field gets the Table… affordance beside the input.
-    if (f.table === true && f.type !== "string") {
+    if ((f.table === true || f.solverTable === true) && f.type !== "string") {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
@@ -1150,6 +1174,7 @@ function renderSections(decl: ProblemtypeDeclaration): void {
       });
       for (const f of g.fields) addField(gbody, f);
       body.appendChild(group);
+      if (decl.id === "structural" && g.spec.id === "dynamic") appendRayleighHelper(gbody);
     }
     if (layout.advanced.length > 0) {
       const { group, body: gbody } = groupBlock({
@@ -1166,6 +1191,92 @@ function renderSections(decl: ProblemtypeDeclaration): void {
   });
   host.appendChild(parametersCard(decl));
   host.appendChild(additionalSettingsCard(decl));
+}
+
+/** Transient inputs of the Rayleigh helper, kept across re-renders (roadmap item 103). */
+const rayleighHelperDraft: { f1: string; f2: string; zeta: string } = { f1: "", f2: "", zeta: "" };
+
+/**
+ * Rayleigh mass/stiffness coefficients from two measured frequencies and a
+ * damping ratio (roadmap item 103): three transient inputs plus a Compute
+ * button that fills the dynamic group's Rayleigh α/β fields. Appended to the
+ * structural dynamic group only; the inputs never enter the case state.
+ */
+function appendRayleighHelper(gbody: HTMLElement): void {
+  const wrap = document.createElement("div");
+  wrap.className = "pt-rayleigh-helper";
+  const title = document.createElement("div");
+  title.className = "field-label";
+  title.textContent = t("Compute from frequencies");
+  title.title = t("Rayleigh damping from two measured frequencies and a damping ratio: exact at both, under-damped between, over-damped outside");
+  wrap.appendChild(title);
+  const row = document.createElement("div");
+  row.className = "field-row";
+  const inputs: Record<"f1" | "f2" | "zeta", HTMLInputElement> = {} as Record<"f1" | "f2" | "zeta", HTMLInputElement>;
+  for (const [key, label, placeholder] of [
+    ["f1", "f₁ [Hz]", "12.4"],
+    ["f2", "f₂ [Hz]", "38.1"],
+    ["zeta", "ζ [-]", "0.05"],
+  ] as const) {
+    const lab = document.createElement("label");
+    lab.className = "field-label";
+    lab.textContent = label;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.className = "edit-num";
+    input.placeholder = placeholder;
+    input.value = rayleighHelperDraft[key];
+    input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => {
+      rayleighHelperDraft[key] = input.value;
+    });
+    lab.appendChild(input);
+    row.appendChild(lab);
+    inputs[key] = input;
+  }
+  const compute = document.createElement("button");
+  compute.type = "button";
+  compute.className = "panel-btn";
+  compute.textContent = t("Compute α, β");
+  compute.title = t("Fill Rayleigh α (mass) and β (stiffness) above from f₁, f₂ and ζ");
+  row.appendChild(compute);
+  wrap.appendChild(row);
+  const note = document.createElement("div");
+  note.className = "meshsize-summary";
+  note.hidden = true;
+  wrap.appendChild(note);
+  const say = (text: string, isError: boolean): void => {
+    note.textContent = text;
+    note.hidden = false;
+    note.classList.toggle("flow-error", isError);
+  };
+  compute.addEventListener("click", () => {
+    const parsed = {
+      f1: Number(inputs.f1.value),
+      f2: Number(inputs.f2.value),
+      zeta: Number(inputs.zeta.value),
+    };
+    const coeffs = computeRayleigh({ zeta: parsed.zeta, f1: parsed.f1, f2: parsed.f2 });
+    if ("problem" in coeffs) {
+      say(coeffs.problem, true);
+      return;
+    }
+    const setField = (id: string, v: number): boolean => {
+      const input = gbody.querySelector(`[data-field="${id}"] input`) as HTMLInputElement | null;
+      if (!input) return false;
+      input.value = String(v);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    if (!setField("rayleighAlpha", coeffs.alpha) || !setField("rayleighBeta", coeffs.beta)) {
+      say("Rayleigh fields not found on this form.", true);
+      return;
+    }
+    say(describeRayleigh(coeffs, parsed.zeta), false);
+  });
+  gbody.appendChild(wrap);
 }
 
 /** The case-level Parameters table: `name = expression`, usable by name in any numeric field. */
@@ -2922,17 +3033,32 @@ function stageBox(stage: StageState, index: number, decl: ProblemtypeDeclaration
 }
 
 /** Host-computed time-step guidance (fluid only); empty lines hides it. */
-export function setProblemtypeEstimate(msg: { lines?: string[] }): void {  const box = el("pt-estimate");
+export function setProblemtypeEstimate(msg: { lines?: string[]; suggestion?: { endTime: number; label: string } }): void {
+  const box = el("pt-estimate");
   if (!box) return;
   const lines = msg.lines ?? [];
-  box.replaceChildren(
-    ...lines.map((l) => {
-      const p = document.createElement("div");
-      p.textContent = l;
-      return p;
-    })
-  );
-  box.hidden = lines.length === 0;
+  const kids: HTMLElement[] = lines.map((l) => {
+    const p = document.createElement("div");
+    p.textContent = l;
+    return p;
+  });
+  if (msg.suggestion !== undefined && Number.isFinite(msg.suggestion.endTime)) {
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "panel-btn";
+    use.textContent = t("Use suggested end time ({v})", { v: msg.suggestion.label });
+    use.title = t("Write the suggested end time into this case's time settings");
+    use.addEventListener("click", () => {
+      const input = document.querySelector('[data-field="endTime"] input') as HTMLInputElement | null;
+      if (!input) return;
+      input.value = String(msg.suggestion!.endTime);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    kids.push(use);
+  }
+  box.replaceChildren(...kids);
+  box.hidden = kids.length === 0;
 }
 
 /** One preflight finding as the host posts it (see src/problemtype/preflight.ts). */

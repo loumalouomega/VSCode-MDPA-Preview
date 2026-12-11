@@ -220,6 +220,7 @@ const OPERATIONS: CommandSpec[] = [
   op("scale", "Scale about the origin (optionally only the nodes of a SubModelPart)", "sx:number sy:number sz:number part:part", "scale sx=2 sy=2 sz=2"),
   op("translate", "Translate the mesh (optionally only the nodes of a SubModelPart)", "dx:number dy:number dz:number part:part", "translate dx=1 dy=0 dz=0"),
   op("rotate", "Rotate about an axis parallel to x, y or z", "axis(x|y|z)! angle:number cx:number cy:number cz:number part:part", "rotate axis=z angle=90", ["axis", "angle"]),
+  op("applyDisplacement", "Move every node by scale times a Nodal vector field (ids, blocks and parts survive)", "variable! scale:number", "applyDisplacement variable=DISPLACEMENT scale=1", ["variable"]),
   // SubModelParts
   op("deleteSubModelPart", "Delete a SubModelPart and its entities", "path:part!", "deleteSubModelPart path=Inlet", ["path"]),
   op("renameSubModelPart", "Rename a SubModelPart", "path:part! newName!", "renameSubModelPart path=Inlet newName=Inflow", ["path", "newName"]),

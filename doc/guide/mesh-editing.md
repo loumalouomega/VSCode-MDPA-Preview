@@ -141,6 +141,10 @@ Moves the nodes by a raw displacement field after smoothing it through the mesh'
 
 Pick a 2- or 3-component **nodal field** as the displacement. **pin part** holds a SubModelPart's nodes exactly in place and **pin boundary** pins every node on a boundary face; nothing is pinned by default, so an unpinned boundary is free and a **constant displacement is preserved exactly**, in zero iterations. The mesh's top dimension must be **linear lines, triangles or tetrahedra** — quads, hexahedra and quadratic cells are refused by name, pointing at Simplexify or Quadratic → Linear. If the iteration cap is reached first, the **last iterate is kept** and the message says the solve did not converge (raise the cap or lower the length scale); a node the field does not cover moves by 0 and is counted, and the message reports any cell the move inverted.
 
+#### Apply displacement
+
+Moves every node by **scale × a Nodal vector field you pick** — the deformed shape as the next mesh. Reach for it after a solve whose displacement field you want to keep: a formed part, a springback check, or a pre-stressed geometry for a follow-up run. Unlike **Sobolev deformation**, there is no smoothing and no solve — the field lands on the nodes exactly as written, multiplied by the scale you set. Only coordinates change: ids, blocks, SubModelParts and every field survive untouched, exactly like a translate. A node the field does not cover is a **refusal naming the count**, never a silent zero that would fold the mesh where the field is missing, and any cell the move inverts or folds over is reported with the same check the deform ops use. The same op is `applyDisplacement` in `mesh_transform` and on the command line (`applyDisplacement variable=DISPLACEMENT scale=1`).
+
 #### Reorder
 
 ![Reorder: a hexahedral block with node-id labels shown after RCM renumbering, with the Reorder form showing method = bandwidth (RCM)](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-reorder.png)

@@ -95,6 +95,11 @@ function buildApplyMsg(op: string): Record<string, unknown> | undefined {
       return withPart({ type: "applyOp", op, sx: numVal("scale-x"), sy: numVal("scale-y"), sz: numVal("scale-z") }, "scale-part");
     case "translate":
       return withPart({ type: "applyOp", op, dx: numVal("trans-x"), dy: numVal("trans-y"), dz: numVal("trans-z") }, "trans-part");
+    case "applyDisplacement": {
+      const variable = (document.getElementById("disp-field") as HTMLSelectElement | null)?.value ?? "";
+      if (!variable) return undefined;
+      return { type: "applyOp", op, variable, scale: numVal("disp-scale") };
+    }
     case "rotate":
       return withPart({
         type: "applyOp",

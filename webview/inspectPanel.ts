@@ -31,6 +31,13 @@ export interface InspectNodeInfo {
   fields: InspectFieldValue[];
   /** One line per multi-point constraint that names this node. */
   constraints?: string[];
+  /**
+   * Undeformed reference (roadmap item 90): base coordinates, deformed
+   * coordinates at the pane's current scale, and the true displacement.
+   * Present only while the focused pane is deformed by a field with a value
+   * at this node.
+   */
+  deform?: { base: [number, number, number]; deformed: [number, number, number]; displacement: [number, number, number] };
 }
 
 export interface InspectSelection {
@@ -44,6 +51,12 @@ export interface MeasureResult {
   /** Distance between the first two picks. */
   distance: number;
   delta: [number, number, number];
+  /**
+   * The same two picks measured on deformed coordinates (roadmap item 90):
+   * present only when both picks resolved while their pane was deformed.
+   * Angle mode stays base-only (the roadmap asks for the distance both ways).
+   */
+  deformed?: { distance: number; delta: [number, number, number] };
   /** Angle mode: the third pick, the angle AT the second pick (degrees) and the a-b-c path length. */
   cId?: number;
   angle?: number;
@@ -267,6 +280,12 @@ export function renderInspectPanel(
     container.appendChild(row(r.cId !== undefined ? "Distance a–b" : "Distance", fmt(r.distance)));
     if (r.pathLength !== undefined) container.appendChild(row("Path a–b–c", fmt(r.pathLength)));
     container.appendChild(row("Δx, Δy, Δz", fmtValue(r.delta)));
+    // Undeformed reference (roadmap item 90): the same two picks on the
+    // deformed coordinates, reported alongside the base distance.
+    if (r.deformed) {
+      container.appendChild(row("Distance (deformed)", fmt(r.deformed.distance)));
+      container.appendChild(row("Δx, Δy, Δz (deformed)", fmtValue(r.deformed.delta)));
+    }
   }
 
   const sel = state.selection;
@@ -308,6 +327,13 @@ export function renderInspectPanel(
     const n = sel.node;
     container.appendChild(section(`Nearest node ${n.id}`));
     container.appendChild(row("Coords", fmtValue(n.coords)));
+    // Undeformed reference (roadmap item 90): base, deformed at the current
+    // scale, and the true displacement side by side.
+    if (n.deform) {
+      container.appendChild(row("Base", fmtValue(n.deform.base)));
+      container.appendChild(row("Deformed", fmtValue(n.deform.deformed)));
+      container.appendChild(row("Displacement", fmtValue(n.deform.displacement)));
+    }
     container.appendChild(smpList(n.smpPaths,state.canPlotSeries?handlers.onSaveRegionMonitor:undefined));
     for (const line of n.constraints ?? []) container.appendChild(row(t("Constraint"), line));
     container.appendChild(fieldsTable(n.fields,state.canPlotSeries?variable=>handlers.onPlotOverTime?.("node",variable):undefined,state.canPlotSeries&&handlers.onSaveMonitor?variable=>handlers.onSaveMonitor?.("node",variable):undefined,state.canPlotSeries&&handlers.onSavePointMonitor?variable=>handlers.onSavePointMonitor?.(variable):undefined));

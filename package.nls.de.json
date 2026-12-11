@@ -75,6 +75,7 @@
   "command.kratos.runs.plotConvergence.title": "Konvergenzverlauf darstellen",
   "command.kratos.runs.exportMonitors.title": "Monitore exportieren…",
   "command.kratos.runs.plotMonitors.title": "Monitore darstellen",
+  "command.kratos.runs.plotMonitorPair.title": "Monitor gegen Monitor auftragen…",
   "command.kratos.runs.plotOptimization.title": "Optimierungsverlauf darstellen",
   "command.kratos.runs.openDesignFields.title": "Entwurfsfelder öffnen",
   "command.kratos.runs.exportOptimizedCad.title": "Optimierte Geometrie als CAD exportieren…",

@@ -178,7 +178,7 @@ def _normalize_when(when, what):
 
 def field(id, label, type, default=None, options=None, visible_when=None, unit=None, help=None,
           group=None, min=None, max=None, step=None, advanced=None, ref_collection=None,
-          temporal=None, table=None):
+          temporal=None, table=None, solver_table=None):
     """A form field spec (mirrors the JS ``FieldSpec``). See the module docstring.
 
     ``unit`` is the unit the value is entered in (e.g. ``"kg/m³"``). Material
@@ -194,7 +194,10 @@ def field(id, label, type, default=None, options=None, visible_when=None, unit=N
 
     ``temporal=True`` lets an assignment's value be a Kratos function of
     ``x, y, z, t``, and ``table=True`` lets it be a time table written as a
-    ``csv_table`` beside a generated CSV (roadmap item 56). Only the fields
+    ``csv_table`` beside a generated CSV (roadmap item 56). ``solver_table=True``
+    marks a table consumed by the solver itself (roadmap item 103: the structural
+    dynamic solver's ``time_step_table``) instead of a boundary process — it
+    renders the same pairs grid but no CSV is generated. Only the fields
     whose process provably takes the form carry the flags; elsewhere a free
     x/y/z/t symbol keeps the unknown-symbol refusal.
 
@@ -240,6 +243,8 @@ def field(id, label, type, default=None, options=None, visible_when=None, unit=N
         f["temporal"] = bool(temporal)
     if table is not None:
         f["table"] = bool(table)
+    if solver_table is not None:
+        f["solverTable"] = bool(solver_table)
     return f
 
 

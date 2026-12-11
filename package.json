@@ -920,6 +920,11 @@
         "category": "%category.KratosRuns%"
       },
       {
+        "command": "kratos.runs.plotMonitorPair",
+        "title": "%command.kratos.runs.plotMonitorPair.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
         "command": "kratos.runs.revealCase",
         "title": "%command.kratos.runs.revealCase.title%",
         "category": "%category.KratosRuns%"
@@ -1182,6 +1187,30 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%config.kratos.run.stopOnWindowClose.markdownDescription%"
+        },
+        "kratos.run.guardWallClockSeconds": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardWallClockSeconds.markdownDescription%"
+        },
+        "kratos.run.guardDivergenceFactor": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardDivergenceFactor.markdownDescription%"
+        },
+        "kratos.run.guardPlateauWindowFrames": {
+          "type": "integer",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauWindowFrames.markdownDescription%"
+        },
+        "kratos.run.guardPlateauTolerance": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauTolerance.markdownDescription%"
         }
       }
     },
@@ -1305,6 +1334,10 @@
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
         {
+          "command": "kratos.runs.plotMonitorPair",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
           "command": "kratos.runs.revealCase",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
@@ -1409,6 +1442,10 @@
         },
         {
           "command": "kratos.runs.plotMonitors",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotMonitorPair",
           "when": "false"
         }
       ]

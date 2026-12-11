@@ -37,6 +37,7 @@ import { asNum, dottedModelPart, fieldDefault, flattenValues } from "./api";
 import { validateMaterialAssignment } from "./materialCatalog";
 import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
+import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
@@ -461,6 +462,17 @@ export async function generateCase(
       if (issue.severity === "error") problems.push(issue.message);
       else warnings.push(issue.message);
     }
+    if (problems.length > 0) {
+      throw new Error(
+        `The case has time-stepping problems, so no case files were written:\n- ${problems.join("\n- ")}`
+      );
+    }
+  }
+  // A structural time-step table replaces the fixed step (roadmap item 103):
+  // a row that does not parse refuses here, naming the row, like the
+  // boundary time tables do.
+  if ("timeStepTable" in values) {
+    const problems = stepTableProblems("Time-step table", values.timeStepTable);
     if (problems.length > 0) {
       throw new Error(
         `The case has time-stepping problems, so no case files were written:\n- ${problems.join("\n- ")}`

@@ -28,6 +28,7 @@ import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
+import { monitorPairPlot } from "./problemtype/monitorPair";
 import { optimizationIconId, optimizationPlotRecipe, optimizationRowText } from "./problemtype/optimization/summaryLog";
 import { readOptimization } from "./problemtype/optimization/summaryLogFile";
 import { romIconId, romRowText, romSingularValuesRecipe, romStatus } from "./problemtype/rom/romResults";
@@ -364,6 +365,32 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       if (!evaluation) return;
       const title = `Monitors — ${node.record.stem}`;
       const plot = monitorPlotRecipe(evaluation.results, title);
+      openPlotBuilder(context, undefined, plot.recipe, title);
+      for (const note of [...plot.notes, ...evaluation.notes]) void vscode.window.showWarningMessage(note);
+    }),
+    vscode.commands.registerCommand("kratos.runs.plotMonitorPair", async (node?: Node) => {
+      if (node?.kind !== "run") return;
+      const evaluation = await evaluateWithProgress(node.record);
+      if (!evaluation) return;
+      if (evaluation.results.length < 2) {
+        void vscode.window.showInformationMessage("One monitor against another needs at least two saved monitors. Add a second one with the case_monitors MCP tool or the Inspect panel's Monitor button.");
+        return;
+      }
+      const options = evaluation.results.map((r) => ({ label: r.def.name ?? r.def.id, description: r.def.id, result: r }));
+      const pickA = await vscode.window.showQuickPick(options, { placeHolder: `First monitor (x axis) of "${node.record.stem}"` });
+      if (!pickA) return;
+      const pickB = await vscode.window.showQuickPick(options.filter((o) => o.result !== pickA.result), { placeHolder: `Second monitor (y axis) of "${node.record.stem}"` });
+      if (!pickB) return;
+      const basis = await vscode.window.showQuickPick(["step", "time"], { placeHolder: "Pair by step (frame index) or by equal physical time?" });
+      if (!basis) return;
+      let plot;
+      try {
+        plot = monitorPairPlot(pickA.result, pickB.result, { basis: basis as "step" | "time" });
+      } catch (err) {
+        void vscode.window.showErrorMessage(err instanceof Error ? err.message : String(err));
+        return;
+      }
+      const title = `${pickB.result.def.name ?? pickB.result.def.id} vs ${pickA.result.def.name ?? pickA.result.def.id}`;
       openPlotBuilder(context, undefined, plot.recipe, title);
       for (const note of [...plot.notes, ...evaluation.notes]) void vscode.window.showWarningMessage(note);
     }),

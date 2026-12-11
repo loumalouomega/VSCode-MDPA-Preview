@@ -18,7 +18,7 @@
  */
 
 import { ChildProcess, spawn } from "node:child_process";
-import { closeSync, openSync } from "node:fs";
+import { closeSync, openSync, readFileSync } from "node:fs";
 
 import type { StopRung } from "./runCore";
 
@@ -429,5 +429,26 @@ export function isPidAlive(pid: number): boolean {
   } catch (err) {
     // EPERM means it exists but belongs to someone else — still alive.
     return (err as NodeJS.ErrnoException)?.code === "EPERM";
+  }
+}
+
+/**
+ * The OS-observed start time of a pid for the pid-reuse check: Linux
+ * `/proc/<pid>/stat` field 22 (clock ticks since boot). `undefined` anywhere
+ * the proc filesystem is unavailable (notably Windows and macOS) — callers
+ * fall back to the untrusted `detached` reading there.
+ */
+export function processStartTicks(pid: number): number | undefined {
+  if (process.platform !== "linux" || !Number.isInteger(pid) || pid <= 0) return undefined;
+  try {
+    const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // The second field (comm) may itself contain spaces and parens; split
+    // after its closing paren. starttime is then the 20th remaining field
+    // (overall field 22).
+    const after = text.lastIndexOf(")") >= 0 ? text.slice(text.lastIndexOf(")") + 1).trim().split(/\s+/) : [];
+    const ticks = Number(after[19]);
+    return Number.isInteger(ticks) && ticks >= 0 ? ticks : undefined;
+  } catch {
+    return undefined;
   }
 }

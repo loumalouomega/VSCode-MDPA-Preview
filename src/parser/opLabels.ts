@@ -24,6 +24,7 @@ export const OP_LABELS: Record<OpName, string> = {
   scale: "Scale",
   translate: "Translate",
   rotate: "Rotate",
+  applyDisplacement: "Apply displacement field",
   deleteSubModelPart: "Delete SubModelPart",
   renameSubModelPart: "Rename SubModelPart",
   createSubModelPart: "Create SubModelPart",

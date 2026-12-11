@@ -70,7 +70,7 @@ async function main() {
 
   // Elements, so the shot shows a block and a connectivity column rather than
   // four numeric columns that could be any table at all.
-  await click("#data-table-panel .meshsize-modes button:nth-child(2)");
+  await click("#data-table-panel .ui-segments button:nth-child(2)");
   await page.waitForTimeout(600);
   // ...and a selected row, since the marker in the scene is half the feature.
   await click("#data-table-panel .dt-window .dt-row:nth-child(6)");

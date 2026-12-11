@@ -19,6 +19,8 @@ export interface TimeStepInput {
   endTime?: number;
   /** Simulated time between output frames; enables frame count and storage. */
   outputInterval?: number;
+  /** Stated multiple of the flow-through time the suggestion aims at (default 5). */
+  flowThroughs?: number;
 }
 
 export interface StorageRange {
@@ -26,6 +28,15 @@ export interface StorageRange {
   maxBytes: number;
   /** How the range was derived; always an approximation. */
   note: string;
+}
+
+/** Suggested end time: a stated multiple of the flow-through time (roadmap item 105). */
+export interface EndTimeSuggestion {
+  endTime: number;
+  flowThroughs: number;
+  steps: number;
+  frames?: number;
+  storage?: StorageRange;
 }
 
 export type TimeStepEstimate =
@@ -46,10 +57,29 @@ export type TimeStepEstimate =
       steps?: number;
       frames?: number;
       storage?: StorageRange;
+      /**
+       * Suggested end time: a stated multiple of the flow-through time, with
+       * the step/frame/storage counts it implies. Present whenever the
+       * flow-through time is finite.
+       */
+      suggestion?: EndTimeSuggestion;
+      /**
+       * Set when the case's own end time looks far off the suggestion: below
+       * two flow-through times (the flow may not have crossed twice) or above
+       * three times the suggestion. Advisory only, like everything else here.
+       */
+      endTimeWarning?: string;
     };
 
 /** A smallest element whose mean edge exceeds its shortest edge by this factor is thin. */
 export const THIN_CELL_RATIO = 2;
+
+/** Stated multiple of the flow-through time the end-time suggestion aims at (roadmap item 105). */
+export const SUGGESTED_FLOW_THROUGHS = 5;
+/** Below this multiple of one flow-through time the case's end time reads as too short. */
+export const SHORT_END_TIME_FLOW_THROUGHS = 2;
+/** Above this multiple of the suggestion the case's end time reads as too long. */
+export const LONG_END_TIME_SUGGESTION_FACTOR = 3;
 
 function extents(model: MdpaModel): [number, number, number] | undefined {
   const b = model.bounds as { min: number[]; max: number[] } | undefined;
@@ -199,13 +229,52 @@ export function estimateTimeStep(model: MdpaModel, input: TimeStepInput): TimeSt
       };
     }
   }
+  if (Number.isFinite(out.flowThroughTime) && out.flowThroughTime > 0) {
+    const n =
+      input.flowThroughs !== undefined && Number.isFinite(input.flowThroughs) && input.flowThroughs > 0
+        ? input.flowThroughs
+        : SUGGESTED_FLOW_THROUGHS;
+    const suggestedEnd = n * out.flowThroughTime;
+    const suggestion: EndTimeSuggestion = {
+      endTime: suggestedEnd,
+      flowThroughs: n,
+      steps: Math.ceil(suggestedEnd / dt),
+    };
+    if (input.outputInterval !== undefined && input.outputInterval > 0) {
+      suggestion.frames = Math.floor(suggestedEnd / input.outputInterval) + 1;
+      const per = frameBytesRange(model);
+      suggestion.storage = {
+        minBytes: per.minBytes * suggestion.frames,
+        maxBytes: per.maxBytes * suggestion.frames,
+        note: per.note,
+      };
+    }
+    out.suggestion = suggestion;
+    if (input.endTime !== undefined && input.endTime > 0) {
+      if (input.endTime < SHORT_END_TIME_FLOW_THROUGHS * out.flowThroughTime) {
+        out.endTimeWarning =
+          `End time ${fmt(input.endTime)} is below ${SHORT_END_TIME_FLOW_THROUGHS} flow-through times ` +
+          `(${fmt(SHORT_END_TIME_FLOW_THROUGHS * out.flowThroughTime)}); the flow may not have crossed the domain twice. ` +
+          `Consider ${fmt(suggestedEnd)} (${n} flow-through times).`;
+      } else if (input.endTime > LONG_END_TIME_SUGGESTION_FACTOR * suggestedEnd) {
+        out.endTimeWarning =
+          `End time ${fmt(input.endTime)} is more than ${LONG_END_TIME_SUGGESTION_FACTOR}× the suggested ` +
+          `${fmt(suggestedEnd)}; counts and storage grow with it.`;
+      }
+    }
+  }
   return out;
 }
 
-function fmt(v: number): string {
+/** Compact number formatting shared by the estimate lines and the suggestion label. */
+export function fmtEstimate(v: number): string {
   if (!Number.isFinite(v)) return "n/a";
   const a = Math.abs(v);
   return a !== 0 && (a < 1e-3 || a >= 1e5) ? v.toExponential(2) : String(Number(v.toPrecision(3)));
+}
+
+function fmt(v: number): string {
+  return fmtEstimate(v);
 }
 
 function fmtBytes(n: number): string {
@@ -248,6 +317,15 @@ export function describeEstimate(est: TimeStepEstimate, currentDt?: number): str
     }
     lines.push(budget + ".");
   }
+  if (est.suggestion !== undefined) {
+    const s = est.suggestion;
+    let budget = `Suggested end time: ${fmt(s.endTime)} (${s.flowThroughs} flow-through times) → ${s.steps} steps at the estimate`;
+    if (s.frames !== undefined && s.storage) {
+      budget += `; ${s.frames} output frames, ~${fmtBytes(s.storage.minBytes)}–${fmtBytes(s.storage.maxBytes)} (${s.storage.note})`;
+    }
+    lines.push(budget + ".");
+  }
+  if (est.endTimeWarning !== undefined) lines.push(est.endTimeWarning);
   return lines;
 }
 

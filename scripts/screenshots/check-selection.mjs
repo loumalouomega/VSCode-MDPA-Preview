@@ -125,10 +125,14 @@ try {
   console.log("ok: lasso closed from placed vertices, set now:", afterLasso);
 
   // 6. New SubModelPart posts the op with the selection's explicit id arrays.
+  // (Matched by exact label: the seed builder's "Add & create SubModelPart"
+  // shares a title substring and would silently no-op without a seed name.)
   await page.fill("#sel-smp-name", "SelCheck");
-  const smpBtn = await page.$('#selection-panel button[title*="SubModelPart"]');
-  if (!smpBtn) throw new Error("no New SubModelPart button");
-  await smpBtn.click();
+  const newBtn = await page.evaluateHandle(() =>
+    [...document.querySelectorAll("#selection-panel button")].find((b) => b.textContent.trim() === "New SubModelPart")
+  );
+  if (!newBtn) throw new Error("no New SubModelPart button");
+  await newBtn.click();
   await page.waitForTimeout(400);
   const selOp = await lastApplyOp(page);
   if (!selOp || selOp.op !== "createSubModelPartFromSelection" || !Array.isArray(selOp.elements)) {
@@ -155,6 +159,7 @@ try {
 } catch (e) {
   console.error("FAIL:", e?.message ?? e);
   if (pageErrors.length) console.error("page errors:", pageErrors.join(" | "));
+  process.exitCode = 1;
 } finally {
   await browser.close();
 }

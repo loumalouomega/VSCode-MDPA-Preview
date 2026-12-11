@@ -930,6 +930,11 @@ export function setMeshModFields(
     nodal.filter((f) => f.components === 2 || f.components === 3),
     (f) => `${f.variable} (${f.components})`
   );
+  fillNodalSelect(
+    "disp-field",
+    nodal.filter((f) => f.components === 2 || f.components === 3),
+    (f) => `${f.variable} (${f.components})`
+  );
   fillOptionalSelect("av-size", nodal.filter((f) => f.components === 1));
   fillAnyFieldSelect("fm-field", fields);
   fillAnyFieldSelect("cmp-field", fields);
