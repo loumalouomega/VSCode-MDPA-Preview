@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kill-switch G1 (see /home/vicente/.claude/plans/tackle-tier-0-of-lively-puddle.md):
+// Kill-switch G1 (see doc/vtk-wasm-spike.md):
 // does @kitware/vtk-wasm boot under the SHIPPED CSP, and if not, exactly what
 // minimal delta does it need? Writes two static pages differing ONLY in
 // their <meta http-equiv="Content-Security-Policy"> content:
