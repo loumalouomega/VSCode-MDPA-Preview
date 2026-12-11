@@ -37,7 +37,7 @@ import {
 } from "./monitors";
 import { discoverOutputs } from "./outputDiscovery";
 import { parseRunJson, reconcileStatus } from "./runFile";
-import { isPidAlive } from "./runProcess";
+import { isPidAlive, processStartTicks } from "./runProcess";
 
 export interface MonitorsRead {
   file: string;
@@ -117,7 +117,8 @@ function latestRun(meshPath: string): { status?: string; runId?: string } {
     const { sidecar } = parseRunJson(fs.readFileSync(runFilePath(meshPath), "utf8"));
     if (!sidecar) return {};
     const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-    return { status: reconcileStatus(sidecar, alive).status, runId: sidecar.runId };
+    const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+    return { status: reconcileStatus(sidecar, alive, startTicks).status, runId: sidecar.runId };
   } catch {
     return {};
   }

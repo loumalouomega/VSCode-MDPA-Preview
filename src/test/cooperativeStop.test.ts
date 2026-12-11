@@ -19,9 +19,14 @@ import test from "node:test";
 
 import {
   CONVERGENCE_ADAPTERS,
+  KRATOS_TRACKING_PY,
   MAIN_KRATOS_PY,
   STOP_SENTINEL_MARKER,
+  cosimMainKratosPy,
   monitoredMainScript,
+  multistageMainKratosPy,
+  optimizationMainKratosPy,
+  romMainKratosPy,
   scriptHonoursStopSentinel,
 } from "../problemtype/mainKratosTemplate";
 import { STOP_FILE_ENV, RUN_ID_ENV, prepareStopSentinel } from "../problemtype/stopSentinel";
@@ -123,6 +128,32 @@ test("every generated main script carries the sentinel contract, and a script wi
   // A script generated before the contract existed must be recognised as such,
   // so a stop does not wait out a grace period it cannot answer.
   assert.equal(scriptHonoursStopSentinel("import KratosMultiphysics\nsimulation.Run()\n"), false);
+});
+
+test("every generated driver carries the terminal-tracking preamble and parses", (t) => {
+  const drivers: [string, string][] = [
+    ["standard", MAIN_KRATOS_PY],
+    ["cosim", cosimMainKratosPy("ProjectParameters.json")],
+    ["optimization", optimizationMainKratosPy("ProjectParameters.json")],
+    ["rom", romMainKratosPy()],
+    ["multistage", multistageMainKratosPy("ProjectParameters.json")],
+  ];
+  for (const [name, text] of drivers) {
+    assert.ok(text.includes("def KkssTrackStart"), `${name}: tracking preamble`);
+    assert.ok(text.includes("KkssTrackExit(_kkss_track, _kkss_outcome)"), `${name}: exit record`);
+    assert.ok(text.includes("KkssPidStartTicks"), `${name}: pid-reuse check`);
+  }
+  assert.ok(KRATOS_TRACKING_PY.includes("KRATOS_PREVIEW_STOP_FILE"), "stop-file derivation");
+  if (!PYTHON) return t.skip("python is not installed");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "coop-track-syntax-"));
+  for (const [name, text] of drivers) {
+    const file = path.join(dir, `${name}.py`);
+    fs.writeFileSync(file, text);
+    const r: SpawnSyncReturns<string> = spawnSync(PYTHON, ["-I", "-c", "import ast,sys; ast.parse(open(sys.argv[1], 'rb').read())", file], {
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+  }
 });
 
 test("the derived scripts are still valid python", (t) => {

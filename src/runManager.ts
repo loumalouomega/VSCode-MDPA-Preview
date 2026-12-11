@@ -35,7 +35,7 @@ import {
   stopMessage,
   windowCloseAction,
 } from "./problemtype/runCore";
-import { runFilePath, runLogPath } from "./problemtype/caseFile";
+import { runFilePath, runLogPath, launchFilePath } from "./problemtype/caseFile";
 import { parseRunJson, reconcileStatus, serializeRun, sidecarFromRecord } from "./problemtype/runFile";
 import {
   collectExecutionArtifacts,
@@ -44,9 +44,10 @@ import {
   writeExecution,
   type OwnedRun,
 } from "./problemtype/runReceiptWriter";
-import { RunHandle, isPidAlive, spawnRun, stopPid, stopRungFromOutcome } from "./problemtype/runProcess";
+import { RunHandle, isPidAlive, processStartTicks, spawnRun, stopPid, stopRungFromOutcome } from "./problemtype/runProcess";
 import { PreparedStopSentinel, prepareStopSentinel, removeStopFile, writeStopFile } from "./problemtype/stopSentinel";
 import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
+import { parseRecentList } from "./recentMeshesCore";
 import { preparedApplications } from "./problemtype/preparation";
 import { probeKratosApplications } from "./problemtype/kratosAppProbe";
 import { describeMissingApplications } from "./problemtype/applications";
@@ -398,8 +399,12 @@ export class RunManager implements vscode.Disposable {
   }
 
   /**
-   * Terminal mode: still registered so it appears in the view, but marked
-   * `detached` because a terminal cannot tell us when the solver exits.
+   * Terminal mode: the run is tracked, not owned. The launcher writes a
+   * `.kratoslaunch.json` claim beside the case (the only channel a terminal
+   * reliably inherits), and the generated driver adopts it on start: a start
+   * record with its own pid goes into `<stem>.kratosrun.json`, whose watcher
+   * then reports running state, progress and the convergence row. The
+   * cooperative stop rung below works off the same file the driver watches.
    */
   private startInTerminal(record: RunRecord, req: RunRequest): void {
     const name = `Kratos: ${record.stem}`;
@@ -409,12 +414,50 @@ export class RunManager implements vscode.Disposable {
       env: req.envDelta,
     });
     terminal.show();
+    // The sentinel file, when the script honours it, is how a stop issued
+    // from the runs view reaches a terminal run; the launch file carries it
+    // to the driver because a terminal does not inherit our environment.
+    // (argv may wrap the script in a -c bootstrap, so the script is the .py entry.)
+    const scriptName = path.basename(record.argv.find((a) => a.endsWith(".py")) ?? "MainKratos.py");
+    const prepared = prepareStopSentinel({
+      meshFsPath: record.meshFsPath,
+      caseDir: record.caseDir,
+      scriptName,
+      runId: record.id,
+    });
+    if (prepared) {
+      record.stopSentinel = prepared.file;
+      this.sentinels.set(record.id, prepared);
+      try {
+        fs.writeFileSync(
+          launchFilePath(record.caseDir),
+          JSON.stringify(
+            {
+              version: 1,
+              runId: record.id,
+              sidecar: runFilePath(record.meshFsPath),
+              stopFile: prepared.file,
+              stem: record.stem,
+              meshFile: record.meshFsPath,
+              argv: record.argv,
+              launchedBy: "extension",
+            },
+            null,
+            2
+          ) + "\n"
+        );
+      } catch {
+        // A read-only case folder keeps today's detached behaviour.
+      }
+    }
     terminal.sendText(displayCommand(record.argv, process.platform));
     // The handle is KEPT this time — the old code looked terminals up by name
     // globally, which collided across directories.
     this.live.set(record.id, { terminal, tail: [] });
     record.status = "detached";
-    record.message = `Running in terminal "${name}" — status is not tracked in this mode.`;
+    record.message = prepared
+      ? `Running in terminal "${name}" — its driver reports back here shortly.`
+      : `Running in terminal "${name}" — status is not tracked in this mode.`;
     this.writeSidecar(record);
     void this.settleReceipt(record);
   }
@@ -436,21 +479,69 @@ export class RunManager implements vscode.Disposable {
       return;
     }
     if (state?.terminal) {
-      state.terminal.dispose();
-      this.live.delete(id);
-      record.status = "cancelled";
-      record.endedAt = Date.now();
-      record.message = "The terminal was disposed; the process may have survived it.";
-      this.writeSidecar(record);
-      void this.settleReceipt(record);
-      this.changed();
-      return;
+      // A driver-maintained terminal run stops through its own stop file —
+      // disposing the terminal would orphan the solver one line above the
+      // record that still says it is running. Only an untracked terminal
+      // keeps the old dispose semantics.
+      let tracked = false;
+      try {
+        tracked =
+          parseRunJson(fs.readFileSync(runFilePath(record.meshFsPath), "utf8")).sidecar?.selfReported === true;
+      } catch {
+        tracked = false;
+      }
+      if (!tracked) {
+        state.terminal.dispose();
+        this.live.delete(id);
+        record.status = "cancelled";
+        record.endedAt = Date.now();
+        record.message = "The terminal was disposed; the process may have survived it.";
+        this.writeSidecar(record);
+        void this.settleReceipt(record);
+        this.changed();
+        return;
+      }
     }
-    // Adopted from a sidecar: we have a pid but no handle. Use the same ladder
-    // RunHandle.stop uses — this used to SIGKILL immediately, which threw away
-    // the SIGINT rung that lets python close its last result file cleanly. The
-    // cooperative rung is offered only when the run was launched with a script
-    // that honours it (the sidecar says so).
+    // A driver-maintained terminal run (roadmap item 70): this window owns no
+    // handle and must not signal a pid it did not start — pids get reused.
+    // Only the cooperative rung is offered, and only when the script honours
+    // it; anything else is refused with the reason, never a bare signal.
+    // Reached both for adopted runs and for tracked terminals launched here
+    // (whose terminal handle stays open so the finalization stays visible).
+    {
+      let fresh: ReturnType<typeof parseRunJson>["sidecar"] | undefined;
+      try {
+        fresh = parseRunJson(fs.readFileSync(runFilePath(record.meshFsPath), "utf8")).sidecar;
+      } catch {
+        fresh = undefined;
+      }
+      if (fresh?.selfReported === true) {
+        this.writeSidecar(record);
+        const stopFile = fresh.stopSentinel ?? record.stopSentinel;
+        if (stopFile) {
+          try {
+            writeStopFile(stopFile, fresh.runId);
+          } catch {
+            record.message = "The stop file could not be written, so nothing was asked to stop.";
+            this.changed();
+            return;
+          }
+          record.message = "Stop requested — the solver finalizes at the next step.";
+          this.changed();
+          return;
+        }
+        record.message =
+          "This terminal run's script does not honour the cooperative stop file, so it cannot be stopped from here. Stop it in its own terminal.";
+        this.changed();
+        return;
+      }
+    }
+    // Adopted from a sidecar without driver maintenance: we have a pid but no
+    // handle. Use the same ladder RunHandle.stop uses — this used to SIGKILL
+    // immediately, which threw away the SIGINT rung that lets python close its
+    // last result file cleanly. The cooperative rung is offered only when the
+    // run was launched with a script that honours it (the sidecar says so).
+    // Driver-maintained terminal runs return above and never reach a signal.
     this.writeSidecar(record);
     if (record.pid !== undefined) {
       const file = record.stopSentinel;
@@ -723,19 +814,41 @@ export class RunManager implements vscode.Disposable {
       if (!sidecar) return undefined;
       if (this.records.some((r) => r.id === sidecar.runId)) return undefined;
       const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-      const { status } = reconcileStatus(sidecar, alive);
-      if (status !== "detached") return undefined;
+      const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+      const { status } = reconcileStatus(sidecar, alive, startTicks);
+      // A live foreign run blocks a new one in the same folder — including a
+      // driver-tracked terminal run verified as running, not just a maybe.
+      if (status !== "detached" && status !== "running") return undefined;
       return { ...(sidecar.pid !== undefined ? { pid: sidecar.pid } : {}), launchedBy: sidecar.launchedBy };
     } catch {
       return undefined;
     }
   }
 
-  private writeSidecar(record: RunRecord): void {
+  private writeSidecar(record: RunRecord, launchedBy?: "extension" | "mcp" | "manual"): void {
     try {
+      // Adopted runs keep the launcher their file names: a blind "extension"
+      // here would relabel a driver-adopted manual run on the first stop latch.
+      // Only a fresh sidecar (or an explicit caller) may set it. The same
+      // applies to the driver-maintained fields: the in-memory record never
+      // carries them, so a latch that rewrote the file from the record alone
+      // would drop the trust marker and the pid-reuse check with it.
+      let who = launchedBy;
+      let prev: ReturnType<typeof parseRunJson>["sidecar"];
+      try {
+        prev = parseRunJson(fs.readFileSync(runFilePath(record.meshFsPath), "utf8")).sidecar;
+      } catch {
+        prev = undefined;
+      }
+      if (!who) who = prev?.launchedBy ?? "extension";
+      const built = sidecarFromRecord(record, who, this.logFiles.get(record.id));
       fs.writeFileSync(
         runFilePath(record.meshFsPath),
-        serializeRun(sidecarFromRecord(record, "extension", this.logFiles.get(record.id)))
+        serializeRun({
+          ...built,
+          ...(prev?.selfReported === true ? { selfReported: true as const } : {}),
+          ...(typeof prev?.pidStartTicks === "number" ? { pidStartTicks: prev.pidStartTicks } : {}),
+        })
       );
     } catch {
       // A read-only folder must not break the run itself.
@@ -743,26 +856,100 @@ export class RunManager implements vscode.Disposable {
   }
 
   /**
-   * Re-read what this window launched before it was reloaded.
+   * Re-read what this window launched before it was reloaded, plus anything a
+   * tracked terminal run or a manual `python MainKratos.py` wrote since.
    *
-   * Nothing is ever adopted as `running`: `reconcileStatus` downgrades a live
-   * pid to `detached` because pids are reused, so liveness is a maybe.
+   * A driver-maintained sidecar whose pid still belongs to its run IS adopted
+   * as `running`: `reconcileStatus` trusts a live pid only together with the
+   * start time the driver recorded, so a reused pid reads as `orphaned`,
+   * never as a live run that is not ours.
    */
   restore(): void {
     const seen = this.context.workspaceState.get<string[]>(RUN_SIDECAR_INDEX_KEY, []);
     for (const meshFsPath of seen) {
-      let text: string;
       try {
-        text = fs.readFileSync(runFilePath(meshFsPath), "utf8");
+        this.adoptSidecar(runFilePath(meshFsPath));
       } catch {
         continue;
       }
-      const { sidecar } = parseRunJson(text);
-      if (!sidecar) continue;
-      const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-      const { status, message } = reconcileStatus(sidecar, alive);
-      const record: RunRecord = {
-        id: `restored-${sidecar.runId}`,
+    }
+    this.watchSidecarDirs();
+    if (this.records.length > 0) this.changed();
+  }
+
+  /** Folders a tracked terminal run could write a sidecar into. */
+  private sidecarDirs(): string[] {
+    const dirs = new Set<string>();
+    for (const folder of vscode.workspace.workspaceFolders ?? []) dirs.add(folder.uri.fsPath);
+    try {
+      const recent = this.context.globalState.get<unknown>("recentMeshes");
+      for (const r of parseRecentList(recent)) dirs.add(path.dirname(r.path));
+    } catch {
+      /* no recent meshes readable */
+    }
+    const seen = this.context.workspaceState.get<string[]>(RUN_SIDECAR_INDEX_KEY, []);
+    for (const meshFsPath of seen) dirs.add(path.dirname(meshFsPath));
+    for (const r of this.records) if (r.caseDir) dirs.add(r.caseDir);
+    return [...dirs];
+  }
+
+  private readonly sidecarWatchDirs = new Set<string>();
+  private readonly sidecarWatchers: vscode.Disposable[] = [];
+
+  /** Watches every known case folder for driver-written sidecars (roadmap item 70). */
+  private watchSidecarDirs(): void {
+    for (const dir of this.sidecarDirs()) {
+      if (this.sidecarWatchDirs.has(dir)) continue;
+      this.sidecarWatchDirs.add(dir);
+      try {
+        const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(dir, "*.kratosrun.json"));
+        const schedule = (uri: vscode.Uri): void => {
+          try {
+            this.adoptSidecar(uri.fsPath);
+          } catch {
+            /* a half-written sidecar reads as absent on the next tick */
+          }
+        };
+        watcher.onDidCreate(schedule);
+        watcher.onDidChange(schedule);
+        this.sidecarWatchers.push(watcher);
+      } catch {
+        this.sidecarWatchDirs.delete(dir);
+      }
+    }
+  }
+
+  /**
+   * Adopts (or refreshes) the record for one sidecar file: a tracked terminal
+   * run's driver writes it on start and at exit, and a manually started
+   * `python MainKratos.py` adopts its folder's sidecar the same way.
+   * Live-handled runs are left alone except live terminals, which need the
+   * driver's progress where the terminal stream cannot go.
+   */
+  private adoptSidecar(absPath: string): void {
+    let text: string;
+    try {
+      text = fs.readFileSync(absPath, "utf8");
+    } catch {
+      return;
+    }
+    const { sidecar } = parseRunJson(text);
+    if (!sidecar || !sidecar.meshFile) return;
+    const meshFsPath = sidecar.meshFile;
+    const id = sidecar.runId;
+    const live = this.records.find((r) => r.id === id);
+    if (live && this.live.has(live.id) && live.launchMode !== "terminal") {
+      // An owned process writes its own record; the file only echoes it.
+      return;
+    }
+    const caseDir = sidecar.runDirectory ?? path.dirname(meshFsPath);
+    const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
+    const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+    const { status, message } = reconcileStatus(sidecar, alive, startTicks);
+    let record = this.records.find((r) => r.id === id || r.id === `restored-${id}`);
+    if (!record) {
+      record = {
+        id: `restored-${id}`,
         // The run belongs to the case its snapshot came from; treating the
         // snapshot as its own case would re-attach it to whatever file name
         // happens to be there, which is exactly what isolation exists to avoid.
@@ -772,7 +959,7 @@ export class RunManager implements vscode.Disposable {
         ...(sidecar.runDirectory ? { runDirectory: sidecar.runDirectory } : {}),
         ...(sidecar.requestId ? { requestId: sidecar.requestId } : {}),
         ...(sidecar.ownerId ? { ownerId: sidecar.ownerId } : {}),
-        caseDir: sidecar.runDirectory ?? path.dirname(meshFsPath),
+        caseDir,
         stem: sidecar.stem || path.basename(meshFsPath),
         argv: sidecar.argv,
         launchMode: sidecar.launchMode,
@@ -786,9 +973,29 @@ export class RunManager implements vscode.Disposable {
         ...(sidecar.stopRung ? { stopRung: sidecar.stopRung } : {}),
       };
       this.records.push(record);
+    } else {
+      // Re-adopt a replaced run id rather than merging two runs' records.
+      if (record.status === "finished" || record.status === "failed" || record.status === "cancelled") {
+        if (status === "running" || status === "starting" || status === "detached") {
+          this.remove(record.id);
+          return this.adoptSidecar(absPath);
+        }
+      }
+      record.status = status;
+      record.message = message;
+      if (sidecar.pid !== undefined) record.pid = sidecar.pid;
+      if (sidecar.endedAt !== undefined) record.endedAt = sidecar.endedAt;
+      if (sidecar.exitCode !== undefined) record.exitCode = sidecar.exitCode;
+      if (sidecar.stopSentinel) record.stopSentinel = sidecar.stopSentinel;
+      if (sidecar.stopRung) record.stopRung = sidecar.stopRung;
+    }
+    if (status === "running" || status === "starting") {
+      if (!this.watchers.has(record.id)) this.watchOutput(record);
+    } else {
       this.refreshProgress(record);
     }
-    if (this.records.length > 0) this.changed();
+    this.watchSidecarDirs();
+    this.changed();
   }
 
   // ---- plumbing -----------------------------------------------------------
@@ -818,6 +1025,9 @@ export class RunManager implements vscode.Disposable {
     this.capabilityEmitter.dispose();
     for (const w of this.watchers.values()) w.dispose();
     this.watchers.clear();
+    for (const w of this.sidecarWatchers) w.dispose();
+    this.sidecarWatchers.length = 0;
+    this.sidecarWatchDirs.clear();
     for (const id of [...this.monitorThrottles.keys()]) this.stopMonitors(id);
     for (const c of this.channels.values()) c.dispose();
     this.channels.clear();

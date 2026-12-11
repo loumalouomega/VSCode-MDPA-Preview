@@ -47,7 +47,20 @@ export interface RunSidecar {
   signal?: string | null;
   message?: string;
   /** Which side started it, so a reader knows who to expect updates from. */
-  launchedBy: "extension" | "mcp";
+  launchedBy: "extension" | "mcp" | "manual";
+  /**
+   * Set when the run's own driver maintains this record (a tracked terminal
+   * run): the driver writes the start record with its own pid and updates it
+   * on exit, and no other process owns the handle. `launchedBy` says who
+   * started the terminal; this says who keeps the record true.
+   */
+  selfReported?: boolean;
+  /**
+   * The process start time the driver observed (Linux `/proc/<pid>/stat`
+   * field 22), so a live pid can be checked against pid reuse: only a match
+   * reads as running.
+   */
+  pidStartTicks?: number;
   /** Durable MCP request identity, present only for queue-managed isolated runs. */
   requestId?: string;
   /** The study or other caller that owns a queue-managed run. */
@@ -117,7 +130,7 @@ export function serializeRun(sidecar: Omit<RunSidecar, "version">): string {
 /** Builds the on-disk shape from a live record. */
 export function sidecarFromRecord(
   record: RunRecord,
-  launchedBy: "extension" | "mcp",
+  launchedBy: "extension" | "mcp" | "manual",
   logFile?: string
 ): Omit<RunSidecar, "version"> {
   return {
@@ -200,7 +213,7 @@ export function parseRunJson(text: string): { sidecar?: RunSidecar; warnings: st
         ? { signal: raw.signal as string | null }
         : {}),
       ...(typeof raw.message === "string" ? { message: raw.message } : {}),
-      launchedBy: raw.launchedBy === "mcp" ? "mcp" : "extension",
+      launchedBy: raw.launchedBy === "mcp" ? "mcp" : raw.launchedBy === "manual" ? "manual" : "extension",
       ...(typeof raw.requestId === "string" ? { requestId: raw.requestId } : {}),
       ...(typeof raw.ownerId === "string" ? { ownerId: raw.ownerId } : {}),
       ...(typeof raw.runDirectory === "string" ? { runDirectory: raw.runDirectory } : {}),
@@ -211,6 +224,10 @@ export function parseRunJson(text: string): { sidecar?: RunSidecar; warnings: st
       ...(typeof raw.stopSentinel === "string" && raw.stopSentinel ? { stopSentinel: raw.stopSentinel } : {}),
       ...(typeof raw.stopRung === "string" && (STOP_RUNGS as string[]).includes(raw.stopRung)
         ? { stopRung: raw.stopRung as StopRung }
+        : {}),
+      ...(raw.selfReported === true ? { selfReported: true as const } : {}),
+      ...(typeof raw.pidStartTicks === "number" && Number.isFinite(raw.pidStartTicks)
+        ? { pidStartTicks: raw.pidStartTicks }
         : {}),
       ...(typeof raw.logFile === "string" ? { logFile: raw.logFile } : {}),
       ...(readResultExport(raw.resultExport) ? { resultExport: readResultExport(raw.resultExport) } : {}),
@@ -230,7 +247,10 @@ export function parseRunJson(text: string): { sidecar?: RunSidecar; warnings: st
  */
 export function reconcileStatus(
   sidecar: RunSidecar,
-  alive: boolean | undefined
+  alive: boolean | undefined,
+  /** The OS-observed start time of `pid` (Linux `/proc/<pid>/stat` field 22);
+   * compared with the driver's own `pidStartTicks` when both are known. */
+  startTicks?: number
 ): { status: RunStatus; message?: string } {
   if (sidecar.status !== "running" && sidecar.status !== "starting") {
     return { status: sidecar.status, message: sidecar.message };
@@ -240,6 +260,28 @@ export function reconcileStatus(
       status: "orphaned",
       message: "No pid was recorded, so this run cannot be checked.",
     };
+  }
+  if (sidecar.selfReported === true && alive === true) {
+    // A tracked terminal run's driver maintains this record itself, so a live
+    // pid is trusted — but only together with its start time, since pids are
+    // reused. A mismatch means the pid now belongs to someone else.
+    if (
+      startTicks !== undefined &&
+      sidecar.pidStartTicks !== undefined
+    ) {
+      if (startTicks === sidecar.pidStartTicks) {
+        return {
+          status: "running",
+          message: "Running in a terminal; progress and convergence come from the files it writes.",
+        };
+      }
+      return {
+        status: "orphaned",
+        message:
+          `PID ${sidecar.pid} is alive but started at a different time than the recorded run, ` +
+          `so it belongs to another process.`,
+      };
+    }
   }
   if (alive === true) {
     return {

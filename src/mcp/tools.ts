@@ -276,7 +276,7 @@ import {
   writeExecution,
   type OwnedRun,
 } from "../problemtype/runReceiptWriter";
-import { isPidAlive, spawnRun, stopPid, stopRungFromOutcome } from "../problemtype/runProcess";
+import { isPidAlive, processStartTicks, spawnRun, stopPid, stopRungFromOutcome } from "../problemtype/runProcess";
 import { prepareStopSentinel, removeStopFile, writeStopFile } from "../problemtype/stopSentinel";
 import { computeKratosEnv, defaultPythonPath, resolveKratosInstall } from "../problemtype/kratosEnv";
 import {
@@ -4802,7 +4802,8 @@ function readRun(meshPath: string): {
   const { sidecar } = parseRunJson(text);
   if (!sidecar) return { path: p };
   const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-  return { path: p, sidecar, status: reconcileStatus(sidecar, alive).status, ...(alive !== undefined ? { alive } : {}) };
+  const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+  return { path: p, sidecar, status: reconcileStatus(sidecar, alive, startTicks).status, ...(alive !== undefined ? { alive } : {}) };
 }
 
 function writeRun(meshPath: string, record: RunRecord, logFile?: string): void {
@@ -5242,6 +5243,51 @@ export async function caseStop(args: { meshPath?: string; requestId?: string; ow
     );
   }
   const stopFile = sidecar.stopSentinel;
+  if (sidecar.selfReported === true) {
+    // A driver-maintained terminal run: this host owns no handle and must not
+    // signal a pid it did not start, so only the cooperative rung is offered.
+    try {
+      fs.writeFileSync(current.path, serializeRun({ ...sidecar, stopRequested: true }));
+    } catch {
+      warnings.push("Could not record the stop request; the run may be reported as failed rather than cancelled.");
+    }
+    if (!stopFile) {
+      return {
+        meshPath: abs,
+        stopped: false,
+        status: current.status,
+        message: "This terminal run's script does not honour the cooperative stop file, so it cannot be stopped from here. Stop it in its own terminal.",
+        runId: sidecar.runId,
+        sidecar: current.path,
+        warnings,
+        ...(request ? { executionReceipt: request } : {}),
+      };
+    }
+    try {
+      writeStopFile(stopFile, sidecar.runId);
+      return {
+        meshPath: abs,
+        stopped: true,
+        outcome: "sentinel",
+        status: "cancelled",
+        runId: sidecar.runId,
+        sidecar: current.path,
+        warnings,
+        ...(request ? { executionReceipt: request } : {}),
+      };
+    } catch {
+      return {
+        meshPath: abs,
+        stopped: false,
+        status: current.status,
+        message: "The stop file could not be written, so nothing was asked to stop.",
+        runId: sidecar.runId,
+        sidecar: current.path,
+        warnings,
+        ...(request ? { executionReceipt: request } : {}),
+      };
+    }
+  }
   if (process.platform === "win32" && !stopFile) {
     warnings.push(
       "On Windows signals are not real and this run's script does not honour the cooperative stop file " +
@@ -5390,7 +5436,8 @@ export async function caseStatus(args: { meshPath?: string; requestId?: string; 
     throw new Error("The run sidecar does not match the requested owner identity.");
   }
   const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-  const { status, message } = reconcileStatus(sidecar, alive);
+  const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+  const { status, message } = reconcileStatus(sidecar, alive, startTicks);
   const receipt = owned ? executionReceiptForRun(owned, abs, status, sidecar.runId, await collectExecutionArtifacts(request!, undefined, request!.artifacts)) : undefined;
   const convergenceRead = readConvergence(path.dirname(abs));
   const convergence = convergenceRead.parsed ? briefConvergence(convergenceRead.parsed, status) : undefined;
