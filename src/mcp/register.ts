@@ -1387,7 +1387,7 @@ export function registerAllTools(server: McpServer): void {
     "case_estimate_timestep",
     {
       description:
-        "Read-only convective time-step estimate dt = safety * Courant * h / |U| for a mesh, with the length basis used (mean edge of the smallest element, its shortest edge when that element is thin, or a bounding-box volume/diagonal fallback when the mesh has no measurable elements — each reported with its limitation), flow-through time and, given endTime/outputInterval, step count, output-frame count and a rough storage range. Guidance, not a stability guarantee for implicit, diffusive or structural solvers; zero velocity or a mesh with no usable bounds returns available:false with a reason. Arguments default to the saved case's problem values; nothing is written — apply a chosen step with case_write_state.",
+        "Read-only convective time-step estimate dt = safety * Courant * h / |U| for a mesh, with the length basis used (mean edge of the smallest element, its shortest edge when that element is thin, or a bounding-box volume/diagonal fallback when the mesh has no measurable elements — each reported with its limitation), flow-through time and, given endTime/outputInterval, step count, output-frame count and a rough storage range. Also returns a suggested end time (a stated multiple of the flow-through time, default 5) with the counts it implies, and warns when the case's end time is far shorter or more than three times longer. Guidance, not a stability guarantee for implicit, diffusive or structural solvers; zero velocity or a mesh with no usable bounds returns available:false with a reason. Arguments default to the saved case's problem values; nothing is written — apply a chosen step with case_write_state.",
       inputSchema: {
         meshPath: z.string().describe("Path to the mesh (any supported format)"),
         refVelocity: z.number().optional().describe("Reference velocity magnitude (mesh units per second)"),
@@ -1395,6 +1395,7 @@ export function registerAllTools(server: McpServer): void {
         safety: z.number().positive().optional().describe("Safety factor (default 0.9)"),
         endTime: z.number().positive().optional().describe("Simulation end time, for step/frame counts"),
         outputInterval: z.number().positive().optional().describe("Simulated time between output frames"),
+        flowThroughs: z.number().positive().optional().describe("Stated multiple of the flow-through time the suggestion aims at (default 5)"),
       },
     },
     runCancellable(caseEstimateTimestep)

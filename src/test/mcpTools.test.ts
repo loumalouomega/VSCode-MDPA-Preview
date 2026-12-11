@@ -4546,6 +4546,30 @@ test("case_estimate_timestep: guidance from arguments, unavailable without veloc
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
 });
 
+test("case_estimate_timestep suggests an end time and warns outside the band", async () => {
+  const dir = tmpDir();
+  const src = writeFixture(dir);
+  const r = (await caseEstimateTimestep({
+    meshPath: src,
+    refVelocity: 2,
+    courant: 1,
+    safety: 1,
+    endTime: 0.01,
+    flowThroughs: 2,
+  })) as {
+    estimate: {
+      available: boolean;
+      flowThroughTime?: number;
+      suggestion?: { endTime: number; flowThroughs: number; steps: number };
+      endTimeWarning?: string;
+    };
+  };
+  assert.equal(r.estimate.available, true);
+  assert.equal(r.estimate.suggestion?.flowThroughs, 2);
+  assert.ok(Math.abs((r.estimate.suggestion?.endTime ?? 0) - 2 * (r.estimate.flowThroughTime ?? 0)) < 1e-9);
+  assert.match(r.estimate.endTimeWarning ?? "", /may not have crossed/);
+});
+
 test("mesh_derive streamlines traces a nodal vector field to line cells, reports rejected seeds, and refuses ambiguous seeding", async () => {
   const dir = tmpDir();
   const model = tetBar(4);

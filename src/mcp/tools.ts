@@ -5999,8 +5999,8 @@ export async function caseEstimateTimestep(args: {
   safety?: number;
   endTime?: number;
   outputInterval?: number;
-}, execution: PlotExecution = {}): Promise<object> {
-  const { model } = await loadMesh(args.meshPath, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  flowThroughs?: number;
+}, execution: PlotExecution = {}): Promise<object> {  const { model } = await loadMesh(args.meshPath, undefined, undefined, undefined, undefined, undefined, execution.signal);
   let saved: Record<string, unknown> = {};
   try {
     const { state } = readState({ meshPath: args.meshPath });
@@ -6016,6 +6016,7 @@ export async function caseEstimateTimestep(args: {
     safety: args.safety,
     endTime: args.endTime ?? num(saved.endTime),
     outputInterval: args.outputInterval,
+    flowThroughs: args.flowThroughs,
   };
   return { input, estimate: estimateTimeStep(model, input) };
 }

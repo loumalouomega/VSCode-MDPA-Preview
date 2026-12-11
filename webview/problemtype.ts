@@ -2939,17 +2939,32 @@ function stageBox(stage: StageState, index: number, decl: ProblemtypeDeclaration
 }
 
 /** Host-computed time-step guidance (fluid only); empty lines hides it. */
-export function setProblemtypeEstimate(msg: { lines?: string[] }): void {  const box = el("pt-estimate");
+export function setProblemtypeEstimate(msg: { lines?: string[]; suggestion?: { endTime: number; label: string } }): void {
+  const box = el("pt-estimate");
   if (!box) return;
   const lines = msg.lines ?? [];
-  box.replaceChildren(
-    ...lines.map((l) => {
-      const p = document.createElement("div");
-      p.textContent = l;
-      return p;
-    })
-  );
-  box.hidden = lines.length === 0;
+  const kids: HTMLElement[] = lines.map((l) => {
+    const p = document.createElement("div");
+    p.textContent = l;
+    return p;
+  });
+  if (msg.suggestion !== undefined && Number.isFinite(msg.suggestion.endTime)) {
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "panel-btn";
+    use.textContent = t("Use suggested end time ({v})", { v: msg.suggestion.label });
+    use.title = t("Write the suggested end time into this case's time settings");
+    use.addEventListener("click", () => {
+      const input = document.querySelector('[data-field="endTime"] input') as HTMLInputElement | null;
+      if (!input) return;
+      input.value = String(msg.suggestion!.endTime);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    kids.push(use);
+  }
+  box.replaceChildren(...kids);
+  box.hidden = kids.length === 0;
 }
 
 /** One preflight finding as the host posts it (see src/problemtype/preflight.ts). */

@@ -2469,7 +2469,7 @@ function handleHostMessage(event: MessageEvent): void {
       );
       break;
     case "ptEstimate":
-      setProblemtypeEstimate(msg as { lines?: string[] });
+      setProblemtypeEstimate(msg as { lines?: string[]; suggestion?: { endTime: number; label: string } });
       break;
     case "ptPreflight":
       setProblemtypePreflight(msg as Parameters<typeof setProblemtypePreflight>[0]);

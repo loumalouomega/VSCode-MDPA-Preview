@@ -13,7 +13,7 @@
 import * as vscode from "vscode";
 import { exportResultsInteractive } from "./resultExportHost";
 import * as path from "node:path";
-import { estimateTimeStep, describeEstimate, validateFluidTimeStepping } from "./problemtype/timeStepEstimate";
+import { estimateTimeStep, describeEstimate, fmtEstimate, validateFluidTimeStepping } from "./problemtype/timeStepEstimate";
 import * as fs from "node:fs";
 import { MdpaModel } from "./parser/types";
 import { meshExtname, meshStem } from "./parser/meshFormats";
@@ -488,7 +488,11 @@ export class PtController {
     for (const issue of validateFluidTimeStepping(v as Record<string, unknown>)) {
       lines.push(`Time stepping: ${issue.message}`);
     }
-    this.post({ type: "ptEstimate", lines });
+    const suggestion =
+      est.available && est.suggestion !== undefined
+        ? { endTime: est.suggestion.endTime, label: fmtEstimate(est.suggestion.endTime) }
+        : undefined;
+    this.post({ type: "ptEstimate", lines, suggestion });
   }
 
   /** Handles a webview `ptState` message: keep + persist (debounced). */
