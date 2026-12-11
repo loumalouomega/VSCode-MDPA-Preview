@@ -45,6 +45,14 @@ import {
   type OwnedRun,
 } from "./problemtype/runReceiptWriter";
 import { RunHandle, isPidAlive, processStartTicks, spawnRun, stopPid, stopRungFromOutcome } from "./problemtype/runProcess";
+import {
+  GUARD_TICK_MS,
+  GuardSettings,
+  evaluateGuards,
+  guardStopSentence,
+  plateauSeriesFromMonitorResults,
+  readResidualSeries,
+} from "./problemtype/runGuards";
 import { PreparedStopSentinel, prepareStopSentinel, removeStopFile, writeStopFile } from "./problemtype/stopSentinel";
 import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
 import { parseRecentList } from "./recentMeshesCore";
@@ -83,6 +91,12 @@ export interface RunRequest {
    * to it, while `meshFsPath`/`caseDir` are the executed snapshot.
    */
   sourceMeshFsPath?: string;
+  /**
+   * Automatic stops for this run (roadmap item 104): a wall-clock limit, a
+   * divergence watchdog and a plateau stop. Absent means no guard is armed;
+   * when absent the settings below are consulted instead.
+   */
+  guards?: GuardSettings;
 }
 
 export interface RunPreflight {
@@ -289,6 +303,14 @@ export class RunManager implements vscode.Disposable {
     else this.startSpawned(record, req);
 
     this.watchOutput(record);
+    // Guards are explicit per run, or fall back to the workspace settings so a
+    // user can arm them once for every run they start here.
+    const guards = req.guards ?? this.guardDefaults();
+    if (guards) {
+      record.guards = guards;
+      this.writeSidecar(record);
+      this.startGuardTimer(record.id);
+    }
     this.changed();
     return record;
   }
@@ -357,7 +379,12 @@ export class RunManager implements vscode.Disposable {
         // Our own ladder knows its rung; a stop issued from outside (the MCP
         // `case_stop`) left its rung on disk.
         record.stopRung = handle.stopRung ?? this.sidecarStop(record).rung;
-        record.message = stopMessage(record.stopRung);
+        // The guard may likewise have been latched by another process, so the
+        // disk wins over memory when memory has none.
+        record.stopGuard = record.stopGuard ?? this.sidecarGuard(record);
+        record.message = record.stopGuard
+          ? `${stopMessage(record.stopRung)} ${guardStopSentence(record.stopGuard)}`
+          : stopMessage(record.stopRung);
         channel.appendLine(`\n[stopped${record.stopRung ? ` via ${record.stopRung}` : ""}]`);
       } else if (exit.exitCode === 0) {
         record.status = "finished";
@@ -372,6 +399,7 @@ export class RunManager implements vscode.Disposable {
       this.live.delete(record.id);
       this.sentinels.get(record.id)?.remove();
       this.sentinels.delete(record.id);
+      this.stopGuardTimer(record.id);
       this.writeSidecar(record);
       this.stopMonitors(record.id, record);
       this.refreshProgress(record);
@@ -493,6 +521,7 @@ export class RunManager implements vscode.Disposable {
       if (!tracked) {
         state.terminal.dispose();
         this.live.delete(id);
+        this.stopGuardTimer(id);
         record.status = "cancelled";
         record.endedAt = Date.now();
         record.message = "The terminal was disposed; the process may have survived it.";
@@ -526,7 +555,8 @@ export class RunManager implements vscode.Disposable {
             this.changed();
             return;
           }
-          record.message = "Stop requested — the solver finalizes at the next step.";
+          // A guard tick already wrote the reason; a manual stop states the rung.
+          if (!record.stopGuard) record.message = "Stop requested — the solver finalizes at the next step.";
           this.changed();
           return;
         }
@@ -554,9 +584,12 @@ export class RunManager implements vscode.Disposable {
       if (file) removeStopFile(file);
     }
     record.status = "cancelled";
-    record.message = stopMessage(record.stopRung);
+    record.message = record.stopGuard
+      ? `${stopMessage(record.stopRung)} ${guardStopSentence(record.stopGuard)}`
+      : stopMessage(record.stopRung);
     record.endedAt = Date.now();
     this.writeSidecar(record);
+    this.stopGuardTimer(record.id);
     this.stopMonitors(record.id, record);
     void this.settleReceipt(record);
     this.changed();
@@ -671,6 +704,7 @@ export class RunManager implements vscode.Disposable {
   private disposeWatcher(id: string): void {
     this.watchers.get(id)?.dispose();
     this.watchers.delete(id);
+    this.stopGuardTimer(id);
     this.stopMonitors(id);
   }
 
@@ -729,6 +763,95 @@ export class RunManager implements vscode.Disposable {
 
   private stopOnWindowClose(): boolean {
     return vscode.workspace.getConfiguration("kratos").get<boolean>("run.stopOnWindowClose", true);
+  }
+
+  /**
+   * The workspace-level guard defaults (roadmap item 104): all off unless the
+   * user arms them. A per-run `RunRequest.guards` overrides these entirely.
+   */
+  private guardDefaults(): GuardSettings | undefined {
+    const config = vscode.workspace.getConfiguration("kratos");
+    const wallClockLimitSeconds = config.get<number>("run.guardWallClockSeconds", 0);
+    const divergenceFactor = config.get<number>("run.guardDivergenceFactor", 0);
+    const windowFrames = config.get<number>("run.guardPlateauWindowFrames", 0);
+    const tolerance = config.get<number>("run.guardPlateauTolerance", 0);
+    const out: GuardSettings = {};
+    if (typeof wallClockLimitSeconds === "number" && wallClockLimitSeconds > 0) {
+      out.wallClockLimitSeconds = wallClockLimitSeconds;
+    }
+    if (typeof divergenceFactor === "number" && divergenceFactor > 1) out.divergenceFactor = divergenceFactor;
+    if (
+      Number.isInteger(windowFrames) &&
+      windowFrames >= 2 &&
+      typeof tolerance === "number" &&
+      tolerance >= 0
+    ) {
+      out.plateau = { windowFrames, tolerance };
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  }
+
+  private readonly guardTimers = new Map<string, ReturnType<typeof setInterval>>();
+
+  /** Arms the periodic guard check for a live guarded run; at most one timer per run. */
+  private startGuardTimer(id: string): void {
+    if (this.guardTimers.has(id)) return;
+    this.guardTimers.set(
+      id,
+      setInterval(() => {
+        void this.guardTick(id).catch(() => undefined);
+      }, GUARD_TICK_MS)
+    );
+  }
+
+  private stopGuardTimer(id: string): void {
+    const timer = this.guardTimers.get(id);
+    if (timer !== undefined) {
+      clearInterval(timer);
+      this.guardTimers.delete(id);
+    }
+  }
+
+  /**
+   * One guard tick: gathers the convergence tail and, when the plateau guard
+   * is armed, the saved monitors' latest values, then stops through the
+   * existing ladder when a guard fires. A run already asked to stop is left
+   * alone — guards fire once.
+   */
+  private async guardTick(id: string): Promise<void> {
+    const record = this.get(id);
+    if (!record || !record.guards || !isLive(record) || record.stopRequested) {
+      if (!record || !isLive(record)) this.stopGuardTimer(id);
+      return;
+    }
+    let monitorSeries: (number | null)[][] = [];
+    const plateau = record.guards.plateau;
+    if (plateau) {
+      try {
+        const defs = readMonitors(record.sourceMeshFsPath ?? record.meshFsPath).parsed.monitors;
+        if (defs.length === 0) return;
+        const evaluation = await evaluateMonitors(record.meshFsPath, defs);
+        if (!evaluation.available) return;
+        monitorSeries = plateauSeriesFromMonitorResults(evaluation.results, plateau.windowFrames);
+      } catch {
+        return;
+      }
+    }
+    const { fired, message } = evaluateGuards(record.guards, {
+      nowMs: Date.now(),
+      startedAtMs: record.startedAt,
+      residuals: readResidualSeries(record.caseDir),
+      monitorSeries,
+    });
+    if (!fired) return;
+    // Latch BEFORE the ladder so the exit handler can tell a guard stop from
+    // a crash — the same latch a manual stop uses.
+    record.stopRequested = true;
+    record.stopGuard = fired;
+    record.message = message;
+    this.writeSidecar(record);
+    this.stopGuardTimer(id);
+    await this.stop(id);
   }
 
   /** The receipt's owning request of an isolated run, or undefined for an in-folder one. */
@@ -797,6 +920,17 @@ export class RunManager implements vscode.Disposable {
       return { requested: sidecar.stopRequested === true, ...(sidecar.stopRung ? { rung: sidecar.stopRung } : {}) };
     } catch {
       return { requested: false };
+    }
+  }
+
+  /** Which guard another process latched on disk, if any. */
+  private sidecarGuard(record: RunRecord): RunRecord["stopGuard"] {
+    try {
+      const { sidecar } = parseRunJson(fs.readFileSync(runFilePath(record.meshFsPath), "utf8"));
+      if (sidecar?.runId !== record.id) return undefined;
+      return sidecar?.stopGuard;
+    } catch {
+      return undefined;
     }
   }
 
@@ -971,6 +1105,8 @@ export class RunManager implements vscode.Disposable {
         ...(sidecar.exitCode !== undefined ? { exitCode: sidecar.exitCode } : {}),
         ...(sidecar.stopSentinel ? { stopSentinel: sidecar.stopSentinel } : {}),
         ...(sidecar.stopRung ? { stopRung: sidecar.stopRung } : {}),
+        ...(sidecar.stopGuard ? { stopGuard: sidecar.stopGuard } : {}),
+        ...(sidecar.guards ? { guards: sidecar.guards } : {}),
       };
       this.records.push(record);
     } else {
@@ -988,9 +1124,12 @@ export class RunManager implements vscode.Disposable {
       if (sidecar.exitCode !== undefined) record.exitCode = sidecar.exitCode;
       if (sidecar.stopSentinel) record.stopSentinel = sidecar.stopSentinel;
       if (sidecar.stopRung) record.stopRung = sidecar.stopRung;
+      if (sidecar.stopGuard) record.stopGuard = sidecar.stopGuard;
+      if (sidecar.guards) record.guards = sidecar.guards;
     }
     if (status === "running" || status === "starting") {
       if (!this.watchers.has(record.id)) this.watchOutput(record);
+      if (record.guards) this.startGuardTimer(record.id);
     } else {
       this.refreshProgress(record);
     }
@@ -1025,6 +1164,7 @@ export class RunManager implements vscode.Disposable {
     this.capabilityEmitter.dispose();
     for (const w of this.watchers.values()) w.dispose();
     this.watchers.clear();
+    for (const id of [...this.guardTimers.keys()]) this.stopGuardTimer(id);
     for (const w of this.sidecarWatchers) w.dispose();
     this.sidecarWatchers.length = 0;
     this.sidecarWatchDirs.clear();

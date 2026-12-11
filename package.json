@@ -1187,6 +1187,30 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%config.kratos.run.stopOnWindowClose.markdownDescription%"
+        },
+        "kratos.run.guardWallClockSeconds": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardWallClockSeconds.markdownDescription%"
+        },
+        "kratos.run.guardDivergenceFactor": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardDivergenceFactor.markdownDescription%"
+        },
+        "kratos.run.guardPlateauWindowFrames": {
+          "type": "integer",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauWindowFrames.markdownDescription%"
+        },
+        "kratos.run.guardPlateauTolerance": {
+          "type": "number",
+          "default": 0,
+          "scope": "resource",
+          "markdownDescription": "%config.kratos.run.guardPlateauTolerance.markdownDescription%"
         }
       }
     },

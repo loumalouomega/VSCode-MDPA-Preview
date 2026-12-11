@@ -265,6 +265,15 @@ import {
 } from "../problemtype/caseFile";
 import { RunRecord, caseKeyFor, latestResultFile, stopMessage } from "../problemtype/runCore";
 import { parseRunJson, reconcileStatus, serializeRun, sidecarFromRecord } from "../problemtype/runFile";
+import {
+  GUARD_TICK_MS,
+  GuardId,
+  evaluateGuards,
+  guardStopSentence,
+  plateauSeriesFromMonitorResults,
+  readResidualSeries,
+  validateGuardInput,
+} from "../problemtype/runGuards";
 import { EXECUTION_FILE, executionFilePath, type ExecutionArtifact, type ExecutionReceipt } from "../problemtype/runReceipt";
 import {
   artifactRevision,
@@ -4815,6 +4824,43 @@ function writeRun(meshPath: string, record: RunRecord, logFile?: string): void {
 }
 
 /**
+ * One guard evaluation over the evidence on disk (roadmap item 104): the
+ * convergence tail plus, when the plateau guard is armed, the saved monitors'
+ * latest values. Best-effort per tick — missing evidence vetoes its own guard
+ * (a monitor that cannot be read is never read as settled) but never the
+ * others, and never throws.
+ */
+async function checkRunGuards(
+  abs: string,
+  caseDir: string,
+  record: RunRecord
+): Promise<{ fired: GuardId; message: string } | undefined> {
+  if (!record.guards) return undefined;
+  let monitorSeries: (number | null)[][] = [];
+  const plateau = record.guards.plateau;
+  if (plateau) {
+    try {
+      const defs = readMonitors(abs).parsed.monitors;
+      if (defs.length > 0) {
+        const evaluation = await evaluateMonitors(abs, defs);
+        if (evaluation.available) {
+          monitorSeries = plateauSeriesFromMonitorResults(evaluation.results, plateau.windowFrames);
+        }
+      }
+    } catch {
+      // No monitor evidence this tick; the plateau guard stays quiet.
+    }
+  }
+  const { fired, message } = evaluateGuards(record.guards, {
+    nowMs: Date.now(),
+    startedAtMs: record.startedAt,
+    residuals: readResidualSeries(caseDir),
+    monitorSeries,
+  });
+  return fired && message ? { fired, message } : undefined;
+}
+
+/**
  * Start a Kratos solve for a mesh.
  *
  * **The server never OWNS the run.** Its stdout is the JSON-RPC transport and
@@ -4866,6 +4912,8 @@ export async function caseRun(args: {
    * pass it when the caller wants per-run directories without choosing paths.
    */
   isolate?: boolean;
+  /** Optional automatic stops (roadmap item 104); persisted so any adopting window enforces them. */
+  guards?: unknown;
 }): Promise<object> {
   solverArgv(args.python ?? "python", args.scriptName ?? "MainKratos.py", args.threads);
   if (args.isolate === true) {
@@ -5062,6 +5110,12 @@ export async function caseRun(args: {
     status: "starting",
   };
 
+  // Guards are refused by name when malformed, never silently armed.
+  if (args.guards !== undefined) {
+    const parsed = validateGuardInput(args.guards);
+    if (parsed) record.guards = parsed;
+  }
+
   // The cooperative stop: wired only when the generated script honours it, and
   // recorded in the sidecar so a later `case_stop` — possibly from another
   // server process — knows the first rung can work.
@@ -5101,9 +5155,15 @@ export async function caseRun(args: {
     } else if (record.stopRequested || readRun(abs).sidecar?.stopRequested === true) {
       record.status = "cancelled";
       // `case_stop` may have recorded its rung before the exit; if it has not
-      // yet, it patches the record afterwards (see caseStop).
-      record.stopRung = readRun(abs).sidecar?.stopRung;
-      record.message = stopMessage(record.stopRung);
+      // yet, it patches the record afterwards (see caseStop). The guard may
+      // likewise have been latched by another process (the extension window),
+      // so both are read off disk, not just memory.
+      const latched = readRun(abs).sidecar;
+      record.stopRung = latched?.stopRung;
+      record.stopGuard = record.stopGuard ?? latched?.stopGuard;
+      record.message = record.stopGuard
+        ? `${stopMessage(record.stopRung)} ${guardStopSentence(record.stopGuard)}`
+        : stopMessage(record.stopRung);
     } else if (exit.exitCode === 0) {
       record.status = "finished";
     } else {
@@ -5129,19 +5189,77 @@ export async function caseRun(args: {
   }
 
   if (budget > 0) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), budget * 1000);
-    });
-    const outcome = await Promise.race([settled, expired]);
-    // Both branches must clear it, or the timer holds the loop open.
-    if (timer) clearTimeout(timer);
-    if (outcome !== "timeout") {
-      return {
-        ...runReply(abs, record, logFile, warnings, generated),
-        exitCode: record.exitCode ?? null,
-        ...(owned && readExecution(owned.runDirectory) ? { executionReceipt: executionReceiptForRun(owned, abs, record.status, record.id, await collectExecutionArtifacts(readExecution(owned.runDirectory)!, generated)) } : {}),
-      };
+    const deadline = Date.now() + budget * 1000;
+    for (;;) {
+      const remainMs = deadline - Date.now();
+      if (remainMs <= 0) break;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const expired = new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), Math.min(GUARD_TICK_MS, remainMs));
+      });
+      const outcome = await Promise.race([settled, expired]);
+      // Both branches must clear it, or the timer holds the loop open.
+      if (timer) clearTimeout(timer);
+      if (outcome !== "timeout") {
+        return {
+          ...runReply(abs, record, logFile, warnings, generated),
+          exitCode: record.exitCode ?? null,
+          ...(owned && readExecution(owned.runDirectory) ? { executionReceipt: executionReceiptForRun(owned, abs, record.status, record.id, await collectExecutionArtifacts(readExecution(owned.runDirectory)!, generated)) } : {}),
+        };
+      }
+      // While this server lives it is the only thing that can record how the
+      // run ended, so an armed guard is enforced here too (roadmap item 104).
+      // After this process exits the persisted guards fall to any adopting
+      // extension window.
+      if (record.guards && record.status === "running" && !record.stopRequested) {
+        const guardStop = await checkRunGuards(abs, caseDir, record);
+        // The run may have ended while the evidence was gathered: re-verify
+        // before touching a pid that is no longer verifiably ours.
+        const cur = readRun(abs);
+        if (
+          guardStop &&
+          record.status === "running" &&
+          cur.sidecar?.runId === record.id &&
+          cur.sidecar?.endedAt === undefined
+        ) {
+          // Latch on disk BEFORE signalling, so the exit handler classifies
+          // the deliberate stop as cancelled rather than failed.
+          record.stopRequested = true;
+          record.stopGuard = guardStop.fired;
+          record.message = guardStop.message;
+          writeRun(abs, record, logFile);
+          const stopFile = record.stopSentinel;
+          if (stopFile) {
+            try {
+              writeStopFile(stopFile, record.id);
+            } catch {
+              warnings.push("The stop file could not be written; falling through to the signal ladder.");
+            }
+          }
+          const rung = stopRungFromOutcome(
+            await stopPid(record.pid!, {
+              ...(stopFile ? { sentinel: { write: () => writeStopFile(stopFile, record.id) } } : {}),
+            })
+          );
+          if (stopFile) removeStopFile(stopFile);
+          record.status = "cancelled";
+          record.stopRung = rung;
+          record.endedAt = Date.now();
+          record.message = `${stopMessage(rung)} ${guardStopSentence(guardStop.fired)}`;
+          writeRun(abs, record, logFile);
+          if (owned) {
+            const receipt = readExecution(owned.runDirectory);
+            if (receipt) executionReceiptForRun(owned, abs, record.status, record.id, await collectExecutionArtifacts(receipt, generated));
+          }
+          return {
+            ...runReply(abs, record, logFile, warnings, generated),
+            stopped: true,
+            outcome: rung,
+            status: "cancelled",
+            ...(owned && readExecution(owned.runDirectory) ? { executionReceipt: executionReceiptForRun(owned, abs, record.status, record.id, await collectExecutionArtifacts(readExecution(owned.runDirectory)!, generated)) } : {}),
+          };
+        }
+      }
     }
     warnings.push(
       `Still running after ${budget}s — this is not a failure. Poll case_status, or read ${logFile}.`
@@ -5174,6 +5292,8 @@ function runReply(
     startedAt: record.startedAt,
     ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
     ...(record.pid !== undefined ? { pid: record.pid } : {}),
+    ...(record.guards ? { guards: record.guards } : {}),
+    ...(record.stopGuard ? { stopGuard: record.stopGuard } : {}),
     logFile,
     sidecar: runFilePath(meshPath),
     ...(generated ? { generated } : {}),
@@ -5452,6 +5572,8 @@ export async function caseStatus(args: { meshPath?: string; requestId?: string; 
     ...(optimization ? { optimization } : {}),
     ...(rom ? { rom } : {}),
     ...(sidecar.resultExport ? { resultExport: sidecar.resultExport } : {}),
+    ...(sidecar.guards ? { guards: sidecar.guards } : {}),
+    ...(sidecar.stopGuard ? { stopGuard: sidecar.stopGuard } : {}),
     ...(message ? { message } : {}),
     runId: sidecar.runId,
     launchMode: sidecar.launchMode,

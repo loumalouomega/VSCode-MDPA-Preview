@@ -2332,6 +2332,89 @@ test("case_run wires no sentinel for a script that does not honour it, and case_
   assert.ok(res.stopRung === undefined || res.stopRung !== "sentinel");
 });
 
+// --- run guards (roadmap item 104) -------------------------------------------
+//
+// A stub "solver" writes convergence records itself, then sleeps: the guard
+// tick reads the file the same way case_status does, so no Kratos is needed.
+
+/** Twelve steps doubling from 8, then sleep: trips a factor-2 watchdog. */
+const DIVERGING_SOLVER = [
+  "const fs = require('fs');",
+  "let residual = 8;",
+  "for (let i = 1; i <= 12; i++) {",
+  "  fs.appendFileSync('kkss-convergence-v2.jsonl', JSON.stringify({ version: 2, adapter: 'kkss.structural-convergence', event: 'step', iteration: i, time: i, residual: residual }) + '\\n');",
+  "  residual *= 2;",
+  "}",
+  "setTimeout(function () {}, 60000);",
+].join("\n");
+
+test("case_run refuses malformed guards by name", async () => {
+  const { mesh } = runFixture("process.exit(0);");
+  await assert.rejects(caseRun(runArgs(mesh, { guards: { divergenceFactor: 1 } })), /guards.*divergenceFactor/);
+  await assert.rejects(caseRun(runArgs(mesh, { guards: "lots" })), /guards/);
+  await assert.rejects(
+    caseRun(runArgs(mesh, { guards: { plateau: { windowFrames: 1, tolerance: 0 } } })),
+    /guards.*windowFrames/
+  );
+});
+
+test("case_run persists guards and case_status echoes them", async () => {
+  const { dir, mesh } = runFixture("process.exit(0);");
+  const guards = { wallClockLimitSeconds: 3600, divergenceFactor: 4, plateau: { windowFrames: 5, tolerance: 0.01 } };
+  const res = (await caseRun(runArgs(mesh, { guards }))) as { status: string };
+  assert.equal(res.status, "finished");
+  const recorded = JSON.parse(fs.readFileSync(path.join(dir, "beam.kratosrun.json"), "utf8"));
+  assert.deepEqual(recorded.guards, guards);
+  assert.equal("stopGuard" in recorded, false);
+  const status = (await caseStatus({ meshPath: mesh })) as { status: string; guards: unknown; stopGuard?: string };
+  assert.equal(status.status, "finished");
+  assert.deepEqual(status.guards, guards);
+  assert.equal(status.stopGuard, undefined);
+  // A run with no guards behaves exactly as before.
+  const { dir: dir2, mesh: mesh2 } = runFixture("process.exit(0);");
+  await caseRun(runArgs(mesh2));
+  assert.equal("guards" in JSON.parse(fs.readFileSync(path.join(dir2, "beam.kratosrun.json"), "utf8")), false);
+});
+
+test("case_run stops a diverging run through the watchdog, never as converged", async () => {
+  const { dir, mesh } = runFixture(DIVERGING_SOLVER);
+  const res = (await caseRun(runArgs(mesh, { guards: { divergenceFactor: 2 }, waitSeconds: 10 }))) as {
+    status: string;
+    stopped: boolean;
+    stopGuard?: string;
+    message?: string;
+    pid: number;
+  };
+  assert.equal(res.status, "cancelled");
+  assert.equal(res.stopped, true);
+  assert.equal(res.stopGuard, "divergence");
+  assert.match(res.message ?? "", /divergence watchdog fired/i);
+  assert.equal(isPidAlive(res.pid), false);
+  // The terminal record and the status agree on which guard fired.
+  const recorded = JSON.parse(fs.readFileSync(path.join(dir, "beam.kratosrun.json"), "utf8"));
+  assert.equal(recorded.status, "cancelled");
+  assert.equal(recorded.stopGuard, "divergence");
+  assert.match(recorded.message, /divergence watchdog fired/);
+  const status = (await caseStatus({ meshPath: mesh })) as { status: string; stopGuard?: string };
+  assert.equal(status.status, "cancelled");
+  assert.equal(status.stopGuard, "divergence");
+});
+
+test("case_run stops a hanging run at the wall-clock limit", async () => {
+  const { mesh } = runFixture("setTimeout(function () {}, 60000);");
+  const res = (await caseRun(runArgs(mesh, { guards: { wallClockLimitSeconds: 1 }, waitSeconds: 8 }))) as {
+    status: string;
+    stopped: boolean;
+    stopGuard?: string;
+    message?: string;
+    pid: number;
+  };
+  assert.equal(res.status, "cancelled");
+  assert.equal(res.stopGuard, "wallClock");
+  assert.match(res.message ?? "", /wall-clock guard fired/i);
+  assert.equal(isPidAlive(res.pid), false);
+});
+
 test("case_stop says so rather than pretending when there is nothing to stop", async () => {
   const dir = tmpDir();
   const mesh = path.join(dir, "beam.mdpa");

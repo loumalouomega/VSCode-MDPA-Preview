@@ -16,10 +16,13 @@
  */
 
 import { LaunchMode, RunRecord, RunStatus, StopRung } from "./runCore";
+import { GuardId, GuardSettings, parseGuards } from "./runGuards";
 
 const RUN_VERSION = 1;
 
 const STOP_RUNGS: StopRung[] = ["sentinel", "sigint", "sigterm", "sigkill", "terminate"];
+
+const GUARD_IDS: GuardId[] = ["wallClock", "divergence", "plateau"];
 
 const STATUSES: RunStatus[] = [
   "starting",
@@ -92,6 +95,10 @@ export interface RunSidecar {
   stopSentinel?: string;
   /** Which rung of the stop ladder ended the run, once a stop was requested. */
   stopRung?: StopRung;
+  /** Which automatic guard ended the run (roadmap item 104), once one fired. */
+  stopGuard?: GuardId;
+  /** The guards armed for this run; absent means none. */
+  guards?: GuardSettings;
   /** Present only for a detached run, whose output is tee'd to a file. */
   logFile?: string;
   /** The last result conversion (`case_export_results` / auto-convert), additive. */
@@ -154,6 +161,8 @@ export function sidecarFromRecord(
     ...(record.stopRequested ? { stopRequested: true } : {}),
     ...(record.stopSentinel ? { stopSentinel: record.stopSentinel } : {}),
     ...(record.stopRung ? { stopRung: record.stopRung } : {}),
+    ...(record.stopGuard ? { stopGuard: record.stopGuard } : {}),
+    ...(record.guards ? { guards: record.guards } : {}),
     ...(logFile ? { logFile } : {}),
   };
 }
@@ -194,6 +203,8 @@ export function parseRunJson(text: string): { sidecar?: RunSidecar; warnings: st
     warnings.push(`Unknown run status ${JSON.stringify(raw.status)}; treated as orphaned.`);
   }
   const launchMode: LaunchMode = raw.launchMode === "terminal" ? "terminal" : "output";
+  const parsedGuards = parseGuards(raw.guards);
+  warnings.push(...parsedGuards.warnings);
   return {
     sidecar: {
       version: RUN_VERSION,
@@ -225,6 +236,10 @@ export function parseRunJson(text: string): { sidecar?: RunSidecar; warnings: st
       ...(typeof raw.stopRung === "string" && (STOP_RUNGS as string[]).includes(raw.stopRung)
         ? { stopRung: raw.stopRung as StopRung }
         : {}),
+      ...(typeof raw.stopGuard === "string" && (GUARD_IDS as string[]).includes(raw.stopGuard)
+        ? { stopGuard: raw.stopGuard as GuardId }
+        : {}),
+      ...(parsedGuards.guards ? { guards: parsedGuards.guards } : {}),
       ...(raw.selfReported === true ? { selfReported: true as const } : {}),
       ...(typeof raw.pidStartTicks === "number" && Number.isFinite(raw.pidStartTicks)
         ? { pidStartTicks: raw.pidStartTicks }

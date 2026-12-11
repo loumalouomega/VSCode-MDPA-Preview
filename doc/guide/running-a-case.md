@@ -63,6 +63,12 @@ Turn that off and runs are detached instead, surviving the window. When the exte
 
 It never says **running** for a run it does not own, except through that driver-kept record. Process ids get reused, so a live id alone is not proof that it is still *your* solver, and the viewer does not claim a liveness it cannot verify.
 
+## Run guards
+
+A run that diverges, hangs or keeps iterating after the answer stopped changing is otherwise stopped by hand. Three optional guards do it automatically: a wall-clock limit in seconds, a divergence watchdog over the convergence stream (the latest residual reaching a stated multiple of the best seen so far, or a step publishing no usable residual), and a plateau stop when every saved monitor changed by at most an absolute tolerance over a window of evaluated frames. Each stops through the existing ladder — cooperative sentinel first, so the last frame is finalized — and the run reads `cancelled` with the reason named, never as converged.
+
+Guards are armed per run or from the `kratos.run.guard*` settings (wall-clock seconds, divergence factor, plateau window and tolerance), all off by default; a run with no guard behaves exactly as before. `case_run` takes the same `guards` object and persists it, so a window that adopts the run later enforces them and `case_status` reports which guard fired. Driver-tracked terminal runs stop sentinel-only, never by signal.
+
 ## Two cases in one folder
 
 The generated `ProjectParameters.json`, `MainKratos.py` and `vtk_output/` live next to the mesh with fixed names, so two meshes in the same folder genuinely share them. Running a second case in a folder where one is already live warns you and names the other mesh; re-running the *same* case while it is live offers to stop the existing run first, since generating has just rewritten the files it was reading.

@@ -1494,6 +1494,7 @@ export function registerAllTools(server: McpServer): void {
         "Expiry is NOT a failure: it returns status \"running\" with the pid and the log path and the run continues, because there is no server-side timeout and the client's own request timeout is a number this process cannot observe. The absence of exitCode is what says the run has not ended. " +
         "Poll case_status afterwards — note it reports \"detached\" for the same live run, because it has only a pid and pids are reused, where case_run holds the handle and can honestly say \"running\". " +
         "Refuses to start over a run that may still be active unless force:true. " +
+        "Optional guards arms automatic stops (wall-clock seconds, divergence factor, plateau window + tolerance), persisted in the sidecar so any adopting window enforces them; a guard stop reads cancelled with stopGuard naming the guard, never converged. " +
         "Once this process exits nothing can record how a detached run ended, and case_status will report it orphaned rather than invent an exit code.",
       inputSchema: {
         threads: z.number().int().positive().optional().describe("Verified Kratos thread count, applied before constructing the solver; recorded in the execution receipt."),
@@ -1536,6 +1537,7 @@ export function registerAllTools(server: McpServer): void {
         isolate: z.boolean().optional().describe("Plan a fresh per-run workspace from requestId instead of naming runDirectory: <case folder>/runs/<stem>-<requestId>. Requires requestId and ownerId; the requestId must also be usable as a folder name (letters, digits, . _ -, no colon); a retry with the same requestId finds the same workspace and never dispatches twice."),
         studyId: z.string().optional().describe("Study label recorded with the run in kkss-preparation-v1.json (isolated runs only)."),
         clonedFrom: z.string().optional().describe("requestId of an earlier run these settings were cloned from; recorded as a label. The earlier run's files are never touched."),
+        guards: z.any().optional().describe("Optional automatic stops, persisted in the sidecar so any adopting window enforces them: { wallClockLimitSeconds (seconds from start), divergenceFactor (above 1: latest residual reaching this multiple of the best so far, or a step with no usable residual), plateau: { windowFrames (at least 2), tolerance (absolute, per monitor unit) } }. Each stops through the cooperative ladder and records stopGuard; a guard stop reads cancelled, never converged."),
       },
     },
     run(caseRun)
@@ -1566,7 +1568,8 @@ export function registerAllTools(server: McpServer): void {
         "Report the latest Kratos run for a mesh: its status, exit code, command, pid, and a vtk_output/ summary (file count and latest step). " +
         "Reads the <stem>.kratosrun.json sidecar the extension writes, so an agent can see what a run started in the editor is doing — the MCP server cannot own a solver itself (its stdout is the JSON-RPC transport and it exits with its client). " +
         "Statuses are reconciled against the OS rather than repeated: a record still marked running whose process is gone reports \"orphaned\", and one whose pid is alive reports \"detached\" — never \"running\", because pids are reused so liveness is a maybe. " +
-        "\"none\" means no run has ever been recorded for this mesh.",
+        "\"none\" means no run has ever been recorded for this mesh. " +
+        "When run guards are armed (case_run guards), echoes them and reports which guard fired as stopGuard.",
       inputSchema: {
         meshPath: z.string().optional().describe("Path to the mesh the case belongs to (legacy latest-run lookup)"),
         requestId: z.string().optional().describe("Stable execution request ID"),
