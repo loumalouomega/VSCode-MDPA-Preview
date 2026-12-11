@@ -186,6 +186,7 @@ import {
 } from "../src/parser/render/sections";
 import { buildShellSlab } from "../src/parser/render/shellSlab";
 import { buildFieldInfo, FieldInfo, isDeformable, rangeForComponent, scalarAt, vectorAt } from "./fieldData";
+import { deformOutlineLines, measureBothWays, warpReliefPoint, warpVectorPoint } from "../src/parser/render/deformOutline";
 import {
   contourAttach,
   cutCapEdgeGeometry,
@@ -1953,6 +1954,10 @@ const FIELD_CONTOUR_ID = "field:contour";
 const FIELD_QUIVER_ID = "field:quiver";
 const FIELD_THRESHOLD_ID = "field:threshold";
 const FIELD_GAUSS_ID = "field:gauss";
+// Undeformed outline at the original coordinates while the deformed mode warps
+// the surface (roadmap item 90). Rebuilt with the other field overlays, so it
+// follows the pane, the clip plane and the layer visibility they follow.
+const FIELD_DEFORM_OUTLINE_ID = "field:deform-outline";
 // Min/max markers: one tiny point overlay per extreme ("field:extremes:min"/"…:max").
 const FIELD_EXTREMES_PREFIX = "field:extremes:";
 // Multiple simultaneous iso values (Phase 1.5) each get their own layer id
@@ -1964,6 +1969,7 @@ function isFieldLayerId(id: string): boolean {
     id === FIELD_QUIVER_ID ||
     id === FIELD_THRESHOLD_ID ||
     id === FIELD_GAUSS_ID ||
+    id === FIELD_DEFORM_OUTLINE_ID ||
     id.startsWith(FIELD_ISO_PREFIX) ||
     id.startsWith(FIELD_EXTREMES_PREFIX)
   );
@@ -2005,7 +2011,7 @@ let inspectSelection: InspectSelection | undefined;
 let evaluationRows: EvaluationRow[] = [];
 let measuring = false;
 /** Nodes picked so far by the in-progress measurement (2, or 3 in Angle mode). */
-let measurePicked: { id: number; coords: [number, number, number] }[] = [];
+let measurePicked: { id: number; coords: [number, number, number]; deformed?: [number, number, number] }[] = [];
 let measureAngle = false;
 let measureResult: MeasureResult | undefined;
 // The probe line's two-click mode, alongside Measure above.
@@ -7878,6 +7884,7 @@ function renderFieldPanelUI(): void {
     scale: fs.scale,
     deformKey: fs.deformKey,
     deformScale: effectiveDeformScale(pane),
+    deformOutline: fs.deformOutline ?? false,
     symmetric: fs.symmetric,
     showExtremes: fs.showExtremes,
     extremes: fieldExtremeRows(pane),
@@ -8030,6 +8037,11 @@ function renderFieldPanelUI(): void {
     onDeformAuto: (on) => {
       fs.deformAuto = on;
       fs.deformAutoScale = undefined; // recompute from the frame on screen
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onDeformOutline: (on) => {
+      fs.deformOutline = on;
       renderFieldPanelUI();
       rebuild();
     },
@@ -8293,6 +8305,37 @@ function computeWarpedGeometry(pane: Pane): { prepared: PreparedNodes; model: Md
     coords[i * 3 + 2] += scale * v[2];
   }
   return { prepared: { index: scopePrep.index, coords }, model: { ...scope, coords } };
+}
+
+/**
+ * The undeformed reference for one node (roadmap item 90): base coordinates,
+ * deformed coordinates at the pane's current scale, and the true displacement
+ * — the same composition `computeWarpedGeometry` uses, so Inspect reports
+ * base + scale × displacement = deformed to round-off. Undefined when the pane
+ * is not deformed by a field with a value at this node.
+ *
+ * Mode animation multiplies the warp (`modeFactor`); the outline stays at the
+ * base shape either way, and so do these numbers.
+ */
+function nodeDeformRef(
+  pane: Pane,
+  nodeId: number
+): { base: Vec3; deformed: Vec3; displacement: Vec3 } | undefined {
+  if (!pane.field.modes.has("deformed")) return undefined;
+  const info = selectedDeformInfo(pane);
+  const basePrep = scopePrepared(pane);
+  if (!info || !basePrep) return undefined;
+  const base = coordOfPrep(basePrep, nodeId);
+  if (!base) return undefined;
+  const scale = effectiveDeformScale(pane) * modeFactor(pane);
+  if (info.isVector) {
+    const v = vectorAt(info, nodeId);
+    if (!v) return undefined;
+    return { base, deformed: warpVectorPoint(base, v, scale), displacement: v };
+  }
+  const h = scalarAt(info, nodeId);
+  if (h === undefined || !Number.isFinite(h)) return undefined;
+  return { base, deformed: warpReliefPoint(base, h, scale), displacement: [0, 0, h] };
 }
 
 // The scalar component that actually drives contour/iso coloring right now
@@ -8584,11 +8627,17 @@ function applyFieldMode(pane: Pane): void {
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
   if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
+  // The undeformed outline needs the warp to exist (a deformed pane with no
+  // deform field draws nothing deformed, so there is no reference to keep)
+  // and stays on over the threshold surface, which replaces only the colored one.
+  if (deformed && fs.deformOutline && warp) buildDeformOutlineLayer(pane);
 
   syncPaneDimming();
   applyScalarBar(pane, info);
   // Re-color the cut cap to match the (possibly changed) field/colormap.
   if (pane.clip.active) buildCutCap(pane);
+  // A new warp scale changes the reported deformed coordinates and distances.
+  if (inspectVisible) renderInspectUI();
   render();
 }
 
@@ -8717,6 +8766,28 @@ function buildThresholdLayer(
   registerPaneOverlay(pane, FIELD_THRESHOLD_ID, prop);
 }
 
+/**
+ * The undeformed outline (roadmap item 90): base block/smp edges at the
+ * ORIGINAL coordinates over the warped surface. Built from the pane's scope
+ * (so compare panes and visibility scoping apply) but always from the base
+ * node table, never the warp — and drawn for the full mesh even while the
+ * threshold surface replaces the colored one, since the reference stays.
+ */
+function buildDeformOutlineLayer(pane: Pane): void {
+  const scope = scopeModel(pane);
+  const basePrep = scopePrepared(pane);
+  if (!scope || !basePrep) return;
+  const outlined = deformOutlineLines(collectCells("all", pane), basePrep, {});
+  if (outlined.segments === 0) return;
+  const prop = backend.createProp();
+  prop.setGeometry(backend.createGeometry(outlined.geometry));
+  prop.setColoring({ kind: "none" });
+  // Thin neutral line one offset above the surface, like the cut-cap edges.
+  prop.setCoincidentOffset({ line: [-2, -2] });
+  prop.setStyle({ color: [0.42, 0.44, 0.49], lineWidth: 1, ambient: 1, diffuse: 0 });
+  registerPaneOverlay(pane, FIELD_DEFORM_OUTLINE_ID, prop);
+}
+
 /** Where a field's extreme sits: the node itself, or the cell's centroid. */
 function extremePosition(
   pane: Pane,
@@ -8797,12 +8868,14 @@ function goToExtreme(which: "min" | "max"): void {
   const kind = info.field.kind;
   const selection: InspectSelection = {};
   if (kind === "Nodal") {
+    const deform = nodeDeformRef(pane, e.id);
     selection.node = {
       id: e.id,
       coords: pos,
       smpPaths: getMembershipIndex().nodes.get(e.id) ?? [],
       fields: fieldValuesForEntity("Nodal", e.id),
       constraints: constraintLinesFor(e.id),
+      ...(deform ? { deform } : {}),
     };
   } else {
     const idx = getMembershipIndex();
@@ -11447,13 +11520,16 @@ function handleMeasureClick(nodeId: number): void {
   if (!prepared) return;
   const coords = coordOfPrep(prepared, nodeId);
   if (!coords) return;
+  // Undeformed reference (roadmap item 90): keep the deformed coordinates
+  // beside the base ones so the result reports the distance both ways.
+  const deform = nodeDeformRef(focusedPane(), nodeId);
   const need = measureAngle ? 3 : 2;
   if (measurePicked.length >= need) measurePicked = [];
   if (measurePicked.length === 0) {
     measureResult = undefined;
     removeLayer(MEASURE_LINE_ID);
   }
-  measurePicked.push({ id: nodeId, coords });
+  measurePicked.push({ id: nodeId, coords, ...(deform ? { deformed: deform.deformed } : {}) });
   const ids = measurePicked.map((p) => p.id);
   addLayer(MEASURE_POINTS_ID, ids.map((id) => ({ nodeIds: new Int32Array([id]) })), MEASURE_COLOR, true);
   if (measurePicked.length >= 2) {
@@ -11469,11 +11545,14 @@ function handleMeasureClick(nodeId: number): void {
     const dx = b.coords[0] - a.coords[0];
     const dy = b.coords[1] - a.coords[1];
     const dz = b.coords[2] - a.coords[2];
+    // Both picks deformed (same pane, same scale) or neither: never one of each.
+    const both = a.deformed && b.deformed ? measureBothWays(a.coords, a.deformed, b.coords, b.deformed) : undefined;
     measureResult = {
       aId: a.id,
       bId: b.id,
-      distance: Math.hypot(dx, dy, dz),
-      delta: [dx, dy, dz],
+      distance: both ? both.base.distance : Math.hypot(dx, dy, dz),
+      delta: both ? both.base.delta : [dx, dy, dz],
+      ...(both ? { deformed: both.deformed } : {}),
       ...(c
         ? {
             cId: c.id,
@@ -11706,12 +11785,14 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (result.nodeId !== undefined) {
     const coords = coordOfPrep(prepared, result.nodeId);
     if (coords) {
+      const deform = nodeDeformRef(focusedPane(), result.nodeId);
       selection.node = {
         id: result.nodeId,
         coords,
         smpPaths: idx.nodes.get(result.nodeId) ?? [],
         fields: fieldValuesForEntity("Nodal", result.nodeId),
         constraints: constraintLinesFor(result.nodeId),
+        ...(deform ? { deform } : {}),
       };
     }
   }

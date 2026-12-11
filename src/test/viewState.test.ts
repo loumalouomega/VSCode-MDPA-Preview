@@ -345,6 +345,40 @@ test("symmetric/showExtremes round-trip; bad values warn", () => {
   assert.equal(bad.warnings.length, 1);
 });
 
+test("deformOutline round-trips; bad values warn and default stays off", () => {
+  const ok = validateViewState({ panes: [{ field: { deformOutline: true } }] });
+  assert.equal(ok.view.panes[0].field.deformOutline, true);
+  assert.deepEqual(ok.warnings, []);
+  const def = validateViewState({ panes: [{}] });
+  assert.equal(def.view.panes[0].field.deformOutline, false);
+  const bad = validateViewState({ panes: [{ field: { deformOutline: "yes" } }] });
+  assert.equal(bad.view.panes[0].field.deformOutline, false);
+  assert.equal(bad.warnings.length, 1);
+  // Through the save path: a set flag survives, an unset one stays absent.
+  const on = serializeViewState(validateViewState({ panes: [{ field: { deformOutline: true } }] }).view) as {
+    panes: { field: { deformOutline?: boolean } }[];
+  };
+  assert.equal(on.panes[0].field.deformOutline, true);
+  const off = serializeViewState(validateViewState({ panes: [{}] }).view) as {
+    panes: { field: { deformOutline?: boolean } }[];
+  };
+  assert.equal(off.panes[0].field.deformOutline, false);
+});
+
+test("pruneViewState drops the outline with its missing deform field", () => {
+  const v = validateViewState({ panes: [{ field: { deformKey: "Nodal:X", deformOutline: true } }] }).view;
+  const pruned = pruneViewState(v, { fieldKeys: new Set() });
+  assert.equal(pruned.view.panes[0].field.deformKey, "");
+  assert.equal(pruned.view.panes[0].field.deformOutline, false);
+  assert.ok(pruned.dropped.some((d) => d.includes("undeformed outline")));
+  const kept = pruneViewState(
+    validateViewState({ panes: [{ field: { deformKey: "Nodal:X", deformOutline: true } }] }).view,
+    { fieldKeys: new Set(["Nodal:X"]) }
+  );
+  assert.equal(kept.view.panes[0].field.deformOutline, true);
+  assert.deepEqual(kept.dropped, []);
+});
+
 test("ribbon keys round trip and are omitted at their defaults", () => {
   const def = serializeViewState({ ...emptyViewState(), ribbonTab: "view" });
   assert.equal(def.ribbonTab, undefined);

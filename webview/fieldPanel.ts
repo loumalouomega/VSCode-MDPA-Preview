@@ -63,6 +63,8 @@ export interface FieldPanelState {
   deformScale: number;
   /** Auto deformation scale is driving `deformScale` (vector displacement only). */
   deformAuto: boolean;
+  /** Draw the base layers' edges at the original coordinates while deformed (roadmap item 90). */
+  deformOutline: boolean;
   symmetric?: boolean;
   showExtremes?: boolean;
   extremes?: { min: { value: number; id: number }; max: { value: number; id: number } };
@@ -112,6 +114,7 @@ export interface FieldPanelHandlers {
   onSelectDeformField(key: string): void;
   onDeformScale(v: number): void;
   onDeformAuto(on: boolean): void;
+  onDeformOutline(on: boolean): void;
   onSymmetric(on: boolean): void;
   onShowExtremes(on: boolean): void;
   onGoToExtreme(which: "min" | "max"): void;
@@ -924,6 +927,19 @@ function buildDeformControls(state: FieldPanelState, handlers: FieldPanelHandler
   autoRow.appendChild(auto);
   autoRow.appendChild(document.createTextNode(" " + t("Auto scale")));
   wrap.appendChild(autoRow);
+
+  // Undeformed reference (roadmap item 90): the base layers' edges at the
+  // original coordinates, drawn while the warped surface shows the shape.
+  const outlineRow = document.createElement("label");
+  outlineRow.className = "field-check";
+  const outline = document.createElement("input");
+  outline.type = "checkbox";
+  outline.checked = state.deformOutline;
+  outline.title = t("Draw the undeformed outline at the original coordinates");
+  outline.addEventListener("change", () => handlers.onDeformOutline(outline.checked));
+  outlineRow.appendChild(outline);
+  outlineRow.appendChild(document.createTextNode(" " + t("Undeformed outline")));
+  wrap.appendChild(outlineRow);
   return wrap;
 }
 
