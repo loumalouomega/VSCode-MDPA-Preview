@@ -13,12 +13,13 @@ import { romStatus } from "../problemtype/rom/romResults";
 import { isRomCase, readRomResults } from "../problemtype/rom/romResultsFile";
 import { runQuantity, runQuantityToCsv } from '../problemtype/runQuantity';
 import { MonitorDefinition, monitorsToCsv, upsertMonitor, validateMonitor } from '../problemtype/monitors';
+import { monitorPairPlot } from '../problemtype/monitorPair';
 import { evaluateMonitors, readMonitors, writeMonitors } from '../problemtype/monitorsFile';
 import { runPlotWorker } from "../plotWorkerClient";
 import { PLOT_CAPABILITIES, emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
 import { buildPlotPreset, checkThreshold, sectionDifference, type SectionDifference, type ThresholdCheck } from "../parser/plot/presets";
 import { writePlotCsv } from "../parser/plot/files";
-import type { ImportOptions, PlotDataset, PlotExecution, PlotTable, PlotRunBinding } from "../parser/plot/types";
+import type { ImportOptions, PlotDataset, PlotExecution, PlotRecipe, PlotTable, PlotRunBinding } from "../parser/plot/types";
 import type { PlotTimeCursorRequest, PlotRunResolution } from "../parser/plot/runs";
 import type { PlotRunTargetRequest, PlotRunTarget } from "../parser/plot/navigation";
 import { solverArgv } from '../problemtype/threadControl';
@@ -4010,8 +4011,32 @@ export async function plotDataset(args: { recipe: unknown; outputPath?: string; 
 }
 
 export async function plotPreset(args: { preset: string; params: unknown; evaluate?: boolean; threshold?: { limit: number; direction: "above" | "below"; series?: string }; differences?: { from: string; to: string }[]; outputPath?: string; limit?: number; cacheDir?: string }, execution: PlotExecution = {}): Promise<object> {
-  const recipe = buildPlotPreset(args.preset, args.params);
-  if (!args.evaluate && !args.threshold && !args.differences) return { preset: args.preset, recipe };
+  let recipe: PlotRecipe;
+  let pairNotes: string[] = [];
+  if (args.preset === "monitorPair") {
+    // The only async preset: both monitors are evaluated first (a mesh read),
+    // then paired into an inline recipe the shared tail can run like any other.
+    // Without `evaluate` the paired recipe is returned as-is for plot_dataset.
+    const p = (args.params ?? {}) as { path?: unknown; monitorA?: unknown; monitorB?: unknown; basis?: unknown; title?: unknown };
+    if (typeof p.path !== "string" || !p.path) throw new Error("monitorPair needs params.path (mesh or result file).");
+    const { monitor: monitorA, problem: problemA } = validateMonitor(p.monitorA);
+    if (problemA || !monitorA) throw new Error(problemA ?? "monitorPair needs params.monitorA (a monitor definition).");
+    const { monitor: monitorB, problem: problemB } = validateMonitor(p.monitorB);
+    if (problemB || !monitorB) throw new Error(problemB ?? "monitorPair needs params.monitorB (a monitor definition).");
+    const basis = p.basis === undefined ? "step" : p.basis;
+    if (basis !== "step" && basis !== "time") throw new Error(`monitorPair basis must be "step" or "time", not ${JSON.stringify(p.basis)}.`);
+    const title = p.title === undefined ? undefined : String(p.title);
+    const evaluation = await evaluateMonitors(p.path, [monitorA, monitorB], { signal: execution.signal });
+    const ra = evaluation.results.find((r) => r.def.id === monitorA.id);
+    const rb = evaluation.results.find((r) => r.def.id === monitorB.id);
+    if (!ra || !rb) throw new Error(`One of the monitors evaluated to nothing (${evaluation.results.map((r) => r.def.id).join(", ") || "none"} came back).`);
+    const paired = monitorPairPlot(ra, rb, { basis, title });
+    recipe = paired.recipe;
+    pairNotes = [...evaluation.notes, ...paired.notes];
+  } else {
+    recipe = buildPlotPreset(args.preset, args.params);
+  }
+  if (!args.evaluate && !args.threshold && !args.differences) return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}) };
   const dataset = await runPlotWorker({ recipe, ...(args.cacheDir ? { cacheDir: path.resolve(args.cacheDir) } : {}) }, execution) as PlotDataset;
   if (args.outputPath) {
     const out = path.resolve(args.outputPath);
@@ -4031,7 +4056,7 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     return sectionDifference(a, b);
   });
   const limit = Math.min(10000, Math.max(1, Math.floor(args.limit ?? 100)));
-  return { preset: args.preset, recipe, diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
+  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
 }
 
 // --- problemtype catalog ------------------------------------------------------

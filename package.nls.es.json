@@ -75,6 +75,7 @@
   "command.kratos.runs.plotConvergence.title": "Graficar historial de convergencia",
   "command.kratos.runs.exportMonitors.title": "Exportar monitores…",
   "command.kratos.runs.plotMonitors.title": "Graficar monitores",
+  "command.kratos.runs.plotMonitorPair.title": "Graficar monitores entre sí…",
   "command.kratos.runs.plotOptimization.title": "Graficar historial de optimización",
   "command.kratos.runs.openDesignFields.title": "Abrir campos de diseño",
   "command.kratos.runs.exportOptimizedCad.title": "Exportar geometría optimizada como CAD…",

@@ -920,6 +920,11 @@
         "category": "%category.KratosRuns%"
       },
       {
+        "command": "kratos.runs.plotMonitorPair",
+        "title": "%command.kratos.runs.plotMonitorPair.title%",
+        "category": "%category.KratosRuns%"
+      },
+      {
         "command": "kratos.runs.revealCase",
         "title": "%command.kratos.runs.revealCase.title%",
         "category": "%category.KratosRuns%"
@@ -1305,6 +1310,10 @@
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
         {
+          "command": "kratos.runs.plotMonitorPair",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
+        },
+        {
           "command": "kratos.runs.revealCase",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\./"
         },
@@ -1409,6 +1418,10 @@
         },
         {
           "command": "kratos.runs.plotMonitors",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.plotMonitorPair",
           "when": "false"
         }
       ]

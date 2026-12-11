@@ -121,7 +121,7 @@ A monitor is a named quantity you want to follow across the saved frames of a ru
 }
 ```
 
-A `history` monitor follows one entity; a `point` monitor interpolates a Nodal field at fixed coordinates, so it still means the same place after a remesh. Save one from the viewer with the **Monitor** button beside a field in the Inspect panel (it is offered when the open result has a time series, and asks which case when more than one is next to it), or add and remove them with the `case_monitors` MCP tool or by editing the file. A run's context menu in **Kratos Runs** shows how many are saved and offers **Export Monitors…** (a CSV) and **Plot Monitors** (the scientific-plots workspace, frame index on the x axis).
+A `history` monitor follows one entity; a `point` monitor interpolates a Nodal field at fixed coordinates, so it still means the same place after a remesh. Save one from the viewer with the **Monitor** button beside a field in the Inspect panel (it is offered when the open result has a time series, and asks which case when more than one is next to it), or add and remove them with the `case_monitors` MCP tool or by editing the file. A run's context menu in **Kratos Runs** shows how many are saved and offers **Export Monitors…** (a CSV), **Plot Monitors** (the scientific-plots workspace, frame index on the x axis), and **Plot Monitors Against Each Other…** (one saved monitor against another by step, or by equal physical time — e.g. a reaction sum against a tip displacement for a force–displacement curve; steps present in only one monitor are gaps, never zeros).
 
 What to expect, because a monitor is easy to over-read:
 

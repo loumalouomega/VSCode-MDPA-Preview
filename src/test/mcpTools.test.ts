@@ -47,6 +47,8 @@ import {
   caseConvergence,
   caseMonitors,
   caseStop,
+  plotDataset,
+  plotPreset,
   materialPresetList,
   materialPresetImport,
   problemPack,
@@ -4544,6 +4546,41 @@ test("case_estimate_timestep: guidance from arguments, unavailable without veloc
   const none = (await caseEstimateTimestep({ meshPath: src })) as { estimate: { available: boolean } };
   assert.equal(none.estimate.available, false);
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
+});
+
+test("plot_preset monitorPair pairs two monitors by step and runs through plot_dataset", async () => {
+  const dir = tmpDir();
+  fs.mkdirSync(path.join(dir, "vtk_output"));
+  for (const f of ["Main_0_2.vtk", "Main_0_4.vtk", "Main_0_6.vtk"]) {
+    fs.copyFileSync(path.resolve(__dirname, "../../example/VTK", f), path.join(dir, "vtk_output", f));
+  }
+  const mesh = path.join(dir, "beam.mdpa");
+  fs.writeFileSync(mesh, "Begin Nodes\nEnd Nodes\n");
+  const monitorA = { id: "pa", name: "Pressure n4", source: { type: "history", kind: "Nodal", entityId: 4, variable: "PRESSURE" } };
+  const monitorB = { id: "db", name: "Disp-x n2", source: { type: "history", kind: "Nodal", entityId: 2, variable: "DISPLACEMENT", component: 0 } };
+  const plain = (await plotPreset({
+    preset: "monitorPair",
+    params: { path: mesh, monitorA, monitorB },
+  })) as { recipe: { sources: { id: string }[]; series: { id: string; x: string; y: string }[] } };
+  assert.deepEqual(plain.recipe.sources.map((s) => s.id), ["pair"]);
+  assert.equal(plain.recipe.series[0].x, "x");
+  assert.equal(plain.recipe.series[0].y, "y");
+  // plot_dataset accepts the paired recipe (the item's MCP contract).
+  const evaluated = (await plotPreset({
+    preset: "monitorPair",
+    params: { path: mesh, monitorA, monitorB },
+    evaluate: true,
+  })) as { series: { id: string; points: { x: number | null; y: number | null }[] }[] };
+  const pts = evaluated.series[0].points;
+  assert.ok(pts.length >= 3);
+  assert.ok(pts.every((p) => p.x !== null && p.y !== null), "every shared step has both values");
+  const viaDataset = (await plotDataset({ recipe: (plain as { recipe: unknown }).recipe })) as unknown as { series: { points: unknown[] }[] };
+  assert.equal(viaDataset.series[0].points.length, pts.length);
+  // A monitor with no rows is refused by name instead of an empty chart.
+  await assert.rejects(
+    plotPreset({ preset: "monitorPair", params: { path: mesh, monitorA, monitorB: { id: "ghost", name: "Ghost", source: { type: "history", kind: "Nodal", entityId: 999999, variable: "NOPE" } } } }),
+    /Ghost|nothing|empty/i
+  );
 });
 
 test("case_estimate_timestep suggests an end time and warns outside the band", async () => {
