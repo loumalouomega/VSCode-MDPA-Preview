@@ -504,6 +504,14 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
               <button type="button" class="edit-apply" data-op="rotate" title="Apply rotation">${ic("check")}</button>
             </div>
           </div>
+          <div class="edit-form collapsed">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("translate")}<span>Apply displacement</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field" title="Nodal vector field to displace along"><span>field</span><select id="disp-field" class="edit-sel edit-sel-grow"><option value="">— no nodal vector field —</option></select></label>
+              <label class="edit-field" title="Multiplier on the field"><span>scale</span><input type="number" id="disp-scale" class="edit-num" value="1" step="0.1"></label>
+              <button type="button" class="edit-apply" data-op="applyDisplacement" title="Apply the displacement field">${ic("check")}</button>
+            </div>
+          </div>
           <div id="edit-history"></div>
           <div class="edit-form edit-queue-block">
             <label class="edit-check"><input type="checkbox" id="edit-queue-mode"><span>Queue operations for one apply</span></label>

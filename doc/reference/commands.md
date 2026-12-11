@@ -25,6 +25,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `scale` | Scale about the origin (optionally only the nodes of a SubModelPart) | `sx` (number), `sy` (number), `sz` (number), `part` (part) | `scale sx=2 sy=2 sz=2` |
 | `translate` | Translate the mesh (optionally only the nodes of a SubModelPart) | `dx` (number), `dy` (number), `dz` (number), `part` (part) | `translate dx=1 dy=0 dz=0` |
 | `rotate` | Rotate about an axis parallel to x, y or z | `axis` (enum: x/y/z, required), `angle` (number), `cx` (number), `cy` (number), `cz` (number), `part` (part) | `rotate axis=z angle=90` |
+| `applyDisplacement` | Move every node by scale times a Nodal vector field (ids, blocks and parts survive) | `variable` (string, required), `scale` (number) | `applyDisplacement variable=DISPLACEMENT scale=1` |
 | `deleteSubModelPart` | Delete a SubModelPart and its entities | `path` (part, required) | `deleteSubModelPart path=Inlet` |
 | `renameSubModelPart` | Rename a SubModelPart | `path` (part, required), `newName` (string, required) | `renameSubModelPart path=Inlet newName=Inflow` |
 | `createSubModelPart` | Create an empty SubModelPart (parentPath "" = top level) | `parentPath` (string, required), `name` (string, required) | `createSubModelPart parentPath="" name=Wall` |

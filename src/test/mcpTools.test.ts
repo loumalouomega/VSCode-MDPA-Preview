@@ -462,6 +462,34 @@ test("mesh_transform applies ops and writes to outputPath, preserving Properties
   assert.equal(fs.readFileSync(src, "utf8"), MDPA_3D);
 });
 
+test("mesh_transform applyDisplacement moves nodes along a Nodal vector field", async () => {
+  const dir = tmpDir();
+  const src = writeFixture(dir);
+  fs.appendFileSync(
+    src,
+    "\nBegin NodalData DISPLACEMENT\n1 0 (0.5,0,0)\n2 0 (0.5,0,0)\n3 0 (0.5,0,0)\n4 0 (0.5,0,0)\nEnd NodalData\n"
+  );
+  const out = path.join(dir, "beam_deformed.mdpa");
+  const result = (await meshTransform({
+    path: src,
+    ops: [{ op: "applyDisplacement", variable: "DISPLACEMENT", scale: 2 }],
+    outputPath: out,
+  })) as { outcomes: { op: string; noop: boolean; message: string }[] };
+  assert.equal(result.outcomes.length, 1);
+  assert.equal(result.outcomes[0].noop, false);
+  assert.match(result.outcomes[0].message, /Moved 4 node\(s\)/);
+  const model = parseMdpa(fs.readFileSync(out, "utf8"));
+  assert.deepEqual(Array.from(model.bounds.min), [1, 0, 0]);
+  assert.deepEqual(Array.from(model.bounds.max), [2, 1, 1]);
+  // A missing field is a refusal, not a silent no-move.
+  const refused = (await meshTransform({
+    path: src,
+    ops: [{ op: "applyDisplacement", variable: "NOPE" }],
+  })) as { outcomes: { op: string; noop: boolean; message: string }[] };
+  assert.equal(refused.outcomes[0].noop, true);
+  assert.match(refused.outcomes[0].message, /NOPE/);
+});
+
 test("mesh_transform can refine where a field marks, and stays conforming", async () => {
   // The composition this feature exists for, headless: estimateError writes
   // ERROR_MARKED, refine reads it. Written by hand here so the test needs no

@@ -17,6 +17,7 @@ import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodes";
 import { mergeNodes } from "./mergeNodes";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
+import { applyDisplacementModel } from "./applyDisplacement";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
 import { skinDistanceSurface } from "./extractSkin";
 import { deleteSubModelPart } from "./deleteSubModelPart";
@@ -250,6 +251,8 @@ export type OpRecord =
   | { op: "scale"; sx: number; sy: number; sz: number; part?: string }
   | { op: "translate"; dx: number; dy: number; dz: number; part?: string }
   | { op: "rotate"; axis: Axis; angle: number; cx?: number; cy?: number; cz?: number; part?: string }
+  // Displaces every node by scale * a Nodal vector field (see applyDisplacement.ts).
+  | { op: "applyDisplacement"; variable: string; scale?: number }
   | { op: "deleteSubModelPart"; path: string }
   | { op: "renameSubModelPart"; path: string; newName: string }
   | { op: "createSubModelPart"; parentPath: string; name: string }
@@ -769,6 +772,11 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
         note = " Some moved nodes are shared with cells outside the part, which will stretch.";
       }
       return { model: out, message: `${what}${where}.${note}` };
+    }
+    case "applyDisplacement": {
+      const r = applyDisplacementModel(model, { variable: rec.variable, scale: rec.scale });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      return { model: r.model, message: r.result.summary };
     }
     case "deleteSubModelPart": {
       const r = deleteSubModelPart(model, rec.path);
@@ -1291,7 +1299,7 @@ const POLYHEDRA_PRESERVING_OPS: ReadonlySet<string> = new Set([
   "fieldCalc", "averageField", "renameField", "keepFields", "dropFields", "conditionField",
   "convertFieldUnits", "reduceField", "writeMeshSizeFields", "setProperty", "createProperty", "cloneProperty",
 ]);
-const POLYHEDRA_TRANSFORM_OPS: ReadonlySet<string> = new Set(["translate", "scale", "rotate"]);
+const POLYHEDRA_TRANSFORM_OPS: ReadonlySet<string> = new Set(["translate", "scale", "rotate", "applyDisplacement"]);
 
 function preservesPolyhedra(rec: OpRecord): boolean {
   if (POLYHEDRA_PRESERVING_OPS.has(rec.op)) return true;
@@ -1801,6 +1809,7 @@ const KNOWN_OPS = new Set<OpName>([
   "scale",
   "translate",
   "rotate",
+  "applyDisplacement",
   "deleteSubModelPart",
   "renameSubModelPart",
   "createSubModelPart",
@@ -2042,6 +2051,13 @@ export function opRecordFromMessage(
       const part = partField();
       return [dx, dy, dz].every(Number.isFinite) && part !== null
         ? { op, dx, dy, dz, ...(part ? { part } : {}) }
+        : undefined;
+    }
+    case "applyDisplacement": {
+      const variable = typeof msg.variable === "string" && msg.variable.length > 0 ? msg.variable : undefined;
+      const scale = msg.scale === undefined ? 1 : num("scale", NaN);
+      return variable !== undefined && Number.isFinite(scale)
+        ? { op, variable, ...(msg.scale === undefined ? {} : { scale }) }
         : undefined;
     }
     case "rotate": {
@@ -3309,6 +3325,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
     case "translate":
       if (rec.part !== undefined && typeof rec.part !== "string") return bad("invalid part");
       return nums(["dx", "dy", "dz"]) ? true : bad("missing/invalid translation");
+    case "applyDisplacement":
+      if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
+      if (rec.scale !== undefined && typeof rec.scale !== "number") return bad("missing/invalid scale");
+      return true;
     case "rotate": {
       if (rec.part !== undefined && typeof rec.part !== "string") return bad("invalid part");
       const centerOk = (["cx", "cy", "cz"] as const).every(
