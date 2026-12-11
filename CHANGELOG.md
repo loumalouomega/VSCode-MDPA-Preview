@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.44.0] - 2026-12-11
+
 ### Added
 
 - **Rule-defined SubModelParts that survive remeshing (roadmap item 66).** A SubModelPart keeps its selector beside its ids in a `<stem>.kratosrules.json` sidecar and is re-derived after every topology-changing operation and reload from disk. Creation: the viewer's **New SubModelPart from set** on a predicate set (formula, field window, property or quality — explicit picks stay ordinary), or MCP `mesh_select` with `saveAsRule`. `mesh_transform` (and batch) re-derives rules after the recipe and carries them to the output sidecar; an empty rule restores the last materialized ids and is flagged. `case_validate` reports `rule-part-empty` as an error and `case_generate` refuses; `mesh_info` lists each rule with its live membership and last evaluation. Tests: `ruleParts.test.ts` (incl. a real MMG remesh). Guide: `mesh-editing.md ▸ Rule-defined SubModelParts`.
@@ -1643,7 +1645,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...HEAD
+[5.44.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...v5.44.0
 [5.43.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.42.0...v5.43.0
 [5.42.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.41.0...v5.42.0
 [5.41.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.40.0...v5.41.0
