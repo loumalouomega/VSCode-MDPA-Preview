@@ -35,11 +35,14 @@ try {
   await page.click('#toolbar button[data-action="advanced"]');
   await page.click('#advanced-popup button[data-action="dataTable"]');
   await page.waitForSelector("#data-table-panel", { state: "visible", timeout: 5000 });
-  const kinds = await page.$$eval("#data-table-panel .meshsize-modes button", (b) => b.map((x) => x.textContent?.trim()));
+  const kinds = await page.$$eval(
+    "#data-table-panel .ui-segments button, #data-table-panel .meshsize-modes button",
+    (b) => b.map((x) => x.textContent?.trim())
+  );
   const ci = kinds.findIndex((k) => /constraint/i.test(k ?? ""));
   if (ci < 0) fail("no Constraints table kind: " + kinds.join("|"));
   else {
-    await page.click(`#data-table-panel .meshsize-modes button:nth-child(${ci + 1})`);
+    await page.click(`#data-table-panel .ui-segments button:nth-child(${ci + 1})`);
     await page.waitForTimeout(500);
     const rows = await page.$$eval("#data-table-panel .dt-window .dt-row", (r) => r.length);
     if (rows !== 15) fail(`expected 15 constraint rows (5 nodes x 3 variables), got ${rows}`);
