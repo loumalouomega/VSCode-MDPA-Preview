@@ -129,6 +129,7 @@ export const STATUSBAR_HTML = `<div id="statusbar">
       <span id="sb-count-model" class="ui-num" title="Nodes, elements and conditions in the loaded model" hidden></span>
       <span id="sb-count-frame" class="ui-num" title="Position on the timeline" hidden></span>
       <span id="sb-cursor" class="ui-num" title="The last entity and node picked in Inspect mode" hidden></span>
+      <span id="sb-follow" class="ui-num" title="The camera is following a node through the timeline (Esc or any camera move stops it)" hidden></span>
     </div>`;
 
 /**

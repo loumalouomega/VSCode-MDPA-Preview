@@ -79,3 +79,8 @@ export function clearFrameStatus(): void {
 export function setPickStatus(pick: PickInfo | undefined): void {
   setCell("sb-cursor", formatPick(pick));
 }
+
+/** The followed node while the follower camera is active; `undefined` empties the cell. */
+export function setFollowStatus(nodeId: number | undefined): void {
+  setCell("sb-follow", nodeId === undefined ? "" : `Following node ${nodeId} (Esc to stop)`);
+}
