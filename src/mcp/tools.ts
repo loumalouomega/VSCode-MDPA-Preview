@@ -78,6 +78,7 @@ import type { StreamSeeds } from "../parser/streamlines";
 import { pathlinesToModel } from "../parser/particleTrace";
 import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
+import { writeMeditSol } from "../parser/meditSol";
 import {
   findHeadlessBrowser,
   resolveRenderSize,
@@ -2225,6 +2226,11 @@ export async function meshConvert(args: {
   cadRead?: MeshioCadReadOptions;
   /** The `.step` target's fit controls (see StepFitOptions); `false` writes the faceted solid only. Other targets ignore it. */
   fitCad?: StepFitOptions | false;
+  /**
+   * Medit targets only (`.mesh`/`.meshb`): also write the Nodal fields as the
+   * `<stem>.sol` companion (MMG's metric/level-set route). Other targets refuse it.
+   */
+  meditSol?: boolean;
   provenance?: string;
   verify?: boolean;
 }, execution: PlotExecution = {}): Promise<object> {
@@ -2248,8 +2254,21 @@ export async function meshConvert(args: {
     warnings,
     { sourceFile: args.path, provenance: args.provenance, verify: args.verify, inPlace: true, timeStep: args.timeStep, fitCad: args.fitCad }
   );
+  const targetExt = meshExtname(written);
+  let solPath: string | undefined;
+  if (args.meditSol !== undefined && args.meditSol !== false) {
+    if (targetExt !== ".mesh" && targetExt !== ".meshb") {
+      throw new Error(`meditSol writes a Medit companion file and needs a .mesh or .meshb output, got "${targetExt}".`);
+    }
+    const { text, names, skipped } = writeMeditSol(src.model.fields, src.model.is3D ? 3 : 2);
+    solPath = path.join(path.dirname(written), `${path.basename(written, targetExt)}.sol`);
+    fs.writeFileSync(solPath, text, "latin1");
+    for (const s of skipped) warnings.push(`${path.basename(solPath)}: ${s}.`);
+    warnings.push(`${path.basename(solPath)}: wrote ${names.length} Nodal field(s) (${names.join(", ")}) as SolAtVertices.`);
+  }
   return {
     outputPath: written,
+    ...(solPath ? { solPath } : {}),
     report,
     sourceFormat: src.ext,
     targetFormat: meshExtname(written),

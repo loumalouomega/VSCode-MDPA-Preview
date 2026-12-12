@@ -1087,7 +1087,7 @@ export function registerAllTools(server: McpServer): void {
     "mesh_convert",
     {
       description:
-        `Convert a mesh between formats: read any supported format, write by output extension (${EXPORTABLE_EXTENSIONS.join(", ")}). Surface formats (.stl/.obj/.ply and the solid-only .step) receive the boundary skin of volume meshes. Ambiguous input extensions (.msh, .inp) are resolved by trying the default format and then the alternatives; pass inputFormat/outputFormat to be explicit. A .step output auto-fits: when the model's boundary is a closed, all-triangle skin it is fitted with the full artifact's fitCad into a real B-rep (the B-rep also written beside it as <stem>.cad.json); otherwise — or with fitCad=false, or when the fit fails — the faceted writer writes the closed solid directly.`,
+        `Convert a mesh between formats: read any supported format, write by output extension (${EXPORTABLE_EXTENSIONS.join(", ")}). Surface formats (.stl/.obj/.ply and the solid-only .step) receive the boundary skin of volume meshes. Ambiguous input extensions (.msh, .inp) are resolved by trying the default format and then the alternatives; pass inputFormat/outputFormat to be explicit. A .step output auto-fits: when the model's boundary is a closed, all-triangle skin it is fitted with the full artifact's fitCad into a real B-rep (the B-rep also written beside it as <stem>.cad.json); otherwise — or with fitCad=false, or when the fit fails — the faceted writer writes the closed solid directly. A .mesh/.meshb output with meditSol:true also writes the Nodal fields as the <stem>.sol companion.`,
       inputSchema: {
         path: meshPath,
         outputPath: z.string().describe("Output file; its extension selects the target format"),
@@ -1110,6 +1110,12 @@ export function registerAllTools(server: McpServer): void {
         region,
         fields,
         cadRead,
+        meditSol: z
+          .boolean()
+          .optional()
+          .describe(
+            "Medit targets only (.mesh/.meshb): also write the Nodal fields as the <stem>.sol companion (MMG's metric/level-set route). Other targets refuse it."
+          ),
         provenance: provenanceArg,
         verify: verifyArg,
       },

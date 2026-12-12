@@ -106,7 +106,9 @@ test("both menu when-clauses match SUPPORTED_MESH_EXTENSIONS", () => {
 });
 
 test("SUPPORTED_MESH_EXTENSIONS is exactly its parser families, no duplicates", () => {
-  const parts = [...NATIVE_MESH_EXTENSIONS, ...MESHIO_EXTENSIONS];
+  // Medit solution files (roadmap item 75) open through their sibling mesh,
+  // so they are supported without a meshio read candidate of their own.
+  const parts = [...NATIVE_MESH_EXTENSIONS, ...MESHIO_EXTENSIONS, ".sol", ".solb"];
   assert.deepEqual(sorted(SUPPORTED_MESH_EXTENSIONS), sorted(parts));
   assert.equal(
     new Set(SUPPORTED_MESH_EXTENSIONS).size,
