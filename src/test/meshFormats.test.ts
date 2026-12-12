@@ -181,7 +181,7 @@ test("full-only reads are exactly the CAD candidates, and the two lists agree", 
       assert.ok(FULL_ONLY_READER_KEYS.includes(key), `${ext} -> "${key}" is a full-only read`);
     }
   }
-  assert.deepEqual(sorted(FULL_ONLY_READER_KEYS), ["iges", "step"]);
+  assert.deepEqual(sorted(FULL_ONLY_READER_KEYS), ["iges", "openscad", "step"]);
   // `step` keeps a writer (faceted, in BOTH artifacts) and `iges` has none.
   assert.ok(MESHIO_WRITER_KEYS.includes("step"));
   assert.ok(!MESHIO_WRITER_KEYS.includes("iges"));

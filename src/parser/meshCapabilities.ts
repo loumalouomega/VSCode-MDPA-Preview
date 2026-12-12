@@ -332,7 +332,8 @@ export async function getMeshCapabilities(): Promise<MeshCapabilities> {
       { name: "meshBoolean", reason: "meshio++ 21.0.0's watertight surface boolean dispatches through a registered provider and neither artifact registers one (hasBooleanProvider() false), so it always throws by name." },
       { name: "metis / scotch partitioners", reason: "meshio++ 21.0.0 resolves partition methods by name, but neither artifact registers those providers (graphPartitionerNames() empty); sfc/kahip/auto behave as before." },
       { name: "openvdb read/write", reason: "The key routes (.vdb) but the build links no OpenVDB provider, so it throws naming the pip add-on instead of reading." },
-      { name: "undoGreenFine", reason: "Single-mesh green undo needs the fine mesh's own closure hierarchy; the extension's selective refine tracks green cells itself (REFINE_GREEN) instead." }
+      { name: "undoGreenFine", reason: "Single-mesh green undo needs the fine mesh's own closure hierarchy; the extension's selective refine tracks green cells itself (REFINE_GREEN) instead." },
+      { name: ".scad script evaluation", reason: "OpenSCAD scripts need a user-installed openscad executable, which the WASM build cannot run; pass an evaluated .csg instead (meshio++ 21.1.0)." }
     ] },
     extensions: {
       supported: [...SUPPORTED_MESH_EXTENSIONS],

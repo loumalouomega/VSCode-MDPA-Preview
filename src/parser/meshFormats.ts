@@ -153,6 +153,7 @@ export const STATIC_EXTENSIONS: readonly string[] = [
   ".stp",
   ".igs",
   ".iges",
+  ".csg",
   // glTF/GLB (17.2.0): a static scene, not a time series — same rule as the
   // CAD reads above, recorded in fixtures/transient/README.md.
   ".glb",

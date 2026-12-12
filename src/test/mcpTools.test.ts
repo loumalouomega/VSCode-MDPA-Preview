@@ -1438,7 +1438,7 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
       adoptingOperations: string[];
     };
   };
-  assert.equal(caps.packageVersion, "21.0.1");
+  assert.equal(caps.packageVersion, "21.1.0");
   assert.ok(caps.backend.length > 0);
   assert.equal(caps.hasCgnslib, true);
   // 15.x bump (roadmap item 3) added vtkhdf/pvd/pvtu/pvtp/pcd/xyz/lsdyna/frd/
@@ -1482,8 +1482,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // fourteen reader/writer keys (lean 97/98, full 99/98): 3mf, adcirc,
   // freesurfer, gifti, las, nek5000, openvdb, plot3d, pyfr, selafin, ugrid_nc,
   // pvti, pvtr and pvts — all routed, plus the `.cas` Fluent extension on the
-  // existing `ansys` key.
-  assert.equal(caps.live.readers.length, 97);
+  // existing `ansys` key. The 21.1.0 bump adds one read-only CAD reader
+  // (`openscad`, lean 98/98, full 100/98): `.csg` routed through the full
+  // artifact (OpenCASCADE); a `.scad` script stays unclaimed because evaluating
+  // one needs an external `openscad` process the WASM build cannot run.
+  assert.equal(caps.live.readers.length, 98);
   assert.equal(caps.live.writers.length, 98);
   // 17.2.0 ships a FULL artifact beside the lean one; mesh_capabilities
   // reports both, live (see meshCapabilities.ts's `full`). The lean build is
@@ -1505,10 +1508,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   assert.equal(caps.full.build?.lz4, true);
   assert.equal(caps.full.build?.bzip2, true);
   assert.equal((caps.full.build as { kahip?: boolean } | undefined)?.kahip, true, "KaHIP is linked into the full build");
-  assert.equal(caps.full.build?.readers.length, 99);
+  assert.equal(caps.full.build?.readers.length, 100);
   assert.equal(caps.full.build?.writers.length, 98);
   assert.ok(caps.full.build?.readers.includes("step"));
   assert.ok(caps.full.build?.readers.includes("iges"));
+  assert.ok(caps.full.build?.readers.includes("openscad"));
   assert.ok(caps.live.readers.includes("vtm"));
   // A sanity check on those two counts that fails LOUDLY if the next bump
   // moves them, so whoever raises them knows to re-audit the keys rather than
@@ -1530,6 +1534,10 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // false too — measured against 17.2.0, not assumed).
   assert.deepEqual(byKey.get("step")?.extensions, [".step", ".stp"]);
   assert.deepEqual(byKey.get("iges")?.extensions, [".igs", ".iges"]);
+  // 21.1.0: the OpenSCAD CAD input, read-only through the full artifact
+  // (OpenCASCADE). `.scad` stays unclaimed — it needs an external process.
+  assert.deepEqual(byKey.get("openscad")?.extensions, [".csg"]);
+  assert.equal(byKey.get("openscad")?.optionsAware, false);
   // glTF (17.0.0 reader, routed 17.2.0 on the lean build): options-aware like
   // every VTK-ish reader, and a static scene all the same.
   assert.deepEqual(byKey.get("gltf")?.extensions, [".glb", ".gltf"]);
@@ -1605,9 +1613,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   }
   // The 21.0.0 batch, by name: fourteen new keys, all routed by extension
   // (openvdb included — its provider-missing refusal is loud, not a gap).
+  // The 21.1.0 batch adds `openscad` the same way (read-only CAD input).
   for (const key of [
     "3mf", "adcirc", "freesurfer", "gifti", "las", "nek5000", "openvdb",
     "plot3d", "pyfr", "selafin", "ugrid_nc", "pvti", "pvtr", "pvts",
+    "openscad",
   ]) {
     assert.ok(!unrouted.has(key), `${key} is routed, not deferred`);
     assert.ok(caps.live.readers.includes(key), `${key} is still in the build`);

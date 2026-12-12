@@ -69,6 +69,8 @@ test("audit covers every registered reader's live options capability", async () 
     // 21.0.0: eight more options-aware readers (measured live). 3mf, gifti,
     // freesurfer, openvdb and plot3d stay false (no step axis); adcirc, las,
     // nek5000, pyfr, selafin and ugrid_nc join the true set.
+    // 21.1.0: `openscad` stays false (static CAD input, measured on the full
+    // artifact — the only one that links it).
     "adcirc", "las", "nek5000", "pyfr", "selafin", "ugrid_nc",
   ]);
   const audited = [
@@ -77,7 +79,7 @@ test("audit covers every registered reader's live options capability", async () 
     "flac3d", "flux", "frd", "freefem", "freesurfer", "gid", "gifti", "gltf", "gmsh", "h5m", "hmf", "iges", "ip",
     "las", "libmesh", "lsdyna", "lsdyna_d3plot", "marc", "marc_t19", "med", "medit",
     "mfem", "mff", "mfm", "mphbin", "mphtxt", "nastran", "nastran_h5",
-    "nastran_op2", "nek5000", "netgen", "off", "openfoam", "openvdb", "patran", "pcd", "permas", "plot3d",
+    "nastran_op2", "nek5000", "netgen", "off", "openfoam", "openscad", "openvdb", "patran", "pcd", "permas", "plot3d",
     "pvtp", "pvtu", "pvti", "pvtr", "pvts", "pyfr", "radioss", "selafin", "step", "su2", "tecplot", "tetgen", "triangle", "ugrid",
     "ugrid_nc", "unv", "vtkhdf", "wkt", "xdmf", "xplt", "xyz", "z88",
   ].sort();

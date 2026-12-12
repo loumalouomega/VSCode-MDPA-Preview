@@ -886,6 +886,22 @@ test("meshio++ 17.2.0: an explicit inputFormat routes a CAD read to the full art
   assert.equal(back.nodeCount, 8);
 });
 
+test("meshio++ 21.1.0: .csg reads through the FULL artifact as an ordinary model", async () => {
+  // The OpenSCAD CAD input: a `.csg` tree is parsed in pure C++ and built
+  // into an OpenCASCADE B-rep, so like step/iges it reads only where OCCT is
+  // linked. A `.scad` script is deliberately untested: evaluating one needs
+  // an external `openscad` process the WASM build cannot run.
+  const cad = path.resolve(__dirname, "..", "..", "src", "test", "fixtures", "cad");
+  const data = fs.readFileSync(path.join(cad, "cube.csg"));
+  const back = await readMeshioModel("cube.csg", [{ name: "cube.csg", data }], ".csg");
+  assert.equal(back.nodeCount, 8, ".csg reads the cube's 8 corners");
+  const triangles = back.blocks.reduce((n, b) => n + b.count, 0);
+  assert.equal(triangles, 12, ".csg triangulates the cube's 6 faces");
+  for (const b of back.blocks) {
+    assert.equal(b.vtkCellType, 5, ".csg surfaces arrive as triangles");
+  }
+});
+
 // --- the .step export: Skin to CAD (17.2.0) ---------------------------------
 //
 // ONE export target with auto-fit behaviour. A closed, consistently wound
