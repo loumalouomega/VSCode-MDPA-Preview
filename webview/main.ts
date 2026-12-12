@@ -2263,8 +2263,9 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
     case "viewTemplateResult": {
-      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown };
+      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown; names?: unknown };
       if (r.action === "apply" && r.ok) applyTemplateFromHost(r.template);
+      else if (r.action === "list" && r.ok) renderViewTemplateList(Array.isArray(r.names) ? (r.names as unknown[]).filter((n): n is string => typeof n === "string") : []);
       else if (r.message) toast(r.message);
       break;
     }
@@ -4573,6 +4574,19 @@ const viewMenu = setupDropdown(
   { anchor: toolbarEl },
 );
 
+/** Requests the host's saved view-template names for the View ▾ menu. */
+function requestViewTemplateList(): void {
+  vscode.postMessage({ type: "viewTemplateList" });
+}
+
+document
+  .querySelector<HTMLElement>('#toolbar button[data-action="viewMenu"]')
+  ?.addEventListener("click", () => {
+    // setupDropdown's own trigger listener already toggled the menu, so an
+    // open menu here means this click opened it (not closed it).
+    if (viewMenu?.isOpen()) requestViewTemplateList();
+  });
+
 function wireMenuPopup(popup: HTMLElement | null, menu: DropdownHandle | null): void {
   popup?.addEventListener("click", (e) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
@@ -4663,7 +4677,14 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   }
   else if (action === "meshSize") toggleMeshSizePanel();
   else if (action === "advanced") advancedMenu?.toggle();
-  else if (action === "viewMenu") viewMenu?.toggle();
+  else if (action === "viewMenu") {
+    viewMenu?.toggle();
+    if (viewMenu?.isOpen()) requestViewTemplateList();
+  } else if (action === "viewTemplateList") requestViewTemplateList();
+  else if (action?.startsWith("viewTemplate:")) {
+    const name = action.slice("viewTemplate:".length);
+    if (name) vscode.postMessage({ type: "viewTemplateApply", name });
+  }
   else if (action === "spheres") toggleSpherePanel();
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
@@ -11436,6 +11457,39 @@ function applyTemplateFromHost(raw: unknown): void {
       ? `Applied view template "${parsed.template.name}"; not matched: ${notes.join(" ")}`
       : `Applied view template "${parsed.template.name}".`
   );
+}
+
+/**
+ * Populates the View ▾ menu's View-templates section (roadmap item 65): one
+ * one-shot entry per saved template name, applying through the host. Called
+ * with the host's `viewTemplateResult` list reply, which arrives after the
+ * menu opens (requested there), so an empty arrival keeps a named hint rather
+ * than an empty section.
+ */
+function renderViewTemplateList(names: string[]): void {
+  const list = document.getElementById("view-template-list");
+  if (!list) return;
+  list.textContent = "";
+  if (names.length === 0) {
+    const hint = document.createElement("div");
+    hint.className = "file-menu-group-label";
+    hint.setAttribute("role", "presentation");
+    hint.textContent = "No view templates — save one from the command line";
+    list.appendChild(hint);
+    return;
+  }
+  for (const name of names) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "file-menu-item";
+    b.dataset.action = `viewTemplate:${name}`;
+    b.setAttribute("role", "menuitem");
+    b.title = `Apply the "${name}" view template`;
+    const label = document.createElement("span");
+    label.textContent = name;
+    b.appendChild(label);
+    list.appendChild(b);
+  }
 }
 
 /** Prunes vanished members after every new model/frame, then re-applies. */
