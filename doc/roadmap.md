@@ -700,6 +700,8 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 ### 94. Colour range from the field histogram — S
 
+**Delivered 2026-12-12 (Node-tested via `fieldHistogram.test.ts`; browser-verified by `check-histogram-range.mjs`: drag narrows the window with nonzero outside counts and a following legend, double-click restores the data range):** `parser/fieldHistogram.ts` (pure binning over field rows for the selected component, gaps excluded, constant-range single bin, `outsideCounts` with inclusive ends) + a canvas histogram under the Field panel's min/max row (edges resize, middle moves, double-click resets; live canvas/inputs preview, commit on release so the gesture survives the panel rebuild; counts outside the window at each end; count unit documented as one value per node/entity, not the threshold overlay's cell rule). Display only; the stored values and the export are unchanged. Original text follows.
+
 **Pending — added 2026-11-24 (PrePoMax and SimWB review).** The Field panel's range override takes two typed numbers; a skewed field (a stress concentration over a low background) is easier to read when the range is chosen from its distribution. Add a small histogram of the selected field and component inside the Field panel (the same binning the Plots histogram uses) on which dragging sets the range override and double-clicking resets it, with the counts outside the range shown at each end. Display only; the stored values and the export are unchanged.
 
 **Acceptance:** dragging on the histogram updates the legend, the scalar bar and the screenshot burn-in together; the counts outside the range match a threshold of the same window; reset restores the data range. **MCP:** UI-only.
