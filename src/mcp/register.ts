@@ -93,6 +93,7 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"linearToQuadratic"} — insert mid-edge nodes (Triangle2D3→2D6, Tet4→Tet10, Hex8→Hex20, …)
 - {"op":"removeOrphanNodes"} — drop nodes referenced by no cell and no SubModelPart
 - {"op":"mergeNodes","tolerance":1e-6} — weld nodes closer than tolerance
+- {"op":"collapseSlivers","fraction?":0.05} — collapse tetrahedra/triangles below fraction × the per-kind median size by their shortest edge (lower id survives); a collapse that would invert a neighbour is refused and counted
 - {"op":"scale","sx":2,"sy":2,"sz":2} | {"op":"translate","dx":..,"dy":..,"dz":..}
 - {"op":"rotate","axis":"x|y|z","angle":<deg>,"cx?":0,"cy?":0,"cz?":0}
   scale/translate/rotate take an optional "part":"Parent/Child" — only the nodes of that SubModelPart (its subtree, incl. the nodes of its cells) move; omit for the whole mesh. Cells shared with the rest of the mesh stretch.

@@ -470,6 +470,13 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
             </div>
           </div>
           <div class="edit-form collapsed">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Collapse slivers</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field"><span>fraction</span><input type="text" id="sliver-fraction" class="edit-num edit-num-wide" value="0.05"></label>
+              <button type="button" class="edit-apply" data-op="collapseSlivers" title="Apply collapse">${ic("check")}</button>
+            </div>
+          </div>
+          <div class="edit-form collapsed">
             <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("scale")}<span>Scale</span></button>
             <div class="edit-form-row">
               <label class="edit-field"><span>x</span><input type="number" id="scale-x" class="edit-num" value="1" step="0.1"></label>

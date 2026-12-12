@@ -85,7 +85,7 @@ import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombin
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
-import { computeGeometricMetricField, computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeGeometricMetricField, computeMeshQuality, QualityReport, worstOrder } from "../src/parser/meshQuality";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { computeMeshSize, MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -1408,6 +1408,8 @@ let conditionById = new Map<number, Cell>();
 let geometryById = new Map<number, Cell>();
 let qualityReport: QualityReport | undefined;
 let qualityVisible = false;
+/** Worst-cell stepping position (roadmap item 93): metric key + index into its worst-first order. */
+let worstStep: { metricKey: string; index: number } | undefined;
 const QUALITY_HIGHLIGHT_ID = "quality:highlight";
 const QUALITY_COLOR_ID = "quality:color";
 const QUALITY_HIGHLIGHT_COLOR: RGB = [0.85, 0.16, 0.18];
@@ -2717,6 +2719,7 @@ function buildScene(resetCam = true): void {
   prepared = prepareNodes(model);
   // A fresh model invalidates any cached quality / mesh-size report.
   qualityReport = undefined;
+  worstStep = undefined;
   meshSizeReport = undefined;
   dataTableView = undefined;
   // The table's marker went with clearScene, so the selection it belonged to
@@ -5106,6 +5109,7 @@ function showQualityPanel(): void {
     onColorBy: (key) => setQualityColorBy(key),
     onClearColorBy: () => setQualityColorBy(null),
     onFrame: () => frameLayer(QUALITY_HIGHLIGHT_ID),
+    onStepWorst: (key, direction) => stepWorst(key, direction),
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
   });
@@ -5189,6 +5193,70 @@ function setQualityHighlight(metricKey: string | null): void {
     }
   }
   render();
+}
+
+/**
+ * Steps through one metric's bad elements worst-first (roadmap item 93): the
+ * first step in either direction lands on the worst element, then moves along
+ * the metric's order. Each step keeps the metric's highlight, frames the
+ * element, and fills Inspect with the entity — the goToExtreme shape, driven
+ * by quality order instead of field extremes.
+ */
+function stepWorst(metricKey: string, direction: -1 | 1): void {
+  if (!model || !prepared) return;
+  const metric = qualityReport?.metrics.find((x) => x.key === metricKey);
+  if (!metric) return;
+  const order = worstOrder(metric);
+  const readout = document.querySelector(`[data-worst-pos="${CSS.escape(metricKey)}"]`);
+  if (order.length === 0) {
+    if (readout) readout.textContent = `– / ${metric.badEntityIds.length.toLocaleString()}`;
+    toast(t("No ordered bad elements for {label}.", { label: metric.label }));
+    return;
+  }
+  const index =
+    worstStep?.metricKey === metricKey
+      ? Math.min(Math.max(worstStep.index + direction, 0), order.length - 1)
+      : 0;
+  worstStep = { metricKey, index };
+  if (readout) readout.textContent = `${index + 1} / ${order.length.toLocaleString()}`;
+  setQualityHighlight(metricKey);
+  const id = order[index];
+  const cell = elementById.get(id) ?? conditionById.get(id) ?? geometryById.get(id);
+  const kind = elementById.has(id) ? "Elements" : conditionById.has(id) ? "Conditions" : "Geometries";
+  if (!cell) {
+    toast(t("Element {id} is not in the current mesh.", { id }));
+    return;
+  }
+  // Frame the element on its own coordinate bounds.
+  let lo: [number, number, number] = [Infinity, Infinity, Infinity];
+  let hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < cell.nodeIds.length; k++) {
+    const c = coordOfPrep(prepared, cell.nodeIds[k]);
+    if (!c) continue;
+    for (let a = 0; a < 3; a++) {
+      if (c[a] < lo[a]) lo[a] = c[a];
+      if (c[a] > hi[a]) hi[a] = c[a];
+    }
+  }
+  if (lo[0] !== Infinity) {
+    const pad = 1e-6;
+    focusedView().resetCamera([lo[0] - pad, hi[0] + pad, lo[1] - pad, hi[1] + pad, lo[2] - pad, hi[2] + pad]);
+  }
+  // Fill Inspect with the element, like the field extremes' Go to.
+  const idx = getMembershipIndex();
+  const fieldKind = PICK_FIELD_KIND[kind];
+  inspectSelection = {
+    entity: {
+      kind: kind === "Geometries" ? "Geometry" : kind === "Conditions" ? "Condition" : "Element",
+      id,
+      smpPaths: (kind === "Conditions" ? idx.conditions : kind === "Geometries" ? idx.geometries : idx.elements).get(id) ?? [],
+      fields: fieldKind ? fieldValuesForEntity(fieldKind, id) : [],
+    },
+  };
+  if (!inspectMode) toggleInspectMode();
+  renderInspectUI();
+  render();
+  if (showNodeIds) requestLabelUpdate();
 }
 
 // --- Mesh size ----------------------------------------------------------

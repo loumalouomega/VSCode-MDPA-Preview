@@ -35,6 +35,7 @@ function metric(over: Partial<MetricResult> = {}): MetricResult {
     bandPct: { good: 90, acceptable: 7, bad: 2, unacceptable: 1 },
     histogram: { edges: [1, 4.5], counts: [100], bandOfBin: ["good"] },
     badEntityIds: [7, 42],
+    badEntityValues: [9, 10],
     perElement: true,
     failed: false,
     ...over,

@@ -81,6 +81,7 @@ const metricWith = (ids: number[]): MetricResult =>
     bandPct: { good: 0, acceptable: 0, bad: 1, unacceptable: 0 },
     histogram: { edges: [0, 1], counts: [ids.length], bandOfBin: [ids.length ? "bad" : "good"] },
     badEntityIds: ids,
+    badEntityValues: ids.map((id) => id * 10),
     perElement: true,
     failed: ids.length > 0,
   });
