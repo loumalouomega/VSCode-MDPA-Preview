@@ -93,6 +93,7 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"linearToQuadratic"} — insert mid-edge nodes (Triangle2D3→2D6, Tet4→Tet10, Hex8→Hex20, …)
 - {"op":"removeOrphanNodes"} — drop nodes referenced by no cell and no SubModelPart
 - {"op":"mergeNodes","tolerance":1e-6} — weld nodes closer than tolerance
+- {"op":"collapseSlivers","fraction?":0.05} — collapse tetrahedra/triangles below fraction × the per-kind median size by their shortest edge (lower id survives); a collapse that would invert a neighbour is refused and counted
 - {"op":"scale","sx":2,"sy":2,"sz":2} | {"op":"translate","dx":..,"dy":..,"dz":..}
 - {"op":"rotate","axis":"x|y|z","angle":<deg>,"cx?":0,"cy?":0,"cz?":0}
   scale/translate/rotate take an optional "part":"Parent/Child" — only the nodes of that SubModelPart (its subtree, incl. the nodes of its cells) move; omit for the whole mesh. Cells shared with the rest of the mesh stretch.
@@ -1087,7 +1088,7 @@ export function registerAllTools(server: McpServer): void {
     "mesh_convert",
     {
       description:
-        `Convert a mesh between formats: read any supported format, write by output extension (${EXPORTABLE_EXTENSIONS.join(", ")}). Surface formats (.stl/.obj/.ply and the solid-only .step) receive the boundary skin of volume meshes. Ambiguous input extensions (.msh, .inp) are resolved by trying the default format and then the alternatives; pass inputFormat/outputFormat to be explicit. A .step output auto-fits: when the model's boundary is a closed, all-triangle skin it is fitted with the full artifact's fitCad into a real B-rep (the B-rep also written beside it as <stem>.cad.json); otherwise — or with fitCad=false, or when the fit fails — the faceted writer writes the closed solid directly.`,
+        `Convert a mesh between formats: read any supported format, write by output extension (${EXPORTABLE_EXTENSIONS.join(", ")}). Surface formats (.stl/.obj/.ply and the solid-only .step) receive the boundary skin of volume meshes. Ambiguous input extensions (.msh, .inp) are resolved by trying the default format and then the alternatives; pass inputFormat/outputFormat to be explicit. A .step output auto-fits: when the model's boundary is a closed, all-triangle skin it is fitted with the full artifact's fitCad into a real B-rep (the B-rep also written beside it as <stem>.cad.json); otherwise — or with fitCad=false, or when the fit fails — the faceted writer writes the closed solid directly. A .mesh/.meshb output with meditSol:true also writes the Nodal fields as the <stem>.sol companion.`,
       inputSchema: {
         path: meshPath,
         outputPath: z.string().describe("Output file; its extension selects the target format"),
@@ -1110,6 +1111,12 @@ export function registerAllTools(server: McpServer): void {
         region,
         fields,
         cadRead,
+        meditSol: z
+          .boolean()
+          .optional()
+          .describe(
+            "Medit targets only (.mesh/.meshb): also write the Nodal fields as the <stem>.sol companion (MMG's metric/level-set route). Other targets refuse it."
+          ),
         provenance: provenanceArg,
         verify: verifyArg,
       },
@@ -1584,10 +1591,10 @@ export function registerAllTools(server: McpServer): void {
     "case_run_quantity",
     {
       description:
-        "A parameter sweep as a table: one saved-monitor definition (a history entity monitor, a point, or a region reduction — the same JSON case_monitors takes) evaluated once per isolated run, one row per run with the case settings that DIFFER between the runs as columns (read from each run's kkss-preparation-v1.json, like case_compare). The value is the monitor's last evaluated frame. A run that is not terminal, has no receipt or wrote no frame is a row with a reason and no value. Read-only; .csv outputPath writes the table with the parameter columns first.",
+        "A parameter sweep as a table: one saved-monitor definition (a history entity monitor, a point, a region reduction, or a strain gauge — the same JSON case_monitors takes) evaluated once per isolated run, one row per run with the case settings that DIFFER between the runs as columns (read from each run's kkss-preparation-v1.json, like case_compare). The value is the monitor's last evaluated frame. A run that is not terminal, has no receipt or wrote no frame is a row with a reason and no value. Read-only; .csv outputPath writes the table with the parameter columns first.",
       inputSchema: {
         runs: z.array(z.string()).min(1).describe("Run directories (or their .kkss-execution.json files)"),
-        monitor: z.any().describe("A monitor definition: {id, name?, source:{type:'history'|'point'|'region', ...}}"),
+        monitor: z.any().describe("A monitor definition: {id, name?, source:{type:'history'|'point'|'region'|'strainGauge', ...}}"),
         outputPath: z.string().optional().describe("Write the table as .csv"),
         plotParameter: z.string().optional().describe("Dotted path of a numeric case parameter (e.g. assignments.0.values.modulus), or \"auto\" for the first one: also returns `plot`, an inline plot recipe of the value against it (open it with plot_dataset or the Plots pane)"),
       },
@@ -1708,7 +1715,7 @@ export function registerAllTools(server: McpServer): void {
     {
       description:
         "Saved post-run monitors of a case: named quantities stored in <stem>.kratosmonitors.json beside the mesh and evaluated over the case's SAVED result frames with the plotting library's own extraction. " +
-        "A monitor is a point value at an entity (source.type \"history\": kind Nodal/Elemental/Conditional, entityId, variable), a Nodal field interpolated at fixed coordinates (source.type \"point\": variable, coordinates [x,y,z]; survives remeshing, a gap where the point is outside the mesh), or a regional quantity (source.type \"region\": kind, variable, operation min|max|mean|sum|boundaryMean|boundaryIntegral|pressureForce|pressureMoment|flux|reactionMoment, optional submodelpart, component, orientation, referencePoint, thickness, pressureOffset, pressureDensity). " +
+        "A monitor is a point value at an entity (source.type \"history\": kind Nodal/Elemental/Conditional, entityId, variable), a Nodal field interpolated at fixed coordinates (source.type \"point\": variable, coordinates [x,y,z]; survives remeshing, a gap where the point is outside the mesh), a regional quantity (source.type \"region\": kind, variable, operation min|max|mean|sum|boundaryMean|boundaryIntegral|pressureForce|pressureMoment|flux|reactionMoment, optional submodelpart, component, orientation, referencePoint, thickness, pressureOffset, pressureDensity), or a virtual strain gauge (source.type \"strainGauge\": variable (Nodal displacement), coordinates [x,y,z], direction [x,y,z], exactly one of radius or gaugeLength; the uniform strain best fitting the region's displacements, with axial/principal strains, angle and fit error). " +
         "Optional `stride` thins the saved frames after the fact (every Nth, first and last always kept); optional `unit` is a label only and nothing is converted. " +
         "Actions: `list` (default), `set` (add or replace by id, validated), `remove` (by id), `evaluate` (all monitors, or `ids`). " +
         "Evaluation reads the case's CURRENT saved outputs: it is not a live solver monitor, it makes no run-ownership claim (the runId is only a label from the latest-run sidecar), and when the latest run did not finish its newest frame is left out and `partial` is true. " +

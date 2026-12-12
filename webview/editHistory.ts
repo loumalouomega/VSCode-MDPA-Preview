@@ -91,6 +91,8 @@ function buildApplyMsg(op: string): Record<string, unknown> | undefined {
   switch (op) {
     case "mergeNodes":
       return { type: "applyOp", op, tolerance: numVal("merge-tol") };
+    case "collapseSlivers":
+      return { type: "applyOp", op, fraction: numVal("sliver-fraction") };
     case "scale":
       return withPart({ type: "applyOp", op, sx: numVal("scale-x"), sy: numVal("scale-y"), sz: numVal("scale-z") }, "scale-part");
     case "translate":

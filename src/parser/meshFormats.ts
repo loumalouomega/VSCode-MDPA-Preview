@@ -153,6 +153,11 @@ export const STATIC_EXTENSIONS: readonly string[] = [
   ".stp",
   ".igs",
   ".iges",
+  ".csg",
+  // Medit solution files (roadmap item 75): values beside their mesh, never a
+  // series of their own — a directory of `.sol` files is not a time axis.
+  ".sol",
+  ".solb",
   // glTF/GLB (17.2.0): a static scene, not a time series — same rule as the
   // CAD reads above, recorded in fixtures/transient/README.md.
   ".glb",
@@ -318,4 +323,9 @@ export const HEADER_METADATA_EXTENSIONS: readonly string[] = [
 export const SUPPORTED_MESH_EXTENSIONS: readonly string[] = [
   ...NATIVE_MESH_EXTENSIONS,
   ...MESHIO_EXTENSIONS,
+  // Medit solution files (roadmap item 75): values without geometry, opened
+  // through their sibling mesh (which attaches them as fields) or explained
+  // when the mesh is missing — never an empty view.
+  ".sol",
+  ".solb",
 ];

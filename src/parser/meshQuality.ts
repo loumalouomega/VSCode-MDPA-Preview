@@ -38,6 +38,8 @@ export interface MetricResult {
   histogram: { edges: number[]; counts: number[]; bandOfBin: QualityBand[] };
   /** Entity ids in the bad/unacceptable bands (empty for per-node metrics). */
   badEntityIds: number[];
+  /** The bad entities' metric values, parallel to `badEntityIds`. */
+  badEntityValues: number[];
   /** True for element-level metrics that support in-view highlighting. */
   perElement: boolean;
   /** Share of bad+unacceptable above which the metric is considered failing. */
@@ -312,7 +314,11 @@ const SPECS: Record<string, MetricSpec> = {
 
 const HIST_BINS = 28;
 
-export function finalize(spec: MetricSpec, values: number[], badEntityIds: number[]): MetricResult {
+export function finalize(
+  spec: MetricSpec,
+  values: number[],
+  bad: { id: number; value: number }[]
+): MetricResult {
   const bands: Record<QualityBand, number> = {
     good: 0,
     acceptable: 0,
@@ -374,10 +380,28 @@ export function finalize(spec: MetricSpec, values: number[], badEntityIds: numbe
     bands,
     bandPct,
     histogram: { edges, counts, bandOfBin },
-    badEntityIds,
+    badEntityIds: bad.map((b) => b.id),
+    badEntityValues: bad.map((b) => b.value),
     perElement: spec.perElement,
     failed,
   };
+}
+
+/**
+ * The bad entities of one metric ordered worst-first (roadmap item 93): the
+ * smallest value first when larger is better (a min-angle metric), the largest
+ * first otherwise, ties broken by the smaller entity id. Empty for per-node
+ * metrics and for metrics with no bad entities.
+ */
+export function worstOrder(
+  metric: Pick<MetricResult, "badEntityIds" | "badEntityValues" | "higherIsBetter">
+): number[] {
+  const pairs = metric.badEntityIds.map((id, i) => ({ id, value: metric.badEntityValues[i] ?? NaN }));
+  const finite = pairs.filter((p) => Number.isFinite(p.value));
+  finite.sort((a, b) =>
+    metric.higherIsBetter ? a.value - b.value || a.id - b.id : b.value - a.value || a.id - b.id
+  );
+  return finite.map((p) => p.id);
 }
 
 // --- main entry ---------------------------------------------------------
@@ -406,9 +430,9 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
   const edgeRatioValues: number[] = [];
   const minAngleValues: number[] = [];
   const maxAngleValues: number[] = [];
-  const edgeRatioBad: number[] = [];
-  const minAngleBad: number[] = [];
-  const maxAngleBad: number[] = [];
+  const edgeRatioBad: { id: number; value: number }[] = [];
+  const minAngleBad: { id: number; value: number }[] = [];
+  const maxAngleBad: { id: number; value: number }[] = [];
 
   // Per-node smallest / largest touching element characteristic length.
   const nodeMinLen = new Map<number, number>();
@@ -450,12 +474,12 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
 
       if (classify(g.edgeRatio, SPECS.edgeRatio.thresholds, false) === "bad" ||
           classify(g.edgeRatio, SPECS.edgeRatio.thresholds, false) === "unacceptable") {
-        edgeRatioBad.push(id);
+        edgeRatioBad.push({ id, value: g.edgeRatio });
       }
       const minBand = classify(g.minAngle, SPECS.minAngle.thresholds, true);
-      if (minBand === "bad" || minBand === "unacceptable") minAngleBad.push(id);
+      if (minBand === "bad" || minBand === "unacceptable") minAngleBad.push({ id, value: g.minAngle });
       const maxBand = classify(g.maxAngle, SPECS.maxAngle.thresholds, false);
-      if (maxBand === "bad" || maxBand === "unacceptable") maxAngleBad.push(id);
+      if (maxBand === "bad" || maxBand === "unacceptable") maxAngleBad.push({ id, value: g.maxAngle });
 
       // Gradation bookkeeping: update each touching node with this charLen.
       for (let k = 0; k < t.corners; k++) {

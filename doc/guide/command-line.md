@@ -61,6 +61,7 @@ For the full, generated parameter and example tables, see [Command reference](..
 | `refine [levels=<int>] [select=<json>]` | Subdivide cells (uniformly, or selectively with a conforming closure) |
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint |
 | `mergeNodes tolerance=<number>` | Weld nodes closer than a tolerance |
+| `collapseSlivers [fraction=<number>]` | Collapse tetrahedra/triangles below fraction × the median size by their shortest edge |
 | `crop kind=<bbox\|plane> [lo=<vec3>] [hi=<vec3>] [point=<vec3>] [normal=<vec3>] [mode=<all\|any>]` | Keep the cells inside a box or on one side of a plane |
 | `renumber [target=<all\|nodes\|entities>] [start=<int>]` | Compact ids into gapless runs |
 | `reorder method=<rcm\|morton\|hilbert>` | Reorder node storage (rcm, morton, hilbert) |

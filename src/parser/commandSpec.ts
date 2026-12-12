@@ -207,6 +207,7 @@ const OPERATIONS: CommandSpec[] = [
   op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure)", "levels:int select:json", "refine levels=1", ["levels"]),
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
+  op("collapseSlivers", "Collapse tetrahedra/triangles below fraction × the median size by their shortest edge", "fraction:number", "collapseSlivers fraction=0.05", ["fraction"]),
   op("crop", "Keep the cells inside a box or on one side of a plane", "kind(bbox|plane)! lo:vec3 hi:vec3 point:vec3 normal:vec3 mode(all|any)", "crop kind=bbox lo=0,0,0 hi=1,1,1"),
   op("renumber", "Compact ids into gapless runs", "target(all|nodes|entities) start:int", "renumber target=all"),
   op("addHangingNodeConstraints", "Tie every hanging node of a hexahedral/quad mesh to its edge or face masters (constraints)", "variables:list", "addHangingNodeConstraints variables=DISPLACEMENT_X,DISPLACEMENT_Y,DISPLACEMENT_Z"),

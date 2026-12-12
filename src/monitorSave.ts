@@ -18,6 +18,7 @@ import {
   suggestMonitor,
   suggestPointMonitor,
   suggestRegionMonitor,
+  suggestStrainGauge,
   upsertMonitor,
   validateMonitor,
 } from "./problemtype/monitors";
@@ -76,6 +77,52 @@ async function buildSource(msg: Record<string, unknown>, existing: readonly { id
       return undefined;
     }
     return { ...suggestPointMonitor({ variable, coordinates }, existing), source: { type: "point", variable, coordinates } };
+  }
+  if (msg.source === "strainGauge") {
+    const coordinates = Array.isArray(msg.coordinates) ? parseXyz(msg.coordinates.join(",")) : undefined;
+    if (!coordinates) {
+      void vscode.window.showErrorMessage(t("The picked node has no usable coordinates."));
+      return undefined;
+    }
+    const fields = (Array.isArray(msg.fields) ? msg.fields : []).filter(
+      (f): f is { variable: string; kind: string; components: number } =>
+        !!f && typeof f === "object" && typeof (f as { variable?: unknown }).variable === "string" &&
+        (f as { kind?: unknown }).kind === "Nodal" && Number((f as { components?: unknown }).components) >= 2
+    );
+    if (fields.length === 0) {
+      void vscode.window.showInformationMessage(t("A strain gauge needs a Nodal vector displacement field; this mesh has none."));
+      return undefined;
+    }
+    let field = fields.length === 1 ? fields[0] : undefined;
+    if (!field) {
+      const pick = await vscode.window.showQuickPick(
+        fields.map((f) => ({ label: f.variable, description: `Nodal, ${f.components}`, f })),
+        { title: t("Gauge displacement field?") }
+      );
+      if (!pick) return undefined;
+      field = pick.f;
+    }
+    const dirText = await vscode.window.showInputBox({ title: t("Gauge direction"), prompt: t("x, y, z (never assumed)"), validateInput: (v) => {
+      const p = parseXyz(v);
+      return p && Math.hypot(p[0], p[1], p[2]) > 0 ? undefined : t("Enter three numbers: x, y, z");
+    } });
+    const direction = dirText === undefined ? undefined : parseXyz(dirText);
+    if (!direction) return undefined;
+    const sizeKind = await vscode.window.showQuickPick([{ label: t("Radius") }, { label: t("Gauge length") }], { title: t("Size the averaging region by?") });
+    if (!sizeKind) return undefined;
+    const byRadius = sizeKind.label === t("Radius");
+    const sizeText = await vscode.window.showInputBox({
+      title: byRadius ? t("Gauge radius") : t("Gauge length"),
+      prompt: byRadius ? t("Sphere radius around the point") : t("Diameter of the averaging sphere along the direction"),
+      validateInput: (v) => (Number(v) > 0 && Number.isFinite(Number(v)) ? undefined : t("Enter a positive number")),
+    });
+    if (sizeText === undefined) return undefined;
+    const size = Number(sizeText);
+    const source: Record<string, unknown> = {
+      type: "strainGauge", variable: field.variable, coordinates, direction,
+      ...(byRadius ? { radius: size } : { gaugeLength: size }),
+    };
+    return { ...suggestStrainGauge({ variable: field.variable, coordinates }, existing), source };
   }
   if (msg.source === "region") {
     const fields = (Array.isArray(msg.fields) ? msg.fields : []).filter(

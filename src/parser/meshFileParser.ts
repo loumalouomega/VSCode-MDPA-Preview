@@ -27,7 +27,7 @@ import {
   VTK_XML_EXTENSIONS,
 } from "./meshFormats";
 import { isMeshioReadExtension, meshioSiblingNames } from "./meshioFormats";
-import { meditSolCompanionNames, meditMeshForSolNames, parseMeditSol } from "./meditSol";
+import { meditSolCompanionNames, meditMeshForSolNames, parseMeditSol, parseMeditSolb } from "./meditSol";
 import { parseGidPostResGaussPoints } from "./gaussPoints";
 import {
   cleanFlac3dPartNames,
@@ -917,7 +917,9 @@ async function attachMeditSolFields(meshPath: string, model: MdpaModel): Promise
     } catch {
       continue;
     }
-    const parsed = parseMeditSol(bytes.toString("latin1"), model.nodeIds, candidate);
+    const parsed = candidate.toLowerCase().endsWith(".solb")
+      ? parseMeditSolb(bytes, model.nodeIds, candidate)
+      : parseMeditSol(bytes.toString("latin1"), model.nodeIds, candidate);
     model.diagnostics.push(...parsed.diagnostics);
     const have = new Set(model.fields.map((f) => `${f.kind}:${f.variable}`));
     for (const f of parsed.fields) {

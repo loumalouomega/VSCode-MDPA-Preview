@@ -6,9 +6,9 @@ Since meshio++ 17.2.0 the extension ships the kernel **twice**: the lean MIT bui
 
 `mesh_capabilities` reports both builds live — the lean one's flavour and libraries, and the full artifact's own backend, flags and reader/writer lists — so an agent (or you, in a pinch) can ask what is linked instead of trusting this page.
 
-## Opening STEP, IGES and glTF
+## Opening STEP, IGES, OpenSCAD and glTF
 
-`.step`/`.stp`, `.igs`/`.iges` and `.glb`/`.gltf` open in the mesh preview like any other format. The CAD readers need OpenCASCADE, which only the full artifact links, so those extensions dispatch to it directly; glTF is served by the lean build. What you get is the solid's **triangulation** — the same surface preview every other format gives, with fields where the file carries any.
+`.step`/`.stp`, `.igs`/`.iges`, `.csg` and `.glb`/`.gltf` open in the mesh preview like any other format. The CAD readers need OpenCASCADE, which only the full artifact links, so those extensions dispatch to it directly; glTF is served by the lean build. What you get is the solid's **triangulation** — the same surface preview every other format gives, with fields where the file carries any. A `.csg` file is an evaluated OpenSCAD CSG tree (meshio++ 21.1.0); a `.scad` script is not offered because evaluating one needs a user-installed `openscad` executable the WASM build cannot run — pass an evaluated `.csg` instead.
 
 These are **static** previews by design: a STEP file holds one solid, and a folder of `.step` files is a set of parts, not a `<prefix>_<rank>_<step>` series — so there is no timeline bar and no directory watcher, and nothing is invented.
 

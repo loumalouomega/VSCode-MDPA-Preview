@@ -459,6 +459,7 @@ The **Edit** section hosts interactive, form-driven operations — enter the val
 
 - **Remove orphan nodes** — drop nodes referenced by no cell and listed in no SubModelPart.
 - **Merge coincident nodes** — weld nodes within a **tolerance** into one.
+- **Collapse slivers** — collapse the shortest edge of every tetrahedron or triangle whose volume or area is below a **fraction** (default 0.05) of the per-kind median; the lower node id survives. A collapse that would invert or fold a previously valid neighbour, or touches a higher-order cell, is refused and counted in the status message. SubModelParts, constraints and fields follow the merged nodes exactly as in **Merge coincident nodes**; the collapsed cells are dropped.
 - **Scale** — per-axis scale factors (x, y, z).
 - **Translate** — offset by (dx, dy, dz).
 - **Rotate** — by an angle in degrees about the X, Y, or Z axis, through a configurable center point (defaults to the origin).

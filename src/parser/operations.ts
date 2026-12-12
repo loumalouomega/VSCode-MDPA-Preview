@@ -16,6 +16,7 @@ import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodes";
 import { mergeNodes } from "./mergeNodes";
+import { collapseSlivers } from "./collapseSlivers";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
 import { applyDisplacementModel } from "./applyDisplacement";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
@@ -248,6 +249,9 @@ export type OpRecord =
   | { op: "linearToQuadratic" }
   | { op: "removeOrphanNodes" }
   | { op: "mergeNodes"; tolerance: number }
+  // Collapses tetrahedra/triangles below fraction × the per-kind median by
+  // their shortest edge (see collapseSlivers.ts).
+  | { op: "collapseSlivers"; fraction?: number }
   | { op: "scale"; sx: number; sy: number; sz: number; part?: string }
   | { op: "translate"; dx: number; dy: number; dz: number; part?: string }
   | { op: "rotate"; axis: Axis; angle: number; cx?: number; cy?: number; cz?: number; part?: string }
@@ -742,6 +746,16 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
           ? ` Dropped ${r.constraintsDropped} constraint(s) the weld made self-referential.`
           : "";
       return { model: r.model, message: `Merged ${r.merged} coincident node(s).${dropped}` };
+    }
+    case "collapseSlivers": {
+      const r = collapseSlivers(model, { fraction: rec.fraction });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      if (r.collapsed === 0) {
+        const why = r.refused > 0 ? ` ${r.refused} candidate(s) refused (inversion or non-linear neighbourhood).` : "";
+        return { model, noop: true, message: `No slivers below the threshold.${why}` };
+      }
+      const refused = r.refused > 0 ? ` ${r.refused} refused and counted.` : "";
+      return { model: r.model, message: `Collapsed ${r.collapsed} sliver(s).${refused}` };
     }
     case "scale":
     case "translate":
@@ -1806,6 +1820,7 @@ const KNOWN_OPS = new Set<OpName>([
   "linearToQuadratic",
   "removeOrphanNodes",
   "mergeNodes",
+  "collapseSlivers",
   "scale",
   "translate",
   "rotate",
@@ -2038,6 +2053,11 @@ export function opRecordFromMessage(
     case "mergeNodes": {
       const tolerance = num("tolerance");
       return tolerance > 0 ? { op, tolerance } : undefined;
+    }
+    case "collapseSlivers": {
+      const fraction = msg.fraction === undefined ? undefined : num("fraction", NaN);
+      if (fraction !== undefined && (!Number.isFinite(fraction) || fraction <= 0)) return undefined;
+      return fraction === undefined ? { op } : { op, fraction };
     }
     case "scale": {
       const sx = num("sx", 1), sy = num("sy", 1), sz = num("sz", 1);
@@ -3319,6 +3339,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       return typeof rec.tolerance === "number" && rec.tolerance > 0
         ? true
         : bad("missing/invalid tolerance");
+    case "collapseSlivers":
+      return rec.fraction === undefined || (typeof rec.fraction === "number" && rec.fraction > 0)
+        ? true
+        : bad("missing/invalid fraction");
     case "scale":
       if (rec.part !== undefined && typeof rec.part !== "string") return bad("invalid part");
       return nums(["sx", "sy", "sz"]) ? true : bad("missing/invalid scale factors");

@@ -17,6 +17,8 @@ export interface QualityPanelHandlers {
   onColorBy?(metricKey: string): void;
   onClearColorBy?(): void;
   onFrame(metricKey: string): void;
+  /** Step through the metric's bad elements worst-first (roadmap item 93). */
+  onStepWorst?(metricKey: string, direction: -1 | 1): void;
   onExport(): void;
   onGate?(require: string, maxInverted: number, maxDegenerate: number): void;
 }
@@ -232,6 +234,26 @@ function buildCard(
         syncHighlightButtons(getActive());
       });
       actions.appendChild(frame);
+
+      if (handlers.onStepWorst) {
+        const prev = document.createElement("button");
+        prev.textContent = t("◂ Previous");
+        prev.title = t("Step to the next-worst {label} element", { label: m.label });
+        prev.addEventListener("click", () => handlers.onStepWorst?.(m.key, -1));
+        actions.appendChild(prev);
+
+        const pos = document.createElement("span");
+        pos.className = "quality-worst-pos";
+        pos.dataset.worstPos = m.key;
+        pos.textContent = `– / ${m.badEntityIds.length.toLocaleString()}`;
+        actions.appendChild(pos);
+
+        const next = document.createElement("button");
+        next.textContent = t("Next ▸");
+        next.title = t("Step to the worst {label} element first", { label: m.label });
+        next.addEventListener("click", () => handlers.onStepWorst?.(m.key, 1));
+        actions.appendChild(next);
+      }
     }
 
     card.appendChild(actions);
