@@ -105,6 +105,8 @@ export interface InspectPanelHandlers {
   onSavePointMonitor?(variable: string): void;
   /** Keep a regional quantity of a SubModelPart ("" = the whole mesh) as a monitor. */
   onSaveRegionMonitor?(path: string): void;
+  /** Save a virtual strain gauge at this node's coordinates (roadmap item 101). */
+  onSaveStrainGauge?(): void;
   /** Follow this node through the timeline (roadmap item 91). Offered beside
    *  Plot, under the same condition: it needs a time series to follow. */
   onFollowNode?(nodeId: number): void;
@@ -353,6 +355,14 @@ export function renderInspectPanel(
       followBtn.setAttribute("aria-pressed", String(following));
       followBtn.addEventListener("click", () => handlers.onFollowNode?.(n.id));
       container.appendChild(followBtn);
+    }
+    if (state.canPlotSeries && handlers.onSaveStrainGauge) {
+      const gaugeBtn = document.createElement("button");
+      gaugeBtn.className = "inspect-gauge-btn";
+      gaugeBtn.textContent = t("Strain gauge");
+      gaugeBtn.title = t("Save a virtual strain gauge at these coordinates as a monitor");
+      gaugeBtn.addEventListener("click", () => handlers.onSaveStrainGauge?.());
+      container.appendChild(gaugeBtn);
     }
   }
 

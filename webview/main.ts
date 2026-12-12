@@ -9928,6 +9928,11 @@ function renderInspectUI(): void {
       const node=inspectSelection?.node;if(!node)return;
       vscode.postMessage({type:"saveMonitor",source:"point",variable,coordinates:[node.coords[0],node.coords[1],node.coords[2]]});
     },
+    onSaveStrainGauge: ()=>{
+      const node=inspectSelection?.node;if(!node)return;
+      const fields=fieldInfos.filter(info=>info.field.kind==="Nodal").map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
+      vscode.postMessage({type:"saveMonitor",source:"strainGauge",coordinates:[node.coords[0],node.coords[1],node.coords[2]],fields});
+    },
     onSaveRegionMonitor: (path)=>{
       const fields=fieldInfos.map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
       vscode.postMessage({type:"saveMonitor",source:"region",submodelpart:path,fields});
