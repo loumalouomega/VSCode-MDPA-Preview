@@ -6,6 +6,7 @@ pub mod geom_kernel;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
+pub mod surface_tris;
 pub mod stl;
 pub mod num_fmt;
 pub mod parser;
@@ -474,5 +475,28 @@ impl WasmGeomMesh {
     #[wasm_bindgen(js_name = nodalHByPosition)]
     pub fn nodal_h_by_position(&self) -> js_sys::Float64Array {
         js_sys::Float64Array::from(self.inner.nodal_h_by_position().as_slice())
+    }
+}
+
+/// Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+#[wasm_bindgen]
+pub struct WasmSurfaceTris {
+    inner: crate::surface_tris::SurfaceTris,
+}
+
+#[wasm_bindgen]
+impl WasmSurfaceTris {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32]) -> WasmSurfaceTris {
+        WasmSurfaceTris { inner: crate::surface_tris::SurfaceTris::new(node_ids) }
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, volume: bool, corners: usize, faces: &[i32], stride: usize, connectivity: &[i32], count: usize) {
+        self.inner.add_block(volume, corners, faces, stride, connectivity, count);
+    }
+
+    pub fn finish(&self, volume_only: bool) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.finish(volume_only).as_slice())
     }
 }

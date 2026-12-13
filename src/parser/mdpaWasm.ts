@@ -117,7 +117,15 @@ interface WasmGeomMeshHandle {
   free(): void;
 }
 
+interface WasmSurfaceTrisHandle {
+  addBlock(volume: boolean, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): void;
+  finish(volumeOnly: boolean): Uint32Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  /** Boundary triangles for the STL/OBJ/PLY writers (roadmap item 87, Phase 3d); absent in older builds. */
+  WasmSurfaceTris?: new (nodeIds: Int32Array) => WasmSurfaceTrisHandle;
   /** Per-cell quality / size kernels (roadmap item 87, Phase 3c); absent in older builds. */
   WasmGeomMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmGeomMeshHandle;
   /** Mid-edge insertion for linear -> quadratic (roadmap item 87, Phase 3b); absent in older builds. */

@@ -138,6 +138,17 @@ export class WasmStlResult {
 }
 
 /**
+ * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceTris {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(volume: boolean, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): void;
+    finish(volume_only: boolean): Uint32Array;
+    constructor(node_ids: Int32Array | number[]);
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;

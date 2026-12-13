@@ -773,6 +773,69 @@ if (Symbol.dispose) WasmStlResult.prototype[Symbol.dispose] = WasmStlResult.prot
 exports.WasmStlResult = WasmStlResult;
 
 /**
+ * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+ */
+class WasmSurfaceTris {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSurfaceTrisFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsurfacetris_free(ptr, 0);
+    }
+    /**
+     * @param {boolean} volume
+     * @param {number} corners
+     * @param {Int32Array | number[]} faces
+     * @param {number} stride
+     * @param {Int32Array | number[]} connectivity
+     * @param {number} count
+     */
+    addBlock(volume, corners, faces, stride, connectivity, count) {
+        const val3 = +volume;
+        const val4 = +corners;
+        const val5 = +stride;
+        const val6 = +count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(faces, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmsurfacetris_addBlock(this.__wbg_ptr, val3, val4, ptr0, len0, val5, ptr1, len1, val6);
+    }
+    /**
+     * @param {boolean} volume_only
+     * @returns {Uint32Array}
+     */
+    finish(volume_only) {
+        const ret = wasm.wasmsurfacetris_finish(this.__wbg_ptr, volume_only);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     */
+    constructor(node_ids) {
+        const ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmsurfacetris_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        WasmSurfaceTrisFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) WasmSurfaceTris.prototype[Symbol.dispose] = WasmSurfaceTris.prototype.free;
+exports.WasmSurfaceTris = WasmSurfaceTris;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmParsedMdpa}
@@ -802,6 +865,10 @@ function __wbg_get_imports() {
         __proto__: null,
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbg_new_from_slice_3512352010266e02: function(arg0, arg1) {
+            const ret = new Uint32Array(getArrayU32FromWasm0(arg0, arg1));
+            return ret;
         },
         __wbg_new_from_slice_355c10c5d8f2addb: function(arg0, arg1) {
             const ret = new Float32Array(getArrayF32FromWasm0(arg0, arg1));
@@ -866,6 +933,9 @@ const WasmSkinExtractorFinalization = (typeof FinalizationRegistry === 'undefine
 const WasmStlResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstlresult_free(ptr, 1));
+const WasmSurfaceTrisFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacetris_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
@@ -880,6 +950,11 @@ function getArrayF64FromWasm0(ptr, len) {
 function getArrayI32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getInt32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {
