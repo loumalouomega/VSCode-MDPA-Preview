@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.45.0] - 2026-12-13
+
 ### Added
 
 - **Rust core in the webview (roadmap item 87, Phase 4).** The Quality panel, Mesh-size panel, Face-normals defects and quality selection seeds now run the WASM kernels in the webview (fetched from `media/mdpa-core/`, TypeScript fallback if unavailable). The preview CSP gains `'wasm-unsafe-eval'` and a `connect-src` scoped to the webview source for every renderer. Tests: `previewHtml.test.ts`, browser `check-webview-wasm.mjs`.
@@ -1675,7 +1677,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...HEAD
+[5.45.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...v5.45.0
 [5.44.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...v5.44.0
 [5.43.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.42.0...v5.43.0
 [5.42.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.41.0...v5.42.0
