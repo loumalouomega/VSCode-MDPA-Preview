@@ -204,6 +204,58 @@ export function isMdpaWasmAvailable(): boolean {
   return loadMdpaWasm() !== null;
 }
 
+let retiredReason: string | undefined;
+
+/**
+ * True for a fault inside the WASM instance itself: a trap (`unreachable` from a
+ * Rust panic, which with `panic = "abort"` includes allocation failure past
+ * wasm32's 4 GB) or wasm-bindgen's borrow guard tripping on a handle whose
+ * method trapped. Ordinary errors (cancellation, a missing file) are not.
+ */
+export function isWasmFault(err: unknown): boolean {
+  if (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError) return true;
+  const msg = err instanceof Error ? err.message : "";
+  return /ownership of Rust value while it was borrowed|recursive use of an object/.test(msg);
+}
+
+/**
+ * Stop using the module for the rest of the process after a fault: a trapped
+ * instance's allocator state is not trustworthy, so every later call goes to
+ * the TypeScript implementations (and `mdpaBackend` reports "typescript").
+ */
+export function retireMdpaWasm(err: unknown): void {
+  retiredReason = err instanceof Error ? err.message : String(err);
+  cachedMod = null;
+}
+
+/** Why the module was retired, when it was. */
+export function mdpaWasmRetiredReason(): string | undefined {
+  return retiredReason;
+}
+
+/** `handle.free()` that cannot replace the error that is already propagating. */
+export function freeQuietly(handle: { free(): void } | undefined): void {
+  try {
+    handle?.free();
+  } catch {
+    // A handle whose method trapped stays borrowed; there is nothing to free.
+  }
+}
+
+/**
+ * Run a synchronous WASM path; on a WASM fault retire the module and run the
+ * TypeScript fallback instead. Other errors propagate unchanged.
+ */
+export function wasmOrFallback<T>(run: () => T, fallback: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    if (!isWasmFault(err)) throw err;
+    retireMdpaWasm(err);
+    return fallback();
+  }
+}
+
 function hydrateSubModelPart(
   raw: RawSubModelPartMeta,
   handle: WasmParsedMdpaHandle
@@ -288,7 +340,7 @@ function hydrateModel(handle: WasmParsedMdpaHandle): MdpaModel {
     };
     return model;
   } finally {
-    handle.free();
+    freeQuietly(handle);
   }
 }
 
@@ -325,7 +377,7 @@ export async function parseMdpaFileWasm(
     const freeParser = (): void => {
       if (!freed) {
         freed = true;
-        parser.free();
+        freeQuietly(parser);
       }
     };
 
@@ -348,7 +400,18 @@ export async function parseMdpaFileWasm(
         return;
       }
       const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
-      parser.feedChunk(buf);
+      try {
+        parser.feedChunk(buf);
+      } catch (err) {
+        // A throw here would escape the stream as an uncaught exception.
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener("abort", onAbort);
+        stream.destroy();
+        freeParser();
+        reject(err);
+        return;
+      }
       bytesRead += buf.length;
       if (onProgress && bytesRead - lastProgressBytes >= 2 * 1024 * 1024) {
         lastProgressBytes = bytesRead;
@@ -406,7 +469,7 @@ export function scanMdpaBytesWasm(bytes: Uint8Array): MdpaScanResult {
     scanner.feedChunk(bytes);
     return JSON.parse(scanner.finishJson()) as MdpaScanResult;
   } finally {
-    scanner.free();
+    freeQuietly(scanner);
   }
 }
 
@@ -423,13 +486,22 @@ export async function scanMdpaFileWasm(
     const freeScanner = (): void => {
       if (!freed) {
         freed = true;
-        scanner.free();
+        freeQuietly(scanner);
       }
     };
     const stream = fs.createReadStream(fsPath, { highWaterMark: 256 * 1024 });
     stream.on("data", (chunk: Buffer | string) => {
       const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
-      scanner.feedChunk(buf);
+      try {
+        scanner.feedChunk(buf);
+      } catch (err) {
+        if (settled) return;
+        settled = true;
+        stream.destroy();
+        freeScanner();
+        reject(err);
+        return;
+      }
       bytesRead += buf.length;
     });
     stream.on("end", () => {
@@ -538,7 +610,7 @@ export function writeMdpaBytesWasm(
     }
     return writer.buildBytes();
   } finally {
-    writer.free();
+    freeQuietly(writer);
   }
 }
 

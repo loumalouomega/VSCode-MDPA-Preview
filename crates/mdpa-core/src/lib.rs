@@ -1,6 +1,7 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
 pub mod constraints;
+pub mod fxhash;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;

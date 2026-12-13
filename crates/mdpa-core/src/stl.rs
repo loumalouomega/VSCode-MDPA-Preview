@@ -10,8 +10,7 @@
 //! hex/octal/binary numeric literals) is refused with `Unsupported`, and the
 //! caller falls back to the TypeScript parser for that file.
 
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
+use crate::fxhash::FxHashMap;
 
 /// One coordinate's weld-key component, equal exactly when the two
 /// `toFixed(6)` strings are equal.
@@ -71,51 +70,14 @@ fn fixed6(ax: f64) -> u64 {
     }
 }
 
-/// Small multiplicative hasher (FxHash-style); keys are not attacker-chosen
-/// collisions of interest and SipHash is the main cost otherwise.
-#[derive(Default)]
-struct FxHasher(u64);
-
-impl Hasher for FxHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.add(b as u64);
-        }
-    }
-    fn write_u8(&mut self, i: u8) {
-        self.add(i as u64);
-    }
-    fn write_u64(&mut self, i: u64) {
-        self.add(i);
-    }
-    fn write_usize(&mut self, i: usize) {
-        self.add(i as u64);
-    }
-    fn write_isize(&mut self, i: isize) {
-        self.add(i as u64);
-    }
-}
-
-impl FxHasher {
-    #[inline]
-    fn add(&mut self, v: u64) {
-        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
-    }
-}
-
-type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
-
 struct Welder {
-    by_key: FxMap<[CoordKey; 3], u32>,
+    by_key: FxHashMap<[CoordKey; 3], u32>,
     coords: Vec<f64>,
 }
 
 impl Welder {
     fn new() -> Self {
-        Welder { by_key: FxMap::default(), coords: Vec::new() }
+        Welder { by_key: FxHashMap::default(), coords: Vec::new() }
     }
 
     fn index(&mut self, x: f64, y: f64, z: f64) -> u32 {

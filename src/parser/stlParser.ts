@@ -8,7 +8,7 @@
 
 import { EntityBlock, MdpaDiagnostic, MdpaModel } from "./types";
 import { finalizeModel } from "./modelBuilder";
-import { loadMdpaWasm } from "./mdpaWasm";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 
 const TRIANGLE = 5;
 
@@ -46,18 +46,20 @@ interface StagingSolid {
  * hex literals), which then goes through `parseStlTs`.
  */
 export function parseStl(buf: Buffer): MdpaModel {
-  const wasm = loadMdpaWasm();
-  if (wasm?.parseStlBytes && buf.length > 0) {
-    const res = wasm.parseStlBytes(buf);
-    if (res) {
+  const parse = loadMdpaWasm()?.parseStlBytes;
+  if (!parse || buf.length === 0) return parseStlTs(buf);
+  return wasmOrFallback(
+    () => {
+      const res = parse(buf);
+      if (!res) return parseStlTs(buf);
       try {
         return stlModelFromWasm(res);
       } finally {
-        res.free();
+        freeQuietly(res);
       }
-    }
-  }
-  return parseStlTs(buf);
+    },
+    () => parseStlTs(buf)
+  );
 }
 
 function stlModelFromWasm(res: {

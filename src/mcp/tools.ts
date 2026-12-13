@@ -60,7 +60,7 @@ import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
-import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
+import { isMdpaWasmAvailable, mdpaWasmRetiredReason } from "../parser/mdpaWasm";
 import { surfaceDefects } from "../parser/surfaceDefects";
 import { curvatureModel, gaussBonnetResidual } from "../parser/curvature";
 import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, type GraphFormat } from "../parser/meshGraph";
@@ -3982,6 +3982,7 @@ export async function meshCapabilities(): Promise<object> {
       ...getRuntimeWiring(),
       meshio: meshioPackageSource() ?? null,
       mdpaBackend: isMdpaWasmAvailable() ? "rust-wasm" : "typescript",
+      ...(mdpaWasmRetiredReason() !== undefined ? { mdpaBackendRetired: mdpaWasmRetiredReason() } : {}),
     },
     plotting: PLOT_CAPABILITIES,
     modeAnimation: {
