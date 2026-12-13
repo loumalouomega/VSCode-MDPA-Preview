@@ -32,7 +32,7 @@ import {
   groupRowsByMasterCount,
 } from "../constraintsParser";
 import { formatPropertyTable, formatPropertyValue } from "../propertiesParser";
-import { isMdpaWasmAvailable, writeMdpaWasm } from "../mdpaWasm";
+import { isMdpaWasmAvailable, isWasmFault, retireMdpaWasm, writeMdpaWasm } from "../mdpaWasm";
 import { num } from "./writerCommon";
 
 export interface MdpaWriteOptions {
@@ -259,12 +259,20 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
 /** Serialises an MdpaModel to Kratos .mdpa text (Rust/WASM when available, else TS). */
 export function writeMdpa(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
   if (isMdpaWasmAvailable()) {
-    const text = writeMdpaWasm(model, opts);
-    if (opts.onWarning) {
-      warnAboutConstraints(model, opts.sourceText, opts.onWarning);
-      warnAboutProperties(model, opts.sourceText, opts.onWarning);
+    let text: string | undefined;
+    try {
+      text = writeMdpaWasm(model, opts);
+    } catch (err) {
+      if (!isWasmFault(err)) throw err;
+      retireMdpaWasm(err);
     }
-    return text;
+    if (text !== undefined) {
+      if (opts.onWarning) {
+        warnAboutConstraints(model, opts.sourceText, opts.onWarning);
+        warnAboutProperties(model, opts.sourceText, opts.onWarning);
+      }
+      return text;
+    }
   }
   return writeMdpaTs(model, opts);
 }

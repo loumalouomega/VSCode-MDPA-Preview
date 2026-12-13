@@ -45,3 +45,7 @@ The same sidecar remembers how you left the viewer, so closing and reopening a p
 - your named **selection sets** (see [the selection guide](./selection)).
 
 Nothing is written just by opening a mesh or stepping through a timeline; the file appears after you change something. Restoring follows the same rule as layers: a variable or layer that the mesh no longer has is dropped, a line says what was skipped, and the viewer falls back to its defaults for that pane. Saving or restoring a view never edits the mesh, never appears in the Edit history and never marks the file as changed. A sidecar written by a newer version of the extension is left untouched. View state is presentation, so there is no MCP tool for it.
+
+## View templates
+
+A saved view belongs to one file; a **view template** is the reusable half of one. Save it from the command line (`viewTemplate save <name>`), then apply it from **View ▾ ▸ View templates** to any open result: the template's field, range policy, colormap, clip, camera and legend are pruned to what the target has (a missing field or layer is listed, not applied) and the rest is applied, without touching history or the dirty marker. Templates live in `.kratos/recipes/views` beside the operation recipes; `view_render` also takes one by name.

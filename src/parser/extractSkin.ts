@@ -33,7 +33,7 @@ import { cellCategory, cornerCount, volumeFaces, nodeIndexMap } from "./writers/
 import { rebuildNodeArrays } from "./subModelPartExtract";
 import { simplexifyModel } from "./simplexify";
 import { carryFieldMeta } from "./fieldDimensions";
-import { loadMdpaWasm } from "./mdpaWasm";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback, type MdpaWasmModule } from "./mdpaWasm";
 
 const C = VtkCellType;
 
@@ -61,10 +61,24 @@ function nameFor(vtkType: number): string {
   }
 }
 
+/**
+ * Boundary skin, run in the Rust/WASM crate when it is available. On a WASM
+ * fault (wasm32 tops out at 4 GB) the module is retired and the TypeScript walk
+ * runs instead. Note the TypeScript walk is the smaller of the two: a JS `Map`
+ * holds at most 2^24 faces, which a tetrahedral mesh passes at about 7M cells.
+ */
 export function extractSkinModel(model: MdpaModel): ExtractSkinResult {
   const wasm = loadMdpaWasm();
   if (!wasm?.WasmSkinExtractor) return extractSkinModelTs(model);
-  const extractor = new wasm.WasmSkinExtractor(model.nodeIds.subarray(0, model.nodeCount));
+  const Extractor = wasm.WasmSkinExtractor;
+  return wasmOrFallback(() => extractSkinModelWasm(model, Extractor), () => extractSkinModelTs(model));
+}
+
+function extractSkinModelWasm(
+  model: MdpaModel,
+  Extractor: NonNullable<MdpaWasmModule["WasmSkinExtractor"]>
+): ExtractSkinResult {
+  const extractor = new Extractor(model.nodeIds.subarray(0, model.nodeCount));
   try {
     for (const block of model.blocks) {
       if (cellCategory(block.vtkCellType) === "surface" && block.vtkCellType !== undefined) {
@@ -101,7 +115,7 @@ export function extractSkinModel(model: MdpaModel): ExtractSkinResult {
     }
     return assembleSkinModel(model, blocks, faceCount);
   } finally {
-    extractor.free();
+    freeQuietly(extractor);
   }
 }
 

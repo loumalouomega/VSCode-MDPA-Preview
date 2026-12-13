@@ -288,6 +288,7 @@ function validateFieldState(raw: unknown, colormapFallback: string, label: strin
   if (r.deformAuto === undefined && r.deformScale !== undefined) out.deformAuto = false;
   if (r.deformAuto !== undefined) typeof r.deformAuto === "boolean" ? (out.deformAuto = r.deformAuto) : bad("deformAuto");
   if (r.deformAutoScale !== undefined) isFiniteNumber(r.deformAutoScale) && r.deformAutoScale > 0 ? (out.deformAutoScale = r.deformAutoScale) : bad("deformAutoScale");
+  if (r.deformOutline !== undefined) typeof r.deformOutline === "boolean" ? (out.deformOutline = r.deformOutline) : bad("deformOutline");
   if (r.thresholdRange !== undefined) {
     const p = pair(r.thresholdRange);
     p ? (out.thresholdRange = p) : bad("thresholdRange");
@@ -747,6 +748,12 @@ export function pruneViewState(view: ViewState, ctx: ViewStateContext): { view: 
     if (f.deformKey && !ctx.fieldKeys.has(f.deformKey)) {
       dropped.push(`${label}: deformation field "${f.deformKey}" is not in this mesh.`);
       f.deformKey = "";
+    }
+    // No deform field, no reference: an outline carried over from a mesh with
+    // one would otherwise sit on, restoring as a toggle that draws nothing.
+    if (!f.deformKey && f.deformOutline) {
+      dropped.push(`${label}: undeformed outline needs a deformation field — turned off.`);
+      f.deformOutline = false;
     }
     return { ...p, field: f, clip: clonePaneClipState(p.clip) };
   });

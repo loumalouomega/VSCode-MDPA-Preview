@@ -52,10 +52,10 @@ const groups = await page.evaluate(() =>
 );
 assert.deepEqual(
   groups.map((g) => g.label),
-  ["Solids & structures", "Fluids", "Thermal", "Coupled physics", "Workflow"],
+  ["Solids & structures", "Fluids", "Thermal", "Coupled physics", "Reduced-order models", "Optimization", "Workflow"],
   `catalog groups: ${JSON.stringify(groups)}`
 );
-assert.equal(groups.find((g) => g.label === "Coupled physics").options, 3);
+assert.equal(groups.find((g) => g.label === "Coupled physics").options, 4);
 
 // Structure of a single-physics problemtype.
 await select("fluid");

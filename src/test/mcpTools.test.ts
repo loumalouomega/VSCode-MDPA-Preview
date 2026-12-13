@@ -47,6 +47,8 @@ import {
   caseConvergence,
   caseMonitors,
   caseStop,
+  plotDataset,
+  plotPreset,
   materialPresetList,
   materialPresetImport,
   problemPack,
@@ -460,6 +462,34 @@ test("mesh_transform applies ops and writes to outputPath, preserving Properties
   assert.deepEqual(Array.from(model.bounds.max), [3, 2, 2]);
   // The input file itself is untouched.
   assert.equal(fs.readFileSync(src, "utf8"), MDPA_3D);
+});
+
+test("mesh_transform applyDisplacement moves nodes along a Nodal vector field", async () => {
+  const dir = tmpDir();
+  const src = writeFixture(dir);
+  fs.appendFileSync(
+    src,
+    "\nBegin NodalData DISPLACEMENT\n1 0 (0.5,0,0)\n2 0 (0.5,0,0)\n3 0 (0.5,0,0)\n4 0 (0.5,0,0)\nEnd NodalData\n"
+  );
+  const out = path.join(dir, "beam_deformed.mdpa");
+  const result = (await meshTransform({
+    path: src,
+    ops: [{ op: "applyDisplacement", variable: "DISPLACEMENT", scale: 2 }],
+    outputPath: out,
+  })) as { outcomes: { op: string; noop: boolean; message: string }[] };
+  assert.equal(result.outcomes.length, 1);
+  assert.equal(result.outcomes[0].noop, false);
+  assert.match(result.outcomes[0].message, /Moved 4 node\(s\)/);
+  const model = parseMdpa(fs.readFileSync(out, "utf8"));
+  assert.deepEqual(Array.from(model.bounds.min), [1, 0, 0]);
+  assert.deepEqual(Array.from(model.bounds.max), [2, 1, 1]);
+  // A missing field is a refusal, not a silent no-move.
+  const refused = (await meshTransform({
+    path: src,
+    ops: [{ op: "applyDisplacement", variable: "NOPE" }],
+  })) as { outcomes: { op: string; noop: boolean; message: string }[] };
+  assert.equal(refused.outcomes[0].noop, true);
+  assert.match(refused.outcomes[0].message, /NOPE/);
 });
 
 test("mesh_transform can refine where a field marks, and stays conforming", async () => {
@@ -1408,7 +1438,7 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
       adoptingOperations: string[];
     };
   };
-  assert.equal(caps.packageVersion, "21.0.1");
+  assert.equal(caps.packageVersion, "21.1.0");
   assert.ok(caps.backend.length > 0);
   assert.equal(caps.hasCgnslib, true);
   // 15.x bump (roadmap item 3) added vtkhdf/pvd/pvtu/pvtp/pcd/xyz/lsdyna/frd/
@@ -1452,8 +1482,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // fourteen reader/writer keys (lean 97/98, full 99/98): 3mf, adcirc,
   // freesurfer, gifti, las, nek5000, openvdb, plot3d, pyfr, selafin, ugrid_nc,
   // pvti, pvtr and pvts — all routed, plus the `.cas` Fluent extension on the
-  // existing `ansys` key.
-  assert.equal(caps.live.readers.length, 97);
+  // existing `ansys` key. The 21.1.0 bump adds one read-only CAD reader
+  // (`openscad`, lean 98/98, full 100/98): `.csg` routed through the full
+  // artifact (OpenCASCADE); a `.scad` script stays unclaimed because evaluating
+  // one needs an external `openscad` process the WASM build cannot run.
+  assert.equal(caps.live.readers.length, 98);
   assert.equal(caps.live.writers.length, 98);
   // 17.2.0 ships a FULL artifact beside the lean one; mesh_capabilities
   // reports both, live (see meshCapabilities.ts's `full`). The lean build is
@@ -1475,10 +1508,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   assert.equal(caps.full.build?.lz4, true);
   assert.equal(caps.full.build?.bzip2, true);
   assert.equal((caps.full.build as { kahip?: boolean } | undefined)?.kahip, true, "KaHIP is linked into the full build");
-  assert.equal(caps.full.build?.readers.length, 99);
+  assert.equal(caps.full.build?.readers.length, 100);
   assert.equal(caps.full.build?.writers.length, 98);
   assert.ok(caps.full.build?.readers.includes("step"));
   assert.ok(caps.full.build?.readers.includes("iges"));
+  assert.ok(caps.full.build?.readers.includes("openscad"));
   assert.ok(caps.live.readers.includes("vtm"));
   // A sanity check on those two counts that fails LOUDLY if the next bump
   // moves them, so whoever raises them knows to re-audit the keys rather than
@@ -1500,6 +1534,10 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // false too — measured against 17.2.0, not assumed).
   assert.deepEqual(byKey.get("step")?.extensions, [".step", ".stp"]);
   assert.deepEqual(byKey.get("iges")?.extensions, [".igs", ".iges"]);
+  // 21.1.0: the OpenSCAD CAD input, read-only through the full artifact
+  // (OpenCASCADE). `.scad` stays unclaimed — it needs an external process.
+  assert.deepEqual(byKey.get("openscad")?.extensions, [".csg"]);
+  assert.equal(byKey.get("openscad")?.optionsAware, false);
   // glTF (17.0.0 reader, routed 17.2.0 on the lean build): options-aware like
   // every VTK-ish reader, and a static scene all the same.
   assert.deepEqual(byKey.get("gltf")?.extensions, [".glb", ".gltf"]);
@@ -1575,9 +1613,11 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   }
   // The 21.0.0 batch, by name: fourteen new keys, all routed by extension
   // (openvdb included — its provider-missing refusal is loud, not a gap).
+  // The 21.1.0 batch adds `openscad` the same way (read-only CAD input).
   for (const key of [
     "3mf", "adcirc", "freesurfer", "gifti", "las", "nek5000", "openvdb",
     "plot3d", "pyfr", "selafin", "ugrid_nc", "pvti", "pvtr", "pvts",
+    "openscad",
   ]) {
     assert.ok(!unrouted.has(key), `${key} is routed, not deferred`);
     assert.ok(caps.live.readers.includes(key), `${key} is still in the build`);
@@ -2300,6 +2340,89 @@ test("case_run wires no sentinel for a script that does not honour it, and case_
   const res = (await caseStop({ meshPath: mesh })) as { outcome: string; stopRung?: string };
   assert.notEqual(res.outcome, "sentinel");
   assert.ok(res.stopRung === undefined || res.stopRung !== "sentinel");
+});
+
+// --- run guards (roadmap item 104) -------------------------------------------
+//
+// A stub "solver" writes convergence records itself, then sleeps: the guard
+// tick reads the file the same way case_status does, so no Kratos is needed.
+
+/** Twelve steps doubling from 8, then sleep: trips a factor-2 watchdog. */
+const DIVERGING_SOLVER = [
+  "const fs = require('fs');",
+  "let residual = 8;",
+  "for (let i = 1; i <= 12; i++) {",
+  "  fs.appendFileSync('kkss-convergence-v2.jsonl', JSON.stringify({ version: 2, adapter: 'kkss.structural-convergence', event: 'step', iteration: i, time: i, residual: residual }) + '\\n');",
+  "  residual *= 2;",
+  "}",
+  "setTimeout(function () {}, 60000);",
+].join("\n");
+
+test("case_run refuses malformed guards by name", async () => {
+  const { mesh } = runFixture("process.exit(0);");
+  await assert.rejects(caseRun(runArgs(mesh, { guards: { divergenceFactor: 1 } })), /guards.*divergenceFactor/);
+  await assert.rejects(caseRun(runArgs(mesh, { guards: "lots" })), /guards/);
+  await assert.rejects(
+    caseRun(runArgs(mesh, { guards: { plateau: { windowFrames: 1, tolerance: 0 } } })),
+    /guards.*windowFrames/
+  );
+});
+
+test("case_run persists guards and case_status echoes them", async () => {
+  const { dir, mesh } = runFixture("process.exit(0);");
+  const guards = { wallClockLimitSeconds: 3600, divergenceFactor: 4, plateau: { windowFrames: 5, tolerance: 0.01 } };
+  const res = (await caseRun(runArgs(mesh, { guards }))) as { status: string };
+  assert.equal(res.status, "finished");
+  const recorded = JSON.parse(fs.readFileSync(path.join(dir, "beam.kratosrun.json"), "utf8"));
+  assert.deepEqual(recorded.guards, guards);
+  assert.equal("stopGuard" in recorded, false);
+  const status = (await caseStatus({ meshPath: mesh })) as { status: string; guards: unknown; stopGuard?: string };
+  assert.equal(status.status, "finished");
+  assert.deepEqual(status.guards, guards);
+  assert.equal(status.stopGuard, undefined);
+  // A run with no guards behaves exactly as before.
+  const { dir: dir2, mesh: mesh2 } = runFixture("process.exit(0);");
+  await caseRun(runArgs(mesh2));
+  assert.equal("guards" in JSON.parse(fs.readFileSync(path.join(dir2, "beam.kratosrun.json"), "utf8")), false);
+});
+
+test("case_run stops a diverging run through the watchdog, never as converged", async () => {
+  const { dir, mesh } = runFixture(DIVERGING_SOLVER);
+  const res = (await caseRun(runArgs(mesh, { guards: { divergenceFactor: 2 }, waitSeconds: 10 }))) as {
+    status: string;
+    stopped: boolean;
+    stopGuard?: string;
+    message?: string;
+    pid: number;
+  };
+  assert.equal(res.status, "cancelled");
+  assert.equal(res.stopped, true);
+  assert.equal(res.stopGuard, "divergence");
+  assert.match(res.message ?? "", /divergence watchdog fired/i);
+  assert.equal(isPidAlive(res.pid), false);
+  // The terminal record and the status agree on which guard fired.
+  const recorded = JSON.parse(fs.readFileSync(path.join(dir, "beam.kratosrun.json"), "utf8"));
+  assert.equal(recorded.status, "cancelled");
+  assert.equal(recorded.stopGuard, "divergence");
+  assert.match(recorded.message, /divergence watchdog fired/);
+  const status = (await caseStatus({ meshPath: mesh })) as { status: string; stopGuard?: string };
+  assert.equal(status.status, "cancelled");
+  assert.equal(status.stopGuard, "divergence");
+});
+
+test("case_run stops a hanging run at the wall-clock limit", async () => {
+  const { mesh } = runFixture("setTimeout(function () {}, 60000);");
+  const res = (await caseRun(runArgs(mesh, { guards: { wallClockLimitSeconds: 1 }, waitSeconds: 8 }))) as {
+    status: string;
+    stopped: boolean;
+    stopGuard?: string;
+    message?: string;
+    pid: number;
+  };
+  assert.equal(res.status, "cancelled");
+  assert.equal(res.stopGuard, "wallClock");
+  assert.match(res.message ?? "", /wall-clock guard fired/i);
+  assert.equal(isPidAlive(res.pid), false);
 });
 
 test("case_stop says so rather than pretending when there is nothing to stop", async () => {
@@ -4516,6 +4639,65 @@ test("case_estimate_timestep: guidance from arguments, unavailable without veloc
   const none = (await caseEstimateTimestep({ meshPath: src })) as { estimate: { available: boolean } };
   assert.equal(none.estimate.available, false);
   assert.deepEqual(fs.readdirSync(dir).sort(), before);
+});
+
+test("plot_preset monitorPair pairs two monitors by step and runs through plot_dataset", async () => {
+  const dir = tmpDir();
+  fs.mkdirSync(path.join(dir, "vtk_output"));
+  for (const f of ["Main_0_2.vtk", "Main_0_4.vtk", "Main_0_6.vtk"]) {
+    fs.copyFileSync(path.resolve(__dirname, "../../example/VTK", f), path.join(dir, "vtk_output", f));
+  }
+  const mesh = path.join(dir, "beam.mdpa");
+  fs.writeFileSync(mesh, "Begin Nodes\nEnd Nodes\n");
+  const monitorA = { id: "pa", name: "Pressure n4", source: { type: "history", kind: "Nodal", entityId: 4, variable: "PRESSURE" } };
+  const monitorB = { id: "db", name: "Disp-x n2", source: { type: "history", kind: "Nodal", entityId: 2, variable: "DISPLACEMENT", component: 0 } };
+  const plain = (await plotPreset({
+    preset: "monitorPair",
+    params: { path: mesh, monitorA, monitorB },
+  })) as { recipe: { sources: { id: string }[]; series: { id: string; x: string; y: string }[] } };
+  assert.deepEqual(plain.recipe.sources.map((s) => s.id), ["pair"]);
+  assert.equal(plain.recipe.series[0].x, "x");
+  assert.equal(plain.recipe.series[0].y, "y");
+  // plot_dataset accepts the paired recipe (the item's MCP contract).
+  const evaluated = (await plotPreset({
+    preset: "monitorPair",
+    params: { path: mesh, monitorA, monitorB },
+    evaluate: true,
+  })) as { series: { id: string; points: { x: number | null; y: number | null }[] }[] };
+  const pts = evaluated.series[0].points;
+  assert.ok(pts.length >= 3);
+  assert.ok(pts.every((p) => p.x !== null && p.y !== null), "every shared step has both values");
+  const viaDataset = (await plotDataset({ recipe: (plain as { recipe: unknown }).recipe })) as unknown as { series: { points: unknown[] }[] };
+  assert.equal(viaDataset.series[0].points.length, pts.length);
+  // A monitor with no rows is refused by name instead of an empty chart.
+  await assert.rejects(
+    plotPreset({ preset: "monitorPair", params: { path: mesh, monitorA, monitorB: { id: "ghost", name: "Ghost", source: { type: "history", kind: "Nodal", entityId: 999999, variable: "NOPE" } } } }),
+    /Ghost|nothing|empty/i
+  );
+});
+
+test("case_estimate_timestep suggests an end time and warns outside the band", async () => {
+  const dir = tmpDir();
+  const src = writeFixture(dir);
+  const r = (await caseEstimateTimestep({
+    meshPath: src,
+    refVelocity: 2,
+    courant: 1,
+    safety: 1,
+    endTime: 0.01,
+    flowThroughs: 2,
+  })) as {
+    estimate: {
+      available: boolean;
+      flowThroughTime?: number;
+      suggestion?: { endTime: number; flowThroughs: number; steps: number };
+      endTimeWarning?: string;
+    };
+  };
+  assert.equal(r.estimate.available, true);
+  assert.equal(r.estimate.suggestion?.flowThroughs, 2);
+  assert.ok(Math.abs((r.estimate.suggestion?.endTime ?? 0) - 2 * (r.estimate.flowThroughTime ?? 0)) < 1e-9);
+  assert.match(r.estimate.endTimeWarning ?? "", /may not have crossed/);
 });
 
 test("mesh_derive streamlines traces a nodal vector field to line cells, reports rejected seeds, and refuses ambiguous seeding", async () => {

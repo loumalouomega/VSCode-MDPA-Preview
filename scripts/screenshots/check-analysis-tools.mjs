@@ -89,7 +89,7 @@ assert.match(await report(), /Running/, "a cancelled reply changes nothing");
 const before = (await sent()).length;
 await click("Cancel running analysis");
 const cancels = (await sent()).slice(before).filter((m) => m.type === "meshAnalysisCancel").map((m) => m.kind).sort();
-assert.deepEqual(cancels, ["featureEdges", "hausdorff", "periodicNodes", "qualityGate"]);
+assert.deepEqual(cancels, ["checkTetrahedra", "featureEdges", "hausdorff", "intersections", "periodicNodes", "qualityGate"]);
 assert.match(await report(), /Cancelled/);
 await reply({ kind: "qualityGate", seq: newer.seq, report: { marker: "LATE" } });
 await page.waitForTimeout(150);

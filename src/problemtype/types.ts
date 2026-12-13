@@ -121,6 +121,15 @@ export interface FieldSpec {
    * others.
    */
   table?: boolean;
+  /**
+   * A time table consumed by the SOLVER rather than a boundary process
+   * (roadmap item 103: the structural dynamic solver's `time_step_table`).
+   * Renders the same pairs grid, but `resolveStateTables` leaves the marker
+   * alone — no CSV is generated and no `csv_table` process value is written;
+   * the problemtype's generator parses it instead. Only meaningful together
+   * with `table: true`.
+   */
+  solverTable?: boolean;
   /** For `type: "ref"`: the id of the collection whose entry names are the choices. */
   refCollection?: string;
 }

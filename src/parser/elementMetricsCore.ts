@@ -314,14 +314,14 @@ export function computeSolverMetricsTs(model: MdpaModel, keys: readonly SolverMe
   const values: Record<SolverMetricKey, number[]> = {
     scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
   };
-  const bad: Record<SolverMetricKey, number[]> = {
+  const bad: Record<SolverMetricKey, { id: number; value: number }[]> = {
     scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
   };
   const push = (k: SolverMetricKey, v: number | undefined, id: number): void => {
     if (v === undefined || !Number.isFinite(v) || !wanted.has(k)) return;
     values[k].push(v);
     const band = classify(v, SOLVER_SPECS[k].thresholds, SOLVER_SPECS[k].higherIsBetter);
-    if (band === "bad" || band === "unacceptable") bad[k].push(id);
+    if (band === "bad" || band === "unacceptable") bad[k].push({ id, value: v });
   };
 
   for (const block of blocks) {

@@ -18,6 +18,7 @@ import { componentColumnNames } from "../parser/dataTable";
 import type { SeriesStep } from "../parser/fieldSeries";
 import type { MdpaModel } from "../parser/types";
 import { sampleNodalFieldAt } from "../parser/meshCompare";
+import { strainFromDisplacement } from "../parser/strainGauge";
 import { verifyPlotRun } from "../parser/plot/runs";
 import type { PlotColumn, PlotExecution, PlotRunBinding, PlotTable } from "../parser/plot/types";
 import { exponentsForUnitName, fieldUnitLabel } from "../parser/fieldDimensions";
@@ -37,7 +38,7 @@ import {
 } from "./monitors";
 import { discoverOutputs } from "./outputDiscovery";
 import { parseRunJson, reconcileStatus } from "./runFile";
-import { isPidAlive } from "./runProcess";
+import { isPidAlive, processStartTicks } from "./runProcess";
 
 export interface MonitorsRead {
   file: string;
@@ -117,7 +118,8 @@ function latestRun(meshPath: string): { status?: string; runId?: string } {
     const { sidecar } = parseRunJson(fs.readFileSync(runFilePath(meshPath), "utf8"));
     if (!sidecar) return {};
     const alive = sidecar.pid !== undefined ? isPidAlive(sidecar.pid) : undefined;
-    return { status: reconcileStatus(sidecar, alive).status, runId: sidecar.runId };
+    const startTicks = alive && sidecar.pid !== undefined ? processStartTicks(sidecar.pid) : undefined;
+    return { status: reconcileStatus(sidecar, alive, startTicks).status, runId: sidecar.runId };
   } catch {
     return {};
   }
@@ -183,12 +185,69 @@ async function sampleCoordinateMonitors(
   }
 }
 
+/** A `strainGauge` monitor's table, filled one frame at a time by `sampleStrainGaugeMonitors`. */
+function strainGaugeTable(inFile: boolean): PlotTable {
+  return {
+    columns: [
+      { id: "time", label: inFile ? "Physical time" : "Step label", type: inFile ? "number" : "text", domain: inFile ? "physicalTime" : "stepLabel" },
+      { id: "frame", label: "Frame index", type: "number", domain: "frameIndex" },
+      { id: "axial", label: "Axial strain", type: "number" },
+      { id: "e1", label: "Principal strain e1", type: "number" },
+      { id: "e2", label: "Principal strain e2", type: "number" },
+      { id: "e3", label: "Principal strain e3", type: "number" },
+      { id: "angle", label: "Principal angle (deg)", type: "number" },
+      { id: "fitError", label: "Fit error", type: "number" },
+    ],
+    rows: [],
+    diagnostics: ["Uniform strain over the gauge region, fit per saved frame from the named displacement field; a frame with too few usable nodes is a gap, never 0."],
+    partial: false,
+  };
+}
+
+/**
+ * Samples every `strainGauge` monitor on one loaded frame. A missing field, a
+ * non-vector field, too few nodes in the region or an unreadable mesh is a
+ * gap with a diagnostic — never 0.
+ */
+async function sampleStrainGaugeMonitors(
+  tables: Map<string, PlotTable>,
+  defs: readonly MonitorDefinition[],
+  model: MdpaModel | undefined,
+  step: Pick<SeriesStep, "label" | "frameIndex">,
+  inFile: boolean,
+  error?: string
+): Promise<void> {
+  for (const def of defs) {
+    if (def.source.type !== "strainGauge") continue;
+    const table = tables.get(def.id)!;
+    const time: number | string = inFile ? Number(step.label) : step.label;
+    if (!model) {
+      table.rows.push([time, step.frameIndex, null, null, null, null, null, null]);
+      if (table.diagnostics.length < 20) table.diagnostics.push(`${step.label}: ${error ?? "frame could not be read"}`);
+      continue;
+    }
+    const outcome = strainFromDisplacement(model, {
+      variable: def.source.variable,
+      coordinates: def.source.coordinates,
+      direction: def.source.direction,
+      ...(def.source.radius !== undefined ? { radius: def.source.radius } : { gaugeLength: def.source.gaugeLength }),
+    });
+    if ("problem" in outcome) {
+      table.rows.push([time, step.frameIndex, null, null, null, null, null, null]);
+      if (table.diagnostics.length < 20) table.diagnostics.push(`${step.label}: ${outcome.problem}`);
+      continue;
+    }
+    const g = outcome.gauge;
+    table.rows.push([time, step.frameIndex, g.axial, g.e1, g.e2, g.e3, g.angleDeg, g.fitError]);
+  }
+}
+
 /**
  * Evaluates `defs` over already-discovered steps, each distinct stride parsing
- * its frames once (coordinate monitors are sampled on the very frame the plot
- * library loaded, so they add no parse). Split out so the numerics are testable
- * with in-memory steps (`SeriesStep.load` is the only thing the extraction
- * touches).
+ * its frames once (coordinate and strain-gauge monitors are sampled on the
+ * very frame the plot library loaded, so they add no parse). Split out so the
+ * numerics are testable with in-memory steps (`SeriesStep.load` is the only
+ * thing the extraction touches).
  */
 export async function monitorTables(
   defs: readonly MonitorDefinition[],
@@ -201,6 +260,8 @@ export async function monitorTables(
   for (const [stride, group] of groupByStride(defs)) {
     const coordinate = new Map<string, PlotTable>();
     for (const d of group) if (d.source.type === "point") coordinate.set(d.id, coordinateTable(inFile));
+    const gauges = new Map<string, PlotTable>();
+    for (const d of group) if (d.source.type === "strainGauge") gauges.set(d.id, strainGaugeTable(inFile));
     const plotDefs = group.filter(isPlotMonitor);
     // The tap runs once per loaded frame, whichever extraction drives the loop.
     const tapped: SeriesStep[] = strideSteps(steps, stride).map((step) => ({
@@ -213,6 +274,7 @@ export async function monitorTables(
           error = e instanceof Error ? e.message : String(e);
         }
         if (coordinate.size) await sampleCoordinateMonitors(coordinate, group, model, step, inFile, error);
+        if (gauges.size) await sampleStrainGaugeMonitors(gauges, group, model, step, inFile, error);
         if (!model) throw new Error(error);
         return model;
       },
@@ -235,6 +297,12 @@ export async function monitorTables(
       // Frames that failed before the field width was known hold a single placeholder gap.
       table.rows = table.rows.map((r) => Array.from({ length: table.columns.length }, (_, i) => r[i] ?? null));
       table.partial = table.rows.some((r) => r.slice(2).some((v) => v === null)) || table.columns.length === 2;
+      byId.set(def.id, { def, table });
+    }
+    for (const def of group) if (def.source.type === "strainGauge") {
+      const table = gauges.get(def.id)!;
+      table.rows = table.rows.map((r) => Array.from({ length: table.columns.length }, (_, i) => r[i] ?? null));
+      table.partial = table.rows.some((r) => r.slice(2).some((v) => v === null));
       byId.set(def.id, { def, table });
     }
   }

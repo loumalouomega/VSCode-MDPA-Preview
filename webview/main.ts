@@ -85,9 +85,10 @@ import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombin
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
-import { computeGeometricMetricField, computeMeshQuality, QualityReport } from "../src/parser/meshQuality";
+import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
+import { computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
-import { computeMeshSize, MeshSizeResult } from "../src/parser/meshSize";
+import { MeshSizeResult } from "../src/parser/meshSize";
 import {
   computePartMeasures,
   formatMeasure,
@@ -98,7 +99,7 @@ import {
   validateMeasuresCache,
 } from "../src/parser/partMeasures";
 import { computeMeshNormals, MeshNormals } from "../src/parser/meshNormals";
-import { surfaceDefects, SurfaceDefects } from "../src/parser/surfaceDefects";
+import { SurfaceDefects } from "../src/parser/surfaceDefects";
 import { pointInPolygon, SelectionSet, SelectionSeed, describeSeed, refreshSelection, resolveSeed } from "../src/parser/selectionCore";
 import { renderSelectionPanel, updateSelectionPanel, SelectionPanelState, SelectionMode } from "./selectionPanel";
 import { renderPropertyPanel } from "./propertiesPanel";
@@ -186,6 +187,7 @@ import {
 } from "../src/parser/render/sections";
 import { buildShellSlab } from "../src/parser/render/shellSlab";
 import { buildFieldInfo, FieldInfo, isDeformable, rangeForComponent, scalarAt, vectorAt } from "./fieldData";
+import { deformOutlineLines, measureBothWays, warpReliefPoint, warpVectorPoint } from "../src/parser/render/deformOutline";
 import {
   contourAttach,
   cutCapEdgeGeometry,
@@ -323,10 +325,12 @@ import {
   applyDocumentInfo,
   clearFrameStatus,
   setEngineStatus,
+  setFollowStatus,
   setFrameStatus,
   setModelCounts,
   setPickStatus,
 } from "./statusBar";
+import { followTranslation, translateCamera } from "../src/parser/cameraFollow";
 import type { DocumentInfoMessage, EngineStatusMessage } from "../src/documentInfo";
 import { isEngineState } from "../src/statusStats";
 import {
@@ -948,7 +952,10 @@ let orientationCube!: OrientationMarker;
 function initScene(): void {
   orientationCube = backend.createOrientationMarker(
     focusedView,
-    (normal) => snapCamera(focusedView(), normal, render),
+    (normal) => {
+      stopFollow();
+      snapCamera(focusedView(), normal, render);
+    },
     document.body.dataset.theme ?? "auto"
   );
   // Pane 0 is the view that already existed, so a single-pane session is
@@ -1096,6 +1103,7 @@ function copyCamera(from: RView, to: RView): void {
  */
 function setPaneLayout(next: PaneLayoutId): void {
   if (next === paneLayout) return;
+  stopFollow();
   disposeVolume(); // the volume belongs to one pane's renderer
   const rects = paneViewports(next);
   const keepIndex = focusedPaneIndex();
@@ -1401,6 +1409,8 @@ let conditionById = new Map<number, Cell>();
 let geometryById = new Map<number, Cell>();
 let qualityReport: QualityReport | undefined;
 let qualityVisible = false;
+/** Worst-cell stepping position (roadmap item 93): metric key + index into its worst-first order. */
+let worstStep: { metricKey: string; index: number } | undefined;
 const QUALITY_HIGHLIGHT_ID = "quality:highlight";
 const QUALITY_COLOR_ID = "quality:color";
 const QUALITY_HIGHLIGHT_COLOR: RGB = [0.85, 0.16, 0.18];
@@ -1953,6 +1963,10 @@ const FIELD_CONTOUR_ID = "field:contour";
 const FIELD_QUIVER_ID = "field:quiver";
 const FIELD_THRESHOLD_ID = "field:threshold";
 const FIELD_GAUSS_ID = "field:gauss";
+// Undeformed outline at the original coordinates while the deformed mode warps
+// the surface (roadmap item 90). Rebuilt with the other field overlays, so it
+// follows the pane, the clip plane and the layer visibility they follow.
+const FIELD_DEFORM_OUTLINE_ID = "field:deform-outline";
 // Min/max markers: one tiny point overlay per extreme ("field:extremes:min"/"…:max").
 const FIELD_EXTREMES_PREFIX = "field:extremes:";
 // Multiple simultaneous iso values (Phase 1.5) each get their own layer id
@@ -1964,6 +1978,7 @@ function isFieldLayerId(id: string): boolean {
     id === FIELD_QUIVER_ID ||
     id === FIELD_THRESHOLD_ID ||
     id === FIELD_GAUSS_ID ||
+    id === FIELD_DEFORM_OUTLINE_ID ||
     id.startsWith(FIELD_ISO_PREFIX) ||
     id.startsWith(FIELD_EXTREMES_PREFIX)
   );
@@ -2001,11 +2016,18 @@ const PROBE_COLOR: RGB = [0.35, 0.8, 1.0];
 let inspectMode = false;
 let inspectVisible = false;
 let inspectSelection: InspectSelection | undefined;
+/** Follower camera (roadmap item 91): the tracked node and its last deformed position. View-only, never persisted. */
+let followNodeId: number | undefined;
+let followLastPos: [number, number, number] | undefined;
+/** The focused pane the follow started in; switching panes stops following. */
+let followPaneIdx = 0;
+/** True while the follow itself moves the camera (never a stop reason). */
+let followApplying = false;
 /** The Inspect Evaluation table: snapshot rows, kept across frames and model rebuilds. */
 let evaluationRows: EvaluationRow[] = [];
 let measuring = false;
 /** Nodes picked so far by the in-progress measurement (2, or 3 in Angle mode). */
-let measurePicked: { id: number; coords: [number, number, number] }[] = [];
+let measurePicked: { id: number; coords: [number, number, number]; deformed?: [number, number, number] }[] = [];
 let measureAngle = false;
 let measureResult: MeasureResult | undefined;
 // The probe line's two-click mode, alongside Measure above.
@@ -2079,6 +2101,7 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     case "model":
       if (recordingActive) { recordMessage = "Scene changed during capture."; cancelRecording(); break; }
+      stopFollow();
       // keepCamera marks an in-place edit/mesh-modification re-render: keep
       // the camera AND the user's layer toggles (new layers get defaults).
       if (msg.keepCamera) snapshotVisibility();
@@ -2183,6 +2206,7 @@ function handleHostMessage(event: MessageEvent): void {
       stagedFields = msg.fieldsPending ? { stageId: msg.stageId as number, requested: new Set() } : undefined;
       midNodeIds = (msg.midNodes as number[] | undefined) ?? [];
       buildScene(false); // preserve camera position between frames
+      updateFollowOnFrame();
       maybeAutoLod(msg.fieldsPending);
       showRendererNote();
       setMeshModFields(model.fields, model.globals);
@@ -2257,8 +2281,9 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
     case "viewTemplateResult": {
-      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown };
+      const r = msg as unknown as { action: string; ok: boolean; message?: string; template?: unknown; names?: unknown };
       if (r.action === "apply" && r.ok) applyTemplateFromHost(r.template);
+      else if (r.action === "list" && r.ok) renderViewTemplateList(Array.isArray(r.names) ? (r.names as unknown[]).filter((n): n is string => typeof n === "string") : []);
       else if (r.message) toast(r.message);
       break;
     }
@@ -2469,7 +2494,7 @@ function handleHostMessage(event: MessageEvent): void {
       );
       break;
     case "ptEstimate":
-      setProblemtypeEstimate(msg as { lines?: string[] });
+      setProblemtypeEstimate(msg as { lines?: string[]; suggestion?: { endTime: number; label: string } });
       break;
     case "ptPreflight":
       setProblemtypePreflight(msg as Parameters<typeof setProblemtypePreflight>[0]);
@@ -2695,6 +2720,7 @@ function buildScene(resetCam = true): void {
   prepared = prepareNodes(model);
   // A fresh model invalidates any cached quality / mesh-size report.
   qualityReport = undefined;
+  worstStep = undefined;
   meshSizeReport = undefined;
   dataTableView = undefined;
   // The table's marker went with clearScene, so the selection it belonged to
@@ -3353,6 +3379,7 @@ function setLayerOpacity(layerId: string, opacity: number): void {
 function frameLayer(layerId: string): void {
   const layer = layers.get(layerId);
   if (!layer) return;
+  stopFollow();
   // A peer row frames in the COMPARE pane, not the focused one: the layer
   // draws nowhere else, so framing it where the user is looking would show an
   // empty view and read as a broken button.
@@ -3369,6 +3396,7 @@ function frameLayer(layerId: string): void {
 }
 
 function resetCamera(): void {
+  stopFollow();
   focusedView().resetCamera();
   render();
   if (showNodeIds) requestLabelUpdate();
@@ -3486,6 +3514,7 @@ function captureCameraOf(view: RView): CameraState {
 }
 
 function setCameraOf(view: RView, state: CameraState): void {
+  stopFollow();
   const camera = view.getActiveCamera();
   camera.setPosition(state.position[0], state.position[1], state.position[2]);
   camera.setFocalPoint(state.focalPoint[0], state.focalPoint[1], state.focalPoint[2]);
@@ -3577,6 +3606,7 @@ document.addEventListener("keydown", (e) => {
   const normal = STANDARD_VIEW_NORMALS[e.key];
   if (!normal || !model) return;
   e.preventDefault();
+  stopFollow();
   snapCamera(focusedView(), normal, render);
 });
 
@@ -4567,6 +4597,19 @@ const viewMenu = setupDropdown(
   { anchor: toolbarEl },
 );
 
+/** Requests the host's saved view-template names for the View ▾ menu. */
+function requestViewTemplateList(): void {
+  vscode.postMessage({ type: "viewTemplateList" });
+}
+
+document
+  .querySelector<HTMLElement>('#toolbar button[data-action="viewMenu"]')
+  ?.addEventListener("click", () => {
+    // setupDropdown's own trigger listener already toggled the menu, so an
+    // open menu here means this click opened it (not closed it).
+    if (viewMenu?.isOpen()) requestViewTemplateList();
+  });
+
 function wireMenuPopup(popup: HTMLElement | null, menu: DropdownHandle | null): void {
   popup?.addEventListener("click", (e) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
@@ -4657,7 +4700,14 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   }
   else if (action === "meshSize") toggleMeshSizePanel();
   else if (action === "advanced") advancedMenu?.toggle();
-  else if (action === "viewMenu") viewMenu?.toggle();
+  else if (action === "viewMenu") {
+    viewMenu?.toggle();
+    if (viewMenu?.isOpen()) requestViewTemplateList();
+  } else if (action === "viewTemplateList") requestViewTemplateList();
+  else if (action?.startsWith("viewTemplate:")) {
+    const name = action.slice("viewTemplate:".length);
+    if (name) vscode.postMessage({ type: "viewTemplateApply", name });
+  }
   else if (action === "spheres") toggleSpherePanel();
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
@@ -4758,6 +4808,7 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       if (!model) return "No mesh loaded";
       const dir = STANDARD_VIEW_DIRECTIONS[String(args.name)];
       if (!dir) return `unknown view "${String(args.name)}"`;
+      stopFollow();
       snapCamera(focusedView(), [dir[0], dir[1], dir[2]], render);
       return undefined;
     }
@@ -5059,6 +5110,7 @@ function showQualityPanel(): void {
     onColorBy: (key) => setQualityColorBy(key),
     onClearColorBy: () => setQualityColorBy(null),
     onFrame: () => frameLayer(QUALITY_HIGHLIGHT_ID),
+    onStepWorst: (key, direction) => stepWorst(key, direction),
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
   });
@@ -5142,6 +5194,70 @@ function setQualityHighlight(metricKey: string | null): void {
     }
   }
   render();
+}
+
+/**
+ * Steps through one metric's bad elements worst-first (roadmap item 93): the
+ * first step in either direction lands on the worst element, then moves along
+ * the metric's order. Each step keeps the metric's highlight, frames the
+ * element, and fills Inspect with the entity — the goToExtreme shape, driven
+ * by quality order instead of field extremes.
+ */
+function stepWorst(metricKey: string, direction: -1 | 1): void {
+  if (!model || !prepared) return;
+  const metric = qualityReport?.metrics.find((x) => x.key === metricKey);
+  if (!metric) return;
+  const order = worstOrder(metric);
+  const readout = document.querySelector(`[data-worst-pos="${CSS.escape(metricKey)}"]`);
+  if (order.length === 0) {
+    if (readout) readout.textContent = `– / ${metric.badEntityIds.length.toLocaleString()}`;
+    toast(t("No ordered bad elements for {label}.", { label: metric.label }));
+    return;
+  }
+  const index =
+    worstStep?.metricKey === metricKey
+      ? Math.min(Math.max(worstStep.index + direction, 0), order.length - 1)
+      : 0;
+  worstStep = { metricKey, index };
+  if (readout) readout.textContent = `${index + 1} / ${order.length.toLocaleString()}`;
+  setQualityHighlight(metricKey);
+  const id = order[index];
+  const cell = elementById.get(id) ?? conditionById.get(id) ?? geometryById.get(id);
+  const kind = elementById.has(id) ? "Elements" : conditionById.has(id) ? "Conditions" : "Geometries";
+  if (!cell) {
+    toast(t("Element {id} is not in the current mesh.", { id }));
+    return;
+  }
+  // Frame the element on its own coordinate bounds.
+  let lo: [number, number, number] = [Infinity, Infinity, Infinity];
+  let hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < cell.nodeIds.length; k++) {
+    const c = coordOfPrep(prepared, cell.nodeIds[k]);
+    if (!c) continue;
+    for (let a = 0; a < 3; a++) {
+      if (c[a] < lo[a]) lo[a] = c[a];
+      if (c[a] > hi[a]) hi[a] = c[a];
+    }
+  }
+  if (lo[0] !== Infinity) {
+    const pad = 1e-6;
+    focusedView().resetCamera([lo[0] - pad, hi[0] + pad, lo[1] - pad, hi[1] + pad, lo[2] - pad, hi[2] + pad]);
+  }
+  // Fill Inspect with the element, like the field extremes' Go to.
+  const idx = getMembershipIndex();
+  const fieldKind = PICK_FIELD_KIND[kind];
+  inspectSelection = {
+    entity: {
+      kind: kind === "Geometries" ? "Geometry" : kind === "Conditions" ? "Condition" : "Element",
+      id,
+      smpPaths: (kind === "Conditions" ? idx.conditions : kind === "Geometries" ? idx.geometries : idx.elements).get(id) ?? [],
+      fields: fieldKind ? fieldValuesForEntity(fieldKind, id) : [],
+    },
+  };
+  if (!inspectMode) toggleInspectMode();
+  renderInspectUI();
+  render();
+  if (showNodeIds) requestLabelUpdate();
 }
 
 // --- Mesh size ----------------------------------------------------------
@@ -5362,7 +5478,7 @@ function applyNormalsLayer(): void {
   }
 
   // Where the holes (orange) and the non-manifold junctions (violet) are.
-  if (!defectsReport) defectsReport = surfaceDefects(model);
+  if (!defectsReport) defectsReport = surfaceDefectsW(model);
   const defects = defectsReport;
   const edgeCells = (edges: [number, number][]): Cell[] =>
     edges.slice(0, DEFECT_EDGE_DRAW_LIMIT).map(([a, b]) => ({
@@ -7878,6 +7994,7 @@ function renderFieldPanelUI(): void {
     scale: fs.scale,
     deformKey: fs.deformKey,
     deformScale: effectiveDeformScale(pane),
+    deformOutline: fs.deformOutline ?? false,
     symmetric: fs.symmetric,
     showExtremes: fs.showExtremes,
     extremes: fieldExtremeRows(pane),
@@ -8030,6 +8147,11 @@ function renderFieldPanelUI(): void {
     onDeformAuto: (on) => {
       fs.deformAuto = on;
       fs.deformAutoScale = undefined; // recompute from the frame on screen
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onDeformOutline: (on) => {
+      fs.deformOutline = on;
       renderFieldPanelUI();
       rebuild();
     },
@@ -8293,6 +8415,178 @@ function computeWarpedGeometry(pane: Pane): { prepared: PreparedNodes; model: Md
     coords[i * 3 + 2] += scale * v[2];
   }
   return { prepared: { index: scopePrep.index, coords }, model: { ...scope, coords } };
+}
+
+/**
+ * The undeformed reference for one node (roadmap item 90): base coordinates,
+ * deformed coordinates at the pane's current scale, and the true displacement
+ * — the same composition `computeWarpedGeometry` uses, so Inspect reports
+ * base + scale × displacement = deformed to round-off. Undefined when the pane
+ * is not deformed by a field with a value at this node.
+ *
+ * Mode animation multiplies the warp (`modeFactor`); the outline stays at the
+ * base shape either way, and so do these numbers.
+ */
+function nodeDeformRef(
+  pane: Pane,
+  nodeId: number
+): { base: Vec3; deformed: Vec3; displacement: Vec3 } | undefined {
+  if (!pane.field.modes.has("deformed")) return undefined;
+  const info = selectedDeformInfo(pane);
+  const basePrep = scopePrepared(pane);
+  if (!info || !basePrep) return undefined;
+  const base = coordOfPrep(basePrep, nodeId);
+  if (!base) return undefined;
+  const scale = effectiveDeformScale(pane) * modeFactor(pane);
+  if (info.isVector) {
+    const v = vectorAt(info, nodeId);
+    if (!v) return undefined;
+    return { base, deformed: warpVectorPoint(base, v, scale), displacement: v };
+  }
+  const h = scalarAt(info, nodeId);
+  if (h === undefined || !Number.isFinite(h)) return undefined;
+  return { base, deformed: warpReliefPoint(base, h, scale), displacement: [0, 0, h] };
+}
+
+/**
+ * The followed node's position on screen (roadmap item 91): the deformed
+ * position when the focused pane is deformed with a value at this node, else
+ * the node's base coordinates in the current frame. Undefined when the node
+ * is not in the frame — the camera stays and following continues.
+ */
+function followedNodePosition(nodeId: number): [number, number, number] | undefined {
+  const pane = focusedPane();
+  const prep = scopePrepared(pane);
+  if (!prep) return undefined;
+  return nodeDeformRef(pane, nodeId)?.deformed ?? coordOfPrep(prep, nodeId);
+}
+
+/** Starts following `nodeId` through the timeline, stating it in the status bar. */
+function startFollow(nodeId: number): void {
+  const pos = followedNodePosition(nodeId);
+  if (!pos) {
+    toast(`Cannot follow node ${nodeId}: it is not in this frame.`);
+    return;
+  }
+  followNodeId = nodeId;
+  followPaneIdx = focusedPaneIndex();
+  followLastPos = pos;
+  setFollowStatus(nodeId);
+  if (inspectVisible) renderInspectUI();
+}
+
+/** Stops following, clearing the status bar. */
+function stopFollow(): void {
+  if (followNodeId === undefined) return;
+  followNodeId = undefined;
+  followLastPos = undefined;
+  setFollowStatus(undefined);
+  if (inspectVisible) renderInspectUI();
+}
+
+/**
+ * Translates the focused pane's camera by the followed node's frame-to-frame
+ * delta, called after every frame swap. Orientation is kept, so the node stays
+ * at the same screen point while stepping, playing and recording.
+ */
+function updateFollowOnFrame(): void {
+  if (followNodeId === undefined) return;
+  if (focusedPaneIndex() !== followPaneIdx) {
+    stopFollow();
+    return;
+  }
+  const pos = followedNodePosition(followNodeId);
+  if (!pos) return;
+  if (followLastPos) {
+    const delta = followTranslation(followLastPos, pos);
+    if (delta[0] !== 0 || delta[1] !== 0 || delta[2] !== 0) {
+      const view = focusedView();
+      followApplying = true;
+      try {
+        const camera = view.getActiveCamera();
+        const moved = translateCamera(
+          [camera.getPosition()[0], camera.getPosition()[1], camera.getPosition()[2]],
+          [camera.getFocalPoint()[0], camera.getFocalPoint()[1], camera.getFocalPoint()[2]],
+          delta
+        );
+        camera.setPosition(moved.position[0], moved.position[1], moved.position[2]);
+        camera.setFocalPoint(moved.focalPoint[0], moved.focalPoint[1], moved.focalPoint[2]);
+        view.resetCameraClippingRange();
+        render();
+      } finally {
+        followApplying = false;
+      }
+    }
+  }
+  followLastPos = pos;
+}
+
+// Manual camera moves stop following (both backends orbit without calling
+// render, so this cannot ride the programmatic setCameraOf/resetCamera path
+// alone): canvas drags and wheel zoom, the nav dock's camera buttons, and
+// Escape. Programmatic moves stop through setCameraOf/resetCamera/frameLayer.
+let followPointerDown: { x: number; y: number } | undefined;
+if (typeof document !== "undefined" && typeof window !== "undefined") {
+  renderRoot.addEventListener("pointerdown", (e: PointerEvent) => {
+    followPointerDown = { x: e.clientX, y: e.clientY };
+  });
+  window.addEventListener("pointermove", (e: PointerEvent) => {
+    if (followNodeId === undefined || !followPointerDown || e.buttons === 0) return;
+    if (Math.hypot(e.clientX - followPointerDown.x, e.clientY - followPointerDown.y) > 3) {
+      followPointerDown = undefined;
+      stopFollow();
+    }
+  });
+  window.addEventListener("pointerup", () => {
+    followPointerDown = undefined;
+  });
+  renderRoot.addEventListener("wheel", () => stopFollow(), { passive: true });
+  document.addEventListener("click", (e: MouseEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (!t?.closest) return;
+    if (
+      t.closest("#nav-controls .nav-icons button") ||
+      t.closest("#nav-controls .nav-cross button") ||
+      t.closest('#nav-controls [data-nav-slot="projection"] button') ||
+      t.closest("#nav-center")
+    ) {
+      stopFollow();
+    }
+  });
+  document.addEventListener("keydown", (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || followNodeId === undefined) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    stopFollow();
+  });
+}
+
+// Harness probe (roadmap item 91): like `__clipHandleProbe` below, only behind
+// the window.__HARNESS__ marker, so the check can read the followed node's
+// screen point and the camera without touching production paths.
+if ((window as unknown as { __HARNESS__?: unknown }).__HARNESS__ === true) {
+  (
+    window as unknown as Record<string, unknown>
+  ).__followProbe = ():
+    | { node: number; x: number; y: number; camera: { position: Vec3; focalPoint: Vec3 } }
+    | undefined => {
+    if (followNodeId === undefined) return undefined;
+    const pane = focusedPane();
+    const pos = followedNodePosition(followNodeId);
+    if (!pos) return undefined;
+    const [x, y] = backend.worldToDisplay(pane.view, pos[0], pos[1], pos[2]);
+    const r = renderRoot.getBoundingClientRect();
+    const cam = pane.view.getActiveCamera();
+    return {
+      node: followNodeId,
+      x: r.left + x,
+      y: r.top + y,
+      camera: {
+        position: [cam.getPosition()[0], cam.getPosition()[1], cam.getPosition()[2]],
+        focalPoint: [cam.getFocalPoint()[0], cam.getFocalPoint()[1], cam.getFocalPoint()[2]],
+      },
+    };
+  };
 }
 
 // The scalar component that actually drives contour/iso coloring right now
@@ -8584,11 +8878,17 @@ function applyFieldMode(pane: Pane): void {
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
   if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
+  // The undeformed outline needs the warp to exist (a deformed pane with no
+  // deform field draws nothing deformed, so there is no reference to keep)
+  // and stays on over the threshold surface, which replaces only the colored one.
+  if (deformed && fs.deformOutline && warp) buildDeformOutlineLayer(pane);
 
   syncPaneDimming();
   applyScalarBar(pane, info);
   // Re-color the cut cap to match the (possibly changed) field/colormap.
   if (pane.clip.active) buildCutCap(pane);
+  // A new warp scale changes the reported deformed coordinates and distances.
+  if (inspectVisible) renderInspectUI();
   render();
 }
 
@@ -8717,6 +9017,28 @@ function buildThresholdLayer(
   registerPaneOverlay(pane, FIELD_THRESHOLD_ID, prop);
 }
 
+/**
+ * The undeformed outline (roadmap item 90): base block/smp edges at the
+ * ORIGINAL coordinates over the warped surface. Built from the pane's scope
+ * (so compare panes and visibility scoping apply) but always from the base
+ * node table, never the warp — and drawn for the full mesh even while the
+ * threshold surface replaces the colored one, since the reference stays.
+ */
+function buildDeformOutlineLayer(pane: Pane): void {
+  const scope = scopeModel(pane);
+  const basePrep = scopePrepared(pane);
+  if (!scope || !basePrep) return;
+  const outlined = deformOutlineLines(collectCells("all", pane), basePrep, {});
+  if (outlined.segments === 0) return;
+  const prop = backend.createProp();
+  prop.setGeometry(backend.createGeometry(outlined.geometry));
+  prop.setColoring({ kind: "none" });
+  // Thin neutral line one offset above the surface, like the cut-cap edges.
+  prop.setCoincidentOffset({ line: [-2, -2] });
+  prop.setStyle({ color: [0.42, 0.44, 0.49], lineWidth: 1, ambient: 1, diffuse: 0 });
+  registerPaneOverlay(pane, FIELD_DEFORM_OUTLINE_ID, prop);
+}
+
 /** Where a field's extreme sits: the node itself, or the cell's centroid. */
 function extremePosition(
   pane: Pane,
@@ -8797,12 +9119,14 @@ function goToExtreme(which: "min" | "max"): void {
   const kind = info.field.kind;
   const selection: InspectSelection = {};
   if (kind === "Nodal") {
+    const deform = nodeDeformRef(pane, e.id);
     selection.node = {
       id: e.id,
       coords: pos,
       smpPaths: getMembershipIndex().nodes.get(e.id) ?? [],
       fields: fieldValuesForEntity("Nodal", e.id),
       constraints: constraintLinesFor(e.id),
+      ...(deform ? { deform } : {}),
     };
   } else {
     const idx = getMembershipIndex();
@@ -9643,6 +9967,7 @@ function renderInspectUI(): void {
     // A single-step vtkGroup still sets timelineVisible, and TimelineControl
     // then hides itself — a one-step "series" is not something to plot.
     canPlotSeries: timelineFrameCount > 1,
+    followNodeId,
     evaluation: evaluationRows.length ? evaluationGrid(evaluationRows) : undefined,
   };
   renderInspectPanel(inspectPanelEl, state, {
@@ -9672,9 +9997,18 @@ function renderInspectUI(): void {
       const node=inspectSelection?.node;if(!node)return;
       vscode.postMessage({type:"saveMonitor",source:"point",variable,coordinates:[node.coords[0],node.coords[1],node.coords[2]]});
     },
+    onSaveStrainGauge: ()=>{
+      const node=inspectSelection?.node;if(!node)return;
+      const fields=fieldInfos.filter(info=>info.field.kind==="Nodal").map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
+      vscode.postMessage({type:"saveMonitor",source:"strainGauge",coordinates:[node.coords[0],node.coords[1],node.coords[2]],fields});
+    },
     onSaveRegionMonitor: (path)=>{
       const fields=fieldInfos.map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
       vscode.postMessage({type:"saveMonitor",source:"region",submodelpart:path,fields});
+    },
+    onFollowNode: (nodeId) => {
+      if (followNodeId === nodeId) stopFollow();
+      else startFollow(nodeId);
     },
     onToggleMeasureAngle: () => {
       measureAngle = !measureAngle;
@@ -11365,6 +11699,39 @@ function applyTemplateFromHost(raw: unknown): void {
   );
 }
 
+/**
+ * Populates the View ▾ menu's View-templates section (roadmap item 65): one
+ * one-shot entry per saved template name, applying through the host. Called
+ * with the host's `viewTemplateResult` list reply, which arrives after the
+ * menu opens (requested there), so an empty arrival keeps a named hint rather
+ * than an empty section.
+ */
+function renderViewTemplateList(names: string[]): void {
+  const list = document.getElementById("view-template-list");
+  if (!list) return;
+  list.textContent = "";
+  if (names.length === 0) {
+    const hint = document.createElement("div");
+    hint.className = "file-menu-group-label";
+    hint.setAttribute("role", "presentation");
+    hint.textContent = "No view templates — save one from the command line";
+    list.appendChild(hint);
+    return;
+  }
+  for (const name of names) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "file-menu-item";
+    b.dataset.action = `viewTemplate:${name}`;
+    b.setAttribute("role", "menuitem");
+    b.title = `Apply the "${name}" view template`;
+    const label = document.createElement("span");
+    label.textContent = name;
+    b.appendChild(label);
+    list.appendChild(b);
+  }
+}
+
 /** Prunes vanished members after every new model/frame, then re-applies. */
 function refreshAndApplyViewLayers(): void {
   if (model) {
@@ -11447,13 +11814,16 @@ function handleMeasureClick(nodeId: number): void {
   if (!prepared) return;
   const coords = coordOfPrep(prepared, nodeId);
   if (!coords) return;
+  // Undeformed reference (roadmap item 90): keep the deformed coordinates
+  // beside the base ones so the result reports the distance both ways.
+  const deform = nodeDeformRef(focusedPane(), nodeId);
   const need = measureAngle ? 3 : 2;
   if (measurePicked.length >= need) measurePicked = [];
   if (measurePicked.length === 0) {
     measureResult = undefined;
     removeLayer(MEASURE_LINE_ID);
   }
-  measurePicked.push({ id: nodeId, coords });
+  measurePicked.push({ id: nodeId, coords, ...(deform ? { deformed: deform.deformed } : {}) });
   const ids = measurePicked.map((p) => p.id);
   addLayer(MEASURE_POINTS_ID, ids.map((id) => ({ nodeIds: new Int32Array([id]) })), MEASURE_COLOR, true);
   if (measurePicked.length >= 2) {
@@ -11469,11 +11839,14 @@ function handleMeasureClick(nodeId: number): void {
     const dx = b.coords[0] - a.coords[0];
     const dy = b.coords[1] - a.coords[1];
     const dz = b.coords[2] - a.coords[2];
+    // Both picks deformed (same pane, same scale) or neither: never one of each.
+    const both = a.deformed && b.deformed ? measureBothWays(a.coords, a.deformed, b.coords, b.deformed) : undefined;
     measureResult = {
       aId: a.id,
       bId: b.id,
-      distance: Math.hypot(dx, dy, dz),
-      delta: [dx, dy, dz],
+      distance: both ? both.base.distance : Math.hypot(dx, dy, dz),
+      delta: both ? both.base.delta : [dx, dy, dz],
+      ...(both ? { deformed: both.deformed } : {}),
       ...(c
         ? {
             cId: c.id,
@@ -11706,12 +12079,14 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (result.nodeId !== undefined) {
     const coords = coordOfPrep(prepared, result.nodeId);
     if (coords) {
+      const deform = nodeDeformRef(focusedPane(), result.nodeId);
       selection.node = {
         id: result.nodeId,
         coords,
         smpPaths: idx.nodes.get(result.nodeId) ?? [],
         fields: fieldValuesForEntity("Nodal", result.nodeId),
         constraints: constraintLinesFor(result.nodeId),
+        ...(deform ? { deform } : {}),
       };
     }
   }
@@ -12377,6 +12752,7 @@ async function bootVtkWasm(): Promise<void> {
 
 if (!sceneReady) void bootVtkWasm();
 
+void initWasmCore(document.body.dataset.mdpaCoreBase);
 vscode.postMessage({ type: "ready" });
 // View layers live beside the mesh, not in it: ask the host for the sidecar
 // right away so a reopen restores the list with its document. The reply

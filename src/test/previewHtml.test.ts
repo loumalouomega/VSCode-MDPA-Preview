@@ -30,7 +30,7 @@ test("the embedded plotting shell ships hidden with a nonce-scoped lazy local as
   const library="vscode-webview://x/media/plotly/plotly.min.js",style="vscode-webview://x/media/plots.css";
   const html=buildPreviewHtml({...base,plotLibraryUri:library,plotStyleUri:style});
   for(const id of ["plot-pane","plot-resizer","plot-restore"])assert.match(html,new RegExp(`id="${id}" class="hidden`));
-  assert.ok(html.includes(`data-plot-library="${library}"`));assert.ok(!html.includes(`src="${library}"`));assert.ok(html.includes(`href="${style}"`));assert.match(html,/id="plot-resizer"[^>]*role="separator"[^>]*tabindex="0"/);assert.ok(html.includes('img-src vscode-webview://x https: data: blob:'));assert.ok(!html.includes("unsafe-eval"));
+  assert.ok(html.includes(`data-plot-library="${library}"`));assert.ok(!html.includes(`src="${library}"`));assert.ok(html.includes(`href="${style}"`));assert.match(html,/id="plot-resizer"[^>]*role="separator"[^>]*tabindex="0"/);assert.ok(html.includes('img-src vscode-webview://x https: data: blob:'));assert.ok(!html.includes("'unsafe-eval'"));
 });
 
 test("the shell carries the chrome, the script and the loading overlay", () => {
@@ -95,26 +95,28 @@ test("the CSP is scoped to the webview source and forbids everything else", () =
   // Flowgraph resolves its port after this CSP is baked, so frame-src is scoped
   // by scheme/host rather than an exact port.
   assert.ok(html.includes(`frame-src http://localhost:* http://127.0.0.1:* https:`));
-  // No connect-src: webview/videoRecord.ts relies on blob.arrayBuffer() rather
-  // than fetch() precisely because of this.
-  assert.ok(!html.includes("connect-src"));
+  // connect-src exists only so the webview can fetch its own Rust core
+  // (media/mdpa-core/); it is scoped to the webview source, never blob:/network.
+  assert.ok(html.includes(`connect-src ${base.cspSource}`));
+  assert.ok(!/connect-src[^;]*(blob:|https:|\*)/.test(html));
+  assert.ok(html.includes("'wasm-unsafe-eval'") && !html.includes("'unsafe-eval'"));
   // And no renderer attribute: absent means vtk.js.
   assert.ok(!html.includes("data-renderer"));
 });
 
-test("the vtk.js CSP is unchanged by the renderer option; VTK-wasm adds exactly two tokens", () => {
+test("the CSP does not depend on the renderer: wasm-unsafe-eval plus a scoped connect-src for every one", () => {
   const csp = (h: string): string => h.match(/Content-Security-Policy" content="([^"]+)"/)![1];
   const plain = csp(buildPreviewHtml(base));
   assert.strictEqual(csp(buildPreviewHtml({ ...base, renderer: "vtkjs" })), plain);
   const wasm = csp(buildPreviewHtml({ ...base, renderer: "vtkwasm", vtkWasmBaseUri: "vscode-resource:/m/vtk-wasm" }));
-  // Measured minimum in a real VS Code webview (doc/vtk-wasm-migration.md, G1.5).
-  assert.strictEqual(
-    wasm,
-    plain.replace(`script-src 'nonce-${base.nonce}'`, `script-src 'nonce-${base.nonce}' 'wasm-unsafe-eval'`) +
-      `; connect-src ${base.cspSource}`
-  );
-  assert.ok(!wasm.includes("'unsafe-eval'"), "the glue is rewritten precisely so this never appears");
-  assert.ok(!/connect-src[^;]*(blob:|https:|\*)/.test(wasm), "connect-src stays scoped to the webview source");
+  assert.strictEqual(wasm, plain);
+  assert.ok(plain.includes(`script-src 'nonce-${base.nonce}' 'wasm-unsafe-eval'`));
+  assert.ok(!plain.includes("'unsafe-eval'"), "the glue is rewritten precisely so this never appears");
+});
+
+test("the Rust core's base is announced only when it ships", () => {
+  assert.ok(!buildPreviewHtml(base).includes("data-mdpa-core-base"));
+  assert.ok(buildPreviewHtml({ ...base, mdpaCoreBaseUri: "vscode-resource:/m/mdpa-core" }).includes(` data-mdpa-core-base="vscode-resource:/m/mdpa-core"`));
 });
 
 test("the VTK-wasm document tells the webview where its runtime is, and why a fallback happened", () => {
@@ -122,7 +124,6 @@ test("the VTK-wasm document tells the webview where its runtime is, and why a fa
   assert.ok(wasm.includes(` data-renderer="vtkwasm" data-vtk-wasm-base="vscode-resource:/m/vtk-wasm"`));
   const fell = buildPreviewHtml({ ...base, rendererFallback: "assets-missing" });
   assert.ok(fell.includes(` data-renderer-fallback="assets-missing"`));
-  assert.ok(!fell.includes("wasm-unsafe-eval"));
 });
 
 test("sidebar section headers are CAD-shaped: a chevron button, an icon tile, a title", () => {

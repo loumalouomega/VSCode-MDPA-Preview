@@ -269,10 +269,18 @@ export const MESHIO_READ_CANDIDATES: Readonly<Record<string, readonly string[]>>
   // loadMeshioFull (see FULL_ONLY_READ_EXTENSIONS). The `.stp`/`.iges`
   // spellings are READ aliases only; `.step` is also a write key (the faceted
   // writer, present in BOTH artifacts — meshio++ >= 16.40.0), `.igs` is not.
+  // meshio++ 21.1.0 adds the OpenSCAD CAD input (`openscad`, read-only): a
+  // `.csg` tree is parsed in pure C++ and built into an OpenCASCADE B-rep, so
+  // it reads here through the FULL artifact like step/iges. A `.scad` script
+  // is deliberately NOT claimed: evaluating one needs a user-installed
+  // `openscad` executable, which the WASM build cannot run (the kernel says
+  // so by name) — the same "never claim a generic/unusable name" policy as
+  // the xyz comment below.
   ".step": ["step"],
   ".stp": ["step"],
   ".igs": ["iges"],
   ".iges": ["iges"],
+  ".csg": ["openscad"],
   ".su2": ["su2"],
   // meshio++ >= 16.8.0: MSC Marc's formatted post file, time-capable. `.dat`
   // is shared with Tecplot and with the `marc` input deck, so only the
@@ -425,7 +433,7 @@ export const MESHIO_READER_KEYS: readonly string[] = [
   "frd", "freefem", "gid", "gltf", "gmsh", "h5m", "hmf", "iges", "ip", "lsdyna",
   "lsdyna_binout", "lsdyna_d3plot", "marc_t19", "med", "medit", "mff", "mfm",
   "mphtxt", "nastran", "nastran_h5", "nastran_op2", "netgen", "obj", "off",
-  "openfoam", "pcd", "permas", "ply", "pvtp", "pvtu", "pvti", "pvtr", "pvts", "radioss_anim",
+  "openfoam", "openscad", "pcd", "permas", "ply", "pvtp", "pvtu", "pvti", "pvtr", "pvts", "radioss_anim",
   "radioss_th", "step", "stl", "su2", "tecplot", "tetgen", "triangle", "ugrid", "ugrid_nc", "unv",
   "vtk", "vtkhdf", "vtp", "vtu", "wkt", "xdmf", "xplt", "xyz",
   // meshio++ 21.0.0: fourteen new keys, all present in both artifacts' writer
@@ -477,6 +485,9 @@ export const MESHIO_READ_ONLY_KEYS: readonly string[] = [
   // for it in EITHER artifact. Its sibling CAD key `step` is deliberately NOT
   // here: the faceted STEP writer has been in both artefacts since 16.40.0.
   "iges",
+  // `openscad` (>= 21.1.0): read-only upstream (`.scad`/`.csg` CAD input, no
+  // writer in EITHER artifact), like `iges` above.
+  "openscad",
 ];
 
 /**
@@ -485,7 +496,7 @@ export const MESHIO_READ_ONLY_KEYS: readonly string[] = [
  * `availableFormats()` omits them from the lean registry entirely, so
  * `meshio.ts` cannot even attempt them there (loadMeshioForRead uses this).
  */
-export const FULL_ONLY_READER_KEYS: readonly string[] = ["step", "iges"];
+export const FULL_ONLY_READER_KEYS: readonly string[] = ["step", "iges", "openscad"];
 
 /**
  * Read extensions whose reader lives only in the full artifact, hence
@@ -503,6 +514,7 @@ export const FULL_ONLY_READ_EXTENSIONS: readonly string[] = [
   ".stp",
   ".igs",
   ".iges",
+  ".csg",
 ];
 
 /**
@@ -754,7 +766,7 @@ export const MESHIO_WRITE_FORMAT: Readonly<Record<string, string>> = {
   ".vdb": "openvdb",
 };
 
-/** Extensions meshio++ reads for us (87; the four CAD spellings need the full artifact). */
+/** Extensions meshio++ reads for us (88; the five CAD spellings need the full artifact). */
 export const MESHIO_READ_EXTENSIONS: readonly string[] =
   Object.keys(MESHIO_READ_CANDIDATES).filter((ext) => ext !== ".mfem-rank");
 

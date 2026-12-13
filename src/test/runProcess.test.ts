@@ -24,7 +24,7 @@ import test from "node:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { isPidAlive, spawnRun, stopPid, stopRungFromOutcome } from "../problemtype/runProcess";
+import { isPidAlive, processStartTicks, spawnRun, stopPid, stopRungFromOutcome } from "../problemtype/runProcess";
 
 const NODE = process.execPath;
 
@@ -176,6 +176,22 @@ test("isPidAlive answers for this process and denies a free pid", () => {
   assert.equal(isPidAlive(process.pid), true);
   // Very high pids are beyond the default max on Linux and macOS.
   assert.equal(isPidAlive(0x7ffffff0), false);
+});
+
+test("processStartTicks reads this process and refuses garbage", () => {
+  if (process.platform !== "linux") {
+    // The proc filesystem exists only on Linux; elsewhere the check is
+    // unavailable and callers fall back to the untrusted detached reading.
+    assert.equal(processStartTicks(process.pid), undefined);
+    return;
+  }
+  const ticks = processStartTicks(process.pid);
+  assert.ok(typeof ticks === "number" && Number.isInteger(ticks) && ticks >= 0);
+  // A second read of the same live process agrees with itself.
+  assert.equal(processStartTicks(process.pid), ticks);
+  for (const bad of [0, -1, NaN, 0x7ffffff0]) {
+    assert.equal(processStartTicks(bad), undefined, `pid ${String(bad)}`);
+  }
 });
 
 // --- logFile / unref: the detached shape the MCP server needs ---------------

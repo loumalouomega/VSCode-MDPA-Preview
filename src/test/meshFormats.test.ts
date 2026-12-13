@@ -106,7 +106,9 @@ test("both menu when-clauses match SUPPORTED_MESH_EXTENSIONS", () => {
 });
 
 test("SUPPORTED_MESH_EXTENSIONS is exactly its parser families, no duplicates", () => {
-  const parts = [...NATIVE_MESH_EXTENSIONS, ...MESHIO_EXTENSIONS];
+  // Medit solution files (roadmap item 75) open through their sibling mesh,
+  // so they are supported without a meshio read candidate of their own.
+  const parts = [...NATIVE_MESH_EXTENSIONS, ...MESHIO_EXTENSIONS, ".sol", ".solb"];
   assert.deepEqual(sorted(SUPPORTED_MESH_EXTENSIONS), sorted(parts));
   assert.equal(
     new Set(SUPPORTED_MESH_EXTENSIONS).size,
@@ -181,7 +183,7 @@ test("full-only reads are exactly the CAD candidates, and the two lists agree", 
       assert.ok(FULL_ONLY_READER_KEYS.includes(key), `${ext} -> "${key}" is a full-only read`);
     }
   }
-  assert.deepEqual(sorted(FULL_ONLY_READER_KEYS), ["iges", "step"]);
+  assert.deepEqual(sorted(FULL_ONLY_READER_KEYS), ["iges", "openscad", "step"]);
   // `step` keeps a writer (faceted, in BOTH artifacts) and `iges` has none.
   assert.ok(MESHIO_WRITER_KEYS.includes("step"));
   assert.ok(!MESHIO_WRITER_KEYS.includes("iges"));

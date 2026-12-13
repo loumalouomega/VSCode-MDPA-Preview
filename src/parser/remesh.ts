@@ -29,7 +29,7 @@ import { EntityBlock, EntityKind, MdpaDiagnostic, MdpaModel, SubModelPart } from
 import { VtkCellType as C } from "./geometryMap";
 import { finalizeModel } from "./modelBuilder";
 import { countConstraints } from "./constraintsParser";
-import { computeMeshSize } from "./meshSize";
+import { computeMeshSize } from "./meshGeometryHost";
 import {
   parseSizeExpr,
   CompiledExpr,

@@ -26,7 +26,7 @@ import {
   writeModelReported,
 } from "./mcp/tools";
 import { applyRulesAndPersist, loadRuleParts } from "./rulePartsIO";
-import { computeMeshQuality } from "./parser/meshQuality";
+import { computeMeshQuality } from "./parser/meshGeometryHost";
 import {
   BATCH_MANIFEST_NAME,
   BatchEntry,

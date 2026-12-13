@@ -31,6 +31,13 @@ export interface InspectNodeInfo {
   fields: InspectFieldValue[];
   /** One line per multi-point constraint that names this node. */
   constraints?: string[];
+  /**
+   * Undeformed reference (roadmap item 90): base coordinates, deformed
+   * coordinates at the pane's current scale, and the true displacement.
+   * Present only while the focused pane is deformed by a field with a value
+   * at this node.
+   */
+  deform?: { base: [number, number, number]; deformed: [number, number, number]; displacement: [number, number, number] };
 }
 
 export interface InspectSelection {
@@ -44,6 +51,12 @@ export interface MeasureResult {
   /** Distance between the first two picks. */
   distance: number;
   delta: [number, number, number];
+  /**
+   * The same two picks measured on deformed coordinates (roadmap item 90):
+   * present only when both picks resolved while their pane was deformed.
+   * Angle mode stays base-only (the roadmap asks for the distance both ways).
+   */
+  deformed?: { distance: number; delta: [number, number, number] };
   /** Angle mode: the third pick, the angle AT the second pick (degrees) and the a-b-c path length. */
   cId?: number;
   angle?: number;
@@ -66,6 +79,8 @@ export interface InspectPanelState {
   /** Whether a time series exists to plot against — knowable only in main.ts,
    *  and false in the MDPA preview, which has no timeline at all. */
   canPlotSeries?: boolean;
+  /** The node the follower camera tracks, if any (roadmap item 91). */
+  followNodeId?: number;
   /** The Evaluation table as a string grid (header first), from evaluationTable.ts. */
   evaluation?: string[][];
 }
@@ -90,6 +105,11 @@ export interface InspectPanelHandlers {
   onSavePointMonitor?(variable: string): void;
   /** Keep a regional quantity of a SubModelPart ("" = the whole mesh) as a monitor. */
   onSaveRegionMonitor?(path: string): void;
+  /** Save a virtual strain gauge at this node's coordinates (roadmap item 101). */
+  onSaveStrainGauge?(): void;
+  /** Follow this node through the timeline (roadmap item 91). Offered beside
+   *  Plot, under the same condition: it needs a time series to follow. */
+  onFollowNode?(nodeId: number): void;
   /** Evaluation table actions (rows are appended by each pick in main.ts). */
   onEvaluationCopy?(): void;
   onEvaluationExport?(): void;
@@ -267,6 +287,12 @@ export function renderInspectPanel(
     container.appendChild(row(r.cId !== undefined ? "Distance a–b" : "Distance", fmt(r.distance)));
     if (r.pathLength !== undefined) container.appendChild(row("Path a–b–c", fmt(r.pathLength)));
     container.appendChild(row("Δx, Δy, Δz", fmtValue(r.delta)));
+    // Undeformed reference (roadmap item 90): the same two picks on the
+    // deformed coordinates, reported alongside the base distance.
+    if (r.deformed) {
+      container.appendChild(row("Distance (deformed)", fmt(r.deformed.distance)));
+      container.appendChild(row("Δx, Δy, Δz (deformed)", fmtValue(r.deformed.delta)));
+    }
   }
 
   const sel = state.selection;
@@ -306,13 +332,38 @@ export function renderInspectPanel(
 
   if (sel.node) {
     const n = sel.node;
-    container.appendChild(section(`Nearest node ${n.id}`));
-    container.appendChild(row("Coords", fmtValue(n.coords)));
+    container.appendChild(section(`Nearest node ${n.id}`));    container.appendChild(row("Coords", fmtValue(n.coords)));
+    // Undeformed reference (roadmap item 90): base, deformed at the current
+    // scale, and the true displacement side by side.
+    if (n.deform) {
+      container.appendChild(row("Base", fmtValue(n.deform.base)));
+      container.appendChild(row("Deformed", fmtValue(n.deform.deformed)));
+      container.appendChild(row("Displacement", fmtValue(n.deform.displacement)));
+    }
     container.appendChild(smpList(n.smpPaths,state.canPlotSeries?handlers.onSaveRegionMonitor:undefined));
     for (const line of n.constraints ?? []) container.appendChild(row(t("Constraint"), line));
     container.appendChild(fieldsTable(n.fields,state.canPlotSeries?variable=>handlers.onPlotOverTime?.("node",variable):undefined,state.canPlotSeries&&handlers.onSaveMonitor?variable=>handlers.onSaveMonitor?.("node",variable):undefined,state.canPlotSeries&&handlers.onSavePointMonitor?variable=>handlers.onSavePointMonitor?.(variable):undefined));
     const btn = plotBtn("node", n.fields.length);
     if (btn) container.appendChild(btn);
+    if (state.canPlotSeries && handlers.onFollowNode) {
+      const following = state.followNodeId === n.id;
+      const followBtn = document.createElement("button");
+      followBtn.className = "inspect-follow-btn";
+      followBtn.classList.toggle("active", following);
+      followBtn.textContent = following ? t("Following (click to stop)") : t("Follow this node");
+      followBtn.title = t("Keep this node at the same screen point while stepping, playing and recording; any camera move, layout change or Escape stops it");
+      followBtn.setAttribute("aria-pressed", String(following));
+      followBtn.addEventListener("click", () => handlers.onFollowNode?.(n.id));
+      container.appendChild(followBtn);
+    }
+    if (state.canPlotSeries && handlers.onSaveStrainGauge) {
+      const gaugeBtn = document.createElement("button");
+      gaugeBtn.className = "inspect-gauge-btn";
+      gaugeBtn.textContent = t("Strain gauge");
+      gaugeBtn.title = t("Save a virtual strain gauge at these coordinates as a monitor");
+      gaugeBtn.addEventListener("click", () => handlers.onSaveStrainGauge?.());
+      container.appendChild(gaugeBtn);
+    }
   }
 
   const frameBtn = document.createElement("button");

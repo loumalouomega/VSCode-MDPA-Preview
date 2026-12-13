@@ -77,3 +77,7 @@ meshio++ 18.0.0 links MMG 5.8.0 into its **full** artifact, which adds four deri
 MMG runs in a **worker thread**, so the editor never freezes during a long remesh. Press the form's **▶ play button** to start: an **inline loading bar** just below streams MMG's live output — the analysis and meshing phases, gradation, and split / collapse / swap counters — while the play button turns into a **■ stop button** that cancels the run immediately, leaving the mesh unchanged.
 
 Because the operations are deterministic, remesh steps saved in a [JSON recipe](./mesh-editing#operation-history) re-run MMG exactly when the recipe is replayed, and undo is instant (the result is snapshotted).
+
+## Medit solution files (`.sol` / `.solb`)
+
+MMG reads and writes its sizing metrics and level sets as Medit solution files beside the mesh. Opening a `.mesh` / `.meshb` with a sibling `<stem>.sol` (ASCII) or `<stem>.solb` (binary) attaches its values as Nodal fields (`SOL`, or `SOL_1`, `SOL_2`, …), so a metric computed elsewhere can be inspected before a remesh; a vertex-count mismatch opens the mesh alone with a named warning, and opening a lone `.sol` / `.solb` explains that the mesh is missing instead of an empty view. On export, `mesh_convert` with `meditSol: true` writes the Nodal fields of a `.mesh` / `.meshb` output as the `<stem>.sol` companion.

@@ -430,6 +430,19 @@ export function stopFilePath(meshFsPath: string): string {
 }
 
 /**
+ * The launch context a tracked terminal run's driver reads (roadmap item 70):
+ * a fixed name in the case folder because the driver knows neither the mesh
+ * stem nor any environment the terminal did not inherit. Written by the
+ * launcher before the terminal starts; claimed (read and deleted) by the
+ * driver, which then maintains the run sidecar itself. At most one tracked
+ * terminal run per folder — the launcher refuses a second — so one file
+ * cannot mix two runs up.
+ */
+export function launchFilePath(caseDir: string): string {
+  return path.join(caseDir, ".kratoslaunch.json");
+}
+
+/**
  * The rule-defined SubModelParts: `<stem>.kratosrules.json` (roadmap item 66).
  * Each entry keeps the selector beside the part it defines, so a remesh, a
  * refinement or a re-export from CAD can re-derive the membership instead of

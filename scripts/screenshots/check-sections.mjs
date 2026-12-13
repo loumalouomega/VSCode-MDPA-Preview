@@ -49,6 +49,19 @@ const openPanel = async (action) => {
 await page.evaluate(() => document.getElementById("nav-fit")?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 await page.waitForTimeout(1500);
 
+// The fixture is a flat plate: the default side-on camera looks along the
+// slab's extrusion, so even a correct slab adds no silhouette. Tilt to a
+// 3/4 angle first (a modest drag is enough: +34k lit pixels at ex1).
+const rootBox = await page.$eval("#render-root", (e) => {
+  const r = e.getBoundingClientRect();
+  return { x: r.x, y: r.y, w: r.width, h: r.height };
+});
+await page.mouse.move(rootBox.x + rootBox.w * 0.5, rootBox.y + rootBox.h * 0.5);
+await page.mouse.down();
+await page.mouse.move(rootBox.x + rootBox.w * 0.5 + 120, rootBox.y + rootBox.h * 0.5 - 80, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(1500);
+
 // Lit pixels in the viewport: anything not the scene background colour.
 async function litPixels() {
   const shot = await page.screenshot({ clip: { x: 760, y: 110, width: 900, height: 820 } });
@@ -79,7 +92,7 @@ const panelText = async (id) =>
 await openPanel("shells");
 const shells = await panelText("shell-panel");
 check(shells.open, "shell panel is open");
-check(/1 face/.test(shells.text), `shell panel counts the plate (${JSON.stringify(shells.text.slice(0, 120))})`);
+check(/1 shell face/.test(shells.text), `shell panel counts the plate (${JSON.stringify(shells.text.slice(0, 120))})`);
 const plain = await litPixels();
 await page.evaluate(() => {
   [...document.querySelectorAll("#shell-panel .panel-btn")]
@@ -97,11 +110,21 @@ check(beams.open, "beam panel is open");
 check(/rectangular/i.test(beams.text), "beam panel names the rectangular profile");
 check(/I-beam/i.test(beams.text), "beam panel names the I-beam profile");
 
-// Local axes: opens, draws, and a 90° LOCAL_AXIS_2 would rotate the glyphs
-// (the frame math itself is pinned in sections.test.ts).
+// Local axes: opens with anchors (not the empty note), draws, and a 90°
+// LOCAL_AXIS_2 would rotate the glyphs (the frame math itself is pinned in
+// sections.test.ts). The slab is switched back off first so the axes pixels
+// are the axes' own, not the slab's.
+await page.evaluate(() => {
+  [...document.querySelectorAll("#shell-panel .panel-btn")]
+    .find((b) => b.textContent === "Show slabs")
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+});
+await page.waitForTimeout(800);
 await openPanel("axes");
 const axes = await panelText("axes-panel");
 check(axes.open, "axes panel is open");
+check(/anchors/.test(axes.text), `axes panel names its anchors (${JSON.stringify(axes.text.slice(0, 120))})`);
+const noAxes = await litPixels();
 await page.evaluate(() => {
   [...document.querySelectorAll("#axes-panel .panel-btn")]
     .find((b) => b.textContent === "Show axes")
@@ -109,7 +132,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(1500);
 const axised = await litPixels();
-check(axised >= slabbed, `axes glyphs draw (${slabbed} -> ${axised})`);
+check(axised > noAxes, `axes glyphs draw (${noAxes} -> ${axised})`);
 
 check(problems.length === 0, `no page errors or console errors${problems.length ? ": " + problems.join(" | ") : ""}`);
 await browser.close();

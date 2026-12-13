@@ -12,6 +12,7 @@
 import type { ConvergenceSummary } from "./convergence";
 import type { OptimizationSummary } from "./optimization/summaryLog";
 import type { MonitorSummary } from "./monitors";
+import type { GuardId, GuardSettings } from "./runGuards";
 import { TIMELINE_EXTENSIONS } from "../parser/meshFormats";
 import { VtkFileGroup, fileFor, groupVtkFiles } from "../parser/vtkFileGroup";
 
@@ -145,6 +146,16 @@ export interface RunRecord {
   stopRequested?: boolean;
   /** The last rung of the stop ladder reached, once a stop was requested. */
   stopRung?: StopRung;
+  /**
+   * Optional automatic stops (roadmap item 104): a wall-clock limit, a
+   * divergence watchdog over the convergence stream, and a plateau stop when
+   * every saved monitor settles. Each stops through the existing ladder and
+   * records which guard fired in `stopGuard`; a guard stop never reads as
+   * converged. Absent means no guard is armed.
+   */
+  guards?: GuardSettings;
+  /** Which guard ended the run, once a guard fired. Additive. */
+  stopGuard?: GuardId;
   /**
    * The sentinel file this run's script watches, present only when the script
    * on disk honours it. Absent means a stop starts at the signal rung.

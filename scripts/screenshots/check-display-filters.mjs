@@ -84,7 +84,7 @@ check((await shot()) === flat, "switching back restores the flat image exactly")
   await page.waitForTimeout(500);
   const before = await shot();
   await page.evaluate(() => {
-    const btn = [...document.querySelectorAll("#field-panel .field-modes button")].find((x) => /Deformed/.test(x.textContent));
+    const btn = [...document.querySelectorAll("#field-panel .field-mode-btn")].find((x) => /Deformed/.test(x.textContent));
     btn?.click();
   });
   await page.waitForTimeout(500);

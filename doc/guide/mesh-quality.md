@@ -35,6 +35,8 @@ The header shows an overall verdict — **Mesh quality criteria satisfied** (gre
 
 When a metric has elements in the **Bad** / **Unacceptable** bands, its card gains a **Highlight bad (N)** button. Click it to build a red overlay layer of exactly those elements in the 3D view, and **Frame** to zoom to them — so you can find and inspect problem cells directly. Click again (or **Frame** on another metric) to move the highlight; closing the panel clears it.
 
+**◂ Previous / Next ▸** step through that metric's bad elements in order of badness, worst first (ties by id). Each step highlights the metric, frames the element and fills Inspect with it; the readout between the buttons shows the position (`3 / 41`). **Collapse slivers** in the Edit sidebar is the matching repair: see `mesh-editing.md`.
+
 ## Export
 
 **Export CSV** writes one row per metric — aggregates, band counts and shares, thresholds, and the bad-element ids — to a `.csv` file. Id lists over 100 arrive truncated with a `…(+N more)` trailer; the counts are whole.

@@ -30,7 +30,7 @@ import { EntityBlock, EntityKind, MdpaDiagnostic, MdpaModel, SubModelPart } from
 import { cellCategory } from "./writers/writerCommon";
 import { runAdoptingOp, describeFidelity } from "./adoptOp";
 import type { MeshioRepairResult, MeshioSurfaceQuality } from "./meshio";
-import { surfaceDefects } from "./surfaceDefects";
+import { surfaceDefects } from "./surfaceDefectsHost";
 
 export interface RepairSurfaceParams {
   /** Make neighbouring faces agree on winding (default true). */

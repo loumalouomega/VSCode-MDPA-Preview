@@ -26,9 +26,25 @@ try {
   await page.waitForSelector("#pt-select", { timeout: 30000 });
   await page.selectOption("#pt-select", "structural");
   await page.waitForTimeout(500);
-  // Parameters card: open it and add a row.
-  await page.click("#pt-forms .pt-card:last-child .edit-form-title");
-  await page.click("#pt-forms .pt-card:last-child .panel-btn");
+  // Parameters card: open it by title (it stopped being :last-child when the
+  // Additional-settings card landed) and add a row.
+  const cardFound = await page.evaluate(() => {
+    const card = [...document.querySelectorAll("#pt-forms .pt-card")].find((c) =>
+      [...c.querySelectorAll(".pt-card-title")].some((t) => t.textContent.trim() === "Parameters")
+    );
+    card?.querySelector(".edit-form-title")?.click();
+    return !!card;
+  });
+  if (!cardFound) fail("no Parameters card");
+  await page.waitForTimeout(400);
+  const addClicked = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("#pt-forms .pt-card")]
+      .find((c) => [...c.querySelectorAll(".pt-card-title")].some((t) => t.textContent.trim() === "Parameters"))
+      ?.querySelector(".panel-btn");
+    btn?.click();
+    return !!btn;
+  });
+  if (!addClicked) fail("Parameters card has no add button");
   const rows = await page.$$("#pt-forms .pt-param-row");
   if (rows.length !== 1) fail("expected one parameter row, got " + rows.length);
   const inputs = await rows[0].$$("input");

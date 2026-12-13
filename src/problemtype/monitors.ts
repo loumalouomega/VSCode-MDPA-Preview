@@ -47,6 +47,23 @@ export type MonitorSource =
    * a gap.
    */
   | { type: "point"; variable: string; coordinates: [number, number, number] }
+  /**
+   * A virtual strain gauge (roadmap item 101): the uniform strain that best
+   * fits the displacements of the nodes in a region — a sphere of `radius`
+   * around `coordinates`, or of diameter `gaugeLength` — reporting the strain
+   * along `direction` (plus principals, angle and fit error) from the Nodal
+   * displacement field `variable`. Computed per saved frame like a `point`
+   * monitor, so it survives remeshing; a frame with too few usable nodes is
+   * a gap.
+   */
+  | {
+      type: "strainGauge";
+      variable: string;
+      coordinates: [number, number, number];
+      direction: [number, number, number];
+      radius?: number;
+      gaugeLength?: number;
+    }
   | {
       type: "region";
       kind: FieldBlockKind;
@@ -99,7 +116,7 @@ export function validateMonitor(raw: unknown): { monitor?: MonitorDefinition; pr
   if (!isObject(src)) return { problem: `Monitor ${id}: source is missing.` };
   const variable = text(src.variable, 128);
   if (!variable) return { problem: `Monitor ${id}: source.variable is required.` };
-  const kind = (src.type === "point" ? "Nodal" : src.kind) as FieldBlockKind;
+  const kind = (src.type === "point" || src.type === "strainGauge" ? "Nodal" : src.kind) as FieldBlockKind;
   if (!KINDS.includes(kind)) return { problem: `Monitor ${id}: source.kind must be one of ${KINDS.join(", ")}.` };
 
   let source: MonitorSource;
@@ -109,6 +126,36 @@ export function validateMonitor(raw: unknown): { monitor?: MonitorDefinition; pr
       return { problem: `Monitor ${id}: a coordinate monitor needs source.coordinates as three finite numbers.` };
     }
     source = { type: "point", variable, coordinates: [c[0], c[1], c[2]] };
+  } else if (src.type === "strainGauge") {
+    const c = src.coordinates;
+    if (!Array.isArray(c) || c.length !== 3 || !c.every(finiteNumber)) {
+      return { problem: `Monitor ${id}: a strain gauge needs source.coordinates as three finite numbers.` };
+    }
+    const dir = src.direction;
+    if (!Array.isArray(dir) || dir.length !== 3 || !dir.every(finiteNumber)) {
+      return { problem: `Monitor ${id}: a strain gauge needs source.direction as three finite numbers.` };
+    }
+    if (Math.hypot(dir[0], dir[1], dir[2]) <= 0) {
+      return { problem: `Monitor ${id}: a strain gauge needs a non-zero source.direction.` };
+    }
+    const hasRadius = src.radius !== undefined;
+    const hasLength = src.gaugeLength !== undefined;
+    if (hasRadius === hasLength) {
+      return { problem: `Monitor ${id}: a strain gauge needs exactly one of source.radius or source.gaugeLength.` };
+    }
+    if (hasRadius && (!finiteNumber(src.radius) || (src.radius as number) <= 0)) {
+      return { problem: `Monitor ${id}: source.radius must be a positive number.` };
+    }
+    if (hasLength && (!finiteNumber(src.gaugeLength) || (src.gaugeLength as number) <= 0)) {
+      return { problem: `Monitor ${id}: source.gaugeLength must be a positive number.` };
+    }
+    source = {
+      type: "strainGauge",
+      variable,
+      coordinates: [c[0], c[1], c[2]],
+      direction: [dir[0], dir[1], dir[2]],
+      ...(hasRadius ? { radius: src.radius as number } : { gaugeLength: src.gaugeLength as number }),
+    };
   } else if (src.type === "history") {
     if (!Number.isInteger(src.entityId) || (src.entityId as number) < 0) {
       return { problem: `Monitor ${id}: a point monitor needs an integer source.entityId.` };
@@ -154,7 +201,7 @@ export function validateMonitor(raw: unknown): { monitor?: MonitorDefinition; pr
     }
     source = region;
   } else {
-    return { problem: `Monitor ${id}: source.type must be "history", "region" or "point".` };
+    return { problem: `Monitor ${id}: source.type must be "history", "region", "point" or "strainGauge".` };
   }
 
   const monitor: MonitorDefinition = { id, name: text(raw.name, 120) ?? id, source };
@@ -272,6 +319,15 @@ export function suggestPointMonitor(
   return { id, name: `${spec.variable} at (${spec.coordinates.map(fmtCoord).join(", ")})` };
 }
 
+/** Id and name for a `strainGauge` monitor saved from the viewer; collision-free like `suggestMonitor`. */
+export function suggestStrainGauge(
+  spec: { variable: string; coordinates: readonly [number, number, number] },
+  existing: readonly Pick<MonitorDefinition, "id">[]
+): { id: string; name: string } {
+  const id = uniqueId(`${sanitizeId(spec.variable)}_gauge`.slice(0, 60), existing);
+  return { id, name: `${spec.variable} strain gauge at (${spec.coordinates.map(fmtCoord).join(", ")})` };
+}
+
 /** Id and name for a `region` monitor; an empty or absent part means the whole mesh. */
 export function suggestRegionMonitor(
   spec: { operation: RegionOperation; variable: string; submodelpart?: string },
@@ -307,9 +363,9 @@ export function upsertMonitor(monitors: readonly MonitorDefinition[], monitor: M
   return monitors.map((m, i) => (i === at ? monitor : m));
 }
 
-/** True for monitors the plot library samples itself (everything but coordinate points). */
-export const isPlotMonitor = (d: MonitorDefinition): d is MonitorDefinition & { source: Exclude<MonitorSource, { type: "point" }> } =>
-  d.source.type !== "point";
+/** True for monitors the plot library samples itself (everything but coordinate points and strain gauges). */
+export const isPlotMonitor = (d: MonitorDefinition): d is MonitorDefinition & { source: Exclude<MonitorSource, { type: "point" } | { type: "strainGauge" }> } =>
+  d.source.type !== "point" && d.source.type !== "strainGauge";
 
 /** The plot-library sources for the `history`/`region` monitors of `defs`, bound to one result file. */
 export function monitorSources(defs: readonly MonitorDefinition[], resultPath: string): Extract<PlotSource, { type: "history" | "region" }>[] {

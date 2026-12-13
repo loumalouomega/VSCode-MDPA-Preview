@@ -26,6 +26,7 @@
 import type { FieldData, MdpaModel } from "./types";
 import { VtkCellType } from "./geometryMap";
 import { collectIds, findSubModelPart } from "./subModelPartExtract";
+import { maxOf, minOf } from "./arrayExtent";
 
 export interface RecoverFluxParams {
   /** SubModelPart (path) whose Conditions are the faces. */
@@ -269,7 +270,7 @@ export function recoverBoundaryFlux(model: MdpaModel, params: RecoverFluxParams)
   for (let i = 0; i < N; i++) for (let k = 0; k < comps; k++) values[i * comps + k] = sol[k][i];
   const field: FieldData = { kind: "Nodal", variable: output, components: comps, ids: Int32Array.from(order), values };
   const out: MdpaModel = { ...model, fields: [...model.fields.filter((f) => !(f.kind === "Nodal" && f.variable === output)), field] };
-  const range = sol.map((x) => ({ min: Math.min(...x), max: Math.max(...x) }));
+  const range = sol.map((x) => ({ min: minOf(x), max: maxOf(x) }));
   return {
     model: out,
     output,

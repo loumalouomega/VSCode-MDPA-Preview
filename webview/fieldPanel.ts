@@ -27,6 +27,8 @@ import {
   transformStops,
 } from "../src/parser/fieldScalars";
 import { ThresholdRule } from "../src/parser/thresholdCells";
+import { computeFieldHistogram, outsideCounts } from "../src/parser/fieldHistogram";
+import { setupChartCanvas } from "./panelWidgets";
 import { FieldMode, GaussDisplayMode, ScalarBarOrientation } from "../src/parser/paneView";
 import {
   TENSOR_INVARIANT_LABELS,
@@ -63,6 +65,8 @@ export interface FieldPanelState {
   deformScale: number;
   /** Auto deformation scale is driving `deformScale` (vector displacement only). */
   deformAuto: boolean;
+  /** Draw the base layers' edges at the original coordinates while deformed (roadmap item 90). */
+  deformOutline: boolean;
   symmetric?: boolean;
   showExtremes?: boolean;
   extremes?: { min: { value: number; id: number }; max: { value: number; id: number } };
@@ -112,6 +116,7 @@ export interface FieldPanelHandlers {
   onSelectDeformField(key: string): void;
   onDeformScale(v: number): void;
   onDeformAuto(on: boolean): void;
+  onDeformOutline(on: boolean): void;
   onSymmetric(on: boolean): void;
   onShowExtremes(on: boolean): void;
   onGoToExtreme(which: "min" | "max"): void;
@@ -610,6 +615,7 @@ function buildRangeControls(
   });
   row.appendChild(resetBtn);
   wrap.appendChild(row);
+  wrap.appendChild(buildHistogram(state, info, handlers, scale, minInput, maxInput));
 
   // --- log scale + bands ---
   const optsRow = document.createElement("div");
@@ -719,6 +725,133 @@ function buildRangeControls(
   }
   wrap.appendChild(orientRow);
 
+  return wrap;
+}
+
+// --- histogram range picker (roadmap item 94) --------------------------------
+// A small canvas histogram of the selected field and component (the same
+// binning the Plots histogram uses over the mesh's own entities: one value
+// per node/entity, gaps excluded). Dragging sets the range override the
+// legend, scalar bar and screenshot burn-in already follow; double-clicking
+// resets to the data range. Counts outside the window read at each end.
+function buildHistogram(
+  state: FieldPanelState,
+  info: FieldInfo,
+  handlers: FieldPanelHandlers,
+  scale: number,
+  minInput: HTMLInputElement,
+  maxInput: HTMLInputElement
+): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "field-hist-wrap";
+  const comp = info.isVector ? activeComponent(state) : "mag";
+  const hist = computeFieldHistogram(info.field, comp, 40);
+  const dMin = hist.min / scale;
+  const dMax = hist.max / scale;
+  const span = dMax - dMin;
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "field-histogram";
+  canvas.style.width = "100%";
+  canvas.setAttribute("role", "img");
+  wrap.appendChild(canvas);
+
+  const ends = document.createElement("div");
+  ends.className = "field-hist-ends";
+  const belowEl = document.createElement("span");
+  const aboveEl = document.createElement("span");
+  ends.append(belowEl, aboveEl);
+  wrap.appendChild(ends);
+
+  let [winLo, winHi] = effectiveFieldRange(state, info);
+  const drawn = setupChartCanvas(canvas, 52);
+  const W = drawn?.w ?? 220;
+  const H = 52;
+  const PAD = 2;
+  const maxCount = Math.max(1, ...hist.counts);
+  const xOf = (v: number): number => (span > 0 ? PAD + ((v - dMin) / span) * (W - PAD * 2) : W / 2);
+  const vOf = (x: number): number => (span > 0 ? dMin + ((x - PAD) / (W - PAD * 2)) * span : dMin);
+
+  function paint(): void {
+    if (!drawn) return;
+    const { ctx } = drawn;
+    ctx.clearRect(0, 0, W, H);
+    const bw = (W - PAD * 2) / hist.counts.length;
+    ctx.fillStyle = "#8b949e";
+    for (let i = 0; i < hist.counts.length; i++) {
+      const h = (hist.counts[i] / maxCount) * (H - 14);
+      ctx.fillRect(PAD + i * bw + 0.5, H - 10 - h, Math.max(1, bw - 1), h);
+    }
+    // Dim the bins outside the window; the window itself stays bright.
+    const loX = xOf(winLo);
+    const hiX = xOf(winHi);
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(PAD, 4, Math.max(0, loX - PAD), H - 14);
+    ctx.fillRect(hiX, 4, Math.max(0, W - PAD - hiX), H - 14);
+    ctx.fillStyle = "#f0f3f6";
+    ctx.fillRect(loX - 1, 4, 2, H - 14);
+    ctx.fillRect(hiX - 1, 4, 2, H - 14);
+    const { below, above } = outsideCounts(info.field, comp, winLo * scale, winHi * scale);
+    belowEl.textContent = t("{n} below", { n: below });
+    aboveEl.textContent = t("{n} above", { n: above });
+  }
+
+  function preview(lo: number, hi: number): void {
+    winLo = Math.min(lo, hi);
+    winHi = Math.max(lo, hi);
+    minInput.value = String(winLo);
+    maxInput.value = String(winHi);
+    paint();
+  }
+
+  let drag: { mode: "lo" | "hi" | "move"; grab: number; lo: number; hi: number; moved: boolean } | undefined;
+  canvas.addEventListener("pointerdown", (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    canvas.setPointerCapture(e.pointerId);
+    const loX = xOf(winLo);
+    const hiX = xOf(winHi);
+    if (Math.abs(x - loX) <= 8 && Math.abs(x - hiX) <= 8) {
+      drag = { mode: Math.abs(x - loX) <= Math.abs(x - hiX) ? "lo" : "hi", grab: xOf(winLo), lo: winLo, hi: winHi, moved: false };
+    } else if (Math.abs(x - loX) <= 8) drag = { mode: "lo", grab: x, lo: winLo, hi: winHi, moved: false };
+    else if (Math.abs(x - hiX) <= 8) drag = { mode: "hi", grab: x, lo: winLo, hi: winHi, moved: false };
+    else if (x > loX && x < hiX) drag = { mode: "move", grab: x, lo: winLo, hi: winHi, moved: false };
+    else drag = { mode: x < loX ? "lo" : "hi", grab: x, lo: winLo, hi: winHi, moved: false };
+    e.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    drag.moved = true;
+    const r = canvas.getBoundingClientRect();
+    const v = vOf(e.clientX - r.left);
+    if (drag.mode === "lo") preview(Math.min(v, drag.hi), drag.hi);
+    else if (drag.mode === "hi") preview(drag.lo, Math.max(v, drag.lo));
+    else {
+      const w = drag.hi - drag.lo;
+      const dv = v - vOf(drag.grab);
+      let lo = drag.lo + dv;
+      if (span > 0) lo = Math.min(Math.max(lo, dMin), dMax - w);
+      preview(lo, lo + w);
+    }
+  });
+  canvas.addEventListener("pointerup", () => {
+    // A press without movement is the first half of a double-click, not a
+    // drag: committing here would rebuild the panel under the gesture and the
+    // double-click would never land.
+    if (!drag?.moved) {
+      drag = undefined;
+      return;
+    }
+    drag = undefined;
+    // A full-span window is the data range: clear the override instead of
+    // storing an identical window.
+    if (span > 0 && winLo <= dMin && winHi >= dMax) handlers.onRangeOverride(undefined);
+    else if (span > 0) handlers.onRangeOverride([winLo, winHi]);
+  });
+  canvas.addEventListener("dblclick", () => handlers.onRangeOverride(undefined));
+  canvas.title = t("Drag to set the colour range; double-click resets to the data range");
+
+  paint();
   return wrap;
 }
 
@@ -924,6 +1057,19 @@ function buildDeformControls(state: FieldPanelState, handlers: FieldPanelHandler
   autoRow.appendChild(auto);
   autoRow.appendChild(document.createTextNode(" " + t("Auto scale")));
   wrap.appendChild(autoRow);
+
+  // Undeformed reference (roadmap item 90): the base layers' edges at the
+  // original coordinates, drawn while the warped surface shows the shape.
+  const outlineRow = document.createElement("label");
+  outlineRow.className = "field-check";
+  const outline = document.createElement("input");
+  outline.type = "checkbox";
+  outline.checked = state.deformOutline;
+  outline.title = t("Draw the undeformed outline at the original coordinates");
+  outline.addEventListener("change", () => handlers.onDeformOutline(outline.checked));
+  outlineRow.appendChild(outline);
+  outlineRow.appendChild(document.createTextNode(" " + t("Undeformed outline")));
+  wrap.appendChild(outlineRow);
   return wrap;
 }
 

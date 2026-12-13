@@ -2634,6 +2634,15 @@ input.outline-label-input {
   margin-top: var(--ui-s-2);
 }
 
+/* Worst-cell stepping readout (roadmap item 93): plain text between the
+Previous / Next buttons, not a button itself. */
+.quality-worst-pos {
+  align-self: center;
+  font-size: var(--ui-fs-sm);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
 /* --- Field visualization panel --- */
 #field-panel {
   position: absolute;
@@ -3256,6 +3265,30 @@ input.outline-label-input {
 .field-range-reset:disabled {
   opacity: 0.3;
   cursor: not-allowed;
+}
+
+/* Histogram range picker (roadmap item 94): a canvas histogram of the
+selected field and component under the min/max row. Dragging sets the colour
+range; the counts outside the window read at each end. */
+.field-hist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.field-histogram {
+  display: block;
+  width: 100%;
+  height: 52px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.field-hist-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--ui-fs-sm);
+  opacity: 0.75;
 }
 
 /* Log-scale checkbox + band-count select, side by side. */

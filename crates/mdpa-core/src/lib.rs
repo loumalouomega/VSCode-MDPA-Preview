@@ -1,12 +1,18 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
 pub mod constraints;
+pub mod fxhash;
+pub mod geom_kernel;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
+pub mod surface_defects;
+pub mod surface_tris;
+pub mod stl;
 pub mod num_fmt;
 pub mod parser;
 pub mod properties;
+pub mod quadratic;
 pub mod types;
 pub mod writer;
 
@@ -325,5 +331,217 @@ impl WasmSkinExtractor {
     #[wasm_bindgen(js_name = groupConnectivity)]
     pub fn group_connectivity(&self, idx: usize) -> js_sys::Int32Array {
         js_sys::Int32Array::from(self.inner.group_connectivity(idx))
+    }
+}
+
+/// STL parse result (roadmap item 87, Phase 3a).
+#[wasm_bindgen]
+pub struct WasmStlResult {
+    inner: crate::stl::StlResult,
+}
+
+#[wasm_bindgen]
+impl WasmStlResult {
+    /// `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+    #[wasm_bindgen(js_name = metaJson)]
+    pub fn meta_json(&self) -> String {
+        let solids: Vec<&str> = self.inner.solids.iter().map(|s| s.name.as_str()).collect();
+        let diags: Vec<serde_json::Value> = self
+            .inner
+            .diagnostics
+            .iter()
+            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
+            .collect();
+        serde_json::json!({
+            "nodeCount": self.inner.node_count,
+            "solids": solids,
+            "diagnostics": diags,
+        })
+        .to_string()
+    }
+
+    #[wasm_bindgen(js_name = coords)]
+    pub fn coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.coords.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = solidEntityIds)]
+    pub fn solid_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.solids[idx].entity_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = solidConnectivity)]
+    pub fn solid_connectivity(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.solids[idx].connectivity.as_slice())
+    }
+}
+
+/// Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+#[wasm_bindgen(js_name = parseStlBytes)]
+pub fn parse_stl_bytes(bytes: &[u8]) -> Option<WasmStlResult> {
+    crate::stl::parse_stl(bytes).ok().map(|inner| WasmStlResult { inner })
+}
+
+/// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+#[wasm_bindgen]
+pub struct WasmQuadraticBuilder {
+    inner: crate::quadratic::QuadraticBuilder,
+}
+
+#[wasm_bindgen]
+impl WasmQuadraticBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], node_count: usize, coords: &[f32], next_id: i32) -> WasmQuadraticBuilder {
+        WasmQuadraticBuilder {
+            inner: crate::quadratic::QuadraticBuilder::new(node_ids, node_count, coords, next_id),
+        }
+    }
+
+    /// New connectivity (corners then mid-edge ids), or `undefined` when the
+    /// cell type has no quadratic counterpart.
+    #[wasm_bindgen(js_name = convertBlock)]
+    pub fn convert_block(
+        &mut self,
+        vtk_type: u32,
+        connectivity: &[i32],
+        count: usize,
+        stride: usize,
+    ) -> Option<js_sys::Int32Array> {
+        self.inner
+            .convert_block(vtk_type, connectivity, count, stride)
+            .map(|v| js_sys::Int32Array::from(v.as_slice()))
+    }
+
+    #[wasm_bindgen(js_name = newIds)]
+    pub fn new_ids(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.new_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = parents)]
+    pub fn parents(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.parents.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = midCoords)]
+    pub fn mid_coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.mid_coords.as_slice())
+    }
+}
+
+/// Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+#[wasm_bindgen]
+pub struct WasmGeomMesh {
+    inner: crate::geom_kernel::GeomMesh,
+}
+
+#[wasm_bindgen]
+impl WasmGeomMesh {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmGeomMesh {
+        WasmGeomMesh { inner: crate::geom_kernel::GeomMesh::new(node_ids, coords) }
+    }
+
+    #[wasm_bindgen(js_name = qualityBlock)]
+    pub fn quality_block(
+        &mut self,
+        category: u32,
+        corners: usize,
+        faces: &[i32],
+        stride: usize,
+        connectivity: &[i32],
+        count: usize,
+    ) -> js_sys::Float64Array {
+        let t = crate::geom_kernel::Topo { category, corners, faces };
+        js_sys::Float64Array::from(self.inner.quality_block(&t, stride, connectivity, count).as_slice())
+    }
+
+    #[wasm_bindgen(js_name = sizeBlock)]
+    pub fn size_block(
+        &mut self,
+        category: u32,
+        corners: usize,
+        faces: &[i32],
+        stride: usize,
+        connectivity: &[i32],
+        count: usize,
+    ) -> js_sys::Float64Array {
+        let t = crate::geom_kernel::Topo { category, corners, faces };
+        js_sys::Float64Array::from(self.inner.size_block(&t, stride, connectivity, count).as_slice())
+    }
+
+    pub fn gradation(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.gradation().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = nodalHByPosition)]
+    pub fn nodal_h_by_position(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.nodal_h_by_position().as_slice())
+    }
+}
+
+/// Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+#[wasm_bindgen]
+pub struct WasmSurfaceTris {
+    inner: crate::surface_tris::SurfaceTris,
+}
+
+#[wasm_bindgen]
+impl WasmSurfaceTris {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32]) -> WasmSurfaceTris {
+        WasmSurfaceTris { inner: crate::surface_tris::SurfaceTris::new(node_ids) }
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, volume: bool, corners: usize, faces: &[i32], stride: usize, connectivity: &[i32], count: usize) {
+        self.inner.add_block(volume, corners, faces, stride, connectivity, count);
+    }
+
+    pub fn finish(&self, volume_only: bool) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.finish(volume_only).as_slice())
+    }
+}
+
+/// Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+#[wasm_bindgen]
+pub struct WasmSurfaceDefects {
+    inner: crate::surface_defects::SurfaceDefects,
+}
+
+#[wasm_bindgen]
+impl WasmSurfaceDefects {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmSurfaceDefects {
+        WasmSurfaceDefects { inner: crate::surface_defects::SurfaceDefects::new(node_ids, coords) }
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, corners: usize, stride: usize, connectivity: &[i32], count: usize) {
+        self.inner.add_block(corners, stride, connectivity, count);
+    }
+
+    #[wasm_bindgen(js_name = faceCount)]
+    pub fn face_count(&self) -> usize {
+        self.inner.face_count()
+    }
+
+    #[wasm_bindgen(js_name = boundaryEdges)]
+    pub fn boundary_edges(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.boundary_edges().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = nonManifoldEdges)]
+    pub fn non_manifold_edges(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.non_manifold_edges().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = inconsistentFaces)]
+    pub fn inconsistent_faces(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.inconsistent_faces().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = degenerateFaces)]
+    pub fn degenerate_faces(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.degenerate_faces().as_slice())
     }
 }

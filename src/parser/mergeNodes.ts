@@ -26,37 +26,20 @@ export interface MergeNodesResult {
   constraintsDropped: number;
 }
 
-export function mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResult {
-  const tol = tolerance > 0 ? tolerance : 1e-6;
+/**
+ * Rebuilds a model around a node-id merge map (roadmap item 93): surviving
+ * nodes keep their order, connectivity / SubModelPart / nodal-field references
+ * follow their representative (a representative's own record wins), constraints
+ * that became self-referential are dropped and pruned from parts. Shared by
+ * `mergeNodes` (representatives from a tolerance grid) and `collapseSlivers`
+ * (representatives from collapsed edges) so fields and parts follow merged
+ * nodes under exactly one rule.
+ */
+export function applyNodeMergeMap(
+  model: MdpaModel,
+  resolve: (id: number) => number
+): MergeNodesResult {
   const idx = nodeIndexMap(model);
-
-  // Group nodes by rounded-coordinate key; representative = lowest id in group.
-  const rep = new Map<number, number>(); // oldId → representative id
-  const groupRep = new Map<string, number>();
-  for (let i = 0; i < model.nodeCount; i++) {
-    const id = model.nodeIds[i];
-    const s = i * 3;
-    const key =
-      `${Math.round(model.coords[s] / tol)}:` +
-      `${Math.round(model.coords[s + 1] / tol)}:` +
-      `${Math.round(model.coords[s + 2] / tol)}`;
-    const existing = groupRep.get(key);
-    if (existing === undefined) {
-      groupRep.set(key, id);
-      rep.set(id, id);
-    } else {
-      const r = Math.min(existing, id);
-      groupRep.set(key, r);
-      rep.set(id, r);
-    }
-  }
-  // A group's representative might have been lowered after earlier members were
-  // recorded; resolve every node to the final group representative.
-  const resolve = (id: number): number => {
-    let r = rep.get(id)!;
-    while (rep.get(r)! !== r) r = rep.get(r)!;
-    return r;
-  };
 
   const merged = model.nodeCount - new Set([...model.nodeIds].map(resolve)).size;
   if (merged === 0) return { model, merged: 0, constraintsDropped: 0 };
@@ -166,6 +149,40 @@ export function mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResul
     merged,
     constraintsDropped,
   };
+}
+
+export function mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResult {
+  const tol = tolerance > 0 ? tolerance : 1e-6;
+
+  // Group nodes by rounded-coordinate key; representative = lowest id in group.
+  const rep = new Map<number, number>(); // oldId → representative id
+  const groupRep = new Map<string, number>();
+  for (let i = 0; i < model.nodeCount; i++) {
+    const id = model.nodeIds[i];
+    const s = i * 3;
+    const key =
+      `${Math.round(model.coords[s] / tol)}:` +
+      `${Math.round(model.coords[s + 1] / tol)}:` +
+      `${Math.round(model.coords[s + 2] / tol)}`;
+    const existing = groupRep.get(key);
+    if (existing === undefined) {
+      groupRep.set(key, id);
+      rep.set(id, id);
+    } else {
+      const r = Math.min(existing, id);
+      groupRep.set(key, r);
+      rep.set(id, r);
+    }
+  }
+  // A group's representative might have been lowered after earlier members were
+  // recorded; resolve every node to the final group representative.
+  const resolve = (id: number): number => {
+    let r = rep.get(id)!;
+    while (rep.get(r)! !== r) r = rep.get(r)!;
+    return r;
+  };
+
+  return applyNodeMergeMap(model, resolve);
 }
 
 function collapseField(field: FieldData, resolve: (id: number) => number): FieldData {

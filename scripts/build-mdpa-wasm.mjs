@@ -61,6 +61,12 @@ run("wasm-bindgen", [
   WASM_IN,
 ]);
 
+// The webview cannot load the nodejs-target glue; it gets the --target web build
+// (initSync with bytes it fetches itself), copied into media/ by esbuild.js.
+const WEB_OUT_DIR = path.join(REPO_ROOT, "src", "parser", "wasm", "mdpa-core-web");
+fs.mkdirSync(WEB_OUT_DIR, { recursive: true });
+run("wasm-bindgen", ["--target", "web", "--out-dir", WEB_OUT_DIR, "--out-name", "mdpa_core", WASM_IN]);
+
 const wasmOut = path.join(OUT_DIR, "mdpa_core_bg.wasm");
 const sizeKb = (fs.statSync(wasmOut).size / 1024).toFixed(1);
 console.log(

@@ -14,7 +14,7 @@
 //   - Max angle (deg)     : volume -> max dihedral angle; surface -> max interior angle.
 //   - Size gradation      : per node, max / min characteristic length of touching elements.
 
-import { MdpaModel } from "./types";
+import { EntityBlock, MdpaModel } from "./types";
 import { VtkCellType } from "./geometryMap";
 
 export type QualityBand = "good" | "acceptable" | "bad" | "unacceptable";
@@ -38,6 +38,8 @@ export interface MetricResult {
   histogram: { edges: number[]; counts: number[]; bandOfBin: QualityBand[] };
   /** Entity ids in the bad/unacceptable bands (empty for per-node metrics). */
   badEntityIds: number[];
+  /** The bad entities' metric values, parallel to `badEntityIds`. */
+  badEntityValues: number[];
   /** True for element-level metrics that support in-view highlighting. */
   perElement: boolean;
   /** Share of bad+unacceptable above which the metric is considered failing. */
@@ -53,8 +55,8 @@ export interface QualityReport {
 }
 
 // --- topology -----------------------------------------------------------
-type Category = "point" | "line" | "surface" | "volume" | "unknown";
-interface Topo {
+export type Category = "point" | "line" | "surface" | "volume" | "unknown";
+export interface Topo {
   corners: number;
   category: Category;
   faces?: number[][];
@@ -94,7 +96,7 @@ const PYRAMID_FACES = [
   [3, 0, 4],
 ];
 
-function topo(cellType?: number): Topo {
+export function topo(cellType?: number): Topo {
   switch (cellType) {
     case C.VERTEX:
       return { corners: 1, category: "point" };
@@ -312,7 +314,11 @@ const SPECS: Record<string, MetricSpec> = {
 
 const HIST_BINS = 28;
 
-export function finalize(spec: MetricSpec, values: number[], badEntityIds: number[]): MetricResult {
+export function finalize(
+  spec: MetricSpec,
+  values: number[],
+  bad: { id: number; value: number }[]
+): MetricResult {
   const bands: Record<QualityBand, number> = {
     good: 0,
     acceptable: 0,
@@ -374,14 +380,42 @@ export function finalize(spec: MetricSpec, values: number[], badEntityIds: numbe
     bands,
     bandPct,
     histogram: { edges, counts, bandOfBin },
-    badEntityIds,
+    badEntityIds: bad.map((b) => b.id),
+    badEntityValues: bad.map((b) => b.value),
     perElement: spec.perElement,
     failed,
   };
 }
 
+/**
+ * The bad entities of one metric ordered worst-first (roadmap item 93): the
+ * smallest value first when larger is better (a min-angle metric), the largest
+ * first otherwise, ties broken by the smaller entity id. Empty for per-node
+ * metrics and for metrics with no bad entities.
+ */
+export function worstOrder(
+  metric: Pick<MetricResult, "badEntityIds" | "badEntityValues" | "higherIsBetter">
+): number[] {
+  const pairs = metric.badEntityIds.map((id, i) => ({ id, value: metric.badEntityValues[i] ?? NaN }));
+  const finite = pairs.filter((p) => Number.isFinite(p.value));
+  finite.sort((a, b) =>
+    metric.higherIsBetter ? a.value - b.value || a.id - b.id : b.value - a.value || a.id - b.id
+  );
+  return finite.map((p) => p.id);
+}
+
 // --- main entry ---------------------------------------------------------
-export function computeMeshQuality(model: MdpaModel): QualityReport {
+/**
+ * Optional accelerator for the per-cell geometry (roadmap item 87, Phase 3c):
+ * `block` returns `[edgeRatio, minAngle, maxAngle, charLen]` per cell (NaN for a
+ * skipped cell) and `gradation` the per-node max/min charLen in first-touch order.
+ */
+export interface QualityKernel {
+  block(block: EntityBlock, t: Topo): Float64Array;
+  gradation(): ArrayLike<number>;
+}
+
+export function computeMeshQuality(model: MdpaModel, kernel?: QualityKernel): QualityReport {
   // nodeId (1-based Kratos id) -> coord index.
   const nodeIndex = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
@@ -406,9 +440,9 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
   const edgeRatioValues: number[] = [];
   const minAngleValues: number[] = [];
   const maxAngleValues: number[] = [];
-  const edgeRatioBad: number[] = [];
-  const minAngleBad: number[] = [];
-  const maxAngleBad: number[] = [];
+  const edgeRatioBad: { id: number; value: number }[] = [];
+  const minAngleBad: { id: number; value: number }[] = [];
+  const maxAngleBad: { id: number; value: number }[] = [];
 
   // Per-node smallest / largest touching element characteristic length.
   const nodeMinLen = new Map<number, number>();
@@ -418,10 +452,37 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
   let elementCount = 0;
   let analyzedCount = 0;
 
+  const record = (block: EntityBlock, i: number, g: CellGeometry) => {
+    analyzedCount++;
+    elementTypes.add(block.name);
+    const id = block.entityIds[i];
+
+    edgeRatioValues.push(g.edgeRatio);
+    minAngleValues.push(g.minAngle);
+    maxAngleValues.push(g.maxAngle);
+
+    const erBand = classify(g.edgeRatio, SPECS.edgeRatio.thresholds, false);
+    if (erBand === "bad" || erBand === "unacceptable") edgeRatioBad.push({ id, value: g.edgeRatio });
+    const minBand = classify(g.minAngle, SPECS.minAngle.thresholds, true);
+    if (minBand === "bad" || minBand === "unacceptable") minAngleBad.push({ id, value: g.minAngle });
+    const maxBand = classify(g.maxAngle, SPECS.maxAngle.thresholds, false);
+    if (maxBand === "bad" || maxBand === "unacceptable") maxAngleBad.push({ id, value: g.maxAngle });
+  };
+
   for (const block of blocks) {
     const t = topo(block.vtkCellType);
     elementCount += block.count;
     if (t.category !== "surface" && t.category !== "volume") continue;
+
+    if (kernel) {
+      const v = kernel.block(block, t);
+      for (let i = 0; i < block.count; i++) {
+        const e = v[i * 4];
+        if (Number.isNaN(e)) continue;
+        record(block, i, { edgeRatio: e, minAngle: v[i * 4 + 1], maxAngle: v[i * 4 + 2], charLen: v[i * 4 + 3] });
+      }
+      continue;
+    }
 
     for (let i = 0; i < block.count; i++) {
       const base = i * block.stride;
@@ -440,22 +501,7 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
       const g = cellGeometry(pts, t);
       if (!g) continue;
 
-      analyzedCount++;
-      elementTypes.add(block.name);
-      const id = block.entityIds[i];
-
-      edgeRatioValues.push(g.edgeRatio);
-      minAngleValues.push(g.minAngle);
-      maxAngleValues.push(g.maxAngle);
-
-      if (classify(g.edgeRatio, SPECS.edgeRatio.thresholds, false) === "bad" ||
-          classify(g.edgeRatio, SPECS.edgeRatio.thresholds, false) === "unacceptable") {
-        edgeRatioBad.push(id);
-      }
-      const minBand = classify(g.minAngle, SPECS.minAngle.thresholds, true);
-      if (minBand === "bad" || minBand === "unacceptable") minAngleBad.push(id);
-      const maxBand = classify(g.maxAngle, SPECS.maxAngle.thresholds, false);
-      if (maxBand === "bad" || maxBand === "unacceptable") maxAngleBad.push(id);
+      record(block, i, g);
 
       // Gradation bookkeeping: update each touching node with this charLen.
       for (let k = 0; k < t.corners; k++) {
@@ -469,9 +515,14 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
   }
 
   const gradationValues: number[] = [];
-  for (const [nid, minL] of nodeMinLen) {
-    const maxL = nodeMaxLen.get(nid)!;
-    if (minL > 0) gradationValues.push(maxL / minL);
+  if (kernel) {
+    const g = kernel.gradation();
+    for (let i = 0; i < g.length; i++) gradationValues.push(g[i]);
+  } else {
+    for (const [nid, minL] of nodeMinLen) {
+      const maxL = nodeMaxLen.get(nid)!;
+      if (minL > 0) gradationValues.push(maxL / minL);
+    }
   }
 
   const metrics: MetricResult[] = [

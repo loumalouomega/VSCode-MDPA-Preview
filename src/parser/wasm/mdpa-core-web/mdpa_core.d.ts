@@ -1,0 +1,281 @@
+/* tslint:disable */
+/* eslint-disable */
+
+/**
+ * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+ */
+export class WasmGeomMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    gradation(): Float64Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodalHByPosition(): Float64Array;
+    qualityBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+    sizeBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+}
+
+/**
+ * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
+ */
+export class WasmMdpaStreamParser {
+    free(): void;
+    [Symbol.dispose](): void;
+    feedChunk(chunk: Uint8Array | number[]): void;
+    feedLine(line: string): void;
+    finish(): WasmParsedMdpa;
+    constructor();
+}
+
+/**
+ * Streaming summary scanner (`MdpaSummaryScanner`).
+ */
+export class WasmMdpaSummaryScanner {
+    free(): void;
+    [Symbol.dispose](): void;
+    feedChunk(chunk: Uint8Array | number[]): void;
+    feedLine(line: string): void;
+    finishJson(): string;
+    constructor();
+}
+
+/**
+ * Builder for serializing an `MdpaModel` to UTF-8 bytes without JSON-encoding numeric arrays.
+ */
+export class WasmMdpaWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], property_ids: Int32Array | number[] | null | undefined, connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[], fixed?: Uint8Array | number[] | null): void;
+    addSubpartIds(ids: Int32Array | number[]): void;
+    buildBytes(): Uint8Array;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
+ * Solver element-quality kernels (Phase 2). One node table, many blocks.
+ */
+export class WasmMetricsMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Six values per cell: scaledJacobian, skewness, warpage, taper, radiusRatio,
+     * measure. `NaN` = not applicable.
+     */
+    block(connectivity: Int32Array | number[], count: number, stride: number, shape_id: number, need: number, decomp_kind: number, decomp: Int32Array | number[]): Float64Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+}
+
+/**
+ * Result of parsing an MDPA document. Holds typed arrays in WASM linear memory
+ * until extracted via bulk-copy getters and freed.
+ */
+export class WasmParsedMdpa {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    blockPropertyIds(idx: number): Int32Array | undefined;
+    coords(): Float32Array;
+    fieldFixed(idx: number): Uint8Array | undefined;
+    fieldIds(idx: number): Int32Array;
+    fieldValues(idx: number): Float64Array;
+    metaJson(): string;
+    nodeIds(): Int32Array;
+    subpartIds(flat_idx: number): Int32Array;
+}
+
+/**
+ * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+ */
+export class WasmQuadraticBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * New connectivity (corners then mid-edge ids), or `undefined` when the
+     * cell type has no quadratic counterpart.
+     */
+    convertBlock(vtk_type: number, connectivity: Int32Array | number[], count: number, stride: number): Int32Array | undefined;
+    midCoords(): Float32Array;
+    newIds(): Int32Array;
+    constructor(node_ids: Int32Array | number[], node_count: number, coords: Float32Array | number[], next_id: number);
+    parents(): Int32Array;
+}
+
+/**
+ * Boundary-skin extraction (roadmap item 87, Phase 2).
+ */
+export class WasmSkinExtractor {
+    free(): void;
+    [Symbol.dispose](): void;
+    addSurfaceBlock(vtk_type: number, connectivity: Int32Array | number[], count: number, stride: number): void;
+    addVolumeBlock(vtk_type: number, connectivity: Int32Array | number[], count: number, stride: number): void;
+    finish(): number;
+    groupConnectivity(idx: number): Int32Array;
+    groupCount(): number;
+    groupEntityIds(idx: number): Int32Array;
+    groupFaceCount(idx: number): number;
+    groupStride(idx: number): number;
+    groupVtkType(idx: number): number;
+    constructor(node_ids: Int32Array | number[]);
+}
+
+/**
+ * STL parse result (roadmap item 87, Phase 3a).
+ */
+export class WasmStlResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    coords(): Float32Array;
+    /**
+     * `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+    solidConnectivity(idx: number): Int32Array;
+    solidEntityIds(idx: number): Int32Array;
+}
+
+/**
+ * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceDefects {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(corners: number, stride: number, connectivity: Int32Array | number[], count: number): void;
+    boundaryEdges(): Int32Array;
+    degenerateFaces(): Uint32Array;
+    faceCount(): number;
+    inconsistentFaces(): Uint32Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nonManifoldEdges(): Int32Array;
+}
+
+/**
+ * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceTris {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(volume: boolean, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): void;
+    finish(volume_only: boolean): Uint32Array;
+    constructor(node_ids: Int32Array | number[]);
+}
+
+/**
+ * Parse an entire UTF-8 MDPA buffer in one shot.
+ */
+export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
+
+/**
+ * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
+    readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly parseMdpaBytes: (a: number, b: number) => number;
+    readonly parseStlBytes: (a: number, b: number) => number;
+    readonly wasmgeommesh_gradation: (a: number) => any;
+    readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
+    readonly wasmgeommesh_qualityBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmgeommesh_sizeBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
+    readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
+    readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
+    readonly wasmmdpastreamparser_new: () => number;
+    readonly wasmmdpasummaryscanner_feedChunk: (a: number, b: number, c: number) => void;
+    readonly wasmmdpasummaryscanner_feedLine: (a: number, b: number, c: number) => void;
+    readonly wasmmdpasummaryscanner_finishJson: (a: number) => [number, number, number, number];
+    readonly wasmmdpasummaryscanner_new: () => number;
+    readonly wasmmdpawriter_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmmdpawriter_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmmdpawriter_addSubpartIds: (a: number, b: number, c: number) => void;
+    readonly wasmmdpawriter_buildBytes: (a: number) => any;
+    readonly wasmmdpawriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmetricsmesh_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
+    readonly wasmmetricsmesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmparsedmdpa_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_coords: (a: number) => any;
+    readonly wasmparsedmdpa_fieldFixed: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_fieldIds: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_fieldValues: (a: number, b: number) => any;
+    readonly wasmparsedmdpa_metaJson: (a: number) => [number, number, number, number];
+    readonly wasmparsedmdpa_nodeIds: (a: number) => any;
+    readonly wasmparsedmdpa_subpartIds: (a: number, b: number) => any;
+    readonly wasmquadraticbuilder_convertBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly wasmquadraticbuilder_midCoords: (a: number) => any;
+    readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmquadraticbuilder_newIds: (a: number) => any;
+    readonly wasmquadraticbuilder_parents: (a: number) => any;
+    readonly wasmskinextractor_addSurfaceBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmskinextractor_addVolumeBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmskinextractor_finish: (a: number) => number;
+    readonly wasmskinextractor_groupConnectivity: (a: number, b: number) => any;
+    readonly wasmskinextractor_groupCount: (a: number) => number;
+    readonly wasmskinextractor_groupEntityIds: (a: number, b: number) => any;
+    readonly wasmskinextractor_groupFaceCount: (a: number, b: number) => number;
+    readonly wasmskinextractor_groupStride: (a: number, b: number) => number;
+    readonly wasmskinextractor_groupVtkType: (a: number, b: number) => number;
+    readonly wasmskinextractor_new: (a: number, b: number) => number;
+    readonly wasmstlresult_coords: (a: number) => any;
+    readonly wasmstlresult_metaJson: (a: number) => [number, number];
+    readonly wasmstlresult_solidConnectivity: (a: number, b: number) => any;
+    readonly wasmstlresult_solidEntityIds: (a: number, b: number) => any;
+    readonly wasmsurfacedefects_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmsurfacedefects_boundaryEdges: (a: number) => any;
+    readonly wasmsurfacedefects_degenerateFaces: (a: number) => any;
+    readonly wasmsurfacedefects_faceCount: (a: number) => number;
+    readonly wasmsurfacedefects_inconsistentFaces: (a: number) => any;
+    readonly wasmsurfacedefects_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmsurfacedefects_nonManifoldEdges: (a: number) => any;
+    readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmsurfacetris_finish: (a: number, b: number) => any;
+    readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

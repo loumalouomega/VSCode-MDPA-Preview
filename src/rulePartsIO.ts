@@ -26,7 +26,8 @@ import {
   summarizeRuleIds,
   validateRuleParts,
 } from "./parser/ruleParts";
-import { QualityReport, computeMeshQuality } from "./parser/meshQuality";
+import { QualityReport } from "./parser/meshQuality";
+import { computeMeshQuality } from "./parser/meshGeometryHost";
 import { findSubModelPart } from "./parser/subModelPartExtract";
 import { MdpaModel } from "./parser/types";
 

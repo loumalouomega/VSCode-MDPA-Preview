@@ -607,13 +607,19 @@ async function summarizeMdpa(fsPath: string, fileSize: number): Promise<MeshSumm
   // Not a header read, and the module header says why: MDPA declares no counts,
   // so this streams the file. What it avoids is the allocation, not the I/O.
   s.cost = "scan";
-  const { isMdpaWasmAvailable, scanMdpaFileWasm } = await import("./mdpaWasm");
-  let r: import("./mdpaParser").MdpaScanResult;
+  const { isMdpaWasmAvailable, isWasmFault, retireMdpaWasm, scanMdpaFileWasm } = await import("./mdpaWasm");
+  let r: import("./mdpaParser").MdpaScanResult | undefined;
   if (isMdpaWasmAvailable()) {
-    const scanned = await scanMdpaFileWasm(fsPath);
-    s.bytesRead = scanned.bytesRead;
-    r = scanned.result;
-  } else {
+    try {
+      const scanned = await scanMdpaFileWasm(fsPath);
+      s.bytesRead = scanned.bytesRead;
+      r = scanned.result;
+    } catch (err) {
+      if (!isWasmFault(err)) throw err;
+      retireMdpaWasm(err);
+    }
+  }
+  if (r === undefined) {
     const { MdpaSummaryScanner } = await import("./mdpaParser");
     const scanner = new MdpaSummaryScanner();
     s.bytesRead = await scanLines(fsPath, (line) => {

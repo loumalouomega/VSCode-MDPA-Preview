@@ -33,7 +33,9 @@ for (const theme of ["dark", "light", "hc"]) {
   await page.waitForTimeout(500);
   const clipped = await page.evaluate(() =>
     [...document.querySelectorAll("#sidebar button, #sidebar label, #toolbar button, #menubar button")]
-      .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== "visible" && e.clientWidth > 0)
+      // Intentional ellipsis (long data names: block and auto-generated
+      // condition ids) is handled truncation, not a clipped control.
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== "visible" && getComputedStyle(e).textOverflow !== "ellipsis" && e.clientWidth > 0)
       .map((e) => (e.id || e.textContent || "").trim().slice(0, 40)));
   const bracketed = await page.evaluate(() => (document.getElementById("toolbar")?.innerText ?? "").includes("["));
   if (clipped.length || !bracketed) { failed = true; console.error(theme, "clipped:", clipped, "bracketed:", bracketed); }

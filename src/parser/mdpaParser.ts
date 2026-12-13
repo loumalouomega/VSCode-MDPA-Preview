@@ -25,8 +25,11 @@ import {
 } from "./constraintsParser";
 import {
   isMdpaWasmAvailable,
+  isWasmFault,
   parseMdpaFileWasm,
   parseMdpaWasm,
+  retireMdpaWasm,
+  wasmOrFallback,
 } from "./mdpaWasm";
 
 type SubListKey =
@@ -653,7 +656,7 @@ export function parseMdpaTs(text: string): MdpaModel {
 
 export function parseMdpa(text: string): MdpaModel {
   if (isMdpaWasmAvailable()) {
-    return parseMdpaWasm(text);
+    return wasmOrFallback(() => parseMdpaWasm(text), () => parseMdpaTs(text));
   }
   return parseMdpaTs(text);
 }
@@ -761,7 +764,12 @@ export async function parseMdpaFile(
   signal?: AbortSignal
 ): Promise<MdpaModel> {
   if (isMdpaWasmAvailable()) {
-    return parseMdpaFileWasm(fsPath, onProgress, signal);
+    try {
+      return await parseMdpaFileWasm(fsPath, onProgress, signal);
+    } catch (err) {
+      if (!isWasmFault(err)) throw err;
+      retireMdpaWasm(err);
+    }
   }
   return parseMdpaFileTs(fsPath, onProgress, signal);
 }

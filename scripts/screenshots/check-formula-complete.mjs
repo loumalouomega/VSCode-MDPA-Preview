@@ -32,6 +32,17 @@ try {
   await page.waitForTimeout(500);
 
   // 1. Open Field calculator and type 2 letters of a field ("pr" -> pressure / velocity_x, etc.)
+  // (The form lives in the sidebar EDIT section, collapsed by default.)
+  await page.evaluate(() => {
+    const sub = [...document.querySelectorAll(".sb-subsection")].find((s) =>
+      s.textContent.includes("Fields")
+    );
+    sub?.querySelector("button")?.click();
+    [...document.querySelectorAll(".edit-form-title")]
+      .find((b) => b.textContent.includes("Field calculator"))
+      ?.click();
+  });
+  await page.waitForSelector("#calc-expr:visible", { timeout: 5000 });
   await page.click("#calc-expr", { force: true });
   await page.type("#calc-expr", "cl");
   await page.waitForSelector("#formula-complete:not(.hidden)", { timeout: 5000 });
@@ -49,7 +60,7 @@ try {
   if (!acceptedCalc.startsWith("clamp(")) fail(`Expected clamp(, got ${acceptedCalc}`);
 
   // 2. Variables row: add a formula row, type 2 letters, accept
-  await page.click("#vars-add");
+  await page.click("#var-add");
   const varExpr = await page.waitForSelector(".edit-expr-input", { timeout: 5000 });
   await varExpr.click();
   await varExpr.type("sq");

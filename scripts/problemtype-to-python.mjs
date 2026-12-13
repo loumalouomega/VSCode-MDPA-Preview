@@ -69,6 +69,11 @@ function fieldSrc(f, indent) {
   // Roadmap item 56: the time-value capability the field declares.
   if (f.temporal !== undefined) args.push(`temporal=${py(f.temporal)}`);
   if (f.table !== undefined) args.push(`table=${py(f.table)}`);
+  // Roadmap item 103: a solver-consumed table renders the same grid but is
+  // never converted to a csv_table process value.
+  if (f.solverTable !== undefined) {
+    args.push(`solver_table=${py(f.solverTable)}`);
+  }
   return `${pad}field(${args.join(", ")})`;
 }
 

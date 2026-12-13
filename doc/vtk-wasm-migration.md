@@ -61,7 +61,7 @@ Evidence is written to `out/vtk-wasm-eval/results/` (gitignored) by `scripts/vtk
 
 ## CSP delta
 
-The VTK-wasm preview's policy is the shipped policy plus exactly two tokens; `'unsafe-eval'` never appears.
+Since roadmap item 87 Phase 4 every preview (not only VTK-wasm) carries these two tokens, because the webview also loads the Rust core; `'unsafe-eval'` never appears.
 
 | Token | Why |
 |---|---|

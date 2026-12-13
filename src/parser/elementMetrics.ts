@@ -7,7 +7,7 @@
 import { MdpaModel } from "./types";
 import { decompositionFor } from "./cellDecomposition";
 import { MetricResult, finalize, classify } from "./meshQuality";
-import { loadMdpaWasm } from "./mdpaWasm";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback, type MdpaWasmModule } from "./mdpaWasm";
 import {
   SOLVER_METRIC_KEYS,
   SOLVER_SPECS,
@@ -47,6 +47,15 @@ function flatDecomposition(cellType: number | undefined): { kind: number; flat: 
 export function computeSolverMetrics(model: MdpaModel, keys: readonly SolverMetricKey[] = SOLVER_METRIC_KEYS): MetricResult[] {
   const wasm = loadMdpaWasm();
   if (!wasm?.WasmMetricsMesh) return computeSolverMetricsTs(model, keys);
+  const Mesh = wasm.WasmMetricsMesh;
+  return wasmOrFallback(() => computeSolverMetricsWasm(model, keys, Mesh), () => computeSolverMetricsTs(model, keys));
+}
+
+function computeSolverMetricsWasm(
+  model: MdpaModel,
+  keys: readonly SolverMetricKey[],
+  Mesh: NonNullable<MdpaWasmModule["WasmMetricsMesh"]>
+): MetricResult[] {
   const wanted = new Set(keys);
   let blocks = model.blocks.filter((b) => b.kind === "Elements");
   if (blocks.length === 0) blocks = model.blocks.filter((b) => decompositionFor(b.vtkCellType).corners > 0);
@@ -54,18 +63,18 @@ export function computeSolverMetrics(model: MdpaModel, keys: readonly SolverMetr
   const values: Record<SolverMetricKey, number[]> = {
     scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
   };
-  const bad: Record<SolverMetricKey, number[]> = {
+  const bad: Record<SolverMetricKey, { id: number; value: number }[]> = {
     scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
   };
   const push = (k: SolverMetricKey, v: number, id: number): void => {
     if (!Number.isFinite(v) || !wanted.has(k)) return;
     values[k].push(v);
     const band = classify(v, SOLVER_SPECS[k].thresholds, SOLVER_SPECS[k].higherIsBetter);
-    if (band === "bad" || band === "unacceptable") bad[k].push(id);
+    if (band === "bad" || band === "unacceptable") bad[k].push({ id, value: v });
   };
   const slots: SolverMetricKey[] = ["scaledJacobian", "skewness", "warpage", "taper", "radiusRatio"];
 
-  const mesh = new wasm.WasmMetricsMesh(model.nodeIds.subarray(0, model.nodeCount), model.coords.subarray(0, model.nodeCount * 3));
+  const mesh = new Mesh(model.nodeIds.subarray(0, model.nodeCount), model.coords.subarray(0, model.nodeCount * 3));
   try {
     for (const block of blocks) {
       const shape = shapeOf(block.vtkCellType);
@@ -122,7 +131,7 @@ export function computeSolverMetrics(model: MdpaModel, keys: readonly SolverMetr
       }
     }
   } finally {
-    mesh.free();
+    freeQuietly(mesh);
   }
 
   const out: MetricResult[] = [];

@@ -108,6 +108,20 @@ async function buildOpScene(op) {
         label: "Quadratic → Linear",
       };
     }
+    case "quadraticField": {
+      // A quadratic mesh carrying a QUADRATIC nodal field (x^2 is exact at
+      // the mid-side nodes, so a corner-only contour would visibly miss the
+      // analytic isoline — the case roadmap item 38 exists for).
+      const quadratic = linearToQuadratic(hexGrid(4, 4, 2)).model;
+      return {
+        model: fieldCalcModel(quadratic, {
+          expr: "x^2",
+          location: "Nodal",
+          output: "TEMP",
+        }).model,
+        label: "Quadratic field (x^2)",
+      };
+    }
     case "simplexify": {
       const before = hexGrid(2, 2, 2);
       return { model: sideBySide(before, simplexifyModel(before).model), label: "Simplexify" };
@@ -454,6 +468,7 @@ async function main() {
     : "";
   const bodyAttrs =
     (renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${MEDIA_REL}/vtk-wasm"` : "") +
+    (process.env.HARNESS_CORE === "1" ? ` data-mdpa-core-base="${MEDIA_REL}/mdpa-core"` : "") +
     (process.env.HARNESS_RIBBON === "1" ? ` data-ribbon="1"` : "");
   // The page shape lives in src/parser/headlessRender.ts (shared with MCP
   // `view_render`) — this script only assembles this scene's messages.

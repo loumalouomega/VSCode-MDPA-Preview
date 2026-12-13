@@ -23,6 +23,21 @@ const fail = (m) => {
 const last = async () => (await page.evaluate(() => (window.SENT_MESSAGES ?? []).filter((m) => m.type === "ptState").pop()))?.state;
 try {
   await page.goto("file://" + path.join(harnessDir, "index.html"));
+  await page.waitForSelector("#pt-select", { timeout: 30000 });
+  // initialVelocity is a fluid initial condition; the harness lands on structural.
+  await page.selectOption("#pt-select", "fluid");
+  await page.waitForTimeout(400);
+  // Assignments are added through the condition picker now: choose the
+  // condition and assign it to the default part.
+  await page.evaluate(() => {
+    const root = document.getElementById("pt-assignments");
+    const condSel = [...root.querySelectorAll("select")].find((s) =>
+      [...s.options].some((o) => o.value === "initialVelocity")
+    );
+    condSel.value = "initialVelocity";
+    condSel.dispatchEvent(new Event("change", { bubbles: true }));
+    [...root.querySelectorAll("button")].find((b) => b.title.includes("Assign the condition"))?.click();
+  });
   await page.waitForSelector('#pt-assignments .pt-assign[data-condition-id="initialVelocity"]', { timeout: 30000 });
   await page.waitForTimeout(400);
 
@@ -37,6 +52,8 @@ try {
   if ((await inputs.count()) < 2) fail("the field-source form does not ask for file and field");
   await inputs.nth(0).fill("prev.vtu");
   await inputs.nth(1).fill("VELOCITY");
+  // The form commits on change (i.e. on blur): Tab out so both rows post.
+  await inputs.nth(1).press("Tab");
   await page.waitForTimeout(700);
   let st = await last();
   const v = st?.assignments?.find((a) => a.conditionId === "initialVelocity")?.values?.value;

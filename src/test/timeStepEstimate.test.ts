@@ -127,3 +127,57 @@ test("validateFluidTimeStepping accepts defaults, refuses bad adaptive values", 
   const warn = validateFluidTimeStepping({ timeStepMode: "adaptive", timeStep: 1, courantTarget: 1, minDeltaTime: 1e-4, maxDeltaTime: 0.1 });
   assert.ok(warn.some((i) => i.severity === "warning" && /outside/.test(i.message)));
 });
+
+test("suggested end time defaults to five flow-through times with implied counts", () => {
+  const bar = tetBar(10);
+  const diag = Math.hypot(10, 1, 1);
+  const e = estimateTimeStep(bar, { refVelocity: 2, courant: 1, safety: 1, endTime: 25, outputInterval: 5 });
+  assert.ok(e.available);
+  if (e.available) {
+    assert.ok(Math.abs(e.flowThroughTime - diag / 2) < 1e-9);
+    assert.ok(e.suggestion);
+    assert.equal(e.suggestion.flowThroughs, 5);
+    assert.ok(Math.abs(e.suggestion.endTime - 5 * e.flowThroughTime) < 1e-9);
+    assert.equal(e.suggestion.steps, Math.ceil(e.suggestion.endTime / e.dt));
+    assert.equal(e.suggestion.frames, Math.floor(e.suggestion.endTime / 5) + 1);
+    assert.ok(e.suggestion.storage && e.suggestion.storage.maxBytes > 0);
+    // 25 s sits inside the band (2 flow-throughs … 3× the suggestion): no warning.
+    assert.equal(e.endTimeWarning, undefined);
+  }
+});
+
+test("a custom flow-through count rescales the suggestion", () => {
+  const bar = tetBar(4);
+  const e = estimateTimeStep(bar, { refVelocity: 1, courant: 1, safety: 1, flowThroughs: 2 });
+  assert.ok(e.available);
+  if (e.available) {
+    assert.equal(e.suggestion?.flowThroughs, 2);
+    assert.ok(Math.abs((e.suggestion?.endTime ?? 0) - 2 * e.flowThroughTime) < 1e-9);
+  }
+});
+
+test("end times far off the suggestion warn, inside the band stays quiet", () => {
+  const bar = tetBar(10);
+  const ft = Math.hypot(10, 1, 1) / 2;
+  const short = estimateTimeStep(bar, { refVelocity: 2, courant: 1, safety: 1, endTime: ft });
+  assert.ok(short.available);
+  if (short.available) assert.match(short.endTimeWarning ?? "", /may not have crossed/);
+  const long = estimateTimeStep(bar, { refVelocity: 2, courant: 1, safety: 1, endTime: 16 * ft });
+  assert.ok(long.available);
+  if (long.available) assert.match(long.endTimeWarning ?? "", /more than 3/);
+  const inside = estimateTimeStep(bar, { refVelocity: 2, courant: 1, safety: 1, endTime: 5 * ft });
+  assert.ok(inside.available);
+  if (inside.available) assert.equal(inside.endTimeWarning, undefined);
+});
+
+test("describeEstimate names the suggestion and the warning", async () => {
+  const { describeEstimate } = await import("../problemtype/timeStepEstimate");
+  const bar = tetBar(4);
+  const e = estimateTimeStep(bar, { refVelocity: 1, courant: 1, safety: 1, endTime: 0.01 });
+  assert.ok(e.available);
+  if (e.available) {
+    const lines = describeEstimate(e);
+    assert.ok(lines.some((l) => /Suggested end time/.test(l) && /flow-through times/.test(l)));
+    assert.ok(lines.some((l) => /may not have crossed/.test(l)));
+  }
+});

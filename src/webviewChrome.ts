@@ -129,6 +129,7 @@ export const STATUSBAR_HTML = `<div id="statusbar">
       <span id="sb-count-model" class="ui-num" title="Nodes, elements and conditions in the loaded model" hidden></span>
       <span id="sb-count-frame" class="ui-num" title="Position on the timeline" hidden></span>
       <span id="sb-cursor" class="ui-num" title="The last entity and node picked in Inspect mode" hidden></span>
+      <span id="sb-follow" class="ui-num" title="The camera is following a node through the timeline (Esc or any camera move stops it)" hidden></span>
     </div>`;
 
 /**
@@ -301,6 +302,9 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
         <button type="button" class="file-menu-item" data-action="layout:2x1" role="menuitemcheckbox" title="Two viewports stacked, each with its own camera">${ic("grid")}<span>Layout: Stacked</span></button>
         <button type="button" class="file-menu-item" data-action="layout:2x2" role="menuitemcheckbox" title="Four viewports, each with its own camera">${ic("grid")}<span>Layout: Quad</span></button>
         <div class="file-menu-sep"></div>
+        <div class="file-menu-group-label" role="presentation">View templates</div>
+        <div id="view-template-list"></div>
+        <div class="file-menu-sep"></div>
         <button type="button" class="file-menu-item" data-action="screenshot" role="menuitem" title="Save the current view as a PNG">${ic("screenshot")}<span>Screenshot…</span></button>
         <button type="button" class="file-menu-item" data-action="record" role="menuitem" title="Record the view as a video or a PNG sequence — a time-series playthrough, or a camera turntable">${ic("screenshot")}<span>Record…</span></button>
         <button type="button" class="file-menu-item" data-action="commandLine" role="menuitem" title="Focus the command line — type any operation or action (press / from the viewport)">${ic("edit")}<span>Command line</span></button>
@@ -466,6 +470,13 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
             </div>
           </div>
           <div class="edit-form collapsed">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Collapse slivers</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field"><span>fraction</span><input type="text" id="sliver-fraction" class="edit-num edit-num-wide" value="0.05"></label>
+              <button type="button" class="edit-apply" data-op="collapseSlivers" title="Apply collapse">${ic("check")}</button>
+            </div>
+          </div>
+          <div class="edit-form collapsed">
             <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("scale")}<span>Scale</span></button>
             <div class="edit-form-row">
               <label class="edit-field"><span>x</span><input type="number" id="scale-x" class="edit-num" value="1" step="0.1"></label>
@@ -502,6 +513,14 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
               <label class="edit-field"><span>y</span><input type="number" id="rot-cy" class="edit-num" value="0" step="0.1"></label>
               <label class="edit-field"><span>z</span><input type="number" id="rot-cz" class="edit-num" value="0" step="0.1"></label>
               <button type="button" class="edit-apply" data-op="rotate" title="Apply rotation">${ic("check")}</button>
+            </div>
+          </div>
+          <div class="edit-form collapsed">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("translate")}<span>Apply displacement</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field" title="Nodal vector field to displace along"><span>field</span><select id="disp-field" class="edit-sel edit-sel-grow"><option value="">— no nodal vector field —</option></select></label>
+              <label class="edit-field" title="Multiplier on the field"><span>scale</span><input type="number" id="disp-scale" class="edit-num" value="1" step="0.1"></label>
+              <button type="button" class="edit-apply" data-op="applyDisplacement" title="Apply the displacement field">${ic("check")}</button>
             </div>
           </div>
           <div id="edit-history"></div>
@@ -1620,6 +1639,8 @@ export interface PreviewHtmlOptions {
   renderer?: "vtkjs" | "vtkwasm";
   /** `media/vtk-wasm/` as a webview-safe URI (VTK-wasm only). */
   vtkWasmBaseUri?: string;
+  /** `media/mdpa-core/` as a webview URI; absent = the webview stays on pure TypeScript. */
+  mdpaCoreBaseUri?: string;
   /** Show the ribbon (`kratos.preview.ribbon`). Absent/false = off: no attribute. */
   ribbon?: boolean;
   /** Why the host already fell back to vtk.js (a fallback reason id), shown by the webview. */
@@ -1638,12 +1659,14 @@ export interface PreviewHtmlOptions {
  * connect-src is never widened to blob: or the network.
  */
 export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkjs" | "vtkwasm" }): string {
-  const wasm = o.renderer === "vtkwasm";
+  // Every renderer gets both: the Rust core (media/mdpa-core/) is fetched and
+  // compiled in the webview too. Still no 'unsafe-eval', and connect-src is
+  // never widened beyond the webview's own source.
   return [
     `default-src 'none'`,
     `img-src ${o.cspSource} https: data: blob:`,
     `style-src ${o.cspSource} 'unsafe-inline'`,
-    wasm ? `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'` : `script-src 'nonce-${o.nonce}'`,
+    `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'`,
     `worker-src blob:`,
     // The embedded Flowgraph editor is served from a localhost port (or an
     // https tunnel under Remote/Codespaces) resolved via asExternalUri *after*
@@ -1653,7 +1676,7 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
     // carry the same clause so the shared chrome behaves identically.
     `frame-src http://localhost:* http://127.0.0.1:* https:`,
     `child-src blob:`,
-    ...(wasm ? [`connect-src ${o.cspSource}`] : []),
+    `connect-src ${o.cspSource}`,
   ].join("; ");
 }
 
@@ -1678,6 +1701,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
   const rendererAttr =
     (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
     (o.rendererFallback ? ` data-renderer-fallback="${o.rendererFallback}"` : "");
+  const coreAttr = o.mdpaCoreBaseUri ? ` data-mdpa-core-base="${o.mdpaCoreBaseUri}"` : "";
   const ribbonAttr = o.ribbon ? ` data-ribbon="1"` : "";
   const emptyHint = o.startEmpty ? EMPTY_HINT_HTML : "";
 
@@ -1693,7 +1717,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
    ${o.plotStyleUri ? `<link href="${o.plotStyleUri}" rel="stylesheet" />` : ""}
   <title>${o.title}</title>
 </head>
-<body data-theme="${o.theme}"${localeAttr}${orientationAttr}${startEmptyAttr}${rendererAttr}${ribbonAttr}>
+<body data-theme="${o.theme}"${localeAttr}${orientationAttr}${startEmptyAttr}${rendererAttr}${coreAttr}${ribbonAttr}>
   ${LOADING_HTML}
   <div id="app" style="display:none">
     ${MENUBAR_HTML}

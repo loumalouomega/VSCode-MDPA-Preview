@@ -13,6 +13,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `refine` | Subdivide cells (uniformly, or selectively with a conforming closure) | `levels` (int), `select` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint | — | `removeOrphanNodes` |
 | `mergeNodes` | Weld nodes closer than a tolerance | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `collapseSlivers` | Collapse tetrahedra/triangles below fraction × the median size by their shortest edge | `fraction` (number) | `collapseSlivers fraction=0.05` |
 | `crop` | Keep the cells inside a box or on one side of a plane | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compact ids into gapless runs | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |
 | `addHangingNodeConstraints` | Tie every hanging node of a hexahedral/quad mesh to its edge or face masters (constraints) | `variables` (list) | `addHangingNodeConstraints variables=DISPLACEMENT_X,DISPLACEMENT_Y,DISPLACEMENT_Z` |
@@ -25,6 +26,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `scale` | Scale about the origin (optionally only the nodes of a SubModelPart) | `sx` (number), `sy` (number), `sz` (number), `part` (part) | `scale sx=2 sy=2 sz=2` |
 | `translate` | Translate the mesh (optionally only the nodes of a SubModelPart) | `dx` (number), `dy` (number), `dz` (number), `part` (part) | `translate dx=1 dy=0 dz=0` |
 | `rotate` | Rotate about an axis parallel to x, y or z | `axis` (enum: x/y/z, required), `angle` (number), `cx` (number), `cy` (number), `cz` (number), `part` (part) | `rotate axis=z angle=90` |
+| `applyDisplacement` | Move every node by scale times a Nodal vector field (ids, blocks and parts survive) | `variable` (string, required), `scale` (number) | `applyDisplacement variable=DISPLACEMENT scale=1` |
 | `deleteSubModelPart` | Delete a SubModelPart and its entities | `path` (part, required) | `deleteSubModelPart path=Inlet` |
 | `renameSubModelPart` | Rename a SubModelPart | `path` (part, required), `newName` (string, required) | `renameSubModelPart path=Inlet newName=Inflow` |
 | `createSubModelPart` | Create an empty SubModelPart (parentPath "" = top level) | `parentPath` (string, required), `name` (string, required) | `createSubModelPart parentPath="" name=Wall` |

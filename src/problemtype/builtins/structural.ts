@@ -17,6 +17,7 @@
 
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
 import { STRUCTURAL_MAIN_KRATOS_PY } from "../mainKratosTemplate";
+import { stepTableTimeStepping } from "../stepTable";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
 import {
@@ -424,6 +425,18 @@ export const structural = defineProblemtype(
           { id: "timeStep", label: "Time step", type: "number", default: 0.1, group: "time", min: 0, unit: "s" },
           { id: "endTime", label: "End time", type: "number", default: 1.0, group: "time", unit: "s" },
           {
+            id: "timeStepTable",
+            label: "Time-step table",
+            type: "number",
+            default: 0,
+            group: "time",
+            visibleWhen: [DYNAMIC],
+            table: true,
+            solverTable: true,
+            unit: "s",
+            help: "Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.",
+          },
+          {
             id: "convergenceCriterion",
             label: "Convergence criterion",
             type: "enum",
@@ -761,7 +774,7 @@ export const structural = defineProblemtype(
         echo_level: asNum(v.echoLevel, 1),
         model_import_settings: { input_type: "mdpa", input_filename: ctx.mdpaStem },
         material_import_settings: { materials_filename: ctx.materialsFileName },
-        time_stepping: { time_step: asNum(v.timeStep, 0.1) },
+        time_stepping: stepTableTimeStepping(v.timeStepTable, asNum(v.timeStep, 0.1)),
         rotation_dofs: form?.rotation === true,
       };
       if (form?.strain) settings.strain_dofs = true;

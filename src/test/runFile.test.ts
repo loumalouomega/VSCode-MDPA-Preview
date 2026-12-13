@@ -233,3 +233,85 @@ test("a sidecar from before run workspaces existed still reads as an in-folder r
   assert.equal(sidecar!.runDirectory, undefined);
   assert.equal(sidecar!.sourceMesh, undefined);
 });
+
+test("a driver-maintained run round-trips its trust fields", () => {
+  const text = JSON.stringify({
+    version: 1,
+    runId: "r",
+    stem: "s",
+    meshFile: "m",
+    status: "running",
+    launchMode: "terminal",
+    argv: ["python", "MainKratos.py"],
+    startedAt: 1,
+    pid: 4242,
+    launchedBy: "manual",
+    selfReported: true,
+    pidStartTicks: 123456,
+  });
+  const { sidecar, warnings } = parseRunJson(text);
+  assert.deepEqual(warnings, []);
+  assert.equal(sidecar!.selfReported, true);
+  assert.equal(sidecar!.pidStartTicks, 123456);
+  assert.equal(sidecar!.launchedBy, "manual");
+});
+
+test("garbage trust fields are dropped rather than trusted", () => {
+  const base =
+    `{"runId":"r","stem":"s","meshFile":"m","status":"running","launchMode":"terminal",` +
+    `"argv":["python"],"startedAt":1,"pid":4242,"launchedBy":"extension"`;
+  // A non-boolean selfReported must never promote a run to the trusted path.
+  for (const extra of [`,"selfReported":"yes","pidStartTicks":"soon"`, `,"selfReported":1,"pidStartTicks":-1`]) {
+    const { sidecar } = parseRunJson(base + extra + "}");
+    assert.equal(sidecar!.selfReported, undefined, extra);
+  }
+  // pidStartTicks survives only as a finite number; anything else is dropped.
+  for (const extra of [`,"selfReported":true,"pidStartTicks":"x"`, `,"selfReported":true,"pidStartTicks":null`]) {
+    const { sidecar } = parseRunJson(base + extra + "}");
+    assert.equal(sidecar!.selfReported, true, extra);
+    assert.equal(sidecar!.pidStartTicks, undefined, extra);
+  }
+  // -1 is a finite number so it parses, but reconcile still refuses trust
+  // without an exact match against the OS reading.
+  const neg = parseRunJson(base + `,"selfReported":true,"pidStartTicks":-1}`).sidecar!;
+  assert.equal(reconcileStatus(neg, true, 999).status, "orphaned");
+});
+
+test("reconcile trusts a driver-maintained pid only with a matching start time", () => {
+  const base = {
+    version: 1,
+    runId: "r",
+    stem: "s",
+    meshFile: "m",
+    status: "running",
+    launchMode: "terminal",
+    argv: ["python"],
+    startedAt: 1,
+    pid: 4242,
+    launchedBy: "manual",
+    selfReported: true,
+    pidStartTicks: 777,
+  } as const;
+  const matching = parseRunJson(JSON.stringify(base)).sidecar!;
+  assert.equal(reconcileStatus(matching, true, 777).status, "running");
+
+  // Same live pid, different start time: the pid was reused by another process.
+  assert.equal(reconcileStatus(matching, true, 778).status, "orphaned");
+  assert.match(reconcileStatus(matching, true, 778).message ?? "", /another process/);
+
+  // Without either side of the check there is nothing to trust: the
+  // detached maybe, never running.
+  assert.equal(reconcileStatus(matching, true, undefined).status, "detached");
+  const noTicks = parseRunJson(JSON.stringify({ ...base, pidStartTicks: undefined })).sidecar!;
+  // parse drops the absent field; without the driver's reading there is no match.
+  assert.equal(noTicks.pidStartTicks, undefined);
+  assert.equal(reconcileStatus(noTicks, true, 777).status, "detached");
+});
+
+test("reconcile never trusts a non-driver run as running, even with matching ticks", () => {
+  const base = parseRunJson(
+    serializeRun(sidecarFromRecord(record({ status: "running" }), "extension"))
+  ).sidecar!;
+  // A reused pid with a coincidental match is still only a maybe.
+  assert.equal(reconcileStatus({ ...base, pidStartTicks: 5 }, true, 5).status, "detached");
+});

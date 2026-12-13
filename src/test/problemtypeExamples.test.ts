@@ -199,7 +199,7 @@ const CASES: ExampleCase[] = [
       { conditionId: "pointLoad", smpPath: "Support", values: { modulus: 100, direction: [0, 0, -1] } },
     ],
     materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
-    values: { problem: { solverType: "dynamic" } },
+    values: { problem: { solverType: "dynamic", timeStepTable: { table: "0,0.1; 1,0.01" } } },
   },
   {
     label: "non-linear dynamic, newmark, cg solver, nodal vector conditions",

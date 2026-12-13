@@ -66,8 +66,12 @@ try {
   await page.waitForTimeout(300);
   const msgs = await sent();
   const create = msgs.find((m) => m.op === "createSubModelPartFromSelection" && m.name === "Everything");
-  if (!create || !(create.elements?.length > 0)) fail("Add & create SubModelPart did not post: " + JSON.stringify(create));
-  console.log("ok: formula seed created a part with", create.elements.length, "elements", zmax ? "" : "");
+  // Predicate sets travel as their seed since item 66 (explicit picks still
+  // travel as id arrays); the part materializes host-side from the seed.
+  if (!create || create.seed?.kind !== "formula" || create.seed?.expr !== "x > -1e9") {
+    fail("Add & create SubModelPart did not post the seed: " + JSON.stringify(create));
+  }
+  console.log("ok: formula seed created a part via its seed", JSON.stringify(create.seed), zmax ? "" : "");
 
   // 4. Node picking toggle exists and flips.
   await page.click("#sel-pick-nodes");

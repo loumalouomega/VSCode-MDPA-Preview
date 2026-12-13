@@ -207,6 +207,7 @@ const OPERATIONS: CommandSpec[] = [
   op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure)", "levels:int select:json", "refine levels=1", ["levels"]),
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
+  op("collapseSlivers", "Collapse tetrahedra/triangles below fraction × the median size by their shortest edge", "fraction:number", "collapseSlivers fraction=0.05", ["fraction"]),
   op("crop", "Keep the cells inside a box or on one side of a plane", "kind(bbox|plane)! lo:vec3 hi:vec3 point:vec3 normal:vec3 mode(all|any)", "crop kind=bbox lo=0,0,0 hi=1,1,1"),
   op("renumber", "Compact ids into gapless runs", "target(all|nodes|entities) start:int", "renumber target=all"),
   op("addHangingNodeConstraints", "Tie every hanging node of a hexahedral/quad mesh to its edge or face masters (constraints)", "variables:list", "addHangingNodeConstraints variables=DISPLACEMENT_X,DISPLACEMENT_Y,DISPLACEMENT_Z"),
@@ -220,6 +221,7 @@ const OPERATIONS: CommandSpec[] = [
   op("scale", "Scale about the origin (optionally only the nodes of a SubModelPart)", "sx:number sy:number sz:number part:part", "scale sx=2 sy=2 sz=2"),
   op("translate", "Translate the mesh (optionally only the nodes of a SubModelPart)", "dx:number dy:number dz:number part:part", "translate dx=1 dy=0 dz=0"),
   op("rotate", "Rotate about an axis parallel to x, y or z", "axis(x|y|z)! angle:number cx:number cy:number cz:number part:part", "rotate axis=z angle=90", ["axis", "angle"]),
+  op("applyDisplacement", "Move every node by scale times a Nodal vector field (ids, blocks and parts survive)", "variable! scale:number", "applyDisplacement variable=DISPLACEMENT scale=1", ["variable"]),
   // SubModelParts
   op("deleteSubModelPart", "Delete a SubModelPart and its entities", "path:part!", "deleteSubModelPart path=Inlet", ["path"]),
   op("renameSubModelPart", "Rename a SubModelPart", "path:part! newName!", "renameSubModelPart path=Inlet newName=Inflow", ["path", "newName"]),

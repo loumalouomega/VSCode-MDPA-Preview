@@ -2,6 +2,19 @@
 /* eslint-disable */
 
 /**
+ * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+ */
+export class WasmGeomMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    gradation(): Float64Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodalHByPosition(): Float64Array;
+    qualityBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+    sizeBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
@@ -74,6 +87,23 @@ export class WasmParsedMdpa {
 }
 
 /**
+ * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+ */
+export class WasmQuadraticBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * New connectivity (corners then mid-edge ids), or `undefined` when the
+     * cell type has no quadratic counterpart.
+     */
+    convertBlock(vtk_type: number, connectivity: Int32Array | number[], count: number, stride: number): Int32Array | undefined;
+    midCoords(): Float32Array;
+    newIds(): Int32Array;
+    constructor(node_ids: Int32Array | number[], node_count: number, coords: Float32Array | number[], next_id: number);
+    parents(): Int32Array;
+}
+
+/**
  * Boundary-skin extraction (roadmap item 87, Phase 2).
  */
 export class WasmSkinExtractor {
@@ -92,6 +122,53 @@ export class WasmSkinExtractor {
 }
 
 /**
+ * STL parse result (roadmap item 87, Phase 3a).
+ */
+export class WasmStlResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    coords(): Float32Array;
+    /**
+     * `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+    solidConnectivity(idx: number): Int32Array;
+    solidEntityIds(idx: number): Int32Array;
+}
+
+/**
+ * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceDefects {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(corners: number, stride: number, connectivity: Int32Array | number[], count: number): void;
+    boundaryEdges(): Int32Array;
+    degenerateFaces(): Uint32Array;
+    faceCount(): number;
+    inconsistentFaces(): Uint32Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nonManifoldEdges(): Int32Array;
+}
+
+/**
+ * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceTris {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(volume: boolean, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): void;
+    finish(volume_only: boolean): Uint32Array;
+    constructor(node_ids: Int32Array | number[]);
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
+
+/**
+ * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;

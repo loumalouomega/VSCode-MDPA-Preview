@@ -32,7 +32,12 @@ const shot = async () =>
   createHash("sha1").update(await page.screenshot({ clip: { x: 760, y: 110, width: 800, height: 700 } })).digest("hex");
 const setMode = (m) =>
   page.evaluate((mode) => {
-    const sel = [...document.querySelectorAll("#lighting-panel select")][0];
+    // The Lighting panel also holds the curved-cells selector; pick the
+    // select that actually offers the light mode (select[0] stopped being
+    // the light selector when the curved detail control landed above it).
+    const sel = [...document.querySelectorAll("#lighting-panel select")].find((s) =>
+      [...s.options].some((o) => o.value === mode)
+    );
     if (!sel) return false;
     sel.value = mode;
     sel.dispatchEvent(new Event("change", { bubbles: true }));

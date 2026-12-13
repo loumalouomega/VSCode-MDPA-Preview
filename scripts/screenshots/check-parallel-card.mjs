@@ -32,7 +32,7 @@ try {
   await page.waitForTimeout(700);
   let st = await last();
   if (st?.parallel?.type !== "mpi") fail("parallel not posted: " + JSON.stringify(st?.parallel));
-  await page.click("#pt-parallel .pt-field:nth-of-type(2) input[type=checkbox]");
+  await page.click('#pt-parallel label[data-field="parallelInMemory"] input[type=checkbox]');
   await page.waitForTimeout(700);
   st = await last();
   if (st?.parallel?.partitionInMemory !== true) fail("partitionInMemory not posted: " + JSON.stringify(st?.parallel));

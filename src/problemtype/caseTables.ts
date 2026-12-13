@@ -209,6 +209,10 @@ export function resolveStateTables(
     for (const f of fields) {
       const v = values[f.id];
       if (v === undefined || !isNumericField(f)) continue;
+      // A solver table (item 103) keeps its marker: the problemtype's
+      // generator parses it into solver settings, so no CSV is generated
+      // and no csv_table process value is written here.
+      if (f.solverTable === true) continue;
       // A vector3 may hold a table per component (`[{"table": …}, 0, 0]`).
       if (f.type === "vector3" && Array.isArray(v) && v.some((c) => isTableValue(c))) {
         const comps = v.map((c, i) => {
