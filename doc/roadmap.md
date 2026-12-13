@@ -812,7 +812,7 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 *Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. Each item starts with a probe, and nothing in it is estimated until the probe reports. Recorded 2026-11-19 from KKSS's Rust port review, which found a full Rust rewrite not viable (a VS Code extension host and its webviews run only JavaScript, and vtk.js, Plotly and the picking pipeline have no Rust equivalent), and a Rust compute core loaded as WebAssembly viable.*
 
-### 87. Rust core crates compiled to WASM — L (Phases 1–3b delivered; later candidates pending)
+### 87. Rust core crates compiled to WASM — L (Phases 1–3 delivered; the webview build is the one open decision)
 
 **Phase 1 delivered 2026-11-26 (probe passed, admitted).** Added `crates/mdpa-core` (compiled to WebAssembly with `wasm-bindgen --target nodejs` via `npm run build:mdpa-wasm` / `scripts/build-mdpa-wasm.mjs`), loaded synchronously by `src/parser/mdpaWasm.ts` and copied beside the bundles into `dist/mdpa-core/` by `esbuild.js`. `parseMdpa`, `parseMdpaFile`, `writeMdpa`, and `meshSummary.ts`'s MDPA scan now dispatch to `mdpa-core` when present, while `parseMdpaTs`, `parseMdpaFileTs`, `writeMdpaTs`, and `MdpaSummaryScanner` stay as the test oracle and fallback. `mesh_capabilities` reports `runtime.mdpaBackend` (`"rust-wasm"` or `"typescript"`).
 
@@ -835,14 +835,19 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 **Fault policy (2026-12-13).** A Rust panic is `unreachable` under `panic = "abort"`, and that includes allocation failure at wasm32's 4 GB. Every dispatch site now catches a WASM fault (`isWasmFault`), retires the module for the rest of the process (`retireMdpaWasm`; `mesh_capabilities.runtime.mdpaBackendRetired`) and runs the TypeScript path; ordinary errors propagate unchanged, and cleanup uses `freeQuietly` so the borrow-guard error from freeing a trapped handle cannot replace the real one. Found by probing: the skin extractor trapped on 13.4M tets. Its face table was then made leaner (Fx hasher, 20-byte records, up-front reservation, 1/8 growth), raising its capacity from ~10M to ~20M conforming tets; the TS walk stops near 8M at the JS `Map` size limit (2^24 entries), so above ~20M neither path can extract a skin in memory.
 
-**Probed 2026-12-13, not yet ported (TS cost on ~1M tets unless stated):**
-- `refineMesh.ts` — 2.3 s for one level on 257k tets; the sorted-id string key of `nodeFor` plus GC is ~70% of it. The port must carry the red-green closure and templates, so it is the largest parity surface.
-- `meshQuality.ts` — 2.2 s. Host callers only (preflight, wind-tunnel finish, MCP); the webview imports the module, so the dispatch needs a host-only wrapper like `elementMetrics.ts`.
-- `meshSize.ts` — 0.9 s (NODAL_H over a `Map<number, …>` node index).
-- PLY/OBJ and legacy-VTK ASCII parsers, and the text writers (`num_fmt.rs` already gave `writeMdpa` 3.5×): not yet probed.
-- `cellLocator.ts` (streamlines, remesh field transfer): per-step boundary crossings may eat the gain; probe with batched location.
-- **Skipped:** `mergeNodes.ts` (186 ms, below the bar).
-- **Webview modules** (`isoSurface.ts`, `render/displayGeometry.ts`, the webview half of quality/size/normals) need a second `--target web` build in `media/` and `'wasm-unsafe-eval'` in the CSP for every renderer, not just VTK-wasm; a separate decision.
+**Phase 3c delivered 2026-12-13 (`meshQuality.ts`, `meshSize.ts`):** `crates/mdpa-core/src/geom_kernel.rs` (`WasmGeomMesh`) returns the raw per-cell edge ratio, min/max angle and characteristic length (with the per-node gradation in first-touch order), and the element size plus NODAL_H; banding, `boxStats`, outlier ids and `finalize` stay in TypeScript. Both modules are bundled by the webview, so they stay wasm-free and take an optional kernel argument; `src/parser/meshGeometryHost.ts` supplies it for the host callers (preflight, wind-tunnel finish, meshing, remesh `expr`, time-step estimate, MCP, batch command). Probe (`npm run bench:geom-wasm`, 1,009,490 tets, median of 3): **quality 1809 ms TS vs 635 ms WASM (2.85×), size 875 ms vs 320 ms (2.73×)**. The TS baselines include a free speed-up: `boxStats` now sorts a `Float64Array` (before it, size was 1265 ms and quality 1958 ms, i.e. 1.75× and 3×). Parity: `src/test/meshGeometryWasmParity.test.ts`.
+
+**Phase 3d delivered 2026-12-13 (writers' boundary walk, surface defects).** `surface_tris.rs` (`WasmSurfaceTris`) is the walk behind `writerCommon.ts`'s `surfaceTriangles` with sorted-tuple keys instead of joined strings; the webview bundles `writerCommon.ts`, so the dispatch is `writers/surfaceTrianglesHost.ts` and `surfaceTrianglesTs` stays the oracle. Probe (`npm run bench:surface-tris-wasm`): **4283 ms vs 1003 ms (4.3×)**; OBJ and PLY export of a 1M-tet mesh went 5.1 s → 1.9 s (STL 12.0 s → 8.9 s, its remainder is per-facet number formatting). `surface_defects.rs` (`WasmSurfaceDefects`, host wrapper `surfaceDefectsHost.ts`) returns the boundary and non-manifold edges and the flagged faces: **3396 ms vs 643 ms (5.3×)** on the 2.4M-face skin of a 1M-tet mesh (`npm run bench:surface-defects-wasm`). Parity: `surfaceTrisWasmParity.test.ts`, `surfaceDefectsWasmParity.test.ts`.
+
+**`refineMesh.ts` needed no Rust.** The profile showed the sorted-id string key of `nodeFor` plus GC at ~70%; a packed numeric edge key (`lo * 2^26 + hi`, string fallback when an id is outside [0, 2^26)) and Int32 output buffers took one level on 257,250 tets from **2833 ms to ~1390 ms (2.04×)** in TypeScript, so the planned Rust handle was dropped. A test pins the fallback path (`refineMesh.test.ts`). `surfaceDefects.ts` got the same key trick for 3396 → 2600 ms (1.3×) before it was ported anyway.
+
+**Probed and skipped (measured 2026-12-13, ~1M cells unless stated):**
+- **OBJ parser:** a working Rust tokeniser (ASCII-only, `Number()`/`parseInt` semantics reproduced, staging left to `buildBlocksFromOffsets`) reached only **916 ms TS vs 590 ms WASM (1.55×)** on 980,000 triangles; the shared block-building tail and GC dominate, so it was reverted. PLY ascii (1646 ms), PLY binary (619 ms) and legacy-VTK ASCII (1089 ms) share that tail and were not ported.
+- **`vtkXmlWriter`/`vtkLegacyWriter`:** 1.4 s and 1.2 s for 1M tets; the cost is `buildCellLayout`, polyhedra folding and per-value `num()` strings, which a port would have to carry whole for byte-identical output. Not ported.
+- **`cellLocator.ts`:** `locate` costs 4.7 µs per query in TypeScript, about what a wasm call with a point argument costs, and the consumers hold `LocatorSimplex` objects; the one-time build (634 ms on 297k tets) is not worth restructuring `streamlines.ts` and `remeshFields.ts`. Not ported.
+- **`mergeNodes.ts`:** 144 ms, below the bar.
+- **`thresholdCells.ts`, `constraintsParser.ts`:** see Phases 2 and 2b.
+- **Webview modules** (`isoSurface.ts`, `render/displayGeometry.ts`, the webview half of quality/size/normals) need a second `--target web` build in `media/` and `'wasm-unsafe-eval'` in the CSP for every renderer, not just VTK-wasm. That is the only open decision left in this item.
 
 **Out of scope:** the webview (vtk.js, Plotly and the DOM stay TypeScript), the `vscode` providers, and a native Node addon.
 
