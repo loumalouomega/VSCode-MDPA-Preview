@@ -812,7 +812,7 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 *Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. Each item starts with a probe, and nothing in it is estimated until the probe reports. Recorded 2026-11-19 from KKSS's Rust port review, which found a full Rust rewrite not viable (a VS Code extension host and its webviews run only JavaScript, and vtk.js, Plotly and the picking pipeline have no Rust equivalent), and a Rust compute core loaded as WebAssembly viable.*
 
-### 87. Rust core crates compiled to WASM — L (Phase 1 delivered; later candidates pending)
+### 87. Rust core crates compiled to WASM — L (Phases 1–3b delivered; later candidates pending)
 
 **Phase 1 delivered 2026-11-26 (probe passed, admitted).** Added `crates/mdpa-core` (compiled to WebAssembly with `wasm-bindgen --target nodejs` via `npm run build:mdpa-wasm` / `scripts/build-mdpa-wasm.mjs`), loaded synchronously by `src/parser/mdpaWasm.ts` and copied beside the bundles into `dist/mdpa-core/` by `esbuild.js`. `parseMdpa`, `parseMdpaFile`, `writeMdpa`, and `meshSummary.ts`'s MDPA scan now dispatch to `mdpa-core` when present, while `parseMdpaTs`, `parseMdpaFileTs`, `writeMdpaTs`, and `MdpaSummaryScanner` stay as the test oracle and fallback. `mesh_capabilities` reports `runtime.mdpaBackend` (`"rust-wasm"` or `"typescript"`).
 
@@ -829,8 +829,20 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 **Phase 2b delivered 2026-11-27 (`extractSkin.ts`):** `crates/mdpa-core/src/skin.rs` (`WasmSkinExtractor`) runs the boundary-face walk with `(len, [i32; 4])` canonical keys instead of per-face string allocations, keeping first-seen order and `(vtkType, stride)` grouping. `extractSkinModel` dispatches to it when `WasmSkinExtractor` is present; `extractSkinModelTs` is the oracle and fallback. Probe (`npm run bench:skin-wasm`, median of 3, 1,009,490 tets): **12,510 ms TS vs 2,300 ms WASM (5.44×)**. Parity: `src/test/skinWasmParity.test.ts`. **`thresholdCells.ts` skipped:** probed at 264–329 ms on 1M tets (mostly scalar lookup / filtering, below the 2×/worthwhile threshold); slice, isosurface, decimate, tessellate and grid/voxelize/SDF route to meshio++ WASM.
 
-**Remaining candidates (each a separate probe):**
-- The STL/OBJ/PLY parsers. These are duplicated today in `src/parser/` and in CAD-Preview's `src/`, so one crate could serve both extensions. This depends on CAD-Preview's "Rust core crates compiled to WASM" entry.
+**Phase 3a delivered 2026-12-13 (`stlParser.ts`):** `crates/mdpa-core/src/stl.rs` (`parseStlBytes`) parses binary and ASCII STL and welds vertices with the TypeScript key reproduced exactly: `toFixed(6)` is computed from the double's mantissa and exponent (half up on exact ties such as 1/128, `-0.000000` distinct from `0.000000`, NaN/±Infinity as their own keys, bit patterns above 2^33 where no two doubles share a string). ASCII input the TS parser would read differently (non-ASCII text, `0x`/`0o`/`0b` literals) returns `undefined` and goes to `parseStlTs`. Probe (`npm run bench:stl-wasm`, median of 3): 1,002,528-facet binary **1697 ms TS vs 326 ms WASM (5.2×)**, 250,632-facet ASCII **1411 ms vs 228 ms (6.2×)**. Parity: `src/test/stlWasmParity.test.ts`. The module is free of MDPA types, so CAD-Preview can share it.
+
+**Phase 3b delivered 2026-12-13 (`linearToQuadratic.ts`):** `crates/mdpa-core/src/quadratic.rs` (`WasmQuadraticBuilder`) runs the mid-edge dedup (a `"lo:hi"` string `Map` in TS); fields and SubModelParts stay in TypeScript, fed by one post-processing path for both kernels. Probe (`npm run bench:quadratic-wasm`, 998,250 conforming tets, one nodal field, one part): **1909 ms TS vs 490 ms WASM (3.9×)**. Parity: `src/test/quadraticWasmParity.test.ts`.
+
+**Fault policy (2026-12-13).** A Rust panic is `unreachable` under `panic = "abort"`, and that includes allocation failure at wasm32's 4 GB. Every dispatch site now catches a WASM fault (`isWasmFault`), retires the module for the rest of the process (`retireMdpaWasm`; `mesh_capabilities.runtime.mdpaBackendRetired`) and runs the TypeScript path; ordinary errors propagate unchanged, and cleanup uses `freeQuietly` so the borrow-guard error from freeing a trapped handle cannot replace the real one. Found by probing: the skin extractor trapped on 13.4M tets. Its face table was then made leaner (Fx hasher, 20-byte records, up-front reservation, 1/8 growth), raising its capacity from ~10M to ~20M conforming tets; the TS walk stops near 8M at the JS `Map` size limit (2^24 entries), so above ~20M neither path can extract a skin in memory.
+
+**Probed 2026-12-13, not yet ported (TS cost on ~1M tets unless stated):**
+- `refineMesh.ts` — 2.3 s for one level on 257k tets; the sorted-id string key of `nodeFor` plus GC is ~70% of it. The port must carry the red-green closure and templates, so it is the largest parity surface.
+- `meshQuality.ts` — 2.2 s. Host callers only (preflight, wind-tunnel finish, MCP); the webview imports the module, so the dispatch needs a host-only wrapper like `elementMetrics.ts`.
+- `meshSize.ts` — 0.9 s (NODAL_H over a `Map<number, …>` node index).
+- PLY/OBJ and legacy-VTK ASCII parsers, and the text writers (`num_fmt.rs` already gave `writeMdpa` 3.5×): not yet probed.
+- `cellLocator.ts` (streamlines, remesh field transfer): per-step boundary crossings may eat the gain; probe with batched location.
+- **Skipped:** `mergeNodes.ts` (186 ms, below the bar).
+- **Webview modules** (`isoSurface.ts`, `render/displayGeometry.ts`, the webview half of quality/size/normals) need a second `--target web` build in `media/` and `'wasm-unsafe-eval'` in the CSP for every renderer, not just VTK-wasm; a separate decision.
 
 **Out of scope:** the webview (vtk.js, Plotly and the DOM stay TypeScript), the `vscode` providers, and a native Node addon.
 
