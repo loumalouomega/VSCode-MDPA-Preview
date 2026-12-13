@@ -60,8 +60,8 @@ import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
-import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
-import { surfaceDefects } from "../parser/surfaceDefects";
+import { isMdpaWasmAvailable, mdpaWasmRetiredReason } from "../parser/mdpaWasm";
+import { surfaceDefects } from "../parser/surfaceDefectsHost";
 import { curvatureModel, gaussBonnetResidual } from "../parser/curvature";
 import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, type GraphFormat } from "../parser/meshGraph";
 import { fitPrimitivesReport } from "../parser/primitiveReport";
@@ -185,12 +185,12 @@ import { getMeshCapabilities } from "../parser/meshCapabilities";
 import { discoverViewTemplates } from "../viewTemplatesIO";
 import { getRuntimeWiring } from "../parser/runtimeWiring";
 import { writeXlsx } from "../parser/writers/xlsxWriter";
-import { computeMeshQuality } from "../parser/meshQuality";
+import { computeMeshQuality } from "../parser/meshGeometryHost";
 import { computeSolverMetrics, SOLVER_METRIC_KEYS, SolverMetricKey } from "../parser/elementMetrics";
 import { SelectionSeed, describeSeed, resolveSeed } from "../parser/selectionCore";
 import { createSubModelPart } from "../parser/subModelPartTree";
 import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduce";
-import { computeMeshSize } from "../parser/meshSize";
+import { computeMeshSize } from "../parser/meshGeometryHost";
 import { watertightReport } from "../parser/watertight";
 import { integrateFields } from "../parser/fieldIntegrate";
 import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalance";
@@ -301,6 +301,7 @@ import { planTunnelBodies } from "../problemtype/windTunnel/bodies";
 import type { WindTunnelParams, WindTunnelPlan } from "../problemtype/windTunnel/plan";
 import { runWindTunnel } from "../problemtype/windTunnel/run";
 import { windTunnelCase } from "../problemtype/windTunnel/caseState";
+import { maxOf, minOf } from "../parser/arrayExtent";
 
 // --- progress -------------------------------------------------------------
 
@@ -499,7 +500,7 @@ function constraintBlockSummary(b: ConstraintBlock): object {
     variables: b.variables,
     count: b.rows.length,
     ...(raw > 0 ? { verbatimRows: raw } : {}),
-    ...(ids.length > 0 ? { idRange: [Math.min(...ids), Math.max(...ids)] } : {}),
+    ...(ids.length > 0 ? { idRange: [minOf(ids), maxOf(ids)] } : {}),
   };
 }
 
@@ -3509,8 +3510,8 @@ export async function meshFieldSeries(args: {
       fields: stats.fields.map((f) => ({
         variable: f.variable,
         count: f.ids.length,
-        min: f.values.length ? Math.min(...Array.from(f.values).filter(Number.isFinite)) : null,
-        max: f.values.length ? Math.max(...Array.from(f.values).filter(Number.isFinite)) : null,
+        min: f.values.length ? minOf(Array.from(f.values).filter(Number.isFinite)) : null,
+        max: f.values.length ? maxOf(Array.from(f.values).filter(Number.isFinite)) : null,
       })),
     };
   }
@@ -3981,6 +3982,7 @@ export async function meshCapabilities(): Promise<object> {
       ...getRuntimeWiring(),
       meshio: meshioPackageSource() ?? null,
       mdpaBackend: isMdpaWasmAvailable() ? "rust-wasm" : "typescript",
+      ...(mdpaWasmRetiredReason() !== undefined ? { mdpaBackendRetired: mdpaWasmRetiredReason() } : {}),
     },
     plotting: PLOT_CAPABILITIES,
     modeAnimation: {

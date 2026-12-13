@@ -17,12 +17,12 @@
 //     above Q3+1.5·IQR) drive the panel's whisker plot and the small/big
 //     highlight overlays.
 
-import { DerivedMeshData, FieldData, MdpaModel } from "./types";
+import { DerivedMeshData, EntityBlock, FieldData, MdpaModel } from "./types";
 import { VtkCellType } from "./geometryMap";
 
 // --- topology -----------------------------------------------------------
 type Category = "point" | "line" | "surface" | "volume" | "unknown";
-interface Topo {
+export interface Topo {
   corners: number;
   category: Category;
   faces?: number[][];
@@ -62,7 +62,7 @@ const PYRAMID_FACES = [
   [3, 0, 4],
 ];
 
-function topo(cellType?: number): Topo {
+export function topo(cellType?: number): Topo {
   switch (cellType) {
     case C.VERTEX:
       return { corners: 1, category: "point" };
@@ -177,7 +177,9 @@ export function boxStats(values: number[]): BoxStats {
       whiskerHi: NaN,
     };
   }
-  const sorted = values.slice().sort((a, b) => a - b);
+  // Float64Array sort is numeric by default and several times faster than a
+  // comparator sort on a 1M-element number[]; the quantiles read it by index.
+  const sorted = Float64Array.from(values).sort() as unknown as number[];
   const min = sorted[0];
   const max = sorted[sorted.length - 1];
   const q1 = quantile(sorted, 0.25);
@@ -216,7 +218,17 @@ export interface MeshSizeResult {
 }
 
 // --- main entry ---------------------------------------------------------
-export function computeMeshSize(model: MdpaModel): MeshSizeResult {
+/**
+ * Optional accelerator (roadmap item 87, Phase 3c): `block` returns the element
+ * size per cell (NaN when skipped) and accumulates NODAL_H; `nodalH` returns it
+ * in model node order (NaN where untouched).
+ */
+export interface SizeKernel {
+  block(block: EntityBlock, t: Topo): Float64Array;
+  nodalH(): ArrayLike<number>;
+}
+
+export function computeMeshSize(model: MdpaModel, kernel?: SizeKernel): MeshSizeResult {
   // nodeId (1-based Kratos id) -> coord index.
   const nodeIndex = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
@@ -249,6 +261,19 @@ export function computeMeshSize(model: MdpaModel): MeshSizeResult {
     const t = topo(block.vtkCellType);
     elementCount += block.count;
     if (t.category !== "line" && t.category !== "surface" && t.category !== "volume") continue;
+
+    if (kernel) {
+      const sizes = kernel.block(block, t);
+      for (let i = 0; i < block.count; i++) {
+        const size = sizes[i];
+        if (!(size > 0)) continue;
+        analyzedCount++;
+        elementTypes.add(block.name);
+        elementIds.push(block.entityIds[i]);
+        elementSizes.push(size);
+      }
+      continue;
+    }
 
     for (let i = 0; i < block.count; i++) {
       const base = i * block.stride;
@@ -306,9 +331,10 @@ export function computeMeshSize(model: MdpaModel): MeshSizeResult {
   // Build the NODAL_H field over the touched nodes, in model node order.
   const nodalIds: number[] = [];
   const nodalValues: number[] = [];
+  const kernelH = kernel ? kernel.nodalH() : undefined;
   for (let i = 0; i < model.nodeCount; i++) {
     const nid = model.nodeIds[i];
-    const v = nodalH.get(nid);
+    const v = kernelH ? (Number.isNaN(kernelH[i]) ? undefined : kernelH[i]) : nodalH.get(nid);
     if (v !== undefined) {
       nodalIds.push(nid);
       nodalValues.push(v);

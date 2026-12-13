@@ -254,7 +254,7 @@ export function buildCellLayout(
  * indices).  Surface cells contribute directly; volume cells contribute the
  * faces that appear exactly once (the boundary).  Only corner nodes are used.
  */
-export function surfaceTriangles(
+export function surfaceTrianglesTs(
   model: MdpaModel,
   diagnostics: MdpaDiagnostic[],
   opts: { volumeOnly?: boolean } = {}

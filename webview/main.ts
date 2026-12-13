@@ -85,9 +85,10 @@ import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombin
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
-import { computeGeometricMetricField, computeMeshQuality, QualityReport, worstOrder } from "../src/parser/meshQuality";
+import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
+import { computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
-import { computeMeshSize, MeshSizeResult } from "../src/parser/meshSize";
+import { MeshSizeResult } from "../src/parser/meshSize";
 import {
   computePartMeasures,
   formatMeasure,
@@ -98,7 +99,7 @@ import {
   validateMeasuresCache,
 } from "../src/parser/partMeasures";
 import { computeMeshNormals, MeshNormals } from "../src/parser/meshNormals";
-import { surfaceDefects, SurfaceDefects } from "../src/parser/surfaceDefects";
+import { SurfaceDefects } from "../src/parser/surfaceDefects";
 import { pointInPolygon, SelectionSet, SelectionSeed, describeSeed, refreshSelection, resolveSeed } from "../src/parser/selectionCore";
 import { renderSelectionPanel, updateSelectionPanel, SelectionPanelState, SelectionMode } from "./selectionPanel";
 import { renderPropertyPanel } from "./propertiesPanel";
@@ -5477,7 +5478,7 @@ function applyNormalsLayer(): void {
   }
 
   // Where the holes (orange) and the non-manifold junctions (violet) are.
-  if (!defectsReport) defectsReport = surfaceDefects(model);
+  if (!defectsReport) defectsReport = surfaceDefectsW(model);
   const defects = defectsReport;
   const edgeCells = (edges: [number, number][]): Cell[] =>
     edges.slice(0, DEFECT_EDGE_DRAW_LIMIT).map(([a, b]) => ({
@@ -12751,6 +12752,7 @@ async function bootVtkWasm(): Promise<void> {
 
 if (!sceneReady) void bootVtkWasm();
 
+void initWasmCore(document.body.dataset.mdpaCoreBase);
 vscode.postMessage({ type: "ready" });
 // View layers live beside the mesh, not in it: ask the host for the sidecar
 // right away so a reopen restores the list with its document. The reply

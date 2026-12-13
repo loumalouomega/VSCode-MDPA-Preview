@@ -5,7 +5,9 @@
 //! `(len, [i32; 4])` without heap allocations per face, keeping faces seen once
 //! in first-seen order and grouping them by `(vtk_type, stride)`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+
+use crate::fxhash::{FxHashMap, FxHashSet};
 
 use crate::geometry_map::vtk;
 
@@ -72,11 +74,25 @@ impl FaceKey {
     }
 }
 
+/// A volume face in first-seen order, kept small because there is one per unique
+/// face (tens of millions on a large mesh, inside wasm32's 4 GB): the corner ids
+/// in the cell's own winding plus a flag byte packing the corner count and a
+/// use count that saturates at 2 (only "exactly once" matters).
+#[derive(Clone, Copy)]
 struct VolumeFaceRecord {
     node_ids: [i32; 4],
-    len: u8,
-    vtk_type: u32,
-    count: u32,
+    flags: u8,
+}
+
+const QUAD_FLAG: u8 = 0x80;
+
+impl VolumeFaceRecord {
+    fn len(&self) -> usize {
+        if self.flags & QUAD_FLAG != 0 { 4 } else { 3 }
+    }
+    fn count(&self) -> u8 {
+        self.flags & 0x03
+    }
 }
 
 pub struct SkinGroup {
@@ -88,10 +104,10 @@ pub struct SkinGroup {
 }
 
 pub struct SkinExtractor {
-    valid_nodes: HashSet<i32>,
-    surface_keys: HashSet<FaceKey>,
+    valid_nodes: FxHashSet<i32>,
+    surface_keys: FxHashSet<FaceKey>,
     surface_faces: Vec<(u32, [i32; 4], u8)>,
-    face_map: HashMap<FaceKey, usize>,
+    face_map: FxHashMap<FaceKey, u32>,
     face_records: Vec<VolumeFaceRecord>,
     groups: Vec<SkinGroup>,
     total_faces: usize,
@@ -99,15 +115,15 @@ pub struct SkinExtractor {
 
 impl SkinExtractor {
     pub fn new(node_ids: &[i32]) -> Self {
-        let mut valid_nodes = HashSet::with_capacity(node_ids.len());
+        let mut valid_nodes = FxHashSet::with_capacity_and_hasher(node_ids.len(), Default::default());
         for &id in node_ids {
             valid_nodes.insert(id);
         }
         SkinExtractor {
             valid_nodes,
-            surface_keys: HashSet::new(),
+            surface_keys: FxHashSet::default(),
             surface_faces: Vec::new(),
-            face_map: HashMap::new(),
+            face_map: FxHashMap::default(),
             face_records: Vec::new(),
             groups: Vec::new(),
             total_faces: 0,
@@ -145,6 +161,15 @@ impl SkinExtractor {
         if corners == 0 || corners > 8 {
             return;
         }
+        // Each interior face is shared by two cells, so about half the face
+        // slots are unique. Reserving up front avoids the doubling peaks (old
+        // and new table alive at once) that ran wasm32 out of memory.
+        // Unique faces = (slots + boundary) / 2 on a conforming mesh; the 1/32
+        // slack covers a boundary of up to ~6% of the slots without a regrow.
+        let slots = count.saturating_mul(vfaces.len());
+        let want = slots / 2 + slots / 32 + 1024;
+        self.face_map.reserve(want);
+        self.face_records.reserve(want);
         let mut cell_ids = [0i32; 8];
         for c in 0..count {
             let base = c * stride;
@@ -166,17 +191,24 @@ impl SkinExtractor {
                 if self.surface_keys.contains(&key) {
                     continue;
                 }
-                if let Some(&idx) = self.face_map.get(&key) {
-                    self.face_records[idx].count += 1;
-                } else {
-                    let idx = self.face_records.len();
-                    self.face_map.insert(key, idx);
+                let next = self.face_records.len() as u32;
+                let idx = *self.face_map.entry(key).or_insert(next);
+                if idx == next {
+                    if self.face_records.len() == self.face_records.capacity() {
+                        // Grow by 1/8, not 2x: a doubling copy of tens of
+                        // millions of records is what exhausts wasm32 memory.
+                        let extra = (self.face_records.len() / 8).max(1024);
+                        self.face_records.reserve_exact(extra);
+                    }
                     self.face_records.push(VolumeFaceRecord {
                         node_ids: f_ids,
-                        len: flen as u8,
-                        vtk_type: if flen == 3 { vtk::TRIANGLE } else { vtk::QUAD },
-                        count: 1,
+                        flags: if flen == 4 { QUAD_FLAG | 1 } else { 1 },
                     });
+                } else {
+                    let rec = &mut self.face_records[idx as usize];
+                    if rec.count() < 2 {
+                        rec.flags += 1;
+                    }
                 }
             }
         }
@@ -185,6 +217,8 @@ impl SkinExtractor {
     pub fn finish(&mut self) -> usize {
         self.groups.clear();
         self.total_faces = 0;
+        // The face map is no longer needed; free it before the output grows.
+        self.face_map = FxHashMap::default();
         let mut group_map: HashMap<(u32, usize), usize> = HashMap::new();
         let mut next_id: i32 = 1;
 
@@ -215,10 +249,13 @@ impl SkinExtractor {
             push_face(vtk_type, &arr[..len as usize]);
         }
         for rec in &self.face_records {
-            if rec.count == 1 {
-                push_face(rec.vtk_type, &rec.node_ids[..rec.len as usize]);
+            if rec.count() == 1 {
+                let len = rec.len();
+                let vtk_type = if len == 4 { vtk::QUAD } else { vtk::TRIANGLE };
+                push_face(vtk_type, &rec.node_ids[..len]);
             }
         }
+        self.face_records = Vec::new();
 
         self.total_faces
     }

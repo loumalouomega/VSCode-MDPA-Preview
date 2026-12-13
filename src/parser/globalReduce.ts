@@ -23,6 +23,7 @@
  */
 
 import { FieldData, FieldBlockKind, MdpaModel } from "./types";
+import { maxOf, minOf } from "./arrayExtent";
 
 /** Every reduction a global variable can compute. */
 export const GLOBAL_REDUCTIONS = [
@@ -75,13 +76,13 @@ export function reduceValues(values: ArrayLike<number>, reduction: GlobalReducti
       return s;
     }
     case "min":
-      return Math.min(...finite);
+      return minOf(finite);
     case "max":
-      return Math.max(...finite);
+      return maxOf(finite);
     case "minAbs":
-      return Math.min(...finite.map((v) => Math.abs(v)));
+      return minOf(finite.map((v) => Math.abs(v)));
     case "maxAbs":
-      return Math.max(...finite.map((v) => Math.abs(v)));
+      return maxOf(finite.map((v) => Math.abs(v)));
     case "mean": {
       let s = 0;
       for (const v of finite) s += v;

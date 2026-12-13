@@ -14,8 +14,8 @@ import {
   cornerCount,
   nodeIndexMap,
   num,
-  surfaceTriangles,
 } from "./writerCommon";
+import { surfaceTriangles } from "./surfaceTrianglesHost";
 
 export function writeObj(model: MdpaModel): string {
   const idToIndex = nodeIndexMap(model);

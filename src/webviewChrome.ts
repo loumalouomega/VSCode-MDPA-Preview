@@ -1639,6 +1639,8 @@ export interface PreviewHtmlOptions {
   renderer?: "vtkjs" | "vtkwasm";
   /** `media/vtk-wasm/` as a webview-safe URI (VTK-wasm only). */
   vtkWasmBaseUri?: string;
+  /** `media/mdpa-core/` as a webview URI; absent = the webview stays on pure TypeScript. */
+  mdpaCoreBaseUri?: string;
   /** Show the ribbon (`kratos.preview.ribbon`). Absent/false = off: no attribute. */
   ribbon?: boolean;
   /** Why the host already fell back to vtk.js (a fallback reason id), shown by the webview. */
@@ -1657,12 +1659,14 @@ export interface PreviewHtmlOptions {
  * connect-src is never widened to blob: or the network.
  */
 export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkjs" | "vtkwasm" }): string {
-  const wasm = o.renderer === "vtkwasm";
+  // Every renderer gets both: the Rust core (media/mdpa-core/) is fetched and
+  // compiled in the webview too. Still no 'unsafe-eval', and connect-src is
+  // never widened beyond the webview's own source.
   return [
     `default-src 'none'`,
     `img-src ${o.cspSource} https: data: blob:`,
     `style-src ${o.cspSource} 'unsafe-inline'`,
-    wasm ? `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'` : `script-src 'nonce-${o.nonce}'`,
+    `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'`,
     `worker-src blob:`,
     // The embedded Flowgraph editor is served from a localhost port (or an
     // https tunnel under Remote/Codespaces) resolved via asExternalUri *after*
@@ -1672,7 +1676,7 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
     // carry the same clause so the shared chrome behaves identically.
     `frame-src http://localhost:* http://127.0.0.1:* https:`,
     `child-src blob:`,
-    ...(wasm ? [`connect-src ${o.cspSource}`] : []),
+    `connect-src ${o.cspSource}`,
   ].join("; ");
 }
 
@@ -1697,6 +1701,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
   const rendererAttr =
     (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
     (o.rendererFallback ? ` data-renderer-fallback="${o.rendererFallback}"` : "");
+  const coreAttr = o.mdpaCoreBaseUri ? ` data-mdpa-core-base="${o.mdpaCoreBaseUri}"` : "";
   const ribbonAttr = o.ribbon ? ` data-ribbon="1"` : "";
   const emptyHint = o.startEmpty ? EMPTY_HINT_HTML : "";
 
@@ -1712,7 +1717,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
    ${o.plotStyleUri ? `<link href="${o.plotStyleUri}" rel="stylesheet" />` : ""}
   <title>${o.title}</title>
 </head>
-<body data-theme="${o.theme}"${localeAttr}${orientationAttr}${startEmptyAttr}${rendererAttr}${ribbonAttr}>
+<body data-theme="${o.theme}"${localeAttr}${orientationAttr}${startEmptyAttr}${rendererAttr}${coreAttr}${ribbonAttr}>
   ${LOADING_HTML}
   <div id="app" style="display:none">
     ${MENUBAR_HTML}

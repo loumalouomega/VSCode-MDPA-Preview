@@ -8,7 +8,8 @@
  */
 
 import { MdpaDiagnostic, MdpaModel } from "../types";
-import { num, surfaceTriangles } from "./writerCommon";
+import { num } from "./writerCommon";
+import { surfaceTriangles } from "./surfaceTrianglesHost";
 
 export function writeStl(model: MdpaModel, name = "mesh"): string {
   const diagnostics: MdpaDiagnostic[] = [];

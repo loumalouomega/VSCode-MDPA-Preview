@@ -13,8 +13,8 @@ import {
   nodeIndexMap,
   num,
   pointFieldArray,
-  surfaceTriangles,
 } from "./writerCommon";
+import { surfaceTriangles } from "./surfaceTrianglesHost";
 
 export function writePly(model: MdpaModel): string {
   const diagnostics: MdpaDiagnostic[] = [];

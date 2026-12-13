@@ -752,3 +752,22 @@ End Elements
   assert.equal(hangingNodes(r.model), 0);
   assert.equal(r.greenCells, 1, "the neighbour is bisected, not fully split");
 });
+
+test("refine: node ids too large to pack as numeric keys refine identically (string-key path)", () => {
+  const small = parseMdpa(tetBarSrc(4));
+  const OFFSET = 100_000_000; // above the 2^26 packing limit
+  const big: MdpaModel = {
+    ...small,
+    nodeIds: small.nodeIds.map((v) => v + OFFSET),
+    blocks: small.blocks.map((b) => ({ ...b, connectivity: b.connectivity.map((v) => v + OFFSET) })),
+  };
+  const a = refineModel(small, 1);
+  const b = refineModel(big, 1);
+  assert.equal(b.model.blocks[0].count, a.model.blocks[0].count);
+  assert.equal(b.model.nodeCount, a.model.nodeCount);
+  // New ids continue from the largest id, so every id (old and new) shifts by exactly OFFSET.
+  assert.deepEqual(
+    Array.from(b.model.blocks[0].connectivity),
+    Array.from(a.model.blocks[0].connectivity, (v) => v + OFFSET)
+  );
+});
