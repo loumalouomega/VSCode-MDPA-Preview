@@ -1496,6 +1496,7 @@
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:metrics-wasm": "node scripts/bench/metrics-wasm-bench.mjs",
     "bench:skin-wasm": "node scripts/bench/skin-wasm-bench.mjs",
+    "bench:stl-wasm": "node scripts/bench/stl-wasm-bench.mjs",
     "check:staged": "node scripts/staged/check-staged-mcp.mjs",
     "install-ext": "bash install.sh",
     "reinstall": "bash scripts/reinstall-local.sh"

@@ -519,6 +519,69 @@ if (Symbol.dispose) WasmSkinExtractor.prototype[Symbol.dispose] = WasmSkinExtrac
 exports.WasmSkinExtractor = WasmSkinExtractor;
 
 /**
+ * STL parse result (roadmap item 87, Phase 3a).
+ */
+class WasmStlResult {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmStlResult.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmStlResultFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmStlResultFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmstlresult_free(ptr, 0);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmstlresult_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+     * @returns {string}
+     */
+    metaJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmstlresult_metaJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    solidConnectivity(idx) {
+        const ret = wasm.wasmstlresult_solidConnectivity(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    solidEntityIds(idx) {
+        const ret = wasm.wasmstlresult_solidEntityIds(this.__wbg_ptr, idx);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmStlResult.prototype[Symbol.dispose] = WasmStlResult.prototype.free;
+exports.WasmStlResult = WasmStlResult;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmParsedMdpa}
@@ -530,6 +593,19 @@ function parseMdpaBytes(bytes) {
     return WasmParsedMdpa.__wrap(ret);
 }
 exports.parseMdpaBytes = parseMdpaBytes;
+
+/**
+ * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {WasmStlResult | undefined}
+ */
+function parseStlBytes(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parseStlBytes(ptr0, len0);
+    return ret === 0 ? undefined : WasmStlResult.__wrap(ret);
+}
+exports.parseStlBytes = parseStlBytes;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -590,6 +666,9 @@ const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmSkinExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmskinextractor_free(ptr, 1));
+const WasmStlResultFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmstlresult_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

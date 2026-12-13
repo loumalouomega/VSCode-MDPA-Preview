@@ -4,6 +4,7 @@ pub mod constraints;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
+pub mod stl;
 pub mod num_fmt;
 pub mod parser;
 pub mod properties;
@@ -326,4 +327,52 @@ impl WasmSkinExtractor {
     pub fn group_connectivity(&self, idx: usize) -> js_sys::Int32Array {
         js_sys::Int32Array::from(self.inner.group_connectivity(idx))
     }
+}
+
+/// STL parse result (roadmap item 87, Phase 3a).
+#[wasm_bindgen]
+pub struct WasmStlResult {
+    inner: crate::stl::StlResult,
+}
+
+#[wasm_bindgen]
+impl WasmStlResult {
+    /// `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+    #[wasm_bindgen(js_name = metaJson)]
+    pub fn meta_json(&self) -> String {
+        let solids: Vec<&str> = self.inner.solids.iter().map(|s| s.name.as_str()).collect();
+        let diags: Vec<serde_json::Value> = self
+            .inner
+            .diagnostics
+            .iter()
+            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
+            .collect();
+        serde_json::json!({
+            "nodeCount": self.inner.node_count,
+            "solids": solids,
+            "diagnostics": diags,
+        })
+        .to_string()
+    }
+
+    #[wasm_bindgen(js_name = coords)]
+    pub fn coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.coords.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = solidEntityIds)]
+    pub fn solid_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.solids[idx].entity_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = solidConnectivity)]
+    pub fn solid_connectivity(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.solids[idx].connectivity.as_slice())
+    }
+}
+
+/// Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+#[wasm_bindgen(js_name = parseStlBytes)]
+pub fn parse_stl_bytes(bytes: &[u8]) -> Option<WasmStlResult> {
+    crate::stl::parse_stl(bytes).ok().map(|inner| WasmStlResult { inner })
 }

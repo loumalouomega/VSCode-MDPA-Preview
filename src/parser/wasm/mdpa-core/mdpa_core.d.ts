@@ -92,6 +92,27 @@ export class WasmSkinExtractor {
 }
 
 /**
+ * STL parse result (roadmap item 87, Phase 3a).
+ */
+export class WasmStlResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    coords(): Float32Array;
+    /**
+     * `{nodeCount, solids: [name], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+    solidConnectivity(idx: number): Int32Array;
+    solidEntityIds(idx: number): Int32Array;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
+
+/**
+ * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;

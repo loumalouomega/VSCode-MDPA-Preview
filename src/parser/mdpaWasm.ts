@@ -93,7 +93,17 @@ interface WasmSkinExtractorHandle {
   free(): void;
 }
 
+interface WasmStlResultHandle {
+  metaJson(): string;
+  coords(): Float32Array;
+  solidEntityIds(idx: number): Int32Array;
+  solidConnectivity(idx: number): Int32Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
+  parseStlBytes?: (bytes: Uint8Array) => WasmStlResultHandle | undefined;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */

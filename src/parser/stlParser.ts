@@ -8,6 +8,7 @@
 
 import { EntityBlock, MdpaDiagnostic, MdpaModel } from "./types";
 import { finalizeModel } from "./modelBuilder";
+import { loadMdpaWasm } from "./mdpaWasm";
 
 const TRIANGLE = 5;
 
@@ -38,8 +39,62 @@ interface StagingSolid {
   connectivity: number[]; // 1-based
 }
 
-/** Parse an STL file (auto-detects ASCII vs binary) into an MdpaModel. */
+/**
+ * Parse an STL file (auto-detects ASCII vs binary) into an MdpaModel. Uses the
+ * `mdpa-core` Rust/WASM parser when it is built (roadmap item 87, Phase 3a);
+ * it returns `undefined` for input it cannot read identically (non-ASCII text,
+ * hex literals), which then goes through `parseStlTs`.
+ */
 export function parseStl(buf: Buffer): MdpaModel {
+  const wasm = loadMdpaWasm();
+  if (wasm?.parseStlBytes && buf.length > 0) {
+    const res = wasm.parseStlBytes(buf);
+    if (res) {
+      try {
+        return stlModelFromWasm(res);
+      } finally {
+        res.free();
+      }
+    }
+  }
+  return parseStlTs(buf);
+}
+
+function stlModelFromWasm(res: {
+  metaJson(): string;
+  coords(): Float32Array;
+  solidEntityIds(idx: number): Int32Array;
+  solidConnectivity(idx: number): Int32Array;
+}): MdpaModel {
+  const meta = JSON.parse(res.metaJson()) as {
+    nodeCount: number;
+    solids: string[];
+    diagnostics: MdpaDiagnostic[];
+  };
+  const blocks: EntityBlock[] = meta.solids.map((name, i) => {
+    const entityIds = res.solidEntityIds(i);
+    return {
+      kind: "Elements" as const,
+      name,
+      vtkCellType: TRIANGLE,
+      count: entityIds.length,
+      stride: 3,
+      entityIds,
+      propertyIds: undefined,
+      connectivity: res.solidConnectivity(i),
+    };
+  });
+  return finalizeModel({
+    nodeCount: meta.nodeCount,
+    coords: res.coords(),
+    blocks,
+    fields: [],
+    diagnostics: meta.diagnostics,
+  });
+}
+
+/** The TypeScript STL parser: test oracle and fallback for `parseStl`. */
+export function parseStlTs(buf: Buffer): MdpaModel {
   const diagnostics: MdpaDiagnostic[] = [];
 
   if (buf.length === 0) {
