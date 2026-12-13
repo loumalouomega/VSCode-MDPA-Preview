@@ -468,6 +468,7 @@ async function main() {
     : "";
   const bodyAttrs =
     (renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${MEDIA_REL}/vtk-wasm"` : "") +
+    (process.env.HARNESS_CORE === "1" ? ` data-mdpa-core-base="${MEDIA_REL}/mdpa-core"` : "") +
     (process.env.HARNESS_RIBBON === "1" ? ` data-ribbon="1"` : "");
   // The page shape lives in src/parser/headlessRender.ts (shared with MCP
   // `view_render`) — this script only assembles this scene's messages.

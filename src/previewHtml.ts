@@ -55,6 +55,9 @@ export function renderPreviewHtml(ctx: PreviewHtmlContext): string {
       choice.renderer === "vtkwasm"
         ? ctx.webview.asWebviewUri(vscode.Uri.joinPath(ctx.extensionUri, "media", "vtk-wasm")).toString()
         : undefined,
+    mdpaCoreBaseUri: fs.existsSync(vscode.Uri.joinPath(ctx.extensionUri, "media", "mdpa-core", "mdpa_core_bg.wasm").fsPath)
+      ? ctx.webview.asWebviewUri(vscode.Uri.joinPath(ctx.extensionUri, "media", "mdpa-core")).toString()
+      : undefined,
     rendererFallback: choice.fallbackReason,
     scriptUri: mediaUri("webview.js"),
     designSystemUri: mediaUri("design-system.css"),

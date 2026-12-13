@@ -7,19 +7,10 @@
 
 import { MdpaModel } from "./types";
 import { MdpaWasmModule, freeQuietly, loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
-import { QualityKernel, QualityReport, Topo, computeMeshQuality as computeMeshQualityTs } from "./meshQuality";
-import { MeshSizeResult, SizeKernel, computeMeshSize as computeMeshSizeTs } from "./meshSize";
+import { newGeomMesh, qualityKernel, sizeKernel } from "./geomKernels";
+import { QualityReport, computeMeshQuality as computeMeshQualityTs } from "./meshQuality";
+import { MeshSizeResult, computeMeshSize as computeMeshSizeTs } from "./meshSize";
 
-
-const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
-
-function flatFaces(t: Topo): Int32Array {
-  const out: number[] = [];
-  for (const f of t.faces ?? []) {
-    out.push(f.length, ...f);
-  }
-  return Int32Array.from(out);
-}
 
 function withMesh<R>(
   model: MdpaModel,
@@ -31,7 +22,7 @@ function withMesh<R>(
   const Mesh = wasm.WasmGeomMesh;
   return wasmOrFallback(
     () => {
-      const mesh = new Mesh(model.nodeIds.subarray(0, model.nodeCount), model.coords.subarray(0, model.nodeCount * 3));
+      const mesh = newGeomMesh(Mesh, model);
       try {
         return run(mesh);
       } finally {
@@ -46,11 +37,7 @@ export function computeMeshQuality(model: MdpaModel): QualityReport {
   return withMesh(
     model,
     (mesh) => {
-      const kernel: QualityKernel = {
-        block: (b, t) => mesh.qualityBlock(CATEGORY[t.category], t.corners, flatFaces(t), b.stride, b.connectivity, b.count),
-        gradation: () => mesh.gradation(),
-      };
-      return computeMeshQualityTs(model, kernel);
+      return computeMeshQualityTs(model, qualityKernel(mesh));
     },
     () => computeMeshQualityTs(model)
   );
@@ -60,11 +47,7 @@ export function computeMeshSize(model: MdpaModel): MeshSizeResult {
   return withMesh(
     model,
     (mesh) => {
-      const kernel: SizeKernel = {
-        block: (b, t) => mesh.sizeBlock(CATEGORY[t.category], t.corners, flatFaces(t), b.stride, b.connectivity, b.count),
-        nodalH: () => mesh.nodalHByPosition(),
-      };
-      return computeMeshSizeTs(model, kernel);
+      return computeMeshSizeTs(model, sizeKernel(mesh));
     },
     () => computeMeshSizeTs(model)
   );

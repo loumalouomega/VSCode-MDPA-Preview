@@ -812,7 +812,7 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 *Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. Each item starts with a probe, and nothing in it is estimated until the probe reports. Recorded 2026-11-19 from KKSS's Rust port review, which found a full Rust rewrite not viable (a VS Code extension host and its webviews run only JavaScript, and vtk.js, Plotly and the picking pipeline have no Rust equivalent), and a Rust compute core loaded as WebAssembly viable.*
 
-### 87. Rust core crates compiled to WASM — L (Phases 1–3 delivered; the webview build is the one open decision)
+### 87. Rust core crates compiled to WASM — L (Phases 1–4 delivered)
 
 **Phase 1 delivered 2026-11-26 (probe passed, admitted).** Added `crates/mdpa-core` (compiled to WebAssembly with `wasm-bindgen --target nodejs` via `npm run build:mdpa-wasm` / `scripts/build-mdpa-wasm.mjs`), loaded synchronously by `src/parser/mdpaWasm.ts` and copied beside the bundles into `dist/mdpa-core/` by `esbuild.js`. `parseMdpa`, `parseMdpaFile`, `writeMdpa`, and `meshSummary.ts`'s MDPA scan now dispatch to `mdpa-core` when present, while `parseMdpaTs`, `parseMdpaFileTs`, `writeMdpaTs`, and `MdpaSummaryScanner` stay as the test oracle and fallback. `mesh_capabilities` reports `runtime.mdpaBackend` (`"rust-wasm"` or `"typescript"`).
 
@@ -847,7 +847,7 @@ Admission criterion: closes a gap between a generated case and how its results a
 - **`cellLocator.ts`:** `locate` costs 4.7 µs per query in TypeScript, about what a wasm call with a point argument costs, and the consumers hold `LocatorSimplex` objects; the one-time build (634 ms on 297k tets) is not worth restructuring `streamlines.ts` and `remeshFields.ts`. Not ported.
 - **`mergeNodes.ts`:** 144 ms, below the bar.
 - **`thresholdCells.ts`, `constraintsParser.ts`:** see Phases 2 and 2b.
-- **Webview modules** (`isoSurface.ts`, `render/displayGeometry.ts`, the webview half of quality/size/normals) need a second `--target web` build in `media/` and `'wasm-unsafe-eval'` in the CSP for every renderer, not just VTK-wasm. That is the only open decision left in this item.
+- **Webview build (Phase 4, delivered).** `build:mdpa-wasm` also emits a `--target web` build (`src/parser/wasm/mdpa-core-web/`, committed); `esbuild.js` bundles its glue into `media/webview.js` (`import.meta.url` defined away, since only `initSync` with fetched bytes is used) and copies the `.wasm` to `media/mdpa-core/`. `webview/wasmCore.ts` fetches it after `ready` (the host announces the folder as `data-mdpa-core-base`, omitted when it does not ship) and wraps quality, mesh size and surface defects; until init, on a refused fetch or on a trap (retires the module for the session) the pure TypeScript runs unchanged. The kernel wiring is shared with the host through the runtime-agnostic `src/parser/geomKernels.ts`. The CSP for every renderer is now the old base plus `'wasm-unsafe-eval'` and `connect-src <webview source>`; `'unsafe-eval'` and any wider connect-src stay absent. Verified in Chromium under the real CSP (`scripts/screenshots/check-webview-wasm.mjs`: wasm fetched, Quality and Mesh-size panels identical with and without it, refused fetch warns once); not driven inside a real VS Code webview (no integration harness). Not ported to the webview: `isoSurface.ts` and `render/displayGeometry.ts` (no Rust twin exists for them).
 
 **Out of scope:** the webview (vtk.js, Plotly and the DOM stay TypeScript), the `vscode` providers, and a native Node addon.
 

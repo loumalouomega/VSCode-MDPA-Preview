@@ -344,6 +344,21 @@ const recordingWorkerPlugin = {
   },
 };
 
+// The webview's copy of the Rust core (roadmap item 87, Phase 4): the
+// --target web .wasm is fetched at runtime from media/mdpa-core/ (media/ is the
+// webview's only resource root); the JS glue is bundled into webview.js.
+const copyMdpaCoreWebPlugin = {
+  name: "copy-mdpa-core-web",
+  setup(build) {
+    build.onEnd(() => {
+      const src = path.join(__dirname, "src", "parser", "wasm", "mdpa-core-web", "mdpa_core_bg.wasm");
+      const out = path.join(__dirname, "media", "mdpa-core");
+      fs.mkdirSync(out, { recursive: true });
+      fs.copyFileSync(src, path.join(out, "mdpa_core_bg.wasm"));
+    });
+  },
+};
+
 /** @type {import('esbuild').BuildOptions} */
 const webviewConfig = {
   entryPoints: ["webview/main.ts"],
@@ -360,8 +375,11 @@ const webviewConfig = {
   define: {
     global: "globalThis",
     "process.env.NODE_ENV": production ? '"production"' : '"development"',
+    // The wasm-bindgen web glue's default initializer builds a URL from
+    // import.meta.url; it is never called (initSync with fetched bytes only).
+    "import.meta.url": '"about:blank"',
   },
-  plugins: [copyStylePlugin, copyVtkWasmPlugin, recordingWorkerPlugin],
+  plugins: [copyStylePlugin, copyVtkWasmPlugin, recordingWorkerPlugin, copyMdpaCoreWebPlugin],
 };
 
 async function main() {
