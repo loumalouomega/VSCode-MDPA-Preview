@@ -6,6 +6,7 @@ pub mod geom_kernel;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
+pub mod surface_defects;
 pub mod surface_tris;
 pub mod stl;
 pub mod num_fmt;
@@ -498,5 +499,49 @@ impl WasmSurfaceTris {
 
     pub fn finish(&self, volume_only: bool) -> js_sys::Uint32Array {
         js_sys::Uint32Array::from(self.inner.finish(volume_only).as_slice())
+    }
+}
+
+/// Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+#[wasm_bindgen]
+pub struct WasmSurfaceDefects {
+    inner: crate::surface_defects::SurfaceDefects,
+}
+
+#[wasm_bindgen]
+impl WasmSurfaceDefects {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmSurfaceDefects {
+        WasmSurfaceDefects { inner: crate::surface_defects::SurfaceDefects::new(node_ids, coords) }
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, corners: usize, stride: usize, connectivity: &[i32], count: usize) {
+        self.inner.add_block(corners, stride, connectivity, count);
+    }
+
+    #[wasm_bindgen(js_name = faceCount)]
+    pub fn face_count(&self) -> usize {
+        self.inner.face_count()
+    }
+
+    #[wasm_bindgen(js_name = boundaryEdges)]
+    pub fn boundary_edges(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.boundary_edges().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = nonManifoldEdges)]
+    pub fn non_manifold_edges(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.non_manifold_edges().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = inconsistentFaces)]
+    pub fn inconsistent_faces(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.inconsistent_faces().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = degenerateFaces)]
+    pub fn degenerate_faces(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.degenerate_faces().as_slice())
     }
 }

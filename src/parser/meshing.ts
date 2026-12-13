@@ -34,7 +34,7 @@ import { remapFieldsOntoRemesh } from "./remeshFields";
 import { VtkCellType } from "./geometryMap";
 import { cellCategory } from "./writers/writerCommon";
 import { computeMeshQuality } from "./meshGeometryHost";
-import { surfaceDefects } from "./surfaceDefects";
+import { surfaceDefects } from "./surfaceDefectsHost";
 import { extractSkinModel } from "./extractSkin";
 import { requireTriangulatedSurface } from "./meshioAdapter";
 

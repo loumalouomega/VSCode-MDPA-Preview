@@ -123,7 +123,19 @@ interface WasmSurfaceTrisHandle {
   free(): void;
 }
 
+interface WasmSurfaceDefectsHandle {
+  addBlock(corners: number, stride: number, connectivity: Int32Array, count: number): void;
+  faceCount(): number;
+  boundaryEdges(): Int32Array;
+  nonManifoldEdges(): Int32Array;
+  inconsistentFaces(): Uint32Array;
+  degenerateFaces(): Uint32Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  /** Surface-defect walk (roadmap item 87, Phase 3d); absent in older builds. */
+  WasmSurfaceDefects?: new (nodeIds: Int32Array, coords: Float32Array) => WasmSurfaceDefectsHandle;
   /** Boundary triangles for the STL/OBJ/PLY writers (roadmap item 87, Phase 3d); absent in older builds. */
   WasmSurfaceTris?: new (nodeIds: Int32Array) => WasmSurfaceTrisHandle;
   /** Per-cell quality / size kernels (roadmap item 87, Phase 3c); absent in older builds. */

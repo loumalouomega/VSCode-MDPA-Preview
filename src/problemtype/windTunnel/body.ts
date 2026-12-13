@@ -11,7 +11,7 @@
  */
 
 import { triangleSurfaceOf } from "../../parser/gridSample";
-import { surfaceDefects } from "../../parser/surfaceDefects";
+import { surfaceDefects } from "../../parser/surfaceDefectsHost";
 import { rotateCoords, scaleCoords, translateCoords } from "../../parser/transformCoords";
 import { VtkCellType } from "../../parser/geometryMap";
 import type { MdpaModel } from "../../parser/types";

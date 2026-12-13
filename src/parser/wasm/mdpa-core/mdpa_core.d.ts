@@ -138,6 +138,21 @@ export class WasmStlResult {
 }
 
 /**
+ * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+ */
+export class WasmSurfaceDefects {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(corners: number, stride: number, connectivity: Int32Array | number[], count: number): void;
+    boundaryEdges(): Int32Array;
+    degenerateFaces(): Uint32Array;
+    faceCount(): number;
+    inconsistentFaces(): Uint32Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nonManifoldEdges(): Int32Array;
+}
+
+/**
  * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
  */
 export class WasmSurfaceTris {

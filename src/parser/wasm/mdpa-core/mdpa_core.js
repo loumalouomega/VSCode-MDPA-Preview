@@ -773,6 +773,94 @@ if (Symbol.dispose) WasmStlResult.prototype[Symbol.dispose] = WasmStlResult.prot
 exports.WasmStlResult = WasmStlResult;
 
 /**
+ * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
+ */
+class WasmSurfaceDefects {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSurfaceDefectsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmsurfacedefects_free(ptr, 0);
+    }
+    /**
+     * @param {number} corners
+     * @param {number} stride
+     * @param {Int32Array | number[]} connectivity
+     * @param {number} count
+     */
+    addBlock(corners, stride, connectivity, count) {
+        const val2 = +corners;
+        const val3 = +stride;
+        const val4 = +count;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmsurfacedefects_addBlock(this.__wbg_ptr, val2, val3, ptr0, len0, val4);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    boundaryEdges() {
+        const ret = wasm.wasmsurfacedefects_boundaryEdges(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    degenerateFaces() {
+        const ret = wasm.wasmsurfacedefects_degenerateFaces(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    faceCount() {
+        const ret = wasm.wasmsurfacedefects_faceCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    inconsistentFaces() {
+        const ret = wasm.wasmsurfacedefects_inconsistentFaces(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(node_ids, coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmsurfacedefects_new(ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmSurfaceDefectsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    nonManifoldEdges() {
+        const ret = wasm.wasmsurfacedefects_nonManifoldEdges(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmSurfaceDefects.prototype[Symbol.dispose] = WasmSurfaceDefects.prototype.free;
+exports.WasmSurfaceDefects = WasmSurfaceDefects;
+
+/**
  * Boundary triangles behind the STL/OBJ/PLY writers (roadmap item 87, Phase 3d).
  */
 class WasmSurfaceTris {
@@ -933,6 +1021,9 @@ const WasmSkinExtractorFinalization = (typeof FinalizationRegistry === 'undefine
 const WasmStlResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstlresult_free(ptr, 1));
+const WasmSurfaceDefectsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacedefects_free(ptr, 1));
 const WasmSurfaceTrisFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacetris_free(ptr, 1));

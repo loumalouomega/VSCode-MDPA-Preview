@@ -61,7 +61,7 @@ import { randomUUID } from "node:crypto";
 import { MdpaModel, EntityBlock, SubModelPart, EntityKind, FieldData } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
 import { isMdpaWasmAvailable, mdpaWasmRetiredReason } from "../parser/mdpaWasm";
-import { surfaceDefects } from "../parser/surfaceDefects";
+import { surfaceDefects } from "../parser/surfaceDefectsHost";
 import { curvatureModel, gaussBonnetResidual } from "../parser/curvature";
 import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, type GraphFormat } from "../parser/meshGraph";
 import { fitPrimitivesReport } from "../parser/primitiveReport";
