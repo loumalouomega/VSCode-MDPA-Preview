@@ -341,8 +341,44 @@ function carryForward(
   return { cells, count, unresolved: sel.unresolved };
 }
 
+const ID_PACK = 67108864; // 2^26
+
+/** Growable Int32 buffer: pushing millions of ids into a number[] doubles the heap and the GC work. */
+class IntBuf {
+  private data: Int32Array;
+  length = 0;
+  constructor(capacity: number) {
+    this.data = new Int32Array(Math.max(16, capacity));
+  }
+  push(v: number): void {
+    if (this.length === this.data.length) {
+      const next = new Int32Array(this.data.length * 2);
+      next.set(this.data);
+      this.data = next;
+    }
+    this.data[this.length++] = v;
+  }
+  finish(): Int32Array {
+    return this.data.slice(0, this.length);
+  }
+}
+
 function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   const idx = nodeIndexMap(model);
+  let packable = model.nodeCount > 0;
+  for (let i = 0; packable && i < model.nodeCount; i++) {
+    const v = model.nodeIds[i];
+    if (!(v >= 0 && v < ID_PACK)) packable = false;
+  }
+  // Ids referenced by connectivity are node ids; one outside the range would
+  // break the packing, so check them too (cheap next to the refinement).
+  for (const b of model.blocks) {
+    if (!packable) break;
+    for (let i = 0; i < b.connectivity.length; i++) {
+      const v = b.connectivity[i];
+      if (!(v >= 0 && v < ID_PACK)) { packable = false; break; }
+    }
+  }
   const nodeIds: number[] = [...model.nodeIds];
   const coords: number[] = [...model.coords];
   let nextId = model.nodeCount > 0 ? maxOf(nodeIds) + 1 : 1;
@@ -351,6 +387,11 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   // (order-independent, so two cells sharing an edge/face resolve to the same
   // new node regardless of which cell visits it first).
   const sharedNode = new Map<string, number>();
+  // Edge midpoints are by far the most common shared node, and a numeric key
+  // avoids a string build + hash per edge visit (~70% of the run on a large
+  // tet mesh). Packing needs both ids in [0, 2^26) so the pair stays a safe
+  // integer; a mesh with larger or negative ids keeps the string key.
+  const sharedEdge = new Map<number, number>();
   /** For interpolating Nodal fields: the parent node ids of each new node. */
   const parentsOf = new Map<number, number[]>();
 
@@ -360,11 +401,25 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   const posOf = new Map(idx);
 
   const nodeFor = (parentNodeIds: number[]): number => {
+    if (packable && parentNodeIds.length === 2) {
+      const [p, q] = parentNodeIds;
+      const ek = p < q ? p * ID_PACK + q : q * ID_PACK + p;
+      const hit = sharedEdge.get(ek);
+      if (hit !== undefined) return hit;
+      const nid = create(parentNodeIds);
+      sharedEdge.set(ek, nid);
+      return nid;
+    }
     const key = centroidKey(parentNodeIds);
     const seen = sharedNode.get(key);
     if (seen !== undefined) return seen;
-    const id = nextId++;
+    const id = create(parentNodeIds);
     sharedNode.set(key, id);
+    return id;
+  };
+
+  const create = (parentNodeIds: number[]): number => {
+    const id = nextId++;
     parentsOf.set(id, parentNodeIds);
     const acc = [0, 0, 0];
     for (const p of parentNodeIds) {
@@ -437,8 +492,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   // mask set in refineTemplates.ts a face's split is a pure function of the
   // edges on it, so the loop only ever asks "which of MY edges are refined",
   // never "who else touches this edge".
-  const edgeKeyOf = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`);
-  const refinedEdges = new Set<string>();
+  const edgeKeyOf = (a: number, b: number): string | number =>
+    packable ? (a < b ? a * ID_PACK + b : b * ID_PACK + a) : a < b ? `${a},${b}` : `${b},${a}`;
+  const refinedEdges = new Set<string | number>();
   const refinable = model.blocks.map((b) =>
     b.vtkCellType !== undefined ? geomFor(b.vtkCellType) : undefined
   );
@@ -589,9 +645,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
     const full = fullMask(geom.edges.length);
     const red = childTemplates(block.vtkCellType!);
 
-    const entityIds: number[] = [];
-    const propertyIds: number[] | undefined = block.propertyIds ? [] : undefined;
-    const connectivity: number[] = [];
+    const entityIds = new IntBuf(block.count * 2);
+    const propertyIds: IntBuf | undefined = block.propertyIds ? new IntBuf(block.count * 2) : undefined;
+    const connectivity = new IntBuf(block.count * corners * 2);
 
     for (let c = 0; c < block.count; c++) {
       const base = c * corners;
@@ -659,9 +715,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
       vtkCellType: block.vtkCellType,
       count: entityIds.length,
       stride: corners,
-      entityIds: Int32Array.from(entityIds),
-      propertyIds: propertyIds ? Int32Array.from(propertyIds) : undefined,
-      connectivity: Int32Array.from(connectivity),
+      entityIds: entityIds.finish(),
+      propertyIds: propertyIds ? propertyIds.finish() : undefined,
+      connectivity: connectivity.finish(),
     };
   });
 

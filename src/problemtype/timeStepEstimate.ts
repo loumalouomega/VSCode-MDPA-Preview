@@ -4,7 +4,7 @@
 // shown as GUIDANCE: it is not a stability guarantee for implicit, diffusive or
 // structural solvers, and user-entered values always stay authoritative.
 import { MdpaModel } from "../parser/types";
-import { computeMeshSize } from "../parser/meshSize";
+import { computeMeshSize } from "../parser/meshGeometryHost";
 
 export type LengthBasis = "mean-edge" | "shortest-edge" | "volume" | "bbox";
 

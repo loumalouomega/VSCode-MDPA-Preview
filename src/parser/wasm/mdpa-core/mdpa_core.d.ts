@@ -2,6 +2,19 @@
 /* eslint-disable */
 
 /**
+ * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+ */
+export class WasmGeomMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    gradation(): Float64Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodalHByPosition(): Float64Array;
+    qualityBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+    sizeBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {

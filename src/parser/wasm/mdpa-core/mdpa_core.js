@@ -1,6 +1,115 @@
 /* @ts-self-types="./mdpa_core.d.ts" */
 
 /**
+ * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+ */
+class WasmGeomMesh {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmGeomMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmgeommesh_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    gradation() {
+        const ret = wasm.wasmgeommesh_gradation(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(node_ids, coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmgeommesh_new(ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmGeomMeshFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    nodalHByPosition() {
+        const ret = wasm.wasmgeommesh_nodalHByPosition(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} category
+     * @param {number} corners
+     * @param {Int32Array | number[]} faces
+     * @param {number} stride
+     * @param {Int32Array | number[]} connectivity
+     * @param {number} count
+     * @returns {Float64Array}
+     */
+    qualityBlock(category, corners, faces, stride, connectivity, count) {
+        const val3 = +category;
+        const val4 = +corners;
+        const val5 = +stride;
+        const val6 = +count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(faces, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmgeommesh_qualityBlock(this.__wbg_ptr, val3, val4, ptr0, len0, val5, ptr1, len1, val6);
+        return ret;
+    }
+    /**
+     * @param {number} category
+     * @param {number} corners
+     * @param {Int32Array | number[]} faces
+     * @param {number} stride
+     * @param {Int32Array | number[]} connectivity
+     * @param {number} count
+     * @returns {Float64Array}
+     */
+    sizeBlock(category, corners, faces, stride, connectivity, count) {
+        const val3 = +category;
+        const val4 = +corners;
+        const val5 = +stride;
+        const val6 = +count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(faces, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmgeommesh_sizeBlock(this.__wbg_ptr, val3, val4, ptr0, len0, val5, ptr1, len1, val6);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmGeomMesh.prototype[Symbol.dispose] = WasmGeomMesh.prototype.free;
+exports.WasmGeomMesh = WasmGeomMesh;
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 class WasmMdpaStreamParser {
@@ -730,6 +839,9 @@ function __wbg_get_imports() {
     };
 }
 
+const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmgeommesh_free(ptr, 1));
 const WasmMdpaStreamParserFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmdpastreamparser_free(ptr, 1));

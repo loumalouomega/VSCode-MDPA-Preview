@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmgeommesh_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -11,6 +12,11 @@ export const __wbg_wasmskinextractor_free: (a: number, b: number) => void;
 export const __wbg_wasmstlresult_free: (a: number, b: number) => void;
 export const parseMdpaBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
+export const wasmgeommesh_gradation: (a: number) => any;
+export const wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
+export const wasmgeommesh_nodalHByPosition: (a: number) => any;
+export const wasmgeommesh_qualityBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+export const wasmgeommesh_sizeBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
 export const wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
 export const wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
 export const wasmmdpastreamparser_finish: (a: number) => [number, number, number];

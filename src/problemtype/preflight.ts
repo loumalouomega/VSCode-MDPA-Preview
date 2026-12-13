@@ -21,7 +21,7 @@
 
 import { collectionProblems } from "./collections";
 import { EntityKind, MdpaModel, SubModelPart } from "../parser/types";
-import { computeMeshQuality } from "../parser/meshQuality";
+import { computeMeshQuality } from "../parser/meshGeometryHost";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { surfaceDefects } from "../parser/surfaceDefects";
 import { constraintNodeIds } from "../parser/constraintsParser";

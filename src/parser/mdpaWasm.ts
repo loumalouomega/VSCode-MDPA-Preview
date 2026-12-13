@@ -109,7 +109,17 @@ interface WasmQuadraticBuilderHandle {
   free(): void;
 }
 
+interface WasmGeomMeshHandle {
+  qualityBlock(category: number, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): Float64Array;
+  sizeBlock(category: number, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): Float64Array;
+  gradation(): Float64Array;
+  nodalHByPosition(): Float64Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  /** Per-cell quality / size kernels (roadmap item 87, Phase 3c); absent in older builds. */
+  WasmGeomMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmGeomMeshHandle;
   /** Mid-edge insertion for linear -> quadratic (roadmap item 87, Phase 3b); absent in older builds. */
   WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
@@ -223,7 +233,9 @@ let retiredReason: string | undefined;
  * method trapped. Ordinary errors (cancellation, a missing file) are not.
  */
 export function isWasmFault(err: unknown): boolean {
-  if (typeof WebAssembly !== "undefined" && err instanceof WebAssembly.RuntimeError) return true;
+  // Looked up off globalThis: tsconfig.test.json has no DOM lib, so `WebAssembly` is not a declared name there.
+  const RuntimeError = (globalThis as { WebAssembly?: { RuntimeError?: new (...a: never[]) => Error } }).WebAssembly?.RuntimeError;
+  if (RuntimeError && err instanceof RuntimeError) return true;
   const msg = err instanceof Error ? err.message : "";
   return /ownership of Rust value while it was borrowed|recursive use of an object/.test(msg);
 }

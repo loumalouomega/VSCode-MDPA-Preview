@@ -1498,6 +1498,7 @@
     "bench:skin-wasm": "node scripts/bench/skin-wasm-bench.mjs",
     "bench:stl-wasm": "node scripts/bench/stl-wasm-bench.mjs",
     "bench:quadratic-wasm": "node scripts/bench/quadratic-wasm-bench.mjs",
+    "bench:geom-wasm": "node scripts/bench/geom-wasm-bench.mjs",
     "check:staged": "node scripts/staged/check-staged-mcp.mjs",
     "install-ext": "bash install.sh",
     "reinstall": "bash scripts/reinstall-local.sh"

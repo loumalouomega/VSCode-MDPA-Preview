@@ -2,6 +2,7 @@
 
 pub mod constraints;
 pub mod fxhash;
+pub mod geom_kernel;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
@@ -422,5 +423,56 @@ impl WasmQuadraticBuilder {
     #[wasm_bindgen(js_name = midCoords)]
     pub fn mid_coords(&self) -> js_sys::Float32Array {
         js_sys::Float32Array::from(self.inner.mid_coords.as_slice())
+    }
+}
+
+/// Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
+#[wasm_bindgen]
+pub struct WasmGeomMesh {
+    inner: crate::geom_kernel::GeomMesh,
+}
+
+#[wasm_bindgen]
+impl WasmGeomMesh {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmGeomMesh {
+        WasmGeomMesh { inner: crate::geom_kernel::GeomMesh::new(node_ids, coords) }
+    }
+
+    #[wasm_bindgen(js_name = qualityBlock)]
+    pub fn quality_block(
+        &mut self,
+        category: u32,
+        corners: usize,
+        faces: &[i32],
+        stride: usize,
+        connectivity: &[i32],
+        count: usize,
+    ) -> js_sys::Float64Array {
+        let t = crate::geom_kernel::Topo { category, corners, faces };
+        js_sys::Float64Array::from(self.inner.quality_block(&t, stride, connectivity, count).as_slice())
+    }
+
+    #[wasm_bindgen(js_name = sizeBlock)]
+    pub fn size_block(
+        &mut self,
+        category: u32,
+        corners: usize,
+        faces: &[i32],
+        stride: usize,
+        connectivity: &[i32],
+        count: usize,
+    ) -> js_sys::Float64Array {
+        let t = crate::geom_kernel::Topo { category, corners, faces };
+        js_sys::Float64Array::from(self.inner.size_block(&t, stride, connectivity, count).as_slice())
+    }
+
+    pub fn gradation(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.gradation().as_slice())
+    }
+
+    #[wasm_bindgen(js_name = nodalHByPosition)]
+    pub fn nodal_h_by_position(&self) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.nodal_h_by_position().as_slice())
     }
 }
