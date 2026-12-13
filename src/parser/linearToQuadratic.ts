@@ -18,6 +18,7 @@ import { EntityBlock, FieldData, MdpaModel, SubModelPart } from "./types";
 import { VtkCellType } from "./geometryMap";
 import { nodeIndexMap } from "./writers/writerCommon";
 import { carryFieldMeta } from "./fieldDimensions";
+import { maxOf } from "./arrayExtent";
 
 const C = VtkCellType;
 
@@ -105,7 +106,7 @@ export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
   // Extendable node arrays, seeded from the source (original ids preserved).
   const nodeIds: number[] = [...model.nodeIds];
   const coords: number[] = [...model.coords];
-  let nextId = model.nodeCount > 0 ? Math.max(...nodeIds) + 1 : 1;
+  let nextId = model.nodeCount > 0 ? maxOf(nodeIds) + 1 : 1;
 
   const edgeMid = new Map<string, number>(); // "lo:hi" → mid node id
   const newNodes: NewNode[] = [];

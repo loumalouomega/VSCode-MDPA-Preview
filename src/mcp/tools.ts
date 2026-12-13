@@ -301,6 +301,7 @@ import { planTunnelBodies } from "../problemtype/windTunnel/bodies";
 import type { WindTunnelParams, WindTunnelPlan } from "../problemtype/windTunnel/plan";
 import { runWindTunnel } from "../problemtype/windTunnel/run";
 import { windTunnelCase } from "../problemtype/windTunnel/caseState";
+import { maxOf, minOf } from "../parser/arrayExtent";
 
 // --- progress -------------------------------------------------------------
 
@@ -499,7 +500,7 @@ function constraintBlockSummary(b: ConstraintBlock): object {
     variables: b.variables,
     count: b.rows.length,
     ...(raw > 0 ? { verbatimRows: raw } : {}),
-    ...(ids.length > 0 ? { idRange: [Math.min(...ids), Math.max(...ids)] } : {}),
+    ...(ids.length > 0 ? { idRange: [minOf(ids), maxOf(ids)] } : {}),
   };
 }
 
@@ -3509,8 +3510,8 @@ export async function meshFieldSeries(args: {
       fields: stats.fields.map((f) => ({
         variable: f.variable,
         count: f.ids.length,
-        min: f.values.length ? Math.min(...Array.from(f.values).filter(Number.isFinite)) : null,
-        max: f.values.length ? Math.max(...Array.from(f.values).filter(Number.isFinite)) : null,
+        min: f.values.length ? minOf(Array.from(f.values).filter(Number.isFinite)) : null,
+        max: f.values.length ? maxOf(Array.from(f.values).filter(Number.isFinite)) : null,
       })),
     };
   }

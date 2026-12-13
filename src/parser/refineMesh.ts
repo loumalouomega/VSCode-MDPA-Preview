@@ -39,6 +39,7 @@ import { cellEdges } from "./meshTopology";
 import { promoteMask, splitChildren } from "./refineTemplates";
 import { RefineSelector, Selection, resolveSelection } from "./refineSelect";
 import { carryFieldMeta } from "./fieldDimensions";
+import { maxOf } from "./arrayExtent";
 
 const C = VtkCellType;
 
@@ -344,7 +345,7 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   const idx = nodeIndexMap(model);
   const nodeIds: number[] = [...model.nodeIds];
   const coords: number[] = [...model.coords];
-  let nextId = model.nodeCount > 0 ? Math.max(...nodeIds) + 1 : 1;
+  let nextId = model.nodeCount > 0 ? maxOf(nodeIds) + 1 : 1;
 
   // Shared-geometry dedup: an edge/face is keyed by its SORTED corner node ids
   // (order-independent, so two cells sharing an edge/face resolve to the same
