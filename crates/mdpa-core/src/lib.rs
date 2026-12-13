@@ -9,6 +9,7 @@ pub mod stl;
 pub mod num_fmt;
 pub mod parser;
 pub mod properties;
+pub mod quadratic;
 pub mod types;
 pub mod writer;
 
@@ -376,4 +377,50 @@ impl WasmStlResult {
 #[wasm_bindgen(js_name = parseStlBytes)]
 pub fn parse_stl_bytes(bytes: &[u8]) -> Option<WasmStlResult> {
     crate::stl::parse_stl(bytes).ok().map(|inner| WasmStlResult { inner })
+}
+
+/// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+#[wasm_bindgen]
+pub struct WasmQuadraticBuilder {
+    inner: crate::quadratic::QuadraticBuilder,
+}
+
+#[wasm_bindgen]
+impl WasmQuadraticBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(node_ids: &[i32], node_count: usize, coords: &[f32], next_id: i32) -> WasmQuadraticBuilder {
+        WasmQuadraticBuilder {
+            inner: crate::quadratic::QuadraticBuilder::new(node_ids, node_count, coords, next_id),
+        }
+    }
+
+    /// New connectivity (corners then mid-edge ids), or `undefined` when the
+    /// cell type has no quadratic counterpart.
+    #[wasm_bindgen(js_name = convertBlock)]
+    pub fn convert_block(
+        &mut self,
+        vtk_type: u32,
+        connectivity: &[i32],
+        count: usize,
+        stride: usize,
+    ) -> Option<js_sys::Int32Array> {
+        self.inner
+            .convert_block(vtk_type, connectivity, count, stride)
+            .map(|v| js_sys::Int32Array::from(v.as_slice()))
+    }
+
+    #[wasm_bindgen(js_name = newIds)]
+    pub fn new_ids(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.new_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = parents)]
+    pub fn parents(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.parents.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = midCoords)]
+    pub fn mid_coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.mid_coords.as_slice())
+    }
 }

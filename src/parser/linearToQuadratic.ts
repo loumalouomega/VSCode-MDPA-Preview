@@ -19,6 +19,7 @@ import { VtkCellType } from "./geometryMap";
 import { nodeIndexMap } from "./writers/writerCommon";
 import { carryFieldMeta } from "./fieldDimensions";
 import { maxOf } from "./arrayExtent";
+import { freeQuietly, isWasmFault, loadMdpaWasm, retireMdpaWasm } from "./mdpaWasm";
 
 const C = VtkCellType;
 
@@ -94,22 +95,31 @@ export interface LinearToQuadraticResult {
   skippedBlocks: string[];
 }
 
-interface NewNode {
-  id: number;
-  a: number;
-  b: number;
+/**
+ * The mid-edge insertion, before fields and SubModelParts: per block the new
+ * connectivity (`undefined` = block left as is), and the new nodes in creation
+ * order with their sorted parents and midpoint coordinates.
+ */
+interface EdgeKernel {
+  connectivity: (Int32Array | undefined)[];
+  newIds: Int32Array;
+  /** `(lo, hi)` per new node, flattened. */
+  parents: Int32Array;
+  /** xyz per new node, already rounded to float32 as the model stores it. */
+  midCoords: Float32Array;
 }
 
-export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
+function quadraticTarget(block: EntityBlock): number | undefined {
+  const quadType = block.vtkCellType !== undefined ? LINEAR_TO_QUADRATIC[block.vtkCellType] : undefined;
+  return quadType !== undefined && edgesFor(block.vtkCellType!) !== undefined ? quadType : undefined;
+}
+
+function edgeKernelTs(model: MdpaModel, nextId: number): EdgeKernel {
   const idx = nodeIndexMap(model);
-
-  // Extendable node arrays, seeded from the source (original ids preserved).
-  const nodeIds: number[] = [...model.nodeIds];
-  const coords: number[] = [...model.coords];
-  let nextId = model.nodeCount > 0 ? maxOf(nodeIds) + 1 : 1;
-
   const edgeMid = new Map<string, number>(); // "lo:hi" → mid node id
-  const newNodes: NewNode[] = [];
+  const newIds: number[] = [];
+  const parents: number[] = [];
+  const mids: number[] = [];
 
   const midNodeFor = (a: number, b: number): number => {
     const lo = Math.min(a, b);
@@ -119,54 +129,98 @@ export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
     if (seen !== undefined) return seen;
     const id = nextId++;
     edgeMid.set(key, id);
-    newNodes.push({ id, a: lo, b: hi });
+    newIds.push(id);
+    parents.push(lo, hi);
     // Midpoint of the two endpoints (linear/straight-edge placement).
     const ia = idx.get(a)! * 3;
     const ib = idx.get(b)! * 3;
-    nodeIds.push(id);
-    for (let k = 0; k < 3; k++) {
-      coords.push((model.coords[ia + k] + model.coords[ib + k]) / 2);
-    }
+    for (let k = 0; k < 3; k++) mids.push((model.coords[ia + k] + model.coords[ib + k]) / 2);
     return id;
   };
 
+  const connectivity = model.blocks.map((block) => {
+    if (quadraticTarget(block) === undefined) return undefined;
+    const edges = edgesFor(block.vtkCellType!)!;
+    const corners = block.stride;
+    const newStride = corners + edges.length;
+    const out = new Int32Array(block.count * newStride);
+    for (let c = 0; c < block.count; c++) {
+      const src = c * corners;
+      const dst = c * newStride;
+      for (let k = 0; k < corners; k++) out[dst + k] = block.connectivity[src + k];
+      for (let e = 0; e < edges.length; e++) {
+        out[dst + corners + e] = midNodeFor(block.connectivity[src + edges[e][0]], block.connectivity[src + edges[e][1]]);
+      }
+    }
+    return out;
+  });
+  return {
+    connectivity,
+    newIds: Int32Array.from(newIds),
+    parents: Int32Array.from(parents),
+    midCoords: Float32Array.from(mids),
+  };
+}
+
+/**
+ * The same kernel in the Rust/WASM crate (roadmap item 87, Phase 3b), or
+ * `undefined` when it is not built or a block is too short for its declared
+ * count (the TS reads `undefined` there, which only it reproduces).
+ */
+function edgeKernelWasm(model: MdpaModel, nextId: number): EdgeKernel | undefined {
+  const Builder = loadMdpaWasm()?.WasmQuadraticBuilder;
+  if (!Builder) return undefined;
+  if (nextId > 0x7fffffff || model.blocks.some((b) => quadraticTarget(b) !== undefined && b.connectivity.length < b.count * b.stride)) {
+    return undefined;
+  }
+  const builder = new Builder(model.nodeIds, model.nodeCount, model.coords, nextId);
+  try {
+    const connectivity = model.blocks.map((block) =>
+      quadraticTarget(block) === undefined
+        ? undefined
+        : builder.convertBlock(block.vtkCellType!, block.connectivity, block.count, block.stride)
+    );
+    return { connectivity, newIds: builder.newIds(), parents: builder.parents(), midCoords: builder.midCoords() };
+  } finally {
+    freeQuietly(builder);
+  }
+}
+
+export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
+  const nextId = model.nodeCount > 0 ? maxOf(model.nodeIds) + 1 : 1;
+  let kernel: EdgeKernel | undefined;
+  try {
+    kernel = edgeKernelWasm(model, nextId);
+  } catch (err) {
+    if (!isWasmFault(err)) throw err;
+    retireMdpaWasm(err);
+  }
+  return finishQuadratic(model, kernel ?? edgeKernelTs(model, nextId));
+}
+
+/** `linearToQuadratic` with the TypeScript edge kernel: test oracle and fallback. */
+export function linearToQuadraticTs(model: MdpaModel): LinearToQuadraticResult {
+  const nextId = model.nodeCount > 0 ? maxOf(model.nodeIds) + 1 : 1;
+  return finishQuadratic(model, edgeKernelTs(model, nextId));
+}
+
+function finishQuadratic(model: MdpaModel, kernel: EdgeKernel): LinearToQuadraticResult {
   let convertedCells = 0;
   const skippedBlocks: string[] = [];
-
-  const blocks: EntityBlock[] = model.blocks.map((block) => {
-    const quadType =
-      block.vtkCellType !== undefined
-        ? LINEAR_TO_QUADRATIC[block.vtkCellType]
-        : undefined;
-    const edges = quadType !== undefined ? edgesFor(block.vtkCellType!) : undefined;
-    if (quadType === undefined || edges === undefined) {
+  const blocks: EntityBlock[] = model.blocks.map((block, b) => {
+    const connectivity = kernel.connectivity[b];
+    const quadType = quadraticTarget(block);
+    if (connectivity === undefined || quadType === undefined) {
       skippedBlocks.push(block.name);
       return block; // copied by reference; never mutated below
     }
-
-    const corners = block.stride;
-    const newStride = corners + edges.length;
-    const count = block.count;
-    const connectivity = new Int32Array(count * newStride);
-    for (let c = 0; c < count; c++) {
-      const src = c * corners;
-      const dst = c * newStride;
-      for (let k = 0; k < corners; k++) {
-        connectivity[dst + k] = block.connectivity[src + k];
-      }
-      for (let e = 0; e < edges.length; e++) {
-        const a = block.connectivity[src + edges[e][0]];
-        const b = block.connectivity[src + edges[e][1]];
-        connectivity[dst + corners + e] = midNodeFor(a, b);
-      }
-    }
-    convertedCells += count;
-
+    const newStride = block.stride + edgesFor(block.vtkCellType!)!.length;
+    convertedCells += block.count;
     return {
       kind: block.kind,
       name: renameToNodeCount(block.name, newStride),
       vtkCellType: quadType,
-      count,
+      count: block.count,
       stride: newStride,
       entityIds: block.entityIds,
       propertyIds: block.propertyIds,
@@ -174,26 +228,32 @@ export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
     };
   });
 
-  const nodeIdArr = Int32Array.from(nodeIds);
-  const coordArr = Float32Array.from(coords);
+  const added = kernel.newIds.length;
+  const nodeIdArr = new Int32Array(model.nodeIds.length + added);
+  nodeIdArr.set(model.nodeIds, 0);
+  nodeIdArr.set(kernel.newIds, model.nodeIds.length);
+  const coordArr = new Float32Array(model.coords.length + kernel.midCoords.length);
+  coordArr.set(model.coords, 0);
+  coordArr.set(kernel.midCoords, model.coords.length);
+  const { newIds, parents } = kernel;
 
   // Nodal fields gain interpolated values at mid nodes whose BOTH parents carry
   // the field; elemental/conditional fields are unchanged (entity ids untouched).
   const fields: FieldData[] = model.fields.map((field) => {
     if (field.kind !== "Nodal") return field;
     const comps = field.components;
-    const valueOf = new Map<number, number[]>();
-    for (let i = 0; i < field.ids.length; i++) {
-      valueOf.set(field.ids[i], [...field.values.subarray(i * comps, i * comps + comps)]);
-    }
+    const rowOf = new Map<number, number>(); // last record wins, as before
+    for (let i = 0; i < field.ids.length; i++) rowOf.set(field.ids[i], i);
     const extraIds: number[] = [];
     const extraVals: number[] = [];
-    for (const { id, a, b } of newNodes) {
-      const va = valueOf.get(a);
-      const vb = valueOf.get(b);
-      if (!va || !vb) continue;
-      extraIds.push(id);
-      for (let k = 0; k < comps; k++) extraVals.push((va[k] + vb[k]) / 2);
+    for (let n = 0; n < added; n++) {
+      const ra = rowOf.get(parents[2 * n]);
+      const rb = rowOf.get(parents[2 * n + 1]);
+      if (ra === undefined || rb === undefined) continue;
+      extraIds.push(newIds[n]);
+      for (let k = 0; k < comps; k++) {
+        extraVals.push((field.values[ra * comps + k] + field.values[rb * comps + k]) / 2);
+      }
     }
     if (extraIds.length === 0) return field;
 
@@ -216,10 +276,10 @@ export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
 
   // Extend SubModelPart node lists with mid nodes of fully-enclosed edges.
   const augmentPart = (part: SubModelPart): SubModelPart => {
-    const owned = new Set<number>([...part.nodeIds]);
+    const owned = new Set<number>(part.nodeIds);
     const extra: number[] = [];
-    for (const { id, a, b } of newNodes) {
-      if (owned.has(a) && owned.has(b)) extra.push(id);
+    for (let n = 0; n < added; n++) {
+      if (owned.has(parents[2 * n]) && owned.has(parents[2 * n + 1])) extra.push(newIds[n]);
     }
     const partNodeIds =
       extra.length === 0
@@ -263,8 +323,8 @@ export function linearToQuadratic(model: MdpaModel): LinearToQuadraticResult {
       bounds: model.bounds, // midpoints lie within the existing extent
     },
     convertedCells,
-    addedNodes: newNodes.length,
-    addedNodeIds: newNodes.map((n) => n.id),
+    addedNodes: added,
+    addedNodeIds: Array.from(newIds),
     skippedBlocks,
   };
 }

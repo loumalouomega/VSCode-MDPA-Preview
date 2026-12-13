@@ -408,6 +408,88 @@ if (Symbol.dispose) WasmParsedMdpa.prototype[Symbol.dispose] = WasmParsedMdpa.pr
 exports.WasmParsedMdpa = WasmParsedMdpa;
 
 /**
+ * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+ */
+class WasmQuadraticBuilder {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmQuadraticBuilderFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmquadraticbuilder_free(ptr, 0);
+    }
+    /**
+     * New connectivity (corners then mid-edge ids), or `undefined` when the
+     * cell type has no quadratic counterpart.
+     * @param {number} vtk_type
+     * @param {Int32Array | number[]} connectivity
+     * @param {number} count
+     * @param {number} stride
+     * @returns {Int32Array | undefined}
+     */
+    convertBlock(vtk_type, connectivity, count, stride) {
+        const val2 = +vtk_type;
+        const val3 = +count;
+        const val4 = +stride;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmquadraticbuilder_convertBlock(this.__wbg_ptr, val2, ptr0, len0, val3, val4);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    midCoords() {
+        const ret = wasm.wasmquadraticbuilder_midCoords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    newIds() {
+        const ret = wasm.wasmquadraticbuilder_newIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {number} node_count
+     * @param {Float32Array | number[]} coords
+     * @param {number} next_id
+     */
+    constructor(node_ids, node_count, coords, next_id) {
+        const val3 = +node_count;
+        const val4 = +next_id;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmquadraticbuilder_new(ptr0, len0, val3, ptr1, len1, val4);
+        this.__wbg_ptr = ret;
+        WasmQuadraticBuilderFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    parents() {
+        const ret = wasm.wasmquadraticbuilder_parents(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmQuadraticBuilder.prototype[Symbol.dispose] = WasmQuadraticBuilder.prototype.free;
+exports.WasmQuadraticBuilder = WasmQuadraticBuilder;
+
+/**
  * Boundary-skin extraction (roadmap item 87, Phase 2).
  */
 class WasmSkinExtractor {
@@ -663,6 +745,9 @@ const WasmMetricsMeshFinalization = (typeof FinalizationRegistry === 'undefined'
 const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmparsedmdpa_free(ptr, 1));
+const WasmQuadraticBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmquadraticbuilder_free(ptr, 1));
 const WasmSkinExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmskinextractor_free(ptr, 1));

@@ -74,6 +74,23 @@ export class WasmParsedMdpa {
 }
 
 /**
+ * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
+ */
+export class WasmQuadraticBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * New connectivity (corners then mid-edge ids), or `undefined` when the
+     * cell type has no quadratic counterpart.
+     */
+    convertBlock(vtk_type: number, connectivity: Int32Array | number[], count: number, stride: number): Int32Array | undefined;
+    midCoords(): Float32Array;
+    newIds(): Int32Array;
+    constructor(node_ids: Int32Array | number[], node_count: number, coords: Float32Array | number[], next_id: number);
+    parents(): Int32Array;
+}
+
+/**
  * Boundary-skin extraction (roadmap item 87, Phase 2).
  */
 export class WasmSkinExtractor {

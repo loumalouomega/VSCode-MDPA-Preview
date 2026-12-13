@@ -101,7 +101,17 @@ interface WasmStlResultHandle {
   free(): void;
 }
 
+interface WasmQuadraticBuilderHandle {
+  convertBlock(vtkType: number, connectivity: Int32Array, count: number, stride: number): Int32Array | undefined;
+  newIds(): Int32Array;
+  parents(): Int32Array;
+  midCoords(): Float32Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  /** Mid-edge insertion for linear -> quadratic (roadmap item 87, Phase 3b); absent in older builds. */
+  WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
   parseStlBytes?: (bytes: Uint8Array) => WasmStlResultHandle | undefined;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
