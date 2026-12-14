@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.70.0] - 2026-12-14
+
+### Added
+
+- **Item 69 tails: MPM hyperelastic/fluid laws + DEM custom `.clu` files.** MPM gains Neo-Hookean hyperelastic laws (plane strain, axisym, 3D) and the disp-Newtonian fluid law, gated by the axisymmetric/UP modes like the linear set (plastic laws stay deferred — no pinned material fixture to copy their variables from). DEM cluster materials and inlets can now select a **custom `.clu` file**: the materials/inlet rows carry its basename and generation copies the file beside the case (hashed into the preparation record; a missing file refuses generation naming the path). Tests: `problemtypeMpm.test.ts`, `problemtypeDem.test.ts`.
+
 ## [5.69.0] - 2026-12-14
 
 ### Added
@@ -1833,7 +1839,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...HEAD
+[5.70.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...v5.70.0
 [5.69.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...v5.69.0
 [5.68.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...v5.68.0
 [5.67.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...v5.67.0
