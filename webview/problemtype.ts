@@ -128,16 +128,48 @@ function currentDecl(): ProblemtypeDeclaration | undefined {
   return catalog.find((e) => e.decl && e.decl.id === state?.problemtypeId)?.decl;
 }
 
+/** The declaration + working case state, for the viewer's condition glyphs (roadmap item 100). */
+export function currentProblemtypeDecl(): ProblemtypeDeclaration | undefined {
+  return currentDecl();
+}
+export function currentCaseState(): CaseState | undefined {
+  return state;
+}
+
+/** Notified (debounced with the send) whenever the working state changes. */
+let caseStateListener: (() => void) | undefined;
+export function setCaseStateListener(fn: (() => void) | undefined): void {
+  caseStateListener = fn;
+}
+
+function notifyCaseChanged(): void {
+  caseStateListener?.();
+}
+
+/** Preview button handler (roadmap item 100), registered by the viewer page. */
+let conditionPreviewHandler: ((assignment: Assignment) => void) | undefined;
+export function setConditionPreviewHandler(fn: ((assignment: Assignment) => void) | undefined): void {
+  conditionPreviewHandler = fn;
+}
+
+/** Glyphs toggle handler (roadmap item 100), registered by the viewer page. */
+let conditionGlyphsToggleHandler: ((on: boolean) => void) | undefined;
+export function setConditionGlyphsToggleHandler(fn: ((on: boolean) => void) | undefined): void {
+  conditionGlyphsToggleHandler = fn;
+}
+
 /** Posts the working state (debounced) so the host persists the case file. */
 function scheduleSend(): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = setTimeout(sendStateNow, 300);
+  notifyCaseChanged();
 }
 
 function sendStateNow(): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = undefined;
   if (state) post({ type: "ptState", state });
+  notifyCaseChanged();
 }
 
 /** Wires the static skeleton. Safe to call once after the DOM is ready. */
@@ -1741,7 +1773,8 @@ function appliedRow(
   icon?: string,
   onEdit?: () => void,
   customField?: (f: FieldSpec) => HTMLElement | undefined,
-  allowFieldSource = false
+  allowFieldSource = false,
+  onPreview?: () => void
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = "pt-assign";
@@ -1772,7 +1805,17 @@ function appliedRow(
   del.textContent = "×";
   del.title = t("Remove");
   del.addEventListener("click", onDelete);
-  head.append(label, path, del);
+  head.append(label, path);
+  if (onPreview) {
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "panel-btn";
+    prev.textContent = t("Preview");
+    prev.title = t("Show the values this condition will write, at the case end time (display only)");
+    prev.addEventListener("click", onPreview);
+    head.appendChild(prev);
+  }
+  head.appendChild(del);
   box.appendChild(head);
   for (const f of fields) {
     if (values[f.id] === undefined) values[f.id] = fieldDefault(f);
@@ -1988,6 +2031,17 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  if (conditionGlyphsToggleHandler) {
+    const toggleRow = document.createElement("label");
+    toggleRow.className = "edit-check";
+    const ck = document.createElement("input");
+    ck.type = "checkbox";
+    ck.id = "pt-glyphs-toggle";
+    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, gravity, inlet/outlet). Display only.");
+    ck.addEventListener("change", () => conditionGlyphsToggleHandler?.(ck.checked));
+    toggleRow.append(ck, document.createTextNode(t("Show conditions on model")));
+    body.appendChild(toggleRow);
+  }
   let shown = 0;
   for (const branch of branches) {
     const rows = state.assignments
@@ -2003,12 +2057,13 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
     });
     for (const { a, i, cond } of rows) {
       pendingCardTag = { conditionId: a.conditionId };
+      const previewable = !!conditionPreviewHandler && cond!.fields.some((f) => f.id === "value" || f.id === "modulus");
       gbody.appendChild(
         appliedRow(cond!.label, a.smpPath, cond!.fields, a.values, () => {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon, undefined, undefined, true)
+        }, cond!.icon ?? branch.icon, undefined, undefined, true, previewable ? () => conditionPreviewHandler?.(a) : undefined)
       );
     }
     body.appendChild(group);

@@ -62,6 +62,7 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
+import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
 import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
 import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import type { AleSeries } from "../src/parser/aleQuality";
@@ -370,6 +371,11 @@ import {
   setProblemtypePreflight,
   setPreflightFrameHandler,
   setPreflightTargetHandler,
+  setCaseStateListener,
+  setConditionPreviewHandler,
+  setConditionGlyphsToggleHandler,
+  currentProblemtypeDecl,
+  currentCaseState,
   setProblemtypeStatus,
   setProblemtypeEstimate,
   setProblemtypeCapability,
@@ -1258,6 +1264,10 @@ let shapeHistoryState: ShapeHistoryPanelState = {
   vectors: [],
   frameCount: 0,
 };
+// Condition glyphs + preview (roadmap item 100): overlay state + a previewed
+// derived field held like the recovered flux (never in model/hostModel).
+let conditionGlyphsOn = false;
+let previewField: FieldData | undefined;
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
 // Mode animation (roadmap item 48): display-only phase of a mode shape and a derived complex view.
@@ -3133,6 +3143,9 @@ function buildScene(resetCam = true): void {
     info.recovered = true;
     fieldInfos.push(info);
   }
+  // Condition preview (roadmap item 100): belongs to the frame/values it was
+  // computed from; dropped with the next model (recompute by clicking Preview).
+  previewField = undefined;
   // User coordinate frame (roadmap item 97): keep the transformed field only
   // while its source still exists; it is display-only like the recovered field.
   if (transformedField) {
@@ -3286,6 +3299,9 @@ function buildScene(resetCam = true): void {
     if (currentLattice()) setVolumeMode(volumeState.mode);
     else disposeVolume();
   }
+  // Condition glyphs (roadmap item 100) belong to the case; a rebuild drops
+  // their pane props, so re-draw them while the toggle is on.
+  if (conditionGlyphsOn) applyConditionGlyphs();
   // A saved view waiting for its scene lands now; then whatever the scene
   // looks like becomes the baseline, so a rebuild (new frame, edit) that
   // merely re-created layers does not read as a user change worth saving.
@@ -4785,6 +4801,17 @@ initOpQueue((msg) => vscode.postMessage(msg));
 initVariablesPanel((msg) => vscode.postMessage(msg));
 initProblemtype((msg) => vscode.postMessage(msg));
 setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
+// Condition glyphs + load preview (roadmap item 100): the sidebar owns the
+// case state; the viewer draws from it through these accessors.
+setCaseStateListener(() => {
+  if (conditionGlyphsOn) applyConditionGlyphs();
+});
+setConditionGlyphsToggleHandler((on) => {
+  conditionGlyphsOn = on;
+  if (on) applyConditionGlyphs();
+  else clearConditionGlyphs();
+});
+setConditionPreviewHandler((assignment) => previewCondition(assignment));
 // Entity ids -> a transient-looking selection set ("Preflight"); a Properties id
 // -> the Properties editor scrolled to that set. Neither is an OpRecord.
 setPreflightTargetHandler((target) => {
@@ -7141,6 +7168,80 @@ function renderShapeHistory(): void {
       if (shapeHistoryState.series) postAnalysisCsv(shapeHistoryToCsv(shapeHistoryState.series), "shape-history");
     },
   });
+}
+
+const CONDITION_GLYPH_SUPPORTS_ID = "condition-glyphs:supports";
+const CONDITION_GLYPH_ARROWS_ID = "condition-glyphs:arrows";
+
+function clearConditionGlyphs(): void {
+  const pane = focusedPane();
+  removePaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID);
+  render();
+}
+
+/** Draws the assigned conditions on the model (roadmap item 100). */
+function applyConditionGlyphs(): void {
+  clearConditionGlyphs();
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  const pane = focusedPane();
+  const scope = scopeModel(pane);
+  if (!decl || !state || !scope) return;
+  const paneIndex = panes.indexOf(pane);
+  const visibleState = {
+    ...state,
+    assignments: state.assignments.filter((a) => {
+      const layer = layers.get(`smp:${a.smpPath}`);
+      return !layer || layerShouldDraw(layer, paneIndex);
+    }),
+  };
+  const g = computeConditionGlyphs(scope, decl, visibleState);
+  const b = scope.bounds;
+  const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1;
+  if (g.supports.length > 0) {
+    const n = g.supports.length / 3;
+    const radii = new Float32Array(n).fill(diag * 0.012);
+    const geometry = backend.createGlyphGeometry(sphereImpostorSet({ points: g.supports, radii }, 1));
+    const prop = glyphProp(geometry, radiusColoring([0.95, 0.75, 0.2], undefined));
+    registerPaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID, prop);
+  }
+  if (g.arrowMagnitudes.length > 0) {
+    const maxMag = Math.max(...g.arrowMagnitudes);
+    const scale = maxMag > 0 ? (diag * 0.08) / maxMag : 1;
+    const geometry = backend.createGlyphGeometry(
+      quiverGlyphSet({ points: g.arrowPoints, vectors: g.arrowVectors, magnitudes: g.arrowMagnitudes }, scale)
+    );
+    const prop = glyphProp(geometry, quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 0, maxMag || 1, [0.2, 0.55, 1]));
+    registerPaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID, prop);
+  }
+  if (g.notes.length > 0) toast(g.notes[0]);
+  render();
+}
+
+/** Installs a condition's previewed values as a derived field (roadmap item 100). */
+function previewCondition(assignment: import("../src/problemtype/types").Assignment): void {
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  const pane = focusedPane();
+  const scope = scopeModel(pane);
+  if (!decl || !state || !scope) {
+    toast("No case is loaded.");
+    return;
+  }
+  const endTimeRaw = (state.values.problem as Record<string, unknown> | undefined)?.endTime;
+  const time = typeof endTimeRaw === "number" && Number.isFinite(endTimeRaw) ? endTimeRaw : 0;
+  const r = previewConditionField(scope, decl, state, assignment, time);
+  if ("problem" in r) {
+    toast(r.problem);
+    return;
+  }
+  previewField = { ...r.field, ids: Int32Array.from(r.field.ids), values: Float64Array.from(r.field.values) };
+  const info = buildFieldInfo(previewField);
+  info.recovered = true;
+  info.derivedNote = "Previewed condition values at the case end time: display-only, never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== info.key), info];
+  focusVariableField(info.key);
 }
 
 function renderFlow(): void {
