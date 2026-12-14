@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.67.0] - 2026-12-14
+
+### Added
+
+- **Size advice published to the handoff manifest (roadmap item 33 remainder).** `generateCase` now carries `recommendedSize` (the same wall-rule advice `case_validate` reports), and both generate callers merge it into `<mesh>.handoff.json` (`recommendedElementSize` + `recommendedSizeRule`) preserving every foreign key — never fabricating a manifest and never clobbering an unparseable one. The y⁺ ≈ 33 check closes analytically (no recorded tutorial row exists in this repo or GiDInterface's examples).
+
 ## [5.66.0] - 2026-12-14
 
 ### Added
@@ -1815,7 +1821,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...HEAD
+[5.67.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...v5.67.0
 [5.66.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...v5.66.0
 [5.65.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...v5.65.0
 [5.64.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...v5.64.0
