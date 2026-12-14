@@ -76,11 +76,11 @@ Canonical verbs, with MDPA's current names mapped:
 |---|---|---|---|
 | `Fit` | Fit | Fit | reframe in place |
 | `Ctr` | Ctr | Ctr | re-center focal point |
-| `Clip` | Clip | **Cut Plane** | rename pending Tier-1 approval |
+| `Clip` | **Cut Plane** | Clip | MDPA shipped `Clip` (nav dock caption); CAD-Preview's label rename is still pending there |
 | `Ortho` / `Persp` | Persp↔Ortho toggle | Parallel Projection menu check | adopt the flip-label toggle |
-| `Export…` | Export… | Export as ▸ (inline formats) | MDPA keeps the inline format list (36 formats) |
+| `Export…` | Export… | Export as ▸ (inline formats) | MDPA keeps the inline format list (65 writer format keys) |
 | `Save/Load Preprocess…` | Save/Load Preprocess… | Save/Load problem… | MDPA keeps "problem" (Kratos domain term, shipped `.kratosproblem.zip` format) |
-| `BACK` | BACK | **REAR** | cube face; rename pending Tier-1 approval |
+| `BACK` | BACK | BACK | cube face / standard view 6 (−Z); shipped in both |
 | `Isolate` | ⊙ Isolate | — (per-layer checkboxes) | no MDPA equivalent planned |
 | View snaps `1–6`, `i` | — | 1–6, i | MDPA extension; candidate for upstreaming to CAD |
 
@@ -92,8 +92,10 @@ KKSS consumes both siblings as unmodified submodules, copies their stylesheets v
 
 KKSS integration steps on the next submodule bump: add `mesh/media/design-system.css` to the `copies` array in `esbuild.mjs`'s `copyArtifacts()`, add one `<link>` before `style.css` in the mesh page template (`tools/webviewMarkup.ts` / `gen-webview-html.mjs`), extend `check-theme-vars.mjs` to scan the new file, and add the variables above.
 
-## Hoisting proposal (not yet executed)
+## Hoisting: verbatim copies + failing drift checks (decided)
 
-Today the file lives in this repo and is adopted by **verbatim copy** — the same convention the three repos already use for the icon pipeline (`build-toolbar-icons.mjs` is copied verbatim) and that KKSS uses for whole stylesheets. Copying keeps each repo self-contained and has **no licence consequence** (each copy is licensed under its host repo's terms; CSS tokens/recipes of this kind are far below any threshold of originality concern between projects with the same author).
+The mechanism is **verbatim copies with a failing drift check in each repo** (roadmap item 74, decided 2026-12-14; the shared-package alternative below stays deferred). The file lives in this repo and is adopted by copy — the same convention the three repos already use for the icon pipeline (`build-toolbar-icons.mjs` is copied verbatim) and that KKSS uses for whole stylesheets. Copying keeps each repo self-contained and has **no licence consequence** (each copy is licensed under its host repo's terms; CSS tokens/recipes of this kind are far below any threshold of originality concern between projects with the same author).
 
-The alternative is a shared npm package (e.g. `@kratos-multiphysics/ui-design-system`) that each repo lists as a devDependency and copies into its media/ at build time (KKSS already does exactly this with `xterm.css`). **Licence consequence:** the package must be permissively licensed (MIT or Apache-2.0) to be consumable by GPL-2.0-or-later CAD-Preview *and* AGPL-3.0 MDPA/KKSS — publishing it under either GPL flavour would wall off one consumer. Recommendation: stay with verbatim copy until the file stabilises across both extensions, then publish MIT if drift becomes a maintenance problem.
+The drift checks: CAD-Preview's `scripts/ui-drift-check.mjs` compares its tokens against this file (tokens gate, icons informational; the two CAD-only tokens `--ui-cmdbar-h` / `--ui-icon-accent` are allow-listed), and this repo's `scripts/ui-drift-check.mjs` (`npm run check:ui-drift`) compares `--ui-*` tokens against both sibling checkouts when present — CAD-Preview's `media/viewer.css` and KKSS's `kkss-ui.css` — exiting non-zero on unallowed token drift, informational on icon drift, and skipping a pair whose checkout is absent (CI has no siblings). Measured at adoption: CAD pair in sync apart from the two allow-listed tokens; KKSS pair differs only by `--ui-statusbar-h` (MDPA-only), `--ui-h-btn` (KKSS-only) and an older `--ui-elev-3` alpha (0.2 vs canonical 0.22), all allow-listed with reasons in the script.
+
+The alternative remains a shared npm package (e.g. `@kratos-multiphysics/ui-design-system`) that each repo lists as a devDependency and copies into its media/ at build time (KKSS already does exactly this with `xterm.css`). **Licence consequence:** the package must be permissively licensed (MIT or Apache-2.0) to be consumable by GPL-2.0-or-later CAD-Preview *and* AGPL-3.0 MDPA/KKSS — publishing it under either GPL flavour would wall off one consumer. Recommendation stands: stay with verbatim copy + drift checks until the file stabilises across all three, then publish MIT if drift becomes a maintenance problem.
