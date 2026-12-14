@@ -7,6 +7,8 @@
  */
 
 import { PolyhedraCollector } from "./polyhedraTopology";
+import { VTK_POLYHEDRON } from "./polyhedraTopology";
+import { foldPolyhedra } from "./writers/polyhedralLayout";
 import { buildBlocksFromOffsets, expandCellField, fieldFromTuples, finalizeModel } from "./modelBuilder";
 import {
   EXODUS_ATTRIBUTE_PREFIX,
@@ -894,9 +896,33 @@ export function modelToMeshio(
      * format keeps the grouping regions MED/Abaqus/Exodus need.
      */
     openfoamZones?: boolean;
+    /**
+     * Fold read polyhedra (`model.polyhedra`) back into polyhedron cell
+     * blocks instead of their decomposed tetrahedra (roadmap item 10,
+     * polyhedral-export increment). Only the formats probed to accept them
+     * in meshio++ 21.1.0 (MED `POE`, CGNS `NFACE_n`, Exodus, EnSight) are
+     * passed this by `writeMeshioBytes`; ignored when `carriers` is set (the
+     * fidelity-adoption walk assumes one meshio block per source block).
+     * Points are kept whole (apex nodes included, unused), so point field
+     * alignment is untouched; a folded cell takes its representative
+     * child's cell-data value, as the native `.vtu` writer does.
+     */
+    polyhedra?: boolean;
   } = {}
 ): MeshioMesh {
-  const layout = buildCellLayout(model, diagnostics);
+  let layout = buildCellLayout(model, diagnostics);
+  let foldedFaces: Map<number, number[][]> | undefined;
+  if (opts.polyhedra && !opts.carriers && model.polyhedra && model.polyhedra.count > 0) {
+    const folded = foldPolyhedra(model, layout);
+    if (folded.folded > 0) {
+      layout = folded.layout;
+      foldedFaces = folded.faces;
+      diagnostics.push({
+        line: 0,
+        message: `${folded.folded} polyhedron cell(s) written as polyhedron blocks (their decomposed tetrahedra folded back); apex nodes the decomposition invented stay in the point list, unused.`,
+      });
+    }
+  }
   const dim = opts.dim ?? (model.is3D ? 3 : 2);
 
   const points = new Float64Array(model.nodeCount * dim);
@@ -915,7 +941,7 @@ export function modelToMeshio(
   // type and stride (mergeMesh appends the incoming mesh's blocks unrenamed),
   // and fusing those broke every consumer that walks `model.blocks` in
   // parallel — see meshioBlockOrder, which is that walk.
-  const cells: MeshioCellBlock[] = [];
+  const cells: MeshioAnyCellBlock[] = [];
   /** Per emitted block: the flat cell indices it holds, so cell_data can be sliced. */
   const blockCellIdx: number[][] = [];
   /** Per emitted block: the source EntityBlock's name, for its `Cell` region. */
@@ -925,6 +951,22 @@ export function modelToMeshio(
 
   for (let ci = 0; ci < layout.cells.length; ci++) {
     const cell = layout.cells[ci];
+    if (cell.type === VTK_POLYHEDRON && foldedFaces) {
+      // Folded polyhedron (roadmap item 10): its own meshio block per source
+      // block (faces filled below), never fused with the source block's
+      // rectangular remainder — the `Cell` region then names both blocks.
+      const key = `${cell.blockIndex}#polyhedron`;
+      let bi = byKey.get(key);
+      if (bi === undefined) {
+        bi = cells.length;
+        byKey.set(key, bi);
+        cells.push({ type: "polyhedron", data: new Int32Array(0), faceOffsets: new Int32Array(0), cellOffsets: new Int32Array(0) });
+        blockCellIdx.push([]);
+        blockNames.push(cell.blockName);
+      }
+      blockCellIdx[bi].push(ci);
+      continue;
+    }
     const type = VTK_TO_MESHIO_TYPE[cell.type];
     if (type === undefined) {
       dropped.set(cell.type, (dropped.get(cell.type) ?? 0) + 1);
@@ -949,9 +991,33 @@ export function modelToMeshio(
     });
   }
 
+  // Fill polyhedron blocks from the fold's face lists (0-based point indices
+  // in model order — exactly the emitted `points` order).
+  if (foldedFaces) {
+    for (let bi = 0; bi < cells.length; bi++) {
+      const block = cells[bi] as MeshioPolyhedronCellBlock;
+      if (block.type !== "polyhedron") continue;
+      const idx = blockCellIdx[bi];
+      const data: number[] = [];
+      const faceOffsets: number[] = [0];
+      const cellOffsets: number[] = [0];
+      for (const ci of idx) {
+        for (const face of foldedFaces.get(ci) ?? []) {
+          data.push(...face);
+          faceOffsets.push(data.length);
+        }
+        cellOffsets.push(faceOffsets.length - 1);
+      }
+      block.data = Int32Array.from(data);
+      block.faceOffsets = Int32Array.from(faceOffsets);
+      block.cellOffsets = Int32Array.from(cellOffsets);
+    }
+  }
+
   // Fill connectivity, undoing the meshio<->VTK permutation.
   for (let bi = 0; bi < cells.length; bi++) {
-    const block = cells[bi];
+    const block = cells[bi] as MeshioCellBlock;
+    if (block.type === "polyhedron") continue;
     const idx = blockCellIdx[bi];
     const stride = block.nodesPerCell;
     const data = new Int32Array(idx.length * stride);
