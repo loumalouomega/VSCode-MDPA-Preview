@@ -9,6 +9,7 @@ import { caseFilePath } from "./problemtype/caseFile";
 import { parseCaseJson } from "./problemtype/caseFile";
 import { caseExportResults } from "./mcp/tools";
 import { describeResultExport, normalizeExportFormats, ResultExportOutcome } from "./problemtype/resultExport";
+import { t } from "./parser/i18n/runtime";
 
 export function savedExportSettings(meshFsPath: string): { formats: string[]; folder?: string } {
   try {
@@ -46,11 +47,11 @@ export async function exportResultsInteractive(meshFsPath: string): Promise<void
     formats = picks.map((p) => p.label);
   }
   const { outcome, error } = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: "Converting results…" },
+    { location: vscode.ProgressLocation.Notification, title: t("Converting results…") },
     () => convertRunResults(meshFsPath, formats, saved.folder)
   );
   if (error || !outcome) {
-    void vscode.window.showWarningMessage(`Result conversion failed: ${error}`);
+    void vscode.window.showWarningMessage(t("Result conversion failed: {err}", { err: String(error) }));
     return;
   }
   void vscode.window.showInformationMessage(describeResultExport(outcome));
