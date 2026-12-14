@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.63.0] - 2026-12-14
+
+### Added
+
+- **MPM problemtype (roadmap item 69, MPM increment 1).** New **MPM (material point)** built-in: assign the body **Body** (material points are generated solver-side from `MATERIAL_POINTS_PER_ELEMENT`, so no seeding step is needed) and the background mesh **Grid**, prescribe grid displacements, and Generate writes `<stem>_Body.mdpa` / `<stem>_Grid.mdpa`, the standard document with body/grid import settings (`Initial_MPM_Material` materials prefix, `Background_Grid` boundary root), gravity in its own process list, and linear-elastic laws. Slip/friction, coupling interfaces and UP formulations remain deferred; the solver acceptance run is pending. Tests: `problemtypeMpm.test.ts`.
+
 ## [5.62.0] - 2026-12-14
 
 ### Added
@@ -1791,7 +1797,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...HEAD
+[5.63.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...v5.63.0
 [5.62.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...v5.62.0
 [5.61.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...v5.61.0
 [5.60.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...v5.60.0
