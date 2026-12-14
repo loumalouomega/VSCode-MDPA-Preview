@@ -11,6 +11,8 @@ An eigenvalue or harmonic result gives a shape or amplitude/phase pair rather th
 
 Mode animation is display-only: nothing enters the operation history, and exports and saved meshes always see the unscaled model. The view sidecar (`view.mode`) remembers an active mode shape across reopens.
 
+Eigenvalue runs write their modes as binary GiD post files (`EigenResults/*.post.bin`). Those are read by a native reader in this extension (roadmap item 48a): the meshio++ `gid` reader returns the mesh from a `.post.bin` but none of its result fields, so eigenvector results would never reach this panel. Vector records carry a fourth magnitude float in the file, which the reader drops.
+
 To save a loop as video or PNGs, open **Recorder** while **Show as mode shape** is on and pick **Mode animation** as the source. It captures one full period at `Frames per period` steps without repeating the starting frame.
 
 ## Complex-pair derived views
