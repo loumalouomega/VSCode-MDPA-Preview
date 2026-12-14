@@ -432,7 +432,7 @@ def domain(id, label, model_part_name, mdpa_suffix, parts_condition, condition_i
 
 def material_law(id, name, variables=(), domain_size=None, domain=None,
                  application=None, group=None, parameters=None, when=None,
-                 tables=None):
+                 tables=None, laminate=None):
     """A constitutive-law spec (mirrors the JS ``MaterialLawSpec``).
 
     An empty ``name`` omits the ``constitutive_law`` block in the materials file
@@ -481,6 +481,10 @@ def material_law(id, name, variables=(), domain_size=None, domain=None,
             normed.append({"id": t["id"], "inputVariable": t["input_variable"],
                            "outputVariable": t["output_variable"], "dataField": t["data_field"]})
         m["tables"] = normed
+    if laminate is not None:
+        if not isinstance(laminate, dict) or not isinstance(laminate.get("pliesField"), str) or not laminate.get("pliesField"):
+            raise ValueError(f'material law "{id}": laminate needs a non-empty "pliesField" string')
+        m["laminate"] = {"pliesField": laminate["pliesField"]}
     return m
 
 

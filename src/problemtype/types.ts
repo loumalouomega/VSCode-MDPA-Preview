@@ -451,6 +451,12 @@ export interface MaterialLawSpec {
    * `Variables` — Kratos would reject the unknown variable.
    */
   tables?: { id: string; inputVariable: string; outputVariable: string; dataField: string }[];
+  /**
+   * Laminate law (roadmap item 96): the named field holds the ply table
+   * (`thickness,angle,E1,E2,nu12,G12; …`); Generate computes the layer
+   * vectors and per-ply sub-properties the composite law reads.
+   */
+  laminate?: { pliesField: string };
 }
 
 export interface OutputSpec {

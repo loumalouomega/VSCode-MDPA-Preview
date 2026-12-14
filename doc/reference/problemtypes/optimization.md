@@ -452,6 +452,15 @@ Constitutive law: `LinearElasticPlaneStress2DLaw`
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `THICKNESS` | Thickness [m] | number | `1` | m |  |
 
+### laminate
+
+Constitutive law: `ThicknessIntegratedCompositeConstitutiveLaw`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `plies` | Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated) | string | `"0.001,0,135000000000,10000000000,0.3,5000000000"` |  |  |
+
 ### hyperelastic_3d
 
 Constitutive law: `HyperElastic3DLaw`, 3D only

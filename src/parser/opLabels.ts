@@ -28,6 +28,7 @@ export const OP_LABELS: Record<OpName, string> = {
   applyDisplacement: "Apply displacement field",
   limitCheck: "Safety factor / limit check",
   transformField: "Transform field to coordinate frame",
+  plyFailure: "Ply failure indices",
   deleteSubModelPart: "Delete SubModelPart",
   renameSubModelPart: "Rename SubModelPart",
   createSubModelPart: "Create SubModelPart",

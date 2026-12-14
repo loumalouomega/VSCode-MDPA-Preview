@@ -20,6 +20,7 @@ import { collapseSlivers } from "./collapseSlivers";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
 import { applyDisplacementModel } from "./applyDisplacement";
 import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
+import { plyFailureModel } from "./plyFailure";
 import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformField";
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
@@ -283,6 +284,17 @@ export type OpRecord =
       layout?: TensorLayout;
       shear?: TensorShear;
       output?: string;
+    }
+  // Per-ply failure indices from a stress tensor field (see plyFailure.ts).
+  | {
+      op: "plyFailure";
+      variable: string;
+      kind?: FieldBlockKind;
+      layout: TensorLayout;
+      shear?: TensorShear;
+      angles: number[];
+      strengths: { Xt: number; Xc: number; Yt: number; Yc: number; S: number }[];
+      prefix?: string;
     }
   | { op: "deleteSubModelPart"; path: string }
   | { op: "renameSubModelPart"; path: string; newName: string }
@@ -831,6 +843,19 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
         cap: rec.cap,
         safetyField: rec.safetyField,
         utilisationField: rec.utilisationField,
+      });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      return { model: r.model, message: r.result.summary };
+    }
+    case "plyFailure": {
+      const r = plyFailureModel(model, {
+        variable: rec.variable,
+        kind: rec.kind,
+        layout: rec.layout,
+        shear: rec.shear,
+        angles: rec.angles,
+        strengths: rec.strengths,
+        prefix: rec.prefix,
       });
       if ("problem" in r) return { model, noop: true, message: r.problem };
       return { model: r.model, message: r.result.summary };
@@ -1890,6 +1915,7 @@ const KNOWN_OPS = new Set<OpName>([
   "applyDisplacement",
   "limitCheck",
   "transformField",
+  "plyFailure",
   "deleteSubModelPart",
   "renameSubModelPart",
   "createSubModelPart",
@@ -2220,6 +2246,59 @@ export function opRecordFromMessage(
         ...(cap !== undefined ? { cap } : {}),
         ...(safetyField ? { safetyField } : {}),
         ...(utilisationField ? { utilisationField } : {}),
+      };
+    }
+    case "plyFailure": {
+      const variable = typeof msg.variable === "string" && msg.variable.length > 0 ? msg.variable : undefined;
+      if (!variable) return undefined;
+      let kind: FieldBlockKind | undefined;
+      if (msg.kind !== undefined) {
+        if (msg.kind !== "Nodal" && msg.kind !== "Elemental" && msg.kind !== "Conditional") return undefined;
+        kind = msg.kind;
+      }
+      let layoutRaw: unknown = msg.layout;
+      if (typeof layoutRaw === "string" && layoutRaw.trim().startsWith("{")) {
+        try { layoutRaw = JSON.parse(layoutRaw); } catch { return undefined; }
+      }
+      let shear: TensorShear | undefined;
+      if (msg.shear !== undefined) {
+        if (msg.shear !== "tensor" && msg.shear !== "engineering") return undefined;
+        shear = msg.shear;
+      }
+      if (validateTensorSpec({ layout: layoutRaw, invariant: "vonMises", ...(shear ? { shear } : {}) })) return undefined;
+      const layout = layoutRaw as TensorLayout;
+      const parseNums = (raw: unknown): number[] | undefined => {
+        let arr: unknown = raw;
+        if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch { return undefined; } }
+        if (!Array.isArray(arr) || arr.length === 0) return undefined;
+        const nums = arr.map((v) => (typeof v === "number" ? v : Number(v)));
+        return nums.every((v) => Number.isFinite(v)) ? nums : undefined;
+      };
+      const angles = parseNums(msg.angles);
+      if (!angles) return undefined;
+      let strengthsRaw: unknown = msg.strengths;
+      if (typeof strengthsRaw === "string") { try { strengthsRaw = JSON.parse(strengthsRaw); } catch { return undefined; } }
+      if (!Array.isArray(strengthsRaw) || strengthsRaw.length !== angles.length) return undefined;
+      const strengths: { Xt: number; Xc: number; Yt: number; Yc: number; S: number }[] = [];
+      for (const s of strengthsRaw) {
+        if (!s || typeof s !== "object") return undefined;
+        const rec = s as Record<string, unknown>;
+        const one = (k: string): number => (typeof rec[k] === "number" ? (rec[k] as number) : Number(rec[k]));
+        const st = { Xt: one("Xt"), Xc: one("Xc"), Yt: one("Yt"), Yc: one("Yc"), S: one("S") };
+        if (Object.values(st).some((v) => !(v > 0) || !Number.isFinite(v))) return undefined;
+        strengths.push(st);
+      }
+      const prefix = typeof msg.prefix === "string" && msg.prefix.trim().length > 0 ? msg.prefix.trim() : undefined;
+      if (msg.prefix !== undefined && !prefix) return undefined;
+      return {
+        op,
+        variable,
+        ...(kind ? { kind } : {}),
+        layout,
+        ...(shear ? { shear } : {}),
+        angles,
+        strengths,
+        ...(prefix ? { prefix } : {}),
       };
     }
     case "transformField": {
@@ -3576,6 +3655,17 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       const hasSmp = rec.allowables && typeof rec.allowables === "object" && Object.keys(rec.allowables).length > 0;
       const hasProp = rec.propertiesAllowables && typeof rec.propertiesAllowables === "object" && Object.keys(rec.propertiesAllowables).length > 0;
       if (!hasSmp && !hasProp) return bad("missing allowables");
+      return true;
+    }
+    case "plyFailure": {
+      if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
+      if (validateTensorSpec({ layout: rec.layout, invariant: "vonMises", ...(rec.shear ? { shear: rec.shear } : {}) })) {
+        return bad("missing/invalid layout");
+      }
+      if (!Array.isArray(rec.angles) || rec.angles.length === 0 || !rec.angles.every((a) => typeof a === "number" && Number.isFinite(a))) {
+        return bad("missing/invalid angles");
+      }
+      if (!Array.isArray(rec.strengths) || rec.strengths.length !== rec.angles.length) return bad("one strength set per ply required");
       return true;
     }
     case "transformField": {

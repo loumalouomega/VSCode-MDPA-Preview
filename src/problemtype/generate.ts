@@ -46,6 +46,7 @@ import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasures";
+import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
@@ -263,6 +264,7 @@ export function buildMaterials(
       else warnings.push(message);
     }
     const tableFields = new Set((law.tables ?? []).map((t) => t.dataField));
+    if (law.laminate) tableFields.add(law.laminate.pliesField);
     const variables: JsonObject = {};
     for (const v of law.variables) {
       if (tableFields.has(v.id)) continue;
@@ -283,6 +285,35 @@ export function buildMaterials(
     const material: JsonObject = { Variables: variables, Tables: tables };
     if (law.name.length > 0) {
       material.constitutive_law = { name: law.name, ...(law.parameters ?? {}) };
+    }
+    // Laminate (roadmap item 96): layer vectors + one sub-property per ply.
+    if (law.laminate) {
+      const raw = m.values[law.laminate.pliesField];
+      try {
+        const plies = parsePlyRows(typeof raw === "string" ? raw : "");
+        const { z, total } = plyZCoordinates(plies);
+        variables.THICKNESS = total;
+        const cl = (material.constitutive_law ?? {}) as JsonObject;
+        cl.z_layer_coordinate_vector = z;
+        cl.Euler_angle_layer_vector = plies.map((p) => p.angleDeg);
+        cl.thickness_layer_vector = plies.map((p) => p.thickness);
+        material.constitutive_law = cl;
+        material.sub_properties = plies.map((p, k) => ({
+          properties_id: (i + 1) * 100 + (k + 1),
+          Material: {
+            constitutive_law: { name: "GenericAnisotropicPlaneStress2DLaw" },
+            Variables: {
+              ORTHOTROPIC_ELASTIC_CONSTANTS: [p.E1, p.E2, p.E3, p.nu12, p.nu23, p.nu13],
+              SHEAR_MODULUS_XY: p.G12,
+              SHEAR_MODULUS_YZ: p.G23,
+              SHEAR_MODULUS_XZ: p.G13,
+            },
+            Tables: {},
+          },
+        }));
+      } catch (err) {
+        problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
     properties.push({
       model_part_name: dottedModelPart(ctx.modelPartName, m.smpPath),
