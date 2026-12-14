@@ -30,6 +30,7 @@ import { preflightCase } from "./problemtype/preflight";
 import { rulePreflightStates } from "./rulePartsIO";
 import { readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
+import { suggestHandoffAssignments } from "./problemtype/handoffSuggestions";
 import { materialTablesFromCase } from "./problemtype/materialsJsonPlot";
 import { writeMdpa } from "./parser/writers/mdpaWriter";
 import { caseFilePath, parseCaseJson, serializeCase } from "./problemtype/caseFile";
@@ -455,7 +456,22 @@ export class PtController {
         ruleParts: ruleStates.states,
       });
       if (this.disposed || seq !== this.preflightSeq) return;
-      this.post({ type: "ptPreflight", active: true, counts: report.counts, findings: report.findings });
+      // Handoff suggestions (roadmap item 72): computed from the same manifest
+      // the findings use, with the builtin presets (the webview applies them
+      // through the pure applyHandoffSuggestions on click — nothing auto-applies).
+      let handoffSuggestions: { suggestions: unknown[]; unusedRoles: unknown[]; summary: string } | undefined;
+      try {
+        const read = readHandoff(this.fsPath);
+        if (read.manifest) {
+          const r = suggestHandoffAssignments(read.manifest, runtime.decl, model, state);
+          if (r.suggestions.length > 0 || r.unusedRoles.length > 0) {
+            handoffSuggestions = r as unknown as { suggestions: unknown[]; unusedRoles: unknown[]; summary: string };
+          }
+        }
+      } catch {
+        handoffSuggestions = undefined;
+      }
+      this.post({ type: "ptPreflight", active: true, counts: report.counts, findings: report.findings, ...(handoffSuggestions ? { handoffSuggestions } : {}) });
     } catch (err) {
       if (this.disposed || seq !== this.preflightSeq) return;
       const message = err instanceof Error ? err.message : String(err);

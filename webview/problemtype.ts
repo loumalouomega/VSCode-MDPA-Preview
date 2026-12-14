@@ -36,6 +36,7 @@ import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } fro
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
 import { isFieldSourceValue } from "../src/problemtype/fieldSource";
 import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
+import { applyHandoffSuggestions, type HandoffSuggestionsReport } from "../src/problemtype/handoffSuggestions";
 
 /** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
 function isCsvTableValue(v: JsonValue | undefined): boolean {
@@ -3091,6 +3092,9 @@ let preflightTargetHandler: (target: PreflightTarget) => void = () => {};
 /** The Preflight card starts open and remembers the user's choice across updates. */
 let preflightOpen = true;
 let lastPreflight: { counts: Record<string, number>; findings: PreflightFinding[] } | undefined;
+/** Handoff banner Review list open state (roadmap item 72). */
+let handoffReviewOpen = false;
+let lastHandoff: HandoffSuggestionsReport | undefined;
 
 /** Lets the host page decide what "show me that part" means (frame its outline layer). */
 export function setPreflightFrameHandler(handler: (smpPath: string) => void): void {
@@ -3205,11 +3209,14 @@ export function setProblemtypePreflight(msg: {
   active?: boolean;
   counts?: Record<string, number>;
   findings?: PreflightFinding[];
+  handoffSuggestions?: HandoffSuggestionsReport;
 }): void {
   const box = el("pt-preflight");
   if (!box) return;
   const findings = msg.findings ?? [];
   lastPreflight = msg.active ? { counts: msg.counts ?? {}, findings } : undefined;
+  if (msg.handoffSuggestions) lastHandoff = msg.handoffSuggestions;
+  else if (msg.active) lastHandoff = undefined;
   if (!msg.active) {
     box.replaceChildren();
     box.hidden = true;
@@ -3236,8 +3243,14 @@ export function setProblemtypePreflight(msg: {
   head.appendChild(summary);
   head.addEventListener("click", () => {
     preflightOpen = !preflightOpen;
-    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight });
+    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
   });
+  const children: HTMLElement[] = [head];
+  const handoff = msg.handoffSuggestions ?? lastHandoff;
+  if (handoff && (handoff.suggestions.length > 0 || handoff.unusedRoles.length > 0)) {
+    children.push(buildHandoffBanner(handoff));
+    if (handoffReviewOpen) children.push(buildHandoffReview(handoff));
+  }
   const rows = document.createElement("div");
   rows.className = "pt-preflight-rows";
   rows.hidden = !preflightOpen;
@@ -3267,7 +3280,67 @@ export function setProblemtypePreflight(msg: {
     }
     rows.appendChild(row);
   }
-  box.replaceChildren(head, rows);
+  children.push(rows);
+  box.replaceChildren(...children);
   box.hidden = false;
   applyConflictBadges();
+}
+
+function buildHandoffBanner(report: HandoffSuggestionsReport): HTMLElement {
+  const banner = document.createElement("div");
+  banner.className = "pt-handoff-banner";
+  const text = document.createElement("span");
+  text.className = "pt-handoff-text";
+  const n = report.suggestions.length;
+  text.textContent = n > 0 ? `${n} assignment${n === 1 ? "" : "s"} suggested by the CAD model` : "CAD model roles need review";
+  banner.appendChild(text);
+  if (n > 0) {
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "pt-handoff-apply";
+    apply.textContent = t("Apply");
+    apply.title = t("Apply all suggested assignments (ordinary assignments afterwards)");
+    apply.addEventListener("click", () => {
+      const decl = currentDecl();
+      if (!decl || !state) return;
+      const out = applyHandoffSuggestions(state, decl, report);
+      state = out.state;
+      scheduleSend();
+      render();
+    });
+    banner.appendChild(apply);
+  }
+  const review = document.createElement("button");
+  review.type = "button";
+  review.className = "pt-handoff-review";
+  review.textContent = handoffReviewOpen ? t("Hide") : t("Review");
+  review.title = t("List each suggestion and each unused role");
+  review.addEventListener("click", () => {
+    handoffReviewOpen = !handoffReviewOpen;
+    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
+  });
+  banner.appendChild(review);
+  return banner;
+}
+
+function buildHandoffReview(report: HandoffSuggestionsReport): HTMLElement {
+  const list = document.createElement("div");
+  list.className = "pt-handoff-review-list";
+  for (const s of report.suggestions) {
+    const row = document.createElement("div");
+    row.className = "pt-handoff-row";
+    const desc = document.createElement("span");
+    let extra = "";
+    if (s.kind === "material" && s.densityMismatch) extra = ` (density mismatch: manifest ${s.densityMismatch.manifest} vs preset ${s.densityMismatch.preset})`;
+    desc.textContent = `${s.description}${extra}`;
+    row.appendChild(desc);
+    list.appendChild(row);
+  }
+  for (const u of report.unusedRoles) {
+    const row = document.createElement("div");
+    row.className = "pt-handoff-row unused";
+    row.textContent = `Unused role "${u.role}" on ${u.part}: ${u.reason}`;
+    list.appendChild(row);
+  }
+  return list;
 }
