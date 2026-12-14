@@ -574,6 +574,76 @@ export class WasmParsedMdpa {
 if (Symbol.dispose) WasmParsedMdpa.prototype[Symbol.dispose] = WasmParsedMdpa.prototype.free;
 
 /**
+ * PLY parse result (roadmap item 87, PLY phase).
+ */
+export class WasmPlyResult {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmPlyResult.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmPlyResultFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPlyResultFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmplyresult_free(ptr, 0);
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockConnectivity(idx) {
+        const ret = wasm.wasmplyresult_blockConnectivity(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockEntityIds(idx) {
+        const ret = wasm.wasmplyresult_blockEntityIds(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmplyresult_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Float64Array}
+     */
+    fieldValues(idx) {
+        const ret = wasm.wasmplyresult_fieldValues(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
+     * @returns {string}
+     */
+    metaJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmplyresult_metaJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmPlyResult.prototype[Symbol.dispose] = WasmPlyResult.prototype.free;
+
+/**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
 export class WasmQuadraticBuilder {
@@ -1000,6 +1070,18 @@ export function parseObjBytes(bytes) {
 }
 
 /**
+ * Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {WasmPlyResult | undefined}
+ */
+export function parsePlyBytes(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parsePlyBytes(ptr0, len0);
+    return ret === 0 ? undefined : WasmPlyResult.__wrap(ret);
+}
+
+/**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmStlResult | undefined}
@@ -1077,6 +1159,9 @@ const WasmObjResultFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmparsedmdpa_free(ptr, 1));
+const WasmPlyResultFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmplyresult_free(ptr, 1));
 const WasmQuadraticBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmquadraticbuilder_free(ptr, 1));

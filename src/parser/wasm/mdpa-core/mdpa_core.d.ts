@@ -104,6 +104,23 @@ export class WasmParsedMdpa {
 }
 
 /**
+ * PLY parse result (roadmap item 87, PLY phase).
+ */
+export class WasmPlyResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
 export class WasmQuadraticBuilder {
@@ -189,6 +206,11 @@ export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
  * Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
  */
 export function parseObjBytes(bytes: Uint8Array | number[]): WasmObjResult | undefined;
+
+/**
+ * Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parsePlyBytes(bytes: Uint8Array | number[]): WasmPlyResult | undefined;
 
 /**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.

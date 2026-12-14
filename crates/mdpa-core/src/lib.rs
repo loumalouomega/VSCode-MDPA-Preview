@@ -9,6 +9,7 @@ pub mod skin;
 pub mod surface_defects;
 pub mod surface_tris;
 pub mod obj;
+pub mod ply;
 pub mod stl;
 pub mod num_fmt;
 pub mod parser;
@@ -437,6 +438,72 @@ impl WasmObjResult {
 #[wasm_bindgen(js_name = parseObjBytes)]
 pub fn parse_obj_bytes(bytes: &[u8]) -> Option<WasmObjResult> {
     crate::obj::parse_obj(bytes).ok().map(|inner| WasmObjResult { inner })
+}
+
+/// PLY parse result (roadmap item 87, PLY phase).
+#[wasm_bindgen]
+pub struct WasmPlyResult {
+    inner: crate::ply::PlyResult,
+}
+
+#[wasm_bindgen]
+impl WasmPlyResult {
+    /// `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
+    #[wasm_bindgen(js_name = metaJson)]
+    pub fn meta_json(&self) -> String {
+        let blocks: Vec<serde_json::Value> = self
+            .inner
+            .blocks
+            .iter()
+            .map(|b| {
+                serde_json::json!({
+                    "name": b.name,
+                    "vtkCellType": b.vtk_cell_type,
+                    "stride": b.stride,
+                    "count": b.entity_ids.len(),
+                })
+            })
+            .collect();
+        let fields: Vec<serde_json::Value> = self
+            .inner
+            .fields
+            .iter()
+            .map(|f| serde_json::json!({ "name": f.name }))
+            .collect();
+        let diags: Vec<serde_json::Value> = self
+            .inner
+            .diagnostics
+            .iter()
+            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
+            .collect();
+        serde_json::json!({ "blocks": blocks, "fields": fields, "diagnostics": diags }).to_string()
+    }
+
+    #[wasm_bindgen(js_name = coords)]
+    pub fn coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.coords.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = blockEntityIds)]
+    pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.blocks[idx].entity_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = blockConnectivity)]
+    pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.blocks[idx].connectivity.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = fieldValues)]
+    pub fn field_values(&self, idx: usize) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(self.inner.fields[idx].values.as_slice())
+    }
+}
+
+/// Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
+#[wasm_bindgen(js_name = parsePlyBytes)]
+pub fn parse_ply_bytes(bytes: &[u8]) -> Option<WasmPlyResult> {
+    crate::ply::parse_ply(bytes).ok().map(|inner| WasmPlyResult { inner })
 }
 
 /// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
