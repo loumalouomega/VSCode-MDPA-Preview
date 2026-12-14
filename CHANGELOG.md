@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.58.0] - 2026-12-14
+
+### Added
+
+- **Laminate composite shells (roadmap item 96, probe passed).** Structural gains a **Laminate** material law (`ThicknessIntegratedCompositeConstitutiveLaw`): a ply table (thickness, angle, E1, E2, ν12, G12 per row) drives generation of the layer vectors, summed `THICKNESS`, and per-ply anisotropic sub-properties (declarative `laminate.pliesField`; Python ports byte-identical). New `plyFailure` op derives per-ply max-stress/Tsai–Wu indices and reserve factors from a stress tensor field with user-supplied strengths. Tests: `laminate.test.ts` (materials shape vs the pinned test's JSON, CLT cross-check, failure indices); the [0/90]s solver run remains pending.
+
 ## [5.57.0] - 2026-12-14
 
 ### Added
@@ -1760,7 +1766,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...HEAD
+[5.58.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...v5.58.0
 [5.57.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...v5.57.0
 [5.56.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...v5.56.0
 [5.55.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...v5.55.0
