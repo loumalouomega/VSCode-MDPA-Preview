@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.95.0] - 2026-12-14
+
+### Added
+
+- **Problemtype-controller host messages localized (roadmap item 15, host increment 4).** `ptController.ts` toasts and dialogs (material preset save/export, restart-source picker, case file save/generate/run reporting, rule-part refusal) now go through `t()` with es/fr/de/pt catalogue entries (28 new strings); English output is unchanged.
+
 ## [5.94.0] - 2026-12-14
 
 ### Added
@@ -1983,7 +1989,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...HEAD
+[5.95.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...v5.95.0
 [5.94.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...v5.94.0
 [5.93.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...v5.93.0
 [5.92.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...v5.92.0
