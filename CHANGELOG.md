@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.52.0] - 2026-12-14
+
+### Added
+
+- **Plot preset selector drives all presets (roadmap item 71d).** The Plots quick panel's Preset selector now lists every `PLOT_PRESETS` entry with context enablement; distribution, components, heat-flux balance, worst-utilisation and table-relationship gain minimal forms (section/region pickers, table path + columns) alongside the three bespoke ones. Tests: `plotPresets.test.ts` (builders).
+- **Keyframe recording range and pause (roadmap item 71f).** `RecordSettings` gains `firstKeyframe`/`lastKeyframe` (bookmark range) and `pauseFrames` (hold frames at each keyframe); `buildRecordPlan` validates them by name and keeps unset plans byte-identical; Record panel inputs shown for the keyframes source. Tests: `recordPlan.test.ts`.
+
 ## [5.51.0] - 2026-12-14
 
 ### Added
@@ -1721,7 +1728,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...HEAD
+[5.52.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...v5.52.0
 [5.51.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...v5.51.0
 [5.50.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...v5.50.0
 [5.49.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...v5.49.0
