@@ -49,6 +49,7 @@ import { RunManager } from "./runManager";
 import { caseKeyFor, isLive, runRowDescription, runRowLabel, stopDialogCopy } from "./problemtype/runCore";
 import { STOP_SENTINEL_MS } from "./problemtype/runProcess";
 import { computeKratosEnv, defaultPythonPath, resolveKratosInstall } from "./problemtype/kratosEnv";
+import { t } from "./parser/i18n/runtime";
 
 export type PtAction = "generate" | "run" | "stop" | "openResults" | "exportResults";
 
@@ -193,13 +194,16 @@ export class PtController {
           ?.runtime?.decl.materialLaws.find((l) => l.id === msg.lawId)
       : undefined;
     if (!law) {
-      vscode.window.showWarningMessage(`Unknown material law "${msg.lawId}".`);
+      vscode.window.showWarningMessage(t("Unknown material law \"{law}\".", { law: msg.lawId }));
       return;
     }
     const bad = Object.entries(msg.values).filter(([, v]) => typeof v !== "number" || !Number.isFinite(v));
     if (bad.length > 0) {
+      const badIds = bad.map(([id]) => id).join(", ");
       vscode.window.showWarningMessage(
-        `Not saved: ${bad.map(([id]) => id).join(", ")} ${bad.length === 1 ? "is" : "are"} not finite numbers.`
+        bad.length === 1
+          ? t("Not saved: {ids} is not a finite number.", { ids: badIds })
+          : t("Not saved: {ids} are not finite numbers.", { ids: badIds })
       );
       return;
     }
@@ -230,7 +234,7 @@ export class PtController {
       this.postPresets();
     } catch (err) {
       vscode.window.showErrorMessage(
-        `Could not save the material preset: ${err instanceof Error ? err.message : String(err)}`
+        t("Could not save the material preset: {err}", { err: err instanceof Error ? err.message : String(err) })
       );
     }
   }
@@ -250,13 +254,13 @@ export class PtController {
     );
     if (candidates.length === 0) {
       vscode.window.showInformationMessage(
-        "No finished isolated run of this case wrote restart files. Turn on Save restart files, run the case with kratos.run.isolate, then choose it here."
+        t("No finished isolated run of this case wrote restart files. Turn on Save restart files, run the case with kratos.run.isolate, then choose it here.")
       );
       return;
     }
     const run = await vscode.window.showQuickPick(
       candidates.map((r) => ({ label: runRowLabel(r), description: runRowDescription(r, Date.now()), record: r })),
-      { placeHolder: "Start from the restart of…" }
+      { placeHolder: t("Start from the restart of…") }
     );
     if (!run?.record.runDirectory) return;
     const labels = listRestartLabels(run.record.runDirectory).reverse();
@@ -314,7 +318,7 @@ export class PtController {
         });
       } catch (err) {
         vscode.window.showErrorMessage(
-          `${path.basename(file.fsPath)}: ${err instanceof Error ? err.message : String(err)}`
+          t("{file}: {err}", { file: path.basename(file.fsPath), err: err instanceof Error ? err.message : String(err) })
         );
       }
     }
@@ -331,7 +335,7 @@ export class PtController {
     const state = this.state;
     const runtime = state ? this.runtimeFor(state) : undefined;
     if (!state || !runtime) {
-      void vscode.window.showInformationMessage("Pick a problemtype first: the materials come from it.");
+      void vscode.window.showInformationMessage(t("Pick a problemtype first: the materials come from it."));
       return;
     }
     void vscode.commands.executeCommand("kratos.materials.previewTables", {
@@ -344,7 +348,7 @@ export class PtController {
     const library = discoverMaterialLibrary(this.workspaceRoots(), this.libraryPaths());
     const preset = [...BUILTIN_PRESETS, ...library.presets].find((p) => p.id === presetId);
     if (!preset) {
-      vscode.window.showWarningMessage(`No material preset "${presetId}".`);
+      vscode.window.showWarningMessage(t("No material preset \"{id}\".", { id: presetId }));
       return;
     }
     const target = await vscode.window.showSaveDialog({
@@ -356,7 +360,7 @@ export class PtController {
       writePresetFile(target.fsPath, [preset], true);
     } catch (err) {
       vscode.window.showErrorMessage(
-        `Could not export the preset: ${err instanceof Error ? err.message : String(err)}`
+        t("Could not export the preset: {err}", { err: err instanceof Error ? err.message : String(err) })
       );
     }
   }
@@ -406,7 +410,7 @@ export class PtController {
       state = parsed.state;
       if (parsed.warnings.length > 0) {
         vscode.window.showWarningMessage(
-          `Case file ${path.basename(this.caseFilePath)}: ${parsed.warnings.join(" ")}`
+          t("Case file {file}: {warnings}", { file: path.basename(this.caseFilePath), warnings: parsed.warnings.join(" ") })
         );
       }
     } catch {
@@ -523,7 +527,7 @@ export class PtController {
         fs.writeFileSync(this.caseFilePath, serializeCase(state));
       } catch (err) {
         vscode.window.showWarningMessage(
-          `Could not save the case file: ${err instanceof Error ? err.message : String(err)}`
+          t("Could not save the case file: {err}", { err: err instanceof Error ? err.message : String(err) })
         );
       }
     }, 500);
@@ -598,16 +602,16 @@ export class PtController {
     const model = this.getModel();
     const state = this.state;
     if (!model) {
-      vscode.window.showWarningMessage("The mesh is still loading; try again.");
+      vscode.window.showWarningMessage(t("The mesh is still loading; try again."));
       return false;
     }
     if (!state) {
-      vscode.window.showWarningMessage("Configure a problemtype in the sidebar first.");
+      vscode.window.showWarningMessage(t("Configure a problemtype in the sidebar first."));
       return false;
     }
     const runtime = this.runtimeFor(state);
     if (!runtime) {
-      vscode.window.showWarningMessage(`Unknown problemtype "${state.problemtypeId}".`);
+      vscode.window.showWarningMessage(t("Unknown problemtype \"{id}\".", { id: state.problemtypeId }));
       return false;
     }
     // Rule-defined SubModelParts (roadmap item 66): an empty rule keeps its
@@ -616,8 +620,9 @@ export class PtController {
     const ruleStates = rulePreflightStates(model, this.fsPath);
     const ruleEmpty = ruleStates.states.filter((s) => s.status === "empty");
     if (ruleEmpty.length > 0) {
-      const message =
-        `Case generation refused: ${ruleEmpty.map((s) => `rule-defined SubModelPart "${s.path}" matched nothing (${s.reason ?? "no reason given"}) — its previous ids were kept`).join("; ")}.`;
+      const message = t("Case generation refused: {parts}.", {
+        parts: ruleEmpty.map((s) => t("rule-defined SubModelPart \"{path}\" matched nothing ({reason}) — its previous ids were kept", { path: s.path, reason: s.reason ?? t("no reason given") })).join("; "),
+      });
       this.post({ type: "ptStatus", kind: "error", message });
       vscode.window.showErrorMessage(message);
       return false;
@@ -652,11 +657,11 @@ export class PtController {
         if (plan.renames.length > 0) {
           const summary = plan.renames.map((r) => `${r.from} → ${r.to}`).join(", ");
           vscode.window.showInformationMessage(
-            `Mesh adapted for ${runtime.decl.name} (${plan.caseStem}.mdpa): ${summary}`
+            t("Mesh adapted for {name} ({file}): {summary}", { name: runtime.decl.name, file: `${plan.caseStem}.mdpa`, summary })
           );
         } else {
           vscode.window.showInformationMessage(
-            `Mesh converted for ${runtime.decl.name} (${plan.caseStem}.mdpa); the source file stays untouched.`
+            t("Mesh converted for {name} ({file}); the source file stays untouched.", { name: runtime.decl.name, file: `${plan.caseStem}.mdpa` })
           );
         }
       }
@@ -667,7 +672,7 @@ export class PtController {
       }
       if (plan.domainMeshes.length > 0) {
         vscode.window.showInformationMessage(
-          `Meshes written for ${runtime.decl.name}: ${plan.domainMeshes.map((m) => `${m.stem}.mdpa`).join(", ")}; the source file stays untouched.`
+          t("Meshes written for {name}: {files}; the source file stays untouched.", { name: runtime.decl.name, files: plan.domainMeshes.map((m) => `${m.stem}.mdpa`).join(", ") })
         );
       }
       // A problemtype whose solver reads several named mesh files (DEM,
@@ -681,7 +686,7 @@ export class PtController {
       }
       if (plan.splitMeshes.length > 0) {
         vscode.window.showInformationMessage(
-          `Meshes written for ${runtime.decl.name}: ${plan.splitMeshes.map((m) => `${m.stem}.mdpa`).join(", ")}; the source file stays untouched.`
+          t("Meshes written for {name}: {files}; the source file stays untouched.", { name: runtime.decl.name, files: plan.splitMeshes.map((m) => `${m.stem}.mdpa`).join(", ") })
         );
       }
       const solverMesh = path.join(caseDir, `${plan.domainMeshes[0]?.stem ?? plan.splitMeshes[0]?.stem ?? plan.caseStem}.mdpa`);
@@ -712,7 +717,7 @@ export class PtController {
       this.post({ type: "ptStatus", kind: "generated", files });
       const allWarnings = [...plan.warnings, ...fieldResolved.warnings, ...out.warnings];
       if (allWarnings.length > 0) {
-        vscode.window.showWarningMessage(`Case generated with warnings: ${allWarnings.join(" ")}`);
+        vscode.window.showWarningMessage(t("Case generated with warnings: {warnings}", { warnings: allWarnings.join(" ") }));
       }
       if (reveal) {
         const doc = await vscode.workspace.openTextDocument(ppPath);
@@ -722,7 +727,7 @@ export class PtController {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.post({ type: "ptStatus", kind: "error", message });
-      vscode.window.showErrorMessage(`Case generation failed: ${message}`);
+      vscode.window.showErrorMessage(t("Case generation failed: {err}", { err: message }));
       return false;
     }
   }
@@ -755,7 +760,7 @@ export class PtController {
       return { runId, runDirectory, ...snapshot };
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      const message = `Could not prepare the run workspace "${path.basename(runDirectory)}": ${detail}.`;
+      const message = t("Could not prepare the run workspace \"{dir}\": {err}.", { dir: path.basename(runDirectory), err: detail });
       this.post({ type: "ptStatus", kind: "error", message });
       vscode.window.showErrorMessage(message);
       return undefined;
@@ -776,9 +781,10 @@ export class PtController {
     const preflight = await this.runs.checkStart(this.fsPath, this.state?.problemtypeId);
     this.post({ type: "ptCapability", checking: false, ...preflight });
     if (!preflight.allowed) {
-      const message = preflight.reason ?? "The configured simulation environment is unavailable.";
-      this.post({ type: "ptStatus", kind: "error", message: `Run unavailable: ${message}` });
-      vscode.window.showErrorMessage(`Run unavailable: ${message}`);
+      const message = preflight.reason ?? t("The configured simulation environment is unavailable.");
+      const unavailable = t("Run unavailable: {message}", { message });
+      this.post({ type: "ptStatus", kind: "error", message: unavailable });
+      vscode.window.showErrorMessage(unavailable);
       return;
     }
     const config = vscode.workspace.getConfiguration("kratos");
@@ -809,7 +815,7 @@ export class PtController {
         installPath = resolution.root;
       } else {
         vscode.window.showWarningMessage(
-          `kratos.installPath: ${resolution.problem} Running with the folder as-is.`
+          t("kratos.installPath: {problem} Running with the folder as-is.", { problem: resolution.problem ?? "" })
         );
       }
     }
@@ -844,16 +850,17 @@ export class PtController {
   private async stopRun(): Promise<void> {
     const record = this.runs.activeFor(this.caseKey);
     if (!record) {
-      vscode.window.showInformationMessage(`No active run for "${this.stem}".`);
+      vscode.window.showInformationMessage(t("No active run for \"{stem}\".", { stem: this.stem }));
       return;
     }
     const copy = stopDialogCopy(record, process.platform, STOP_SENTINEL_MS / 1000);
+    const stopLabel = t("Stop");
     const choice = await vscode.window.showWarningMessage(
       copy.message,
       { modal: true, detail: copy.detail },
-      "Stop"
+      stopLabel
     );
-    if (choice !== "Stop") return;
+    if (choice !== stopLabel) return;
     await this.runs.stop(record.id);
   }
 
