@@ -524,7 +524,7 @@ export async function parseMeshFile(
       return parseStl(await readFileWithProgress(fsPath, onProgress, signal));
     case ".obj":
       throwIfCancelled(signal);
-      return parseObj((await readFileWithProgress(fsPath, onProgress, signal)).toString("utf8"));
+      return parseObj(await readFileWithProgress(fsPath, onProgress, signal));
     case ".ply":
       throwIfCancelled(signal);
       return parsePly(await readFileWithProgress(fsPath, onProgress, signal));

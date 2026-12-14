@@ -5,10 +5,16 @@
  * ignored.  Faces are staged as POLYGON / POLY_LINE / POLY_VERTEX cells and
  * normalized to drawable types by modelBuilder (tri/quad/fan, line segments,
  * vertices).  Pure module: no vscode/DOM/vtk imports.
+ *
+ * The staging scan and polygon normalization run in the mdpa-core
+ * Rust/WASM parser when built (roadmap item 87, OBJ phase; the Rust
+ * `build_blocks` mirrors `buildBlocksFromOffsets`). `parseObjTs` is the
+ * TypeScript oracle and fallback.
  */
 
 import { EntityBlock, MdpaDiagnostic, MdpaModel } from "./types";
 import { buildBlocksFromOffsets, finalizeModel } from "./modelBuilder";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 
 const POLY_VERTEX = 2;
 const POLY_LINE = 4;
@@ -21,7 +27,94 @@ interface StagingGroup {
   connectivity: number[]; // 0-based
 }
 
-export function parseObj(text: string): MdpaModel {
+interface ObjStaging {
+  coords: Float32Array;
+  groups: StagingGroup[];
+  diagnostics: MdpaDiagnostic[];
+}
+
+/** Parse an OBJ file (text or bytes). Uses the WASM staging scan when built. */
+export function parseObj(input: string | Uint8Array): MdpaModel {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+  const text = typeof input === "string" ? input : new TextDecoder().decode(bytes);
+  const parse = loadMdpaWasm()?.parseObjBytes;
+  if (!parse || bytes.length === 0) return parseObjTs(text);
+  return wasmOrFallback(
+    () => {
+      const res = parse(bytes);
+      if (!res) return parseObjTs(text);
+      try {
+        return objModelFromWasm(res);
+      } finally {
+        freeQuietly(res);
+      }
+    },
+    () => parseObjTs(text)
+  );
+}
+
+function objModelFromWasm(res: {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+}): MdpaModel {
+  const coords = res.coords();
+  const meta = JSON.parse(res.metaJson()) as {
+    blocks: { name: string; vtkCellType: number; stride: number; count: number }[];
+    diagnostics: MdpaDiagnostic[];
+  };
+  const blocks: EntityBlock[] = meta.blocks.map((b, i) => ({
+    kind: "Elements" as const,
+    name: b.name,
+    vtkCellType: b.vtkCellType,
+    count: b.count,
+    stride: b.stride,
+    entityIds: res.blockEntityIds(i),
+    connectivity: res.blockConnectivity(i),
+  }));
+  return finalizeModel({
+    nodeCount: coords.length / 3,
+    coords,
+    blocks,
+    fields: [],
+    diagnostics: meta.diagnostics,
+  });
+}
+
+function finalizeObj(staging: ObjStaging): MdpaModel {
+  const diagnostics = staging.diagnostics;
+  // Build one set of blocks per group, keeping entity ids globally sequential
+  const blocks: EntityBlock[] = [];
+  let nextId = 1;
+  for (const g of staging.groups) {
+    const result = buildBlocksFromOffsets(
+      g.types,
+      g.offsets,
+      g.connectivity,
+      diagnostics,
+      nextId
+    );
+    nextId = result.nextEntityId;
+    for (const blk of result.blocks) {
+      blocks.push({
+        ...blk,
+        name: result.blocks.length === 1 ? g.name : `${g.name}/${blk.name}`,
+      });
+    }
+  }
+
+  return finalizeModel({
+    nodeCount: staging.coords.length / 3,
+    coords: staging.coords,
+    blocks,
+    fields: [],
+    diagnostics,
+  });
+}
+
+/** The TypeScript OBJ parser: test oracle and fallback for `parseObj`. */
+export function parseObjTs(text: string): MdpaModel {
   const diagnostics: MdpaDiagnostic[] = [];
   const coords: number[] = [];
   const groups: StagingGroup[] = [];
@@ -33,8 +126,8 @@ export function parseObj(text: string): MdpaModel {
     let g = groupByName.get(name);
     if (!g) {
       g = { name, types: [], offsets: [], connectivity: [] };
-      groupByName.set(name, g);
       groups.push(g);
+      groupByName.set(name, g);
     }
     return g;
   };
@@ -91,31 +184,5 @@ export function parseObj(text: string): MdpaModel {
     // vt / vn / mtllib / usemtl / s — ignored
   }
 
-  // Build one set of blocks per group, keeping entity ids globally sequential
-  const blocks: EntityBlock[] = [];
-  let nextId = 1;
-  for (const g of groups) {
-    const result = buildBlocksFromOffsets(
-      g.types,
-      g.offsets,
-      g.connectivity,
-      diagnostics,
-      nextId
-    );
-    nextId = result.nextEntityId;
-    for (const blk of result.blocks) {
-      blocks.push({
-        ...blk,
-        name: result.blocks.length === 1 ? g.name : `${g.name}/${blk.name}`,
-      });
-    }
-  }
-
-  return finalizeModel({
-    nodeCount: coords.length / 3,
-    coords: new Float32Array(coords),
-    blocks,
-    fields: [],
-    diagnostics,
-  });
+  return finalizeObj({ coords: Float32Array.from(coords), groups, diagnostics });
 }

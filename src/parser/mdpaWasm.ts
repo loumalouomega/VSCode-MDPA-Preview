@@ -101,6 +101,14 @@ interface WasmStlResultHandle {
   free(): void;
 }
 
+interface WasmObjResultHandle {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  free(): void;
+}
+
 interface WasmQuadraticBuilderHandle {
   convertBlock(vtkType: number, connectivity: Int32Array, count: number, stride: number): Int32Array | undefined;
   newIds(): Int32Array;
@@ -144,6 +152,8 @@ export interface MdpaWasmModule {
   WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
   parseStlBytes?: (bytes: Uint8Array) => WasmStlResultHandle | undefined;
+  /** OBJ staging parser (roadmap item 87, OBJ phase); absent in older builds. */
+  parseObjBytes?: (bytes: Uint8Array) => WasmObjResultHandle | undefined;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */

@@ -67,6 +67,23 @@ export class WasmMetricsMesh {
 }
 
 /**
+ * OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
+ * shared TypeScript finalizer (`buildBlocksFromOffsets`).
+ */
+export class WasmObjResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Result of parsing an MDPA document. Holds typed arrays in WASM linear memory
  * until extracted via bulk-copy getters and freed.
  */
@@ -169,6 +186,11 @@ export class WasmSurfaceTris {
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
 
 /**
+ * Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseObjBytes(bytes: Uint8Array | number[]): WasmObjResult | undefined;
+
+/**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  */
 export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
@@ -182,6 +204,7 @@ export interface InitOutput {
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
@@ -189,6 +212,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly parseMdpaBytes: (a: number, b: number) => number;
+    readonly parseObjBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
@@ -211,6 +235,10 @@ export interface InitOutput {
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmetricsmesh_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
     readonly wasmmetricsmesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmobjresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmobjresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmobjresult_coords: (a: number) => any;
+    readonly wasmobjresult_metaJson: (a: number) => [number, number];
     readonly wasmparsedmdpa_blockConnectivity: (a: number, b: number) => any;
     readonly wasmparsedmdpa_blockEntityIds: (a: number, b: number) => any;
     readonly wasmparsedmdpa_blockPropertyIds: (a: number, b: number) => any;
