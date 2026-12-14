@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.84.0] - 2026-12-14
+
+### Added
+
+- **Keyframe recordings can advance the timeline (roadmap item 62 tail).** The Record panel's Camera keyframes source gains an opt-in **Advance timeline during flight**: the step range (`firstStep`–`lastStep`) is spread evenly over every captured frame (pauses included, endpoints exact), each frame is recorded with its source step, and the original frame is restored afterwards. Refusals (invalid range, fewer than two steps) are named by the plan builder.
+
 ## [5.83.0] - 2026-12-14
 
 ### Added
@@ -1917,7 +1923,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...HEAD
+[5.84.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...v5.84.0
 [5.83.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...v5.83.0
 [5.82.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...v5.82.0
 [5.81.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...v5.81.0
