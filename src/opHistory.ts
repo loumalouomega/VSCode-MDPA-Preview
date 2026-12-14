@@ -13,6 +13,7 @@ import * as fs from "node:fs";
 import { MmgRunOptions, OpRecord, opRecordFromMessage, serializeOps, parseOpsJson } from "./parser/operations";
 import { OperationHistory } from "./parser/opHistoryCore";
 import { meshioPackageVersion } from "./parser/meshio";
+import { t } from "./parser/i18n/runtime";
 
 export { OperationHistory } from "./parser/opHistoryCore";
 export type {
@@ -34,7 +35,7 @@ export type {
  */
 export function replayWithProgress(
   rerender: (opts: MmgRunOptions) => Promise<void>,
-  title = "Replaying operations…"
+  title = t("Replaying operations…")
 ): Thenable<void> {
   return vscode.window.withProgress(
     {
@@ -51,7 +52,7 @@ export function replayWithProgress(
       });
       if (token.isCancellationRequested) {
         vscode.window.showWarningMessage(
-          "Replay cancelled — the preview shows a partial result; use Clear or re-load the recipe."
+          t("Replay cancelled — the preview shows a partial result; use Clear or re-load the recipe.")
         );
       }
     }
@@ -62,14 +63,14 @@ export function replayWithProgress(
 export async function saveOps(history: OperationHistory, sourceFsPath: string): Promise<void> {
   const ops = history.appliedOps();
   if (ops.length === 0) {
-    vscode.window.showWarningMessage("No operations have been applied to save.");
+    vscode.window.showWarningMessage(t("No operations have been applied to save."));
     return;
   }
   const stem = path.basename(sourceFsPath, path.extname(sourceFsPath));
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(sourceFsPath), `${stem}.ops.json`)),
-    filters: { "Operation recipe": ["json"] },
-    title: "Save Operations",
+    filters: { [t("Operation recipe")]: ["json"] },
+    title: t("Save Operations"),
   });
   if (!dest) return;
   await fs.promises.writeFile(
@@ -77,7 +78,7 @@ export async function saveOps(history: OperationHistory, sourceFsPath: string): 
     serializeOps(ops, path.basename(sourceFsPath), { kernel: meshioPackageVersion(), tool: "Kratos MDPA Preview" }),
     "utf8"
   );
-  vscode.window.showInformationMessage(`Saved ${ops.length} operation(s) to ${path.basename(dest.fsPath)}.`);
+  vscode.window.showInformationMessage(t("Saved {n} operation(s) to {file}.", { n: ops.length, file: path.basename(dest.fsPath) }));
 }
 
 /**
@@ -88,25 +89,25 @@ export async function loadOps(history: OperationHistory, sourceFsPath: string): 
   const picks = await vscode.window.showOpenDialog({
     canSelectMany: false,
     defaultUri: vscode.Uri.file(path.dirname(sourceFsPath)),
-    filters: { "Operation recipe": ["json"], "All files": ["*"] },
-    title: "Load Operations",
+    filters: { [t("Operation recipe")]: ["json"], [t("All files")]: ["*"] },
+    title: t("Load Operations"),
   });
   if (!picks || picks.length === 0) return false;
   let text: string;
   try {
     text = await fs.promises.readFile(picks[0].fsPath, "utf8");
   } catch (err) {
-    vscode.window.showErrorMessage(`Could not read recipe: ${err instanceof Error ? err.message : String(err)}`);
+    vscode.window.showErrorMessage(t("Could not read recipe: {err}", { err: err instanceof Error ? err.message : String(err) }));
     return false;
   }
   const { operations, warnings } = parseOpsJson(text);
   for (const w of warnings) vscode.window.showWarningMessage(w);
   if (operations.length === 0) {
-    if (warnings.length === 0) vscode.window.showWarningMessage("Recipe contained no operations.");
+    if (warnings.length === 0) vscode.window.showWarningMessage(t("Recipe contained no operations."));
     return false;
   }
   history.load(operations);
-  vscode.window.showInformationMessage(`Loaded ${operations.length} operation(s).`);
+  vscode.window.showInformationMessage(t("Loaded {n} operation(s).", { n: operations.length }));
   return true;
 }
 
@@ -127,15 +128,15 @@ export async function saveQueueOps(rawOps: unknown[], sourceFsPath: string): Pro
   }
   if (ops.length === 0) {
     vscode.window.showWarningMessage(
-      skipped > 0 ? "No valid queued steps to save; every step failed validation." : "The queue is empty; nothing to save."
+      skipped > 0 ? t("No valid queued steps to save; every step failed validation.") : t("The queue is empty; nothing to save.")
     );
     return;
   }
   const stem = path.basename(sourceFsPath, path.extname(sourceFsPath));
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(sourceFsPath), `${stem}_queue.ops.json`)),
-    filters: { "Operation recipe": ["json"] },
-    title: "Save Queued Steps",
+    filters: { [t("Operation recipe")]: ["json"] },
+    title: t("Save Queued Steps"),
   });
   if (!dest) return;
   await fs.promises.writeFile(
@@ -144,8 +145,8 @@ export async function saveQueueOps(rawOps: unknown[], sourceFsPath: string): Pro
     "utf8"
   );
   vscode.window.showInformationMessage(
-    `Saved ${ops.length} queued step(s) to ${path.basename(dest.fsPath)}.` +
-      (skipped > 0 ? ` Skipped ${skipped} invalid step(s).` : "")
+    t("Saved {n} queued step(s) to {file}.", { n: ops.length, file: path.basename(dest.fsPath) }) +
+      (skipped > 0 ? " " + t("Skipped {n} invalid step(s).", { n: skipped }) : "")
   );
 }
 
@@ -159,26 +160,26 @@ export async function loadQueueOps(post: (msg: unknown) => void, sourceFsPath: s
   const picks = await vscode.window.showOpenDialog({
     canSelectMany: false,
     defaultUri: vscode.Uri.file(path.dirname(sourceFsPath)),
-    filters: { "Operation recipe": ["json"], "All files": ["*"] },
-    title: "Load Recipe Into Queue",
+    filters: { [t("Operation recipe")]: ["json"], [t("All files")]: ["*"] },
+    title: t("Load Recipe Into Queue"),
   });
   if (!picks || picks.length === 0) return false;
   let text: string;
   try {
     text = await fs.promises.readFile(picks[0].fsPath, "utf8");
   } catch (err) {
-    vscode.window.showErrorMessage(`Could not read recipe: ${err instanceof Error ? err.message : String(err)}`);
+    vscode.window.showErrorMessage(t("Could not read recipe: {err}", { err: err instanceof Error ? err.message : String(err) }));
     return false;
   }
   const { operations, warnings } = parseOpsJson(text);
   for (const w of warnings) vscode.window.showWarningMessage(w);
   if (operations.length === 0) {
-    if (warnings.length === 0) vscode.window.showWarningMessage("Recipe contained no operations.");
+    if (warnings.length === 0) vscode.window.showWarningMessage(t("Recipe contained no operations."));
     return false;
   }
   post({ type: "queueLoaded", ops: operations, source: path.basename(picks[0].fsPath) });
   vscode.window.showInformationMessage(
-    `Appended ${operations.length} operation(s) from ${path.basename(picks[0].fsPath)} to the queue.`
+    t("Appended {n} operation(s) from {file} to the queue.", { n: operations.length, file: path.basename(picks[0].fsPath) })
   );
   return true;
 }
