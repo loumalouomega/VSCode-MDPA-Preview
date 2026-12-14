@@ -76,6 +76,14 @@ export interface HandoffManifest {
   parts: HandoffPart[];
   /** Optional top-level material hint from CAD-Preview. */
   material?: HandoffMaterial;
+  /**
+   * Physics-based recommended element size published by this extension at
+   * generate time (roadmap item 33 remainder) — mesh length units. Absent
+   * unless a rule applied to a generated case over this mesh.
+   */
+  recommendedElementSize?: number;
+  /** The rule that produced `recommendedElementSize` (e.g. "wall-y-plus"). */
+  recommendedSizeRule?: string;
   coverage: {
     emptyParts: string[];
     unresolvedParts: string[];
@@ -195,6 +203,12 @@ export function parseHandoff(text: string): HandoffManifest | null {
     outputs,
     parts,
     ...(topMat ? { material: topMat } : {}),
+    ...(typeof raw.recommendedElementSize === "number" && Number.isFinite(raw.recommendedElementSize) && raw.recommendedElementSize > 0
+      ? { recommendedElementSize: raw.recommendedElementSize }
+      : {}),
+    ...(typeof raw.recommendedSizeRule === "string" && raw.recommendedSizeRule.trim()
+      ? { recommendedSizeRule: raw.recommendedSizeRule.trim() }
+      : {}),
     coverage: {
       emptyParts: strings(coverage.emptyParts),
       unresolvedParts: strings(coverage.unresolvedParts),

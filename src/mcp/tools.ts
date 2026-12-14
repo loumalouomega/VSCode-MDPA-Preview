@@ -226,7 +226,7 @@ import {
   summarizeRuleIds,
 } from "../parser/ruleParts";
 import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
-import { readHandoff } from "../problemtype/handoffFile";
+import { publishRecommendedSize, readHandoff } from "../problemtype/handoffFile";
 import { handoffIdentity } from "../problemtype/handoff";
 import { preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
 import { planRunWorkspace, snapshotRunInputs } from "../problemtype/runWorkspace";
@@ -4877,6 +4877,16 @@ export async function caseGenerate(args: {
     ...(identity ? { handoff: identity } : {}),
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
   written.push(...prepared.written);
+  // Publish the physics-based size advice into the CAD handoff beside the
+  // mesh (roadmap item 33 remainder); merged, never fabricated.
+  const handoffRecommendedSize = out.recommendedSize
+    ? {
+        value: out.recommendedSize.firstCellHeight,
+        rule: out.recommendedSize.rule,
+        ...publishRecommendedSize(args.meshPath, { value: out.recommendedSize.firstCellHeight, rule: out.recommendedSize.rule }),
+      }
+    : undefined;
+  if (handoffRecommendedSize?.published) written.push(args.meshPath + ".handoff.json");
   warnings.push(...plan.warnings, ...fieldResolved.warnings, ...out.warnings);
   return {
     written,
@@ -4891,6 +4901,7 @@ export async function caseGenerate(args: {
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),
     ...(out.additionalSettings ? { additionalSettings: out.additionalSettings } : {}),
     ...(appliedHandoff ? { appliedHandoffSuggestions: appliedHandoff } : {}),
+    ...(handoffRecommendedSize ? { handoffRecommendedSize } : {}),
   };
 }
 

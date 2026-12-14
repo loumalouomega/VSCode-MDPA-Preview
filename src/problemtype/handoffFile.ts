@@ -53,6 +53,46 @@ export function meshRevision(meshFsPath: string): string | undefined {
   return revision;
 }
 
+export interface HandoffPublishResult {
+  published: boolean;
+  /** Why nothing was written, when that is the outcome. */
+  reason?: string;
+}
+
+/**
+ * Publishes a physics-based recommended element size into the handoff
+ * manifest beside the mesh (roadmap item 33 remainder), merging into the
+ * existing JSON so every foreign key survives. The manifest is
+ * CAD-Preview's document: when none exists beside the mesh nothing is
+ * created (no fabricated receipt), and an unparseable one is left untouched
+ * with the reason returned. Never throws.
+ */
+export function publishRecommendedSize(
+  meshFsPath: string,
+  size: { value: number; rule: string }
+): HandoffPublishResult {
+  const file = handoffPath(meshFsPath);
+  if (!fs.existsSync(file)) {
+    return { published: false, reason: "no handoff manifest beside the mesh" };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return { published: false, reason: "the existing handoff manifest is not parseable JSON; left untouched" };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { published: false, reason: "the existing handoff manifest is not a JSON object; left untouched" };
+  }
+  const merged = { ...(raw as Record<string, unknown>), recommendedElementSize: size.value, recommendedSizeRule: size.rule };
+  try {
+    fs.writeFileSync(file, JSON.stringify(merged, null, 2) + "\n", "utf8");
+  } catch (err) {
+    return { published: false, reason: `could not write ${path.basename(file)}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  return { published: true };
+}
+
 /**
  * Reads the handoff beside a mesh. Never throws: a missing manifest is simply
  * absent, and an unreadable or foreign one carries `problem`.

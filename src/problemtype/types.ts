@@ -967,4 +967,10 @@ export interface GeneratedCase {
   loadMeasures?: import("./totalLoad").LoadMeasure[];
   /** Applied additional-settings changes (roadmap item 80); absent when none. */
   additionalSettings?: AdditionalSettingsReport;
+  /**
+   * Physics-based recommended element size (roadmap item 33), when a rule
+   * applies to this case; absent otherwise. Advice only — no generated file
+   * changes. Callers publish it into the handoff manifest beside the mesh.
+   */
+  recommendedSize?: import("./sizeAdvice").SizeAdvice;
 }
