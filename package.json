@@ -2,7 +2,7 @@
   "name": "vscode-mdpa",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "5.89.0",
+  "version": "5.90.0",
   "icon": "images/icon_transparency.png",
   "publisher": "kratos-multiphysics",
   "license": "AGPL-3.0-or-later",
@@ -874,6 +874,12 @@
         "icon": "$(graph)"
       },
       {
+        "command": "kratos.runs.openStageResults",
+        "title": "%command.kratos.runs.openStageResults.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(layers)"
+      },
+      {
         "command": "kratos.runs.remove",
         "title": "%command.kratos.runs.remove.title%",
         "category": "%category.KratosRuns%"
@@ -1304,6 +1310,10 @@
           "group": "inline@3"
         },
         {
+          "command": "kratos.runs.openStageResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem == stageResult"
+        },
+        {
           "command": "kratos.runs.packResults",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
         },
@@ -1384,6 +1394,10 @@
         },
         {
           "command": "kratos.runs.openResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.openStageResults",
           "when": "false"
         },
         {

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.90.0] - 2026-12-14
+
+### Added
+
+- **Multi-stage runs list their stages (roadmap item 57 tail).** The Kratos Runs view gains one row per stage (`Stage <name> — N files`) that opens that stage's latest results, and `case_compare` reports each side's ordered stage labels plus whether they match (rendered in the comparison report). **Open results** still lands on the last stage, the final state.
+
 ## [5.89.0] - 2026-12-14
 
 ### Added
@@ -1953,7 +1959,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...HEAD
+[5.90.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...v5.90.0
 [5.89.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...v5.89.0
 [5.88.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...v5.88.0
 [5.87.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...v5.87.0
