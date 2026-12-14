@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
-import { setRuntimeLocale } from "./parser/i18n/runtime";
+import { setRuntimeLocale, t } from "./parser/i18n/runtime";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { MdpaEditorProvider } from "./mdpaEditorProvider";
@@ -44,7 +44,7 @@ export function activate(context: vscode.ExtensionContext): void {
   previewLinks.pickPeer = async (_requester, candidates) => {
     const pick = await vscode.window.showQuickPick(
       candidates.map((member) => ({ label: member.fileName ?? "preview", description: member.fsPath, member })),
-      { placeHolder: "Link this preview with…", matchOnDescription: true }
+      { placeHolder: t("Link this preview with…"), matchOnDescription: true }
     );
     return pick?.member;
   };
@@ -155,7 +155,7 @@ export function activate(context: vscode.ExtensionContext): void {
    */
   const postOrExplain = (msg: unknown, what: string): void => {
     if (postToActive(msg)) return;
-    vscode.window.showInformationMessage(`Open a mesh preview first to ${what}.`);
+    vscode.window.showInformationMessage(t("Open a mesh preview first to {what}.", { what }));
   };
 
   // Save the active preview THROUGH VS Code, so the dirty marker it set is the
@@ -163,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // leave the tab looking permanently unsaved.
   const dispatchSave = (): void => {
     if (mdpaProvider.dispatchSave() || vtkProvider.dispatchSave()) return;
-    vscode.window.showInformationMessage("Open a mesh preview first to save it.");
+    vscode.window.showInformationMessage(t("Open a mesh preview first to save it."));
   };
 
   // Undo/redo the active preview's edit history. The webview cannot do this
@@ -172,7 +172,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const dispatchHistory = (action: "undo" | "redo"): void => {
     if (mdpaProvider.dispatchHistory(action) || vtkProvider.dispatchHistory(action)) return;
     vscode.window.showInformationMessage(
-      `Open a mesh preview first to ${action} a mesh operation.`
+      t("Open a mesh preview first to {action} a mesh operation.", { action })
     );
   };
 
@@ -180,7 +180,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const dispatchMenu = (msg: MenuMessage): void => {
     if (mdpaProvider.dispatchMenu(msg) || vtkProvider.dispatchMenu(msg)) return;
     vscode.window.showInformationMessage(
-      "Open a mesh preview first to save or export it."
+      t("Open a mesh preview first to save or export it.")
     );
   };
 
@@ -188,7 +188,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // are re-applied to the new contents (see opHistoryCore's rebase).
   const dispatchReload = (): void => {
     if (mdpaProvider.dispatchReload() || vtkProvider.dispatchReload()) return;
-    vscode.window.showInformationMessage("Open a mesh preview first to reload it.");
+    vscode.window.showInformationMessage(t("Open a mesh preview first to reload it."));
   };
 
   // Route a case action to the active mesh preview (any format: non-.mdpa
@@ -196,7 +196,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const dispatchCase = (action: PtAction): void => {
     if (mdpaProvider.dispatchCase(action) || vtkProvider.dispatchCase(action)) return;
     vscode.window.showInformationMessage(
-      "Open a mesh preview first to configure and run a Kratos case."
+      t("Open a mesh preview first to configure and run a Kratos case.")
     );
   };
 
@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const target = uri ?? vscode.window.activeTextEditor?.document.uri;
         if (!target) {
           vscode.window.showInformationMessage(
-            "Open a .mdpa file first, then run Open MDPA Preview."
+            t("Open a .mdpa file first, then run Open MDPA Preview.")
           );
           return;
         }
@@ -227,7 +227,7 @@ export function activate(context: vscode.ExtensionContext): void {
           uri ?? vscode.window.activeTextEditor?.document.uri ?? activeTabUri();
         if (!target) {
           vscode.window.showInformationMessage(
-            "Open a mesh file first, then run Open VTK Preview."
+            t("Open a mesh file first, then run Open VTK Preview.")
           );
           return;
         }
@@ -264,7 +264,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("kratos.mesh.export", async () => {
       const pick = await vscode.window.showQuickPick(
         exportFormats().map((f) => ({ label: f.label, description: f.ext, ext: f.ext })),
-        { placeHolder: "Export mesh as…" }
+        { placeHolder: t("Export mesh as…") }
       );
       if (pick) dispatchMenu({ type: "menuExport", format: pick.ext });
     }),
@@ -302,7 +302,7 @@ export function activate(context: vscode.ExtensionContext): void {
       // The panel carries a kind and a format in its buttons; from the palette
       // both have to be asked for, the way kratos.mesh.export asks for one.
       const kind = await vscode.window.showQuickPick(TABLE_KINDS as string[], {
-        placeHolder: "Tabulate which entities?",
+        placeHolder: t("Tabulate which entities?"),
       });
       if (!kind) return;
       dispatchMenu({ type: "menuExportTable", kind });
@@ -314,7 +314,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const fsPath = vtkProvider.activeFsPath();
       if (!fsPath) {
         vscode.window.showInformationMessage(
-          "Open one file of a time series first to pack it into a single file."
+          t("Open one file of a time series first to pack it into a single file.")
         );
         return;
       }
@@ -326,37 +326,37 @@ export function activate(context: vscode.ExtensionContext): void {
     // Load needs no active preview — it opens one from the extracted mesh.
     vscode.commands.registerCommand("kratos.problem.load", () => loadProblem()),
     vscode.commands.registerCommand("kratos.mdpa.resetCamera", () =>
-      postOrExplain({ type: "resetCamera" }, "reset its camera")
+      postOrExplain({ type: "resetCamera" }, t("reset its camera"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.toggleNodeIds", () =>
-      postOrExplain({ type: "toggleNodeIds" }, "toggle node IDs")
+      postOrExplain({ type: "toggleNodeIds" }, t("toggle node IDs"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.computeQuality", () =>
-      postOrExplain({ type: "computeQuality" }, "check mesh quality")
+      postOrExplain({ type: "computeQuality" }, t("check mesh quality"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.fieldVisualization", () =>
-      postOrExplain({ type: "field" }, "visualize a field")
+      postOrExplain({ type: "field" }, t("visualize a field"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.sphereGlyphs", () =>
-      postOrExplain({ type: "spheres" }, "show sphere elements")
+      postOrExplain({ type: "spheres" }, t("show sphere elements"))
     ),
     // The webview has always handled "beams" and "meshSize"; until these two
     // commands existed nothing posted them, so both panels were reachable only
     // from the Advanced menu while every sibling panel also had a palette entry.
     vscode.commands.registerCommand("kratos.mdpa.beamGlyphs", () =>
-      postOrExplain({ type: "beams" }, "show beam elements")
+      postOrExplain({ type: "beams" }, t("show beam elements"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.shellSections", () =>
-      postOrExplain({ type: "shells" }, "show shell sections")
+      postOrExplain({ type: "shells" }, t("show shell sections"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.localAxes", () =>
-      postOrExplain({ type: "axes" }, "show local axes")
+      postOrExplain({ type: "axes" }, t("show local axes"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.meshSize", () =>
-      postOrExplain({ type: "meshSize" }, "inspect mesh size")
+      postOrExplain({ type: "meshSize" }, t("inspect mesh size"))
     ),
     vscode.commands.registerCommand("kratos.mdpa.screenshot", () =>
-      postOrExplain({ type: "takeScreenshot" }, "take a screenshot")
+      postOrExplain({ type: "takeScreenshot" }, t("take a screenshot"))
     ),
     vscode.commands.registerCommand("kratos.case.generate", () =>
       dispatchCase("generate")
@@ -390,7 +390,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const latest = latestResultFile(names, { excludeNewest: opts?.excludeNewest });
         if (!latest) {
           vscode.window.showInformationMessage(
-            `No results in ${folder}/ yet — run the case first (results appear as the solver writes steps).`
+            t("No results in {folder}/ yet — run the case first (results appear as the solver writes steps).", { folder })
           );
           return;
         }
@@ -423,23 +423,24 @@ export function activate(context: vscode.ExtensionContext): void {
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false,
-        openLabel: "Use as Kratos install",
-        title: "Select the compiled Kratos folder (install root or source checkout)",
+        openLabel: t("Use as Kratos install"),
+        title: t("Select the compiled Kratos folder (install root or source checkout)"),
       });
       if (!pick || pick.length === 0) return;
       const resolution = resolveKratosInstall(pick[0].fsPath, fs.existsSync, process.platform);
       let chosen = resolution.root;
       if (!chosen) {
+        const useAnyway = t("Use anyway");
         const use = await vscode.window.showWarningMessage(
-          resolution.problem ?? "The folder does not look like a Kratos install.",
+          resolution.problem ?? t("The folder does not look like a Kratos install."),
           { modal: true },
-          "Use anyway"
+          useAnyway
         );
-        if (use !== "Use anyway") return;
+        if (use !== useAnyway) return;
         chosen = pick[0].fsPath;
       } else if (!resolution.hasLibs) {
         vscode.window.showWarningMessage(
-          "The folder has KratosMultiphysics/ but no libs/ — the shared-library path will not be set, so a compiled Kratos may fail to load its native libraries."
+          t("The folder has KratosMultiphysics/ but no libs/ — the shared-library path will not be set, so a compiled Kratos may fail to load its native libraries.")
         );
       }
       const config = vscode.workspace.getConfiguration("kratos");
@@ -449,8 +450,7 @@ export function activate(context: vscode.ExtensionContext): void {
         : vscode.ConfigurationTarget.Global;
       await config.update("installPath", chosen, target);
       vscode.window.showInformationMessage(
-        `kratos.installPath set to "${chosen}" (${inWorkspace ? "workspace" : "user"} settings). ` +
-          "Clear the setting to go back to a pip-installed Kratos."
+        t("kratos.installPath set to \"{path}\" ({scope} settings). Clear the setting to go back to a pip-installed Kratos.", { path: chosen, scope: inWorkspace ? t("workspace") : t("user") })
       );
     }),
     vscode.commands.registerCommand("kratos.mdpa.findEntity", async () => {
@@ -458,23 +458,29 @@ export function activate(context: vscode.ExtensionContext): void {
       // before it posts anything, and answering both only to be told nothing
       // happened is worse than the silence it replaces.
       if (!previewIsOpen()) {
-        vscode.window.showInformationMessage("Open a mesh preview first to find an entity.");
+        vscode.window.showInformationMessage(t("Open a mesh preview first to find an entity."));
         return;
       }
-      const entityType = await vscode.window.showQuickPick(
-        ["Node", "Element", "Condition", "Geometry"],
-        { placeHolder: "Entity type" }
+      const entityPick = await vscode.window.showQuickPick(
+        [
+          { label: t("Node"), value: "Node" },
+          { label: t("Element"), value: "Element" },
+          { label: t("Condition"), value: "Condition" },
+          { label: t("Geometry"), value: "Geometry" },
+        ],
+        { placeHolder: t("Entity type") }
       );
-      if (!entityType) return;
+      if (!entityPick) return;
+      const entityType = entityPick.value;
       const raw = await vscode.window.showInputBox({
-        prompt: `Enter ${entityType} ID`,
+        prompt: t("Enter {type} ID", { type: entityPick.label }),
         validateInput: (s) =>
-          /^\d+$/.test(s.trim()) ? null : "Must be a positive integer",
+          /^\d+$/.test(s.trim()) ? null : t("Must be a positive integer"),
       });
       if (raw === undefined) return;
       postOrExplain(
         { type: "locateEntity", entityType, entityId: Number(raw.trim()) },
-        "find an entity"
+        t("find an entity")
       );
     }),
     // Advanced/View menu entries that had no palette route at all. They ride
@@ -482,28 +488,28 @@ export function activate(context: vscode.ExtensionContext): void {
     // dispatchToolbarAction, so each is one line here and one manifest entry.
     ...(
       [
-        ["normals", "show face normals"],
-        ["integrals", "integrate a field"],
-        ["streamlines", "trace streamlines"],
-        ["exportReport", "inspect the last export report"],
-        ["flowBalance", "compute a flow balance"],
-        ["recoverFlux", "recover a flux from nodal reactions"],
-        ["sectionResultant", "compute section resultants or linearise stress"],
-        ["loadCombine", "combine load cases or compute envelopes"],
-        ["modeAnimation", "animate a mode shape or view a complex result"],
-        ["aleQuality", "analyse ALE mesh quality"],
-        ["shapeHistory", "draw a boundary's shape history"],
-        ["linkPreviews", "link previews"],
-        ["optimizationProgress", "follow an optimization run"],
-        ["windTunnel", "build a virtual wind tunnel"],
-        ["compareSplit", "compare another mesh in a split pane"],
-        ["dataTable", "open the data table"],
-        ["lighting", "adjust lighting"],
-        ["volume", "show a regular lattice as a volume"],
-        ["bookmarks", "manage camera bookmarks"],
-        ["record", "record the viewport"],
-        ["propertiesEditor", "open the Properties editor"],
-        ["commandLine", "focus the command line"],
+        ["normals", t("show face normals")],
+        ["integrals", t("integrate a field")],
+        ["streamlines", t("trace streamlines")],
+        ["exportReport", t("inspect the last export report")],
+        ["flowBalance", t("compute a flow balance")],
+        ["recoverFlux", t("recover a flux from nodal reactions")],
+        ["sectionResultant", t("compute section resultants or linearise stress")],
+        ["loadCombine", t("combine load cases or compute envelopes")],
+        ["modeAnimation", t("animate a mode shape or view a complex result")],
+        ["aleQuality", t("analyse ALE mesh quality")],
+        ["shapeHistory", t("draw a boundary's shape history")],
+        ["linkPreviews", t("link previews")],
+        ["optimizationProgress", t("follow an optimization run")],
+        ["windTunnel", t("build a virtual wind tunnel")],
+        ["compareSplit", t("compare another mesh in a split pane")],
+        ["dataTable", t("open the data table")],
+        ["lighting", t("adjust lighting")],
+        ["volume", t("show a regular lattice as a volume")],
+        ["bookmarks", t("manage camera bookmarks")],
+        ["record", t("record the viewport")],
+        ["propertiesEditor", t("open the Properties editor")],
+        ["commandLine", t("focus the command line")],
       ] as const
     ).map(([action, what]) =>
       vscode.commands.registerCommand(MENU_ACTION_COMMANDS[action], () =>
@@ -521,7 +527,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration("kratos.preview.renderer")) return;
       void vscode.window.showInformationMessage(
-        "The renderer setting applies to previews opened from now on; reopen an open preview to switch it."
+        t("The renderer setting applies to previews opened from now on; reopen an open preview to switch it.")
       );
     })
   );
