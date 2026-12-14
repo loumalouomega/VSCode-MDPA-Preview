@@ -72,6 +72,8 @@ const convertMs = await time("adoption round trip (modelToMeshio+carriers + adop
   const mesh = modelToMeshio(model, [], { carriers: true });
   adoptMeshioMesh(model, mesh, [], { op: "smooth" });
 });
+const { buildCellLayout } = require(R + "writers/writerCommon.js");
+await time("buildCellLayout TS oracle (the layout inside modelToMeshio)", async () => { buildCellLayout(model, []); });
 const smoothMs = await time("smoothModel (1 iteration, oracle path)", async () => {
   await smoothModel(model, { iterations: 1 });
 });
