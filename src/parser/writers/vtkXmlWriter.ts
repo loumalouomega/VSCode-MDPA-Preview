@@ -14,10 +14,55 @@ import {
   cellCategory,
   cellFieldArray,
   cornerCount,
+  KIND_ORDER,
   nodeIndexMap,
   num,
   pointFieldArray,
 } from "./writerCommon";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
+
+/**
+ * The mdpa-core Rust/WASM XML writer when built (roadmap item 87, XML-writer
+ * phase; byte-identical to the TS oracle below). Returns undefined in the
+ * webview (no module) and older builds.
+ */
+function writeVtkXmlWasm(model: MdpaModel, build: "vtu" | "vtp"): string | undefined {
+  const Ctor = loadMdpaWasm()?.WasmVtkXmlWriter;
+  if (!Ctor) return undefined;
+  return wasmOrFallback(
+    () => {
+      const meta = {
+        nodeCount: model.nodeCount,
+        blocks: model.blocks.map((b) => ({
+          kind: KIND_ORDER.indexOf(b.kind),
+          vtkCellType: b.vtkCellType ?? null,
+          stride: b.stride,
+          count: b.count,
+        })),
+        fields: model.fields.map((f) => ({
+          name: f.variable,
+          kind: f.kind,
+          components: f.components,
+          numericType: f.numericType ?? "unknown",
+        })),
+      };
+      const writer = new Ctor(JSON.stringify(meta));
+      try {
+        writer.setNodes(model.nodeIds, model.coords);
+        for (const b of model.blocks) writer.addBlock(b.entityIds, b.connectivity);
+        for (const f of model.fields) writer.addField(f.ids, f.values);
+        if (model.polyhedra && model.polyhedra.count > 0) {
+          const p = model.polyhedra;
+          writer.setPolyhedra(p.count, p.nodes, p.faceOffsets, p.cellOffsets, p.childOffsets, p.childIds, p.apexNodeIds);
+        }
+        return build === "vtu" ? writer.buildVtu() : writer.buildVtp();
+      } finally {
+        freeQuietly(writer);
+      }
+    },
+    () => undefined
+  );
+}
 
 function escapeName(name: string): string {
   return name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -90,6 +135,10 @@ function cellDataBlock(fields: FieldData[], layout: CellLayout, indent: string):
 // ---- .vtu (UnstructuredGrid) -------------------------------------------------
 
 export function writeVtu(model: MdpaModel): string {
+  return writeVtkXmlWasm(model, "vtu") ?? writeVtuTs(model);
+}
+
+export function writeVtuTs(model: MdpaModel): string {
   const diagnostics: MdpaDiagnostic[] = [];
   // A model that kept its original polyhedra (MdpaModel.polyhedra) writes them as
   // VTK_POLYHEDRON cells instead of the tetrahedra they were decomposed into, and
@@ -168,6 +217,10 @@ export function writeVtu(model: MdpaModel): string {
  * volume cells are dropped (a .vtp is a surface format) with a diagnostic.
  */
 export function writeVtp(model: MdpaModel): string {
+  return writeVtkXmlWasm(model, "vtp") ?? writeVtpTs(model);
+}
+
+export function writeVtpTs(model: MdpaModel): string {
   const idToIndex = nodeIndexMap(model);
   const sections = {
     Verts: { conn: [] as number[], offs: [] as number[] },

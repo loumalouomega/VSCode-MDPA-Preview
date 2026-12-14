@@ -231,6 +231,23 @@ export class WasmVtkResult {
 }
 
 /**
+ * VTK XML writer builder (roadmap item 87, XML-writer phase): same
+ * bulk-transfer shape as `WasmVtkLegacyWriter`, plus the polyhedra side
+ * channel and `buildVtu`/`buildVtp` rendering.
+ */
+export class WasmVtkXmlWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    buildVtp(): string;
+    buildVtu(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPolyhedra(count: number, nodes: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], child_offsets: Int32Array | number[], child_ids: Int32Array | number[], apex_node_ids: Int32Array | number[]): void;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;

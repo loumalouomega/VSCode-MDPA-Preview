@@ -231,6 +231,23 @@ export class WasmVtkResult {
 }
 
 /**
+ * VTK XML writer builder (roadmap item 87, XML-writer phase): same
+ * bulk-transfer shape as `WasmVtkLegacyWriter`, plus the polyhedra side
+ * channel and `buildVtu`/`buildVtp` rendering.
+ */
+export class WasmVtkXmlWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    buildVtp(): string;
+    buildVtu(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPolyhedra(count: number, nodes: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], child_offsets: Int32Array | number[], child_ids: Int32Array | number[], apex_node_ids: Int32Array | number[]): void;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
@@ -274,6 +291,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
     readonly parsePlyBytes: (a: number, b: number) => number;
@@ -358,6 +376,13 @@ export interface InitOutput {
     readonly wasmvtkresult_coords: (a: number) => any;
     readonly wasmvtkresult_fieldValues: (a: number, b: number) => any;
     readonly wasmvtkresult_metaJson: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_buildVtp: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_buildVtu: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmvtkxmlwriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

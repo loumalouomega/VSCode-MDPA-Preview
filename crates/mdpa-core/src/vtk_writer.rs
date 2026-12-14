@@ -75,57 +75,91 @@ fn num_string(x: f64) -> String {
     String::from_utf8(out).unwrap()
 }
 
+#[derive(Debug, Clone)]
+pub struct LaidOutCell {
+    pub ty: u32,
+    pub nodes: Vec<usize>,
+    pub kind: i32,
+}
+
+/// The shared cell layout (`buildCellLayout` in writerCommon.ts): kind-ordered
+/// blocks flattened to cells with 0-based node indices, typeless blocks and
+/// dangling-node cells skipped, per-kind entity→cell maps.
+pub struct CellLayout {
+    pub cells: Vec<LaidOutCell>,
+    pub element_to_cell: FxHashMap<i32, usize>,
+    pub condition_to_cell: FxHashMap<i32, usize>,
+    pub geometry_to_cell: FxHashMap<i32, usize>,
+    pub id_to_index: FxHashMap<i32, usize>,
+}
+
+pub fn build_layout(
+    node_ids: &[i32],
+    blocks_meta: &[BlockMeta],
+    blocks: &[BlockData],
+) -> CellLayout {
+    let mut id_to_index: FxHashMap<i32, usize> = FxHashMap::default();
+    for (i, id) in node_ids.iter().enumerate() {
+        id_to_index.insert(*id, i);
+    }
+    let mut order: Vec<usize> = (0..blocks_meta.len()).collect();
+    order.sort_by_key(|&bi| blocks_meta[bi].kind);
+
+    let mut cells: Vec<LaidOutCell> = Vec::new();
+    let mut element_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
+    let mut condition_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
+    let mut geometry_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
+    for &bi in &order {
+        let meta = &blocks_meta[bi];
+        let Some(ty) = meta.vtk_cell_type else { continue };
+        let data = &blocks[bi];
+        for c in 0..meta.count {
+            let mut nodes: Vec<usize> = Vec::with_capacity(meta.stride);
+            let mut ok = true;
+            for k in 0..meta.stride {
+                match id_to_index.get(&data.connectivity[c * meta.stride + k]) {
+                    Some(&idx) => nodes.push(idx),
+                    None => {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            if !ok {
+                continue;
+            }
+            let cell_index = cells.len();
+            let entity_id = data.entity_ids[c];
+            match meta.kind {
+                0 => {
+                    element_to_cell.insert(entity_id, cell_index);
+                }
+                1 => {
+                    condition_to_cell.insert(entity_id, cell_index);
+                }
+                _ => {
+                    geometry_to_cell.insert(entity_id, cell_index);
+                }
+            }
+            cells.push(LaidOutCell { ty, nodes, kind: meta.kind });
+        }
+    }
+    CellLayout {
+        cells,
+        element_to_cell,
+        condition_to_cell,
+        geometry_to_cell,
+        id_to_index,
+    }
+}
+
 impl VtkLegacyWriter {
     pub fn build(&self) -> String {
-        // Node id -> 0-based index.
-        let mut id_to_index: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            id_to_index.insert(*id, i);
-        }
-        // Stable kind-order sort of the blocks (TS sort is stable).
-        let mut order: Vec<usize> = (0..self.blocks_meta.len()).collect();
-        order.sort_by_key(|&bi| self.blocks_meta[bi].kind);
-
-        struct Cell {
-            ty: u32,
-            nodes: Vec<usize>,
-        }
-        let mut cells: Vec<Cell> = Vec::new();
-        let mut element_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
-        let mut condition_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
-        for &bi in &order {
-            let meta = &self.blocks_meta[bi];
-            let Some(ty) = meta.vtk_cell_type else { continue };
-            let data = &self.blocks[bi];
-            for c in 0..meta.count {
-                let mut nodes: Vec<usize> = Vec::with_capacity(meta.stride);
-                let mut ok = true;
-                for k in 0..meta.stride {
-                    match id_to_index.get(&data.connectivity[c * meta.stride + k]) {
-                        Some(&idx) => nodes.push(idx),
-                        None => {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-                if !ok {
-                    continue;
-                }
-                let cell_index = cells.len();
-                let entity_id = data.entity_ids[c];
-                match meta.kind {
-                    0 => {
-                        element_to_cell.insert(entity_id, cell_index);
-                    }
-                    1 => {
-                        condition_to_cell.insert(entity_id, cell_index);
-                    }
-                    _ => {}
-                }
-                cells.push(Cell { ty, nodes });
-            }
-        }
+        let layout = build_layout(&self.node_ids, &self.blocks_meta, &self.blocks);
+        let id_to_index = &layout.id_to_index;
+        let cells = &layout.cells;
+        let element_to_cell = &layout.element_to_cell;
+        let condition_to_cell = &layout.condition_to_cell;
 
         let mut lines: Vec<String> = vec![
             "# vtk DataFile Version 3.0".to_string(),
@@ -145,7 +179,7 @@ impl VtkLegacyWriter {
         let n_cells = cells.len();
         let int_total: usize = cells.iter().map(|c| c.nodes.len() + 1).sum();
         lines.push(format!("CELLS {} {}", n_cells, int_total));
-        for cell in &cells {
+        for cell in cells.iter() {
             let mut line = cell.nodes.len().to_string();
             for n in &cell.nodes {
                 line.push(' ');
@@ -154,7 +188,7 @@ impl VtkLegacyWriter {
             lines.push(line);
         }
         lines.push(format!("CELL_TYPES {}", n_cells));
-        for cell in &cells {
+        for cell in cells.iter() {
             lines.push(cell.ty.to_string());
         }
 

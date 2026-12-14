@@ -118,6 +118,16 @@ interface WasmVtkLegacyWriterHandle {
   free(): void;
 }
 
+interface WasmVtkXmlWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(entityIds: Int32Array, connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  setPolyhedra(count: number, nodes: Int32Array, faceOffsets: Int32Array, cellOffsets: Int32Array, childOffsets: Int32Array, childIds: Int32Array, apexNodeIds: Int32Array): void;
+  buildVtu(): string;
+  buildVtp(): string;
+  free(): void;
+}
+
 interface WasmVtkResultHandle {
   metaJson(): string;
   coords(): Float32Array;
@@ -186,6 +196,8 @@ export interface MdpaWasmModule {
   parseVtkBytes?: (bytes: Uint8Array) => WasmVtkResultHandle | undefined;
   /** Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase); absent in older builds. */
   WasmVtkLegacyWriter?: new (metaJson: string) => WasmVtkLegacyWriterHandle;
+  /** VTK XML writers (roadmap item 87, XML-writer phase); absent in older builds. */
+  WasmVtkXmlWriter?: new (metaJson: string) => WasmVtkXmlWriterHandle;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */
