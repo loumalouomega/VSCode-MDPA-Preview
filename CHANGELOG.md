@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.51.0] - 2026-12-14
+
+### Added
+
+- **Condition glyphs and load preview (roadmap item 100).** New pure `conditionGlyphs` core derives support markers, magnitude-scaled load/pressure arrows, gravity and inlet/outlet arrows from the assignments (empty parts named), and `previewConditionField` evaluates constants/expressions/time tables per node or face through the same machinery generation uses. Sidebar **Show conditions on model** toggle draws them (hidden with their part, never pickable); each condition card's **Preview** button shows the values it will write at the case end time as a derived contour. Tests: `conditionGlyphs.test.ts`.
+
 ## [5.50.0] - 2026-12-14
 
 ### Added
@@ -1715,7 +1721,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...HEAD
+[5.51.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...v5.51.0
 [5.50.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...v5.50.0
 [5.49.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...v5.49.0
 [5.48.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...v5.48.0
