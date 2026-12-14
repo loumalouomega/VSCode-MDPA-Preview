@@ -4854,6 +4854,15 @@ export async function caseGenerate(args: {
     written.push(domainPath);
     domainPaths.push(domainPath);
   }
+  // A problemtype whose solver reads several named mesh files (DEM,
+  // roadmap item 69) writes its split slices the same way.
+  for (const dm of plan.splitMeshes) {
+    const splitPath = path.join(caseDir, `${dm.stem}.mdpa`);
+    fs.writeFileSync(splitPath, writeMdpa(dm.model));
+    invalidateCache(splitPath);
+    written.push(splitPath);
+    domainPaths.push(splitPath);
+  }
   // Checked against the mesh this case will read, before the solver files are written.
   state = resolveStateRestart(caseDir, state, domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`));
   const out = await generateCase(runtime, caseModel, state, caseStem);
@@ -4876,6 +4885,7 @@ export async function caseGenerate(args: {
     driverScript: out.driverScriptName,
     domainSize: plan.domainSize,
     renames: plan.renames,
+    ...(plan.splitMeshes.length > 0 ? { splitMeshes: plan.splitMeshes.map((m) => m.stem) } : {}),
     warnings,
     preparation: prepared.preparation,
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),

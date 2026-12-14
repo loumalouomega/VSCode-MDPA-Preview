@@ -644,6 +644,25 @@ if __name__ == "__main__":
 }
 
 /**
+ * The driver for a DEM case (roadmap item 69): MAIN_KRATOS_PY over the DEM
+ * analysis stage. The DEM document is flat (no `analysis_stage` key for the
+ * standard template to derive the class from) and lives under
+ * `ProjectParametersDEM.json`, so both are named outright — the stage class
+ * and module are the ones GiDInterface's DEM MainKratos.py runs. The flush
+ * subclass, tracking preamble and cooperative stop are the standard ones.
+ */
+export function demMainKratosPy(primaryDocumentName: string): string {
+  return MAIN_KRATOS_PY
+    .replace('with open("ProjectParameters.json", \'r\') as parameter_file:', `with open(${JSON.stringify(primaryDocumentName)}, 'r') as parameter_file:`)
+    .replace('analysis_stage_module_name = parameters["analysis_stage"].GetString()', 'analysis_stage_module_name = "KratosMultiphysics.DEMApplication.DEM_analysis_stage"')
+    .replace("analysis_stage_class_name = analysis_stage_module_name.split('.')[-1]", 'analysis_stage_class_name = "DEMAnalysisStage"')
+    .replace(
+      'analysis_stage_class_name = {"rans_analysis": "RANSAnalysis"}.get(\n        analysis_stage_class_name,\n        \'\'.join(x.title() for x in analysis_stage_class_name.split(\'_\')))',
+      'analysis_stage_class_name = "DEMAnalysisStage"',
+    );
+}
+
+/**
  * The driver for an FSI case (roadmap item 16): MAIN_KRATOS_PY over FsiAnalysis,
  * plus one kkss-convergence-v2.jsonl record per coupled step (adapter
  * `kkss.fsi-convergence`) carrying the coupling iterations and the interface

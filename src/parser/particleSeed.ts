@@ -172,8 +172,23 @@ export function seedParticles(
         ? { ...f, ids: Int32Array.from([...prevRadius.ids, ...sphereIds]), values: Float64Array.from([...prevRadius.values, ...placed.map((p) => p.r)]) }
         : f))
     : [...model.fields, radiusFieldOut];
+  // The seeded spheres join the part they were seeded into, so a later
+  // extraction of that part (the DEM case's particles file, roadmap item 69)
+  // carries them beside the background cells they were placed among.
+  const withSpheres = (parts: MdpaModel["subModelParts"]): MdpaModel["subModelParts"] =>
+    parts.map((part) =>
+      part.path === params.part
+        ? {
+            ...part,
+            nodeIds: Int32Array.from([...part.nodeIds, ...newNodeIds.filter((id) => !part.nodeIds.includes(id))]),
+            elementIds: Int32Array.from([...part.elementIds, ...sphereIds]),
+            children: withSpheres(part.children),
+          }
+        : { ...part, children: withSpheres(part.children) },
+    );
   const out: MdpaModel = {
     ...model,
+    subModelParts: withSpheres(model.subModelParts),
     nodeCount: model.nodeCount + placed.length,
     nodeIds: Int32Array.from([...model.nodeIds, ...newNodeIds]),
     coords: newCoords,

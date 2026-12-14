@@ -134,6 +134,10 @@ function wrapRuntime(
       const result = call("postProcess", { pp, ctx });
       return result !== undefined ? (JSON.parse(result) as JsonObject) : pp;
     },
+    materialsDocument: async (ctx) => {
+      const result = call("materialsDocument", { ctx });
+      return result !== undefined ? (JSON.parse(result) as JsonObject) : undefined;
+    },
     validate: async (ctx) => {
       const result = call("validate", { ctx });
       return result !== undefined ? (JSON.parse(result) as string[]) : [];

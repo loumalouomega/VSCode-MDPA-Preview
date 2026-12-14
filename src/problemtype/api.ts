@@ -347,6 +347,41 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
       }
     }
   }
+  if (decl.splitMeshFiles !== undefined) {
+    if (!Array.isArray(decl.splitMeshFiles) || decl.splitMeshFiles.length === 0) {
+      errors.push("splitMeshFiles must be a non-empty array");
+    } else {
+      const splitIds = new Set<string>();
+      const tags = new Set<string>();
+      for (const s of decl.splitMeshFiles) {
+        if (!s || typeof s.id !== "string" || s.id.length === 0) {
+          errors.push("split mesh file without id");
+          continue;
+        }
+        if (splitIds.has(s.id)) errors.push(`duplicate split mesh file id "${s.id}"`);
+        splitIds.add(s.id);
+        for (const key of ["label", "tag"] as const) {
+          if (typeof s[key] !== "string" || s[key].length === 0) errors.push(`split mesh file "${s.id}": missing ${key}`);
+        }
+        if (typeof s.tag === "string" && s.tag.length > 0 && !/^[A-Za-z0-9_]+$/.test(s.tag)) {
+          errors.push(`split mesh file "${s.id}": tag "${s.tag}" must be plain letters, digits or underscores`);
+        }
+        if (typeof s.tag === "string" && tags.has(s.tag)) errors.push(`split mesh file "${s.id}": tag "${s.tag}" is used twice`);
+        tags.add(s.tag);
+        const owned = Array.isArray(s.conditionIds) ? s.conditionIds : [];
+        if (owned.length === 0) errors.push(`split mesh file "${s.id}": conditionIds must name at least one condition`);
+        for (const cid of owned) {
+          if (!condIds.has(cid)) errors.push(`split mesh file "${s.id}": unknown condition "${cid}"`);
+        }
+        for (const kind of ["elements", "conditions"] as const) {
+          for (const [shape, name] of Object.entries(s.blockNames?.[kind] ?? {})) {
+            if (!/^[23]D[0-9]+N$/.test(shape)) errors.push(`split mesh file "${s.id}": blockNames.${kind} key "${shape}" is not a shape key like "3D3N"`);
+            if (typeof name !== "string" || name.length === 0) errors.push(`split mesh file "${s.id}": blockNames.${kind}["${shape}"] must be a non-empty name`);
+          }
+        }
+      }
+    }
+  }
   errors.push(...applicationDeclarationProblems(decl.applications));
   errors.push(...couplingInterfaceDeclarationProblems(decl));
   if (decl.collections !== undefined) {
@@ -628,6 +663,7 @@ export function defineProblemtype(
       return custom ?? resolveProcessTemplate(cond, a, ctx);
     },
     postProcess: async (pp, ctx) => (hooks.postProcess ? hooks.postProcess(pp, ctx) : pp),
+    materialsDocument: async (ctx) => (hooks.materialsDocument ? hooks.materialsDocument(ctx) : undefined),
     mainScript: async (ctx) => (hooks.mainScript ? hooks.mainScript(ctx) : driverTemplateScript(decl)),
     extraFiles: async (ctx, materials) => (hooks.extraFiles ? hooks.extraFiles(ctx, materials) : []),
     validate: async (ctx) => (hooks.validate ? hooks.validate(ctx) : []),

@@ -1,0 +1,183 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseMdpa } from "../parser/mdpaParser";
+import { seedParticles } from "../parser/particleSeed";
+import { generateCase } from "../problemtype/generate";
+import { planCaseMesh } from "../problemtype/caseMesh";
+import { defaultCaseState } from "../problemtype/api";
+import { dem } from "../problemtype/builtins/dem";
+import type { CaseState } from "../problemtype/types";
+
+// Unit cube of tets (a seeding body) plus a two-triangle floor part.
+const MDPA = `Begin Properties 0
+End Properties
+Begin Nodes
+1 0 0 0
+2 1 0 0
+3 1 1 0
+4 0 1 0
+5 0 0 1
+6 1 0 1
+7 1 1 1
+8 0 1 1
+9 0.5 0.5 0.5
+10 -1 -1 -0.5
+11 1 -1 -0.5
+12 1 1 -0.5
+13 -1 1 -0.5
+End Nodes
+Begin Elements Element3D4N
+1 0 9 1 8 5
+2 0 9 3 2 7
+3 0 9 1 2 6
+4 0 9 4 3 8
+5 0 9 5 6 1
+6 0 9 7 6 3
+End Elements
+Begin Elements Triangle3D3N
+101 0 10 11 12
+102 0 10 12 13
+End Elements
+Begin SubModelPart Body
+  Begin SubModelPartNodes
+  1
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  1
+  2
+  3
+  4
+  5
+  6
+  End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Floor
+  Begin SubModelPartNodes
+  10
+  11
+  12
+  13
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  101
+  102
+  End SubModelPartElements
+End SubModelPart
+`;
+
+function seededModel() {
+  const model = parseMdpa(MDPA);
+  const seeded = seedParticles(model, { part: "Body", count: 6, radius: 0.08, seed: 7 });
+  assert.ok("model" in seeded);
+  return seeded.model;
+}
+
+function demState(): CaseState {
+  const state = defaultCaseState(dem.decl);
+  state.assignments = [
+    { conditionId: "particles", smpPath: "Body", values: {} },
+    { conditionId: "wall", smpPath: "Floor", values: {} },
+  ];
+  state.materials = [
+    { smpPath: "Body", lawId: "sphereMaterial", values: { PARTICLE_DENSITY: 2800, YOUNG_MODULUS: 4.8e10, POISSON_RATIO: 0.2 } },
+    { smpPath: "Floor", lawId: "wallMaterial", values: { YOUNG_MODULUS: 1e20, POISSON_RATIO: 0.25, COMPUTE_WEAR: false } },
+  ];
+  return state;
+}
+
+test("split files: spheres renamed with nodal RADIUS, walls flipped to conditions", () => {
+  const plan = planCaseMesh(dem, seededModel(), demState(), "case", false);
+  assert.deepEqual(plan.splitMeshes.map((m) => m.stem), ["caseDEM", "caseDEM_FEM_boundary"]);
+
+  const spheres = plan.splitMeshes[0].model;
+  assert.equal(spheres.blocks.length, 1);
+  assert.equal(spheres.blocks[0].name, "SphericParticle3D");
+  assert.equal(spheres.blocks[0].kind, "Elements");
+  assert.equal(spheres.blocks[0].count, 6);
+  // Only the sphere nodes survive (the background tets are dropped).
+  assert.equal(spheres.nodeCount, 6);
+  const radius = spheres.fields.find((f) => f.variable === "RADIUS")!;
+  assert.equal(radius.kind, "Nodal");
+  assert.equal(radius.ids.length, 6);
+  assert.ok([...radius.values].every((v) => v === 0.08));
+  assert.equal(spheres.fields.some((f) => f.kind === "Elemental"), false);
+
+  const walls = plan.splitMeshes[1].model;
+  assert.equal(walls.blocks.length, 1);
+  assert.equal(walls.blocks[0].name, "RigidFace3D3N");
+  assert.equal(walls.blocks[0].kind, "Conditions");
+  assert.equal(walls.blocks[0].count, 2);
+  const floor = walls.subModelParts.find((p) => p.name === "Floor")!;
+  assert.deepEqual([...floor.conditionIds], [101, 102]);
+  assert.deepEqual([...floor.elementIds], []);
+
+  // No wall assignment: the walls file is skipped entirely.
+  const noWall = demState();
+  noWall.assignments = noWall.assignments.filter((a) => a.conditionId !== "wall");
+  noWall.materials = noWall.materials.filter((m) => m.lawId !== "wallMaterial");
+  const plan2 = planCaseMesh(dem, seededModel(), noWall, "case", false);
+  assert.deepEqual(plan2.splitMeshes.map((m) => m.stem), ["caseDEM"]);
+});
+
+test("generated documents match the pinned DEM shape", async () => {
+  const out = await generateCase(dem, seededModel(), demState(), "case");
+  assert.equal(out.primaryDocumentName, "ProjectParametersDEM.json");
+  assert.equal(out.materialsFileName, "MaterialsDEM.json");
+  const pp = JSON.parse(out.projectParameters) as Record<string, unknown>;
+  assert.equal(pp.Dimension, 3);
+  assert.equal(pp.GravityZ, -9.81);
+  assert.equal(pp.dem_inlet_option, false);
+  assert.deepEqual(pp.solver_settings, {
+    RemoveBallsInitiallyTouchingWalls: false,
+    strategy: "sphere_strategy",
+    material_import_settings: { materials_filename: "MaterialsDEM.json" },
+  });
+  assert.equal(pp.ElementType, "SphericPartDEMElement3D");
+  assert.equal(pp.problem_name, "case");
+  assert.equal(pp.PostVelocity, true);
+  assert.ok(out.applications.includes("DEMApplication"));
+  assert.match(out.mainScript, /DEM_analysis_stage/);
+  assert.match(out.mainScript, /ProjectParametersDEM\.json/);
+
+  const mats = JSON.parse(out.materials) as {
+    materials: { material_name: string; material_id: number; Variables: Record<string, unknown> }[];
+    material_relations: { material_names_list: string[]; Variables: Record<string, unknown> }[];
+    material_assignation_table: string[][];
+  };
+  assert.deepEqual(mats.materials.map((m) => m.material_name), ["mat1", "mat2"]);
+  assert.equal(mats.materials[0].Variables.PARTICLE_DENSITY, 2800);
+  assert.equal(mats.materials[1].Variables.YOUNG_MODULUS, 1e20);
+  assert.equal(mats.material_relations.length, 2);
+  assert.deepEqual(mats.material_relations[0].material_names_list, ["mat1", "mat1"]);
+  assert.equal(mats.material_relations[0].Variables.DEM_DISCONTINUUM_CONSTITUTIVE_LAW_NAME, "DEM_D_Linear_viscous_Coulomb");
+  assert.equal("SEVERITY_OF_WEAR" in mats.material_relations[0].Variables, false);
+  assert.deepEqual(mats.material_relations[1].material_names_list, ["mat1", "mat2"]);
+  assert.equal(mats.material_relations[1].Variables.SEVERITY_OF_WEAR, 0.001);
+  assert.deepEqual(mats.material_assignation_table, [
+    ["SpheresPart.Body", "mat1"],
+    ["RigidFacePart.Floor", "mat2"],
+  ]);
+});
+
+test("refusals name the problem", async () => {
+  const noParticles = demState();
+  noParticles.assignments = noParticles.assignments.filter((a) => a.conditionId !== "particles");
+  noParticles.materials = noParticles.materials.filter((m) => m.lawId !== "sphereMaterial");
+  await assert.rejects(generateCase(dem, seededModel(), noParticles, "case"), /Assign at least one part as Particles/);
+
+  const wrongPart = demState();
+  wrongPart.materials = [{ smpPath: "Floor", lawId: "sphereMaterial", values: {} }];
+  await assert.rejects(generateCase(dem, seededModel(), wrongPart, "case"), /not assigned as Particles/);
+
+  // Unseeded body: no RADIUS anywhere, the split plan refuses.
+  const unseeded = parseMdpa(MDPA);
+  assert.throws(() => planCaseMesh(dem, unseeded, demState(), "case", false), /no RADIUS/);
+});
