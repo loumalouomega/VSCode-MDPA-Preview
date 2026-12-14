@@ -1059,6 +1059,77 @@ if (Symbol.dispose) WasmSurfaceTris.prototype[Symbol.dispose] = WasmSurfaceTris.
 exports.WasmSurfaceTris = WasmSurfaceTris;
 
 /**
+ * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
+ */
+class WasmVtkResult {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmVtkResult.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmVtkResultFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmVtkResultFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmvtkresult_free(ptr, 0);
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockConnectivity(idx) {
+        const ret = wasm.wasmvtkresult_blockConnectivity(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockEntityIds(idx) {
+        const ret = wasm.wasmvtkresult_blockEntityIds(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmvtkresult_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Float64Array}
+     */
+    fieldValues(idx) {
+        const ret = wasm.wasmvtkresult_fieldValues(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name, kind, components, tuples, numericType}], expansion: [i32], nCellsActual, diagnostics}`.
+     * @returns {string}
+     */
+    metaJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmvtkresult_metaJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmVtkResult.prototype[Symbol.dispose] = WasmVtkResult.prototype.free;
+exports.WasmVtkResult = WasmVtkResult;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmParsedMdpa}
@@ -1109,6 +1180,19 @@ function parseStlBytes(bytes) {
     return ret === 0 ? undefined : WasmStlResult.__wrap(ret);
 }
 exports.parseStlBytes = parseStlBytes;
+
+/**
+ * Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {WasmVtkResult | undefined}
+ */
+function parseVtkBytes(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parseVtkBytes(ptr0, len0);
+    return ret === 0 ? undefined : WasmVtkResult.__wrap(ret);
+}
+exports.parseVtkBytes = parseVtkBytes;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -1194,6 +1278,9 @@ const WasmSurfaceDefectsFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmSurfaceTrisFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacetris_free(ptr, 1));
+const WasmVtkResultFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmvtkresult_free(ptr, 1));
 
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

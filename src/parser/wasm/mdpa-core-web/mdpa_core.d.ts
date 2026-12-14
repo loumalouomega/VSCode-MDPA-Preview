@@ -198,6 +198,23 @@ export class WasmSurfaceTris {
 }
 
 /**
+ * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
+ */
+export class WasmVtkResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name, kind, components, tuples, numericType}], expansion: [i32], nCellsActual, diagnostics}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
@@ -217,6 +234,11 @@ export function parsePlyBytes(bytes: Uint8Array | number[]): WasmPlyResult | und
  */
 export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
 
+/**
+ * Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
+ */
+export function parseVtkBytes(bytes: Uint8Array | number[]): WasmVtkResult | undefined;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -234,10 +256,12 @@ export interface InitOutput {
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
+    readonly parseVtkBytes: (a: number, b: number) => number;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
@@ -307,6 +331,11 @@ export interface InitOutput {
     readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmsurfacetris_finish: (a: number, b: number) => any;
     readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly wasmvtkresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmvtkresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmvtkresult_coords: (a: number) => any;
+    readonly wasmvtkresult_fieldValues: (a: number, b: number) => any;
+    readonly wasmvtkresult_metaJson: (a: number) => [number, number];
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
