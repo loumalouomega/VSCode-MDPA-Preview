@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.47.0] - 2026-12-14
+
+### Added
+
+- **Results in a user coordinate system, Field-panel picker (roadmap item 97).** Display-only **Coord frame** picker (Cartesian/Cylindrical, origin/axes/layout inputs, Apply/Clear) re-expresses the selected vector/tensor in the webview via the pure `transformFieldModel` and installs it as a `recovered` derived field (never saved/exported). Tests: `transformField.test.ts`, `commandSpec.test.ts`.
+- **Small viewer limits (roadmap item 71a/b).** Shift+drag vertically moves the clip plane along its own normal (capture-phase, camera suppressed; guide updated). Volume view settings (mode/scalar/colormap/opacity/slices/iso) persist in `view.volume`, survive rebuild/layout/sidecar restore (guide updated). Tests: `viewState.test.ts`.
+- **Space-time view wiring (roadmap item 82).** `timeExtrudeSeries` collector + `seriesScanJob`/`seriesScanHost` `timeExtrude` kind (worker path, progress/Cancel), `viewState.timeExtrude` (exclusive, wins), View ▾ **Time extrude** + `timeExtrude scale= stride=` command, extruded model display with source-frame pick toast. Tests: `timeExtrudeSeries.test.ts`, `viewState.test.ts`, `commandSpec.test.ts`.
+- **Handoff suggestions banner (roadmap item 72, UI half).** `ptPreflight` carries `handoffSuggestions`; sidebar banner (count + Apply-all + Review list with mismatch/unused). Apply via pure `applyHandoffSuggestions` to ordinary assignments. Tests: `handoffSuggestions.test.ts`.
+
 ## [5.46.0] - 2026-12-14
 
 ### Added
@@ -1688,7 +1697,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...HEAD
+[5.47.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...v5.47.0
 [5.46.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...v5.46.0
 [5.45.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...v5.45.0
 [5.44.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...v5.44.0
