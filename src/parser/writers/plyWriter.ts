@@ -15,8 +15,50 @@ import {
   pointFieldArray,
 } from "./writerCommon";
 import { surfaceTriangles } from "./surfaceTrianglesHost";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
 
+/**
+ * PLY text: the mdpa-core Rust writer when built (roadmap item 87, OBJ+PLY
+ * writer phase; byte-identical to the TS oracle). Scalar-field selection and
+ * name sanitization stay in TS (they define the meta); the alignment by
+ * node id, edge routing and formatting run in Rust. The boundary walk is
+ * shared (`surfaceTrianglesHost`), handed over in bulk as with STL.
+ */
 export function writePly(model: MdpaModel): string {
+  const Ctor = loadMdpaWasm()?.WasmObjPlyWriter;
+  if (!Ctor) return writePlyTs(model);
+  return wasmOrFallback(
+    () => {
+      const scalarFields = model.fields.filter((f) => f.kind === "Nodal" && f.components === 1);
+      const meta = {
+        nodeCount: model.nodeCount,
+        blocks: model.blocks.map((b) => ({
+          category: cellCategory(b.vtkCellType),
+          corners: Math.min(cornerCount(b.vtkCellType) || b.stride, b.stride),
+          name: b.name,
+          stride: b.stride,
+          count: b.count,
+        })),
+        fields: scalarFields.map((f) => sanitize(f.variable)),
+      };
+      const writer = new Ctor(JSON.stringify(meta));
+      try {
+        writer.setNodes(model.nodeIds, model.coords);
+        for (const b of model.blocks) writer.addBlock(b.connectivity);
+        for (const f of scalarFields) writer.addField(f.ids, f.values);
+        const diagnostics: MdpaDiagnostic[] = [];
+        const tris = surfaceTriangles(model, diagnostics);
+        writer.setBoundaryTris(Int32Array.from(tris));
+        return writer.buildPly();
+      } finally {
+        freeQuietly(writer);
+      }
+    },
+    () => writePlyTs(model)
+  );
+}
+
+export function writePlyTs(model: MdpaModel): string {
   const diagnostics: MdpaDiagnostic[] = [];
   const idToIndex = nodeIndexMap(model);
 

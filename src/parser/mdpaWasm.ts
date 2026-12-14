@@ -128,6 +128,16 @@ interface WasmVtkXmlWriterHandle {
   free(): void;
 }
 
+interface WasmObjPlyWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  setBoundaryTris(tris: Int32Array): void;
+  buildObj(): string;
+  buildPly(): string;
+  free(): void;
+}
+
 interface WasmVtkResultHandle {
   metaJson(): string;
   coords(): Float32Array;
@@ -200,6 +210,8 @@ export interface MdpaWasmModule {
   WasmVtkLegacyWriter?: new (metaJson: string) => WasmVtkLegacyWriterHandle;
   /** VTK XML writers (roadmap item 87, XML-writer phase); absent in older builds. */
   WasmVtkXmlWriter?: new (metaJson: string) => WasmVtkXmlWriterHandle;
+  /** OBJ/PLY writers (roadmap item 87, OBJ+PLY writer phase); absent in older builds. */
+  WasmObjPlyWriter?: new (metaJson: string) => WasmObjPlyWriterHandle;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */

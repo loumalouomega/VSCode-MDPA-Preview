@@ -16,8 +16,49 @@ import {
   num,
 } from "./writerCommon";
 import { surfaceTriangles } from "./surfaceTrianglesHost";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
 
+/**
+ * OBJ text: the mdpa-core Rust writer when built (roadmap item 87, OBJ+PLY
+ * writer phase; byte-identical to the TS oracle). The boundary walk is
+ * shared (`surfaceTrianglesHost`), so it is computed in TS here and
+ * handed over in bulk, as with STL.
+ */
 export function writeObj(model: MdpaModel): string {
+  const Ctor = loadMdpaWasm()?.WasmObjPlyWriter;
+  if (!Ctor) return writeObjTs(model);
+  return wasmOrFallback(
+    () => {
+      const meta = {
+        nodeCount: model.nodeCount,
+        blocks: model.blocks.map((b) => ({
+          category: cellCategory(b.vtkCellType),
+          corners: Math.min(cornerCount(b.vtkCellType) || b.stride, b.stride),
+          name: b.name,
+          stride: b.stride,
+          count: b.count,
+        })),
+        fields: [] as string[],
+      };
+      const writer = new Ctor(JSON.stringify(meta));
+      try {
+        writer.setNodes(model.nodeIds, model.coords);
+        for (const b of model.blocks) writer.addBlock(b.connectivity);
+        if (meta.blocks.some((b) => b.category === "volume")) {
+          const diagnostics: MdpaDiagnostic[] = [];
+          const tris = surfaceTriangles(model, diagnostics, { volumeOnly: true });
+          writer.setBoundaryTris(Int32Array.from(tris));
+        }
+        return writer.buildObj();
+      } finally {
+        freeQuietly(writer);
+      }
+    },
+    () => writeObjTs(model)
+  );
+}
+
+export function writeObjTs(model: MdpaModel): string {
   const idToIndex = nodeIndexMap(model);
   const lines: string[] = ["# Exported by Kratos MDPA Preview"];
 

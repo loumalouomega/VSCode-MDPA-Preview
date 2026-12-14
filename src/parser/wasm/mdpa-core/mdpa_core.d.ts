@@ -67,6 +67,23 @@ export class WasmMetricsMesh {
 }
 
 /**
+ * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
+ * in the constructor (blocks pre-classified by TS, PLY scalar field names),
+ * bulk arrays streamed in call order, boundary triangles set in bulk.
+ */
+export class WasmObjPlyWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    buildObj(): string;
+    buildPly(): string;
+    constructor(meta_json: string);
+    setBoundaryTris(tris: Int32Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
  * OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
  * shared TypeScript finalizer (`buildBlocksFromOffsets`).
  */
