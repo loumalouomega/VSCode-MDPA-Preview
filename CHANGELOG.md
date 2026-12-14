@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.99.0] - 2026-12-14
+
+### Added
+
+- **Editor-provider host messages localized (roadmap item 15, host increment 8).** Both editor providers, the empty-preview host, the optimized-CAD command and the view-sidecar host now go through `t()` with es/fr/de/pt catalogue entries (~30 new strings), exhausting the `show*Message` host modules. Configuration descriptions and long explanatory prompts remain English for now; English output is unchanged.
+
 ## [5.98.0] - 2026-12-14
 
 ### Added
@@ -2007,7 +2013,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.98.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.99.0...HEAD
+[5.99.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.98.0...v5.99.0
 [5.98.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...v5.98.0
 [5.97.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...v5.97.0
 [5.96.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...v5.96.0
