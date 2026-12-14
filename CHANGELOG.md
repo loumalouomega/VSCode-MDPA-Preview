@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.96.0] - 2026-12-14
+
+### Added
+
+- **Mesh-export host messages localized (roadmap item 15, host increment 5).** `meshExport.ts` dialogs, pickers and toasts (save/export flows, format flavours, derived/grid/tessellate/octree/CAD/kernel/generate/partition prompts, data-table export) now go through `t()` with es/fr/de/pt catalogue entries (~120 new strings); long explanatory descriptions and parser-originated messages still pass through in English, and English output is unchanged.
+
 ## [5.95.0] - 2026-12-14
 
 ### Added
@@ -1989,7 +1995,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...HEAD
+[5.96.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...v5.96.0
 [5.95.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...v5.95.0
 [5.94.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...v5.94.0
 [5.93.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...v5.93.0
