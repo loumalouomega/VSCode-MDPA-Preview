@@ -13,7 +13,7 @@ The report lists the faces, nodes and area, the reaction sum, the integral of th
 
 ## How it is computed
 
-The field solves the consistent boundary-mass projection `M t = F` on the part's faces (three- and six-node triangles consistently, four-node quadrilaterals lumped, eight- and nine-node quadrilaterals consistently). Dividing a nodal load by a lumped area would show spots on a quadratic face, where the corner loads of a uniform traction are zero. The integral over the whole part equals the reaction sum; over a subset of the faces it equals that subset's reactions only where the cut does not split a node's load.
+The field solves the consistent boundary-mass projection `M t = F` on the part's faces (three- and six-node triangles consistently, four-node quadrilaterals lumped, eight- and nine-node quadrilaterals consistently). Dividing a nodal load by a lumped area would show spots on a quadratic face, where the corner loads of a uniform traction are zero. The integral over the whole part equals the reaction sum; over a subset of the faces it equals that subset's reactions only where the cut does not split a node's load. Concretely, on a unit square split by a diagonal under a uniform traction of 6, one triangle integrates the recovered field to 3 (its area share) while its three corner nodes carry 5 of reaction — the difference is exactly the diagonal nodes' share from the other triangle. Over faces that share no nodes the subset integral and the subset reactions agree exactly.
 
 ## What it is not
 
