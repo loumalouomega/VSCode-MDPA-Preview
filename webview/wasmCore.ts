@@ -5,9 +5,11 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmGeomMesh, WasmIsoExtractor, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { displayKernel, isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
+import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
+import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
+import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
 import { QualityReport, computeMeshQuality } from "../src/parser/meshQuality";
 import { MeshSizeResult, computeMeshSize } from "../src/parser/meshSize";
@@ -79,6 +81,25 @@ export function computeIsoSurfaceW(model: MdpaModel, field: FieldData, isoValue:
   return guarded(
     () => computeIsoSurface(model, field, isoValue, isoKernel(WasmIsoExtractor as unknown as IsoExtractorCtor)),
     () => computeIsoSurface(model, field, isoValue)
+  );
+}
+
+export function buildDisplayGeometryW(
+  prep: PreparedNodes,
+  cells: Cell[],
+  attach?: FieldAttach,
+  opts?: BuildDisplayGeometryOptions
+): BuiltDisplayGeometry | null {
+  return guarded(
+    () =>
+      buildDisplayGeometry(
+        prep,
+        cells,
+        attach,
+        opts,
+        displayKernel(WasmDisplayBuilder as unknown as DisplayBuilderCtor)
+      ),
+    () => buildDisplayGeometry(prep, cells, attach, opts)
   );
 }
 

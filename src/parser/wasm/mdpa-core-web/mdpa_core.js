@@ -1,6 +1,165 @@
 /* @ts-self-types="./mdpa_core.d.ts" */
 
 /**
+ * Display-geometry builder, linear path (roadmap item 87, display phase):
+ * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
+ * runs the weld/routing/boundary pass. Curved builds never reach here.
+ */
+export class WasmDisplayBuilder {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmDisplayBuilderFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmdisplaybuilder_free(ptr, 0);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    cellEntityIds() {
+        const ret = wasm.wasmdisplaybuilder_cellEntityIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    cellScalars() {
+        const ret = wasm.wasmdisplaybuilder_cellScalars(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmdisplaybuilder_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {boolean}
+     */
+    isNull() {
+        const ret = wasm.wasmdisplaybuilder_isNull(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    lines() {
+        const ret = wasm.wasmdisplaybuilder_lines(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     */
+    constructor(meta_json) {
+        const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmdisplaybuilder_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmDisplayBuilderFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    pointGlobalIds() {
+        const ret = wasm.wasmdisplaybuilder_pointGlobalIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    pointScalars() {
+        const ret = wasm.wasmdisplaybuilder_pointScalars(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    points() {
+        const ret = wasm.wasmdisplaybuilder_points(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    polys() {
+        const ret = wasm.wasmdisplaybuilder_polys(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Float64Array | number[]} values
+     */
+    setCellScalars(values) {
+        const ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmdisplaybuilder_setCellScalars(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Int32Array | number[]} types
+     * @param {Int32Array | number[]} counts
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} flat_conn
+     */
+    setCells(types, counts, entity_ids, flat_conn) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passArray32ToWasm0(types, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(counts, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(flat_conn, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmdisplaybuilder_setCells(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    setNodes(node_ids, coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmdisplaybuilder_setNodes(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {Float64Array | number[]} values
+     */
+    setPointScalars(values) {
+        const ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmdisplaybuilder_setPointScalars(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    verts() {
+        const ret = wasm.wasmdisplaybuilder_verts(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmDisplayBuilder.prototype[Symbol.dispose] = WasmDisplayBuilder.prototype.free;
+
+/**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
 export class WasmGeomMesh {
@@ -1722,6 +1881,10 @@ function __wbg_get_imports() {
             const ret = new Float32Array(arg0 >>> 0);
             return ret;
         },
+        __wbg_new_with_length_861de131a23a8038: function(arg0) {
+            const ret = new Int32Array(arg0 >>> 0);
+            return ret;
+        },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
@@ -1742,6 +1905,9 @@ function __wbg_get_imports() {
     };
 }
 
+const WasmDisplayBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmdisplaybuilder_free(ptr, 1));
 const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmgeommesh_free(ptr, 1));

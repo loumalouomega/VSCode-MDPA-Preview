@@ -1,6 +1,7 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
 pub mod constraints;
+pub mod display;
 pub mod fxhash;
 pub mod geom_kernel;
 pub mod iso;
@@ -1120,5 +1121,146 @@ impl WasmIsoExtractor {
     #[wasm_bindgen(js_name = is2d)]
     pub fn is_2d(&self) -> bool {
         self.inner.result.as_ref().map(|r| r.is_2d).unwrap_or(false)
+    }
+}
+
+/// Display-geometry builder, linear path (roadmap item 87, display phase):
+/// meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
+/// runs the weld/routing/boundary pass. Curved builds never reach here.
+#[wasm_bindgen]
+pub struct WasmDisplayBuilder {
+    inner: crate::display::DisplayBuilder,
+}
+
+#[wasm_bindgen]
+impl WasmDisplayBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmDisplayBuilder, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        Ok(WasmDisplayBuilder {
+            inner: crate::display::DisplayBuilder {
+                want_pick_maps: meta["wantPickMaps"].as_bool().unwrap_or(false),
+                has_point_scalars: meta["hasPointScalars"].as_bool().unwrap_or(false),
+                has_cell_scalars: meta["hasCellScalars"].as_bool().unwrap_or(false),
+                node_ids: Vec::new(),
+                coords: Vec::new(),
+                cell_types: Vec::new(),
+                cell_counts: Vec::new(),
+                cell_entities: Vec::new(),
+                flat_conn: Vec::new(),
+                point_scalars_bulk: Vec::new(),
+                cell_scalars_bulk: Vec::new(),
+                result: None,
+            },
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
+        self.inner.node_ids = node_ids.to_vec();
+        self.inner.coords = coords.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = setCells)]
+    pub fn set_cells(
+        &mut self,
+        types: &[i32],
+        counts: &[i32],
+        entity_ids: &[i32],
+        flat_conn: &[i32],
+    ) {
+        self.inner.cell_types = types.to_vec();
+        self.inner.cell_counts = counts.to_vec();
+        self.inner.cell_entities = entity_ids.to_vec();
+        self.inner.flat_conn = flat_conn.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = setPointScalars)]
+    pub fn set_point_scalars(&mut self, values: &[f64]) {
+        self.inner.point_scalars_bulk = values.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = setCellScalars)]
+    pub fn set_cell_scalars(&mut self, values: &[f64]) {
+        self.inner.cell_scalars_bulk = values.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = finish)]
+    pub fn finish(&mut self) {
+        self.inner.run();
+    }
+
+    #[wasm_bindgen(js_name = isNull)]
+    pub fn is_null(&self) -> bool {
+        self.inner.result.as_ref().map(|r| r.is_null).unwrap_or(true)
+    }
+
+    #[wasm_bindgen(js_name = points)]
+    pub fn points(&self) -> js_sys::Float32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Float32Array::from(r.points.as_slice()),
+            None => js_sys::Float32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = polys)]
+    pub fn polys(&self) -> js_sys::Uint32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Uint32Array::from(r.polys.as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = lines)]
+    pub fn lines(&self) -> js_sys::Uint32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Uint32Array::from(r.lines.as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = verts)]
+    pub fn verts(&self) -> js_sys::Uint32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Uint32Array::from(r.verts.as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = pointScalars)]
+    pub fn point_scalars(&self) -> js_sys::Float32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Float32Array::from(
+                r.point_scalars.iter().map(|&v| v as f32).collect::<Vec<_>>().as_slice(),
+            ),
+            None => js_sys::Float32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = cellScalars)]
+    pub fn cell_scalars(&self) -> js_sys::Float32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Float32Array::from(
+                r.cell_scalars.iter().map(|&v| v as f32).collect::<Vec<_>>().as_slice(),
+            ),
+            None => js_sys::Float32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = pointGlobalIds)]
+    pub fn point_global_ids(&self) -> js_sys::Int32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Int32Array::from(r.point_global_ids.as_slice()),
+            None => js_sys::Int32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = cellEntityIds)]
+    pub fn cell_entity_ids(&self) -> js_sys::Int32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Int32Array::from(r.cell_entity_ids.as_slice()),
+            None => js_sys::Int32Array::new_with_length(0),
+        }
     }
 }

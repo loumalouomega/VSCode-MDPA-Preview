@@ -138,6 +138,24 @@ interface WasmObjPlyWriterHandle {
   free(): void;
 }
 
+interface WasmDisplayBuilderHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  setCells(types: Int32Array, counts: Int32Array, entityIds: Int32Array, flatConn: Int32Array): void;
+  setPointScalars(values: Float64Array): void;
+  setCellScalars(values: Float64Array): void;
+  finish(): void;
+  isNull(): boolean;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  lines(): Uint32Array;
+  verts(): Uint32Array;
+  pointScalars(): Float32Array;
+  cellScalars(): Float32Array;
+  pointGlobalIds(): Int32Array;
+  cellEntityIds(): Int32Array;
+  free(): void;
+}
+
 interface WasmIsoExtractorHandle {
   setNodes(nodeIds: Int32Array, coords: Float32Array): void;
   addBlock(connectivity: Int32Array): void;
@@ -226,6 +244,8 @@ export interface MdpaWasmModule {
   WasmObjPlyWriter?: new (metaJson: string) => WasmObjPlyWriterHandle;
   /** Isosurface extractor (roadmap item 87, isoSurface phase); absent in older builds. */
   WasmIsoExtractor?: new (metaJson: string) => WasmIsoExtractorHandle;
+  /** Display-geometry builder, linear path (roadmap item 87, display phase); absent in older builds. */
+  WasmDisplayBuilder?: new (metaJson: string) => WasmDisplayBuilderHandle;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */
