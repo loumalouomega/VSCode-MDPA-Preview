@@ -43,6 +43,7 @@ import { GENERATOR_SHAPES, GENERATOR_EXAMPLES, GeneratorShape, estimateGenerated
 import { KERNEL_OP_KINDS, KernelOpKind } from "./parser/kernelOps";
 import { parseMeshFile } from "./parser/meshFileParser";
 import { exportReportHtml } from "./parser/exportReportHtml";
+import { t } from "./parser/i18n/runtime";
 import { writeRawMeshioBytes, meshioFullInstalled } from "./parser/meshio";
 import { partitionParts, partitionManifest } from "./parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "./parser/derivedRunner";
@@ -241,8 +242,9 @@ interface ExportInfo {
 
 export function announceReports(reports: ExportReport[], message: string, sink?: ExportContext["reportSink"]): void {
   sink?.(reports, false);
-  void vscode.window.showInformationMessage(message, "Show report").then(async (choice) => {
-    if (choice !== "Show report") return;
+  const showReport = t("Show report");
+  void vscode.window.showInformationMessage(message, showReport).then(async (choice) => {
+    if (choice !== showReport) return;
     if (sink) sink(reports, true);
     else {
       const panel = vscode.window.createWebviewPanel("kratos.exportReport", "Export report", vscode.ViewColumn.Beside, { enableScripts: false });
@@ -377,7 +379,7 @@ async function serializeModelToPath(
     if (viaKernel) {
       const abort = new AbortController();
       outcome = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Writing ${path.basename(destFsPath)}…`, cancellable: true },
+        { location: vscode.ProgressLocation.Notification, title: t("Writing {file}…", { file: path.basename(destFsPath) }), cancellable: true },
         (_progress, token) => {
           token.onCancellationRequested(() => abort.abort());
           return writeModelFile(model, destFsPath, ext, sourceText, format, { ...info, signal: abort.signal });
@@ -388,7 +390,7 @@ async function serializeModelToPath(
     }
   } catch (err) {
     if (err instanceof Error && err.message === "cancelled") {
-      vscode.window.showInformationMessage(`Export cancelled; ${path.basename(destFsPath)} was not written.`);
+      vscode.window.showInformationMessage(t("Export cancelled; {file} was not written.", { file: path.basename(destFsPath) }));
       return false;
     }
     throw err;
@@ -428,10 +430,7 @@ async function serializeToPath(
   // rather than becoming case-shape-aware.
   if (wouldOverwriteOpenFoamCase(ctx.fsPath, destFsPath)) {
     vscode.window.showWarningMessage(
-      "That would overwrite this case's constant/polyMesh — the mesh the preview " +
-        "is reading. Zones, patch types, time directories, and (for a multi-region " +
-        "or decomposed case) the case's own region/processor structure do not " +
-        "survive a rewrite. Choose a different directory."
+      t("That would overwrite this case's constant/polyMesh — the mesh the preview is reading. Zones, patch types, time directories, and (for a multi-region or decomposed case) the case's own region/processor structure do not survive a rewrite. Choose a different directory.")
     );
     return false;
   }
@@ -455,7 +454,7 @@ export async function saveMeshToPath(
   const ext = meshExtname(destFsPath);
   if (!isExportableExtension(ext)) {
     vscode.window.showWarningMessage(
-      `Cannot write "${ext || path.basename(destFsPath)}" — that format has no writer.`
+      t("Cannot write \"{file}\" — that format has no writer.", { file: ext || path.basename(destFsPath) })
     );
     return false;
   }
@@ -482,12 +481,27 @@ export async function pickMergeMeshFile(
   const picks = await vscode.window.showOpenDialog({
     canSelectMany: multi,
     filters: {
-      "Mesh files": ["mdpa", ...meshExts, "z88i1.txt", "z88structure.txt"],
-      "All files": ["*"],
+      [t("Mesh files")]: ["mdpa", ...meshExts, "z88i1.txt", "z88structure.txt"],
+      [t("All files")]: ["*"],
     },
-    title,
+    title: localizedMeshPickTitle(title),
   });
   return picks && picks.length > 0 ? picks.map((u) => u.fsPath) : undefined;
+}
+
+/** The dialog titles of MESH_PICK_TARGETS, localized at use time (the record stays the English source strings). */
+function localizedMeshPickTitle(title: string): string {
+  switch (title) {
+    case "Merge Mesh Files": return t("Merge Mesh Files");
+    case "Select Surface Mesh": return t("Select Surface Mesh");
+    case "Select Source Mesh": return t("Select Source Mesh");
+    case "Select Target Surface": return t("Select Target Surface");
+    case "Select CAD B-rep (.cad.json)": return t("Select CAD B-rep (.cad.json)");
+    case "Select Mesh to Compare With": return t("Select Mesh to Compare With");
+    case "Select Surface Mesh for Variable": return t("Select Surface Mesh for Variable");
+    case "Select Source Mesh for Variable": return t("Select Source Mesh for Variable");
+    default: return t(title);
+  }
 }
 
 /** Dialog title + multi-select policy per requesting sidebar form. */
@@ -529,9 +543,9 @@ export function resolveOpenPath(raw: unknown, baseDir: string): string | undefin
   const res = resolveCommandPath(raw, baseDir);
   if (!res.ok) { vscode.window.showWarningMessage(res.reason); return undefined; }
   const ext = meshExtname(res.path);
-  if (!fs.existsSync(res.path)) { vscode.window.showWarningMessage(`${res.path} does not exist.`); return undefined; }
+  if (!fs.existsSync(res.path)) { vscode.window.showWarningMessage(t("{path} does not exist.", { path: res.path })); return undefined; }
   if (ext !== ".mdpa" && !(SUPPORTED_MESH_EXTENSIONS as readonly string[]).includes(ext)) {
-    vscode.window.showWarningMessage(`${res.path} is not a supported mesh file.`);
+    vscode.window.showWarningMessage(t("{path} is not a supported mesh file.", { path: res.path }));
     return undefined;
   }
   return res.path;
@@ -558,10 +572,10 @@ export async function openMesh(): Promise<vscode.Uri | undefined> {
   const picks = await vscode.window.showOpenDialog({
     canSelectMany: false,
     filters: {
-      "Mesh files": ["mdpa", ...meshExts, "z88i1.txt", "z88structure.txt"],
-      "All files": ["*"],
+      [t("Mesh files")]: ["mdpa", ...meshExts, "z88i1.txt", "z88structure.txt"],
+      [t("All files")]: ["*"],
     },
-    title: "Open Mesh File",
+    title: t("Open Mesh File"),
   });
   if (!picks || picks.length === 0) return undefined;
   const uri = picks[0];
@@ -578,26 +592,25 @@ export async function saveMesh(
   if (ext === ".foam") return saveOpenFoamInPlace(ctx, extContext);
   if (ext === ".elmer") {
     vscode.window.showWarningMessage(
-      "Saving in place would rewrite this case's mesh while the preview is " +
-        "reading it. Use Export or Save As… to write a new case directory."
+      t("Saving in place would rewrite this case's mesh while the preview is reading it. Use Export or Save As… to write a new case directory.")
     );
     return false;
   }
   if (!isExportableExtension(ext)) {
     vscode.window.showWarningMessage(
-      `Saving in "${ext}" format is not supported. Use Export instead.`
+      t("Saving in \"{ext}\" format is not supported. Use Export instead.", { ext })
     );
     return false;
   }
 
   if (!extContext.globalState.get<boolean>(OVERWRITE_WARNED_KEY)) {
+    const overwriteLabel = t("Overwrite");
     const choice = await vscode.window.showWarningMessage(
-      `Overwrite ${path.basename(ctx.fsPath)}? Re-writing the mesh may drop ` +
-        `comments and formatting the preview does not retain.`,
+      t("Overwrite {file}? Re-writing the mesh may drop comments and formatting the preview does not retain.", { file: path.basename(ctx.fsPath) }),
       { modal: true },
-      "Overwrite"
+      overwriteLabel
     );
-    if (choice !== "Overwrite") return false;
+    if (choice !== overwriteLabel) return false;
     await extContext.globalState.update(OVERWRITE_WARNED_KEY, true);
   }
 
@@ -620,7 +633,7 @@ async function saveOpenFoamInPlace(ctx: ExportContext, extContext: vscode.Extens
   }
   const caseName = path.basename(path.dirname(ctx.fsPath));
   if (plan.mode === "unchanged") {
-    vscode.window.showInformationMessage(`${caseName}: nothing differs from the case on disk, so no file was written.`);
+    vscode.window.showInformationMessage(t("{case}: nothing differs from the case on disk, so no file was written.", { case: caseName }));
     return true;
   }
   const names = plan.writes.map((w) => w.name);
@@ -628,20 +641,21 @@ async function saveOpenFoamInPlace(ctx: ExportContext, extContext: vscode.Extens
   // save: confirm with the exact file list. A points-only save after that is
   // the routine case and does not ask again.
   if (plan.mode === "topology" || !extContext.globalState.get<boolean>(OPENFOAM_INPLACE_WARNED_KEY)) {
-    const shown = names.slice(0, 12).map((n) => `  • ${n}`).join("\n") + (names.length > 12 ? `\n  … and ${names.length - 12} more` : "");
+    const shown = names.slice(0, 12).map((n) => `  • ${n}`).join("\n") + (names.length > 12 ? t("\n  … and {n} more", { n: names.length - 12 }) : "");
+    const writeLabel = t("Write");
     const choice = await vscode.window.showWarningMessage(
-      `Write ${names.length} file(s) into the OpenFOAM case "${caseName}"? ${plan.preservedCount} other file(s) stay exactly as they are.\n${shown}`,
+      t("Write {n} file(s) into the OpenFOAM case \"{case}\"? {preserved} other file(s) stay exactly as they are.\n{shown}", { n: names.length, case: caseName, preserved: plan.preservedCount, shown }),
       { modal: true },
-      "Write"
+      writeLabel
     );
-    if (choice !== "Write") return false;
+    if (choice !== writeLabel) return false;
     if (plan.mode !== "topology") await extContext.globalState.update(OPENFOAM_INPLACE_WARNED_KEY, true);
   }
   await applyInPlacePlan(ctx.fsPath, plan);
   for (const d of plan.diagnostics) {
     if (/could not be edited|kept as it is|skipped|downgraded/.test(d.message)) vscode.window.showWarningMessage(d.message);
   }
-  vscode.window.showInformationMessage(`Saved ${names.join(", ")} in "${caseName}"; ${plan.preservedCount} other file(s) untouched.`);
+  vscode.window.showInformationMessage(t("Saved {names} in \"{case}\"; {preserved} other file(s) untouched.", { names: names.join(", "), case: caseName, preserved: plan.preservedCount }));
   return true;
 }
 
@@ -661,7 +675,7 @@ export async function saveMeshAs(ctx: ExportContext, to?: string, overwrite?: bo
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(ctx.fsPath), `${stem}${targetExt}`)),
     filters: filterFor(targetExt),
-    title: "Save Mesh As",
+    title: t("Save Mesh As"),
   });
   if (!dest) return false;
   return serializeToPath(ctx, dest.fsPath, targetExt);
@@ -686,7 +700,7 @@ async function pickExportFlavour(
   if (want) {
     if (!flavours.includes(want)) {
       vscode.window.showWarningMessage(
-        `Unknown "${ext}" writer "${outputFormat}". Expected one of ${flavours.join(", ")}.`
+        t("Unknown \"{ext}\" writer \"{writer}\". Expected one of {list}.", { ext, writer: outputFormat ?? "", list: flavours.join(", ") })
       );
       return undefined;
     }
@@ -694,10 +708,10 @@ async function pickExportFlavour(
   }
   const pick = await vscode.window.showQuickPick(
     flavours.map((f, i) => ({
-      label: `${EXPORT_FLAVOUR_LABELS[f] ?? f}${i === 0 ? " (default)" : ""}`,
+      label: `${EXPORT_FLAVOUR_LABELS[f] ?? f}${i === 0 ? t(" (default)") : ""}`,
       description: f,
     })),
-    { title: `Export ${ext} — choose a writer`, placeHolder: "Writer" }
+    { title: t("Export {ext} — choose a writer", { ext }), placeHolder: t("Writer") }
   );
   return pick?.description;
 }
@@ -705,7 +719,7 @@ async function pickExportFlavour(
 /** Dialog title for an export, naming the flavour when one was chosen. */
 function exportTitle(ext: ExportableExtension, flavour?: string): string {
   const what = flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext];
-  return `Export as ${what} (${ext})`;
+  return t("Export as {what} ({ext})", { what, ext });
 }
 
 /**
@@ -756,7 +770,7 @@ export async function pickStepFit(): Promise<FitCadOptions | false | undefined> 
         detail: "Writes the skin's triangles as planar faces directly, with no surface fitting pass.",
       },
     ],
-    { title: "Export .step — fit CAD surfaces?", placeHolder: "fitCad" }
+    { title: t("Export .step — fit CAD surfaces?"), placeHolder: "fitCad" }
   );
   return pick?.fit;
 }
@@ -771,7 +785,7 @@ export async function exportMesh(
 ): Promise<void> {
   const ext = targetExt.toLowerCase();
   if (!isExportableExtension(ext)) {
-    vscode.window.showWarningMessage(`Cannot export to "${targetExt}".`);
+    vscode.window.showWarningMessage(t("Cannot export to \"{ext}\".", { ext: targetExt ?? ext }));
     return;
   }
   const flavour = await pickExportFlavour(ext, outputFormat);
@@ -807,12 +821,12 @@ export async function exportSubModelPart(
 ): Promise<void> {
   const ext = targetExt.toLowerCase();
   if (!isExportableExtension(ext)) {
-    vscode.window.showWarningMessage(`Cannot export to "${targetExt}".`);
+    vscode.window.showWarningMessage(t("Cannot export to \"{ext}\".", { ext: targetExt ?? ext }));
     return;
   }
   const sub = extractSubModelPart(ctx.model, partPath);
   if (!sub) {
-    vscode.window.showWarningMessage(`SubModelPart "${partPath}" not found.`);
+    vscode.window.showWarningMessage(t("SubModelPart \"{part}\" not found.", { part: partPath }));
     return;
   }
   const flavour = await pickExportFlavour(ext, outputFormat);
@@ -831,7 +845,7 @@ export async function exportSubModelPart(
       path.join(path.dirname(ctx.fsPath), `${stem}_${safe}${ext}`)
     ),
     filters: filterFor(ext),
-    title: `Export SubModelPart "${leaf}" as ${flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext]} (${ext})`,
+    title: t("Export SubModelPart \"{leaf}\" as {what} ({ext})", { leaf, what: flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext], ext }),
   });
   if (!dest) return;
   await serializeModelToPath(sub, dest.fsPath, ext, ctx.sourceText, flavour, { ops: ctx.ops, sourceFile: ctx.fsPath, reportSink: ctx.reportSink });
@@ -857,21 +871,21 @@ export async function exportSelection(
   const total = keep.Elements.size + keep.Conditions.size + keep.Geometries.size;
   const pick = targetExt ? undefined : await vscode.window.showQuickPick(
     exportFormats().map(({ ext: e, label }) => ({ label, description: e })),
-    { title: "Export Selection — choose a format", placeHolder: "Format" }
+    { title: t("Export Selection — choose a format"), placeHolder: t("Format") }
   );
   const ext = targetExt?.toLowerCase() ?? pick?.description;
   if (!ext) return;
   if (!isExportableExtension(ext)) {
-    vscode.window.showWarningMessage(`Cannot export to "${targetExt}".`);
+    vscode.window.showWarningMessage(t("Cannot export to \"{ext}\".", { ext: targetExt ?? ext }));
     return;
   }
   const result = restrictToCells(ctx.model, keep);
   if (result.keptElements === 0 && result.keptConditions === 0 && total === 0) {
-    vscode.window.showWarningMessage("The selection is empty.");
+    vscode.window.showWarningMessage(t("The selection is empty."));
     return;
   }
   if (result.keptElements + result.keptConditions === 0) {
-    vscode.window.showWarningMessage("No entity of the selection survived in the mesh.");
+    vscode.window.showWarningMessage(t("No entity of the selection survived in the mesh."));
     return;
   }
   const flavour = await pickExportFlavour(ext, outputFormat);
@@ -880,7 +894,7 @@ export async function exportSelection(
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(ctx.fsPath), `${stem}_selection${ext}`)),
     filters: filterFor(ext),
-    title: `Export Selection (${result.keptElements} elements, ${result.keptConditions} conditions) as ${flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext]} (${ext})`,
+    title: t("Export Selection ({n} elements, {c} conditions) as {what} ({ext})", { n: result.keptElements, c: result.keptConditions, what: flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext], ext }),
   });
   if (!dest) return;
   await serializeModelToPath(result.model, dest.fsPath, ext, undefined, flavour, { ops: ctx.ops, sourceFile: ctx.fsPath, reportSink: ctx.reportSink });
@@ -906,20 +920,20 @@ export async function exportSkin(
     // a native quick pick rather than inventing another webview dropdown.
     const pick = await vscode.window.showQuickPick(
       exportFormats().map(({ ext: e, label }) => ({ label, description: e })),
-      { title: "Export Skin — choose a format", placeHolder: "Format" }
+      { title: t("Export Skin — choose a format"), placeHolder: t("Format") }
     );
     if (!pick) return;
     ext = pick.description;
   }
   if (!isExportableExtension(ext)) {
-    vscode.window.showWarningMessage(`Cannot export to "${targetExt}".`);
+    vscode.window.showWarningMessage(t("Cannot export to \"{ext}\".", { ext: targetExt ?? ext }));
     return;
   }
   const flavour = await pickExportFlavour(ext, outputFormat);
   if (EXPORT_FORMAT_FLAVOURS[ext] && !flavour) return;
   const { model: skin, faces } = extractSkinModel(ctx.model);
   if (faces === 0) {
-    vscode.window.showWarningMessage("No surface or volume cells to take a skin from.");
+    vscode.window.showWarningMessage(t("No surface or volume cells to take a skin from."));
     return;
   }
   if (to) {
@@ -931,7 +945,7 @@ export async function exportSkin(
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(ctx.fsPath), `${stem}_skin${ext}`)),
     filters: filterFor(ext),
-    title: `Export Skin as ${flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext]} (${ext})`,
+    title: t("Export Skin as {what} ({ext})", { what: flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext], ext }),
   });
   if (!dest) return;
   // Deliberately no `sourceText`: the skin is new geometry with fresh entity
@@ -953,7 +967,7 @@ export async function exportDerived(
   outputFormat?: string
 ): Promise<void> {
   if (!spec || !(DERIVE_KINDS as readonly string[]).includes((spec as { kind?: string }).kind ?? "")) {
-    vscode.window.showWarningMessage("Nothing to export: no slice, isosurface or threshold was described.");
+    vscode.window.showWarningMessage(t("Nothing to export: no slice, isosurface or threshold was described."));
     return;
   }
   // A trace is of the frame on screen (edits applied); the export says which file it came from.
@@ -962,7 +976,7 @@ export async function exportDerived(
   const deriveOps = [...(ctx.ops ?? []), { op: `derive:${spec.kind}`, parameters: recordedDeriveParameters(spec) }];
   try {
     derived = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Computing ${spec.kind}…`, cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: t("Computing {kind}…", { kind: spec.kind }), cancellable: true },
       async (_progress, token) => {
         const abort = new AbortController();
         const sub = token.onCancellationRequested(() => abort.abort());
@@ -976,7 +990,7 @@ export async function exportDerived(
   } catch (err) {
     if (err instanceof Error && err.message === "cancelled") {
       const kind = (spec as { kind?: string } | undefined)?.kind ?? "derive";
-      vscode.window.showInformationMessage(`${kind} cancelled — nothing was written.`);
+      vscode.window.showInformationMessage(t("{kind} cancelled — nothing was written.", { kind }));
       return;
     }
     vscode.window.showWarningMessage(err instanceof Error ? err.message : String(err));
@@ -989,8 +1003,8 @@ export async function exportDerived(
   let ext = targetExt?.toLowerCase();
   if (!ext) {
     const items = exportFormats().map(({ ext: e, label }) => ({ label, description: e as string }));
-    if (canVti) items.unshift({ label: "VTK Image Data (dense lattice)", description: ".vti" });
-    const pick = await vscode.window.showQuickPick(items, { title: `Export ${spec.kind} — choose a format`, placeHolder: "Format" });
+    if (canVti) items.unshift({ label: t("VTK Image Data (dense lattice)"), description: ".vti" });
+    const pick = await vscode.window.showQuickPick(items, { title: t("Export {kind} — choose a format", { kind: spec.kind }), placeHolder: t("Format") });
     if (!pick) return;
     ext = pick.description;
   }
@@ -998,14 +1012,14 @@ export async function exportDerived(
   if (ext === ".vti") {
     if (!canVti || !derived.raw) {
       vscode.window.showWarningMessage(
-        ".vti holds a dense regular lattice: a partial voxelization or an octree must be written as .vtu or another cell format."
+        t(".vti holds a dense regular lattice: a partial voxelization or an octree must be written as .vtu or another cell format.")
       );
       return;
     }
     const vtiDest = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.file(path.join(path.dirname(ctx.fsPath), `${stem}_${derived.suffix}.vti`)),
-      filters: { "VTK Image Data": ["vti"] },
-      title: `Export ${spec.kind} as VTK Image Data (.vti)`,
+      filters: { [t("VTK Image Data")]: ["vti"] },
+      title: t("Export {kind} as VTK Image Data (.vti)", { kind: spec.kind }),
     });
     if (!vtiDest) return;
     try {
@@ -1021,12 +1035,12 @@ export async function exportDerived(
       if (done.sidecar) await fs.promises.writeFile(path.join(path.dirname(vtiDest.fsPath), done.sidecar.name), done.sidecar.text);
       announceReports([done.report], `${derived.summary} ${summarizeReport(done.report)}.`, ctx.reportSink);
     } catch (err) {
-      vscode.window.showWarningMessage(`Could not write ${vtiDest.fsPath}: ${err instanceof Error ? err.message : String(err)}`);
+      vscode.window.showWarningMessage(t("Could not write {file}: {err}", { file: vtiDest.fsPath, err: err instanceof Error ? err.message : String(err) }));
     }
     return;
   }
   if (!isExportableExtension(ext)) {
-    vscode.window.showWarningMessage(`Cannot export to "${targetExt ?? ext}".`);
+    vscode.window.showWarningMessage(t("Cannot export to \"{ext}\".", { ext: targetExt ?? ext }));
     return;
   }
   const flavour = await pickExportFlavour(ext, outputFormat);
@@ -1034,7 +1048,7 @@ export async function exportDerived(
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(ctx.fsPath), `${stem}_${derived.suffix}${ext}`)),
     filters: filterFor(ext),
-    title: `Export ${spec.kind} as ${flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext]} (${ext})`,
+    title: t("Export {kind} as {what} ({ext})", { kind: spec.kind, what: flavour ? (EXPORT_FLAVOUR_LABELS[flavour] ?? flavour) : EXPORT_FORMAT_LABELS[ext], ext }),
   });
   if (!dest) return;
   // No `sourceText`: a derived mesh is new geometry (or a restricted region), so the
@@ -1060,31 +1074,32 @@ export async function exportGrid(ctx: ExportContext): Promise<void> {
   }
   const kind = await vscode.window.showQuickPick(
     [
-      { label: "Voxel occupancy", description: "cells whose centre is inside the surface", value: "voxelize" as const },
-      { label: "Signed-distance volume", description: "the distance to the surface at every lattice point (negative inside)", value: "sdfVolume" as const },
+      { label: t("Voxel occupancy"), description: "cells whose centre is inside the surface", value: "voxelize" as const },
+      { label: t("Signed-distance volume"), description: "the distance to the surface at every lattice point (negative inside)", value: "sdfVolume" as const },
     ],
-    { title: "Sample to grid — what to write", placeHolder: "Kind" }
+    { title: t("Sample to grid — what to write"), placeHolder: t("Kind") }
   );
   if (!kind) return;
   const pad = kind.value === "sdfVolume" ? 0.1 : 0; // the default padding sampleGrid applies per kind
   const extent = Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]);
   const answer = await vscode.window.showInputBox({
-    title: "Sample to grid — cell size",
+    title: t("Sample to grid — cell size"),
     prompt: "Edge length of one lattice cell, in mesh units. Smaller is finer and grows with the cube of the resolution.",
     value: String(Number((extent / 32).toPrecision(3))),
     validateInput: (v) => {
       const n = Number(v);
-      if (!(Number.isFinite(n) && n > 0)) return "A positive number.";
+      if (!(Number.isFinite(n) && n > 0)) return t("A positive number.");
       const est = estimateGrid(bounds, { cellSize: n }, pad);
-      return est.cells > GRID_MAX_CELLS ? `That would be ${describeGridEstimate(est)} — over the ${GRID_MAX_CELLS.toLocaleString("en-US")}-cell limit.` : undefined;
+      return est.cells > GRID_MAX_CELLS ? t("That would be {est} — over the {limit}-cell limit.", { est: describeGridEstimate(est), limit: GRID_MAX_CELLS.toLocaleString("en-US") }) : undefined;
     },
   });
   if (answer === undefined) return;
   const cellSize = Number(answer);
   const est = estimateGrid(bounds, { cellSize }, pad);
   if (est.cells > GRID_CONFIRM_CELLS) {
-    const go = await vscode.window.showWarningMessage(`This lattice is ${describeGridEstimate(est)}. Continue?`, { modal: true }, "Continue");
-    if (go !== "Continue") return;
+    const continueLabel = t("Continue");
+    const go = await vscode.window.showWarningMessage(t("This lattice is {est}. Continue?", { est: describeGridEstimate(est) }), { modal: true }, continueLabel);
+    if (go !== continueLabel) return;
   }
   await exportDerived(ctx, kind.value === "voxelize" ? { kind: "voxelize", cellSize } : { kind: "sdfVolume", cellSize });
 }
@@ -1098,16 +1113,16 @@ export async function exportGrid(ctx: ExportContext): Promise<void> {
 export async function exportTessellated(ctx: ExportContext, targetExt?: string, outputFormat?: string): Promise<void> {
   const curved = ctx.model.blocks.filter((b) => isCurvedCellType(b.vtkCellType)).reduce((s, b) => s + b.count, 0);
   if (curved === 0) {
-    void vscode.window.showInformationMessage("The mesh has no curved cells to tessellate (6-node triangles, 8/9-node quads, 10-node tetrahedra, 27-node hexahedra).");
+    void vscode.window.showInformationMessage(t("The mesh has no curved cells to tessellate (6-node triangles, 8/9-node quads, 10-node tetrahedra, 27-node hexahedra)."));
     return;
   }
   const answer = await vscode.window.showInputBox({
-    title: "Tessellate curved cells — levels",
+    title: t("Tessellate curved cells — levels"),
     prompt: `Levels (0-${TESSELLATE_MAX_LEVELS}) for ${curved} curved cell(s): divisions per axis for quads/hexahedra, 2^levels per edge for triangles/tetrahedra.`,
     value: "2",
     validateInput: (v) => {
       const n = Number(v);
-      return Number.isInteger(n) && n >= 0 && n <= TESSELLATE_MAX_LEVELS ? undefined : `An integer from 0 to ${TESSELLATE_MAX_LEVELS}.`;
+      return Number.isInteger(n) && n >= 0 && n <= TESSELLATE_MAX_LEVELS ? undefined : t("An integer from 0 to {max}.", { max: TESSELLATE_MAX_LEVELS });
     },
   });
   if (answer === undefined) return;
@@ -1122,12 +1137,12 @@ export async function exportTessellated(ctx: ExportContext, targetExt?: string, 
 export async function exportSimplified(ctx: ExportContext, targetExt?: string, outputFormat?: string): Promise<void> {
   const faces = ctx.model.blocks.reduce((s, b) => s + b.count, 0);
   const answer = await vscode.window.showInputBox({
-    title: "Simplify surface — how much to keep",
+    title: t("Simplify surface — how much to keep"),
     prompt: `Keep what percentage of the ${faces} face(s)? Boundary and crease vertices are pinned, so a lower bound is set by the geometry.`,
     value: "25",
     validateInput: (v) => {
       const n = Number(v);
-      return Number.isFinite(n) && n > 0 && n <= 100 ? undefined : "A percentage above 0 and up to 100.";
+      return Number.isFinite(n) && n > 0 && n <= 100 ? undefined : t("A percentage above 0 and up to 100.");
     },
   });
   if (answer === undefined) return;
@@ -1151,26 +1166,26 @@ export async function exportOctreeMesh(ctx: ExportContext): Promise<void> {
   }
   const output = await vscode.window.showQuickPick(
     [
-      { label: "Tetrahedra", description: "conforming graded tetrahedra fitted to the surface", value: "tet" as const },
-      { label: "Hexahedra", description: "all-hexahedral mesh by the octree dual", value: "hex" as const },
-      { label: "Castellated hexahedra", description: "octree leaves with a stair-stepped surrogate boundary", value: "castellated" as const },
+      { label: t("Tetrahedra"), description: "conforming graded tetrahedra fitted to the surface", value: "tet" as const },
+      { label: t("Hexahedra"), description: "all-hexahedral mesh by the octree dual", value: "hex" as const },
+      { label: t("Castellated hexahedra"), description: "octree leaves with a stair-stepped surrogate boundary", value: "castellated" as const },
     ],
-    { title: "Octree volume mesh — output", placeHolder: "What to produce" }
+    { title: t("Octree volume mesh — output"), placeHolder: t("What to produce") }
   );
   if (!output) return;
-  const positive = (v: string) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : "A positive number.");
+  const positive = (v: string) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : t("A positive number."));
   const maxAnswer = await vscode.window.showInputBox({
-    title: "Octree volume mesh — largest leaf edge",
+    title: t("Octree volume mesh — largest leaf edge"),
     prompt: "Edge length, in mesh units, of the coarsest cells far from the surface.",
     value: String(Number((diag / 8).toPrecision(3))),
     validateInput: positive,
   });
   if (maxAnswer === undefined) return;
   const minAnswer = await vscode.window.showInputBox({
-    title: "Octree volume mesh — smallest leaf edge",
+    title: t("Octree volume mesh — smallest leaf edge"),
     prompt: "Edge length of the finest cells at the surface. Each halving multiplies the cell count by up to eight.",
     value: String(Number((Number(maxAnswer) / 8).toPrecision(3))),
-    validateInput: (v) => positive(v) ?? (Number(v) > Number(maxAnswer) ? "Not above the largest edge." : undefined),
+    validateInput: (v) => positive(v) ?? (Number(v) > Number(maxAnswer) ? t("Not above the largest edge.") : undefined),
   });
   if (minAnswer === undefined) return;
   await exportDerived(ctx, { kind: "octreeMesh", options: { output: output.value, maxSize: Number(maxAnswer), minSize: Number(minAnswer) } });
@@ -1186,21 +1201,21 @@ export async function exportOctreeMesh(ctx: ExportContext): Promise<void> {
 export async function exportCadSurface(ctx: ExportContext): Promise<void> {
   if (!ctx.model.nurbs) {
     vscode.window.showWarningMessage(
-      "This mesh carries no CAD B-rep. Open a .cad.json (or a STEP/IGES file) first — and only while it is unedited, because any edit drops the B-rep."
+      t("This mesh carries no CAD B-rep. Open a .cad.json (or a STEP/IGES file) first — and only while it is unedited, because any edit drops the B-rep.")
     );
     return;
   }
   const b = ctx.model.bounds;
   const diag = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 0;
   const answer = await vscode.window.showInputBox({
-    title: "Mesh CAD faces — target edge length",
+    title: t("Mesh CAD faces — target edge length"),
     prompt: "Edge length, in model units, the faces are triangulated to. A face that cannot be meshed is reported, never meshed wrong.",
     value: diag > 0 ? String(Number((diag / 40).toPrecision(2))) : "1",
-    validateInput: (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : "A positive number."),
+    validateInput: (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : t("A positive number.")),
   });
   if (answer === undefined) return;
   const optionsAnswer = await vscode.window.showInputBox({
-    title: "Mesh CAD faces — options (JSON, optional)",
+    title: t("Mesh CAD faces — options (JSON, optional)"),
     prompt:
       'Leave {} for the plain mesh. Any of: minAngle (degrees, under 60), smoothIterations, smoothMethod, order (1 or 2), curvatureDeviation, cellsAcrossGaps, grading, faceSizes {"0": 0.1}, edgeSizes, backgroundPath + backgroundArray (a size field in another mesh), metric, virtualEdges, virtualFaces, modelTolerances, reparamConditionNumber, lopCorners, poleRings, strict, …',
     value: "{}",
@@ -1210,7 +1225,7 @@ export async function exportCadSurface(ctx: ExportContext): Promise<void> {
         const { backgroundPath: _bg, metricBackgroundPath: _mbg, ...rest } = o;
         return validateCadSurfaceSpec({ kind: "cadSurface", targetSize: Number(answer), ...rest });
       } catch (e) {
-        return e instanceof SyntaxError ? "Not valid JSON." : e instanceof Error ? e.message : String(e);
+        return e instanceof SyntaxError ? t("Not valid JSON.") : e instanceof Error ? e.message : String(e);
       }
     },
   });
@@ -1225,13 +1240,13 @@ export async function exportCadSurface(ctx: ExportContext): Promise<void> {
     // Relative to the mesh's folder, like the command line's file arguments.
     const resolved = resolveCommandPath(file, path.dirname(ctx.fsPath));
     if (!resolved.ok) {
-      vscode.window.showWarningMessage(`Mesh CAD faces: ${resolved.reason}`);
+      vscode.window.showWarningMessage(t("Mesh CAD faces: {reason}", { reason: resolved.reason }));
       return;
     }
     try {
       background = { ...background, [modelKey]: await parseMeshFile(resolved.path), [labelKey]: path.basename(resolved.path) };
     } catch (e) {
-      vscode.window.showWarningMessage(`Mesh CAD faces: could not read the background mesh ${resolved.path}: ${e instanceof Error ? e.message : String(e)}`);
+      vscode.window.showWarningMessage(t("Mesh CAD faces: could not read the background mesh {path}: {err}", { path: resolved.path, err: e instanceof Error ? e.message : String(e) }));
       return;
     }
   }
@@ -1282,20 +1297,20 @@ const KERNEL_OP_EXAMPLES: Record<KernelOpKind, { description: string; options: R
 export async function exportKernelOp(ctx: ExportContext): Promise<void> {
   const pick = await vscode.window.showQuickPick(
     KERNEL_OP_KINDS.map((kind) => ({ label: kind, description: KERNEL_OP_EXAMPLES[kind].description })),
-    { title: "Sweep, mirror & layers — operation", placeHolder: "Derived mesh" }
+    { title: t("Sweep, mirror & layers — operation"), placeHolder: t("Derived mesh") }
   );
   if (!pick) return;
   const kind = pick.label as KernelOpKind;
   const answer = await vscode.window.showInputBox({
-    title: `${kind} — options (JSON)`,
+    title: t("{kind} — options (JSON)", { kind }),
     prompt: "The kernel's options by name; {} takes the defaults.",
     value: JSON.stringify(KERNEL_OP_EXAMPLES[kind].options),
     validateInput: (v) => {
       try {
         const p = JSON.parse(v);
-        return typeof p !== "object" || p === null || Array.isArray(p) ? "A JSON object." : undefined;
+        return typeof p !== "object" || p === null || Array.isArray(p) ? t("A JSON object.") : undefined;
       } catch {
-        return "Not valid JSON.";
+        return t("Not valid JSON.");
       }
     },
   });
@@ -1312,22 +1327,22 @@ export async function exportKernelOp(ctx: ExportContext): Promise<void> {
 export async function exportGenerated(ctx: ExportContext): Promise<void> {
   const pick = await vscode.window.showQuickPick(
     GENERATOR_SHAPES.map((shape) => ({ label: shape, description: GENERATOR_EXAMPLES[shape].description })),
-    { title: "Generate mesh — shape", placeHolder: "Procedural mesh" }
+    { title: t("Generate mesh — shape"), placeHolder: t("Procedural mesh") }
   );
   if (!pick) return;
   const shape = pick.label as GeneratorShape;
   const answer = await vscode.window.showInputBox({
-    title: `Generate ${shape} — parameters (JSON)`,
+    title: t("Generate {shape} — parameters (JSON)", { shape }),
     prompt: "Arguments by name; leave {} for the kernel defaults. \"order\": 2 gives quadratic cells.",
     value: JSON.stringify(GENERATOR_EXAMPLES[shape].params),
     validateInput: (v) => {
       try {
         const p = JSON.parse(v);
-        if (typeof p !== "object" || p === null || Array.isArray(p)) return "A JSON object.";
+        if (typeof p !== "object" || p === null || Array.isArray(p)) return t("A JSON object.");
         const cells = estimateGeneratedCells(shape, p);
-        return cells > GENERATE_MAX_CELLS ? `About ${Math.round(cells).toLocaleString("en-US")} cells — over the ${GENERATE_MAX_CELLS.toLocaleString("en-US")}-cell limit.` : undefined;
+        return cells > GENERATE_MAX_CELLS ? t("About {cells} cells — over the {limit}-cell limit.", { cells: Math.round(cells).toLocaleString("en-US"), limit: GENERATE_MAX_CELLS.toLocaleString("en-US") }) : undefined;
       } catch {
-        return "Not valid JSON.";
+        return t("Not valid JSON.");
       }
     },
   });
@@ -1346,7 +1361,7 @@ async function pickFolderAndFormat(
 ): Promise<{ dir: string; ext: ExportableExtension; flavour?: string } | undefined> {
   const pick = await vscode.window.showQuickPick(
     exportFormats().map(({ ext: e, label }) => ({ label, description: e })),
-    { title: `${title} — choose a format`, placeHolder: "Format of each file" }
+    { title: t("{title} — choose a format", { title }), placeHolder: t("Format of each file") }
   );
   if (!pick) return undefined;
   const ext = pick.description as ExportableExtension;
@@ -1357,19 +1372,20 @@ async function pickFolderAndFormat(
     canSelectFiles: false,
     canSelectMany: false,
     defaultUri: vscode.Uri.file(path.dirname(ctx.fsPath)),
-    openLabel: "Write here",
+    openLabel: t("Write here"),
     title,
   });
   if (!folder || folder.length === 0) return undefined;
   const dir = folder[0].fsPath;
   const existing = filenames(ext).filter((f) => fs.existsSync(path.join(dir, f)));
   if (existing.length > 0) {
+    const overwriteLabel = t("Overwrite");
     const choice = await vscode.window.showWarningMessage(
-      `${existing.length} of the files already exist in ${dir} (${existing.slice(0, 3).join(", ")}${existing.length > 3 ? ", …" : ""}). Overwrite them?`,
+      t("{n} of the files already exist in {dir} ({list}). Overwrite them?", { n: existing.length, dir, list: existing.slice(0, 3).join(", ") + (existing.length > 3 ? t(", …") : "") }),
       { modal: true },
-      "Overwrite"
+      overwriteLabel
     );
-    if (choice !== "Overwrite") return undefined;
+    if (choice !== overwriteLabel) return undefined;
   }
   return { dir, ext, flavour };
 }
@@ -1382,24 +1398,24 @@ async function pickFolderAndFormat(
 export async function exportPartitions(ctx: ExportContext): Promise<void> {
   const elements = ctx.model.blocks.filter((b) => b.kind === "Elements").reduce((s, b) => s + b.count, 0);
   if (elements < 2) {
-    vscode.window.showWarningMessage("The mesh needs at least two elements to partition.");
+    vscode.window.showWarningMessage(t("The mesh needs at least two elements to partition."));
     return;
   }
   const n = await vscode.window.showInputBox({
-    title: "Export partitions — number of parts",
-    prompt: `Split ${elements} element(s) into how many parts?`,
+    title: t("Export partitions — number of parts"),
+    prompt: t("Split {n} element(s) into how many parts?", { n: elements }),
     value: "2",
-    validateInput: (v) => (/^\d+$/.test(v) && +v >= 2 && +v <= elements ? undefined : `An integer from 2 to ${elements}.`),
+    validateInput: (v) => (/^\d+$/.test(v) && +v >= 2 && +v <= elements ? undefined : t("An integer from 2 to {max}.", { max: elements })),
   });
   if (n === undefined) return;
   const ghost = await vscode.window.showQuickPick(
     [
-      { label: "0 — no ghost cells", description: "each part holds only what it owns", value: 0 },
-      { label: "1 layer", description: "face-adjacent neighbours of each part", value: 1 },
-      { label: "2 layers", description: "", value: 2 },
-      { label: "3 layers", description: "", value: 3 },
+      { label: t("0 — no ghost cells"), description: "each part holds only what it owns", value: 0 },
+      { label: t("1 layer"), description: "face-adjacent neighbours of each part", value: 1 },
+      { label: t("2 layers"), description: "", value: 2 },
+      { label: t("3 layers"), description: "", value: 3 },
     ],
-    { title: "Ghost layers each part also holds", placeHolder: "Ghost layers" }
+    { title: t("Ghost layers each part also holds"), placeHolder: t("Ghost layers") }
   );
   if (!ghost) return;
   // KaHIP lives in the full artifact, so the choice is only offered where it is installed.
@@ -1407,10 +1423,10 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
   if (meshioFullInstalled()) {
     const picked = await vscode.window.showQuickPick(
       [
-        { label: "KaHIP", description: "minimizes the edge cut between parts; slightly uneven part sizes", value: "kahip" as const },
-        { label: "Space-filling curve", description: "exactly balanced by cell count; the interface is not optimized", value: "sfc" as const },
+        { label: t("KaHIP"), description: "minimizes the edge cut between parts; slightly uneven part sizes", value: "kahip" as const },
+        { label: t("Space-filling curve"), description: "exactly balanced by cell count; the interface is not optimized", value: "sfc" as const },
       ],
-      { title: "Partitioning method", placeHolder: "Partitioning method" }
+      { title: t("Partitioning method"), placeHolder: t("Partitioning method") }
     );
     if (!picked) return;
     method = picked.value;
@@ -1424,7 +1440,7 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
   let result: Awaited<ReturnType<typeof partitionParts>>;
   try {
     result = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: "Partitioning…", cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: t("Partitioning…"), cancellable: true },
       async (_progress, token) => {
         const abort = new AbortController();
         const sub = token.onCancellationRequested(() => abort.abort());
@@ -1437,7 +1453,7 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
     );
   } catch (err) {
     if (err instanceof Error && err.message === "cancelled") {
-      vscode.window.showInformationMessage("Partitioning cancelled — nothing was written.");
+      vscode.window.showInformationMessage(t("Partitioning cancelled — nothing was written."));
       return;
     }
     vscode.window.showWarningMessage(err instanceof Error ? err.message : String(err));
@@ -1477,11 +1493,11 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
 export async function splitMesh(ctx: ExportContext): Promise<void> {
   const elemental = ctx.model.fields.filter((f) => f.kind === "Elemental" && f.components === 1).map((f) => f.variable);
   const options = [
-    { label: "Connected components", description: "elements sharing a node form one body", spec: { by: "component" } as SplitSpec },
-    { label: "Element type", description: "one file per element block", spec: { by: "type" } as SplitSpec },
-    ...elemental.map((v) => ({ label: `Field ${v}`, description: "one file per distinct value", spec: { by: "field", variable: v } as SplitSpec })),
+    { label: t("Connected components"), description: "elements sharing a node form one body", spec: { by: "component" } as SplitSpec },
+    { label: t("Element type"), description: "one file per element block", spec: { by: "type" } as SplitSpec },
+    ...elemental.map((v) => ({ label: t("Field {v}", { v }), description: "one file per distinct value", spec: { by: "field", variable: v } as SplitSpec })),
   ];
-  const pick = await vscode.window.showQuickPick(options, { title: "Split mesh by…", placeHolder: "Split by" });
+  const pick = await vscode.window.showQuickPick(options, { title: t("Split mesh by…"), placeHolder: t("Split by") });
   if (!pick) return;
   let result: ReturnType<typeof splitModel>;
   try {
@@ -1541,10 +1557,10 @@ export async function exportSeriesCsv(
   ctx: ExportContext,
   csv: string,
   suffix: string,
-  title = "Export Time Series as CSV"
+  title = t("Export Time Series as CSV")
 ): Promise<void> {
   if (!csv) {
-    vscode.window.showWarningMessage("Nothing to export.");
+    vscode.window.showWarningMessage(t("Nothing to export."));
     return;
   }
   const stem = meshStem(ctx.fsPath);
@@ -1561,11 +1577,11 @@ export async function exportSeriesCsv(
     await fs.promises.writeFile(dest.fsPath, csv, "utf8");
   } catch (err) {
     vscode.window.showErrorMessage(
-      `Could not write ${path.basename(dest.fsPath)}: ${err instanceof Error ? err.message : String(err)}`
+      t("Could not write {file}: {err}", { file: path.basename(dest.fsPath), err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
-  vscode.window.showInformationMessage(`Saved ${path.basename(dest.fsPath)}.`);
+  vscode.window.showInformationMessage(t("Saved {file}.", { file: path.basename(dest.fsPath) }));
 }
 
 /** Above this, a table is big enough that the user should be told before the
@@ -1604,13 +1620,13 @@ export async function exportDataTable(
   if (!ext) {
     const pick = await vscode.window.showQuickPick(
       Object.entries(TABLE_FORMAT_LABELS).map(([e, label]) => ({ label, description: e })),
-      { title: `Export ${kind} Table — choose a format`, placeHolder: "Format" }
+      { title: t("Export {kind} Table — choose a format", { kind }), placeHolder: t("Format") }
     );
     if (!pick) return;
     ext = pick.description;
   }
   if (!TABLE_FORMAT_LABELS[ext]) {
-    vscode.window.showWarningMessage(`Cannot export a table as "${ext}".`);
+    vscode.window.showWarningMessage(t("Cannot export a table as \"{ext}\".", { ext }));
     return;
   }
 
@@ -1621,17 +1637,17 @@ export async function exportDataTable(
     opts.membership ? buildMembershipIndex(ctx.model.subModelParts) : undefined
   );
   if (view.rowCount === 0) {
-    vscode.window.showWarningMessage(`This mesh has no ${kind.toLowerCase()} to export.`);
+    vscode.window.showWarningMessage(t("This mesh has no {kind} to export.", { kind: kind.toLowerCase() }));
     return;
   }
   if (view.rowCount > TABLE_CONFIRM_ROWS) {
+    const exportLabel = t("Export");
     const choice = await vscode.window.showWarningMessage(
-      `Export ${view.rowCount.toLocaleString()} rows x ${view.columns.length} columns? ` +
-        `This may take a while and produce a very large file.`,
+      t("Export {rows} rows x {cols} columns? This may take a while and produce a very large file.", { rows: view.rowCount.toLocaleString(), cols: view.columns.length }),
       { modal: true },
-      "Export"
+      exportLabel
     );
-    if (choice !== "Export") return;
+    if (choice !== exportLabel) return;
   }
 
   const stem = meshStem(ctx.fsPath);
@@ -1640,7 +1656,7 @@ export async function exportDataTable(
       path.join(path.dirname(ctx.fsPath), `${stem}_${kind.toLowerCase()}${ext}`)
     ),
     filters: { [TABLE_FORMAT_LABELS[ext]]: [ext.slice(1)] },
-    title: `Export ${kind} Table as ${TABLE_FORMAT_LABELS[ext]}`,
+    title: t("Export {kind} Table as {label}", { kind, label: TABLE_FORMAT_LABELS[ext] }),
   });
   if (!dest) return;
 
@@ -1650,8 +1666,7 @@ export async function exportDataTable(
       await fs.promises.writeFile(dest.fsPath, result.data);
       if (result.truncated > 0) {
         vscode.window.showWarningMessage(
-          `A worksheet holds ${result.rows.toLocaleString()} rows, so ` +
-            `${result.truncated.toLocaleString()} were left out. Export as CSV for the whole table.`
+          t("A worksheet holds {rows} rows, so {truncated} were left out. Export as CSV for the whole table.", { rows: result.rows.toLocaleString(), truncated: result.truncated.toLocaleString() })
         );
       }
     } else {
@@ -1661,12 +1676,12 @@ export async function exportDataTable(
     // A partial file is worse than none: it looks like a complete export.
     await fs.promises.rm(dest.fsPath, { force: true }).catch(() => undefined);
     vscode.window.showErrorMessage(
-      `Could not write ${path.basename(dest.fsPath)}: ${err instanceof Error ? err.message : String(err)}`
+      t("Could not write {file}: {err}", { file: path.basename(dest.fsPath), err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
   vscode.window.showInformationMessage(
-    `Saved ${path.basename(dest.fsPath)} (${view.rowCount.toLocaleString()} rows).`
+    t("Saved {file} ({rows} rows).", { file: path.basename(dest.fsPath), rows: view.rowCount.toLocaleString() })
   );
 }
 
