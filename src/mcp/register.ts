@@ -33,6 +33,7 @@ import {
   meshAdapt,
   meshFitPrimitives,
   meshAleQuality,
+  caseModes,
   meshRecoverFlux,
   meshCompare,
   meshDerive,
@@ -651,6 +652,24 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshAleQuality)
+  );
+
+  server.registerTool(
+    "case_modes",
+    {
+      description:
+        "Effective modal mass of an eigen result (roadmap item 89): reads each frame's mode shape (default: the DISPLACEMENT/MODE/EIGEN nodal vector field) as one mode, builds lumped nodal masses from element volumes × density (Properties DENSITY, else the density argument), and reports per mode the frequency (from the step label), effective mass and fraction per global direction, cumulative fraction, and excitation-band flags (band ± margin). Modes whose lumped φᵀMφ is not 1 (eigenvectors not mass-normalised — re-run with normalize_eigenvectors_with_mass_matrix on) get no mass columns, with the reason. 3D meshes only. Warnings carry the cumulative < threshold (default 90%) rule of thumb per loaded direction. Read-only; .csv outputPath writes the table.",
+      inputSchema: {
+        path: meshPath,
+        variable: z.string().optional().describe("Mode-shape Nodal vector field (default: auto-discovered DISPLACEMENT/MODE/EIGEN)"),
+        density: z.number().positive().optional().describe("Density when the mesh Properties carry none"),
+        band: z.tuple([z.number(), z.number()]).optional().describe("Excitation band [lo, hi] in Hz to flag"),
+        bandMargin: z.number().nonnegative().optional().describe("Band widening fraction (default 0.1)"),
+        threshold: z.number().min(0).max(1).optional().describe("Cumulative-fraction rule of thumb (default 0.9)"),
+        outputPath: z.string().optional().describe("Write the modes table as .csv"),
+      },
+    },
+    runCancellable(caseModes)
   );
 
   server.registerTool(

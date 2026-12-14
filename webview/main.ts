@@ -2541,6 +2541,23 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
 
+    case "modesSeriesProgress": {
+      if (modeVisible) {
+        modeState = { ...modeState, modesProgress: msg as unknown as { done: number; total: number; label: string }, modesMessage: undefined };
+        renderMode();
+      }
+      break;
+    }
+
+    case "modesSeriesResult": {
+      const r = msg as unknown as { series?: import("../src/parser/modalMass").ModalMassResult; message?: string; historyNote?: string };
+      if (modeVisible) {
+        modeState = { ...modeState, modesProgress: undefined, modes: r.series, modesMessage: r.message, message: r.historyNote };
+        renderMode();
+      }
+      break;
+    }
+
     case "timeExtrudeSeriesProgress": {
       const p = msg as unknown as { done: number; total: number; label: string };
       if (timeExtrudeState) {
@@ -6907,6 +6924,12 @@ function renderMode(): void {
     onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
     onPhase: (phase) => setModePhase(phase),
     onPair: (base, view) => setModeComplex(base, view),
+    onModesScan: () => {
+      modeState = { ...modeState, modes: undefined, modesMessage: undefined, modesProgress: { done: 0, total: 0, label: "" } };
+      renderMode();
+      vscode.postMessage({ type: "modesSeries", variable: modeState.vector || undefined });
+    },
+    onModesCancel: () => vscode.postMessage({ type: "modesSeriesCancel" }),
   });
 }
 

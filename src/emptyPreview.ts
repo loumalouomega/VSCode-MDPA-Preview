@@ -739,6 +739,7 @@ function attachEmptyPanel(
 const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.ale(msg, scanInput);
 const runTimeExtrudeSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.timeExtrude(msg, scanInput);
 const runShapeHistorySeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.shapeHistory(msg, scanInput);
+const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.modes(msg, scanInput);
 
   const recording = new RecordingController(context.globalStorageUri.fsPath, "", (message) => panel.webview.postMessage(message));
   let plots: ReturnType<typeof createPlotController> | undefined;
@@ -951,6 +952,10 @@ const runShapeHistorySeries = (msg: Record<string, unknown>): Promise<void> => s
       void runShapeHistorySeries(msg as Record<string, unknown>);
     } else if (msg?.type === "shapeHistorySeriesCancel") {
       seriesScans.cancelShapeHistory();
+    } else if (msg?.type === "modesSeries") {
+      void runModesSeries(msg as Record<string, unknown>);
+    } else if (msg?.type === "modesSeriesCancel") {
+      seriesScans.cancelModes();
     } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
       // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
     } else if (session.handleWindTunnelMessage(msg as Record<string, unknown>)) {

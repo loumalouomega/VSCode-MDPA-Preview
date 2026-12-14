@@ -22,6 +22,8 @@ import { collectTimeExtrudeSeries } from "./parser/timeExtrudeSeries";
 import type { TimeExtrudeSeriesResult, TimeExtrudeSpec } from "./parser/timeExtrudeSeries";
 import { collectShapeHistory } from "./parser/shapeHistory";
 import type { ShapeHistoryResult, ShapeHistorySpec } from "./parser/shapeHistory";
+import { collectModalMass } from "./parser/modalMass";
+import type { ModalMassResult, ModalMassSpec } from "./parser/modalMass";
 import type { FlowBalanceSpec, FlowSeries } from "./parser/flowBalance";
 import { parseMdpaFile } from "./parser/mdpaParser";
 import { fileFor, VtkFileGroup } from "./parser/vtkFileGroup";
@@ -44,9 +46,10 @@ export type SeriesScan =
   | { kind: "ale"; spec: { variable?: string } }
   | { kind: "stats"; spec: TemporalStatsSpec }
   | { kind: "timeExtrude"; spec: TimeExtrudeSpec }
-  | { kind: "shapeHistory"; spec: ShapeHistorySpec };
+  | { kind: "shapeHistory"; spec: ShapeHistorySpec }
+  | { kind: "modes"; spec: ModalMassSpec };
 
-export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries | TemporalStatsResult | TimeExtrudeSeriesResult | ShapeHistoryResult;
+export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries | TemporalStatsResult | TimeExtrudeSeriesResult | ShapeHistoryResult | ModalMassResult;
 
 export interface SeriesScanOptions {
   /** Cooperative cancel: the scan stops between steps and resolves the partial series. */
@@ -87,5 +90,6 @@ export function runSeriesScan(
   if (scan.kind === "stats") return temporalStatisticsSeries(steps, scan.spec, opts);
   if (scan.kind === "timeExtrude") return collectTimeExtrudeSeries(steps, scan.spec, opts);
   if (scan.kind === "shapeHistory") return collectShapeHistory(steps, scan.spec, opts);
+  if (scan.kind === "modes") return collectModalMass(steps, scan.spec, opts);
   return flowBalanceSeries(steps, scan.spec, opts);
 }

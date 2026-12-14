@@ -37,6 +37,7 @@ import {
   problemtypeDescribe,
   caseValidate,
   meshAleQuality,
+  caseModes,
   caseEstimateTimestep,
   caseWriteState,
   caseMaterialAssign,
@@ -4995,6 +4996,61 @@ test("mesh_ale_quality walks a committed series and reports a per-frame table (r
   assert.ok(fs.readFileSync(csv, "utf8").startsWith("frame,label,elements,inverted"));
   const noField = (await meshAleQuality({ path: series })) as { frames: { error?: string }[] };
   assert.match(noField.frames[0].error!, /MESH_DISPLACEMENT/);
+});
+
+test("case_modes reports effective mass fractions for a mass-normalised mode (roadmap item 89)", async () => {
+  const { lumpedNodalMasses } = await import("../parser/modalMass");
+  const { VtkCellType } = await import("../parser/geometryMap");
+  // 8x1x1 hex bar along x (L=8), first bending shape in y, mass-normalised lumped.
+  const nx = 8, L = 8;
+  const nid = (ix: number, iy: number, iz: number): number => 1 + ix + (nx + 1) * (iy + 2 * iz);
+  const nodeIds: number[] = [];
+  const coords: number[] = [];
+  for (let iz = 0; iz <= 1; iz++) for (let iy = 0; iy <= 1; iy++) for (let ix = 0; ix <= nx; ix++) {
+    nodeIds.push(nid(ix, iy, iz));
+    coords.push(ix, iy, iz);
+  }
+  const conn: number[] = [];
+  const eids: number[] = [];
+  let eid = 1;
+  for (let ix = 0; ix < nx; ix++) {
+    conn.push(nid(ix, 0, 0), nid(ix + 1, 0, 0), nid(ix + 1, 1, 0), nid(ix, 1, 0), nid(ix, 0, 1), nid(ix + 1, 0, 1), nid(ix + 1, 1, 1), nid(ix, 1, 1));
+    eids.push(eid++);
+  }
+  const model = {
+    nodeCount: nodeIds.length,
+    nodeIds: Int32Array.from(nodeIds),
+    coords: Float32Array.from(coords),
+    blocks: [{ kind: "Elements", name: "Hexahedra3D8", vtkCellType: VtkCellType.HEXAHEDRON, count: eids.length, stride: 8, entityIds: Int32Array.from(eids), propertyIds: Int32Array.from(eids.map(() => 1)), connectivity: Int32Array.from(conn) }],
+    subModelParts: [], meta: [], fields: [], diagnostics: [], is3D: true,
+    bounds: { min: [0, 0, 0], max: [L, 1, 1] },
+    properties: [{ id: 1, variables: { DENSITY: { kind: "number" as const, value: 1 } }, tables: [] }],
+  } as unknown as import("../parser/types").MdpaModel;
+  const { masses } = lumpedNodalMasses(model);
+  const beta = 1.875104068711961;
+  const sigma = (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta));
+  const phi = nodeIds.map((id) => {
+    const x = coords[(id - 1) * 3];
+    const xi = (beta * x) / L;
+    return Math.cosh(xi) - Math.cos(xi) - sigma * (Math.sinh(xi) - Math.sin(xi));
+  });
+  let q = 0;
+  nodeIds.forEach((id, i) => { q += (masses.get(id) ?? 0) * phi[i] * phi[i]; });
+  const s = 1 / Math.sqrt(q);
+  const values = new Float64Array(nodeIds.length * 3);
+  nodeIds.forEach((id, i) => { values[i * 3 + 1] = phi[i] * s; });
+  model.fields = [{ kind: "Nodal", variable: "DISPLACEMENT", components: 3, ids: Int32Array.from(nodeIds), values }];
+  const dir = tmpDir();
+  const file = path.join(dir, "mode.mdpa");
+  fs.writeFileSync(file, writeMdpa(model));
+  const r = (await caseModes({ path: file, band: [1, 3] })) as {
+    modes: { normalised: boolean; fraction?: number[]; inBand: boolean }[];
+    totalMass?: number;
+  };
+  assert.equal(r.modes.length, 1);
+  assert.equal(r.modes[0].normalised, true);
+  assert.ok(Math.abs((r.modes[0].fraction?.[1] ?? 0) - 0.6127) < 0.05, `fractionY ${r.modes[0].fraction?.[1]}`);
+  assert.ok(r.totalMass && r.totalMass > 0);
 });
 
 test("mesh_field_series samples a complex pair by view and phase, and refuses an incomplete one", async () => {

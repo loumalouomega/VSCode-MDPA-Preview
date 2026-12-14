@@ -67,6 +67,7 @@ import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, t
 import { fitPrimitivesReport } from "../parser/primitiveReport";
 import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parser/scanTools";
 import { aleQualitySeries } from "../parser/aleQuality";
+import { collectModalMass } from "../parser/modalMass";
 import { recoverBoundaryFlux } from "../parser/boundaryFlux";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes, compareFieldModel } from "../parser/meshCompare";
@@ -1197,6 +1198,65 @@ export async function meshRecoverFlux(args: {
     out.warnings = warnings;
   }
   return out;
+}
+
+/**
+ * case_modes (roadmap item 89): effective modal mass per mode and direction
+ * over an eigen result's frames, with excitation-band flags. Mass-normalised
+ * eigenvectors (the structural eigensolver's
+ * normalize_eigenvectors_with_mass_matrix) give Γ² fractions; anything else
+ * reports no mass columns with the reason. Read-only; .csv outputPath writes
+ * the table.
+ */
+export async function caseModes(args: {
+  path: string;
+  variable?: string;
+  density?: number;
+  band?: [number, number];
+  bandMargin?: number;
+  threshold?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const abs = path.resolve(args.path);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+  if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
+  if (args.density !== undefined && !(args.density > 0)) throw new Error("density must be a positive number.");
+  if (args.band && (!(args.band[0] >= 0) || !(args.band[1] > args.band[0]))) throw new Error("band must be [lo, hi] in Hz with hi > lo.");
+  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+  const result = await collectModalMass(loadable, {
+    ...(args.variable ? { variable: args.variable } : {}),
+    ...(args.density !== undefined ? { density: args.density } : {}),
+    ...(args.band ? { band: args.band } : {}),
+    ...(args.bandMargin !== undefined ? { bandMargin: args.bandMargin } : {}),
+    ...(args.threshold !== undefined ? { threshold: args.threshold } : {}),
+  }, { signal: execution.signal });
+  throwIfCancelled(execution.signal);
+  let written: string | undefined;
+  if (args.outputPath) {
+    written = path.resolve(args.outputPath);
+    const rows = ["frame,label,frequency_hz,modal_mass_norm,normalised,mass_x,mass_y,mass_z,fraction_x,fraction_y,fraction_z,cumulative_x,cumulative_y,cumulative_z,in_band,reason"];
+    for (const m of result.modes) {
+      rows.push([
+        m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.modalMassNorm ?? "", String(m.normalised),
+        m.effectiveMass?.[0] ?? "", m.effectiveMass?.[1] ?? "", m.effectiveMass?.[2] ?? "",
+        m.fraction?.[0] ?? "", m.fraction?.[1] ?? "", m.fraction?.[2] ?? "",
+        m.cumulative?.[0] ?? "", m.cumulative?.[1] ?? "", m.cumulative?.[2] ?? "",
+        String(m.inBand), JSON.stringify(m.reason ?? ""),
+      ].join(","));
+    }
+    fs.writeFileSync(written, rows.join("\n") + "\n", "utf8");
+  }
+  return {
+    path: abs,
+    source,
+    variable: result.variable,
+    totalMass: result.totalMass,
+    densitySource: result.densitySource,
+    modes: result.modes,
+    warnings: result.warnings,
+    outputPath: written,
+  };
 }
 
 /**
