@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.83.0] - 2026-12-14
+
+### Added
+
+- **Curved display tessellation in the Rust/WASM core (roadmap item 87, curved-display phase).** `WasmDisplayBuilder` now carries the curved path whole — edge/face shape-function tessellation, quadratic face tables, weighted-point welding with sorted-key equality, volume `faceFull` skins, linear fallthrough on patch failure — exactly identical to the TS oracle; the dispatcher no longer bypasses curved builds. Measured **3.08×** on a 251k-node / 125k-tri6 sheet at level 2 (`npm run bench:curved-display-wasm`); parity pinned in `curvedDisplayWasmParity.test.ts`.
+
 ## [5.82.0] - 2026-12-14
 
 ### Added
@@ -1911,7 +1917,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...HEAD
+[5.83.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...v5.83.0
 [5.82.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...v5.82.0
 [5.81.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...v5.81.0
 [5.80.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...v5.80.0
