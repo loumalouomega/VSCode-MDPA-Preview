@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.104.0] - 2026-12-14
+
+### Added
+
+- **Webview panel labels localized (roadmap item 15, webview increment).** The flow-balance, mesh-size, streamline and wind-tunnel panels' row/select labels and titles, `main.ts`'s outline section labels and status messages, the material-table hints and the plot chart catalog (now localized at call time via `chartChoices()`) go through `t()` with es/fr/de/pt catalogue entries. English output is unchanged.
+
 ## [5.103.0] - 2026-12-14
 
 ### Added
@@ -2037,7 +2043,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...HEAD
+[5.104.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...v5.104.0
 [5.103.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.102.0...v5.103.0
 [5.102.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.101.0...v5.102.0
 [5.101.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.100.0...v5.101.0
