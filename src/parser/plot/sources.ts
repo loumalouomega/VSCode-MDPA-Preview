@@ -10,7 +10,7 @@ import { sampleFieldAt, type SeriesStep } from "../fieldSeries";
 import { timelineKindFor } from "../meshFormats";
 import { sampleRegion } from "./region";
 import { parseMeshFile } from "../meshFileParser";
-import { probeAlongPath } from "../pathProbe";
+import { probeAlongPath, probeAroundAxis } from "../pathProbe";
 import type { MdpaModel } from "../types";
 import { parsePlotTable, PLOT_MAX_BYTES, PLOT_MAX_ROWS } from "./importTable";
 import { evaluatePlot } from "./numerics";
@@ -203,10 +203,19 @@ async function loadUnownedPlotSource(source: PlotSource, opts: PlotExecution = {
   if(source.type==="mesh") {
     const table=meshPlotTable(model,source);table.revision=hash(JSON.stringify(table.rows));return table;
   }
-  const probe=await probeAlongPath(model,source);
+  const isCircle = "circle" in source && !!source.circle;
+  let probe;
+  if ("circle" in source && source.circle) {
+    probe = await probeAroundAxis(model, { circle: source.circle, samples: source.samples, variable: source.variable });
+  } else if ("points" in source) {
+    probe = await probeAlongPath(model, source);
+  } else {
+    throw new Error(`Source ${source.id}: a probe needs points or a circle.`);
+  }
   const field = model.fields.find(f => f.kind === "Nodal" && f.variable === source.variable);
   const unit = model.source?.units?.fields?.[source.variable] ?? probe.unit;
-  return {columns:[{id:"distance",label:"Distance",type:"number",...(model.source?.units?.coords?{unit:model.source.units.coords,dimensions:exponentsForUnitName(model.source.units.coords)}:{})},...probe.columns.map((name,i)=>({id:`v${i}`,label:name,type:"number" as const,...(unit?{unit,dimensions:field?.dimensions?.exponents.slice() ?? exponentsForUnitName(unit)}:{})}))],rows:probe.rows.map(r=>[r.distance,...r.values.map(v=>v!==null&&Number.isFinite(v)?v:null)]),origins:probe.rows.map((_,rowIndex)=>({source:source.id,rowIndex,frameIndex:source.timeStep})),diagnostics:[`${probe.uncovered} of ${probe.rows.length} probe samples are uncovered; gaps retained.`,"Nodal field sampled at fixed spatial coordinates; no implicit cell averaging.",`Probe extraction parameters: ${JSON.stringify(source)}`],revision:hash(JSON.stringify(probe.rows))};
+  const angleColumn = isCircle ? [{id:"angle",label:"Angle",type:"number" as const}] : [];
+  return {columns:[...angleColumn,{id:"distance",label:"Distance",type:"number",...(model.source?.units?.coords?{unit:model.source.units.coords,dimensions:exponentsForUnitName(model.source.units.coords)}:{})},...probe.columns.map((name,i)=>({id:`v${i}`,label:name,type:"number" as const,...(unit?{unit,dimensions:field?.dimensions?.exponents.slice() ?? exponentsForUnitName(unit)}:{})}))],rows:probe.rows.map((r,rowIndex)=>[...(probe.anglesDegrees?[probe.anglesDegrees[rowIndex]]:[]),r.distance,...r.values.map(v=>v!==null&&Number.isFinite(v)?v:null)]),origins:probe.rows.map((_,rowIndex)=>({source:source.id,rowIndex,frameIndex:source.timeStep})),diagnostics:[`${probe.uncovered} of ${probe.rows.length} probe samples are uncovered; gaps retained.`,"Nodal field sampled at fixed spatial coordinates; no implicit cell averaging.",`Probe extraction parameters: ${JSON.stringify(source)}`],revision:hash(JSON.stringify(probe.rows))};
   });
 }
 

@@ -94,7 +94,7 @@ import {
 } from "../parser/headlessRender";
 import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
 import type { SeriesSource } from "../parser/fieldSeriesScan";
-import { probeAlongPath, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -3058,14 +3058,18 @@ export async function meshDerive(args: {
  */
 export async function meshProbe(args: {
   path: string;
-  points: number[][];
+  points?: number[][];
+  /** Revolved-circle probe (roadmap item 30 tail); exactly one of points/circle. */
+  circle?: RevolvedCircle;
   variable: string;
   location?: "Nodal" | "integrationPoint";
   samples?: number;
   allSteps?: boolean;
   outputPath?: string;
 }, execution: PlotExecution = {}): Promise<object> {
-  const params = { points: args.points as [number, number, number][], samples: args.samples ?? 101, variable: args.variable };
+  if (!!args.points === !!args.circle) throw new Error("mesh_probe needs exactly one of `points` (a polyline) or `circle` (a revolved probe circle).");
+  if (args.circle && args.location === "integrationPoint") throw new Error("A circle probe reads a Nodal field; integrationPoint location needs a polyline `points` path.");
+  const params = { points: (args.points ?? []) as [number, number, number][], samples: args.samples ?? 101, variable: args.variable };
   let written: string | undefined;
   const writeCsv = (csv: string): void => {
     if (!args.outputPath) return;
@@ -3079,6 +3083,7 @@ export async function meshProbe(args: {
       return probeIntegrationPointsAlongPath(m, params);
     }
     const resolved = resolveDerivedTensorForProbe(m, args.variable);
+    if (args.circle) return probeAroundAxis(resolved.model, { circle: args.circle, samples: args.samples ?? 360, variable: resolved.variable });
     return probeAlongPath(resolved.model, { ...params, variable: resolved.variable });
   };
   if (!args.allSteps) {
@@ -3107,12 +3112,13 @@ export async function meshProbe(args: {
   }
   const first = results.find((x) => x.result)?.result;
   if (first) {
-    const lines = [["step", "distance", "x", "y", "z", ...first.columns].join(",")];
+    const angleCol = first.anglesDegrees ? ["angle_deg"] : [];
+    const lines = [["step", ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
     for (const r of results) {
       if (!r.result) continue;
-      for (const row of r.result.rows) {
-        lines.push([JSON.stringify(r.label), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
-      }
+      r.result.rows.forEach((row, rowIndex) => {
+        lines.push([JSON.stringify(r.label), ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
+      });
     }
     writeCsv(lines.join("\n") + "\n");
   }

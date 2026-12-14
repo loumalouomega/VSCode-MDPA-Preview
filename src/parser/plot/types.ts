@@ -54,6 +54,8 @@ export type PlotSource = (
   | { id: string; type: "mesh"; path: string; kind: TableKind; submodelpart?: string; ids?: number[]; timeStep?: number }
   | { id: string; type: "history"; path: string; kind: FieldBlockKind; entityId: number; variable: string; times?: number[]; timeUnit?: string; runId?: string }
   | { id: string; type: "probe"; path: string; points: [number, number, number][]; variable: string; samples?: number; timeStep?: number; /** UI binding; headless extraction uses the explicit captured timeStep. */ followTimeline?: boolean }
+  /** Revolved-circle probe (roadmap item 30 tail): theta column + arclength, for polar families. */
+  | { id: string; type: "probe"; path: string; circle: import("../pathProbe").RevolvedCircle; variable: string; samples?: number; timeStep?: number; followTimeline?: boolean }
   | PlotRegionSource) & { run?: PlotRunBinding };
 
 export const REGION_OPERATIONS = ["min", "max", "mean", "sum", "boundaryMean", "boundaryIntegral", "pressureForce", "pressureMoment", "flux", "reactionMoment", "measureIntegral"] as const;

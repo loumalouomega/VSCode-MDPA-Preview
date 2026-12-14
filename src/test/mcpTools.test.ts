@@ -3151,6 +3151,16 @@ test("mesh_derive writes a slice, an isosurface and a threshold region; mesh_pro
   assert.equal(all.source, "single");
   assert.equal(all.steps[0].result!.covered, 3);
   await assert.rejects(meshProbe({ path: tets, points: [[0, 0, 0]], variable: "T" }), /at least two/);
+  // Revolved-circle probe (roadmap item 30 tail): angles ride along the rows.
+  const circ = (await meshProbe({ path: tets, circle: { center: [1, 0.5, 0.5], axis: [1, 0, 0], radius: 0.25 }, variable: "T", samples: 4 })) as {
+    anglesDegrees?: number[];
+    rows: { distance: number }[];
+  };
+  assert.deepEqual(circ.anglesDegrees, [0, 90, 180, 270]);
+  assert.equal(circ.rows.length, 4);
+  await assert.rejects(meshProbe({ path: tets, points: [[0, 0, 0], [1, 0, 0]], circle: { center: [0, 0, 0], axis: [0, 0, 1], radius: 1 }, variable: "T" }), /exactly one/);
+  await assert.rejects(meshProbe({ path: tets, variable: "T" }), /exactly one/);
+  await assert.rejects(meshProbe({ path: tets, circle: { center: [0, 0, 0], axis: [0, 0, 1], radius: 1 }, variable: "T", location: "integrationPoint" }), /integrationPoint.*polyline|polyline.*integrationPoint|needs a polyline/);
 });
 
 test("mesh_probe allSteps walks the committed Kratos series and probes each step", async () => {
