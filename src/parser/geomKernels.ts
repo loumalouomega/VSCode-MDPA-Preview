@@ -161,7 +161,12 @@ export function displayKernel(Builder: DisplayBuilderCtor): DisplayKernel {
         off += c.nodeIds.length;
       });
 
-      const meta = { wantPickMaps, hasPointScalars, hasCellScalars };
+      const meta = {
+        wantPickMaps,
+        hasPointScalars,
+        hasCellScalars,
+        curvedLevel: opts?.curved ? opts.curved.level : null,
+      };
       const builder = new Builder(JSON.stringify(meta));
       try {
         builder.setNodes(nodeIds, prep.coords.subarray(0, prep.index.size * 3));
