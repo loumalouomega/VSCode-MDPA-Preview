@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.87.0] - 2026-12-14
+
+### Added
+
+- **Recovered-flux subset exactness pinned (roadmap item 45 tail).** Tests now prove the boundary of the exactness claim: the recovered integral over a subset of faces equals that subset's reactions exactly when the cut splits no node's load (node-disjoint faces), and deviates by exactly the cut nodes' share when it does (shared diagonal), with the guide stating the concrete numbers. No behaviour change.
+
 ## [5.86.0] - 2026-12-14
 
 ### Added
@@ -1935,7 +1941,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...HEAD
+[5.87.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...v5.87.0
 [5.86.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...v5.86.0
 [5.85.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...v5.85.0
 [5.84.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...v5.84.0
