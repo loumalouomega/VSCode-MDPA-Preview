@@ -198,6 +198,22 @@ export class WasmSurfaceTris {
 }
 
 /**
+ * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
+ * meta JSON in the constructor, bulk arrays streamed in call order
+ * (blocks in meta order, then fields in meta order), `build()` renders the
+ * byte-identical text the TS writer produces.
+ */
+export class WasmVtkLegacyWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    build(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
  * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
  */
 export class WasmVtkResult {

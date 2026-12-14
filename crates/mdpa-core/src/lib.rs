@@ -12,6 +12,7 @@ pub mod obj;
 pub mod ply;
 pub mod stl;
 pub mod vtk;
+pub mod vtk_writer;
 pub mod num_fmt;
 pub mod parser;
 pub mod properties;
@@ -586,6 +587,84 @@ impl WasmVtkResult {
 #[wasm_bindgen(js_name = parseVtkBytes)]
 pub fn parse_vtk_bytes(bytes: &[u8]) -> Option<WasmVtkResult> {
     crate::vtk::parse_vtk(bytes).ok().map(|inner| WasmVtkResult { inner })
+}
+
+/// Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
+/// meta JSON in the constructor, bulk arrays streamed in call order
+/// (blocks in meta order, then fields in meta order), `build()` renders the
+/// byte-identical text the TS writer produces.
+#[wasm_bindgen]
+pub struct WasmVtkLegacyWriter {
+    inner: crate::vtk_writer::VtkLegacyWriter,
+}
+
+#[wasm_bindgen]
+impl WasmVtkLegacyWriter {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmVtkLegacyWriter, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
+        let mut blocks_meta = Vec::new();
+        if let Some(arr) = meta["blocks"].as_array() {
+            for b in arr {
+                blocks_meta.push(crate::vtk_writer::BlockMeta {
+                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
+                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
+                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
+                    count: b["count"].as_u64().unwrap_or(0) as usize,
+                });
+            }
+        }
+        let mut fields_meta = Vec::new();
+        if let Some(arr) = meta["fields"].as_array() {
+            for f in arr {
+                fields_meta.push(crate::vtk_writer::FieldMeta {
+                    name: f["name"].as_str().unwrap_or("field").to_string(),
+                    kind: f["kind"].as_str().unwrap_or("Nodal").to_string(),
+                    components: f["components"].as_u64().unwrap_or(1) as usize,
+                });
+            }
+        }
+        Ok(WasmVtkLegacyWriter {
+            inner: crate::vtk_writer::VtkLegacyWriter {
+                node_count,
+                blocks_meta,
+                fields_meta,
+                node_ids: Vec::new(),
+                coords: Vec::new(),
+                blocks: Vec::new(),
+                fields: Vec::new(),
+            },
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
+        self.inner.node_ids = node_ids.to_vec();
+        self.inner.coords = coords.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+        self.inner.blocks.push(crate::vtk_writer::BlockData {
+            entity_ids: entity_ids.to_vec(),
+            connectivity: connectivity.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = addField)]
+    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
+            ids: ids.to_vec(),
+            values: values.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = build)]
+    pub fn build(&self) -> String {
+        self.inner.build()
+    }
 }
 
 /// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).

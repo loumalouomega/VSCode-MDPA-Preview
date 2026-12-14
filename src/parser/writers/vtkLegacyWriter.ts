@@ -11,11 +11,47 @@ import { MdpaDiagnostic, MdpaModel } from "../types";
 import {
   buildCellLayout,
   cellFieldArray,
+  KIND_ORDER,
   num,
   pointFieldArray,
 } from "./writerCommon";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
 
+/**
+ * Legacy VTK ASCII text: the mdpa-core Rust writer when built (roadmap
+ * item 87, legacy-VTK writer phase; byte-identical to the TS oracle),
+ * otherwise `writeVtkLegacyTs`.
+ */
 export function writeVtkLegacy(model: MdpaModel): string {
+  const Ctor = loadMdpaWasm()?.WasmVtkLegacyWriter;
+  if (!Ctor) return writeVtkLegacyTs(model);
+  return wasmOrFallback(
+    () => {
+      const meta = {
+        nodeCount: model.nodeCount,
+        blocks: model.blocks.map((b) => ({
+          kind: KIND_ORDER.indexOf(b.kind),
+          vtkCellType: b.vtkCellType ?? null,
+          stride: b.stride,
+          count: b.count,
+        })),
+        fields: model.fields.map((f) => ({ name: f.variable, kind: f.kind, components: f.components })),
+      };
+      const writer = new Ctor(JSON.stringify(meta));
+      try {
+        writer.setNodes(model.nodeIds, model.coords);
+        for (const b of model.blocks) writer.addBlock(b.entityIds, b.connectivity);
+        for (const f of model.fields) writer.addField(f.ids, f.values);
+        return writer.build();
+      } finally {
+        freeQuietly(writer);
+      }
+    },
+    () => writeVtkLegacyTs(model)
+  );
+}
+
+export function writeVtkLegacyTs(model: MdpaModel): string {
   const diagnostics: MdpaDiagnostic[] = [];
   const layout = buildCellLayout(model, diagnostics);
   const lines: string[] = [
