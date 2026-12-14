@@ -91,5 +91,6 @@
   "customEditor.kratos.vtkPreview.displayName": "Aperçu VTK / maillage",
   "view.kratos.recentMeshes.name": "Maillages récents",
   "view.kratos.runsSidebar.name": "Exécutions Kratos",
-  "view.kratos.runs.name": "Exécutions Kratos"
+  "view.kratos.runs.name": "Exécutions Kratos",
+  "command.kratos.mdpa.shapeHistory.title": "Historique de forme…"
 }

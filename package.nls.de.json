@@ -91,5 +91,6 @@
   "customEditor.kratos.vtkPreview.displayName": "VTK-/Netzvorschau",
   "view.kratos.recentMeshes.name": "Zuletzt verwendete Netze",
   "view.kratos.runsSidebar.name": "Kratos-Ausführungen",
-  "view.kratos.runs.name": "Kratos-Ausführungen"
+  "view.kratos.runs.name": "Kratos-Ausführungen",
+  "command.kratos.mdpa.shapeHistory.title": "Formverlauf…"
 }

@@ -968,6 +968,7 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
     const runFlowSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.flow(msg, scanInput);
 const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.ale(msg, scanInput);
 const runTimeExtrudeSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.timeExtrude(msg, scanInput);
+const runShapeHistorySeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.shapeHistory(msg, scanInput);
 
 
     // Steady streamlines (Advanced > Streamlines…): the trace runs in a worker
@@ -1123,6 +1124,10 @@ const runTimeExtrudeSeries = (msg: Record<string, unknown>): Promise<void> => se
         void runTimeExtrudeSeries(msg as Record<string, unknown>);
       } else if (msg?.type === "timeExtrudeSeriesCancel") {
         seriesScans.cancelTimeExtrude();
+      } else if (msg?.type === "shapeHistorySeries") {
+        void runShapeHistorySeries(msg as Record<string, unknown>);
+      } else if (msg?.type === "shapeHistorySeriesCancel") {
+        seriesScans.cancelShapeHistory();
       } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
         // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
       } else if (session.handleWindTunnelMessage(msg as Record<string, unknown>)) {

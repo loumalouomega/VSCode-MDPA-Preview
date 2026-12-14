@@ -492,6 +492,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ["loadCombine", "combine load cases or compute envelopes"],
         ["modeAnimation", "animate a mode shape or view a complex result"],
         ["aleQuality", "analyse ALE mesh quality"],
+        ["shapeHistory", "draw a boundary's shape history"],
         ["linkPreviews", "link previews"],
         ["optimizationProgress", "follow an optimization run"],
         ["windTunnel", "build a virtual wind tunnel"],

@@ -172,6 +172,20 @@ export function aleSeriesToCsv(series: { frames: { label: string; elements?: num
   return lines.join("\n") + "\n";
 }
 
+/** Shape history as CSV: one row per drawn frame, plus the skipped ones (roadmap item 83). */
+export function shapeHistoryToCsv(series: {
+  part: string;
+  variable?: string;
+  scale: number;
+  frames: { label: string; frameIndex: number; time: number; segments: number }[];
+  skipped: { label: string; frameIndex: number; reason: string }[];
+}): string {
+  const lines = [`part,${csvField(series.part)},variable,${csvField(series.variable ?? "")},scale,${series.scale}`, "frame,frame_index,time,segments,status,reason"];
+  for (const f of series.frames) lines.push([csvField(f.label), String(f.frameIndex), String(f.time), String(f.segments), "drawn", ""].join(","));
+  for (const f of series.skipped) lines.push([csvField(f.label), String(f.frameIndex), "", "", "skipped", csvField(f.reason)].join(","));
+  return lines.join("\n") + "\n";
+}
+
 /** A series as CSV: one row per step with a flux column per section, net, imbalance and pressure drop. */
 export function flowSeriesToCsv(series: FlowSeries): string {
   const first = series.rows.find((r) => r.result)?.result;

@@ -62,6 +62,8 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
+import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
+import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import type { AleSeries } from "../src/parser/aleQuality";
 import { renderWindTunnelPanel } from "./windTunnelPanel";
 import type { WindTunnelPanelState, WindTunnelPlanView, WindTunnelResultView } from "./windTunnelPanel";
@@ -246,7 +248,7 @@ import {
 } from "../src/parser/recordPlan";
 import { FieldSeries, seriesToCsv } from "../src/parser/fieldSeries";
 import type { FlowSeries } from "../src/parser/flowBalance";
-import { aleSeriesToCsv, flowBalanceToCsv, flowSeriesToCsv, integralsToCsv, meshSizeToCsv, qualityToCsv } from "../src/parser/analysisExport";
+import { aleSeriesToCsv, flowBalanceToCsv, flowSeriesToCsv, integralsToCsv, meshSizeToCsv, qualityToCsv, shapeHistoryToCsv } from "../src/parser/analysisExport";
 import {
   DataTablePanelState,
   PAGE_ROWS,
@@ -675,6 +677,10 @@ const alePanelEl = document.createElement("div");
 alePanelEl.id = "ale-panel";
 alePanelEl.style.display = "none";
 vtkSub.appendChild(alePanelEl);
+const shapeHistoryPanelEl = document.createElement("div");
+shapeHistoryPanelEl.id = "shape-history-panel";
+shapeHistoryPanelEl.style.display = "none";
+vtkSub.appendChild(shapeHistoryPanelEl);
 const linkPanelEl = document.createElement("div");
 linkPanelEl.id = "link-panel";
 linkPanelEl.style.display = "none";
@@ -1239,6 +1245,19 @@ let flowVisible = false;
 let flowSeq = 0;
 let aleVisible = false;
 let aleState: AlePanelState = { variable: "", vectors: [] };
+// Shape history (roadmap item 83): per-frame outline overlays, one pane prop per drawn frame.
+let shapeHistoryVisible = false;
+let shapeHistoryState: ShapeHistoryPanelState = {
+  parts: [],
+  part: "",
+  variable: "",
+  scale: "1",
+  stride: "1",
+  from: "",
+  to: "",
+  vectors: [],
+  frameCount: 0,
+};
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
 // Mode animation (roadmap item 48): display-only phase of a mode shape and a derived complex view.
@@ -2490,6 +2509,24 @@ function handleHostMessage(event: MessageEvent): void {
       if (aleVisible) {
         aleState = { ...aleState, progress: undefined, series: r.series, message: r.message, historyNote: r.historyNote };
         renderAle();
+      }
+      break;
+    }
+
+    case "shapeHistorySeriesProgress": {
+      if (shapeHistoryVisible) {
+        shapeHistoryState = { ...shapeHistoryState, progress: msg as unknown as { done: number; total: number; label: string }, message: undefined };
+        renderShapeHistory();
+      }
+      break;
+    }
+
+    case "shapeHistorySeriesResult": {
+      const r = msg as unknown as { series?: ShapeHistoryResult; message?: string; historyNote?: string };
+      if (shapeHistoryVisible) {
+        shapeHistoryState = { ...shapeHistoryState, progress: undefined, series: r.series, message: r.message, historyNote: r.historyNote };
+        applyShapeHistoryOverlays();
+        renderShapeHistory();
       }
       break;
     }
@@ -4940,6 +4977,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "loadCombine") toggleCombinePanel();
   else if (action === "modeAnimation") toggleModePanel();
   else if (action === "aleQuality") toggleAlePanel();
+  else if (action === "shapeHistory") toggleShapeHistoryPanel();
   else if (action === "linkPreviews") toggleLinkPanel();
   else if (action === "optimizationProgress") toggleOptimizationPanel();
   else if (action === "windTunnel") toggleWindTunnelPanel();
@@ -5297,6 +5335,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "loadCombine", dismiss: () => dismissCombinePanel() },
   { action: "modeAnimation", dismiss: () => dismissModePanel() },
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
+  { action: "shapeHistory", dismiss: () => dismissShapeHistoryPanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
   { action: "optimizationProgress", dismiss: () => dismissOptimizationPanel() },
   { action: "windTunnel", dismiss: () => dismissWindTunnelPanel() },
@@ -7003,6 +7042,103 @@ function renderAle(): void {
     },
     onExport: () => {
       if (aleState.series) postAnalysisCsv(aleSeriesToCsv(aleState.series), "ale-quality");
+    },
+  });
+}
+
+const SHAPE_HISTORY_OVERLAY_PREFIX = "shape-history:";
+
+function clearShapeHistoryOverlays(): void {
+  for (const pane of panes) {
+    for (const id of [...pane.overlays.keys()].filter((k) => k.startsWith(SHAPE_HISTORY_OVERLAY_PREFIX))) {
+      removePaneOverlay(pane, id);
+    }
+  }
+}
+
+/** One line prop per drawn frame, coloured by time (roadmap item 83). */
+function applyShapeHistoryOverlays(): void {
+  clearShapeHistoryOverlays();
+  const s = shapeHistoryState.series;
+  if (!s || s.frames.length === 0) return;
+  const n = Math.max(1, s.frames.length - 1);
+  const pane = focusedPane();
+  s.frames.forEach((f, i) => {
+    if (f.lines.length === 0) return;
+    const idx = new Uint32Array(f.lines.length / 3);
+    for (let k = 0; k < idx.length; k++) idx[k] = k;
+    const prop = backend.createProp();
+    prop.setGeometry(backend.createGeometry({ points: f.lines, lines: idx }));
+    prop.setColoring({ kind: "none" });
+    prop.setStyle({ color: shapeHistoryColor(i / n), lineWidth: 1, ambient: 1, diffuse: 0 });
+    registerPaneOverlay(pane, `${SHAPE_HISTORY_OVERLAY_PREFIX}${i}`, prop);
+  });
+  render();
+}
+
+function toggleShapeHistoryPanel(): void {
+  if (shapeHistoryVisible) hideShapeHistoryPanel();
+  else showShapeHistoryPanel();
+}
+
+function showShapeHistoryPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("shapeHistory");
+  shapeHistoryPanelEl.style.display = "";
+  shapeHistoryVisible = true;
+  document.querySelector('[data-action="shapeHistory"]')?.classList.add("active");
+  const parts = allSubModelPartPaths(model);
+  shapeHistoryState = {
+    ...shapeHistoryState,
+    parts,
+    part: parts.includes(shapeHistoryState.part) ? shapeHistoryState.part : parts[0] ?? "",
+    vectors: model.fields.filter((f) => f.kind === "Nodal" && f.components >= 2).map((f) => f.variable),
+    frameCount: timelineFrameCount,
+  };
+  applyShapeHistoryOverlays();
+  renderShapeHistory();
+}
+
+function dismissShapeHistoryPanel(): void {
+  shapeHistoryPanelEl.style.display = "none";
+  shapeHistoryVisible = false;
+  document.querySelector('[data-action="shapeHistory"]')?.classList.remove("active");
+}
+
+function hideShapeHistoryPanel(): void {
+  dismissShapeHistoryPanel();
+  vscode.postMessage({ type: "shapeHistorySeriesCancel" });
+  shapeHistoryState = { ...shapeHistoryState, progress: undefined };
+  clearShapeHistoryOverlays();
+  render();
+}
+
+function renderShapeHistory(): void {
+  const optInt = (v: string): number | undefined => {
+    if (v.trim() === "") return undefined;
+    const n = Number(v);
+    return Number.isInteger(n) ? n : undefined;
+  };
+  renderShapeHistoryPanel(shapeHistoryPanelEl, shapeHistoryState, {
+    onClose: hideShapeHistoryPanel,
+    onRun: () => {
+      clearShapeHistoryOverlays();
+      shapeHistoryState = { ...shapeHistoryState, series: undefined, message: undefined, historyNote: undefined, progress: { done: 0, total: 0, label: "" } };
+      renderShapeHistory();
+      const scale = Number(shapeHistoryState.scale);
+      vscode.postMessage({
+        type: "shapeHistorySeries",
+        part: shapeHistoryState.part,
+        variable: shapeHistoryState.variable || undefined,
+        scale: Number.isFinite(scale) ? scale : 1,
+        stride: optInt(shapeHistoryState.stride) ?? 1,
+        from: optInt(shapeHistoryState.from),
+        to: optInt(shapeHistoryState.to),
+      });
+    },
+    onCancel: () => vscode.postMessage({ type: "shapeHistorySeriesCancel" }),
+    onExport: () => {
+      if (shapeHistoryState.series) postAnalysisCsv(shapeHistoryToCsv(shapeHistoryState.series), "shape-history");
     },
   });
 }
