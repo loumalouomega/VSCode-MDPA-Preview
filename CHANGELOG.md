@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.71.0] - 2026-12-14
+
+### Added
+
+- **ANN/RBF-enhanced ROM decoders (roadmap item 77, slice 3).** The ROM Decoder setting offers ANN-enhanced (pinned training settings: modes range, layer sizes, batch size, epochs, gradient regularisation) and RBF-enhanced alongside the linear decoder, written only while selected. ANN training needs TensorFlow in the run Python: declarations gained `pythonDependencies`, threaded through the generated case, the preparation record and the launch/`checkInstall` probe, which reports the missing module by name. Tests: `problemtypeRom.test.ts`, `applications.test.ts`.
+
 ## [5.70.0] - 2026-12-14
 
 ### Added
@@ -1839,7 +1845,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...HEAD
+[5.71.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...v5.71.0
 [5.70.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...v5.70.0
 [5.69.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...v5.69.0
 [5.68.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...v5.68.0
