@@ -114,3 +114,34 @@ test("without the side channel the same model still exports decomposed (no fold,
   assert.ok(result.data.length > 0);
   assert.ok(!diagnostics.some((d) => /polyhedron blocks/.test(d.message)));
 });
+
+test("VTU export keeps a folded polyhedron in place among ordinary cells of its block", async () => {
+  const { writeVtu } = await import("../parser/writers/vtkXmlWriter");
+  const model = polyhedronModel();
+  // One block: own tet, the cube's six decomposed tets, another own tet.
+  const block = model.blocks[0];
+  const nodes = [...model.nodeIds, 10, 11, 12];
+  const coords = new Float32Array([...model.coords, 2, 0, 0, 2, 1, 0, 2, 0, 1]);
+  const tets = [
+    [10, 11, 12, 2],
+    ...Array.from({ length: 6 }, (_, i) => [...block.connectivity.subarray(i * 4, i * 4 + 4)]),
+    [2, 6, 12, 10],
+  ];
+  const flat: number[] = [];
+  const ids: number[] = [];
+  tets.forEach((t, i) => {
+    ids.push(i === 0 ? 101 : i === 7 ? 108 : i);
+    flat.push(...t);
+  });
+  const mixed: MdpaModel = {
+    ...model,
+    nodeCount: 12,
+    nodeIds: Int32Array.from(nodes),
+    coords,
+    blocks: [{ ...block, count: 8, entityIds: Int32Array.from(ids), connectivity: Int32Array.from(flat) }],
+    polyhedra: { ...model.polyhedra!, childIds: Int32Array.from([1, 2, 3, 4, 5, 6]) },
+  } as MdpaModel;
+  const xml = writeVtu(mixed);
+  const typesLine = xml.match(/Name="types"[\s\S]*?\n\s*([0-9 ]+)\n/)?.[1];
+  assert.equal(typesLine?.trim(), "10 42 10");
+});
