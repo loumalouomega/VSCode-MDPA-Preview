@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.86.0] - 2026-12-14
+
+### Added
+
+- **Axisymmetric case formulations name their revolution axis (roadmap item 44 tail).** From Kratos' own element sources — structural/MPM axisymmetric elements take the radius from x, the fluid axisymmetric element from y — `mesh_field_integrate`, `mesh_info` measures and `mesh_flow_balance` now default an omitted `revolveAbout` from the saved case formulation next to the mesh (explicit argument wins; replies carry `revolveAboutSource`), and the Field integrals panel preselects that axis. The axis is still never inferred from geometry.
+
 ## [5.85.0] - 2026-12-14
 
 ### Added
@@ -1929,7 +1935,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...HEAD
+[5.86.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...v5.86.0
 [5.85.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...v5.85.0
 [5.84.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...v5.84.0
 [5.83.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...v5.83.0
