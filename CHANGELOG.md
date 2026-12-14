@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.56.0] - 2026-12-14
+
+### Added
+
+- **Still-air convection boundary (roadmap item 108, probe passed).** The thermal face condition gains a **Still air** mode (gravity vector; refused without Add ambient convection): a generated `kkss_still_air.py` driver process classifies the part's faces, evaluates Churchill–Chu / plate correlations at the film temperature from the part's mean temperature each step, and writes the area-weighted `CONVECTION_COEFFICIENT` back to the properties `ThermalFace` reads. Pure correlation core hand-verified (vertical plate vs direct Churchill–Chu). Tests: `stillAir.test.ts`; the steady-solve convergence check remains pending.
+- **Thermal contact resistance probe (roadmap item 109).** No thermal-contact/mortar condition exists in the pinned ConvectionDiffusionApplication; the thin-layer route (k = t/R) is recorded as its own scoped item. No behaviour change.
+
 ## [5.55.0] - 2026-12-14
 
 ### Added
@@ -1747,7 +1754,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...HEAD
+[5.56.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...v5.56.0
 [5.55.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...v5.55.0
 [5.54.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...v5.54.0
 [5.53.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...v5.53.0
