@@ -1,0 +1,359 @@
+import { monitoredMainScript } from "../mainKratosTemplate";
+/**
+ * Built-in MPM problemtype (MPMApplication, roadmap item 69 increment 1).
+ * Mirrors the pinned application's own test cases
+ * (`gravity_tests/dynamic_gravity_application_test`) and GiDInterface's MPM
+ * app: a standard ProjectParameters document, the body mesh read into
+ * `Initial_MPM_Material` and the background grid into `Background_Grid`
+ * (two split files, `<stem>_Body.mdpa` / `<stem>_Grid.mdpa`), material
+ * points generated solver-side from the body elements
+ * (`MATERIAL_POINTS_PER_ELEMENT`), gravity as its own process list, and
+ * boundary conditions on the grid. Slip/friction, coupling interfaces,
+ * UP formulations and axisymmetry are later increments.
+ */
+
+import {
+  defineProblemtype,
+  asBool,
+  asNum,
+  asStr,
+  dottedModelPart,
+  resolveProcessTemplate,
+} from "../api";
+import { buildMaterials } from "../generate";
+import { JsonObject, JsonValue, MaterialLawSpec } from "../types";
+import { linearSolverFields, linearSolverSettings } from "./common";
+
+const BODY_CONDITION = "body";
+const GRID_CONDITION = "grid";
+const DISPLACEMENT_CONDITION = "displacement";
+const DYNAMIC = { field: "solverType", equals: "Dynamic" };
+const IMPLICIT_DYNAMIC = [
+  { field: "solverType", equals: "Dynamic" },
+  { field: "timeIntegrationMethod", equals: "implicit" },
+] as const;
+
+const elasticVars = (withThickness: boolean, points: number): MaterialLawSpec["variables"] => [
+  ...(withThickness
+    ? [{ id: "THICKNESS", label: "Thickness [m]", type: "number" as const, default: 1, unit: "m" }]
+    : []),
+  {
+    id: "MATERIAL_POINTS_PER_ELEMENT",
+    label: "Material points per element",
+    type: "int" as const,
+    default: points,
+    min: 1,
+    help: "Material points the solver generates inside each body element (must be a perfect square in 2D, a perfect cube in 3D).",
+  },
+  { id: "DENSITY", label: "Density [kg/m³]", type: "number" as const, default: 7850, unit: "kg/m³" },
+  { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number" as const, default: 2.069e11, unit: "Pa" },
+  { id: "POISSON_RATIO", label: "Poisson ratio", type: "number" as const, default: 0.29 },
+];
+
+const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
+  {
+    id: "linearElasticPlaneStrain2D",
+    name: "LinearElasticIsotropicPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Linear elastic",
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "linearElasticPlaneStress2D",
+    name: "LinearElasticIsotropicPlaneStress2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Linear elastic",
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "linearElastic3D",
+    name: "LinearElasticIsotropic3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Linear elastic",
+    variables: elasticVars(false, 8),
+  },
+];
+
+export const mpm = defineProblemtype(
+  {
+    id: "mpm",
+    name: "MPM (material point)",
+    description: "Material point method: a body discretised into material points over a background grid (MPMApplication)",
+    icon: "ptMpm",
+    family: "solid",
+    analysisStage: "KratosMultiphysics.MPMApplication.mpm_analysis",
+    applications: ["MPMApplication"],
+    // The body file is read into Initial_<model_part_name>; materials carry
+    // that prefix (see materialsDocument below).
+    modelPartName: "MPM_Material",
+    materialsFileName: "MpmMaterials.json",
+    domainSizes: [2, 3],
+    sections: [
+      {
+        id: "problem",
+        label: "Problem data",
+        groups: [
+          { id: "solver", label: "Solver", icon: "ptSolver" },
+          { id: "time", label: "Time", icon: "ptTime" },
+          { id: "gravity", label: "Gravity", icon: "ptGravity" },
+          { id: "convergence", label: "Convergence", icon: "ptSolver", collapsed: true },
+          { id: "linear", label: "Linear solver", icon: "ptSolver", collapsed: true },
+        ],
+        fields: [
+          {
+            id: "solverType",
+            label: "Solution type",
+            type: "enum",
+            default: "Dynamic",
+            group: "solver",
+            options: [{ value: "Dynamic" }, { value: "Static" }, { value: "Quasi-static" }],
+          },
+          {
+            id: "timeIntegrationMethod",
+            label: "Time integration (dynamic)",
+            type: "enum",
+            default: "implicit",
+            group: "solver",
+            visibleWhen: DYNAMIC,
+            options: [{ value: "implicit" }, { value: "explicit" }],
+          },
+          {
+            id: "analysisType",
+            label: "Linearity",
+            type: "enum",
+            default: "non_linear",
+            group: "solver",
+            options: [{ value: "linear" }, { value: "non_linear" }],
+          },
+          {
+            id: "schemeType",
+            label: "Scheme (implicit dynamic)",
+            type: "enum",
+            default: "bossak",
+            group: "solver",
+            visibleWhen: [...IMPLICIT_DYNAMIC],
+            options: [{ value: "bossak" }, { value: "newmark" }],
+          },
+          { id: "startTime", label: "Start time [s]", type: "number", default: 0, group: "time", unit: "s" },
+          { id: "endTime", label: "End time [s]", type: "number", default: 1.0, group: "time", unit: "s" },
+          {
+            id: "timeStep",
+            label: "Time step [s]",
+            type: "number",
+            default: 0.01,
+            group: "time",
+            unit: "s",
+            min: 0,
+            visibleWhen: DYNAMIC,
+          },
+          { id: "gravityEnabled", label: "Gravity", type: "bool", default: true, group: "gravity" },
+          { id: "gravityModulus", label: "Gravity modulus [m/s²]", type: "number", default: 9.81, group: "gravity", unit: "m/s²", visibleWhen: { field: "gravityEnabled", equals: true } },
+          { id: "gravityDirection", label: "Gravity direction", type: "vector3", default: [0, -1, 0], group: "gravity", visibleWhen: { field: "gravityEnabled", equals: true } },
+          {
+            id: "convergenceCriterion",
+            label: "Convergence criterion",
+            type: "enum",
+            default: "residual_criterion",
+            group: "convergence",
+            options: [{ value: "residual_criterion" }, { value: "displacement_criterion" }],
+          },
+          { id: "displacementRelativeTolerance", label: "Displacement relative tolerance", type: "number", default: 1e-4, group: "convergence", min: 0 },
+          { id: "displacementAbsoluteTolerance", label: "Displacement absolute tolerance", type: "number", default: 1e-9, group: "convergence", min: 0 },
+          { id: "residualRelativeTolerance", label: "Residual relative tolerance", type: "number", default: 1e-4, group: "convergence", min: 0 },
+          { id: "residualAbsoluteTolerance", label: "Residual absolute tolerance", type: "number", default: 1e-9, group: "convergence", min: 0 },
+          { id: "maxIteration", label: "Max iterations", type: "int", default: 20, group: "convergence", min: 1 },
+          ...linearSolverFields("linear"),
+          { id: "echoLevel", label: "Echo level", type: "int", default: 1, min: 0, max: 3, advanced: true },
+        ],
+      },
+    ],
+    partsCondition: BODY_CONDITION,
+    splitMeshFiles: [
+      {
+        id: "bodyMesh",
+        label: "Body",
+        tag: "_Body",
+        conditionIds: [BODY_CONDITION],
+        dropUnnamedBlocks: true,
+      },
+      {
+        id: "gridMesh",
+        label: "Grid",
+        tag: "_Grid",
+        conditionIds: [GRID_CONDITION, DISPLACEMENT_CONDITION],
+        dropUnnamedBlocks: true,
+        blockNames: {
+          elements: {
+            "2D3N": "Element2D3N",
+            "2D4N": "Element2D4N",
+            "3D4N": "Element3D4N",
+            "3D8N": "Element3D8N",
+          },
+        },
+      },
+    ],
+    conditions: [
+      {
+        id: BODY_CONDITION,
+        label: "Body",
+        list: "list_other_processes",
+        target: "volume",
+        fields: [],
+        processTemplate: {},
+        noProcess: true,
+        help: "Marks a SubModelPart as the material body (its elements carry the MPMUpdatedLagrangian* names GiD meshes); assign a material to it. The solver generates the material points inside its elements. Written to the <stem>_Body.mdpa file.",
+      },
+      {
+        id: GRID_CONDITION,
+        label: "Grid",
+        list: "list_other_processes",
+        target: "volume",
+        fields: [],
+        processTemplate: {},
+        noProcess: true,
+        help: "Marks a SubModelPart as the background grid. Written to the <stem>_Grid.mdpa file.",
+      },
+      {
+        id: DISPLACEMENT_CONDITION,
+        label: "Displacement (grid)",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        fields: [
+          { id: "value", label: "Value [m]", type: "vector3", default: [0, 0, 0], unit: "m" },
+          { id: "fixedX", label: "Fix X", type: "bool", default: true },
+          { id: "fixedY", label: "Fix Y", type: "bool", default: true },
+          { id: "fixedZ", label: "Fix Z", type: "bool", default: true },
+        ],
+        processTemplate: {
+          python_module: "assign_vector_variable_process",
+          kratos_module: "KratosMultiphysics",
+          Parameters: {
+            model_part_name: "$path",
+            variable_name: "DISPLACEMENT",
+            constrained: [true, true, true],
+            value: "$field:value",
+            interval: [0.0, "End"],
+          },
+        },
+        help: "Prescribed displacement on background-grid nodes (the grid root is Background_Grid, substituted by the generator).",
+      },
+    ],
+    materialLaws: LINEAR_ELASTIC_LAWS,
+    output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY"] },
+  },
+  {
+    mainScript: () => monitoredMainScript("mpm"),
+    solverSettings: (v, ctx) => {
+      const solverType = asStr(v.solverType, "Dynamic");
+      const implicit = solverType === "Dynamic" && asStr(v.timeIntegrationMethod, "implicit") === "implicit";
+      const settings: JsonObject = {
+        solver_type: solverType,
+        model_part_name: "MPM_Material",
+        domain_size: ctx.domainSize,
+        echo_level: asNum(v.echoLevel, 1),
+        analysis_type: asStr(v.analysisType, "non_linear"),
+        model_import_settings: { input_type: "mdpa", input_filename: `${ctx.mdpaStem}_Body` },
+        grid_model_import_settings: { input_type: "mdpa", input_filename: `${ctx.mdpaStem}_Grid` },
+        material_import_settings: { materials_filename: ctx.materialsFileName },
+        convergence_criterion: asStr(v.convergenceCriterion, "residual_criterion"),
+        displacement_relative_tolerance: asNum(v.displacementRelativeTolerance, 1e-4),
+        displacement_absolute_tolerance: asNum(v.displacementAbsoluteTolerance, 1e-9),
+        residual_relative_tolerance: asNum(v.residualRelativeTolerance, 1e-4),
+        residual_absolute_tolerance: asNum(v.residualAbsoluteTolerance, 1e-9),
+        max_iteration: asNum(v.maxIteration, 20),
+        pressure_dofs: false,
+        axis_symmetric_flag: false,
+        auxiliary_variables_list: ["NORMAL"],
+      };
+      if (solverType === "Dynamic") {
+        settings.time_integration_method = asStr(v.timeIntegrationMethod, "implicit");
+        settings.time_stepping = { time_step: asNum(v.timeStep, 0.01) };
+      }
+      if (implicit) {
+        settings.scheme_type = asStr(v.schemeType, "bossak");
+      }
+      const linear = linearSolverSettings(v);
+      if (linear) settings.linear_solver_settings = linear;
+      return settings;
+    },
+    buildProcess: (cond, a, ctx) => {
+      if (cond.id !== DISPLACEMENT_CONDITION) return undefined;
+      const proc = resolveProcessTemplate(cond, a, ctx);
+      const params = { ...((proc.Parameters as JsonObject | undefined) ?? {}) };
+      params.model_part_name = dottedModelPart("Background_Grid", a.smpPath);
+      params.constrained = [
+        asBool(a.values.fixedX ?? true, true),
+        asBool(a.values.fixedY ?? true, true),
+        asBool(a.values.fixedZ ?? true, true),
+      ];
+      return { ...proc, Parameters: params };
+    },
+    postProcess: (doc, ctx) => {
+      const v = ctx.values;
+      if (!asBool(v.gravityEnabled, true)) return doc;
+      const direction = (v.gravityDirection as JsonValue[] | undefined) ?? [0, -1, 0];
+      const processes = { ...((doc.processes as JsonObject | undefined) ?? {}) };
+      processes.gravity = [
+        {
+          python_module: "assign_gravity_to_material_point_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          process_name: "AssignGravityToMaterialPointProcess",
+          Parameters: {
+            model_part_name: "MPM_Material",
+            variable_name: "MP_VOLUME_ACCELERATION",
+            modulus: asNum(v.gravityModulus, 9.81),
+            direction: [asNum(direction[0], 0), asNum(direction[1], -1), asNum(direction[2], 0)],
+          },
+        },
+      ];
+      return { ...doc, processes };
+    },
+    // The body file is read into Initial_MPM_Material (mpm_solver.py), so the
+    // materials' model-part names carry that root; buildMaterials writes
+    // MPM_Material.<part> from the declaration's modelPartName.
+    materialsDocument: (ctx) => {
+      const doc = buildMaterials(ctx, { materials: ctx.materials }, mpm, []);
+      const properties = (doc.properties as JsonObject[] | undefined) ?? [];
+      for (const p of properties) {
+        const name = p.model_part_name;
+        if (typeof name === "string" && name.startsWith("MPM_Material.")) {
+          p.model_part_name = `Initial_${name}`;
+        }
+      }
+      return doc;
+    },
+    validate: (ctx) => {
+      const problems: string[] = [];
+      const need = (conditionId: string, label: string, hint: string): void => {
+        const assigned = ctx.assignments.filter((a) => a.conditionId === conditionId);
+        if (assigned.length === 0) problems.push(`Assign at least one part as ${label} (${hint}).`);
+        for (const a of assigned) {
+          if (!ctx.subModelParts.includes(a.smpPath)) problems.push(`${label} part "${a.smpPath}" is not in this mesh.`);
+        }
+      };
+      need(BODY_CONDITION, "Body", "the material body the solver discretises into material points");
+      need(GRID_CONDITION, "Grid", "the background grid mesh");
+      for (const a of ctx.assignments.filter((x) => x.conditionId === DISPLACEMENT_CONDITION)) {
+        if (!ctx.subModelParts.includes(a.smpPath)) {
+          problems.push(`Displacement part "${a.smpPath}" is not in this mesh.`);
+        }
+      }
+      for (const m of ctx.materials) {
+        if (!ctx.assignments.some((a) => a.conditionId === BODY_CONDITION && a.smpPath === m.smpPath)) {
+          problems.push(`"${m.smpPath}": a material is assigned but the part is not assigned as Body.`);
+        }
+      }
+      for (const a of ctx.assignments.filter((x) => x.conditionId === BODY_CONDITION)) {
+        if (!ctx.materials.some((m) => m.smpPath === a.smpPath)) {
+          problems.push(`"${a.smpPath}": assigned as Body but has no material.`);
+        }
+      }
+      return problems;
+    },
+  }
+);

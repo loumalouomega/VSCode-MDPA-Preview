@@ -19,6 +19,7 @@ import { flowgraph } from "./flowgraph";
 import { optimization } from "./optimization";
 import { romFluid, romPotentialFlow, romStructural, romThermal } from "./rom";
 import { dem } from "./dem";
+import { mpm } from "./mpm";
 
 /**
  * Dropdown order within a family is declaration order here. The catalog groups
@@ -46,5 +47,6 @@ export const BUILTIN_PROBLEMTYPES: ProblemtypeRuntime[] = [
   romPotentialFlow,
   optimization,
   dem,
+  mpm,
   flowgraph,
 ];
