@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.101.0] - 2026-12-14
+
+### Added
+
+- **Long explanatory host texts localized (roadmap item 15, host increment 10).** The kernel-op and generator descriptions (localized at use time; the English records remain the source text), the STEP-fit labels and details, and the remaining input prompts in `meshExport.ts` now go through `t()` with es/fr/de/pt catalogue entries (~85 new strings). English output is unchanged.
+
 ## [5.100.0] - 2026-12-14
 
 ### Added
@@ -2019,7 +2025,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.100.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.101.0...HEAD
+[5.101.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.100.0...v5.101.0
 [5.100.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.99.0...v5.100.0
 [5.99.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.98.0...v5.99.0
 [5.98.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...v5.98.0
