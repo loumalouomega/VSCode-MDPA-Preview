@@ -163,6 +163,7 @@ interface RawSubModelPartMeta {
   geometryIdsIdx: number;
   constraintIdsIdx: number;
   children: RawSubModelPartMeta[];
+  data?: { key: string; value: string }[];
 }
 
 interface RawPropertySet {
@@ -311,6 +312,7 @@ function hydrateSubModelPart(
     constraintIds: handle.subpartIds(raw.constraintIdsIdx),
     path: raw.path,
     children: raw.children.map((c) => hydrateSubModelPart(c, handle)),
+    ...(raw.data !== undefined && raw.data.length > 0 ? { data: raw.data.map((d) => ({ ...d })) } : {}),
   };
 }
 
@@ -603,6 +605,9 @@ export function writeMdpaBytesWasm(
       geometryIdsIdx,
       constraintIdsIdx,
       children: p.children.map(collectSubpart),
+      ...(p.data !== undefined && p.data.length > 0
+        ? { data: p.data.map((d) => ({ key: d.key, value: d.value })) }
+        : {}),
     };
   };
 

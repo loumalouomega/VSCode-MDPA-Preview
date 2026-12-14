@@ -336,6 +336,22 @@ fn write_submodel_part(
     out.extend_from_slice(part.name.as_bytes());
     out.push(b'\n');
     let inner = format!("{}  ", indent);
+    if !part.data.is_empty() {
+        out.extend_from_slice(inner.as_bytes());
+        out.extend_from_slice(b"Begin SubModelPartData\n");
+        for row in &part.data {
+            out.extend_from_slice(inner.as_bytes());
+            out.extend_from_slice(b"  ");
+            out.extend_from_slice(row.key.as_bytes());
+            if !row.value.is_empty() {
+                out.push(b' ');
+                out.extend_from_slice(row.value.as_bytes());
+            }
+            out.push(b'\n');
+        }
+        out.extend_from_slice(inner.as_bytes());
+        out.extend_from_slice(b"End SubModelPartData\n");
+    }
     write_subpart_list(b"SubModelPartNodes", &arrays[part.node_ids_idx], &inner, out);
     write_subpart_list(
         b"SubModelPartElements",

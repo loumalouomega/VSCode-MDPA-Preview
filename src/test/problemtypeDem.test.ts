@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMdpa } from "../parser/mdpaParser";
+import { writeMdpa } from "../parser/writers/mdpaWriter";
 import { seedParticles } from "../parser/particleSeed";
 import { generateCase } from "../problemtype/generate";
 import { planCaseMesh } from "../problemtype/caseMesh";
@@ -25,6 +26,7 @@ Begin Nodes
 11 1 -1 -0.5
 12 1 1 -0.5
 13 -1 1 -0.5
+14 0.5 2 0.5
 End Nodes
 Begin Elements Element3D4N
 1 0 9 1 8 5
@@ -70,6 +72,11 @@ Begin SubModelPart Floor
   101
   102
   End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Inlet1
+  Begin SubModelPartNodes
+  14
+  End SubModelPartNodes
 End SubModelPart
 `;
 
@@ -167,6 +174,113 @@ test("generated documents match the pinned DEM shape", async () => {
   ]);
 });
 
+function demStateWithInlet(): CaseState {
+  const state = demState();
+  state.assignments = [
+    ...state.assignments,
+    {
+      conditionId: "inlet",
+      smpPath: "Inlet1",
+      values: {
+        velocity: [0.1, -1, 0],
+        radius: 0.5,
+        particleCount: 1000,
+        startTime: 0,
+        stopTime: 0.001,
+        distribution: "normal",
+      },
+    },
+  ];
+  // Same values as the Body material: the injector shares the sphere material,
+  // and its assignation row carries the integer material id (the pinned shape).
+  state.materials = [
+    ...state.materials,
+    { smpPath: "Inlet1", lawId: "sphereMaterial", values: { PARTICLE_DENSITY: 2800, YOUNG_MODULUS: 4.8e10, POISSON_RATIO: 0.2 } },
+  ];
+  return state;
+}
+
+test("inlet split file stamps injector data and keeps the bare node", () => {
+  const plan = planCaseMesh(dem, seededModel(), demStateWithInlet(), "case", false);
+  assert.deepEqual(plan.splitMeshes.map((m) => m.stem), ["caseDEM", "caseDEM_Inlet", "caseDEM_FEM_boundary"]);
+  const inlet = plan.splitMeshes.find((m) => m.stem === "caseDEM_Inlet")!.model;
+  assert.equal(inlet.blocks.length, 0);
+  // The injector node survives although no block references it.
+  assert.equal(inlet.nodeCount, 1);
+  assert.deepEqual([...inlet.nodeIds], [14]);
+  const part = inlet.subModelParts.find((p) => p.name === "Inlet1")!;
+  assert.deepEqual(
+    (part.data ?? []).map((d) => [d.key, d.value]),
+    [
+      ["RIGID_BODY_MOTION", "0"],
+      ["IDENTIFIER", "Inlet1"],
+      ["INJECTOR_ELEMENT_TYPE", "SphericParticle3D"],
+      ["ELEMENT_TYPE", "SphericParticle3D"],
+      ["CONTAINS_CLUSTERS", "0"],
+      ["VELOCITY", "[3] (0.1, -1, 0)"],
+      ["MAX_RAND_DEVIATION_ANGLE", "0"],
+      ["INLET_NUMBER_OF_PARTICLES", "1000"],
+      ["IMPOSED_MASS_FLOW_OPTION", "0"],
+      ["INLET_START_TIME", "0"],
+      ["INLET_STOP_TIME", "0.001"],
+      ["RADIUS", "0.5"],
+      ["PROBABILITY_DISTRIBUTION", "normal"],
+      ["STANDARD_DEVIATION", "0"],
+      ["DENSE_INLET", "0"],
+    ]
+  );
+
+  // The written file carries the data block, and it round-trips.
+  const text = writeMdpa(inlet);
+  assert.match(text, /Begin SubModelPart Inlet1\n {2}Begin SubModelPartData\n(?: {4}.+\n)+ {2}End SubModelPartData\n/);
+  assert.match(text, /\n {4}IDENTIFIER Inlet1\n/);
+  const back = parseMdpa(text);
+  assert.deepEqual(back.subModelParts.find((p) => p.name === "Inlet1")!.data, part.data);
+});
+
+test("generated documents with an inlet match the pinned shape", async () => {
+  const out = await generateCase(dem, seededModel(), demStateWithInlet(), "case");
+  const pp = JSON.parse(out.projectParameters) as Record<string, unknown>;
+  assert.equal(pp.dem_inlet_option, true);
+  const mats = JSON.parse(out.materials) as {
+    materials: { material_name: string }[];
+    material_assignation_table: (string | number)[][];
+  };
+  assert.deepEqual(mats.materials.map((m) => m.material_name), ["mat1", "mat2"]);
+  assert.deepEqual(mats.material_assignation_table, [
+    ["SpheresPart.Body", "mat1"],
+    ["RigidFacePart.Floor", "mat2"],
+    ["DEMInletPart.Inlet1", 1],
+  ]);
+});
+
+test("SubModelPartData parses and round-trips", () => {
+  const text = `Begin Properties 0
+End Properties
+Begin Nodes
+1 0 0 0
+End Nodes
+Begin SubModelPart Spray
+  Begin SubModelPartData
+    IDENTIFIER Spray
+    VELOCITY [3] (0.1, -1.0, 0.0)
+    RADIUS 0.5
+  End SubModelPartData
+  Begin SubModelPartNodes
+  1
+  End SubModelPartNodes
+End SubModelPart
+`;
+  const model = parseMdpa(text);
+  assert.deepEqual(model.subModelParts[0].data, [
+    { key: "IDENTIFIER", value: "Spray" },
+    { key: "VELOCITY", value: "[3] (0.1, -1.0, 0.0)" },
+    { key: "RADIUS", value: "0.5" },
+  ]);
+  const out = writeMdpa(model);
+  assert.deepEqual(parseMdpa(out).subModelParts[0].data, model.subModelParts[0].data);
+});
+
 test("refusals name the problem", async () => {
   const noParticles = demState();
   noParticles.assignments = noParticles.assignments.filter((a) => a.conditionId !== "particles");
@@ -180,4 +294,9 @@ test("refusals name the problem", async () => {
   // Unseeded body: no RADIUS anywhere, the split plan refuses.
   const unseeded = parseMdpa(MDPA);
   assert.throws(() => planCaseMesh(dem, unseeded, demState(), "case", false), /no RADIUS/);
+
+  // An inlet without a sphere material is refused by name.
+  const noInletMat = demStateWithInlet();
+  noInletMat.materials = noInletMat.materials.filter((m) => m.smpPath !== "Inlet1");
+  await assert.rejects(generateCase(dem, seededModel(), noInletMat, "case"), /Inlet.*no sphere material/);
 });

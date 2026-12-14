@@ -14,11 +14,11 @@
  * `planCaseMesh`, so the two cannot drift apart again.
  */
 
-import { MdpaModel, SubModelPart } from "../parser/types";
+import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
-import { CaseState, ConditionEmitSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec } from "./types";
+import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
 import { meshShapeKey } from "./meshNaming";
-import { asStr, flattenValues, resolveMeshNaming } from "./api";
+import { asStr, fieldDefault, flattenValues, resolveMeshNaming } from "./api";
 import { isFieldSourceValue } from "./fieldSource";
 import { domainOfLaw, resolveDomainSize } from "./generate";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
@@ -110,18 +110,105 @@ function refuseMesh(problems: MeshAdaptProblem[], domain?: string): void {
   );
 }
 
+/** Spells one resolved SMP-data value the way the DEM reader expects it. */
+function formatSmpDataValue(raw: JsonValue): { value: string } | { problem: string } {
+  if (typeof raw === "boolean") return { value: raw ? "1" : "0" };
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw)) return { problem: `value ${String(raw)} is not finite` };
+    return { value: String(raw) };
+  }
+  if (typeof raw === "string") return { value: raw };
+  if (Array.isArray(raw)) {
+    const items: string[] = [];
+    for (const v of raw) {
+      if (typeof v !== "number" || !Number.isFinite(v)) {
+        return { problem: `vector item ${JSON.stringify(v)} is not a finite number` };
+      }
+      items.push(String(v));
+    }
+    return { value: `[${items.length}] (${items.join(", ")})` };
+  }
+  return { problem: `value ${JSON.stringify(raw)} cannot be written as SubModelPartData` };
+}
+
+/**
+ * Resolves one stamped SMP-data row for one part assignment: the assignment's
+ * field value (falling back to the field's declared default), else the
+ * literal `value` / `valueByDim`; `"$partName"` resolves to the part's leaf
+ * name. Refusals name the reason; the caller names the part and the key.
+ */
+function resolveSmpDataLine(
+  line: SplitMeshSmpDataLine,
+  assignment: Assignment,
+  condById: Map<string, ConditionSpec>,
+  domainSize: 2 | 3,
+  partLeaf: string
+): { value: string } | { problem: string } {
+  let raw: JsonValue | undefined;
+  if (line.field !== undefined) {
+    const spec = condById.get(assignment.conditionId)?.fields.find((f) => f.id === line.field);
+    const fromField =
+      assignment.values[line.field] !== undefined
+        ? assignment.values[line.field]
+        : spec
+          ? fieldDefault(spec)
+          : undefined;
+    raw = fromField ?? line.valueByDim?.[domainSize] ?? line.value;
+  } else {
+    raw = line.valueByDim?.[domainSize] ?? line.value;
+  }
+  if (raw === undefined) return { problem: "no value (no field value, default or literal)" };
+  if (raw === "$partName") return { value: partLeaf };
+  return formatSmpDataValue(raw);
+}
+
+/**
+ * Stamps the spec's `smpData` rows onto the slice's parts from each part's own
+ * assignment (ancestors without an assignment keep whatever data they had,
+ * usually none). Resolution problems are collected, not thrown, so one
+ * message names each bad row.
+ */
+function stampSmpData(
+  parts: SubModelPart[],
+  byPath: Map<string, Assignment>,
+  condById: Map<string, ConditionSpec>,
+  spec: SplitMeshFileSpec,
+  domainSize: 2 | 3,
+  problems: string[]
+): SubModelPart[] {
+  if (!spec.smpData || spec.smpData.length === 0) return parts;
+  const walk = (part: SubModelPart): SubModelPart => {
+    const assignment = byPath.get(part.path);
+    let data = part.data;
+    if (assignment) {
+      const leaf = part.path.split("/").pop() ?? part.path;
+      const rows: SubModelPartDataEntry[] = [];
+      for (const line of spec.smpData!) {
+        const r = resolveSmpDataLine(line, assignment, condById, domainSize, leaf);
+        if ("problem" in r) problems.push(`"${part.path}": SubModelPartData "${line.key}": ${r.problem}.`);
+        else rows.push({ key: line.key, value: r.value });
+      }
+      data = rows;
+    }
+    return { ...part, ...(data !== undefined ? { data: data.map((d) => ({ ...d })) } : {}), children: part.children.map(walk) };
+  };
+  return parts.map(walk);
+}
+
 /**
  * Adapts one split slice to its solver file (roadmap item 69): renames blocks
  * by the spec's shape tables, optionally flips element blocks to conditions
  * (DEM walls: surface cells become `RigidFace*` conditions, and the
- * SubModelPart lists follow them), and optionally derives a Nodal `RADIUS`
- * from the Elemental one the particle seeding wrote. A shape with no declared
+ * SubModelPart lists follow them), optionally derives a Nodal `RADIUS`
+ * from the Elemental one the particle seeding wrote, and stamps the spec's
+ * `smpData` rows onto each part from its assignment. A shape with no declared
  * name, or a particle without a radius, refuses by name.
  */
 function adaptSplitMesh(
   model: MdpaModel,
   spec: SplitMeshFileSpec,
-  domainSize: 2 | 3
+  domainSize: 2 | 3,
+  splitCtx: { assignments: Assignment[]; condById: Map<string, ConditionSpec> }
 ): { model: MdpaModel; renames: BlockRename[] } {
   const problems: string[] = [];
   const renames: BlockRename[] = [];
@@ -229,6 +316,15 @@ function adaptSplitMesh(
     for (const id of block.entityIds) (block.kind === "Elements" ? keptElementIds : keptConditionIds).add(id);
     for (const id of block.connectivity) referencedNodes.add(id);
   }
+  if (spec.keepListedNodes) {
+    const collectListed = (parts: SubModelPart[]): void => {
+      for (const p of parts) {
+        for (const id of p.nodeIds) referencedNodes.add(id);
+        collectListed(p.children);
+      }
+    };
+    collectListed(model.subModelParts);
+  }
   const pruneTree = (part: SubModelPart): SubModelPart => ({
     ...part,
     nodeIds: Int32Array.from([...part.nodeIds].filter((id) => referencedNodes.has(id))),
@@ -238,6 +334,7 @@ function adaptSplitMesh(
     conditionIds: Int32Array.from(
       [...new Set([...part.conditionIds.filter((id) => !droppedConditionIds.has(id)), ...[...part.elementIds].filter((id) => flippedIds.has(id))])],
     ),
+    ...(part.data !== undefined ? { data: part.data.map((d) => ({ ...d })) } : {}),
     children: part.children.map(pruneTree),
   });
   let nodeIds = model.nodeIds;
@@ -265,6 +362,20 @@ function adaptSplitMesh(
     };
     fields = fields.map(filterField).filter((f) => f.ids.length > 0);
   }
+  const byPath = new Map(splitCtx.assignments.map((a) => [a.smpPath, a]));
+  const stamped = stampSmpData(
+    model.subModelParts.map(pruneTree),
+    byPath,
+    splitCtx.condById,
+    spec,
+    domainSize,
+    problems
+  );
+  if (problems.length > 0) {
+    throw new Error(
+      `The "${spec.label}" mesh file cannot be written, so no case files were written:\n- ${[...new Set(problems)].join("\n- ")}`
+    );
+  }
   return {
     model: {
       ...model,
@@ -272,7 +383,7 @@ function adaptSplitMesh(
       nodeIds,
       coords,
       blocks,
-      subModelParts: model.subModelParts.map(pruneTree),
+      subModelParts: stamped,
       fields,
     },
     renames,
@@ -391,7 +502,10 @@ export function planCaseMesh(
         warnings.push(`"${spec.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
       }
       const base = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
-      const adaptedSlice = adaptSplitMesh(base, spec, domainSize);
+      const adaptedSlice = adaptSplitMesh(base, spec, domainSize, {
+        assignments: own,
+        condById: new Map(decl.conditions.map((c) => [c.id, c])),
+      });
       splitMeshes.push({ domainId: spec.id, stem: `${stem}${spec.tag}`, model: adaptedSlice.model, renames: adaptedSlice.renames });
     }
     return {

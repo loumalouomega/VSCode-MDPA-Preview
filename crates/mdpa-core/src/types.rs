@@ -47,6 +47,14 @@ pub struct FieldMeta {
     pub has_fixed: bool,
 }
 
+/// One `Begin SubModelPartData` row: the key and the rest of the line verbatim
+/// (roadmap item 69, DEM inlets/walls).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubModelPartDataRow {
+    pub key: String,
+    pub value: String,
+}
+
 /// Tree node for a SubModelPart; the 5 ID arrays are referenced by index into
 /// the flat `subpart_id_arrays` vector on `ParsedMdpa` / `MdpaWriterBuilder`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +72,11 @@ pub struct SubModelPartMeta {
     #[serde(rename = "constraintIdsIdx")]
     pub constraint_ids_idx: usize,
     pub children: Vec<SubModelPartMeta>,
+    /// Ordered `SubModelPartData` rows, kept verbatim. Absent (never just
+    /// empty) when the source declared none, so older JSON without the key
+    /// still deserializes and models without data are byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<SubModelPartDataRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

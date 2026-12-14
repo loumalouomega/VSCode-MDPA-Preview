@@ -6,8 +6,9 @@ import { demMainKratosPy } from "../mainKratosTemplate";
  * DEM materials schema (deduplicated materials, pair relations and an
  * assignation table — not the per-SubModelPart properties shape), and the
  * split mesh files the stage reads (`<problem_name>DEM.mdpa` for the
- * particles, `<problem_name>DEM_FEM_boundary.mdpa` for the rigid walls).
- * Inlets, clusters and bonded/continuum particles are a later increment.
+ * particles, `<problem_name>DEM_FEM_boundary.mdpa` for the rigid walls,
+ * `<problem_name>DEM_Inlet.mdpa` for the particle injectors).
+ * Clusters and bonded/continuum particles are a later increment.
  */
 
 import { defineProblemtype, asBool, asNum, asStr, dottedModelPart, fieldDefault } from "../api";
@@ -18,6 +19,7 @@ const SPHERE_LAW = "sphereMaterial";
 const WALL_LAW = "wallMaterial";
 const PARTICLES_CONDITION = "particles";
 const WALL_CONDITION = "wall";
+const INLET_CONDITION = "inlet";
 
 const SPHERE_MATERIAL: MaterialLawSpec = {
   id: SPHERE_LAW,
@@ -72,6 +74,7 @@ interface DemMaterial {
 function demMaterialsDocument(ctx: GenContext): JsonObject {
   const problems: string[] = [];
   const sphereParts = new Set(ctx.assignments.filter((a) => a.conditionId === PARTICLES_CONDITION).map((a) => a.smpPath));
+  const inletParts = new Set(ctx.assignments.filter((a) => a.conditionId === INLET_CONDITION).map((a) => a.smpPath));
   const wallParts = new Set(ctx.assignments.filter((a) => a.conditionId === WALL_CONDITION).map((a) => a.smpPath));
   const materials: DemMaterial[] = [];
   const byKey = new Map<string, DemMaterial>();
@@ -85,8 +88,8 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
       continue;
     }
     const sphere = m.lawId === SPHERE_LAW;
-    if (sphere && !sphereParts.has(m.smpPath)) {
-      problems.push(`"${m.smpPath}": a sphere material is assigned but the part is not assigned as Particles.`);
+    if (sphere && !sphereParts.has(m.smpPath) && !inletParts.has(m.smpPath)) {
+      problems.push(`"${m.smpPath}": a sphere material is assigned but the part is not assigned as Particles or as an Inlet.`);
     }
     if (!sphere && !wallParts.has(m.smpPath)) {
       problems.push(`"${m.smpPath}": a wall material is assigned but the part is not assigned as a Wall.`);
@@ -110,10 +113,19 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
       materials.push(mat);
       byKey.set(key, mat);
     }
-    assignation.push([dottedModelPart(sphere ? "SpheresPart" : "RigidFacePart", m.smpPath), mat.name]);
+    // Inlet rows carry the integer material id (the pinned shape); the stage
+    // resolves names and ids alike.
+    const isInlet = sphere && inletParts.has(m.smpPath);
+    assignation.push([
+      dottedModelPart(isInlet ? "DEMInletPart" : sphere ? "SpheresPart" : "RigidFacePart", m.smpPath),
+      isInlet ? mat.id : mat.name,
+    ]);
   }
   for (const part of sphereParts) {
     if (!byPart.has(part)) problems.push(`"${part}": assigned as Particles but has no sphere material.`);
+  }
+  for (const part of inletParts) {
+    if (!byPart.has(part)) problems.push(`"${part}": assigned as an Inlet but has no sphere material.`);
   }
   for (const part of wallParts) {
     if (!byPart.has(part)) problems.push(`"${part}": assigned as a Wall but has no wall material.`);
@@ -176,7 +188,7 @@ function demProjectParameters(ctx: GenContext): JsonObject {
     BoundingBoxOption: false,
     AutomaticBoundingBoxOption: false,
     BoundingBoxEnlargementFactor: 1.0,
-    dem_inlet_option: false,
+    dem_inlet_option: ctx.assignments.some((a) => a.conditionId === INLET_CONDITION),
     GravityX: asNum(gravity[0], 0),
     GravityY: asNum(gravity[1], 0),
     GravityZ: asNum(gravity[2], -9.81),
@@ -230,7 +242,7 @@ export const dem = defineProblemtype(
   {
     id: "dem",
     name: "DEM (particles)",
-    description: "Discrete element particles over rigid FEM walls: seeded spheres, gravity and contact relations (DEMApplication)",
+    description: "Discrete element particles over rigid FEM walls: seeded spheres, injectors, gravity and contact relations (DEMApplication)",
     icon: "ptDem",
     family: "solid",
     analysisStage: "KratosMultiphysics.DEMApplication.DEM_analysis_stage",
@@ -326,6 +338,37 @@ export const dem = defineProblemtype(
         nodalRadiusFromElemental: true,
       },
       {
+        id: "inletMesh",
+        label: "Inlet",
+        tag: "DEM_Inlet",
+        conditionIds: [INLET_CONDITION],
+        dropUnnamedBlocks: true,
+        keepListedNodes: true,
+        smpData: [
+          { key: "RIGID_BODY_MOTION", field: "rigidBodyMotion", format: "bool01" },
+          { key: "IDENTIFIER", value: "$partName" },
+          {
+            key: "INJECTOR_ELEMENT_TYPE",
+            valueByDim: { 2: "CylinderParticle2D", 3: "SphericParticle3D" },
+          },
+          {
+            key: "ELEMENT_TYPE",
+            valueByDim: { 2: "CylinderParticle2D", 3: "SphericParticle3D" },
+          },
+          { key: "CONTAINS_CLUSTERS", value: 0 },
+          { key: "VELOCITY", field: "velocity", format: "vector3bracket" },
+          { key: "MAX_RAND_DEVIATION_ANGLE", field: "maxRandDeviationAngle" },
+          { key: "INLET_NUMBER_OF_PARTICLES", field: "particleCount" },
+          { key: "IMPOSED_MASS_FLOW_OPTION", field: "imposedMassFlow", format: "bool01" },
+          { key: "INLET_START_TIME", field: "startTime" },
+          { key: "INLET_STOP_TIME", field: "stopTime" },
+          { key: "RADIUS", field: "radius" },
+          { key: "PROBABILITY_DISTRIBUTION", field: "distribution" },
+          { key: "STANDARD_DEVIATION", field: "standardDeviation" },
+          { key: "DENSE_INLET", field: "denseInlet", format: "bool01" },
+        ],
+      },
+      {
         id: "wallsMesh",
         label: "Walls",
         tag: "DEM_FEM_boundary",
@@ -364,6 +407,35 @@ export const dem = defineProblemtype(
         noProcess: true,
         help: "Marks a surface SubModelPart as a rigid FEM wall; assign a wall material to it. Written to the <stem>DEM_FEM_boundary.mdpa file as RigidFace conditions.",
       },
+      {
+        id: INLET_CONDITION,
+        label: "Inlet",
+        list: "list_other_processes",
+        target: "any",
+        fields: [
+          { id: "velocity", label: "Velocity [m/s]", type: "vector3", default: [0, -1, 0], unit: "m/s" },
+          { id: "radius", label: "Particle radius [m]", type: "number", default: 0.05, unit: "m", min: 0 },
+          { id: "particleCount", label: "Number of particles", type: "number", default: 1000, min: 0 },
+          { id: "startTime", label: "Start time [s]", type: "number", default: 0, unit: "s", min: 0 },
+          { id: "stopTime", label: "Stop time [s]", type: "number", default: 1, unit: "s", min: 0 },
+          { id: "maxRandDeviationAngle", label: "Max. random deviation angle [°]", type: "number", default: 0, min: 0 },
+          { id: "imposedMassFlow", label: "Imposed mass flow", type: "bool", default: false, advanced: true },
+          {
+            id: "distribution",
+            label: "Probability distribution",
+            type: "enum",
+            default: "normal",
+            options: [{ value: "normal" }, { value: "lognormal" }],
+            advanced: true,
+          },
+          { id: "standardDeviation", label: "Standard deviation", type: "number", default: 0, min: 0, advanced: true },
+          { id: "denseInlet", label: "Dense inlet", type: "bool", default: false, advanced: true },
+          { id: "rigidBodyMotion", label: "Rigid body motion", type: "bool", default: false, advanced: true },
+        ],
+        processTemplate: {},
+        noProcess: true,
+        help: "Marks a part as a particle injector (one node per injector); assign a sphere material to it. Written to the <stem>DEM_Inlet.mdpa file with its injection settings. Clusters and moving inlets are a later increment.",
+      },
     ],
     materialLaws: [SPHERE_MATERIAL, WALL_MATERIAL],
     output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY", "RADIUS"] },
@@ -388,6 +460,11 @@ export const dem = defineProblemtype(
       for (const a of ctx.assignments.filter((x) => x.conditionId === WALL_CONDITION)) {
         if (!ctx.subModelParts.includes(a.smpPath)) {
           problems.push(`Wall part "${a.smpPath}" is not in this mesh.`);
+        }
+      }
+      for (const a of ctx.assignments.filter((x) => x.conditionId === INLET_CONDITION)) {
+        if (!ctx.subModelParts.includes(a.smpPath)) {
+          problems.push(`Inlet part "${a.smpPath}" is not in this mesh.`);
         }
       }
       return problems;

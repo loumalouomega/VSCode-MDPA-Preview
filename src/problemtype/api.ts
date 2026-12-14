@@ -379,6 +379,27 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
             if (typeof name !== "string" || name.length === 0) errors.push(`split mesh file "${s.id}": blockNames.${kind}["${shape}"] must be a non-empty name`);
           }
         }
+        const specFieldIds = new Set(
+          (Array.isArray(s.conditionIds) ? s.conditionIds : []).flatMap((cid) => {
+            const cond = (decl.conditions as { id: string; fields?: { id: string }[] }[]).find((c) => c.id === cid);
+            return cond?.fields?.map((f) => f.id) ?? [];
+          })
+        );
+        for (const line of s.smpData ?? []) {
+          if (!line || typeof line.key !== "string" || line.key.length === 0) {
+            errors.push(`split mesh file "${s.id}": smpData without key`);
+            continue;
+          }
+          if (line.field !== undefined && !specFieldIds.has(line.field)) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" names unknown field "${line.field}"`);
+          }
+          if (line.field === undefined && line.value === undefined && line.valueByDim === undefined) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" needs a field, a value or a valueByDim`);
+          }
+          if (line.format !== undefined && !["raw", "bool01", "vector3bracket"].includes(line.format)) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" has unknown format "${line.format}"`);
+          }
+        }
       }
     }
   }

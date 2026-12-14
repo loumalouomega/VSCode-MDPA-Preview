@@ -602,6 +602,36 @@ export interface SplitMeshFileSpec {
    * node). An existing Nodal `RADIUS` is kept; neither present refuses.
    */
   nodalRadiusFromElemental?: boolean;
+  /**
+   * `SubModelPartData` rows stamped onto each sliced part from its assignment
+   * (roadmap item 69, DEM inlets): one row per line, resolved per part.
+   */
+  smpData?: SplitMeshSmpDataLine[];
+  /**
+   * Keep the parts' listed nodes even when no block references them (DEM
+   * inlets: an injector is a bare node with data and no elements).
+   */
+  keepListedNodes?: boolean;
+}
+
+/**
+ * One `SubModelPartData` row a split file stamps onto each of its parts
+ * (roadmap item 69, DEM inlets). The value comes from the part's assignment
+ * field (`field`, falling back to the field's declared default) or from the
+ * literal `value` / `valueByDim` (per-dimension, e.g. element types); the
+ * literal `"$partName"` resolves to the part's own leaf name (IDENTIFIER).
+ */
+export interface SplitMeshSmpDataLine {
+  key: string;
+  field?: string;
+  value?: JsonValue;
+  valueByDim?: { 2?: JsonValue; 3?: JsonValue };
+  /**
+   * How a non-string value is spelled: `bool01` (true→1, false→0),
+   * `vector3bracket` (`[3] (x, y, z)`); default `raw` (booleans still 1/0,
+   * arrays still bracketed — the DEM reader's spelling).
+   */
+  format?: "raw" | "bool01" | "vector3bracket";
 }
 
 /** One coupling interface: the label refusals use and its two side conditions. */

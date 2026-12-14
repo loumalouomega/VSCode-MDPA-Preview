@@ -3,7 +3,7 @@
 Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:reference` after changing it.
 
 <!-- BEGIN GENERATED: problemtype-dem -->
-**DEM (particles)** (`dem`) — Discrete element particles over rigid FEM walls: seeded spheres, gravity and contact relations (DEMApplication)
+**DEM (particles)** (`dem`) — Discrete element particles over rigid FEM walls: seeded spheres, injectors, gravity and contact relations (DEMApplication)
 
 - Analysis stage: `KratosMultiphysics.DEMApplication.DEM_analysis_stage`
 - Root model part: `SpheresPart`
@@ -72,6 +72,24 @@ List: `list_other_processes` — marks a SubModelPart, emits no process
 ### Wall (`wall`)
 
 List: `list_other_processes` — marks a SubModelPart, emits no process
+
+### Inlet (`inlet`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `velocity` | Velocity [m/s] | vector3 | `[0,-1,0]` | m/s |  |
+| `radius` | Particle radius [m] | number | `0.05` | m |  |
+| `particleCount` | Number of particles | number | `1000` |  |  |
+| `startTime` | Start time [s] | number | `0` | s |  |
+| `stopTime` | Stop time [s] | number | `1` | s |  |
+| `maxRandDeviationAngle` | Max. random deviation angle [°] | number | `0` |  |  |
+| `imposedMassFlow` | Imposed mass flow | bool | `false` |  |  |
+| `distribution` | Probability distribution | enum | `"normal"` |  | normal, lognormal |
+| `standardDeviation` | Standard deviation | number | `0` |  |  |
+| `denseInlet` | Dense inlet | bool | `false` |  |  |
+| `rigidBodyMotion` | Rigid body motion | bool | `false` |  |  |
 
 ## Material laws
 
