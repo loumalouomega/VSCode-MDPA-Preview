@@ -71,6 +71,50 @@ const NOT_AXISYM_NOT_UP = [
   { field: "pressureDofs", equals: false },
 ] as const;
 
+const AXISYM_NOT_UP = [
+  { field: "axisymmetric", equals: true },
+  { field: "pressureDofs", equals: false },
+] as const;
+
+const UP_NOT_AXISYM = [
+  { field: "pressureDofs", equals: true },
+  { field: "axisymmetric", equals: false },
+] as const;
+
+/**
+ * Mohr-Coulomb variables (Hencky MC laws, roadmap item 69 increments 5-6):
+ * GiDInterface's Sand material defaults; angles in degrees. With `softening`,
+ * the residual parameters default to the peaks (no softening until lowered)
+ * and the exponential shape beta to GiD's 1.0.
+ */
+const mohrCoulombVars = (withThickness: boolean, points: number, softening: boolean): MaterialLawSpec["variables"] => [
+  ...(withThickness
+    ? [{ id: "THICKNESS", label: "Thickness [m]", type: "number" as const, default: 1, unit: "m" }]
+    : []),
+  {
+    id: "MATERIAL_POINTS_PER_ELEMENT",
+    label: "Material points per element",
+    type: "int" as const,
+    default: points,
+    min: 1,
+    help: "Material points the solver generates inside each body element (must be a perfect square in 2D, a perfect cube in 3D).",
+  },
+  { id: "DENSITY", label: "Density [kg/m³]", type: "number" as const, default: 2300, unit: "kg/m³" },
+  { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number" as const, default: 6e6, unit: "Pa" },
+  { id: "POISSON_RATIO", label: "Poisson ratio", type: "number" as const, default: 0.3 },
+  { id: "COHESION", label: "Cohesion [Pa]", type: "number" as const, default: 0, unit: "Pa", min: 0 },
+  { id: "INTERNAL_FRICTION_ANGLE", label: "Internal friction angle [°]", type: "number" as const, default: 30, unit: "°", min: 0 },
+  { id: "INTERNAL_DILATANCY_ANGLE", label: "Internal dilatancy angle [°]", type: "number" as const, default: 0, unit: "°" },
+  ...(softening
+    ? [
+        { id: "COHESION_RESIDUAL", label: "Residual cohesion [Pa]", type: "number" as const, default: 0, unit: "Pa", min: 0 },
+        { id: "INTERNAL_FRICTION_ANGLE_RESIDUAL", label: "Residual friction angle [°]", type: "number" as const, default: 30, unit: "°", min: 0 },
+        { id: "INTERNAL_DILATANCY_ANGLE_RESIDUAL", label: "Residual dilatancy angle [°]", type: "number" as const, default: 0, unit: "°" },
+        { id: "SHAPE_FUNCTION_BETA", label: "Exponential softening beta", type: "number" as const, default: 1, min: 0 },
+      ]
+    : []),
+];
+
 const MPM_LAWS: MaterialLawSpec[] = [
   {
     id: "linearElasticPlaneStrain2D",
@@ -183,6 +227,78 @@ const MPM_LAWS: MaterialLawSpec[] = [
       { id: "BULK_MODULUS", label: "Bulk modulus [Pa]", type: "number", default: 2e6, unit: "Pa" },
       { id: "DYNAMIC_VISCOSITY", label: "Dynamic viscosity [Pa·s]", type: "number", default: 0.0015, unit: "Pa·s" },
     ],
+  },
+  {
+    id: "henckyMcPlaneStrain2D",
+    name: "HenckyMCPlasticPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (plastic)",
+    when: [...NOT_AXISYM_NOT_UP],
+    variables: mohrCoulombVars(true, 4, false),
+  },
+  {
+    id: "henckyMcAxisym2D",
+    name: "HenckyMCPlasticAxisym2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (plastic)",
+    when: [...AXISYM_NOT_UP],
+    variables: mohrCoulombVars(true, 4, false),
+  },
+  {
+    id: "henckyMc3D",
+    name: "HenckyMCPlastic3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (plastic)",
+    when: [{ field: "pressureDofs", equals: false }],
+    variables: mohrCoulombVars(false, 8, false),
+  },
+  {
+    id: "henckyMcUpPlaneStrain2D",
+    name: "HenckyMCPlasticPlaneStrainUP2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (plastic)",
+    when: [...UP_NOT_AXISYM],
+    variables: mohrCoulombVars(true, 4, false),
+  },
+  {
+    id: "henckyMcUp3D",
+    name: "HenckyMCPlasticUP3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (plastic)",
+    when: [{ field: "pressureDofs", equals: true }],
+    variables: mohrCoulombVars(false, 8, false),
+  },
+  {
+    id: "henckyMcSofteningPlaneStrain2D",
+    name: "HenckyMCStrainSofteningPlasticPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (strain softening)",
+    when: [...NOT_AXISYM_NOT_UP],
+    variables: mohrCoulombVars(true, 4, true),
+  },
+  {
+    id: "henckyMcSofteningAxisym2D",
+    name: "HenckyMCStrainSofteningPlasticAxisym2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (strain softening)",
+    when: [...AXISYM_NOT_UP],
+    variables: mohrCoulombVars(true, 4, true),
+  },
+  {
+    id: "henckyMcSoftening3D",
+    name: "HenckyMCStrainSofteningPlastic3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Mohr-Coulomb (strain softening)",
+    when: [{ field: "pressureDofs", equals: false }],
+    variables: mohrCoulombVars(false, 8, true),
   },
 ];
 
