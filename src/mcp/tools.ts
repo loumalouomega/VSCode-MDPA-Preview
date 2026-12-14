@@ -95,6 +95,7 @@ import {
 import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
 import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -794,7 +795,8 @@ export async function meshInfo(args: {
   const beams = beamStats(model);
   const sections = sectionRecords(model);
   const shellData = shellCells(model);
-  const measures = computePartMeasures(model, args.revolveAbout ? { revolveAbout: args.revolveAbout } : {});
+  const infoRevolve = args.revolveAbout ?? formulationDefaultRevolve(args.path);
+  const measures = computePartMeasures(model, infoRevolve ? { revolveAbout: infoRevolve } : {});
   // Nodes referenced by no cell connectivity (connectivity-only: a node listed
   // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
   // Reported only when non-empty, like `spheres`/`beams` below. Ids are capped
@@ -822,6 +824,7 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    ...(infoRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}),
     // Real/imaginary pairs by the listed name rules only (roadmap item 48); omitted when none.
     ...(() => {
       const pairs = pairComplexFields(model.fields.map((f) => f.variable));
@@ -1066,6 +1069,23 @@ export async function meshQuality(args: {
 }
 
 /**
+ * The revolution axis named by the mesh's saved case formulation, when the
+ * caller did not pass one (roadmap item 44 tail): the axisymmetric
+ * formulations above each imply their axis in Kratos' own sources (see
+ * `formulationRevolveAxis`). `undefined` when there is no case file, the
+ * problemtype is not a built-in, or the formulation is not axisymmetric —
+ * the caller then keeps its plain reading, never a guessed axis.
+ */
+function formulationDefaultRevolve(meshPath: string): "x" | "y" | undefined {
+  const read = readState({ meshPath });
+  const state = read.state;
+  if (!state) return undefined;
+  const runtime = BUILTIN_PROBLEMTYPES.find((r) => r.decl.id === state.problemtypeId);
+  if (!runtime) return undefined;
+  return formulationRevolveAxis(runtime.decl.id, flattenValues(runtime.decl, state));
+}
+
+/**
  * mesh_field_integrate: the cell-measure-weighted total and mean of the
  * Elemental/Conditional fields, for the whole mesh and per named region (one
  * per block and per SubModelPart, so this is the per-part breakdown).
@@ -1077,13 +1097,16 @@ export async function meshFieldIntegrate(args: {
   revolveAbout?: string;
 }, execution: PlotExecution = {}): Promise<object> {
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
-  const integrals = await integrateFields(model, args.variables ?? [], [], { revolveAbout: args.revolveAbout });
+  const fromFormulation = args.revolveAbout === undefined ? formulationDefaultRevolve(args.path) : undefined;
+  const revolveAbout = args.revolveAbout ?? fromFormulation;
+  const integrals = await integrateFields(model, args.variables ?? [], [], { revolveAbout });
   return {
     path: args.path,
+    ...(fromFormulation ? { revolveAboutSource: "case formulation" } : {}),
     frame:
-      args.revolveAbout === undefined
+      revolveAbout === undefined
         ? "plane integral (cell area/length weighted, NOT revolved)"
-        : `revolved about ${args.revolveAbout} (each cell weighted by 2*pi*r, Nodal fields by lumped nodal weights; planar xy mesh)`,
+        : `revolved about ${revolveAbout}${fromFormulation ? " (axis named by the case formulation)" : ""} (each cell weighted by 2*pi*r, Nodal fields by lumped nodal weights; planar xy mesh)`,
     integrals,
     // Regions are not a partition — a cell in two of them contributes fully to
     // both — so the region totals need not sum to the domain total. Said here
@@ -1116,6 +1139,7 @@ export async function meshFlowBalance(args: {
   allSteps?: boolean;
   outputPath?: string;
 }, execution: PlotExecution = {}): Promise<object> {
+  const flowRevolve = args.revolveAbout ?? formulationDefaultRevolve(args.path);
   const spec: FlowBalanceSpec = {
     sections: args.sections,
     velocity: args.velocity,
@@ -1125,7 +1149,7 @@ export async function meshFlowBalance(args: {
     pressureDrop: args.pressureDrop,
     pressureDensity: args.pressureDensity,
     pressureReference: args.pressureReference,
-    ...(args.revolveAbout ? { revolveAbout: args.revolveAbout } : {}),
+    ...(flowRevolve ? { revolveAbout: flowRevolve } : {}),
   };
   if (args.allSteps && args.timeStep !== undefined) throw new Error("Choose either allSteps or a single timeStep, not both.");
   let written: string | undefined;
@@ -1140,7 +1164,7 @@ export async function meshFlowBalance(args: {
     const { model } = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
     const result = flowBalance(model, spec);
     writeCsv(flowBalanceToCsv(result));
-    return { path: path.resolve(args.path), summary: describeFlowBalance(result), ...result, outputPath: written };
+    return { path: path.resolve(args.path), summary: describeFlowBalance(result), ...result, ...(flowRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}), outputPath: written };
   }
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
@@ -1153,6 +1177,7 @@ export async function meshFlowBalance(args: {
   return {
     path: abs,
     source,
+    ...(flowRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}),
     totalSteps: steps.length,
     steps: series.rows.map((r) => ({ label: r.label, ...(r.result ? { summary: describeFlowBalance(r.result), sections: r.result.sections, netFlux: r.result.netFlux, imbalance: r.result.imbalance, pressureDrop: r.result.pressureDrop, warnings: r.result.warnings } : { error: r.error }) })),
     outputPath: written,

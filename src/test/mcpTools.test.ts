@@ -4991,6 +4991,39 @@ test("mesh_info revolveAbout reports revolved measures and refuses a 3D mesh (ro
   await assert.rejects(meshInfo({ path: writeFixture(tmpDir()), revolveAbout: "y" }), /planar/);
 });
 
+test("integral tools default the revolve axis from the saved case formulation (roadmap item 44 tail)", async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, "rect.mdpa");
+  fs.writeFileSync(file, "Begin Nodes\n1 0 0 0\n2 2 0 0\n3 2 3 0\n4 0 3 0\nEnd Nodes\nBegin Elements Element2D3N\n1 1 1 2 3\n2 1 1 3 4\nEnd Elements\nBegin ElementalData P\n1 1\n2 1\nEnd ElementalData\n");
+  const writeCase = (problemtypeId: string, values: object) =>
+    fs.writeFileSync(path.join(dir, "rect.kratoscase.json"), JSON.stringify({ version: 1, problemtypeId, values, assignments: [], materials: [], output: {} }));
+
+  // Fluid axisymmetric (radius = y in Kratos) -> revolve about x by default.
+  writeCase("fluid", { problem: { strategy: "monolithic", elementType: "axisymmetric" } });
+  const fluidInfo = (await meshInfo({ path: file })) as { measure: { kind: string; value: number; revolvedAbout?: string }; revolveAboutSource?: string };
+  assert.equal(fluidInfo.measure.kind, "volume");
+  assert.equal(fluidInfo.measure.revolvedAbout, "x");
+  assert.equal(fluidInfo.revolveAboutSource, "case formulation");
+  const fluidInt = (await meshFieldIntegrate({ path: file, variables: ["P"] })) as { frame: string; revolveAboutSource?: string };
+  assert.match(fluidInt.frame, /revolved about x \(axis named by the case formulation\)/);
+  assert.equal(fluidInt.revolveAboutSource, "case formulation");
+  // An explicit argument still wins over the formulation.
+  const explicit = (await meshFieldIntegrate({ path: file, variables: ["P"], revolveAbout: "y" })) as { frame: string; revolveAboutSource?: string };
+  assert.match(explicit.frame, /revolved about y \(each cell/);
+  assert.equal(explicit.revolveAboutSource, undefined);
+
+  // Structural Axisym* (radius = x in Kratos) -> revolve about y by default.
+  writeCase("structural", { problem: { elementBase: "AxisymSmallDisplacementElement" } });
+  const structuralInfo = (await meshInfo({ path: file })) as { measure: { revolvedAbout?: string } };
+  assert.equal(structuralInfo.measure.revolvedAbout, "y");
+
+  // No axisymmetric formulation -> the plain reading, no source claim.
+  writeCase("fluid", { problem: { strategy: "monolithic", elementType: "qsvms" } });
+  const plain = (await meshInfo({ path: file })) as { measure: { kind: string; revolvedAbout?: string }; revolveAboutSource?: string };
+  assert.equal(plain.measure.kind, "area");
+  assert.equal(plain.revolveAboutSource, undefined);
+});
+
 test("mesh_ale_quality walks a committed series and reports a per-frame table (roadmap item 46)", async () => {
   const series = path.resolve(__dirname, "../../example/VTK/Main_0_2.vtk");
   const csv = path.join(tmpDir(), "ale.csv");

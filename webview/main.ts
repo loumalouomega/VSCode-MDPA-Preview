@@ -68,6 +68,8 @@ import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import type { AleSeries } from "../src/parser/aleQuality";
 import { renderWindTunnelPanel } from "./windTunnelPanel";
 import type { WindTunnelPanelState, WindTunnelPlanView, WindTunnelResultView } from "./windTunnelPanel";
+import { flattenValues } from "../src/problemtype/api";
+import { formulationRevolveAxis } from "../src/problemtype/revolveAxis";
 import { buildWindTunnelRequest, defaultWindTunnelForm, planRequestOf, WIZARD_STEPS } from "../src/problemtype/windTunnel/form";
 import { emptyOptimizationPanelState, renderOptimizationPanel, OptimizationPanelState } from "./optimizationPanel";
 import { optimizationSummaryToCsv } from "../src/problemtype/optimization/summaryLog";
@@ -5879,6 +5881,13 @@ function hideIntegralPanel(): void {
 
 /** Ask the host, and show the pending state until it answers. */
 function requestIntegrals(): void {
+  // Default the axis from the case formulation when the user has not chosen
+  // one (roadmap item 44 tail): the formulation names it, the geometry does not.
+  if (integralState.revolveAbout === undefined) {
+    const st = currentCaseState();
+    const decl = currentProblemtypeDecl();
+    if (st && decl) integralState.revolveAbout = formulationRevolveAxis(st.problemtypeId, flattenValues(decl, st));
+  }
   integralState = { revolveAbout: integralState.revolveAbout };
   renderIntegrals();
   vscode.postMessage({ type: "meshAnalysis", kind: "integrate", ...(integralState.revolveAbout ? { revolveAbout: integralState.revolveAbout } : {}) });
