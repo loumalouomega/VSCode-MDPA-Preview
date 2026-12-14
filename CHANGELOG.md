@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.48.0] - 2026-12-14
+
+### Added
+
+- **Boundary values from another run's field, all categories (roadmap item 92, generator half).** `collectFieldSources` no longer gates on `category === "initial"` — any scalar/vector3 condition value may hold the `fieldSource` marker, resolved through the same NodalData route (same/spatial, coverage/refusal, preparation record, Assign omitted); sidebar **From field…** on every such value. Tests: `fieldSource.test.ts` (non-initial collection + NodalData + mean-preserved resultant).
+
 ## [5.47.0] - 2026-12-14
 
 ### Added
@@ -1697,7 +1703,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...HEAD
+[5.48.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...v5.48.0
 [5.47.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...v5.47.0
 [5.46.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...v5.46.0
 [5.45.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...v5.45.0
