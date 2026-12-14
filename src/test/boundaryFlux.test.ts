@@ -140,3 +140,82 @@ test("the recoverFlux analysis equals the direct core, echoes seq on refusal and
   assert.deepEqual(Array.from(w.field.values), Array.from(direct.field.values));
   assert.deepEqual(w.integral, direct.integral);
 });
+
+// Subset exactness (roadmap item 45 tail): the recovered integral over a
+// subset of faces equals that subset's reaction sum when the cut does not
+// split a node's load, and deviates by exactly the cut nodes' share when it
+// does. Two straight-sided triangles (per-face weight A/3 per corner).
+const TRI3_SHARED = `Begin Nodes
+1 0 0 0
+2 1 0 0
+3 1 1 0
+4 0 1 0
+End Nodes
+Begin Conditions SurfaceCondition3D3N
+1 0 1 2 3
+2 0 1 3 4
+End Conditions
+Begin SubModelPart Wall
+  Begin SubModelPartConditions
+  1
+  2
+  End SubModelPartConditions
+End SubModelPart
+`;
+const TRI3_DISJOINT = `Begin Nodes
+1 0 0 0
+2 1 0 0
+3 0 1 0
+4 3 0 0
+5 4 0 0
+6 3 1 0
+End Nodes
+Begin Conditions SurfaceCondition3D3N
+1 0 1 2 3
+2 0 4 5 6
+End Conditions
+Begin SubModelPart Wall
+  Begin SubModelPartConditions
+  1
+  2
+  End SubModelPartConditions
+End SubModelPart
+`;
+
+/** Integral of the recovered scalar field over one straight triangle (A/3 per corner). */
+function subsetIntegral(r: ReturnType<typeof recoverBoundaryFlux>, faceNodes: number[], area: number): number {
+  const f = r.model.fields.find((x) => x.variable === r.output)!;
+  const at = new Map<number, number>();
+  f.ids.forEach((id, i) => at.set(id, f.values[i * f.components + 2])); // z component (loads are (0,0,w))
+  return faceNodes.reduce((s, id) => s + (at.get(id) ?? 0) * (area / 3), 0);
+}
+
+test("subset integrals: exact over node-disjoint faces, deviating by the cut share over a shared diagonal (item 45 tail)", () => {
+  // Uniform traction p=6 (z) under consistent tri3 loads: each corner of a
+  // face carries p*A/3 = 6*0.5/3 = 1 per face it belongs to.
+  const p = 6;
+  const tri3Loads = (shared: boolean): Record<number, number> => {
+    // Consistent tri3 load of uniform traction p: p*A/3 per corner per face (A = 0.5).
+    const perFace = (p * 0.5) / 3;
+    const loads: Record<number, number> = {};
+    const add = (id: number) => { loads[id] = (loads[id] ?? 0) + perFace; };
+    if (shared) { [1, 2, 3, 1, 3, 4].forEach(add); } else { [1, 2, 3, 4, 5, 6].forEach(add); }
+    return loads;
+  };
+
+  // Shared diagonal: face 1's nodes carry 5p/6 of reaction, its integral is p*A1 = p/2.
+  // The p/3 gap is exactly the diagonal nodes' second-face share (nodes 1 and 3, 1 each).
+  const shared = recoverBoundaryFlux(parseMdpa(TRI3_SHARED + nodeLoads([0, 0, 1], tri3Loads(true))), { part: "Wall", variable: "REACTION" });
+  const f1 = subsetIntegral(shared, [1, 2, 3], 0.5);
+  assert.ok(Math.abs(f1 - p * 0.5) < 1e-9, `face-1 integral ${f1}`);
+  const face1Reactions = [1, 2, 3].reduce((s, id) => s + (tri3Loads(true)[id] ?? 0), 0);
+  assert.ok(Math.abs(face1Reactions - (5 * p) / 6) < 1e-12);
+  assert.ok(Math.abs(f1 - face1Reactions + p / 3) < 1e-9, "deviation = the cut nodes' other-face share");
+  assert.ok(Math.abs(shared.integral[2] - shared.reactionSum[2]) < 1e-9, "whole part still exact");
+
+  // Disjoint faces: no shared nodes, so the subset integral IS the subset reactions.
+  const disjoint = recoverBoundaryFlux(parseMdpa(TRI3_DISJOINT + nodeLoads([0, 0, 1], tri3Loads(false))), { part: "Wall", variable: "REACTION" });
+  const d1 = subsetIntegral(disjoint, [1, 2, 3], 0.5);
+  const d1Reactions = [1, 2, 3].reduce((s, id) => s + (tri3Loads(false)[id] ?? 0), 0);
+  assert.ok(Math.abs(d1 - d1Reactions) < 1e-9, `disjoint subset exact: ${d1} vs ${d1Reactions}`);
+});
