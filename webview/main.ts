@@ -1689,7 +1689,7 @@ function applyConstraintLinks(): void {
   }
   const links = model ? buildConstraintLinks(model) : undefined;
   if (!links || links.segments === 0) {
-    messageEl.textContent = "This mesh has no multi-point constraints to draw.";
+    messageEl.textContent = t("This mesh has no multi-point constraints to draw.");
     render();
     return;
   }
@@ -3053,7 +3053,7 @@ function buildScene(resetCam = true): void {
       styleLayer(layers.get(ISOLATED_LAYER_ID)!, { pointSize: 10 });
     }
     diagNodes.push({
-      label: "Isolated nodes",
+      label: t("Isolated nodes"),
       count: isolatedIds.length,
       layerId: created ? ISOLATED_LAYER_ID : undefined,
       visible,
@@ -3071,7 +3071,7 @@ function buildScene(resetCam = true): void {
       styleLayer(layers.get(MIDNODES_LAYER_ID)!, { opacity: 0.5, pointSize: 10 });
     }
     modNodes.push({
-      label: "Quadratic mid-nodes",
+      label: t("Quadratic mid-nodes"),
       count: midNodeIds.length,
       layerId: created ? MIDNODES_LAYER_ID : undefined,
       visible: true,
@@ -3080,12 +3080,12 @@ function buildScene(resetCam = true): void {
   }
 
   const roots: OutlineNode[] = [];
-  if (blockNodes.length) roots.push({ label: "Mesh", section: true, children: blockNodes });
+  if (blockNodes.length) roots.push({ label: t("Mesh"), section: true, children: blockNodes });
   // `partNodes` stays the full tree; flattening is applied at render time so the
   // toggle can re-render the outline without rebuilding the scene.
-  if (partNodes.length) roots.push({ label: "SubModelParts", section: true, children: partNodes });
-  if (diagNodes.length) roots.push({ label: "Diagnostics", section: true, children: diagNodes });
-  if (modNodes.length) roots.push({ label: "Mesh Modification", section: true, children: modNodes });
+  if (partNodes.length) roots.push({ label: t("SubModelParts"), section: true, children: partNodes });
+  if (diagNodes.length) roots.push({ label: t("Diagnostics"), section: true, children: diagNodes });
+  if (modNodes.length) roots.push({ label: t("Mesh Modification"), section: true, children: modNodes });
   outlineRoots = roots;
   // A compare survives rebuilds (frames, edits): the peer model is
   // independent of the document, so its layers are rebuilt here alongside the
@@ -5338,7 +5338,7 @@ const commandLine = initCommandLine({
       const tg: LabelTarget = type === "Element" ? "element" : "condition";
       pinnedLabel = { target: tg, id };
       setLabelMode(tg, "id");
-    } else findStatusEl.textContent = "Geometries cannot be labelled.";
+    } else findStatusEl.textContent = t("Geometries cannot be labelled.");
   });
   document.getElementById("label-source")?.addEventListener("change", (e) => {
     const v = (e.target as HTMLSelectElement).value;
@@ -11884,7 +11884,7 @@ function generateWindTunnel(): void {
     return;
   }
   windTunnelBuildSeq += 1;
-  windTunnelState = { ...windTunnelState, building: true, resultError: undefined, result: undefined, progress: { done: 0, total: 1, label: "Starting…" } };
+  windTunnelState = { ...windTunnelState, building: true, resultError: undefined, result: undefined, progress: { done: 0, total: 1, label: t("Starting…") } };
   renderWindTunnel();
   vscode.postMessage({ type: "windTunnelRun", seq: windTunnelBuildSeq, request: built.value });
 }
@@ -12372,7 +12372,7 @@ function renderViewTemplateList(names: string[]): void {
     const hint = document.createElement("div");
     hint.className = "file-menu-group-label";
     hint.setAttribute("role", "presentation");
-    hint.textContent = "No view templates — save one from the command line";
+    hint.textContent = t("No view templates — save one from the command line");
     list.appendChild(hint);
     return;
   }

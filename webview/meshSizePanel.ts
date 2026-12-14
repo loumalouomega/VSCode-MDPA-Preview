@@ -78,9 +78,9 @@ export function renderMeshSizePanel(
   const colorRow = document.createElement("div");
   colorRow.className = "ui-segments ui-segments-bordered ui-segments-wrap";
   const colorButtons: { key: MeshSizeColor; label: string }[] = [
-    { key: "none", label: "None" },
-    { key: "nodal", label: "Nodal (NODAL_H)" },
-    { key: "element", label: "Element (ELEMENT_H)" },
+    { key: "none", label: t("None") },
+    { key: "nodal", label: t("Nodal (NODAL_H)") },
+    { key: "element", label: t("Element (ELEMENT_H)") },
   ];
   for (const b of colorButtons) {
     const btn = document.createElement("button");
@@ -159,7 +159,7 @@ export function renderMeshSizePanel(
   const writes: { target: MeshSizeWriteTarget; label: string }[] = [
     { target: "nodal", label: "NODAL_H" },
     { target: "element", label: "ELEMENT_H" },
-    { target: "both", label: "Both" },
+    { target: "both", label: t("Both") },
   ];
   for (const w of writes) {
     const btn = document.createElement("button");
