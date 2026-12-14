@@ -165,31 +165,31 @@ export function renderFlowBalancePanel(
     )
   );
   row(
-    "Normal",
+    t("Normal"),
     select(
       [
-        { value: "outward", label: "Outward from the domain" },
-        { value: "winding", label: "As wound in the file" },
+        { value: "outward", label: t("Outward from the domain") },
+        { value: "winding", label: t("As wound in the file") },
       ],
       form.orientation,
       (v) => { form.orientation = v === "winding" ? "winding" : "outward"; },
-      "Outward flips each facet away from the Element it belongs to and skips facets it cannot orient; winding trusts the Conditions' node order"
+      t("Outward flips each facet away from the Element it belongs to and skips facets it cannot orient; winding trusts the Conditions' node order")
     )
   );
-  row("Density", text(form.density, (v) => { form.density = v; }, "blank = no mass flux", "Explicit density for a mass flux; never inferred"));
-  row("P density", text(form.pressureDensity, (v) => { form.pressureDensity = v; }, "blank = field units", "Explicit density (kg/m³) to also report pressure means/drop in Pa; only converts a kinematic-pressure field, otherwise reported unavailable"));
+  row(t("Density"), text(form.density, (v) => { form.density = v; }, t("blank = no mass flux"), t("Explicit density for a mass flux; never inferred")));
+  row(t("P density"), text(form.pressureDensity, (v) => { form.pressureDensity = v; }, t("blank = field units"), t("Explicit density (kg/m³) to also report pressure means/drop in Pa; only converts a kinematic-pressure field, otherwise reported unavailable")));
 
   row(
-    "P ref",
+    t("P ref"),
     select(
       [
-        { value: "", label: "(unstated)" },
-        { value: "gauge", label: "gauge" },
-        { value: "absolute", label: "absolute" },
+        { value: "", label: t("(unstated)") },
+        { value: "gauge", label: t("gauge") },
+        { value: "absolute", label: t("absolute") },
       ],
       form.pressureReference,
       (v) => { form.pressureReference = v === "gauge" ? "gauge" : v === "absolute" ? "absolute" : ""; },
-      "Label for a converted pressure; never inferred"
+      t("Label for a converted pressure; never inferred")
     )
   );
 
@@ -200,14 +200,14 @@ export function renderFlowBalancePanel(
   container.appendChild(sectionLabel);
   form.sections.forEach((s, i) => {
     const partSel = select(
-      [{ value: "", label: "Choose…" }, ...state.parts.map((p) => ({ value: p, label: p }))],
+      [{ value: "", label: t("Choose…") }, ...state.parts.map((p) => ({ value: p, label: p }))],
       s.part,
       (v) => {
         s.part = v;
         // The Drop choices are the sections' labels, which just changed.
         handlers.onRows();
       },
-      "A SubModelPart whose Conditions (and those of its children) form this section"
+      t("A SubModelPart whose Conditions (and those of its children) form this section")
     );
     const name = text(s.name, (v) => { s.name = v; }, "name", "Label in the result (blank = the part's path)");
     name.style.maxWidth = "80px";

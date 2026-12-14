@@ -5,7 +5,7 @@ import { Plotly, renderPlotChart, type PlotElement } from "./chart";
 import { appendFemCurve, defaultPlotFieldKey, regionResultWidth, type FemPlotContext } from "../../src/parser/plot/fem";
 import { REGION_OPERATIONS, type PlotRegionSource } from "../../src/parser/plot/types";
 import { glyph, type UiGlyphId } from "../../src/uiGlyphs";
-import { CHART_CHOICES } from "./catalog";
+import { chartChoices } from "./catalog";
 import { buildPlotPreset } from "../../src/parser/plot/presets";
 import { TENSOR_INVARIANTS } from "../../src/parser/plot/tensorInvariants";
 export interface PlotBridge { postMessage(v:unknown):void; setState(v:unknown):void }
@@ -254,14 +254,14 @@ function renderActions(){
 function chooseChart(family:PlotFamily){recipe.presentation.family=family;chartChosen=true;pickerOpen=false;renderConfig();schedule();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();}
 function renderChartTools(){
   const tools=root.querySelector<HTMLElement>("#plot-chart-tools");if(!tools)return;tools.textContent="";
-  const p=recipe.presentation,choice=CHART_CHOICES.find(c=>c.family===p.family)!;
+  const p=recipe.presentation,choice=chartChoices().find(c=>c.family===p.family)!;
   const bar=document.createElement("div");bar.className="plot-chart-heading";tools.appendChild(bar);
   const trigger=button(bar,choice.label,()=>{pickerOpen=!pickerOpen;renderChartTools();root.querySelector<HTMLElement>(pickerOpen?`#plot-type-picker [data-family="${p.family}"]`:"#plot-type-toggle")?.focus();},choice.icon);trigger.id="plot-type-toggle";trigger.setAttribute("aria-label",tr("Chart type"));trigger.title=`Chart type: ${choice.label}. ${choice.hint}`;trigger.setAttribute("aria-expanded",String(pickerOpen));trigger.setAttribute("aria-controls","plot-type-picker");trigger.insertAdjacentHTML("beforeend",glyph("chevronDown"));
   const title=document.createElement("span");title.className="plot-heading-title";title.textContent=p.title;title.title=p.title;bar.appendChild(title);
   const picker=document.createElement("div");picker.id="plot-type-picker";picker.hidden=!pickerOpen;picker.setAttribute("role","group");picker.setAttribute("aria-label",tr("Chart types"));tools.appendChild(picker);
-  for(const [i,c] of CHART_CHOICES.entries()){
+  for(const [i,c] of chartChoices().entries()){
     const b=button(picker,c.label,()=>chooseChart(c.family),c.icon);b.dataset.family=c.family;b.title=c.hint;b.setAttribute("aria-pressed",String(c.family===p.family));b.tabIndex=c.family===p.family?0:-1;
-    b.addEventListener("keydown",e=>{if(e.key==="Escape"){pickerOpen=false;renderChartTools();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();e.stopPropagation();}else if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();const columns=getComputedStyle(picker).gridTemplateColumns.split(" ").length;const next=e.key==="Home"?0:e.key==="End"?CHART_CHOICES.length-1:(i+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:e.key==="ArrowUp"?-columns:columns)+CHART_CHOICES.length)%CHART_CHOICES.length;picker.querySelectorAll<HTMLButtonElement>("button").forEach(item=>item.tabIndex=-1);const target=picker.querySelectorAll<HTMLButtonElement>("button")[next];target.tabIndex=0;target.focus();}});
+    b.addEventListener("keydown",e=>{if(e.key==="Escape"){pickerOpen=false;renderChartTools();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();e.stopPropagation();}else if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();const columns=getComputedStyle(picker).gridTemplateColumns.split(" ").length;const choices=chartChoices();const next=e.key==="Home"?0:e.key==="End"?choices.length-1:(i+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:e.key==="ArrowUp"?-columns:columns)+choices.length)%choices.length;picker.querySelectorAll<HTMLButtonElement>("button").forEach(item=>item.tabIndex=-1);const target=picker.querySelectorAll<HTMLButtonElement>("button")[next];target.tabIndex=0;target.focus();}});
   }
   const controls=document.createElement("div");controls.id="plot-style-controls";tools.appendChild(controls);
   if(p.family==="polar"){select(controls,"Angle unit (X column)",p.angleUnit??"deg",[{value:"deg",label:"Degrees"},{value:"rad",label:"Radians"}],v=>{p.angleUnit=v as typeof p.angleUnit;});select(controls,"Drawing",p.lineMode??"lines+markers",[{value:"lines",label:"Lines only"},{value:"lines+markers",label:"Lines + markers"}],v=>{p.lineMode=v as typeof p.lineMode;});}
@@ -283,7 +283,7 @@ function renderConfig(){
   config.textContent="";
   if(options.embedded){button(config,"Add source",addSource);button(config,"Add series",()=>addSeries());}
   const p=recipe.presentation,panel=section("Presentation");
-  select(panel,"Plot type",p.family,CHART_CHOICES.map(c=>({value:c.family,label:c.label})),v=>chooseChart(v as PlotFamily));
+  select(panel,"Plot type",p.family,chartChoices().map(c=>({value:c.family,label:c.label})),v=>chooseChart(v as PlotFamily));
    input(panel,"Title",p.title,v=>{p.title=v;renderChartTools();schedule();});input(panel,"X label",p.xLabel??"",v=>{p.xLabel=v;schedule();});input(panel,"Y label",p.yLabel??"",v=>{p.yLabel=v;schedule();});
   for(const axis of ["x","y"] as const){select(panel,`${axis.toUpperCase()} scale`,p[`${axis}Scale`]??"linear",choices(["linear","log"]),v=>{p[`${axis}Scale`]=v as "linear"|"log";schedule();});input(panel,`${axis.toUpperCase()} limits`,p[`${axis}Range`]?.join(", ")??"",v=>{p[`${axis}Range`]=v.trim()?v.split(",").map(Number) as [number,number]:undefined;schedule();});}
   select(panel,"Panels",String(p.panels??1),choices(["1","2","4"]),v=>{p.panels=Number(v) as 1|2|4;for(const s of recipe.series)if((s.panel??0)>=p.panels)s.panel=0;schedule();});

@@ -228,9 +228,9 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
   switch (WIZARD_STEPS[state.step].id) {
     case "body": {
       const browse = button("Browse…", () => h.onPickBody(), { disabled: busy });
-      row("Body", text(() => form.bodyPath, (v) => { form.bodyPath = v; }, "STL, OBJ or PLY file", "The surface to test"), browse);
+      row(t("Body"), text(() => form.bodyPath, (v) => { form.bodyPath = v; }, "STL, OBJ or PLY file", "The surface to test"), browse);
       row(
-        "Unit",
+        t("Unit"),
         select(
           [
             { value: "m", label: "metres" },
@@ -245,7 +245,7 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
         )
       );
       const rot = form.rotation.map((_, i) => text(() => form.rotation[i], (v) => { form.rotation[i] = v; }, ["x°", "y°", "z°"][i], "Degrees, applied about x, then y, then z", "56px"));
-      row("Rotate", ...rot);
+      row(t("Rotate"), ...rot);
       note("The flow runs along +X and up is +Z: turn the body until its nose points at −X and its roof at +Z.");
       if (plan) {
         const b = plan.body;
@@ -258,9 +258,9 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
       form.extraBodies.forEach((eb, i) => {
         section(`Body ${i + 2}${eb.name ? ` (${eb.name})` : ""}`);
         const browseB = button("Browse\u2026", () => h.onPickBody(i), { disabled: busy });
-        row("Body", text(() => eb.bodyPath, (v) => { eb.bodyPath = v; }, "STL, OBJ or PLY file", "Another surface in the tunnel"), browseB, button("Remove", () => { form.extraBodies.splice(i, 1); h.onChange(); }, { disabled: busy }));
+        row(t("Body"), text(() => eb.bodyPath, (v) => { eb.bodyPath = v; }, "STL, OBJ or PLY file", "Another surface in the tunnel"), browseB, button("Remove", () => { form.extraBodies.splice(i, 1); h.onChange(); }, { disabled: busy }));
         row(
-          "Unit",
+          t("Unit"),
           select(
             [
               { value: "m", label: "metres" },
@@ -275,45 +275,45 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
           )
         );
         const erot = eb.rotation.map((_, k) => text(() => eb.rotation[k], (v) => { eb.rotation[k] = v; }, ["x\u00b0", "y\u00b0", "z\u00b0"][k], "Degrees, applied about x, then y, then z", "56px"));
-        row("Rotate", ...erot);
+        row(t("Rotate"), ...erot);
         const epos = eb.position.map((_, k) => text(() => eb.position[k], (v) => { eb.position[k] = v; }, ["x m", "y m", "z m"][k], "Tunnel-frame position of the centre, metres (required: bodies must not touch)", "56px"));
-        row("Position", ...epos);
-        row("Name", text(() => eb.name, (v) => { eb.name = v; }, "Defaults to the file name", "Label for the plan and report"));
+        row(t("Position"), ...epos);
+        row(t("Name"), text(() => eb.name, (v) => { eb.name = v; }, "Defaults to the file name", "Label for the plan and report"));
       });
       row("", button("Add another body", () => { form.extraBodies.push({ bodyPath: "", unit: "m", rotation: ["", "", ""], position: ["", "", ""], name: "" }); h.onChange(); }, { disabled: busy }));
       break;
     }
     case "tunnel": {
-      row("Upstream", text(() => form.upstream, (v) => { form.upstream = v; }, "3", "Body lengths in front of the body"));
-      row("Downstream", text(() => form.downstream, (v) => { form.downstream = v; }, "6", "Body lengths behind the body"));
-      row("Sides", text(() => form.side, (v) => { form.side = v; }, "4", "Body widths to each side wall"));
-      row("Top", text(() => form.top, (v) => { form.top = v; }, "5", "Body heights above the body"));
+      row(t("Upstream"), text(() => form.upstream, (v) => { form.upstream = v; }, "3", "Body lengths in front of the body"));
+      row(t("Downstream"), text(() => form.downstream, (v) => { form.downstream = v; }, "6", "Body lengths behind the body"));
+      row(t("Sides"), text(() => form.side, (v) => { form.side = v; }, "4", "Body widths to each side wall"));
+      row(t("Top"), text(() => form.top, (v) => { form.top = v; }, "5", "Body heights above the body"));
       row(
-        "Floor",
+        t("Floor"),
         select(
           [
-            { value: "free", label: "None (free air)" },
-            { value: "slip", label: "Slip floor" },
-            { value: "noslip", label: "No-slip floor" },
-            { value: "moving", label: "Moving ground" },
+            { value: "free", label: t("None (free air)") },
+            { value: "slip", label: t("Slip floor") },
+            { value: "noslip", label: t("No-slip floor") },
+            { value: "moving", label: t("Moving ground") },
           ],
           form.ground,
           (v) => { form.ground = v as WindTunnelForm["ground"]; },
-          "Free air floats the body in the tunnel; the others put a floor under it. Moving ground moves at the stream speed."
+          t("Free air floats the body in the tunnel; the others put a floor under it. Moving ground moves at the stream speed.")
         )
       );
-      if (form.ground === "free") row("Below", text(() => form.bottom, (v) => { form.bottom = v; }, "5", "Body heights below a free-air body"));
-      else row("Clearance", text(() => form.clearance, (v) => { form.clearance = v; }, "0", "Gap between the lowest point of the body and the floor, in metres"));
-      row("Half model", check(() => form.halfModel, (v) => { form.halfModel = v; }, "Mesh only y ≥ 0 and close the cut with a symmetry plane; the body must be symmetric"));
+      if (form.ground === "free") row(t("Below"), text(() => form.bottom, (v) => { form.bottom = v; }, "5", "Body heights below a free-air body"));
+      else row(t("Clearance"), text(() => form.clearance, (v) => { form.clearance = v; }, "0", "Gap between the lowest point of the body and the floor, in metres"));
+      row(t("Half model"), check(() => form.halfModel, (v) => { form.halfModel = v; }, "Mesh only y ≥ 0 and close the cut with a symmetry plane; the body must be symmetric"));
       if (plan) {
         note(`Blockage ${(plan.tunnel.blockage * 100).toFixed(1)}%${plan.tunnel.blockage > 0.05 ? " — above 5%, the walls will speed the flow up" : ""}.`, plan.tunnel.blockage > 0.05 ? "warn" : "info");
       }
       break;
     }
     case "flow": {
-      row("Speed", text(() => form.speed, (v) => { form.speed = v; }, "30", "Free-stream speed in m/s"));
+      row(t("Speed"), text(() => form.speed, (v) => { form.speed = v; }, "30", "Free-stream speed in m/s"));
       const preset = select(
-        [{ value: "", label: "Custom…" }, ...FLUIDS.map((f) => ({ value: f.id, label: f.label }))],
+        [{ value: "", label: t("Custom…") }, ...FLUIDS.map((f) => ({ value: f.id, label: f.id === "air" ? t("Air, 20 °C") : t("Water, 20 °C") }))],
         FLUIDS.find((f) => f.density === form.density && f.viscosity === form.viscosity)?.id ?? (form.density === "" && form.viscosity === "" ? "air" : ""),
         (v) => {
           const f = FLUIDS.find((x) => x.id === v);
@@ -325,14 +325,14 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
         },
         "Air at 20 °C is the default"
       );
-      row("Fluid", preset);
-      row("Density", text(() => form.density, (v) => { form.density = v; }, "1.204", "kg/m³"));
-      row("Viscosity", text(() => form.viscosity, (v) => { form.viscosity = v; }, "1.825e-5", "Dynamic viscosity in Pa·s"));
+      row(t("Fluid"), preset);
+      row(t("Density"), text(() => form.density, (v) => { form.density = v; }, "1.204", "kg/m³"));
+      row(t("Viscosity"), text(() => form.viscosity, (v) => { form.viscosity = v; }, "1.825e-5", "Dynamic viscosity in Pa·s"));
       row(
-        "Turbulence model",
+        t("Turbulence model"),
         select(
           [
-            { value: "none", label: "None (wall law only)" },
+            { value: "none", label: t("None (wall law only)") },
             { value: "k_epsilon", label: "k-epsilon (RANS)" },
             { value: "k_omega", label: "k-omega (RANS)" },
             { value: "k_omega_sst", label: "k-omega SST (RANS)" },
@@ -342,8 +342,8 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
           "A RANS model uses the Turbulent Flow problemtype with the logarithmic wall function on the body; it needs the body-fitted mesh"
         )
       );
-      row("Intensity", text(() => form.turbulenceIntensity, (v) => { form.turbulenceIntensity = v; }, "0.01", "Free-stream turbulence intensity as a fraction (0.01 = 1%)"));
-      if (form.turbulence !== "none") row("Length scale", text(() => form.turbulenceLength, (v) => { form.turbulenceLength = v; }, "1% of the body", "Turbulence length scale at the inlet, metres"));
+      row(t("Intensity"), text(() => form.turbulenceIntensity, (v) => { form.turbulenceIntensity = v; }, "0.01", "Free-stream turbulence intensity as a fraction (0.01 = 1%)"));
+      if (form.turbulence !== "none") row(t("Length scale"), text(() => form.turbulenceLength, (v) => { form.turbulenceLength = v; }, "1% of the body", "Turbulence length scale at the inlet, metres"));
       if (plan) {
         note(`Re = ${plan.flow.reynolds.toExponential(2)} (${plan.flow.regime}), dynamic pressure ${sig(plan.flow.dynamicPressure)} Pa.`);
         if (plan.flow.regime === "turbulent" && form.turbulence === "none") note("No turbulence model is applied: the wall law and the dynamic subscales stand in. Treat the forces as a first estimate.", "warn");
@@ -352,28 +352,28 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
     }
     case "mesh": {
       row(
-        "Mesh",
+        t("Mesh"),
         select(
           [
-            { value: "bodyFitted", label: "Body-fitted (carve + wall layer)" },
-            { value: "embedded", label: "Embedded (unfitted, distance)" },
+            { value: "bodyFitted", label: t("Body-fitted (carve + wall layer)") },
+            { value: "embedded", label: t("Embedded (unfitted, distance)") },
           ],
           form.mode,
           (v) => { form.mode = v === "embedded" ? "embedded" : "bodyFitted"; },
-          "Body-fitted follows the surface and resolves the boundary layer; embedded keeps the surface unfitted and writes the signed DISTANCE"
+          t("Body-fitted follows the surface and resolves the boundary layer; embedded keeps the surface unfitted and writes the signed DISTANCE")
         )
       );
-      row("Surface", text(() => form.surfaceSize, (v) => { form.surfaceSize = v; }, plan ? sig(plan.sizes.surface) : "L/80", "Cell size along the wall, metres"));
-      row("Far field", text(() => form.farSize, (v) => { form.farSize = v; }, plan ? sig(plan.sizes.far) : "L/2", "Largest cell size, metres"));
+      row(t("Surface"), text(() => form.surfaceSize, (v) => { form.surfaceSize = v; }, plan ? sig(plan.sizes.surface) : "L/80", "Cell size along the wall, metres"));
+      row(t("Far field"), text(() => form.farSize, (v) => { form.farSize = v; }, plan ? sig(plan.sizes.far) : "L/2", "Largest cell size, metres"));
       if (form.mode === "bodyFitted") {
-        row("Target y+", text(() => form.yPlus, (v) => { form.yPlus = v; }, "50", "30–100 suits a wall function"));
-        row("First height", text(() => form.firstHeight, (v) => { form.firstHeight = v; }, plan ? sig(plan.boundaryLayer.firstHeight) : "from y+", "Overrides the y+ estimate, metres"));
-        row("Growth", text(() => form.growth, (v) => { form.growth = v; }, "1.2", "Layer growth ratio"));
-        row("Max aspect", text(() => form.maxAspect, (v) => { form.maxAspect = v; }, "50", "Largest along/across cell ratio in the layer"));
+        row(t("Target y+"), text(() => form.yPlus, (v) => { form.yPlus = v; }, "50", "30–100 suits a wall function"));
+        row(t("First height"), text(() => form.firstHeight, (v) => { form.firstHeight = v; }, plan ? sig(plan.boundaryLayer.firstHeight) : "from y+", "Overrides the y+ estimate, metres"));
+        row(t("Growth"), text(() => form.growth, (v) => { form.growth = v; }, "1.2", "Layer growth ratio"));
+        row(t("Max aspect"), text(() => form.maxAspect, (v) => { form.maxAspect = v; }, "50", "Largest along/across cell ratio in the layer"));
       }
-      row("Wake", text(() => form.wakeLength, (v) => { form.wakeLength = v; }, "2", "Refined wake length behind the body, in body lengths (0 = none)"));
+      row(t("Wake"), text(() => form.wakeLength, (v) => { form.wakeLength = v; }, "2", "Refined wake length behind the body, in body lengths (0 = none)"));
       row(
-        "Regions",
+        t("Regions"),
         multitext(
           () => form.regions,
           (v) => { form.regions = v; },
@@ -382,7 +382,7 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
         )
       );
       if (form.mode === "bodyFitted") {
-        row("Wall snap", check(() => form.snap, (v) => { form.snap = v; }, "Project the carved wall onto the surface and smooth it (uncheck to keep the carve)"));
+        row(t("Wall snap"), check(() => form.snap, (v) => { form.snap = v; }, "Project the carved wall onto the surface and smooth it (uncheck to keep the carve)"));
       }
       if (plan) {
         if (form.mode === "bodyFitted") {
@@ -394,10 +394,10 @@ export function renderWindTunnelPanel(container: HTMLElement, state: WindTunnelP
     }
     case "review": {
       const browse = button("Browse…", () => h.onPickFolder(), { disabled: busy });
-      row("Folder", text(() => form.outputFolder, (v) => { form.outputFolder = v; }, "where the mesh and case go", "Created if missing"), browse);
-      row("Name", text(() => form.stem, (v) => { form.stem = v; }, "tunnel", "File stem"));
-      row("Solver files", check(() => form.generateCase, (v) => { form.generateCase = v; }, "Also write ProjectParameters.json, the materials and MainKratos.py"));
-      row("Overwrite", check(() => form.overwrite, (v) => { form.overwrite = v; }, "Replace files of that name that already exist"));
+      row(t("Folder"), text(() => form.outputFolder, (v) => { form.outputFolder = v; }, "where the mesh and case go", "Created if missing"), browse);
+      row(t("Name"), text(() => form.stem, (v) => { form.stem = v; }, "tunnel", "File stem"));
+      row(t("Solver files"), check(() => form.generateCase, (v) => { form.generateCase = v; }, "Also write ProjectParameters.json, the materials and MainKratos.py"));
+      row(t("Overwrite"), check(() => form.overwrite, (v) => { form.overwrite = v; }, "Replace files of that name that already exist"));
       if (state.planning && !plan) note("Planning…");
       if (state.planError) note(state.planError, "error");
       if (plan) {
