@@ -28,7 +28,7 @@ import { planCaseMesh } from "./problemtype/caseMesh";
 import { resolveFieldSources } from "./problemtype/fieldSourceResolve";
 import { preflightCase } from "./problemtype/preflight";
 import { rulePreflightStates } from "./rulePartsIO";
-import { readHandoff } from "./problemtype/handoffFile";
+import { publishRecommendedSize, readHandoff } from "./problemtype/handoffFile";
 import { handoffIdentity } from "./problemtype/handoff";
 import { suggestHandoffAssignments } from "./problemtype/handoffSuggestions";
 import { materialTablesFromCase } from "./problemtype/materialsJsonPlot";
@@ -700,6 +700,12 @@ export class PtController {
         ...(handoff ? { handoff } : {}),
         ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
       files.push(...prepared.written.map(file => path.basename(file)));
+      // Publish the physics-based size advice into the CAD handoff beside
+      // the mesh (roadmap item 33 remainder); merged, never fabricated.
+      if (out.recommendedSize) {
+        const published = publishRecommendedSize(meshPath, { value: out.recommendedSize.firstCellHeight, rule: out.recommendedSize.rule });
+        if (published.published) files.push(path.basename(meshPath) + ".handoff.json");
+      }
       this.post({ type: "ptStatus", kind: "generated", files });
       const allWarnings = [...plan.warnings, ...fieldResolved.warnings, ...out.warnings];
       if (allWarnings.length > 0) {

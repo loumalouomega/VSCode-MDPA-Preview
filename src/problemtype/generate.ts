@@ -37,6 +37,7 @@ import { asNum, dottedModelPart, fieldDefault, flattenValues } from "./api";
 import { validateMaterialAssignment } from "./materialCatalog";
 import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
+import { adviseElementSize } from "./sizeAdvice";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, requiredApplications } from "./applications";
@@ -589,6 +590,11 @@ export async function generateCase(
   const driverScript = isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
   const mainScript = applicationCheckPy(applications) + mpiPrelude + driverScript;
 
+  // Physics-based size advice (roadmap item 33): computed from the same
+  // inputs case_validate reports; published into the handoff manifest by
+  // the caller, never into the case files themselves.
+  const recommendedSize = adviseElementSize(decl.id, values, state.materials, model.bounds.min, model.bounds.max);
+
   return {
     projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
     materials: materialsText,
@@ -601,6 +607,7 @@ export async function generateCase(
     applications,
     ...(loadMeasures.length > 0 ? { loadMeasures } : {}),
     ...(withAdditional.report ? { additionalSettings: withAdditional.report } : {}),
+    ...(recommendedSize ? { recommendedSize } : {}),
   };
 }
 
