@@ -1,0 +1,98 @@
+# Problemtype: MPM (material point)
+
+Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:reference` after changing it.
+
+<!-- BEGIN GENERATED: problemtype-mpm -->
+**MPM (material point)** (`mpm`) — Material point method: a body discretised into material points over a background grid (MPMApplication)
+
+- Analysis stage: `KratosMultiphysics.MPMApplication.mpm_analysis`
+- Root model part: `MPM_Material`
+- Materials file: `MpmMaterials.json`
+- Domain sizes: 2, 3
+
+## Sections
+
+### Problem data
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `solverType` | Solution type | enum | `"Dynamic"` |  | Dynamic, Static, Quasi-static |
+| `timeIntegrationMethod` | Time integration (dynamic) | enum | `"implicit"` |  | implicit, explicit |
+| `analysisType` | Linearity | enum | `"non_linear"` |  | linear, non_linear |
+| `schemeType` | Scheme (implicit dynamic) | enum | `"bossak"` |  | bossak, newmark |
+| `startTime` | Start time [s] | number | `0` | s |  |
+| `endTime` | End time [s] | number | `1` | s |  |
+| `timeStep` | Time step [s] | number | `0.01` | s |  |
+| `gravityEnabled` | Gravity | bool | `true` |  |  |
+| `gravityModulus` | Gravity modulus [m/s²] | number | `9.81` | m/s² |  |
+| `gravityDirection` | Gravity direction | vector3 | `[0,-1,0]` |  |  |
+| `convergenceCriterion` | Convergence criterion | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion |
+| `displacementRelativeTolerance` | Displacement relative tolerance | number | `0.0001` |  |  |
+| `displacementAbsoluteTolerance` | Displacement absolute tolerance | number | `1e-9` |  |  |
+| `residualRelativeTolerance` | Residual relative tolerance | number | `0.0001` |  |  |
+| `residualAbsoluteTolerance` | Residual absolute tolerance | number | `1e-9` |  |  |
+| `maxIteration` | Max iterations | int | `20` |  |  |
+| `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
+| `linearMaxIteration` | Max iterations | int | `200` |  |  |
+| `linearTolerance` | Tolerance | number | `1e-7` |  |  |
+| `preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
+| `echoLevel` | Echo level | int | `1` |  |  |
+
+## Conditions
+
+### Body (`body`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+### Grid (`grid`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+### Displacement (grid) (`displacement`)
+
+List: `constraints_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Value [m] | vector3 | `[0,0,0]` | m |  |
+| `fixedX` | Fix X | bool | `true` |  |  |
+| `fixedY` | Fix Y | bool | `true` |  |  |
+| `fixedZ` | Fix Z | bool | `true` |  |  |
+
+## Material laws
+
+### linearElasticPlaneStrain2D
+
+Constitutive law: `LinearElasticIsotropicPlaneStrain2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### linearElasticPlaneStress2D
+
+Constitutive law: `LinearElasticIsotropicPlaneStress2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### linearElastic3D
+
+Constitutive law: `LinearElasticIsotropic3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+<!-- END GENERATED: problemtype-mpm -->
