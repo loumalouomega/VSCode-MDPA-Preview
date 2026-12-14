@@ -205,6 +205,13 @@ function writeField(field: FieldData, lines: string[]): void {
 function writeSubModelPart(part: SubModelPart, lines: string[], indent: string): void {
   lines.push(`${indent}Begin SubModelPart ${part.name}`);
   const inner = indent + "  ";
+  if (part.data && part.data.length > 0) {
+    lines.push(`${inner}Begin SubModelPartData`);
+    for (const row of part.data) {
+      lines.push(row.value.length > 0 ? `${inner}  ${row.key} ${row.value}` : `${inner}  ${row.key}`);
+    }
+    lines.push(`${inner}End SubModelPartData`);
+  }
   const list = (tag: string, ids: Int32Array): void => {
     if (ids.length === 0) return;
     lines.push(`${inner}Begin ${tag}`);

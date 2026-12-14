@@ -18,6 +18,12 @@ export interface EntityBlock {
   connectivity: Int32Array;
 }
 
+/** One `Begin SubModelPartData` row: the key and the rest of the line verbatim. */
+export interface SubModelPartDataEntry {
+  key: string;
+  value: string;
+}
+
 export interface SubModelPart {
   name: string;
   nodeIds: Int32Array;
@@ -27,6 +33,13 @@ export interface SubModelPart {
   constraintIds: Int32Array;
   path: string;
   children: SubModelPart[];
+  /**
+   * Ordered `SubModelPartData` rows (roadmap item 69, DEM inlets/walls), kept
+   * verbatim so a round trip preserves the solver's own spelling. Absent when
+   * the source declared none (the common case) — never an empty array — so
+   * meshes without data are byte-identical to before this existed.
+   */
+  data?: SubModelPartDataEntry[];
 }
 
 export interface MetaBlock {

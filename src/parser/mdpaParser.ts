@@ -67,6 +67,7 @@ interface StagingSubModelPart {
   constraintIds: number[];
   path: string;
   children: StagingSubModelPart[];
+  data: { key: string; value: string }[];
 }
 
 interface Frame {
@@ -74,6 +75,8 @@ interface Frame {
   block?: StagingBlock;
   subModelPart?: StagingSubModelPart;
   listTarget?: { part: StagingSubModelPart; key: SubListKey };
+  /** A `Begin SubModelPartData` frame accumulating rows onto its part. */
+  smpDataTarget?: StagingSubModelPart;
   meta?: MetaBlock;
   field?: StagingField;
   /** Marks the frame as a `Begin Properties` block, whether or not it kept a set. */
@@ -171,6 +174,8 @@ function stagingToSubModelPart(s: StagingSubModelPart): SubModelPart {
     constraintIds: unionWithChildren(s.constraintIds, children, (c) => c.constraintIds),
     path: s.path,
     children,
+    // Never an empty array: a part without data stays byte-identical to before.
+    ...(s.data.length > 0 ? { data: s.data.map((d) => ({ ...d })) } : {}),
   };
 }
 
@@ -309,6 +314,19 @@ export class MdpaParserCore {
         this.blocks.push(block);
       }
       this.stack.push({ type: blockType, block });
+    } else if (blockType === "SubModelPartData") {
+      // A part's own data block (roadmap item 69, DEM inlets): rows accumulate
+      // verbatim onto the enclosing part. Outside any part it is inert.
+      const part = this.topSubModelPart();
+      if (!part) {
+        this.diagnostics.push({ line: this.lineNo, message: "SubModelPartData outside any SubModelPart." });
+        this.stack.push({ type: blockType });
+      } else {
+        const label = args.length ? `${blockType} ${args.join(" ")}` : blockType;
+        const metaBlock: MetaBlock = { label, lineCount: 0 };
+        this.meta.push(metaBlock);
+        this.stack.push({ type: blockType, meta: metaBlock, smpDataTarget: part });
+      }
     } else if (blockType === "SubModelPart") {
       const name = args[0] ?? "<unnamed>";
       const parent = this.topSubModelPart();
@@ -321,6 +339,7 @@ export class MdpaParserCore {
         constraintIds: [],
         path: parent ? `${parent.path}/${name}` : name,
         children: [],
+        data: [],
       };
       if (parent) {
         parent.children.push(part);
@@ -466,6 +485,10 @@ export class MdpaParserCore {
       if (!Number.isNaN(id)) {
         frame.listTarget.part[frame.listTarget.key].push(id);
       }
+    } else if (frame.smpDataTarget) {
+      if (frame.meta) frame.meta.lineCount++;
+      const key = tokens[0];
+      if (key) frame.smpDataTarget.data.push({ key, value: line.slice(key.length).trimStart() });
     } else if (frame.field) {
       if (frame.meta) frame.meta.lineCount++;
       this.parseFieldRecord(frame.field, tokens);
