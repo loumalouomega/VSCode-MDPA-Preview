@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.74.0] - 2026-12-14
+
+### Added
+
+- **OBJ parser in the Rust/WASM core (roadmap item 87, OBJ phase).** `mdpa-core` gains `parseObjBytes`: the staging scan plus polygon normalization mirrored from the TypeScript parser (fan triangulation, group block naming, identical diagnostics), dispatched from `parseObj` with the TS parser as oracle/fallback. Measured 2.14× on a 54.7 MB / 1M-face OBJ (`npm run bench:obj-wasm`); parity is pinned in `objParser.test.ts`. The earlier staging-only probe (1.55×, reverted) is superseded — the normalization tail was the missing half.
+
 ## [5.73.0] - 2026-12-14
 
 ### Fixed
@@ -1857,7 +1863,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...HEAD
+[5.74.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...v5.72.0
 [5.71.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...v5.71.0
