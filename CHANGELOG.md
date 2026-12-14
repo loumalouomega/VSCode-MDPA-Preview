@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.93.0] - 2026-12-14
+
+### Added
+
+- **Kratos Runs host messages localized (roadmap item 15, host increment 3).** `runTreeView.ts` toasts, confirmations and quick-pick placeholders now go through `t()` with es/fr/de/pt catalogue entries (26 new strings); parser-originated notes still pass through in English, and English output is unchanged.
+
 ## [5.92.0] - 2026-12-14
 
 ### Added
@@ -1971,7 +1977,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...HEAD
+[5.93.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...v5.93.0
 [5.92.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...v5.92.0
 [5.91.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...v5.91.0
 [5.90.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...v5.90.0
