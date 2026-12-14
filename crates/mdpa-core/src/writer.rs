@@ -286,7 +286,15 @@ fn write_field(fm: &WriteFieldMeta, fd: &WriteFieldData, out: &mut Vec<u8>) {
         if comps == 1 {
             push_num(out, fd.values[i]);
         } else {
-            out.push(b'(');
+            // Widths past a vector carry their size, as the pinned files spell
+            // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
+            if comps > 3 {
+                out.push(b'[');
+                out.extend_from_slice(ibuf.format(comps).as_bytes());
+                out.extend_from_slice(b"] (");
+            } else {
+                out.push(b'(');
+            }
             let base = i * comps;
             for k in 0..comps {
                 if k > 0 {

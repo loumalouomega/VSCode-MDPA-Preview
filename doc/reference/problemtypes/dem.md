@@ -73,6 +73,10 @@ List: `list_other_processes` — marks a SubModelPart, emits no process
 
 List: `list_other_processes` — marks a SubModelPart, emits no process
 
+### Clusters (`clusters`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
 ### Inlet (`inlet`)
 
 List: `list_other_processes` — marks a SubModelPart, emits no process
@@ -103,6 +107,19 @@ Constitutive law: —
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `1000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.2` |  |  |
 | `PARTICLE_SPHERICITY` | Particle sphericity | number | `1` |  |  |
+
+### clusterMaterial
+
+Constitutive law: —
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `PARTICLE_DENSITY` | Particle density [kg/m³] | number | `2500` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `1000000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.2` |  |  |
+| `PARTICLE_SPHERICITY` | Particle sphericity | number | `1` |  |  |
+| `clusterShape` | Cluster shape | enum | `"beadcluster3D"` |  | singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D |
+| `breakableCluster` | Breakable cluster | bool | `false` |  |  |
 
 ### wallMaterial
 

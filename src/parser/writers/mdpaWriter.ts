@@ -190,7 +190,9 @@ function writeField(field: FieldData, lines: string[]): void {
     } else {
       const comps: string[] = [];
       for (let k = 0; k < field.components; k++) comps.push(num(field.values[i * field.components + k]));
-      const vec = `(${comps.join(",")})`;
+      // Widths past a vector carry their size, as the pinned files spell
+      // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
+      const vec = field.components > 3 ? `[${field.components}] (${comps.join(",")})` : `(${comps.join(",")})`;
       if (isNodal) {
         const fixed = field.fixed ? field.fixed[i] : 0;
         lines.push(`  ${id} ${fixed} ${vec}`);
