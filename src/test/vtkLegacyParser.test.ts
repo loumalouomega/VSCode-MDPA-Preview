@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseVtk, parseVtkLegacyBinary } from "../parser/vtkLegacyParser";
+import { parseVtk, parseVtkLegacyBinary, parseVtkTs } from "../parser/vtkLegacyParser";
+import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
 
 // ---- Helpers -----------------------------------------------------------------
 
@@ -459,6 +460,28 @@ test("binary legacy: VECTORS and CELL_DATA FIELD arrays", () => {
   const stress = m.fields.find((f) => f.variable === "STRESS")!;
   assert.equal(stress.kind, "Elemental");
   assert.ok(Math.abs(stress.values[0] - 42) < 1e-6);
+});
+
+test("WASM staging matches the TS oracle across shapes (item 87 legacy-VTK phase)", { skip: !isMdpaWasmAvailable() }, () => {
+  const cases = [
+    vtkHeader() + "POINTS 4 float\n0 0 0 1 0 0 1 1 0 0 1 0\nCELLS 2 8\n3 0 1 2 3 0 2 3\nCELL_TYPES 2\n5 5\n",
+    vtkHeader() +
+      "POINTS 5 float\n0 0 0 1 0 0 1 1 0 0 1 0 0.5 0.5 0\nCELLS 3 12\n3 0 1 4 4 0 1 2 3 5 0 1 2 3 4\nCELL_TYPES 3\n5 9 5\nPOINT_DATA 5\nSCALARS temp float\nLOOKUP_TABLE default\n10 20 30 40 50\nVECTORS vel double\n1 0 0 0 1 0 0 0 1 1 1 1 2 2 2\nCELL_DATA 3\nFIELD FieldData 2\nstress 6 3 float\n1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18\nid int 1 3 int\n7 8 9\n",
+    vtkHeader() + "POINTS 2 float\n0 0 0 1 0 0\nCELLS 1 3\n2 0 1\nCELL_TYPES 1\n3\n",
+    "# vtk DataFile Version 3.0\ntitle\nBINARY\nDATASET UNSTRUCTURED_GRID\nPOINTS 1 float\n0 0 0\n",
+    vtkHeader() + "POINTS 3 float\n0 0 0 1 0 0 0 1 0\nCELLS 2 7\n3 0 1 2 2 0 1\nCELL_TYPES 1\n5\n",
+  ];
+  const shape = (m: ReturnType<typeof parseVtkTs>) => ({
+    nodeCount: m.nodeCount,
+    nodeIds: [...m.nodeIds],
+    coords: [...m.coords],
+    blocks: m.blocks.map((b) => [b.name, b.vtkCellType, b.count, b.stride, [...b.entityIds], [...b.connectivity]]),
+    fields: m.fields.map((f) => [f.variable, f.kind, f.components, f.numericType, [...f.ids], [...f.values]]),
+    diagnostics: m.diagnostics,
+  });
+  for (const text of cases) {
+    assert.deepEqual(shape(parseVtk(text)), shape(parseVtkTs(text)), `parity for ${JSON.stringify(text.slice(0, 50))}`);
+  }
 });
 
 test("binary legacy: truncated payload → diagnostic, no throw", () => {

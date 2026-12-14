@@ -198,6 +198,23 @@ export class WasmSurfaceTris {
 }
 
 /**
+ * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
+ */
+export class WasmVtkResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name, kind, components, tuples, numericType}], expansion: [i32], nCellsActual, diagnostics}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
@@ -216,3 +233,8 @@ export function parsePlyBytes(bytes: Uint8Array | number[]): WasmPlyResult | und
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  */
 export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
+
+/**
+ * Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
+ */
+export function parseVtkBytes(bytes: Uint8Array | number[]): WasmVtkResult | undefined;

@@ -83,7 +83,7 @@ pub(crate) fn js_number(token: &str) -> Result<f64, ObjError> {
 }
 
 /// JS `parseInt(token, 10)` (sign + leading digits), as the TS oracle's resolve.
-fn js_parse_int(token: &str) -> Option<i64> {
+pub(crate) fn js_parse_int(token: &str) -> Option<i64> {
     let b = token.as_bytes();
     let mut i = 0;
     let mut neg = false;
@@ -224,7 +224,7 @@ pub fn parse_obj(bytes: &[u8]) -> Result<ObjResult, ObjError> {
     let mut blocks: Vec<ObjBlock> = Vec::new();
     let mut next_id: i32 = 1;
     for g in &groups {
-        let (group_blocks, next) = build_blocks(&g.types, &g.offsets, &g.connectivity, &mut diagnostics, next_id);
+        let (group_blocks, _expansion, next) = build_blocks(&g.types, &g.offsets, &g.connectivity, &mut diagnostics, next_id);
         next_id = next;
         let single = group_blocks.len() == 1;
         for b in group_blocks {
@@ -259,7 +259,7 @@ pub(crate) fn build_blocks(
     connectivity: &[i32],
     diagnostics: &mut Vec<ObjDiagnostic>,
     start_id: i32,
-) -> (Vec<ObjBlock>, i32) {
+) -> (Vec<ObjBlock>, Vec<i32>, i32) {
     struct StagingBlk {
         cell_type: u32,
         stride: usize,
@@ -308,6 +308,7 @@ pub(crate) fn build_blocks(
     }
 
     let n_cells = types.len().min(offsets.len());
+    let mut expansion: Vec<i32> = Vec::with_capacity(n_cells);
     let mut conn_pos: usize = 0;
     for c in 0..n_cells {
         let end = offsets[c] as usize;
@@ -363,6 +364,7 @@ pub(crate) fn build_blocks(
                 }
             }
         }
+        expansion.push(gid - before);
         if gid == before {
             diagnostics.push(ObjDiagnostic {
                 line: 0,
@@ -381,7 +383,7 @@ pub(crate) fn build_blocks(
             connectivity: b.connectivity,
         })
         .collect();
-    (blocks, gid)
+    (blocks, expansion, gid)
 }
 
 #[cfg(test)]

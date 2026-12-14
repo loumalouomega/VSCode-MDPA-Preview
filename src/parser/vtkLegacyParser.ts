@@ -1,13 +1,14 @@
 const numericCategory = (type: string): "float" | "integer" => /^(float|double)$/i.test(type) ? "float" : "integer";
 import * as fs from "node:fs";
 import * as readline from "node:readline";
-import { FieldData, MdpaDiagnostic, MdpaModel } from "./types";
+import { EntityBlock, FieldData, MdpaDiagnostic, MdpaModel } from "./types";
 import {
   buildBlocksFromOffsets,
   expandCellField,
   finalizeModel,
 } from "./modelBuilder";
 import { binaryType } from "./binaryTypes";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 
 // ---- Helpers -----------------------------------------------------------------
 
@@ -335,8 +336,86 @@ function buildModel(
 
 // ---- Public API --------------------------------------------------------------
 
-/** Parse an ASCII legacy VTK string (DATASET UNSTRUCTURED_GRID) → MdpaModel. */
+/**
+ * Parse an ASCII legacy VTK string (DATASET UNSTRUCTURED_GRID) → MdpaModel.
+ * Uses the mdpa-core Rust/WASM parser when built (roadmap item 87,
+ * legacy-VTK phase); `parseVtkTs` is the oracle and fallback.
+ */
 export function parseVtk(text: string): MdpaModel {
+  const bytes = new TextEncoder().encode(text);
+  const model = parseVtkBytesWasm(bytes);
+  return model ?? parseVtkTs(text);
+}
+
+/** The WASM path for both `parseVtk` and the buffered `parseVtkFile` route. */
+function parseVtkBytesWasm(bytes: Uint8Array): MdpaModel | undefined {
+  const parse = loadMdpaWasm()?.parseVtkBytes;
+  if (!parse) return undefined;
+  return wasmOrFallback(
+    () => {
+      const res = parse(bytes);
+      if (!res) return undefined;
+      try {
+        return vtkModelFromWasm(res);
+      } finally {
+        freeQuietly(res);
+      }
+    },
+    () => undefined
+  );
+}
+
+function vtkModelFromWasm(res: {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  fieldValues(idx: number): Float64Array;
+}): MdpaModel {
+  const coords = res.coords();
+  const meta = JSON.parse(res.metaJson()) as {
+    blocks: { name: string; vtkCellType: number; stride: number; count: number }[];
+    fields: { name: string; kind: "Nodal" | "Elemental"; components: number; tuples: number; numericType: "float" | "integer" }[];
+    expansion: number[];
+    nCellsActual: number;
+    diagnostics: MdpaDiagnostic[];
+  };
+  const blocks: EntityBlock[] = meta.blocks.map((b, i) => ({
+    kind: "Elements" as const,
+    name: b.name,
+    vtkCellType: b.vtkCellType,
+    count: b.count,
+    stride: b.stride,
+    entityIds: res.blockEntityIds(i),
+    connectivity: res.blockConnectivity(i),
+  }));
+  const fields: FieldData[] = meta.fields.map((sf, i) => {
+    const ids = new Int32Array(sf.tuples);
+    for (let k = 0; k < sf.tuples; k++) ids[k] = k + 1;
+    let field: FieldData = {
+      numericType: sf.numericType,
+      kind: sf.kind,
+      variable: sf.name,
+      components: sf.components,
+      ids,
+      values: res.fieldValues(i),
+    };
+    if (sf.kind === "Elemental" && sf.tuples === meta.nCellsActual && !meta.expansion.every((e) => e === 1)) {
+      field = expandCellField(field, meta.expansion);
+    }
+    return field;
+  });
+  return finalizeModel({
+    nodeCount: coords.length / 3,
+    coords,
+    blocks,
+    fields,
+    diagnostics: meta.diagnostics,
+  });
+}
+
+/** The TypeScript ASCII legacy VTK parser: oracle and fallback for `parseVtk`. */
+export function parseVtkTs(text: string): MdpaModel {
   const parser = new VtkLegacyParser();
   for (const line of text.split(/\r?\n/)) {
     parser.feedLine(line);
@@ -486,6 +565,28 @@ export async function parseVtkFile(
   if (signal?.aborted) throw new Error("cancelled");
   const stat = await fs.promises.stat(fsPath);
   const totalBytes = stat.size;
+
+  // Buffered WASM route (roadmap item 87): the streaming parser below remains
+  // the fallback for anything the Rust parser does not mirror. The whole
+  // buffer is held either way once parsed (the staging arrays dwarf it).
+  if (loadMdpaWasm()?.parseVtkBytes) {
+    try {
+      const chunks: Buffer[] = [];
+      let read = 0;
+      for await (const chunk of fs.createReadStream(fsPath)) {
+        if (signal?.aborted) throw new Error("cancelled");
+        const buf = chunk as Buffer;
+        chunks.push(buf);
+        read += buf.length;
+        onProgress?.("read", read, totalBytes);
+      }
+      const model = parseVtkBytesWasm(new Uint8Array(Buffer.concat(chunks)));
+      if (model) return model;
+    } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.message === "cancelled")) throw err;
+      // Fall through to the streaming TS parser.
+    }
+  }
   let bytesRead = 0;
 
   return new Promise<MdpaModel>((resolve, reject) => {

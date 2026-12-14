@@ -402,7 +402,7 @@ pub fn parse_ply(buf: &[u8]) -> Result<PlyResult, PlyError> {
         diagnostics.push(ObjDiagnostic { line: 0, message: e });
     }
 
-    let (blocks, _) = build_blocks(&cell_types, &cell_offsets, &cell_conn, &mut diagnostics, 1);
+    let (blocks, _, _) = build_blocks(&cell_types, &cell_offsets, &cell_conn, &mut diagnostics, 1);
     let fields: Vec<PlyField> = field_order
         .iter()
         .filter_map(|name| {
