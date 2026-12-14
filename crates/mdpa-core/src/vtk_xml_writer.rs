@@ -279,7 +279,7 @@ impl VtkXmlWriter {
                         }
                     }
                     face_map.insert(cells.len(), faces.clone());
-                    cells.push(LaidOutCell { ty: VTK_POLYHEDRON, nodes: unique, kind: cell.kind });
+                    cells.push(LaidOutCell { ty: VTK_POLYHEDRON, nodes: unique, kind: cell.kind, block_index: cell.block_index });
                 }
                 None => cells.push(cell.clone()),
             }

@@ -80,6 +80,8 @@ pub struct LaidOutCell {
     pub ty: u32,
     pub nodes: Vec<usize>,
     pub kind: i32,
+    /// Index into the kind-sorted block list (TS `blockIndex`).
+    pub block_index: usize,
 }
 
 /// The shared cell layout (`buildCellLayout` in writerCommon.ts): kind-ordered
@@ -109,7 +111,7 @@ pub fn build_layout(
     let mut element_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
     let mut condition_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
     let mut geometry_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
-    for &bi in &order {
+    for (order_pos, &bi) in order.iter().enumerate() {
         let meta = &blocks_meta[bi];
         let Some(ty) = meta.vtk_cell_type else { continue };
         let data = &blocks[bi];
@@ -141,7 +143,7 @@ pub fn build_layout(
                     geometry_to_cell.insert(entity_id, cell_index);
                 }
             }
-            cells.push(LaidOutCell { ty, nodes, kind: meta.kind });
+            cells.push(LaidOutCell { ty, nodes, kind: meta.kind, block_index: order_pos });
         }
     }
     CellLayout {
