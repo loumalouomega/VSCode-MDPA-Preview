@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.82.0] - 2026-12-14
+
+### Added
+
+- **Display-geometry builder (linear path) in the Rust/WASM core (roadmap item 87, display phase).** `mdpa-core` gains `WasmDisplayBuilder`: point welding, verts/lines/polys routing, boundary-face cancellation in first-seen order, scalar arrays and pick maps — exactly identical to the TS oracle. `buildDisplayGeometry` takes an optional kernel; the webview supplies the web build via `wasmCore` (guarded, TS fallback) and curved builds keep the TS tessellation. Measured **4.44×** on 212k nodes / 1M tets end-to-end from the `Cell[]` stage (`npm run bench:display-wasm`); parity pinned in `displayGeometryWasmParity.test.ts`.
+
 ## [5.81.0] - 2026-12-14
 
 ### Added
@@ -1905,7 +1911,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...HEAD
+[5.82.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...v5.82.0
 [5.81.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...v5.81.0
 [5.80.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...v5.80.0
 [5.79.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...v5.79.0
