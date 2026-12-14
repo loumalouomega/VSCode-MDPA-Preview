@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.94.0] - 2026-12-14
+
+### Added
+
+- **Optional Python companion discovery (roadmap item 11, first increment).** `mesh_capabilities` now probes the configured Python (`companionPython` argument, else `$MDPA_PYTHON_COMPANION`, else the platform default; new `kratos.pythonCompanionPath` setting) for importable `meshio`/`meshioplusplus`/`zarr` and reports versions, format inventories and the writers only the companion has. Measured here: meshioplusplus 10.21.1 and classic meshio 5.3.5 carry no PMSH/Zarr/USD writer, so no companion-only operation exists to mirror yet — and absence is reported by name, never as available.
+
 ## [5.93.0] - 2026-12-14
 
 ### Added
@@ -1977,7 +1983,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...HEAD
+[5.94.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...v5.94.0
 [5.93.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...v5.93.0
 [5.92.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...v5.92.0
 [5.91.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...v5.91.0
