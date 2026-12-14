@@ -80,8 +80,15 @@ export function validatePlotRecipe(value: unknown): PlotRecipe {
       if (["pressureMoment", "reactionMoment"].includes(s.operation)) requireValue(s.referencePoint !== undefined, "Choose a moment reference point explicitly.");
     }
     if (s.type === "probe") {
-      requireValue(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 1000 && s.points.every((p: any) => Array.isArray(p) && p.length === 3 && p.every(number)) && text(s.variable), "Probe needs finite XYZ endpoints and a Nodal field.");
-      requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 2 && s.samples <= 100000), "Probe samples must be 2–100000.");
+      if (s.circle !== undefined) {
+        const c: any = s.circle;
+        requireValue(object(c) && Array.isArray(c.center) && c.center.length === 3 && c.center.every(number) && Array.isArray(c.axis) && c.axis.length === 3 && c.axis.every(number) && number(c.radius) && c.radius > 0 && (c.startAngleDegrees === undefined || number(c.startAngleDegrees)) && text(s.variable) && s.points === undefined, "Circle probe needs a finite center and axis, a positive radius and a Nodal field, and no points.");
+        requireValue(Math.hypot(c.axis[0], c.axis[1], c.axis[2]) > 0, "Circle probe axis must not be the zero vector.");
+        requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 3 && s.samples <= 100000), "Circle probe samples must be 3–100000.");
+      } else {
+        requireValue(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 1000 && s.points.every((p: any) => Array.isArray(p) && p.length === 3 && p.every(number)) && text(s.variable), "Probe needs finite XYZ endpoints and a Nodal field.");
+        requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 2 && s.samples <= 100000), "Probe samples must be 2–100000.");
+      }
     }
   }
   requireValue(Array.isArray(value.series) && value.series.length <= 64, "At most 64 plot series are supported.");

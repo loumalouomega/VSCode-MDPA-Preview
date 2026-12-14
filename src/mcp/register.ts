@@ -967,13 +967,19 @@ export function registerAllTools(server: McpServer): void {
     "mesh_probe",
     {
       description:
-        "Sample a NODAL field along a polyline: distance-versus-value rows for the quantitative question the Clip and Field panels answer only visually. `points` are the polyline's vertices (at least two); `samples` equidistant points (default 101, at most 100 000) are taken along it by arclength, both ends included, and the field is read at each by barycentric interpolation inside the mesh (meshio++). A sample is covered only when it lies inside the mesh AND every node of its cell carries a value — otherwise the value is null: a line that leaves the domain, or crosses a region the field was never written, shows as a gap, NEVER a fabricated 0 (for a surface mesh a point counts as covered when it projects inside a cell; its distance off the surface is not checked). A vector field returns one column per component, named like the data table's. A cell field is refused — average it to the nodes first. With allSteps it repeats the probe over EVERY step of the time series the file belongs to (filename-grouped, or in-file); a step that fails to parse is recorded as an error and skipped, never fatal. outputPath writes a .csv (with a leading `step` column for allSteps).",
+        "Sample a NODAL field along a polyline: distance-versus-value rows for the quantitative question the Clip and Field panels answer only visually. `points` are the polyline's vertices (at least two); `samples` equidistant points (default 101, at most 100 000) are taken along it by arclength, both ends included, and the field is read at each by barycentric interpolation inside the mesh (meshio++). Or pass `circle` ({center, axis, radius, startAngleDegrees?}) instead of `points` (exactly one of the two): positions around the circle (default 360, seam excluded), and each row also carries `anglesDegrees` — the theta column a polar plot needs (roadmap item 30 tail). A sample is covered only when it lies inside the mesh AND every node of its cell carries a value — otherwise the value is null: a line that leaves the domain, or crosses a region the field was never written, shows as a gap, NEVER a fabricated 0 (for a surface mesh a point counts as covered when it projects inside a cell; its distance off the surface is not checked). A vector field returns one column per component, named like the data table's. A cell field is refused — average it to the nodes first. With allSteps it repeats the probe over EVERY step of the time series the file belongs to (filename-grouped, or in-file); a step that fails to parse is recorded as an error and skipped, never fatal. outputPath writes a .csv (with a leading `step` column for allSteps).",
       inputSchema: {
         path: meshPath,
-        points: z.array(z.array(z.number()).length(3)).min(2).describe("The polyline's vertices, each [x, y, z]"),
+        points: z.array(z.array(z.number()).length(3)).min(2).optional().describe("The polyline's vertices, each [x, y, z] (exactly one of points/circle)"),
+        circle: z.object({
+          center: z.array(z.number()).length(3).describe("Circle centre [x, y, z]"),
+          axis: z.array(z.number()).length(3).describe("Circle axis direction (any non-zero vector)"),
+          radius: z.number().positive().describe("Circle radius in model units"),
+          startAngleDegrees: z.number().optional().describe("Angle of the first sample about the axis, degrees (default 0)"),
+        }).optional().describe("Revolved probe circle instead of a polyline (exactly one of points/circle)"),
         variable: z.string().describe("A nodal or integration-point field"),
-        location: z.enum(["Nodal", "integrationPoint"]).optional().describe('Field location ("Nodal" default, or "integrationPoint" for nearestGaussPoint)'),
-        samples: z.number().int().min(2).max(100000).optional().describe("Samples along the path (default 101)"),
+        location: z.enum(["Nodal", "integrationPoint"]).optional().describe('Field location ("Nodal" default, or "integrationPoint" for nearestGaussPoint; integrationPoint needs points, not circle)'),
+        samples: z.number().int().min(2).max(100000).optional().describe("Samples along the path (default 101 for a polyline, 360 for a circle)"),
         allSteps: z.boolean().optional().describe("Repeat over every step of the time series"),
         outputPath: z.string().optional().describe("Write the table as .csv"),
       },
@@ -1011,7 +1017,7 @@ export function registerAllTools(server: McpServer): void {
         path: meshPath,
         points: z.array(z.array(z.number()).length(3)).length(2).describe("Two endpoints [[x0,y0,z0], [x1,y1,z1]]"),
         variable: z.string().min(1).describe("Nodal stress tensor variable (4, 6 or 9 components)"),
-        samples: z.number().int().min(2).max(100000).optional().describe("Samples along the path (default 101)"),
+        samples: z.number().int().min(2).max(100000).optional().describe("Samples along the path (default 101 for a polyline, 360 for a circle)"),
         timeStep,
         outputPath: z.string().optional().describe("Write per-sample linearised stress table as .csv"),
       },
