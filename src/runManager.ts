@@ -56,7 +56,7 @@ import {
 import { PreparedStopSentinel, prepareStopSentinel, removeStopFile, writeStopFile } from "./problemtype/stopSentinel";
 import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
 import { parseRecentList } from "./recentMeshesCore";
-import { preparedApplications } from "./problemtype/preparation";
+import { preparedApplications, preparedPythonModules } from "./problemtype/preparation";
 import { probeKratosApplications } from "./problemtype/kratosAppProbe";
 import { describeMissingApplications } from "./problemtype/applications";
 
@@ -195,11 +195,13 @@ export class RunManager implements vscode.Disposable {
     // The applications the case needs, recorded at generation; a probe that
     // cannot answer lets the launch proceed to the driver's own check.
     const applications = preparedApplications(req.caseDir);
-    if (applications) {
+    const pythonModules = preparedPythonModules(req.caseDir);
+    if (applications || pythonModules) {
       const probe = await probeKratosApplications({
         python: req.python,
         envDelta: req.envDelta,
-        applications,
+        applications: applications ?? [],
+        modules: pythonModules ?? [],
         cwd: req.caseDir,
       });
       if (probe.missing.length > 0) {

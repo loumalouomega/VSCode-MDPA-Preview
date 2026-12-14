@@ -228,7 +228,7 @@ import {
 import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
 import { publishRecommendedSize, readHandoff } from "../problemtype/handoffFile";
 import { handoffIdentity } from "../problemtype/handoff";
-import { materializeExtraFileRefs, preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
+import { materializeExtraFileRefs, preparedNames, preparedApplications, preparedPythonModules, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
 import { planRunWorkspace, snapshotRunInputs } from "../problemtype/runWorkspace";
 import { compareRuns } from "../problemtype/runCompare";
 import { probeKratosApplications } from "../problemtype/kratosAppProbe";
@@ -4585,6 +4585,7 @@ export async function caseValidate(args: {
       python: args.python || defaultPythonPath(process.platform),
       envDelta,
       applications: report.applications,
+      modules: report.pythonModules ?? [],
     });
     install = {
       checked: probe.unavailable === undefined,
@@ -5404,8 +5405,9 @@ export async function caseRun(args: {
   // The Kratos applications the case needs, recorded at generation. A probe
   // that cannot answer lets the launch proceed to the driver's own check.
   const applications = preparedApplications(caseDir);
-  if (applications) {
-    const probe = await probeKratosApplications({ python, envDelta, applications, cwd: caseDir });
+  const pythonModules = preparedPythonModules(caseDir);
+  if (applications || pythonModules) {
+    const probe = await probeKratosApplications({ python, envDelta, applications: applications ?? [], modules: pythonModules ?? [], cwd: caseDir });
     if (probe.missing.length > 0) {
       const message = describeMissingApplications(probe.missing);
       if (owned) updateExecution(owned, { state: "failed", message });

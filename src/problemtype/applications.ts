@@ -145,6 +145,31 @@ if _kkss_missing:
 `;
 }
 
+/** The plain Python modules a declaration requires for these values (item 77). */
+export function declaredPythonModules(
+  declared: RequiredApplication[] | undefined,
+  values: Record<string, JsonValue>,
+  collectionValues: readonly Record<string, JsonValue>[] = []
+): string[] {
+  return declaredApplications(declared, values, collectionValues);
+}
+
+/** Problems with a declaration's `pythonDependencies` list (plain module names). */
+export function pythonModuleDeclarationProblems(declared: unknown): string[] {
+  if (declared === undefined) return [];
+  if (!Array.isArray(declared)) return ["pythonDependencies must be a list"];
+  const out: string[] = [];
+  declared.forEach((entry, i) => {
+    const name = typeof entry === "string" ? entry : (entry as { application?: unknown })?.application;
+    if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name)) {
+      out.push(`pythonDependencies[${i}]: expected a plain Python module name such as "tensorflow"`);
+    }
+    const when = typeof entry === "object" && entry ? (entry as { when?: unknown }).when : undefined;
+    if (when !== undefined && (typeof when !== "object" || when === null)) out.push(`pythonDependencies[${i}].when must be a visibility rule`);
+  });
+  return out;
+}
+
 /** The exit code the prelude uses for a missing application. */
 export const MISSING_APPLICATION_EXIT_CODE = 3;
 
@@ -153,6 +178,18 @@ export function describeMissingApplications(missing: readonly string[]): string 
   if (missing.includes("KratosMultiphysics")) {
     return "Kratos (KratosMultiphysics) cannot be imported with the configured Python. Install it or set kratos.installPath / kratos.pythonPath.";
   }
-  const list = missing.join(", ");
-  return `The case needs Kratos application${missing.length === 1 ? "" : "s"} that the configured Python cannot import: ${list}. Install ${missing.length === 1 ? "it" : "them"} (pip install Kratos<Name>) or point kratos.installPath at a build that has ${missing.length === 1 ? "it" : "them"}.`;
+  const modules = missing.filter((m) => /^[a-z_]/.test(m));
+  const apps = missing.filter((m) => !/^[a-z_]/.test(m));
+  const parts: string[] = [];
+  if (apps.length > 0) {
+    parts.push(
+      `The case needs Kratos application${apps.length === 1 ? "" : "s"} that the configured Python cannot import: ${apps.join(", ")}. Install ${apps.length === 1 ? "it" : "them"} (pip install Kratos<Name>) or point kratos.installPath at a build that has ${apps.length === 1 ? "it" : "them"}.`
+    );
+  }
+  if (modules.length > 0) {
+    parts.push(
+      `It also needs Python module${modules.length === 1 ? "" : "s"} the configured Python cannot import: ${modules.join(", ")}. Install ${modules.length === 1 ? "it" : "them"} into that interpreter.`
+    );
+  }
+  return parts.join(" ");
 }

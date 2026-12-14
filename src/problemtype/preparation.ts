@@ -33,6 +33,11 @@ export interface PreparationReport {
    */
   applications?: string[];
   /**
+   * Plain Python modules the case needs beyond Kratos applications (roadmap
+   * item 77: TensorFlow for ANN ROM training). Absent when none / older record.
+   */
+  pythonModules?: string[];
+  /**
    * Total-force loads and the undeformed length/area each was divided by
    * (roadmap item 42). Absent when no load used the mode.
    */
@@ -112,6 +117,8 @@ export function parsePreparationReport(text: string): PreparationReport {
       !plainName(primary) || !plainName(driver) ||
       (value.applications !== undefined && !(Array.isArray(value.applications) &&
         value.applications.every((a: unknown) => typeof a === "string" && APPLICATION_NAME.test(a)))) ||
+      (value.pythonModules !== undefined && !(Array.isArray(value.pythonModules) &&
+        value.pythonModules.every((a: unknown) => typeof a === "string" && /^[A-Za-z_][A-Za-z0-9_.]*$/.test(a)))) ||
       !value.inputs.some((v: any) => v.name === driver && v.revision === value.producer.scriptRevision) ||
       !value.inputs.some((v: any) => v.name === primary) ||
       !value.settings || value.settings.problemtypeId !== value.problemtype ||
@@ -159,6 +166,15 @@ export function preparedNames(directory: string): { primaryDocument: string; dri
 export function preparedApplications(directory: string): string[] | undefined {
   try {
     return parsePreparationReport(fs.readFileSync(path.join(directory, PREPARATION_FILE), "utf8")).applications;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The plain Python modules a prepared case needs (item 77); undefined when none recorded. */
+export function preparedPythonModules(directory: string): string[] | undefined {
+  try {
+    return parsePreparationReport(fs.readFileSync(path.join(directory, PREPARATION_FILE), "utf8")).pythonModules;
   } catch {
     return undefined;
   }
@@ -226,6 +242,7 @@ export function writePreparedCase(options: {
     problemtype: runtime.decl.id, sourceMesh: mesh(options.sourcePath), solverMesh: mesh(options.solverMeshPath),
     primaryDocument: generated.primaryDocumentName, driverScript: generated.driverScriptName,
     ...(generated.applications ? { applications: [...generated.applications] } : {}),
+    ...(generated.pythonModules ? { pythonModules: [...generated.pythonModules] } : {}),
     ...(generated.loadMeasures ? { loadMeasures: generated.loadMeasures.map((m) => ({ ...m })) } : {}),
     ...(options.run ? { run: { ...options.run } } : {}),
     ...(options.handoff ? { handoff: { ...options.handoff } } : {}),

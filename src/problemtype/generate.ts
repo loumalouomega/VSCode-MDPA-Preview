@@ -41,7 +41,7 @@ import { adviseElementSize } from "./sizeAdvice";
 import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
-import { applicationCheckPy, requiredApplications } from "./applications";
+import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
 import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
@@ -573,6 +573,7 @@ export async function generateCase(
   }
   const finalParameters = withAdditional.primary as JsonObject;
   const finalExtraFiles = withAdditional.extraFiles;
+  const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
     decl,
     values,
@@ -582,8 +583,9 @@ export async function generateCase(
     ],
     state.materials,
     // Collection entry values, for `when` rules over entry fields (item 77).
-    Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values))
+    collectionValues
   );
+  const pythonModules = declaredPythonModules(decl.pythonDependencies, values, collectionValues);
   if (state.parallel) applications.push(...MPI_APPLICATIONS.filter((a) => !applications.includes(a)));
   applications.sort();
   // The prelude checks the applications before the driver reads or writes anything.
@@ -628,6 +630,7 @@ export async function generateCase(
     ...(withAdditional.report ? { additionalSettings: withAdditional.report } : {}),
     ...(recommendedSize ? { recommendedSize } : {}),
     ...(extraFileRefs.length > 0 ? { extraFileRefs } : {}),
+    ...(pythonModules.length > 0 ? { pythonModules } : {}),
   };
 }
 

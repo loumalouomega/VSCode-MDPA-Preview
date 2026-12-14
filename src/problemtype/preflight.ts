@@ -94,6 +94,8 @@ export interface PreflightReport {
   findings: Finding[];
   /** The Kratos applications the case needs (from the dry run); absent when it was refused. */
   applications?: string[];
+  /** Plain Python modules the case needs (item 77); absent when none/refused. */
+  pythonModules?: string[];
   /** Paths the case's additional settings override (roadmap item 80); absent when none. */
   overrides?: AdditionalSettingsOverride[];
 }
@@ -333,6 +335,7 @@ export async function preflightCase(
   const dryState = patchCheck.problems.length > 0 ? withoutInvalidAdditionalSettings(state, patchCheck) : state;
 
   let applications: string[] | undefined;
+  let pythonModules: string[] | undefined;
   let generatedParameters: string | undefined;
   const overrides: AdditionalSettingsOverride[] = [];
   // --- 1. Dry run of the generator: everything it refuses on is an error. ---
@@ -341,6 +344,7 @@ export async function preflightCase(
     for (const w of plan.warnings) add("warning", "plan-warning", w);
     const out = await generateCase(runtime, plan.caseModel, dryState, plan.caseStem);
     applications = out.applications;
+    pythonModules = out.pythonModules;
     generatedParameters = out.projectParameters;
     for (const document of out.additionalSettings?.documents ?? []) {
       for (const change of document.changes) {
@@ -612,5 +616,5 @@ export async function preflightCase(
     .map((x) => x.f);
   const counts: Record<FindingSeverity, number> = { error: 0, warning: 0, info: 0 };
   for (const f of ordered) counts[f.severity]++;
-  return { ok: counts.error === 0, counts, findings: ordered, ...(applications ? { applications } : {}), ...(overrides.length > 0 ? { overrides } : {}) };
+  return { ok: counts.error === 0, counts, findings: ordered, ...(applications ? { applications } : {}), ...(pythonModules ? { pythonModules } : {}), ...(overrides.length > 0 ? { overrides } : {}) };
 }
