@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.75.0] - 2026-12-14
+
+### Added
+
+- **PLY parser in the Rust/WASM core (roadmap item 87, PLY phase).** `mdpa-core` gains `parsePlyBytes` mirroring the TS parser whole (header walk with fallback for unmirrored diagnostics, ASCII token stream, binary LE/BE scalar reads, element loops and skip diagnostics, normalization via the OBJ phase's block builder), dispatched from `parsePly` with the TS parser as oracle. Measured on 1.26M verts / 2M faces: ascii **1.79×**, binary **3.14×** (`npm run bench:ply-wasm`); parity pinned in `plyParser.test.ts`.
+
 ## [5.74.0] - 2026-12-14
 
 ### Added
@@ -1863,7 +1869,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...HEAD
+[5.75.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...v5.72.0
