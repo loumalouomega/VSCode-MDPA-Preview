@@ -7,7 +7,8 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  * temperature, initial temperature, heat fluxes and the thermal-face process.
  */
 
-import { defineProblemtype, asBool, asNum, asStr } from "../api";
+import { defineProblemtype, asBool, asNum, asStr, dottedModelPart } from "../api";
+import { STILL_AIR_MODULE, STILL_AIR_PROCESS, stillAirProcessPy } from "../stillAirDriver";
 import { JsonObject, JsonValue } from "../types";
 import {
   INITIAL,
@@ -204,6 +205,14 @@ export const convectionDiffusion = defineProblemtype(
             min: 0,
             visibleWhen: { field: "addConvection", equals: true },
           },
+          { id: "stillAir", label: "Still-air correlations (update coefficient per step)", type: "bool", default: false, visibleWhen: { field: "addConvection", equals: true } },
+          {
+            id: "gravity",
+            label: "Gravity [m/s²]",
+            type: "vector3",
+            default: [0, -9.81, 0],
+            visibleWhen: [{ field: "addConvection", equals: true }, { field: "stillAir", equals: true }],
+          },
         ],
         processTemplate: {
           python_module: "apply_thermal_face_process",
@@ -278,6 +287,38 @@ export const convectionDiffusion = defineProblemtype(
         settings.element_replace_settings = { element_name: "LaplacianElement", condition_name: "ThermalFace" };
       }
       return settings;
+    },
+    // Still-air (roadmap item 108): register the generated driver process per
+    // still-air thermal-face assignment and write its module beside the case.
+    postProcess: (projectParameters, ctx) => {
+      const entries = ctx.assignments
+        .filter((a) => a.conditionId === "thermalFace" && a.values.stillAir === true)
+        .map((a) => ({
+          python_module: STILL_AIR_MODULE,
+          process_name: STILL_AIR_PROCESS,
+          Parameters: {
+            model_part_name: dottedModelPart(ctx.modelPartName, a.smpPath),
+            ambient_temperature: asNum(a.values.ambientTemperature, 273.15),
+            gravity: (Array.isArray(a.values.gravity) ? a.values.gravity : [0, -9.81, 0]) as JsonValue,
+          },
+        }));
+      if (entries.length === 0) return projectParameters;
+      const processes = (projectParameters.processes ?? {}) as JsonObject;
+      const other = (processes.list_other_processes as JsonValue[] | undefined) ?? [];
+      return { ...projectParameters, processes: { ...processes, list_other_processes: [...other, ...entries] } };
+    },
+    extraFiles: async (ctx) =>
+      ctx.assignments.some((a) => a.conditionId === "thermalFace" && a.values.stillAir === true)
+        ? [{ name: `${STILL_AIR_MODULE}.py`, content: stillAirProcessPy() }]
+        : [],
+    validate: (ctx) => {
+      const problems: string[] = [];
+      for (const a of ctx.assignments) {
+        if (a.conditionId === "thermalFace" && a.values.stillAir === true && a.values.addConvection !== true) {
+          problems.push(`Still air on "${a.smpPath}": enable "Add ambient convection" first — the correlations update the convection coefficient.`);
+        }
+      }
+      return problems;
     },
   }
 );

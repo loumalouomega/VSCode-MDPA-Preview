@@ -292,6 +292,8 @@ List: `constraints_process_list`
 | `emissivity` | Emissivity | number | `0` |  |  |
 | `addConvection` | Add ambient convection | bool | `false` |  |  |
 | `convectionCoefficient` | Convection coefficient [W/(m²·K)] | number | `0` |  |  |
+| `stillAir` | Still-air correlations (update coefficient per step) | bool | `false` |  |  |
+| `gravity` | Gravity [m/s²] | vector3 | `[0,-9.81,0]` |  |  |
 
 ### Fluid thermal interface (`fluidThermalInterface`)
 
@@ -345,6 +347,8 @@ List: `solid_constraints_process_list`
 | `emissivity` | Emissivity | number | `0` |  |  |
 | `addConvection` | Add ambient convection | bool | `false` |  |  |
 | `convectionCoefficient` | Convection coefficient [W/(m²·K)] | number | `0` |  |  |
+| `stillAir` | Still-air correlations (update coefficient per step) | bool | `false` |  |  |
+| `gravity` | Gravity [m/s²] | vector3 | `[0,-9.81,0]` |  |  |
 
 ### Solid thermal interface (`solidThermalInterface`)
 
