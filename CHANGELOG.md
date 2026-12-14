@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.73.0] - 2026-12-14
+
+### Fixed
+
+- **`.post.bin` eigenvector results now read (roadmap item 48a).** Reproduced against a committed solver-written fixture: meshio++'s `gid` reader returns the mesh from a binary GiD post file but none of its result fields, so mode shapes never reached the viewer. A native GiD binary reader (host-side, meshio++ fallback) now surfaces nodal scalar/vector results (dropping the records' 4th magnitude float) and Gauss-point matrix results as integration fields — the KKSS VTK-rewrite workaround is no longer needed for these files.
+
 ## [5.72.0] - 2026-12-14
 
 ### Added
@@ -1851,7 +1857,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...HEAD
+[5.73.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...v5.73.0
 [5.72.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...v5.72.0
 [5.71.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...v5.71.0
 [5.70.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...v5.70.0
