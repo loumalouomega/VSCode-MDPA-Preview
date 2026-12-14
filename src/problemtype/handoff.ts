@@ -35,11 +35,32 @@ export interface HandoffGroup {
   elementCount: number;
 }
 
+export interface HandoffMaterial {
+  name?: string;
+  density?: number;
+  youngModulus?: number;
+  poissonRatio?: number;
+  viscosity?: number;
+  kinematicViscosity?: number;
+  conductivity?: number;
+  specificHeat?: number;
+  expansionCoefficient?: number;
+  values?: Record<string, number>;
+}
+
 export interface HandoffPart {
   name: string;
   /** `empty`: the Part had no entities; `unresolved`: entities landed in no group. */
   status: "resolved" | "unresolved" | "empty";
   groups: HandoffGroup[];
+  /** Optional simulation role hint from CAD-Preview (e.g. "inlet", "outlet", "wall", "fixedSupport"). */
+  role?: string;
+  /** Optional material hint for this Part. */
+  material?: HandoffMaterial;
+  /** Optional named local coordinate system. */
+  localAxes?: string;
+  /** Optional recommended element size from CAD-Preview. */
+  recommendedElementSize?: number;
 }
 
 /** The fields this consumer uses; everything else in the file is ignored. */
@@ -53,6 +74,8 @@ export interface HandoffManifest {
   mesh: { nodeCount: number; elementCount: number };
   outputs: Array<{ path: string; format: string; sha256: string }>;
   parts: HandoffPart[];
+  /** Optional top-level material hint from CAD-Preview. */
+  material?: HandoffMaterial;
   coverage: {
     emptyParts: string[];
     unresolvedParts: string[];
@@ -82,6 +105,38 @@ export function handoffPath(meshFsPath: string): string {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+function parseHandoffMaterial(raw: unknown): HandoffMaterial | undefined {
+  if (!isObject(raw)) return undefined;
+  const optNum = (v: unknown): number | undefined =>
+    typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  const out: HandoffMaterial = {};
+  if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim();
+  const density = optNum(raw.density);
+  if (density !== undefined) out.density = density;
+  const youngModulus = optNum(raw.youngModulus);
+  if (youngModulus !== undefined) out.youngModulus = youngModulus;
+  const poissonRatio = optNum(raw.poissonRatio);
+  if (poissonRatio !== undefined) out.poissonRatio = poissonRatio;
+  const viscosity = optNum(raw.viscosity);
+  if (viscosity !== undefined) out.viscosity = viscosity;
+  const kinematicViscosity = optNum(raw.kinematicViscosity);
+  if (kinematicViscosity !== undefined) out.kinematicViscosity = kinematicViscosity;
+  const conductivity = optNum(raw.conductivity);
+  if (conductivity !== undefined) out.conductivity = conductivity;
+  const specificHeat = optNum(raw.specificHeat);
+  if (specificHeat !== undefined) out.specificHeat = specificHeat;
+  const expansionCoefficient = optNum(raw.expansionCoefficient);
+  if (expansionCoefficient !== undefined) out.expansionCoefficient = expansionCoefficient;
+  if (isObject(raw.values)) {
+    const vals: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw.values)) {
+      if (typeof v === "number" && Number.isFinite(v)) vals[k] = v;
+    }
+    if (Object.keys(vals).length > 0) out.values = vals;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * Tolerant parse of a v1 handoff. Returns null for anything else, so a stray
  * JSON file named like a manifest is reported rather than misread.
@@ -103,22 +158,33 @@ export function parseHandoff(text: string): HandoffManifest | null {
     .map((o) => ({ path: o.path as string, format: typeof o.format === "string" ? o.format : "", sha256: typeof o.sha256 === "string" ? o.sha256 : "" }));
   const parts: HandoffPart[] = raw.parts
     .filter((p): p is Record<string, unknown> => isObject(p) && typeof p.name === "string" && p.name.length > 0)
-    .map((p) => ({
-      name: p.name as string,
-      status: p.status === "resolved" || p.status === "unresolved" || p.status === "empty" ? p.status : "unresolved",
-      groups: Array.isArray(p.groups)
-        ? p.groups.filter(isObject).map((g) => ({
-            dim: number(g.dim),
-            physicalTag: number(g.physicalTag),
-            entityCount: number(g.entityCount),
-            elementCount: number(g.elementCount),
-          }))
-        : [],
-    }));
+    .map((p) => {
+      const partMat = parseHandoffMaterial(p.material);
+      const part: HandoffPart = {
+        name: p.name as string,
+        status: p.status === "resolved" || p.status === "unresolved" || p.status === "empty" ? p.status : "unresolved",
+        groups: Array.isArray(p.groups)
+          ? p.groups.filter(isObject).map((g) => ({
+              dim: number(g.dim),
+              physicalTag: number(g.physicalTag),
+              entityCount: number(g.entityCount),
+              elementCount: number(g.elementCount),
+            }))
+          : [],
+      };
+      if (typeof p.role === "string" && p.role.trim()) part.role = p.role.trim();
+      if (partMat) part.material = partMat;
+      if (typeof p.localAxes === "string" && p.localAxes.trim()) part.localAxes = p.localAxes.trim();
+      if (typeof p.recommendedElementSize === "number" && Number.isFinite(p.recommendedElementSize) && p.recommendedElementSize > 0) {
+        part.recommendedElementSize = p.recommendedElementSize;
+      }
+      return part;
+    });
   const coverage = isObject(raw.coverage) ? raw.coverage : {};
   const mesh = isObject(raw.mesh) ? raw.mesh : {};
   const unit = isObject(raw.unit) ? raw.unit : {};
   const replay = isObject(raw.replay) ? raw.replay : {};
+  const topMat = parseHandoffMaterial(raw.material);
   return {
     version: 1,
     kind: "cad-preview-handoff",
@@ -128,6 +194,7 @@ export function parseHandoff(text: string): HandoffManifest | null {
     mesh: { nodeCount: number(mesh.nodeCount), elementCount: number(mesh.elementCount) },
     outputs,
     parts,
+    ...(topMat ? { material: topMat } : {}),
     coverage: {
       emptyParts: strings(coverage.emptyParts),
       unresolvedParts: strings(coverage.unresolvedParts),

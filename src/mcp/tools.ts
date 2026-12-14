@@ -1566,6 +1566,73 @@ export async function meshFitCadIterate(args: { path: string; options?: Record<s
   return out;
 }
 
+/** mesh_adapt (roadmap item 67): adapt a mesh to a Nodal result field and write the adapted mesh + optional CAD-Preview size map. */
+export async function meshAdapt(
+  args: {
+    path: string;
+    outputPath: string;
+    variable: string;
+    mode?: "error" | "hessian";
+    hMin: number;
+    hMax: number;
+    targetElements?: number;
+    sizeMapPath?: string;
+    provenance?: ProvenanceMode;
+    verify?: boolean;
+  },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { adaptToResultRecipe } = await import("../parser/adaptRecipe");
+  const crypto = await import("node:crypto");
+  const absIn = path.resolve(args.path);
+  const sourceResultHash = crypto.createHash("sha256").update(fs.readFileSync(absIn)).digest("hex");
+  const loaded = await loadMesh(absIn, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const ruleEval = evaluatedRules(loaded.model, absIn);
+  const r = await adaptToResultRecipe(loaded.model, {
+    variable: args.variable,
+    mode: args.mode,
+    hMin: args.hMin,
+    hMax: args.hMax,
+    targetElements: args.targetElements,
+    rules: ruleEval.rules,
+    sourceResultHash,
+  });
+  const warnings: string[] = [...ruleEval.warnings];
+  const written = await writeModelReported(
+    r.model,
+    args.outputPath,
+    loaded.sourceText,
+    undefined,
+    warnings,
+    {
+      sourceFile: args.path,
+      ops: [{ op: "adapt", parameters: { variable: args.variable, mode: args.mode ?? "error", hMin: args.hMin, hMax: args.hMax } }],
+      provenance: args.provenance,
+      verify: args.verify,
+    }
+  );
+  let sizeMapPath: string | undefined;
+  if (args.sizeMapPath) {
+    sizeMapPath = path.resolve(args.sizeMapPath);
+    fs.mkdirSync(path.dirname(sizeMapPath), { recursive: true });
+    fs.writeFileSync(sizeMapPath, JSON.stringify(r.sizeMap, null, 2), "utf8");
+  }
+  return {
+    path: args.path,
+    outputPath: written.path,
+    ...(sizeMapPath ? { sizeMapPath } : {}),
+    sourceResultHash,
+    metricBounds: r.metricBounds,
+    elementCounts: r.elementCounts,
+    subModelParts: r.subModelParts,
+    ruleChanges: r.ruleChanges,
+    emptyRules: r.emptyRules,
+    summary: r.summary,
+    report: written.report,
+    warnings,
+  };
+}
+
 /**
  * mesh_compare: how two meshes differ, structurally and per field, matched by
  * ENTITY ID (see meshCompare.ts for why this is native rather than meshio++'s
@@ -4085,8 +4152,20 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     if (!a || !b) throw new Error(`No evaluated series ${!a ? d.from : d.to}.`);
     return sectionDifference(a, b);
   });
+  let worstPart: { region: string; utilisation: number } | undefined;
+  if (args.preset === "worstUtilisation") {
+    let bestVal = -Infinity;
+    for (const s of dataset.series) {
+      for (const pt of s.points) {
+        if (pt.y !== null && Number.isFinite(pt.y) && pt.y > bestVal) {
+          bestVal = pt.y;
+          worstPart = { region: s.name, utilisation: pt.y };
+        }
+      }
+    }
+  }
   const limit = Math.min(10000, Math.max(1, Math.floor(args.limit ?? 100)));
-  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
+  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
 }
 
 // --- problemtype catalog ------------------------------------------------------
@@ -4361,6 +4440,15 @@ export async function caseValidate(args: {
     fieldSourceIssues = [err instanceof Error ? err.message : String(err)];
   }
   const issues = [...report.findings.filter((f) => f.severity === "error").map((f) => f.message), ...fieldSourceIssues];
+  const handoffRead = readHandoff(args.meshPath);
+  const { suggestHandoffAssignments } = await import("../problemtype/handoffSuggestions");
+  const handoffSuggestions = suggestHandoffAssignments(
+    handoffRead.manifest,
+    runtime.decl,
+    model,
+    restartCheck.state,
+    loadMaterialLibrary(args.workspaceDirs).presets
+  );
   return {
     ok: report.ok && fieldSourceIssues.length === 0,
     problemtype: ptId,
@@ -4381,6 +4469,9 @@ export async function caseValidate(args: {
     ],
     // Paths the additional settings override (roadmap item 80); empty when none.
     overrides: report.overrides ?? [],
+    ...(handoffSuggestions.suggestions.length > 0 || handoffSuggestions.unusedRoles.length > 0
+      ? { handoffSuggestions }
+      : {}),
     // Recommended element size and the inputs it came from; absent when the problemtype has no defensible rule.
     ...(() => {
       const a = adviseElementSize(runtime.decl.id, flattenValues(runtime.decl, state), state.materials, model.bounds.min, model.bounds.max);
@@ -4498,6 +4589,8 @@ export async function caseGenerate(args: {
   state?: unknown;
   casePath?: string;
   workspaceDirs?: string[];
+  /** Apply suggested condition and material assignments from `<mesh>.handoff.json` (roadmap item 72). */
+  applyHandoffSuggestions?: boolean;
   /** Recorded in kkss-preparation-v1.json when the case is prepared inside an isolated run. */
   run?: PreparationRun;
 }, execution: PlotExecution = {}): Promise<object> {
@@ -4535,6 +4628,30 @@ export async function caseGenerate(args: {
     throw new Error(
       `No case state (${read.from}) and no \`problemtype\` given — pass one or the other.`
     );
+  }
+  let appliedHandoff:
+    | { applied: unknown[]; skipped: string[]; unusedRoles: unknown[] }
+    | undefined;
+  if (args.applyHandoffSuggestions) {
+    const handoffRead = readHandoff(args.meshPath);
+    const {
+      suggestHandoffAssignments,
+      applyHandoffSuggestions: applySuggestions,
+    } = await import("../problemtype/handoffSuggestions");
+    const report = suggestHandoffAssignments(
+      handoffRead.manifest,
+      runtime.decl,
+      src.model,
+      state,
+      loadMaterialLibrary(args.workspaceDirs).presets
+    );
+    const res = applySuggestions(state, runtime.decl, report);
+    state = res.state;
+    appliedHandoff = {
+      applied: res.applied,
+      skipped: res.skipped,
+      unusedRoles: report.unusedRoles,
+    };
   }
   const caseDir = path.dirname(path.resolve(args.meshPath));
   // meshStem, not basename+extname: the latter yields `case.post` for a
@@ -4597,6 +4714,7 @@ export async function caseGenerate(args: {
     preparation: prepared.preparation,
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),
     ...(out.additionalSettings ? { additionalSettings: out.additionalSettings } : {}),
+    ...(appliedHandoff ? { appliedHandoffSuggestions: appliedHandoff } : {}),
   };
 }
 

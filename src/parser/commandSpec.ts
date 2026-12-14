@@ -222,6 +222,8 @@ const OPERATIONS: CommandSpec[] = [
   op("translate", "Translate the mesh (optionally only the nodes of a SubModelPart)", "dx:number dy:number dz:number part:part", "translate dx=1 dy=0 dz=0"),
   op("rotate", "Rotate about an axis parallel to x, y or z", "axis(x|y|z)! angle:number cx:number cy:number cz:number part:part", "rotate axis=z angle=90", ["axis", "angle"]),
   op("applyDisplacement", "Move every node by scale times a Nodal vector field (ids, blocks and parts survive)", "variable! scale:number", "applyDisplacement variable=DISPLACEMENT scale=1", ["variable"]),
+  op("limitCheck", "Compute SAFETY_FACTOR and UTILISATION from a stress tensor field and allowables", "variable! layout:json! measure(vonMises|principalMax|tresca) shear(tensor|engineering) kind(Nodal|Elemental|Conditional) allowables:json propertiesAllowables:json cap:number safetyField utilisationField", 'limitCheck variable=CAUCHY_STRESS_TENSOR layout={"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5} allowables={"Beam":250e6} cap=15', ["variable", "layout"]),
+  op("transformField", "Re-express a vector or 3x3 tensor field in a Cartesian or cylindrical coordinate frame", "variable! frame:json! layout:json shear(tensor|engineering) kind(Nodal|Elemental|Conditional) output", 'transformField variable=CAUCHY_STRESS_TENSOR frame={"type":"cylindrical","origin":[0,0,0],"axis":[0,0,1]} layout={"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5}', ["variable", "frame"]),
   // SubModelParts
   op("deleteSubModelPart", "Delete a SubModelPart and its entities", "path:part!", "deleteSubModelPart path=Inlet", ["path"]),
   op("renameSubModelPart", "Rename a SubModelPart", "path:part! newName!", "renameSubModelPart path=Inlet newName=Inflow", ["path", "newName"]),
@@ -252,7 +254,7 @@ const OPERATIONS: CommandSpec[] = [
   op("markComponents", "Write COMPONENT_INDEX (connected bodies)", "output fragmentFraction:number", "markComponents"),
   op("fieldGradient", "Gradient / divergence / curl of a nodal field", `variable:field! operator(gradient|divergence|curl|vorticity_magnitude|q_criterion|lambda2|strain_rate|green_lagrange|helicity) method(${GM}) output`, "fieldGradient variable=T"),
   op("fieldHessian", "Hessian of a scalar nodal field", `variable:field! method(${GM}) output`, "fieldHessian variable=T"),
-  op("estimateError", "Zienkiewicz-Zhu error indicator of a nodal field", "variable:field! marking(none|absolute|fraction|dorfler) markingValue:number output", "estimateError variable=T marking=fraction markingValue=0.3"),
+  op("estimateError", "Zienkiewicz-Zhu error indicator of a nodal field (or structural stressError preset)", "variable:field! preset(zz|stressError) marking(none|absolute|fraction|dorfler) markingValue:number output materials:json planeStrain:bool cornerShareThreshold:number", "estimateError variable=T marking=fraction markingValue=0.3"),
   op("sdfDistance", "Signed distance to a surface (file, SubModelPart or the mesh skin)", "path part:part skin:bool sign(pseudonormal|winding|none) band:number output", "sdfDistance part=Wall"),
   op("transferField", "Mass-preserving field transfer from another mesh file", "path! arrays:list onConflict(error|overwrite|suffix)", "transferField path=other.vtu"),
   op("compareField", "Difference field against another mesh file", `path! variable:field! kind(${LOC})! sourceVariable correspondence(id|spatial) output atol:number rtol:number`, "compareField path=other.vtu variable=T kind=Nodal"),
