@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.98.0] - 2026-12-14
+
+### Added
+
+- **Remaining small host modules localized (roadmap item 15, host increments 6–7).** `problemArchive.ts`, `batchCommand.ts` and `extension.ts` (increments 6; the batch manifest's persisted per-entry message stays English), plus `runManager.ts`, `sequenceExport.ts`, `previewSession.ts`, `resultExportHost.ts`, `whatsNew.ts`, `meshDocument.ts`, `materialsPreview.ts` and `mediaExport.ts` (increment 7), now go through `t()` with es/fr/de/pt catalogue entries. English output is unchanged.
+
 ## [5.97.0] - 2026-12-14
 
 ### Added
@@ -2001,7 +2007,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.98.0...HEAD
+[5.98.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...v5.98.0
 [5.97.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...v5.97.0
 [5.96.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...v5.96.0
 [5.95.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...v5.95.0
