@@ -175,6 +175,17 @@ test("the probe reports missing applications through the banner", { skip: !PYTHO
   assert.deepEqual(result, { missing: ["MappingApplication"] });
 });
 
+test("the probe also reports missing plain Python modules (item 77)", { skip: !PYTHON }, async () => {
+  const root = fakeKratos(["FluidDynamicsApplication"]);
+  const result = await probeKratosApplications({
+    python: PYTHON!,
+    envDelta: { PYTHONPATH: root },
+    applications: ["FluidDynamicsApplication"],
+    modules: ["kkss_no_such_module_xyz", "json"],
+  });
+  assert.deepEqual(result.missing, ["kkss_no_such_module_xyz"]);
+});
+
 test("a probe that cannot run reports unavailable rather than missing", async () => {
   const result = await probeKratosApplications({ python: "definitely-not-a-python-kkss", applications: ["X"] });
   assert.deepEqual(result.missing, []);

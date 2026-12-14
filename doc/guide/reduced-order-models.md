@@ -14,7 +14,7 @@ There is one ROM problemtype per physics, in the *Reduced-order models* group of
 Each is the physics problemtype unchanged — its forms, conditions and materials produce the full-order `ProjectParameters.json` — plus a **Reduced-order model** section, a **Sampling** section and a **Parameters** list.
 
 ::: warning Not solver-verified
-The manager parameters follow `rom_manager.py` at Kratos master (read 2026-10-14) and the driver follows Kratos' own `RomManager` tests, but no case was trained against a solver here. Treat the first run as a check of the generated files. The ANN-enhanced decoder (which needs TensorFlow) is not offered.
+The manager parameters follow `rom_manager.py` at Kratos master (read 2026-10-14) and the driver follows Kratos' own `RomManager` tests, but no case was trained against a solver here. Treat the first run as a check of the generated files. The **Decoder** setting (roadmap item 77 slice 3) offers the enhanced decoders: **ANN-enhanced** writes the pinned training settings (modes range, layer sizes, batch size, epochs, gradient regularisation — the learning-rate schedule is the pinned constant) and its training needs **TensorFlow in the run Python**, which generation and the launch probe check by name; **RBF-enhanced** needs only numpy. Both write their settings block only while selected; the linear decoder stays the default.
 :::
 
 ## Set up a case

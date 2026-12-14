@@ -59,6 +59,14 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `romTestStages` | Test | enum | `"none"` |  | none, ROM, ROM_HROM |
 | `romProjection` | Projection | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
 | `romAssembling` | Assembling | enum | `"global"` |  | global, elemental |
+| `typeOfDecoder` | Decoder | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
+| `decoderModesFrom` | Modes from | int | `3` |  |  |
+| `decoderModesTo` | Modes to | int | `10` |  |  |
+| `decoderRetrainIfExists` | Retrain if a network exists | bool | `false` |  |  |
+| `annLayersSize` | ANN layers size | stringList | `["50","50"]` |  |  |
+| `annBatchSize` | ANN batch size | int | `2` |  |  |
+| `annEpochs` | ANN epochs | int | `200` |  |  |
+| `annGradientRegularisation` | ANN gradient regularisation | number | `1` |  |  |
 | `romSvdTolerance` | SVD truncation tolerance | number | `0.00001` |  |  |
 | `romNodalUnknowns` | Nodal unknowns | stringList | `[]` |  |  |
 | `romSnapshotsControl` | Snapshots every | enum | `"step"` |  | step, time |

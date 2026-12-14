@@ -16,10 +16,11 @@ const MARKER = "KKSS_APP_PROBE ";
 
 export const PROBE_SCRIPT = `import importlib.util, json, sys
 apps = json.loads(sys.argv[1])
+modules = json.loads(sys.argv[2]) if len(sys.argv) > 2 else []
+missing = []
 if importlib.util.find_spec("KratosMultiphysics") is None:
-    missing = ["KratosMultiphysics"]
+    missing.append("KratosMultiphysics")
 else:
-    missing = []
     for name in apps:
         try:
             found = importlib.util.find_spec("KratosMultiphysics." + name) is not None
@@ -27,6 +28,13 @@ else:
             found = False
         if not found:
             missing.append(name)
+for name in modules:
+    try:
+        found = importlib.util.find_spec(name) is not None
+    except Exception:
+        found = False
+    if not found:
+        missing.append(name)
 sys.stdout.flush()
 print(${JSON.stringify(MARKER)} + json.dumps({"missing": missing}))
 `;
@@ -43,6 +51,8 @@ export interface ProbeOptions {
   /** Environment DELTA (computeKratosEnv's), spread over process.env. */
   envDelta?: Record<string, string>;
   applications: readonly string[];
+  /** Plain Python modules (roadmap item 77: tensorflow for ANN training). */
+  modules?: readonly string[];
   cwd?: string;
   timeoutMs?: number;
 }
@@ -72,7 +82,7 @@ export function probeKratosApplications(opts: ProbeOptions): Promise<ProbeResult
     };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(opts.python, ["-c", PROBE_SCRIPT, JSON.stringify(opts.applications)], {
+      child = spawn(opts.python, ["-c", PROBE_SCRIPT, JSON.stringify(opts.applications), JSON.stringify(opts.modules ?? [])], {
         cwd: opts.cwd,
         env: { ...process.env, ...(opts.envDelta ?? {}) },
         shell: false,

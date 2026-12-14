@@ -15,8 +15,9 @@
  * Where a parameter lands is found by perturbation (rom/parameterPaths.ts), so
  * the driver writes exactly the leaves the generator would have written.
  * Defaults follow rom_manager.py's _SetUpRomManagerParameters at master, read
- * 2026-10-14; the ANN-enhanced decoder (TensorFlow) is not offered, and no
- * case was trained against a solver here.
+ * 2026-10-14; enhanced decoders (item 77 slice 3) write their pinned settings
+ * blocks, ANN training requiring TensorFlow in the run Python (probed at
+ * launch). No case was trained against a solver here.
  */
 
 import { asBool, asNum, asStr, defineProblemtype, dottedModelPart } from "../api";
@@ -48,6 +49,8 @@ import { fluid } from "./fluid";
 import { potentialFlow } from "./potentialFlow";
 
 const LSPG: VisibleRule = { field: "romProjection", oneOf: ["lspg", "petrov_galerkin"] };
+const ENHANCED_DECODER: VisibleRule = { field: "typeOfDecoder", oneOf: ["ann_enhanced", "rbf_enhanced"] };
+const ANN_DECODER: VisibleRule = { field: "typeOfDecoder", equals: "ann_enhanced" };
 const HROM_TRAINED: VisibleRule = { field: "romTrainStages", equals: "ROM_HROM" };
 
 const romFields: FieldSpec[] = [
@@ -98,6 +101,26 @@ const romFields: FieldSpec[] = [
       { value: "elemental", label: "Elemental" },
     ],
   },
+  {
+    id: "typeOfDecoder",
+    label: "Decoder",
+    type: "enum",
+    default: "linear",
+    group: "decoder",
+    options: [
+      { value: "linear", label: "Linear (POD)" },
+      { value: "ann_enhanced", label: "ANN-enhanced (TensorFlow training)" },
+      { value: "rbf_enhanced", label: "RBF-enhanced" },
+    ],
+    help: "Enhanced decoders train a nonlinear map from the POD coefficients; ANN training needs TensorFlow in the run Python (checked at launch).",
+  },
+  { id: "decoderModesFrom", label: "Modes from", type: "int", default: 3, min: 1, group: "decoder", visibleWhen: ENHANCED_DECODER, help: "First POD mode index [modes] of the enhanced decoder's range." },
+  { id: "decoderModesTo", label: "Modes to", type: "int", default: 10, min: 1, group: "decoder", visibleWhen: ENHANCED_DECODER },
+  { id: "decoderRetrainIfExists", label: "Retrain if a network exists", type: "bool", default: false, group: "decoder", visibleWhen: ENHANCED_DECODER },
+  { id: "annLayersSize", label: "ANN layers size", type: "stringList", default: ["50", "50"], group: "decoder", visibleWhen: ANN_DECODER },
+  { id: "annBatchSize", label: "ANN batch size", type: "int", default: 2, min: 1, group: "decoder", visibleWhen: ANN_DECODER },
+  { id: "annEpochs", label: "ANN epochs", type: "int", default: 200, min: 1, group: "decoder", visibleWhen: ANN_DECODER },
+  { id: "annGradientRegularisation", label: "ANN gradient regularisation", type: "number", default: 1, min: 0, group: "decoder", visibleWhen: ANN_DECODER },
   { id: "romSvdTolerance", label: "SVD truncation tolerance", type: "number", default: 1e-5, min: 0, group: "basis", help: "Smaller keeps more modes." },
   {
     id: "romNodalUnknowns",
@@ -282,6 +305,11 @@ const stages = (v: JsonValue | undefined, dflt: string): string[] => {
   const s = asStr(v, dflt);
   return s === "ROM_HROM" ? ["ROM", "HROM"] : s === "ROM" ? ["ROM"] : [];
 };
+const intList = (v: JsonValue | undefined, dflt: number[]): number[] => {
+  const parsed = Array.isArray(v) ? v.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0) : [];
+  return parsed.length > 0 ? parsed : dflt;
+};
+
 const smpList = (v: JsonValue | undefined, root: string): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0).map((p) => dottedModelPart(root, p)) : [];
 
@@ -296,7 +324,7 @@ export function romManagerParameters(v: Record<string, JsonValue>, ctx: GenConte
     rom_stages_to_test: stages(v.romTestStages, "none"),
     paralellism: null,
     projection_strategy: asStr(v.romProjection, "galerkin"),
-    type_of_decoder: "linear",
+    type_of_decoder: asStr(v.typeOfDecoder, "linear"),
     assembling_strategy: asStr(v.romAssembling, "global"),
     // The generated document's gid_output list is empty, and the manager
     // indexes its first entry when GiD output is on.
@@ -326,6 +354,28 @@ export function romManagerParameters(v: Record<string, JsonValue>, ctx: GenConte
         monotonicity_preserving: monotonicity,
       },
       petrov_galerkin_rom_bns_settings: { monotonicity_preserving: monotonicity },
+      ...(asStr(v.typeOfDecoder, "linear") === "ann_enhanced"
+        ? {
+            ann_enhanced_settings: {
+              training: { retrain_if_exists: asBool(v.decoderRetrainIfExists, false) },
+              modes: [asNum(v.decoderModesFrom, 3), asNum(v.decoderModesTo, 10)],
+              layers_size: intList(v.annLayersSize, [50, 50]),
+              batch_size: asNum(v.annBatchSize, 2),
+              epochs: asNum(v.annEpochs, 200),
+              NN_gradient_regularisation_weight: asNum(v.annGradientRegularisation, 1),
+              lr_strategy: { scheduler: "sgdr", base_lr: 0.001, additional_params: [0.0001, 10, 400] },
+              online: { model_number: 0 },
+            },
+          }
+        : {}),
+      ...(asStr(v.typeOfDecoder, "linear") === "rbf_enhanced"
+        ? {
+            rbf_enhanced_settings: {
+              training: { retrain_if_exists: asBool(v.decoderRetrainIfExists, false) },
+              modes: [asNum(v.decoderModesFrom, 3), asNum(v.decoderModesTo, 10)],
+            },
+          }
+        : {}),
     },
     HROM: {
       hrom_format: "numpy",
@@ -387,6 +437,9 @@ export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): Prob
     family: "reduced",
     driverScriptName: "MainKratosROM.py",
     applications: [...(base.decl.applications ?? []), "RomApplication"],
+    // ANN training imports TensorFlow in the run Python (item 77 slice 3);
+    // inference and RBF training need only numpy.
+    pythonDependencies: [{ application: "tensorflow", when: { field: "typeOfDecoder", equals: "ann_enhanced" } }],
     sections: [
       ...base.decl.sections,
       {
@@ -396,6 +449,7 @@ export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): Prob
         groups: [
           { id: "stages", label: "Stages", icon: "ptRom" },
           { id: "projection", label: "Projection", icon: "ptSolver" },
+          { id: "decoder", label: "Decoder", icon: "ptRom" },
           { id: "basis", label: "Basis (POD)", icon: "ptSolver" },
           { id: "lspg", label: "Petrov–Galerkin basis", icon: "ptSolver", collapsed: true },
           { id: "hrom", label: "Hyper-reduction (HROM)", icon: "ptSolver" },
@@ -420,6 +474,17 @@ export function romProblemtype(base: ProblemtypeRuntime, opts: RomOptions): Prob
       if (asStr(v.romTestStages, "none") !== "none" && asNum(v.sampleTest, 3) < 1) problems.push("Sampling: a test stage is selected but there are no test samples.");
       if (asStr(v.romTestStages, "none") === "ROM_HROM" && asStr(v.romTrainStages, "ROM_HROM") === "ROM") {
         problems.push("ROM: testing the HROM needs it trained; train ROM and HROM.");
+      }
+      const decoder = asStr(v.typeOfDecoder, "linear");
+      if (decoder !== "linear") {
+        const from = asNum(v.decoderModesFrom, 3);
+        const to = asNum(v.decoderModesTo, 10);
+        if (!(from >= 1) || !(to > from)) {
+          problems.push(`Decoder: modes must be a range like [3, 10] (got [${from}, ${to}]).`);
+        }
+        if (decoder === "ann_enhanced" && intList(v.annLayersSize, []).length === 0) {
+          problems.push("Decoder: the ANN layers size needs at least one positive layer size.");
+        }
       }
       return problems;
     },

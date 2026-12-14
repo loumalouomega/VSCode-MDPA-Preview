@@ -525,6 +525,13 @@ export interface ProblemtypeDeclaration {
    * union before running and the run path probes it before launching.
    */
   applications?: RequiredApplication[];
+  /**
+   * Plain Python modules the case needs beyond Kratos applications (roadmap
+   * item 77: TensorFlow for ANN ROM training), with the same optional `when`
+   * rules. They ride to GeneratedCase.pythonModules, the preparation record,
+   * and the launch probe, which reports them by name like missing applications.
+   */
+  pythonDependencies?: RequiredApplication[];
   domainSizes: (2 | 3)[];
   /** Problem-data + solver-settings forms. Field ids must be unique across sections. */
   sections: SectionSpec[];
@@ -963,6 +970,8 @@ export interface GeneratedCase {
   driverScriptName: string;
   /** The Kratos applications the case needs (sorted); the driver checks them first. */
   applications: string[];
+  /** Plain Python modules the case needs (roadmap item 77); absent when none. */
+  pythonModules?: string[];
   /** Total-force loads and the measure each was divided by (roadmap item 42); absent when none. */
   loadMeasures?: import("./totalLoad").LoadMeasure[];
   /** Applied additional-settings changes (roadmap item 80); absent when none. */

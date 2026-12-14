@@ -25,7 +25,7 @@ import {
 } from "./types";
 import { meshShapeKey } from "./meshNaming";
 import { DRIVER_TEMPLATES, driverTemplateScript } from "./mainKratosTemplate";
-import { APPLICATION_NAME, applicationDeclarationProblems } from "./applications";
+import { APPLICATION_NAME, applicationDeclarationProblems, pythonModuleDeclarationProblems } from "./applications";
 import { couplingInterfaceDeclarationProblems } from "./interfaceCheck";
 import { DEFAULT_PRIMARY_DOCUMENT } from "./documentNames";
 
@@ -417,6 +417,7 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
     }
   }
   errors.push(...applicationDeclarationProblems(decl.applications));
+  errors.push(...pythonModuleDeclarationProblems(decl.pythonDependencies));
   errors.push(...couplingInterfaceDeclarationProblems(decl));
   if (decl.collections !== undefined) {
     if (!Array.isArray(decl.collections)) {
