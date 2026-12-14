@@ -198,6 +198,22 @@ export class WasmSurfaceTris {
 }
 
 /**
+ * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
+ * meta JSON in the constructor, bulk arrays streamed in call order
+ * (blocks in meta order, then fields in meta order), `build()` renders the
+ * byte-identical text the TS writer produces.
+ */
+export class WasmVtkLegacyWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    build(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
  * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
  */
 export class WasmVtkResult {
@@ -256,6 +272,7 @@ export interface InitOutput {
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
@@ -331,6 +348,11 @@ export interface InitOutput {
     readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmsurfacetris_finish: (a: number, b: number) => any;
     readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly wasmvtklegacywriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtklegacywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtklegacywriter_build: (a: number) => [number, number];
+    readonly wasmvtklegacywriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmvtklegacywriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtkresult_blockConnectivity: (a: number, b: number) => any;
     readonly wasmvtkresult_blockEntityIds: (a: number, b: number) => any;
     readonly wasmvtkresult_coords: (a: number) => any;

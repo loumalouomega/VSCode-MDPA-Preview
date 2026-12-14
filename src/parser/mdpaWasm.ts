@@ -110,6 +110,14 @@ interface WasmPlyResultHandle {
   free(): void;
 }
 
+interface WasmVtkLegacyWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(entityIds: Int32Array, connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  build(): string;
+  free(): void;
+}
+
 interface WasmVtkResultHandle {
   metaJson(): string;
   coords(): Float32Array;
@@ -176,6 +184,8 @@ export interface MdpaWasmModule {
   parsePlyBytes?: (bytes: Uint8Array) => WasmPlyResultHandle | undefined;
   /** Legacy VTK ASCII parser (roadmap item 87, legacy-VTK phase); absent in older builds. */
   parseVtkBytes?: (bytes: Uint8Array) => WasmVtkResultHandle | undefined;
+  /** Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase); absent in older builds. */
+  WasmVtkLegacyWriter?: new (metaJson: string) => WasmVtkLegacyWriterHandle;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */
