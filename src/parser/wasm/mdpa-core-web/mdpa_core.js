@@ -109,6 +109,114 @@ export class WasmGeomMesh {
 if (Symbol.dispose) WasmGeomMesh.prototype[Symbol.dispose] = WasmGeomMesh.prototype.free;
 
 /**
+ * Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
+ * JSON in the constructor (iso value, field components, block types),
+ * bulk arrays streamed in call order, `finish()` runs the contouring.
+ */
+export class WasmIsoExtractor {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmIsoExtractorFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmisoextractor_free(ptr, 0);
+    }
+    /**
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(connectivity) {
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmisoextractor_addBlock(this.__wbg_ptr, ptr0, len0);
+    }
+    finish() {
+        wasm.wasmisoextractor_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {boolean}
+     */
+    is2d() {
+        const ret = wasm.wasmisoextractor_is2d(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    lines() {
+        const ret = wasm.wasmisoextractor_lines(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     */
+    constructor(meta_json) {
+        const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmisoextractor_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmIsoExtractorFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    points() {
+        const ret = wasm.wasmisoextractor_points(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     */
+    setField(ids, values) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmisoextractor_setField(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    setNodes(node_ids, coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmisoextractor_setNodes(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    triangles() {
+        const ret = wasm.wasmisoextractor_triangles(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmIsoExtractor.prototype[Symbol.dispose] = WasmIsoExtractor.prototype.free;
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
@@ -1606,6 +1714,14 @@ function __wbg_get_imports() {
             const ret = new Int32Array(getArrayI32FromWasm0(arg0, arg1));
             return ret;
         },
+        __wbg_new_with_length_00818aa0a226a550: function(arg0) {
+            const ret = new Uint32Array(arg0 >>> 0);
+            return ret;
+        },
+        __wbg_new_with_length_5c0c9043ebd9ec32: function(arg0) {
+            const ret = new Float32Array(arg0 >>> 0);
+            return ret;
+        },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
@@ -1629,6 +1745,9 @@ function __wbg_get_imports() {
 const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmgeommesh_free(ptr, 1));
+const WasmIsoExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmisoextractor_free(ptr, 1));
 const WasmMdpaStreamParserFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmdpastreamparser_free(ptr, 1));

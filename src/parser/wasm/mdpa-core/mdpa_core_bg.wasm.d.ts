@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_wasmgeommesh_free: (a: number, b: number) => void;
+export const __wbg_wasmisoextractor_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -29,6 +30,15 @@ export const wasmgeommesh_new: (a: number, b: number, c: number, d: number) => n
 export const wasmgeommesh_nodalHByPosition: (a: number) => any;
 export const wasmgeommesh_qualityBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
 export const wasmgeommesh_sizeBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+export const wasmisoextractor_addBlock: (a: number, b: number, c: number) => void;
+export const wasmisoextractor_finish: (a: number) => void;
+export const wasmisoextractor_is2d: (a: number) => number;
+export const wasmisoextractor_lines: (a: number) => any;
+export const wasmisoextractor_new: (a: number, b: number) => [number, number, number];
+export const wasmisoextractor_points: (a: number) => any;
+export const wasmisoextractor_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmisoextractor_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmisoextractor_triangles: (a: number) => any;
 export const wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
 export const wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
 export const wasmmdpastreamparser_finish: (a: number) => [number, number, number];

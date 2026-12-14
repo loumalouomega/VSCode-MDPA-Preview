@@ -3,6 +3,7 @@
 pub mod constraints;
 pub mod fxhash;
 pub mod geom_kernel;
+pub mod iso;
 pub mod geometry_map;
 pub mod metrics;
 pub mod skin;
@@ -1026,5 +1027,98 @@ impl WasmObjPlyWriter {
     #[wasm_bindgen(js_name = buildPly)]
     pub fn build_ply(&self) -> String {
         self.inner.build_ply()
+    }
+}
+
+/// Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
+/// JSON in the constructor (iso value, field components, block types),
+/// bulk arrays streamed in call order, `finish()` runs the contouring.
+#[wasm_bindgen]
+pub struct WasmIsoExtractor {
+    inner: crate::iso::IsoExtractor,
+}
+
+#[wasm_bindgen]
+impl WasmIsoExtractor {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmIsoExtractor, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let iso_value = meta["isoValue"].as_f64().unwrap_or(0.0);
+        let components = meta["components"].as_u64().unwrap_or(1) as usize;
+        let mut blocks_meta = Vec::new();
+        if let Some(arr) = meta["blocks"].as_array() {
+            for b in arr {
+                blocks_meta.push(crate::iso::BlockMeta {
+                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
+                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
+                    count: b["count"].as_u64().unwrap_or(0) as usize,
+                });
+            }
+        }
+        Ok(WasmIsoExtractor {
+            inner: crate::iso::IsoExtractor {
+                iso_value,
+                components,
+                blocks_meta,
+                node_ids: Vec::new(),
+                coords: Vec::new(),
+                blocks_conn: Vec::new(),
+                field_ids: Vec::new(),
+                field_values: Vec::new(),
+                result: None,
+            },
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
+        self.inner.node_ids = node_ids.to_vec();
+        self.inner.coords = coords.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, connectivity: &[i32]) {
+        self.inner.blocks_conn.push(connectivity.to_vec());
+    }
+
+    #[wasm_bindgen(js_name = setField)]
+    pub fn set_field(&mut self, ids: &[i32], values: &[f64]) {
+        self.inner.field_ids = ids.to_vec();
+        self.inner.field_values = values.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = finish)]
+    pub fn finish(&mut self) {
+        self.inner.finish();
+    }
+
+    #[wasm_bindgen(js_name = points)]
+    pub fn points(&self) -> js_sys::Float32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Float32Array::from(r.points.as_slice()),
+            None => js_sys::Float32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = triangles)]
+    pub fn triangles(&self) -> js_sys::Uint32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Uint32Array::from(r.triangles.as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = lines)]
+    pub fn lines(&self) -> js_sys::Uint32Array {
+        match &self.inner.result {
+            Some(r) => js_sys::Uint32Array::from(r.lines.as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = is2d)]
+    pub fn is_2d(&self) -> bool {
+        self.inner.result.as_ref().map(|r| r.is_2d).unwrap_or(false)
     }
 }
