@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.61.0] - 2026-12-14
+
+### Added
+
+- **DEM inlets (roadmap item 69, increment 3).** The **DEM (particles)** builtin gains an **Inlet** condition: injector parts slice into `<stem>DEM_Inlet.mdpa` (bare injector nodes kept) with velocity, radius, particle count, time window and distribution stamped as `SubModelPartData` through a new declarative `smpData` split-file option. The model itself learned `SubModelPartData` (parsed verbatim, emitted by the writer, preserved by extraction, round-trip tested; WASM parser/writer bypassed when data is present). The flat document flips `dem_inlet_option` when inlets exist and the assignation table gains `DEMInletPart` rows with the integer material id (the pinned test shape). Clusters remain deferred; the solver acceptance run is pending. Tests: `problemtypeDem.test.ts`.
+
 ## [5.60.0] - 2026-12-14
 
 ### Added
@@ -1779,7 +1785,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...HEAD
+[5.61.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...v5.61.0
 [5.60.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...v5.60.0
 [5.59.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...v5.59.0
 [5.58.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...v5.58.0
