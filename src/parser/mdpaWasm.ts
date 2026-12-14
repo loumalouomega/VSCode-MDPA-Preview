@@ -188,6 +188,8 @@ export interface MdpaWasmModule {
   WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
   parseStlBytes?: (bytes: Uint8Array) => WasmStlResultHandle | undefined;
+  /** ASCII STL formatter (roadmap item 87, STL-writer phase); absent in older builds. */
+  buildStlText?: (name: string, coords: Float32Array, tris: Int32Array) => string;
   /** OBJ staging parser (roadmap item 87, OBJ phase); absent in older builds. */
   parseObjBytes?: (bytes: Uint8Array) => WasmObjResultHandle | undefined;
   /** PLY parser (roadmap item 87, PLY phase); absent in older builds. */

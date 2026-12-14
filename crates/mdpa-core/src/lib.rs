@@ -11,6 +11,7 @@ pub mod surface_tris;
 pub mod obj;
 pub mod ply;
 pub mod stl;
+pub mod stl_writer;
 pub mod vtk;
 pub mod vtk_writer;
 pub mod vtk_xml_writer;
@@ -379,6 +380,13 @@ impl WasmStlResult {
     pub fn solid_connectivity(&self, idx: usize) -> js_sys::Int32Array {
         js_sys::Int32Array::from(self.inner.solids[idx].connectivity.as_slice())
     }
+}
+
+/// Render ASCII STL text from coords + triangle indices (roadmap item 87,
+/// STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
+#[wasm_bindgen(js_name = buildStlText)]
+pub fn build_stl_text(name: &str, coords: &[f32], tris: &[i32]) -> String {
+    crate::stl_writer::build_stl_text(name, coords, tris)
 }
 
 /// Parse an STL buffer; `undefined` when the TypeScript parser must handle it.

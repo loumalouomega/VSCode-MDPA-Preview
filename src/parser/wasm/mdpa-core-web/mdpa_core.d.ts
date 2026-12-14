@@ -248,6 +248,12 @@ export class WasmVtkXmlWriter {
 }
 
 /**
+ * Render ASCII STL text from coords + triangle indices (roadmap item 87,
+ * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
+ */
+export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
@@ -292,6 +298,7 @@ export interface InitOutput {
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
+    readonly buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
     readonly parsePlyBytes: (a: number, b: number) => number;
@@ -385,8 +392,8 @@ export interface InitOutput {
     readonly wasmvtkxmlwriter_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

@@ -248,6 +248,12 @@ export class WasmVtkXmlWriter {
 }
 
 /**
+ * Render ASCII STL text from coords + triangle indices (roadmap item 87,
+ * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
+ */
+export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
