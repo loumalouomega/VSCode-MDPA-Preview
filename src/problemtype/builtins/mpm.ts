@@ -9,8 +9,8 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  * points generated solver-side from the body elements
  * (`MATERIAL_POINTS_PER_ELEMENT`), gravity as its own process list, and
  * boundary conditions on the grid (displacement, conforming slip, particle
- * loads, coupling-interface Dirichlet/Neumann). UP formulations and
- * axisymmetry are later increments.
+ * loads, particle/coupling Dirichlet, coupling Neumann), with axisymmetric
+ * and UP (mixed pressure) formulation modes gated by law `when` rules.
  */
 
 import {
@@ -33,6 +33,7 @@ const SLIP_CONDITION = "slipBoundary";
 const LOAD_CONDITION = "particleLoad";
 const COUPLING_DIRICHLET_CONDITION = "couplingDirichlet";
 const COUPLING_NEUMANN_CONDITION = "couplingNeumann";
+const PARTICLE_DIRICHLET_CONDITION = "particleDirichlet";
 /** Conditions whose processes target the Background_Grid root, not MPM_Material. */
 const GRID_ROOT_CONDITIONS = new Set([
   DISPLACEMENT_CONDITION,
@@ -40,6 +41,7 @@ const GRID_ROOT_CONDITIONS = new Set([
   LOAD_CONDITION,
   COUPLING_DIRICHLET_CONDITION,
   COUPLING_NEUMANN_CONDITION,
+  PARTICLE_DIRICHLET_CONDITION,
 ]);
 const DYNAMIC = { field: "solverType", equals: "Dynamic" };
 const IMPLICIT_DYNAMIC = [
@@ -64,6 +66,11 @@ const elasticVars = (withThickness: boolean, points: number): MaterialLawSpec["v
   { id: "POISSON_RATIO", label: "Poisson ratio", type: "number" as const, default: 0.29 },
 ];
 
+const NOT_AXISYM_NOT_UP = [
+  { field: "axisymmetric", equals: false },
+  { field: "pressureDofs", equals: false },
+] as const;
+
 const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
   {
     id: "linearElasticPlaneStrain2D",
@@ -71,6 +78,7 @@ const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
     domainSize: 2,
     application: "MPMApplication",
     group: "Linear elastic",
+    when: [...NOT_AXISYM_NOT_UP],
     variables: elasticVars(true, 4),
   },
   {
@@ -79,6 +87,7 @@ const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
     domainSize: 2,
     application: "MPMApplication",
     group: "Linear elastic",
+    when: [...NOT_AXISYM_NOT_UP],
     variables: elasticVars(true, 4),
   },
   {
@@ -87,6 +96,40 @@ const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
     domainSize: 3,
     application: "MPMApplication",
     group: "Linear elastic",
+    when: [{ field: "pressureDofs", equals: false }],
+    variables: elasticVars(false, 8),
+  },
+  {
+    id: "linearElasticAxisym2D",
+    name: "LinearElasticIsotropicAxisym2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Linear elastic",
+    when: [
+      { field: "axisymmetric", equals: true },
+      { field: "pressureDofs", equals: false },
+    ],
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "hyperelasticUpPlaneStrain2D",
+    name: "HyperElasticNeoHookeanPlaneStrainUP2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "UP (mixed pressure)",
+    when: [
+      { field: "pressureDofs", equals: true },
+      { field: "axisymmetric", equals: false },
+    ],
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "hyperelasticUp3D",
+    name: "HyperElasticNeoHookeanUP3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "UP (mixed pressure)",
+    when: [{ field: "pressureDofs", equals: true }],
     variables: elasticVars(false, 8),
   },
 ];
@@ -151,6 +194,24 @@ export const mpm = defineProblemtype(
             visibleWhen: [...IMPLICIT_DYNAMIC],
             options: [{ value: "bossak" }, { value: "newmark" }],
           },
+          {
+            id: "axisymmetric",
+            label: "Axisymmetric (2D)",
+            type: "bool",
+            default: false,
+            group: "solver",
+            help: "Revolve the 2D problem about an axis (body elements are the Axisymmetry names; assign the axisymmetric law).",
+          },
+          { id: "pressureDofs", label: "Pressure dofs (UP)", type: "bool", default: false, group: "solver", help: "Mixed pressure formulation: assign a UP law." },
+          {
+            id: "stabilization",
+            label: "Pressure stabilization",
+            type: "enum",
+            default: "ppp",
+            group: "solver",
+            visibleWhen: { field: "pressureDofs", equals: true },
+            options: [{ value: "ppp" }, { value: "none" }],
+          },
           { id: "startTime", label: "Start time [s]", type: "number", default: 0, group: "time", unit: "s" },
           { id: "endTime", label: "End time [s]", type: "number", default: 1.0, group: "time", unit: "s" },
           {
@@ -204,6 +265,7 @@ export const mpm = defineProblemtype(
           LOAD_CONDITION,
           COUPLING_DIRICHLET_CONDITION,
           COUPLING_NEUMANN_CONDITION,
+          PARTICLE_DIRICHLET_CONDITION,
         ],
         dropUnnamedBlocks: true,
         blockNames: {
@@ -376,6 +438,49 @@ export const mpm = defineProblemtype(
         },
         help: "Applies a force to the material points of the same-named body part at the interface.",
       },
+      {
+        id: PARTICLE_DIRICHLET_CONDITION,
+        label: "Particle Dirichlet (grid)",
+        list: "constraints_process_list",
+        target: "any",
+        category: "constraints",
+        icon: "ptConstraint",
+        fields: [
+          { id: "value", label: "Value [m]", type: "vector3", default: [0, 0, 0], unit: "m" },
+          {
+            id: "impositionType",
+            label: "Imposition",
+            type: "enum",
+            default: "penalty",
+            options: [{ value: "penalty" }, { value: "lagrange" }, { value: "perturbed_lagrange" }],
+          },
+          { id: "penaltyCoefficient", label: "Penalty coefficient", type: "number", default: 0, min: 0, help: "Must be greater than zero for penalty and perturbed-Lagrange imposition." },
+          {
+            id: "constrained",
+            label: "Constrained",
+            type: "enum",
+            default: "fixed",
+            options: [{ value: "fixed" }, { value: "contact" }, { value: "slip" }, { value: "contact_slip" }],
+          },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+          { id: "isEqualDistributed", label: "Equal distribution (2D)", type: "bool", default: false, advanced: true },
+        ],
+        processTemplate: {
+          python_module: "apply_mpm_particle_dirichlet_condition_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          Parameters: {
+            model_part_name: "$path",
+            material_points_per_condition: "$field:materialPointsPerCondition",
+            imposition_type: "$field:impositionType",
+            penalty_coefficient: "$field:penaltyCoefficient",
+            constrained: "$field:constrained",
+            value: "$field:value",
+            interval: [0.0, "End"],
+            is_equal_distributed: "$field:isEqualDistributed",
+          },
+        },
+        help: "Imposes the value on the material points inside this grid part's elements (constrained \"slip\" is the particle-based slip boundary).",
+      },
     ],
     materialLaws: LINEAR_ELASTIC_LAWS,
     output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY"] },
@@ -400,10 +505,13 @@ export const mpm = defineProblemtype(
         residual_relative_tolerance: asNum(v.residualRelativeTolerance, 1e-4),
         residual_absolute_tolerance: asNum(v.residualAbsoluteTolerance, 1e-9),
         max_iteration: asNum(v.maxIteration, 20),
-        pressure_dofs: false,
-        axis_symmetric_flag: false,
+        pressure_dofs: asBool(v.pressureDofs, false),
+        axis_symmetric_flag: asBool(v.axisymmetric, false),
         auxiliary_variables_list: ["NORMAL"],
       };
+      if (asBool(v.pressureDofs, false)) {
+        settings.stabilization = asStr(v.stabilization, "ppp");
+      }
       if (solverType === "Dynamic") {
         settings.time_integration_method = asStr(v.timeIntegrationMethod, "implicit");
         settings.time_stepping = { time_step: asNum(v.timeStep, 0.01) };
@@ -477,10 +585,17 @@ export const mpm = defineProblemtype(
       };
       need(BODY_CONDITION, "Body", "the material body the solver discretises into material points");
       need(GRID_CONDITION, "Grid", "the background grid mesh");
+      if (asBool(ctx.values.axisymmetric, false) && ctx.domainSize === 3) {
+        problems.push("Axisymmetric mode is a 2D formulation: it cannot be combined with a 3D mesh.");
+      }
+      if (asBool(ctx.values.axisymmetric, false) && asBool(ctx.values.pressureDofs, false)) {
+        problems.push("Axisymmetric UP (pressure dofs) has no registered law in this increment: turn off Pressure dofs or Axisymmetric.");
+      }
       for (const [conditionId, label] of [
         [DISPLACEMENT_CONDITION, "Displacement"],
         [SLIP_CONDITION, "Slip boundary"],
         [LOAD_CONDITION, "Particle load"],
+        [PARTICLE_DIRICHLET_CONDITION, "Particle Dirichlet"],
       ] as const) {
         for (const a of ctx.assignments.filter((x) => x.conditionId === conditionId)) {
           if (!ctx.subModelParts.includes(a.smpPath)) {
@@ -512,21 +627,23 @@ export const mpm = defineProblemtype(
         return f ? fieldDefault(f) : undefined;
       };
       for (const a of ctx.assignments) {
-        if (a.conditionId !== COUPLING_DIRICHLET_CONDITION && a.conditionId !== COUPLING_NEUMANN_CONDITION) continue;
+        const isCoupling = a.conditionId === COUPLING_DIRICHLET_CONDITION || a.conditionId === COUPLING_NEUMANN_CONDITION;
+        const isDirichlet = a.conditionId === COUPLING_DIRICHLET_CONDITION || a.conditionId === PARTICLE_DIRICHLET_CONDITION;
+        if (!isCoupling && !isDirichlet) continue;
         const leaf = a.smpPath.split("/").pop() ?? a.smpPath;
         if (!ctx.subModelParts.includes(a.smpPath)) {
-          problems.push(`Coupling part "${a.smpPath}" is not in this mesh.`);
-        } else if (!bodyLeaves.has(leaf)) {
+          problems.push(`${isCoupling ? "Coupling" : "Particle Dirichlet"} part "${a.smpPath}" is not in this mesh.`);
+        } else if (isCoupling && !bodyLeaves.has(leaf)) {
           problems.push(
             `Coupling part "${a.smpPath}" has no Body part named "${leaf}": the coupling process resolves the material points as MPM_Material.${leaf}, so assign a Body part with the same leaf name.`
           );
         }
-        if (a.conditionId === COUPLING_DIRICHLET_CONDITION) {
+        if (isDirichlet) {
           const imposition = asStr(a.values.impositionType ?? dflt("impositionType"), "penalty");
           const penalty = asNum(a.values.penaltyCoefficient ?? dflt("penaltyCoefficient"), 0);
           if (imposition !== "lagrange" && !(penalty > 0)) {
             problems.push(
-              `Coupling Dirichlet on "${a.smpPath}": imposition "${imposition}" needs a penalty coefficient greater than zero (lagrange imposes without one).`
+              `${isCoupling ? "Coupling Dirichlet" : "Particle Dirichlet"} on "${a.smpPath}": imposition "${imposition}" needs a penalty coefficient greater than zero (lagrange imposes without one).`
             );
           }
         }

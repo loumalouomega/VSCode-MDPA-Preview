@@ -235,6 +235,65 @@ test("coupling conditions emit grid-root processes and slice into the grid file"
   await assert.rejects(generateCase(mpm, parseMdpa(MDPA), noPenalty, "case"), /penalty coefficient greater than zero/);
 });
 
+test("particle Dirichlet emits the plain process on the grid root (increment 4)", async () => {
+  const state = mpmState();
+  state.assignments = [
+    ...state.assignments,
+    { conditionId: "particleDirichlet", smpPath: "Support", values: { value: [0, 0, 0], impositionType: "penalty", penaltyCoefficient: 1e12, constrained: "slip" } },
+  ];
+  const out = await generateCase(mpm, parseMdpa(MDPA), state, "case");
+  const pp = JSON.parse(out.projectParameters) as { processes: Record<string, Record<string, unknown>[]> };
+  const proc = (pp.processes.constraints_process_list ?? []).find(
+    (p) => p.python_module === "apply_mpm_particle_dirichlet_condition_process"
+  ) as { Parameters?: Record<string, unknown> } | undefined;
+  assert.ok(proc, "particle dirichlet emitted");
+  assert.equal(proc.Parameters?.model_part_name, "Background_Grid.Support");
+  assert.equal(proc.Parameters?.constrained, "slip");
+  assert.equal(proc.Parameters?.penalty_coefficient, 1e12);
+
+  // Penalty imposition without a coefficient is refused by name.
+  const noPenalty = mpmState();
+  noPenalty.assignments = [
+    ...noPenalty.assignments,
+    { conditionId: "particleDirichlet", smpPath: "Support", values: { impositionType: "penalty", penaltyCoefficient: 0 } },
+  ];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), noPenalty, "case"), /Particle Dirichlet.*penalty coefficient greater than zero/);
+});
+
+test("axisymmetric and UP modes gate laws and write their flags (increment 4)", async () => {
+  const axisym = mpmState();
+  axisym.values.problem = { ...axisym.values.problem, axisymmetric: true };
+  axisym.materials = [{ smpPath: "Body", lawId: "linearElasticAxisym2D", values: {} }];
+  const outA = await generateCase(mpm, parseMdpa(MDPA), axisym, "case");
+  const ppA = JSON.parse(outA.projectParameters) as { solver_settings: Record<string, unknown> };
+  assert.equal(ppA.solver_settings.axis_symmetric_flag, true);
+  const matsA = JSON.parse(outA.materials) as { properties: { Material: { constitutive_law: { name: string } } }[] };
+  assert.equal(matsA.properties[0].Material.constitutive_law.name, "LinearElasticIsotropicAxisym2DLaw");
+
+  // The plane law is refused under axisymmetry, and vice versa.
+  const wrongAxisym = mpmState();
+  wrongAxisym.values.problem = { ...wrongAxisym.values.problem, axisymmetric: true };
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), wrongAxisym, "case"), /not available for the current setup/);
+  const wrongPlain = mpmState();
+  wrongPlain.materials = [{ smpPath: "Body", lawId: "linearElasticAxisym2D", values: {} }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), wrongPlain, "case"), /not available for the current setup/);
+
+  const up = mpmState();
+  up.values.problem = { ...up.values.problem, pressureDofs: true, stabilization: "none" };
+  up.materials = [{ smpPath: "Body", lawId: "hyperelasticUpPlaneStrain2D", values: {} }];
+  const outU = await generateCase(mpm, parseMdpa(MDPA), up, "case");
+  const ppU = JSON.parse(outU.projectParameters) as { solver_settings: Record<string, unknown> };
+  assert.equal(ppU.solver_settings.pressure_dofs, true);
+  assert.equal(ppU.solver_settings.stabilization, "none");
+  const matsU = JSON.parse(outU.materials) as { properties: { Material: { constitutive_law: { name: string } } }[] };
+  assert.equal(matsU.properties[0].Material.constitutive_law.name, "HyperElasticNeoHookeanPlaneStrainUP2DLaw");
+
+  // Axisymmetric + UP together have no law in this increment: refused by name.
+  const both = mpmState();
+  both.values.problem = { ...both.values.problem, axisymmetric: true, pressureDofs: true };
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), both, "case"), /Axisymmetric UP/);
+});
+
 test("refusals name the problem", async () => {
   const noGrid = mpmState();
   noGrid.assignments = noGrid.assignments.filter((a) => a.conditionId !== "grid");

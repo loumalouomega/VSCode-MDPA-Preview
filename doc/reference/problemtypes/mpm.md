@@ -20,6 +20,9 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `timeIntegrationMethod` | Time integration (dynamic) | enum | `"implicit"` |  | implicit, explicit |
 | `analysisType` | Linearity | enum | `"non_linear"` |  | linear, non_linear |
 | `schemeType` | Scheme (implicit dynamic) | enum | `"bossak"` |  | bossak, newmark |
+| `axisymmetric` | Axisymmetric (2D) | bool | `false` |  |  |
+| `pressureDofs` | Pressure dofs (UP) | bool | `false` |  |  |
+| `stabilization` | Pressure stabilization | enum | `"ppp"` |  | ppp, none |
 | `startTime` | Start time [s] | number | `0` | s |  |
 | `endTime` | End time [s] | number | `1` | s |  |
 | `timeStep` | Time step [s] | number | `0.01` | s |  |
@@ -101,6 +104,19 @@ List: `loads_process_list`
 | `direction` | Direction | vector3 | `[0,-1,0]` |  |  |
 | `materialPointsPerCondition` | Material points per condition | int | `0` |  |  |
 
+### Particle Dirichlet (grid) (`particleDirichlet`)
+
+List: `constraints_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Value [m] | vector3 | `[0,0,0]` | m |  |
+| `impositionType` | Imposition | enum | `"penalty"` |  | penalty, lagrange, perturbed_lagrange |
+| `penaltyCoefficient` | Penalty coefficient | number | `0` |  |  |
+| `constrained` | Constrained | enum | `"fixed"` |  | fixed, contact, slip, contact_slip |
+| `materialPointsPerCondition` | Material points per condition | int | `0` |  |  |
+| `isEqualDistributed` | Equal distribution (2D) | bool | `false` |  |  |
+
 ## Material laws
 
 ### linearElasticPlaneStrain2D
@@ -130,6 +146,41 @@ Constitutive law: `LinearElasticIsotropicPlaneStress2DLaw`, 2D only
 ### linearElastic3D
 
 Constitutive law: `LinearElasticIsotropic3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### linearElasticAxisym2D
+
+Constitutive law: `LinearElasticIsotropicAxisym2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### hyperelasticUpPlaneStrain2D
+
+Constitutive law: `HyperElasticNeoHookeanPlaneStrainUP2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### hyperelasticUp3D
+
+Constitutive law: `HyperElasticNeoHookeanUP3DLaw`, 3D only
 
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
