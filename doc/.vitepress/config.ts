@@ -11,6 +11,50 @@ export default defineConfig({
     'Preview, organize, and manage Kratos Multiphysics .mdpa model-part files: a 3D mesh viewer with a navigable ModelPart/SubModelPart outline and toggleable layers.',
   lang: 'en-US',
 
+  // i18n pilot (roadmap item 15): English remains the source of every page;
+  // the es locale carries the pages translated so far (languages +
+  // getting-started) and grows page by page. Untranslated pages have no es
+  // counterpart yet, so the es sidebar lists only what exists.
+  locales: {
+    root: { label: 'English', lang: 'en-US' },
+    es: {
+      label: 'Español',
+      lang: 'es-ES',
+      title: 'Kratos MDPA Preview',
+      description:
+        'Previsualice, organice y gestione archivos .mdpa de Kratos Multiphysics: un visor 3D de malla con un esquema navegable de ModelPart/SubModelPart y capas activables.',
+      themeConfig: {
+        nav: [
+          { text: 'Primeros pasos', link: '/es/guide/getting-started' },
+          { text: 'Idiomas', link: '/es/guide/languages' },
+          { text: 'Marketplace', link: marketplace }
+        ],
+        sidebar: {
+          '/es/guide/': [
+            {
+              text: 'Guía',
+              collapsed: false,
+              items: [
+                { text: 'Primeros pasos', link: '/es/guide/getting-started' },
+                { text: 'Idiomas', link: '/es/guide/languages' }
+              ]
+            }
+          ]
+        },
+        socialLinks: [{ icon: 'github', link: repo }],
+        editLink: {
+          pattern:
+            'https://github.com/loumalouomega/VSCode-MDPA-Preview/edit/master/doc/:path',
+          text: 'Editar esta página en GitHub'
+        },
+        footer: {
+          message: 'Publicado bajo la licencia GNU AGPL-3.0-o-posterior.',
+          copyright: 'Kratos Multiphysics'
+        }
+      }
+    }
+  },
+
   // Deployed as a GitHub *project page* at
   // https://loumalouomega.github.io/VSCode-MDPA-Preview/
   base: '/VSCode-MDPA-Preview/',
