@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.105.0] - 2026-12-14
+
+### Added
+
+- **`runPipeline` evaluated for batch adoption (roadmap item 2).** Bench (`npm run bench:pipeline-eval`, 212k nodes / 1M tets): one adoption round trip costs 2208 ms vs 1909 ms for a 1-iteration smooth, so the boundary copies really do dominate cheap adopting ops — but `runPipeline` is a single-shot file-to-file call with no intermediate meshes or cancel handle, so it cannot checkpoint between ops for undo/partial completion as item 2 mandates. Not adopted; the applicable follow-up is cheaper adoption conversion (item 87 pattern), recorded in the roadmap.
+
 ## [5.104.0] - 2026-12-14
 
 ### Added
@@ -2043,7 +2049,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...HEAD
+[5.105.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...v5.105.0
 [5.104.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...v5.104.0
 [5.103.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.102.0...v5.103.0
 [5.102.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.101.0...v5.102.0
