@@ -1143,6 +1143,7 @@ impl WasmDisplayBuilder {
                 want_pick_maps: meta["wantPickMaps"].as_bool().unwrap_or(false),
                 has_point_scalars: meta["hasPointScalars"].as_bool().unwrap_or(false),
                 has_cell_scalars: meta["hasCellScalars"].as_bool().unwrap_or(false),
+                curved_level: meta["curvedLevel"].as_f64(),
                 node_ids: Vec::new(),
                 coords: Vec::new(),
                 cell_types: Vec::new(),

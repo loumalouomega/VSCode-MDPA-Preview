@@ -56,6 +56,259 @@ fn topo(cell_type: Option<u32>) -> Topo {
     }
 }
 
+// ---- Curved tessellation (mirror of render/curvedDisplay.ts) --------------
+
+#[derive(Debug, Clone)]
+pub struct CurvedPoint {
+    pub ids: Vec<i32>,
+    pub w: Vec<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CurvedPatch {
+    pub points: Vec<CurvedPoint>,
+    pub cells: Vec<Vec<u32>>,
+}
+
+/// `curvedDivisions`: `1 << clamp(floor(level) || 1, 1, 3)`.
+fn curved_divisions(level: f64) -> usize {
+    let f = level.floor();
+    let l0 = if f == 0.0 || f.is_nan() { 1.0 } else { f };
+    let l = l0.clamp(1.0, 3.0) as i32;
+    1usize << l
+}
+
+fn curved_point(ids: &[i32], w: &[f64]) -> CurvedPoint {
+    let mut oi = Vec::new();
+    let mut ow = Vec::new();
+    for i in 0..ids.len() {
+        if w[i].abs() > 1e-12 {
+            oi.push(ids[i]);
+            ow.push(w[i]);
+        }
+    }
+    CurvedPoint { ids: oi, w: ow }
+}
+
+/// JS `Math.round` (half toward +∞), as used by `curvedPointKey`.
+fn js_round(x: f64) -> i64 {
+    (x + 0.5).floor() as i64
+}
+
+fn lag(p: f64, x: f64) -> f64 {
+    if p == 0.0 {
+        1.0 - x * x
+    } else {
+        (x * (x + p)) / 2.0
+    }
+}
+
+/// `tessellateEdge`: quadratic edge [a, b, mid] into 2^level segments.
+fn tessellate_edge(node_ids: &[i32], level: f64) -> Option<CurvedPatch> {
+    if node_ids.len() < 3 {
+        return None;
+    }
+    let n = curved_divisions(level);
+    let ids = &node_ids[..3];
+    let mut points = Vec::new();
+    let mut cells = Vec::new();
+    for i in 0..=n {
+        let t = i as f64 / n as f64;
+        points.push(curved_point(
+            ids,
+            &[(1.0 - t) * (1.0 - 2.0 * t), t * (2.0 * t - 1.0), 4.0 * t * (1.0 - t)],
+        ));
+        if i > 0 {
+            cells.push(vec![(i - 1) as u32, i as u32]);
+        }
+    }
+    Some(CurvedPatch { points, cells })
+}
+
+/// `tessellateFace`: 6 nodes = triangle grid, 8/9 nodes = quad grid.
+fn tessellate_face(node_ids: &[i32], level: f64) -> Option<CurvedPatch> {
+    let n = curved_divisions(level);
+    if node_ids.len() == 6 {
+        let ids = &node_ids[..6];
+        let mut at = vec![u32::MAX; (n + 1) * (n + 1)];
+        let mut points: Vec<CurvedPoint> = Vec::new();
+        for i in 0..=n {
+            for j in 0..=(n - i) {
+                let l1 = i as f64 / n as f64;
+                let l2 = j as f64 / n as f64;
+                let l0 = 1.0 - l1 - l2;
+                at[i * (n + 1) + j] = points.len() as u32;
+                points.push(curved_point(
+                    ids,
+                    &[
+                        l0 * (2.0 * l0 - 1.0),
+                        l1 * (2.0 * l1 - 1.0),
+                        l2 * (2.0 * l2 - 1.0),
+                        4.0 * l0 * l1,
+                        4.0 * l1 * l2,
+                        4.0 * l2 * l0,
+                    ],
+                ));
+            }
+        }
+        let mut cells = Vec::new();
+        for i in 0..n {
+            for j in 0..(n - i) {
+                cells.push(vec![
+                    at[i * (n + 1) + j],
+                    at[(i + 1) * (n + 1) + j],
+                    at[i * (n + 1) + j + 1],
+                ]);
+                if i + j < n - 1 {
+                    cells.push(vec![
+                        at[(i + 1) * (n + 1) + j],
+                        at[(i + 1) * (n + 1) + j + 1],
+                        at[i * (n + 1) + j + 1],
+                    ]);
+                }
+            }
+        }
+        return Some(CurvedPatch { points, cells });
+    }
+    if node_ids.len() == 8 || node_ids.len() == 9 {
+        let ids = node_ids;
+        let cx = [-1.0, 1.0, 1.0, -1.0];
+        let cy = [-1.0, -1.0, 1.0, 1.0];
+        let mx = [0.0, 1.0, 0.0, -1.0];
+        let my = [-1.0, 0.0, 1.0, 0.0];
+        let mut points = Vec::new();
+        for j in 0..=n {
+            for i in 0..=n {
+                let x = -1.0 + (2 * i) as f64 / n as f64;
+                let y = -1.0 + (2 * j) as f64 / n as f64;
+                let mut w: Vec<f64> = Vec::with_capacity(ids.len());
+                if node_ids.len() == 9 {
+                    for k in 0..4 {
+                        w.push(lag(cx[k], x) * lag(cy[k], y));
+                    }
+                    for k in 0..4 {
+                        w.push(lag(mx[k], x) * lag(my[k], y));
+                    }
+                    w.push(lag(0.0, x) * lag(0.0, y));
+                } else {
+                    for k in 0..4 {
+                        w.push(0.25 * (1.0 + cx[k] * x) * (1.0 + cy[k] * y) * (cx[k] * x + cy[k] * y - 1.0));
+                    }
+                    for k in 0..4 {
+                        if mx[k] == 0.0 {
+                            w.push(0.5 * (1.0 - x * x) * (1.0 + my[k] * y));
+                        } else {
+                            w.push(0.5 * (1.0 + mx[k] * x) * (1.0 - y * y));
+                        }
+                    }
+                }
+                points.push(curved_point(ids, &w));
+            }
+        }
+        let mut cells = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let a = (j * (n + 1) + i) as u32;
+                let step = (n + 1) as u32;
+                cells.push(vec![a, a + 1, a + step + 1, a + step]);
+            }
+        }
+        return Some(CurvedPatch { points, cells });
+    }
+    None
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuadVolume {
+    Tet10,
+    Hex20,
+    Hex27,
+    Wedge15,
+    Pyramid13,
+}
+
+impl QuadVolume {
+    fn node_count(self) -> usize {
+        match self {
+            QuadVolume::Tet10 => 10,
+            QuadVolume::Hex20 => 20,
+            QuadVolume::Hex27 => 27,
+            QuadVolume::Wedge15 => 15,
+            QuadVolume::Pyramid13 => 13,
+        }
+    }
+    /// `quadraticFaces` in curvedDisplay.ts (VTK quadratic numbering).
+    fn faces(self) -> Vec<Vec<u8>> {
+        match self {
+            QuadVolume::Tet10 => vec![
+                vec![0, 1, 2, 4, 5, 6],
+                vec![0, 3, 1, 7, 8, 4],
+                vec![0, 2, 3, 6, 9, 7],
+                vec![1, 3, 2, 8, 9, 5],
+            ],
+            QuadVolume::Hex20 => hex20_faces(),
+            QuadVolume::Hex27 => {
+                let centres = [24u8, 25, 22, 21, 23, 20];
+                hex20_faces()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, mut f)| {
+                        f.push(centres[i]);
+                        f
+                    })
+                    .collect()
+            }
+            QuadVolume::Wedge15 => vec![
+                vec![0, 1, 2, 6, 7, 8],
+                vec![3, 5, 4, 11, 10, 9],
+                vec![0, 3, 4, 1, 12, 9, 13, 6],
+                vec![1, 4, 5, 2, 13, 10, 14, 7],
+                vec![2, 5, 3, 0, 14, 11, 12, 8],
+            ],
+            QuadVolume::Pyramid13 => vec![
+                vec![0, 3, 2, 1, 8, 7, 6, 5],
+                vec![0, 1, 4, 5, 10, 9],
+                vec![1, 2, 4, 6, 11, 10],
+                vec![2, 3, 4, 7, 12, 11],
+                vec![3, 0, 4, 8, 9, 12],
+            ],
+        }
+    }
+}
+
+fn hex20_faces() -> Vec<Vec<u8>> {
+    vec![
+        vec![0, 1, 2, 3, 8, 9, 10, 11],
+        vec![4, 7, 6, 5, 15, 14, 13, 12],
+        vec![0, 4, 5, 1, 16, 12, 17, 8],
+        vec![1, 5, 6, 2, 17, 13, 18, 9],
+        vec![2, 6, 7, 3, 18, 14, 19, 10],
+        vec![3, 7, 4, 0, 19, 15, 16, 11],
+    ]
+}
+
+/// `CURVED_VOLUME` in displayGeometry.ts.
+fn curved_volume(cell_type: u32) -> Option<QuadVolume> {
+    match cell_type {
+        24 => Some(QuadVolume::Tet10),
+        25 => Some(QuadVolume::Hex20),
+        29 => Some(QuadVolume::Hex27),
+        26 => Some(QuadVolume::Wedge15),
+        27 => Some(QuadVolume::Pyramid13),
+        _ => None,
+    }
+}
+
+/// `CURVED_SURFACE_NODES` in displayGeometry.ts.
+fn curved_surface_nodes(cell_type: u32) -> usize {
+    match cell_type {
+        22 => 6,
+        23 => 8,
+        28 => 9,
+        _ => 0,
+    }
+}
+
 pub struct DisplayResult {
     pub points: Vec<f32>,
     pub polys: Vec<u32>,
@@ -72,6 +325,8 @@ pub struct DisplayBuilder {
     pub want_pick_maps: bool,
     pub has_point_scalars: bool,
     pub has_cell_scalars: bool,
+    /// Curved display level when the TS caller asked for curve fitting.
+    pub curved_level: Option<f64>,
     pub node_ids: Vec<i32>,
     pub coords: Vec<f32>,
     pub cell_types: Vec<i32>, // -1 = undefined
@@ -87,6 +342,8 @@ struct FaceEntry {
     ids: Vec<i32>,
     count: u32,
     owner_cell: usize,
+    /// Full quadratic face node ids (`faceFull` in TS), when captured.
+    full: Option<Vec<i32>>,
 }
 
 struct State {
@@ -106,6 +363,7 @@ struct State {
     poly_entities: Vec<i32>,
     faces: Vec<FaceEntry>,
     face_at: FxHashMap<(u8, [u32; 4]), usize>,
+    curved_index: FxHashMap<Vec<(i32, i64)>, u32>,
 }
 
 impl DisplayBuilder {
@@ -137,6 +395,7 @@ impl DisplayBuilder {
             poly_entities: Vec::new(),
             faces: Vec::new(),
             face_at: FxHashMap::default(),
+            curved_index: FxHashMap::default(),
         };
 
         let n_cells = self.cell_types.len();
@@ -194,6 +453,18 @@ impl DisplayBuilder {
                     }
                 }
                 Category::Line => {
+                    if let Some(level) = self.curved_level {
+                        if cell_type == Some(21) && count >= 3 {
+                            let full = &node_ids[..3];
+                            if let Some(patch) = tessellate_edge(full, level) {
+                                if full.iter().all(|id| st.index_of.contains_key(id))
+                                    && self.emit_patch(&mut st, &patch, true, ci)
+                                {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
                     let a = self.local_of(&mut st, corners[0]);
                     let b = self.local_of(&mut st, corners[1]);
                     if let (Some(a), Some(b)) = (a, b) {
@@ -209,6 +480,19 @@ impl DisplayBuilder {
                     }
                 }
                 Category::Surface => {
+                    if let Some(level) = self.curved_level {
+                        let need = cell_type.map(curved_surface_nodes).unwrap_or(0);
+                        if need > 0 && count >= need {
+                            let full = &node_ids[..need];
+                            if full.iter().all(|id| st.index_of.contains_key(id)) {
+                                if let Some(patch) = tessellate_face(full, level) {
+                                    if self.emit_patch(&mut st, &patch, false, ci) {
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     let mut lis: Vec<u32> = Vec::with_capacity(corners.len());
                     for &nid in &corners {
                         // has_all above guarantees the index exists.
@@ -224,7 +508,15 @@ impl DisplayBuilder {
                     }
                 }
                 Category::Volume => {
-                    for face in t.faces {
+                    let q_faces: Option<Vec<Vec<u8>>> = if self.curved_level.is_some() {
+                        cell_type
+                            .and_then(curved_volume)
+                            .filter(|qv| count >= qv.node_count())
+                            .map(|qv| qv.faces())
+                    } else {
+                        None
+                    };
+                    for (f, face) in t.faces.iter().enumerate() {
                         let ids: Vec<i32> = face.iter().map(|&fi| corners[fi as usize]).collect();
                         let mut sorted = ids.clone();
                         sorted.sort_unstable();
@@ -237,7 +529,12 @@ impl DisplayBuilder {
                             Some(&fi) => st.faces[fi].count += 1,
                             None => {
                                 st.face_at.insert(key, st.faces.len());
-                                st.faces.push(FaceEntry { ids, count: 1, owner_cell: ci });
+                                let full = q_faces.as_ref().and_then(|qfs| {
+                                    let full: Vec<i32> =
+                                        qfs[f].iter().map(|&li| node_ids[li as usize]).collect();
+                                    full.iter().all(|id| st.index_of.contains_key(id)).then_some(full)
+                                });
+                                st.faces.push(FaceEntry { ids, count: 1, owner_cell: ci, full });
                             }
                         }
                     }
@@ -250,6 +547,13 @@ impl DisplayBuilder {
         for face in &faces {
             if face.count != 1 {
                 continue;
+            }
+            if let (Some(level), Some(full)) = (self.curved_level, &face.full) {
+                if let Some(patch) = tessellate_face(full, level) {
+                    if self.emit_patch(&mut st, &patch, false, face.owner_cell) {
+                        continue;
+                    }
+                }
             }
             let mut lis: Vec<u32> = Vec::with_capacity(face.ids.len());
             let mut ok = true;
@@ -325,6 +629,84 @@ impl DisplayBuilder {
         Some(li)
     }
 
+    /// `curvedLocal` in TS: weighted mix point, welded by (id, weight) key.
+    fn curved_local(&self, st: &mut State, p: &CurvedPoint) -> Option<u32> {
+        if p.ids.len() == 1 {
+            return self.local_of(st, p.ids[0]);
+        }
+        let mut key: Vec<(i32, i64)> =
+            p.ids.iter().zip(&p.w).map(|(&id, &w)| (id, js_round(w * 1e8))).collect();
+        key.sort_unstable();
+        if let Some(&li) = st.curved_index.get(&key) {
+            return Some(li);
+        }
+        let (mut x, mut y, mut z, mut sc) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let mut best = p.ids[0];
+        let mut best_w = f64::NEG_INFINITY;
+        for i in 0..p.ids.len() {
+            let base = *st.index_of.get(&p.ids[i])?;
+            let w = p.w[i];
+            let off = base * 3;
+            x += w * self.coords[off] as f64;
+            y += w * self.coords[off + 1] as f64;
+            z += w * self.coords[off + 2] as f64;
+            if self.has_point_scalars {
+                sc += w * self.point_scalars_bulk[base];
+            }
+            if w > best_w {
+                best_w = w;
+                best = p.ids[i];
+            }
+        }
+        let li = (st.points.len() / 3) as u32;
+        st.points.push(x as f32);
+        st.points.push(y as f32);
+        st.points.push(z as f32);
+        if self.has_point_scalars {
+            st.local_scalars.push(sc);
+        }
+        if self.want_pick_maps {
+            st.local_global_ids.push(best);
+        }
+        st.curved_index.insert(key, li);
+        Some(li)
+    }
+
+    /// `emitPatch` in TS: map every patch point first (points created before
+    /// a failure stay created), then push the patch cells.
+    fn emit_patch(&self, st: &mut State, patch: &CurvedPatch, is_line: bool, owner_cell: usize) -> bool {
+        let mut map: Vec<u32> = Vec::with_capacity(patch.points.len());
+        for p in &patch.points {
+            match self.curved_local(st, p) {
+                Some(li) => map.push(li),
+                None => return false,
+            }
+        }
+        for cell in &patch.cells {
+            let lis: Vec<u32> = cell.iter().map(|&k| map[k as usize]).collect();
+            if is_line {
+                st.lines.push(lis.len() as u32);
+                st.lines.extend_from_slice(&lis);
+                if self.has_cell_scalars {
+                    st.line_scalars.push(self.cell_scalars_bulk[owner_cell]);
+                }
+                if self.want_pick_maps {
+                    st.line_entities.push(self.cell_entities[owner_cell]);
+                }
+            } else {
+                st.polys.push(lis.len() as u32);
+                st.polys.extend_from_slice(&lis);
+                if self.has_cell_scalars {
+                    st.poly_scalars.push(self.cell_scalars_bulk[owner_cell]);
+                }
+                if self.want_pick_maps {
+                    st.poly_entities.push(self.cell_entities[owner_cell]);
+                }
+            }
+        }
+        true
+    }
+
     pub fn run(&mut self) {
         self.finish();
     }
@@ -341,6 +723,7 @@ mod tests {
             want_pick_maps: true,
             has_point_scalars: false,
             has_cell_scalars: false,
+            curved_level: None,
             node_ids: vec![1, 2, 3, 4, 5],
             coords: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
             cell_types: vec![10, 10],
