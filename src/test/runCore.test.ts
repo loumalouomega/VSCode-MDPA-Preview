@@ -194,3 +194,10 @@ test("the stop confirmation promises a clean finalize only when the sentinel exi
   assert.match(stopDialogCopy(legacy, "linux", 10).message, /may be incomplete/);
   assert.doesNotMatch(stopDialogCopy(withSentinel, "linux", 10).message, /may be incomplete/);
 });
+
+test("stageRowText names the stage and its file count (roadmap item 57 tail)", async () => {
+  const { stageRowText } = await import("../problemtype/runCore");
+  assert.equal(stageRowText("gravity", 12), "Stage gravity — 12 files");
+  assert.equal(stageRowText("gravity", 1), "Stage gravity — 1 file");
+  assert.equal(stageRowText("settle", 0), "Stage settle — 0 files");
+});

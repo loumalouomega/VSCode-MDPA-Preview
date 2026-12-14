@@ -14,21 +14,54 @@ export function resultCompanions(file: string): string[] {
   return meshCompanionNames(path.basename(file), ext, text).map(name => path.resolve(path.dirname(file), name));
 }
 /**
- * The output folder of a multi-stage case's LAST stage (roadmap item 57), the
- * final state of the run; undefined for every other case. Opening, packing and
- * converting "the results" mean this folder.
+ * The stage labels of a multi-stage case's project file, in execution order
+ * (roadmap item 57); undefined for every other case or an unreadable file.
+ * Labels outside the folder-safe charset are dropped, never sanitised into
+ * a different name.
  */
-export function lastStageOutputFolder(caseDir: string): string | undefined {
+export function stageLabels(caseDir: string): string[] | undefined {
   try {
     const parameters: unknown = JSON.parse(fs.readFileSync(path.join(caseDir, 'ProjectParameters.json'), 'utf8'));
     if (!object(parameters) || !object(parameters.orchestrator) || !object(parameters.stages)) return undefined;
     const list = object(parameters.orchestrator.settings) ? parameters.orchestrator.settings.execution_list : undefined;
     const labels = Array.isArray(list) ? list : Object.keys(parameters.stages);
-    const last = labels[labels.length - 1];
-    return typeof last === 'string' && /^[A-Za-z0-9_-]+$/.test(last) ? `vtk_output_${last}` : undefined;
+    const safe = labels.filter((l): l is string => typeof l === 'string' && /^[A-Za-z0-9_-]+$/.test(l));
+    return safe.length > 0 ? safe : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The output folder of a multi-stage case's LAST stage (roadmap item 57), the
+ * final state of the run; undefined for every other case. Opening, packing and
+ * converting "the results" mean this folder.
+ */
+export function lastStageOutputFolder(caseDir: string): string | undefined {
+  const labels = stageLabels(caseDir);
+  const last = labels?.[labels.length - 1];
+  return last ? `vtk_output_${last}` : undefined;
+}
+
+export interface StageOutputRow {
+  label: string;
+  folder: string;
+  /** Regular files present in the stage folder (0 when not written yet). */
+  files: number;
+}
+
+/** Every stage of a multi-stage case with its output folder and file count (the Runs view's stage rows). */
+export function stageOutputRows(caseDir: string): StageOutputRow[] {
+  const labels = stageLabels(caseDir);
+  if (!labels) return [];
+  return labels.map((label) => {
+    const folder = `vtk_output_${label}`;
+    let files = 0;
+    try {
+      files = fs.readdirSync(path.join(caseDir, folder), { withFileTypes: true }).filter((e) => e.isFile()).length;
+    } catch { /* not written yet */ }
+    return { label, folder, files };
+  });
 }
 export function discoverOutputs(directory: string): OutputDiscovery {
   const root = path.resolve(directory);

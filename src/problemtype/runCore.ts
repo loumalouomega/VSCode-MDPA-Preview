@@ -221,6 +221,11 @@ export function runRowLabel(r: RunRecord): string {
   return r.stem;
 }
 
+/** One stage row of a multi-stage run (roadmap item 57 tail): `Stage gravity — 12 files`. */
+export function stageRowText(label: string, files: number): string {
+  return `Stage ${label} — ${files} file${files === 1 ? "" : "s"}`;
+}
+
 /** `running · 1m 12s · step 34` / `failed · 0m 04s · exit 1` */
 export function runRowDescription(r: RunRecord, now: number): string {
   const parts: string[] = [r.status];

@@ -38,7 +38,7 @@ Time is not reset for you: a stage that should continue the clock needs its star
 
 ## Results
 
-Each stage writes its own `vtk_output_<name>/` folder, since step numbering restarts in every stage. **Open results**, **Pack results** and result conversion use the **last** stage's folder; open another stage's files from the Explorer. The Kratos Runs convergence row starts with the stage name.
+Each stage writes its own `vtk_output_<name>/` folder, since step numbering restarts in every stage. **Open results**, **Pack results** and result conversion use the **last** stage's folder. The Kratos Runs view lists one row per stage (`Stage <name> — N files`); clicking a stage row opens that stage's latest results. The Kratos Runs convergence row starts with the stage name. `case_compare` reports each side's ordered stage list and whether they match.
 
 **Stop** finalizes the running stage and does not start the following ones.
 

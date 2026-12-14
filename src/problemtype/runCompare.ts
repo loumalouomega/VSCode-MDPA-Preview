@@ -28,6 +28,7 @@ import {
   type ExecutionReceipt,
 } from "./runReceipt";
 import { PREPARATION_FILE, parsePreparationReport, type PreparationReport } from "./preparation";
+import { stageLabels } from "./outputDiscovery";
 
 /** One side of a comparison, read from a run directory. */
 export interface RunEvidence {
@@ -86,7 +87,15 @@ export interface RunComparison {
      * Absent when neither restarted; false when only one did or they differ.
      */
     restartSource?: boolean;
+    /**
+     * Both runs are multi-stage with the same ordered stage labels (roadmap
+     * item 57 tail). Absent when neither side is multi-stage; false when
+     * only one is or the lists differ.
+     */
+    stages?: boolean;
   };
+  /** Ordered stage labels per side, present when either run is multi-stage. */
+  stages?: { left: string[]; right: string[] };
   /** The restart each side started from, when it did (identity only). */
   restartedFrom?: { left?: { requestId: string; label: number }; right?: { requestId: string; label: number } };
   settings: SettingChange[];
@@ -223,6 +232,11 @@ export function compareRuns(leftDirectory: string, rightDirectory: string): RunC
   if (!l || !r) return empty;
 
   const sameFacts: RunComparison["same"] = {};
+  const leftStages = stageLabels(left.runDirectory);
+  const rightStages = stageLabels(right.runDirectory);
+  if (leftStages || rightStages) {
+    sameFacts.stages = !!leftStages && !!rightStages && leftStages.length === rightStages.length && leftStages.every((l, i) => l === rightStages[i]);
+  }
   if (left.preparation && right.preparation) {
     sameFacts.sourceMesh = left.preparation.sourceMesh.revision === right.preparation.sourceMesh.revision;
     sameFacts.problemtype = left.preparation.problemtype === right.preparation.problemtype;
@@ -269,6 +283,7 @@ export function compareRuns(leftDirectory: string, rightDirectory: string): RunC
     ...empty,
     comparable: problems.length === 0,
     same: sameFacts,
+    ...(leftStages || rightStages ? { stages: { left: leftStages ?? [], right: rightStages ?? [] } } : {}),
     ...(left.preparation?.restart || right.preparation?.restart
       ? { restartedFrom: {
           ...(left.preparation?.restart ? { left: { ...left.preparation.restart } } : {}),

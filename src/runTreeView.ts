@@ -24,7 +24,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { convergenceIconId, convergenceRowText, convergenceToCsv } from "./problemtype/convergence";
-import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
+import { lastStageOutputFolder, stageOutputRows } from "./problemtype/outputDiscovery";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
@@ -51,12 +51,16 @@ import {
   runRowDescription,
   runRowIconId,
   runRowLabel,
+  stageRowText,
 } from "./problemtype/runCore";
 import { RunManager } from "./runManager";
 import { packSeries } from "./sequenceExport";
 import { preparedNames } from "./problemtype/preparation";
 
-type Node = { kind: "run"; record: RunRecord } | { kind: "detail"; label: string; icon: string };
+type Node =
+  | { kind: "run"; record: RunRecord }
+  | { kind: "detail"; label: string; icon: string }
+  | { kind: "stage"; record: RunRecord; label: string; folder: string; files: number };
 
 class RunTreeProvider implements vscode.TreeDataProvider<Node> {
   private readonly emitter = new vscode.EventEmitter<Node | undefined>();
@@ -87,6 +91,13 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
     if (node.kind === "detail") {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
       item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
+    if (node.kind === "stage") {
+      const item = new vscode.TreeItem(stageRowText(node.label, node.files), vscode.TreeItemCollapsibleState.None);
+      item.iconPath = new vscode.ThemeIcon("layers");
+      item.contextValue = "stageResult";
+      item.command = { command: "kratos.runs.openStageResults", title: "Open stage results", arguments: [node] };
       return item;
     }
     const r = node.record;
@@ -128,6 +139,11 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
         label: `Output — ${r.progress.fileCount} files${step}`,
         icon: "graph",
       });
+    }
+    // One row per stage of a multi-stage case, each opening that stage's own
+    // latest results (roadmap item 57 tail).
+    for (const row of stageOutputRows(r.caseDir)) {
+      out.push({ kind: "stage", record: r, label: row.label, folder: row.folder, files: row.files });
     }
     if (r.progress?.convergence) {
       out.push({
@@ -242,6 +258,13 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       // A run that did not finish cleanly may have a truncated final step.
       void vscode.commands.executeCommand("kratos.vtk.openLatestResults", node.record.caseDir, {
         excludeNewest: node.record.status !== "finished",
+      });
+    }),
+    vscode.commands.registerCommand("kratos.runs.openStageResults", (node?: Node) => {
+      if (node?.kind !== "stage") return;
+      void vscode.commands.executeCommand("kratos.vtk.openLatestResults", node.record.caseDir, {
+        excludeNewest: node.record.status !== "finished",
+        outputFolder: node.folder,
       });
     }),
     vscode.commands.registerCommand("kratos.runs.packResults", (node?: Node) => {

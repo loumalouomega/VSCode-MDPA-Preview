@@ -68,6 +68,7 @@
   "command.kratos.runs.stop.title": "Arrêter l'exécution",
   "command.kratos.runs.showLog.title": "Afficher le journal",
   "command.kratos.runs.openResults.title": "Ouvrir les résultats",
+  "command.kratos.runs.openStageResults.title": "Ouvrir les résultats de l'étape",
   "command.kratos.runs.remove.title": "Retirer de la liste",
   "command.kratos.runs.packResults.title": "Regrouper les résultats dans un fichier…",
   "command.kratos.runs.exportResults.title": "Convertir les résultats vers d'autres formats…",
