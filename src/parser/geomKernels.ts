@@ -8,6 +8,14 @@
 import { EntityKind, MdpaModel } from "./types";
 import type { MdpaWasmModule } from "./mdpaWasm";
 import { IsoKernel } from "./isoSurface";
+import {
+  BuildDisplayGeometryOptions,
+  Cell,
+  DisplayKernel,
+  FieldAttach,
+  PreparedNodes,
+} from "./render/displayGeometry";
+import { BuiltDisplayGeometry } from "./render/types";
 import { QualityKernel, Topo } from "./meshQuality";
 import { SizeKernel } from "./meshSize";
 import { SurfaceDefects } from "./surfaceDefects";
@@ -17,6 +25,7 @@ export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMe
 export type GeomMeshCtor = NonNullable<MdpaWasmModule["WasmGeomMesh"]>;
 export type DefectsWalkerCtor = NonNullable<MdpaWasmModule["WasmSurfaceDefects"]>;
 export type IsoExtractorCtor = NonNullable<MdpaWasmModule["WasmIsoExtractor"]>;
+export type DisplayBuilderCtor = NonNullable<MdpaWasmModule["WasmDisplayBuilder"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -113,6 +122,85 @@ export function isoKernel(Extractor: IsoExtractorCtor): IsoKernel {
       } finally {
         try {
           extractor.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/**
+ * The linear display build on a `WasmDisplayBuilder` (roadmap item 87,
+ * display phase). The TS-side conversion is the flattening below: cells to
+ * bulk arrays and the attach callbacks evaluated once per node/cell into
+ * aligned scalar arrays (NaN preserved), so the Rust weld/routing loop
+ * never calls back into JS.
+ */
+export function displayKernel(Builder: DisplayBuilderCtor): DisplayKernel {
+  return {
+    build: (prep: PreparedNodes, cells: Cell[], attach?: FieldAttach, opts?: BuildDisplayGeometryOptions) => {
+      const wantPickMaps = !!opts?.wantPickMaps;
+      const hasPointScalars = !!attach?.pointScalar;
+      const hasCellScalars = !!attach?.cellScalar;
+
+      const nodeIds = new Int32Array(prep.index.size);
+      for (const [id, idx] of prep.index) nodeIds[idx] = id;
+
+      const total = cells.reduce((n, c) => n + c.nodeIds.length, 0);
+      const types = new Int32Array(cells.length);
+      const counts = new Int32Array(cells.length);
+      const entities = new Int32Array(cells.length);
+      const flat = new Int32Array(total);
+      let off = 0;
+      cells.forEach((c, i) => {
+        types[i] = c.cellType ?? -1;
+        counts[i] = c.nodeIds.length;
+        entities[i] = c.entityId ?? -1;
+        flat.set(c.nodeIds, off);
+        off += c.nodeIds.length;
+      });
+
+      const meta = { wantPickMaps, hasPointScalars, hasCellScalars };
+      const builder = new Builder(JSON.stringify(meta));
+      try {
+        builder.setNodes(nodeIds, prep.coords.subarray(0, prep.index.size * 3));
+        builder.setCells(types, counts, entities, flat);
+        if (hasPointScalars) {
+          const bulk = new Float64Array(prep.index.size);
+          for (let i = 0; i < nodeIds.length; i++) bulk[i] = attach!.pointScalar!(nodeIds[i]);
+          builder.setPointScalars(bulk);
+        }
+        if (hasCellScalars) {
+          const bulk = new Float64Array(cells.length);
+          cells.forEach((c, i) => {
+            bulk[i] = attach!.cellScalar!(c.entityId);
+          });
+          builder.setCellScalars(bulk);
+        }
+        builder.finish();
+        if (builder.isNull()) return null;
+        const geometry: BuiltDisplayGeometry["geometry"] = { points: builder.points() };
+        const polys = builder.polys();
+        if (polys.length) geometry.polys = polys;
+        const lines = builder.lines();
+        if (lines.length) geometry.lines = lines;
+        const verts = builder.verts();
+        if (verts.length) geometry.verts = verts;
+        if (hasPointScalars && attach) {
+          geometry.pointScalars = { name: attach.name, values: builder.pointScalars() };
+        } else if (hasCellScalars && attach) {
+          geometry.cellScalars = { name: attach.name, values: builder.cellScalars() };
+        }
+        const built: BuiltDisplayGeometry = { geometry };
+        if (wantPickMaps) {
+          built.pointGlobalIds = builder.pointGlobalIds();
+          built.cellEntityIds = builder.cellEntityIds();
+        }
+        return built;
+      } finally {
+        try {
+          builder.free();
         } catch {
           /* a trapped handle stays borrowed */
         }

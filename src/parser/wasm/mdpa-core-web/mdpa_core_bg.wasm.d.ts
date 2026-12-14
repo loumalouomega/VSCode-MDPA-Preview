@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
 export const __wbg_wasmgeommesh_free: (a: number, b: number) => void;
 export const __wbg_wasmisoextractor_free: (a: number, b: number) => void;
 export const __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
@@ -25,6 +26,21 @@ export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
+export const wasmdisplaybuilder_cellEntityIds: (a: number) => any;
+export const wasmdisplaybuilder_cellScalars: (a: number) => any;
+export const wasmdisplaybuilder_finish: (a: number) => void;
+export const wasmdisplaybuilder_isNull: (a: number) => number;
+export const wasmdisplaybuilder_lines: (a: number) => any;
+export const wasmdisplaybuilder_new: (a: number, b: number) => [number, number, number];
+export const wasmdisplaybuilder_pointGlobalIds: (a: number) => any;
+export const wasmdisplaybuilder_pointScalars: (a: number) => any;
+export const wasmdisplaybuilder_points: (a: number) => any;
+export const wasmdisplaybuilder_polys: (a: number) => any;
+export const wasmdisplaybuilder_setCellScalars: (a: number, b: number, c: number) => void;
+export const wasmdisplaybuilder_setCells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
+export const wasmdisplaybuilder_verts: (a: number) => any;
 export const wasmgeommesh_gradation: (a: number) => any;
 export const wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
 export const wasmgeommesh_nodalHByPosition: (a: number) => any;

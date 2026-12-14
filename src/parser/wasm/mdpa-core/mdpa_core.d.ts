@@ -2,6 +2,31 @@
 /* eslint-disable */
 
 /**
+ * Display-geometry builder, linear path (roadmap item 87, display phase):
+ * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
+ * runs the weld/routing/boundary pass. Curved builds never reach here.
+ */
+export class WasmDisplayBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    cellEntityIds(): Int32Array;
+    cellScalars(): Float32Array;
+    finish(): void;
+    isNull(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    pointGlobalIds(): Int32Array;
+    pointScalars(): Float32Array;
+    points(): Float32Array;
+    polys(): Uint32Array;
+    setCellScalars(values: Float64Array | number[]): void;
+    setCells(types: Int32Array | number[], counts: Int32Array | number[], entity_ids: Int32Array | number[], flat_conn: Int32Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPointScalars(values: Float64Array | number[]): void;
+    verts(): Uint32Array;
+}
+
+/**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
 export class WasmGeomMesh {

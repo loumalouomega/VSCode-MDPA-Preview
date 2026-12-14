@@ -158,7 +158,29 @@ const CURVED_SURFACE_NODES: Record<number, number> = {
   [C.BIQUADRATIC_QUAD]: 9,
 };
 
+/**
+ * Optional accelerator for the linear build (roadmap item 87, display
+ * phase): the Rust/WASM builder when the caller supplies one (webview via
+ * `wasmCore`, host via `geomKernels`). Curved builds always run the TS
+ * path below — the tessellation stays in `curvedDisplay.ts`.
+ */
+export interface DisplayKernel {
+  build(prep: PreparedNodes, cells: Cell[], attach?: FieldAttach, opts?: BuildDisplayGeometryOptions): BuiltDisplayGeometry | null;
+}
+
 export function buildDisplayGeometry(
+  prep: PreparedNodes,
+  cells: Cell[],
+  attach?: FieldAttach,
+  opts?: BuildDisplayGeometryOptions,
+  kernel?: DisplayKernel
+): BuiltDisplayGeometry | null {
+  return kernel && !opts?.curved
+    ? kernel.build(prep, cells, attach, opts)
+    : buildDisplayGeometryTs(prep, cells, attach, opts);
+}
+
+export function buildDisplayGeometryTs(
   prep: PreparedNodes,
   cells: Cell[],
   attach?: FieldAttach,

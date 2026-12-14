@@ -2,6 +2,31 @@
 /* eslint-disable */
 
 /**
+ * Display-geometry builder, linear path (roadmap item 87, display phase):
+ * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
+ * runs the weld/routing/boundary pass. Curved builds never reach here.
+ */
+export class WasmDisplayBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    cellEntityIds(): Int32Array;
+    cellScalars(): Float32Array;
+    finish(): void;
+    isNull(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    pointGlobalIds(): Int32Array;
+    pointScalars(): Float32Array;
+    points(): Float32Array;
+    polys(): Uint32Array;
+    setCellScalars(values: Float64Array | number[]): void;
+    setCells(types: Int32Array | number[], counts: Int32Array | number[], entity_ids: Int32Array | number[], flat_conn: Int32Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPointScalars(values: Float64Array | number[]): void;
+    verts(): Uint32Array;
+}
+
+/**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
 export class WasmGeomMesh {
@@ -318,6 +343,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
@@ -342,6 +368,21 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
+    readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
+    readonly wasmdisplaybuilder_finish: (a: number) => void;
+    readonly wasmdisplaybuilder_isNull: (a: number) => number;
+    readonly wasmdisplaybuilder_lines: (a: number) => any;
+    readonly wasmdisplaybuilder_new: (a: number, b: number) => [number, number, number];
+    readonly wasmdisplaybuilder_pointGlobalIds: (a: number) => any;
+    readonly wasmdisplaybuilder_pointScalars: (a: number) => any;
+    readonly wasmdisplaybuilder_points: (a: number) => any;
+    readonly wasmdisplaybuilder_polys: (a: number) => any;
+    readonly wasmdisplaybuilder_setCellScalars: (a: number, b: number, c: number) => void;
+    readonly wasmdisplaybuilder_setCells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
+    readonly wasmdisplaybuilder_verts: (a: number) => any;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
