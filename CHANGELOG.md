@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.77.0] - 2026-12-14
+
+### Added
+
+- **Legacy VTK writer in the Rust/WASM core (roadmap item 87, legacy-VTK writer phase).** `mdpa-core` gains `WasmVtkLegacyWriter` carrying the layout whole — kind ordering, 0-based remapping, skipped-cell rules, point/cell field alignment, name sanitization and `num()` formatting — byte-identical to the TS oracle and dispatched from `writeVtkLegacy` with TS fallback. Measured **2.24×** on 1M nodes / 5M tets with point+cell data (`npm run bench:vtk-writer-wasm`); parity pinned in `vtkWriterWasmParity.test.ts`.
+
 ## [5.76.0] - 2026-12-14
 
 ### Added
@@ -1875,7 +1881,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...HEAD
+[5.77.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...v5.77.0
 [5.76.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...v5.76.0
 [5.75.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...v5.74.0
