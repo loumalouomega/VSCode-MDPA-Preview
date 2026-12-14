@@ -39,7 +39,7 @@ import { extractSkinModel } from "./parser/extractSkin";
 import { deriveMesh, DeriveSpec, DeriveResult, DERIVE_KINDS, recordedDeriveParameters } from "./parser/deriveMesh";
 import { isCurvedCellType, TESSELLATE_MAX_LEVELS } from "./parser/tessellate";
 import { estimateGrid, describeGridEstimate, triangleSurfaceOf, GRID_MAX_CELLS, GRID_CONFIRM_CELLS } from "./parser/gridSample";
-import { GENERATOR_SHAPES, GENERATOR_EXAMPLES, GeneratorShape, estimateGeneratedCells, GENERATE_MAX_CELLS, CadSurfaceSpec, cadSurfaceOptionsFrom, validateCadSurfaceSpec } from "./parser/kernelMeshes";
+import { GENERATOR_SHAPES, GENERATOR_EXAMPLES, generatorDescription, GeneratorShape, estimateGeneratedCells, GENERATE_MAX_CELLS, CadSurfaceSpec, cadSurfaceOptionsFrom, validateCadSurfaceSpec } from "./parser/kernelMeshes";
 import { KERNEL_OP_KINDS, KernelOpKind } from "./parser/kernelOps";
 import { parseMeshFile } from "./parser/meshFileParser";
 import { exportReportHtml } from "./parser/exportReportHtml";
@@ -741,33 +741,24 @@ export async function pickStepFit(): Promise<FitCadOptions | false | undefined> 
   const pick = await vscode.window.showQuickPick(
     [
       {
-        label: "Fit CAD surfaces — kernel defaults (recommended)",
+        label: t("Fit CAD surfaces — kernel defaults (recommended)"),
         fit: {} as FitCadOptions,
-        detail:
-          "Analytic faces where a primitive fits (plane/sphere/cylinder/cone/torus, fillets, threads); " +
-          "freeform patches or facets where none does. Needs a closed, consistently wound triangle skin. " +
-          "The fit measures the solid against that skin and reports the deviation and whether it is closed.",
+        detail: t("Analytic faces where a primitive fits (plane/sphere/cylinder/cone/torus, fillets, threads); freeform patches or facets where none does. Needs a closed, consistently wound triangle skin. The fit measures the solid against that skin and reports the deviation and whether it is closed."),
       },
       {
-        label: "Fit CAD surfaces — refine the patches first (rough or organic skins)",
+        label: t("Fit CAD surfaces — refine the patches first (rough or organic skins)"),
         fit: { ...REFINE_PATCHES_FIT } as FitCadOptions,
-        detail:
-          "For a skin that is not a CAD tessellation — a topology optimizer's output, a scan — where the defaults leave " +
-          "almost everything faceted: moves patch boundaries onto the surfaces before fitting (tolerance 0.2 % of the " +
-          "diagonal). On a 22k-triangle optimized hook the faceted area fell from 95 % to 42 % in about three minutes; the " +
-          "solid may lie up to ~0.4 % of the diagonal from the skin.",
+        detail: t("For a skin that is not a CAD tessellation — a topology optimizer's output, a scan — where the defaults leave almost everything faceted: moves patch boundaries onto the surfaces before fitting (tolerance 0.2 % of the diagonal). On a 22k-triangle optimized hook the faceted area fell from 95 % to 42 % in about three minutes; the solid may lie up to ~0.4 % of the diagonal from the skin."),
       },
       {
-        label: "Fit — analytic primitives only",
+        label: t("Fit — analytic primitives only"),
         fit: { freeform: false, threads: false } as FitCadOptions,
-        detail:
-          "No freeform B-spline patches or thread faces; everything they would have covered stays faceted. " +
-          "Faster, and portable where a receiver accepts only analytic surfaces.",
+        detail: t("No freeform B-spline patches or thread faces; everything they would have covered stays faceted. Faster, and portable where a receiver accepts only analytic surfaces."),
       },
       {
-        label: "Skip fitting — faceted solid (fast)",
+        label: t("Skip fitting — faceted solid (fast)"),
         fit: false as const,
-        detail: "Writes the skin's triangles as planar faces directly, with no surface fitting pass.",
+        detail: t("Writes the skin's triangles as planar faces directly, with no surface fitting pass."),
       },
     ],
     { title: t("Export .step — fit CAD surfaces?"), placeHolder: "fitCad" }
@@ -1074,8 +1065,8 @@ export async function exportGrid(ctx: ExportContext): Promise<void> {
   }
   const kind = await vscode.window.showQuickPick(
     [
-      { label: t("Voxel occupancy"), description: "cells whose centre is inside the surface", value: "voxelize" as const },
-      { label: t("Signed-distance volume"), description: "the distance to the surface at every lattice point (negative inside)", value: "sdfVolume" as const },
+      { label: t("Voxel occupancy"), description: t("cells whose centre is inside the surface"), value: "voxelize" as const },
+      { label: t("Signed-distance volume"), description: t("the distance to the surface at every lattice point (negative inside)"), value: "sdfVolume" as const },
     ],
     { title: t("Sample to grid — what to write"), placeHolder: t("Kind") }
   );
@@ -1084,7 +1075,7 @@ export async function exportGrid(ctx: ExportContext): Promise<void> {
   const extent = Math.max(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]);
   const answer = await vscode.window.showInputBox({
     title: t("Sample to grid — cell size"),
-    prompt: "Edge length of one lattice cell, in mesh units. Smaller is finer and grows with the cube of the resolution.",
+    prompt: t("Edge length of one lattice cell, in mesh units. Smaller is finer and grows with the cube of the resolution."),
     value: String(Number((extent / 32).toPrecision(3))),
     validateInput: (v) => {
       const n = Number(v);
@@ -1118,7 +1109,7 @@ export async function exportTessellated(ctx: ExportContext, targetExt?: string, 
   }
   const answer = await vscode.window.showInputBox({
     title: t("Tessellate curved cells — levels"),
-    prompt: `Levels (0-${TESSELLATE_MAX_LEVELS}) for ${curved} curved cell(s): divisions per axis for quads/hexahedra, 2^levels per edge for triangles/tetrahedra.`,
+    prompt: t("Levels (0-{max}) for {n} curved cell(s): divisions per axis for quads/hexahedra, 2^levels per edge for triangles/tetrahedra.", { max: TESSELLATE_MAX_LEVELS, n: curved }),
     value: "2",
     validateInput: (v) => {
       const n = Number(v);
@@ -1138,7 +1129,7 @@ export async function exportSimplified(ctx: ExportContext, targetExt?: string, o
   const faces = ctx.model.blocks.reduce((s, b) => s + b.count, 0);
   const answer = await vscode.window.showInputBox({
     title: t("Simplify surface — how much to keep"),
-    prompt: `Keep what percentage of the ${faces} face(s)? Boundary and crease vertices are pinned, so a lower bound is set by the geometry.`,
+    prompt: t("Keep what percentage of the {n} face(s)? Boundary and crease vertices are pinned, so a lower bound is set by the geometry.", { n: faces }),
     value: "25",
     validateInput: (v) => {
       const n = Number(v);
@@ -1166,9 +1157,9 @@ export async function exportOctreeMesh(ctx: ExportContext): Promise<void> {
   }
   const output = await vscode.window.showQuickPick(
     [
-      { label: t("Tetrahedra"), description: "conforming graded tetrahedra fitted to the surface", value: "tet" as const },
-      { label: t("Hexahedra"), description: "all-hexahedral mesh by the octree dual", value: "hex" as const },
-      { label: t("Castellated hexahedra"), description: "octree leaves with a stair-stepped surrogate boundary", value: "castellated" as const },
+      { label: t("Tetrahedra"), description: t("conforming graded tetrahedra fitted to the surface"), value: "tet" as const },
+      { label: t("Hexahedra"), description: t("all-hexahedral mesh by the octree dual"), value: "hex" as const },
+      { label: t("Castellated hexahedra"), description: t("octree leaves with a stair-stepped surrogate boundary"), value: "castellated" as const },
     ],
     { title: t("Octree volume mesh — output"), placeHolder: t("What to produce") }
   );
@@ -1176,14 +1167,14 @@ export async function exportOctreeMesh(ctx: ExportContext): Promise<void> {
   const positive = (v: string) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : t("A positive number."));
   const maxAnswer = await vscode.window.showInputBox({
     title: t("Octree volume mesh — largest leaf edge"),
-    prompt: "Edge length, in mesh units, of the coarsest cells far from the surface.",
+    prompt: t("Edge length, in mesh units, of the coarsest cells far from the surface."),
     value: String(Number((diag / 8).toPrecision(3))),
     validateInput: positive,
   });
   if (maxAnswer === undefined) return;
   const minAnswer = await vscode.window.showInputBox({
     title: t("Octree volume mesh — smallest leaf edge"),
-    prompt: "Edge length of the finest cells at the surface. Each halving multiplies the cell count by up to eight.",
+    prompt: t("Edge length of the finest cells at the surface. Each halving multiplies the cell count by up to eight."),
     value: String(Number((Number(maxAnswer) / 8).toPrecision(3))),
     validateInput: (v) => positive(v) ?? (Number(v) > Number(maxAnswer) ? t("Not above the largest edge.") : undefined),
   });
@@ -1209,7 +1200,7 @@ export async function exportCadSurface(ctx: ExportContext): Promise<void> {
   const diag = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 0;
   const answer = await vscode.window.showInputBox({
     title: t("Mesh CAD faces — target edge length"),
-    prompt: "Edge length, in model units, the faces are triangulated to. A face that cannot be meshed is reported, never meshed wrong.",
+    prompt: t("Edge length, in model units, the faces are triangulated to. A face that cannot be meshed is reported, never meshed wrong."),
     value: diag > 0 ? String(Number((diag / 40).toPrecision(2))) : "1",
     validateInput: (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? undefined : t("A positive number.")),
   });
@@ -1289,6 +1280,45 @@ const KERNEL_OP_EXAMPLES: Record<KernelOpKind, { description: string; options: R
   metricFromHessian: { description: "turn a Hessian field and a target error into an MMG metric field", options: { hessian: "HESSIAN", error: 0.01, hmin: 0.01, hmax: 1 } },
 };
 
+/** Localized kernel-op descriptions (roadmap item 15, at use time; the record above stays the English source). */
+function kernelOpDescription(kind: KernelOpKind): string {
+  switch (kind) {
+    case "extrude": return t("sweep a line or surface mesh along a direction into layers of cells");
+    case "revolve": return t("sweep a mesh about an axis through an angle (360 closes the turn)");
+    case "mirror": return t("reflect the mesh in a plane (keepOriginal: true keeps the original beside its image, welded on the plane)");
+    case "boundaryLayer": return t("grow prism/hex layers from a closed triangle skin (a solid uses its skin)");
+    case "tetrahedralize": return t("fill a closed triangle skin with tetrahedra");
+    case "errorSize": return t("turn an error array into a target size field");
+    case "findInterface": return t("the facets two SubModelParts share, as a triangle mesh with INTERFACE_GAP / INTERFACE_MEASURE (mode: conforming or proximity)");
+    case "splitInterface": return t("duplicate the nodes along the interface of two SubModelParts and insert zero-thickness cohesive cells (a new mesh)");
+    case "regionAdjacency": return t("the facets shared between every pair of SubModelParts (leave regions out for all of them)");
+    case "checkConformity": return t("report hanging nodes, T-junctions and overlaps; writes per-cell flags");
+    case "adapt": return t("remesh a tetrahedral/triangle mesh with the kernel's MMG to a size (full meshio++ build only; a new mesh)");
+    case "discretizeLevelset": return t("insert a level-set isovalue as a conforming interface (full meshio++ build only; a new mesh)");
+    case "meshDomain": return t("mesh a planar domain from its boundary lines, holes named by a point inside each (full meshio++ build only)");
+    case "tetToPoly": return t("the polyhedral median dual of a tetrahedral mesh (a .vtu keeps the polyhedra)");
+    case "convexHull": return t("the convex hull of the points: a closed triangle surface (3-D) or a line loop (2-D); each vertex records its input point");
+    case "delaunay2d": return t("Delaunay triangulation of the x, y coordinates (every point is kept)");
+    case "reconstructSurface": return t("a triangle surface through an oriented point cloud (normals are estimated when absent)");
+    case "parameterize": return t("a UV atlas of a triangle surface: nodal field UV, points split at the seams, per-chart ids");
+    case "cutLevelSet": return t("keep the part of the mesh a level-set field selects, cutting cells exactly (full artifact)");
+    case "cutQuadrature": return t("quadrature rules on that cut part as a point cloud with weights (full artifact)");
+    case "estimateNormals": return t("normals of a point cloud as point data, oriented consistently");
+    case "findIntersections": return t("write the curve where a surface meets itself, as a line mesh");
+    case "sections": return t("chained section polylines of a surface at parallel planes (SECTION_OFFSET / SECTION_CHAIN / SECTION_CLOSED cell fields)");
+    case "silhouette": return t("the outline (and holes) of a surface seen along a direction, as a line mesh; extrude: true gives the prism surface");
+    case "fitCurves": return t("lines, arcs and circles fitted to a chained line mesh (the output of Sections)");
+    case "clip": return t("cut a surface by a plane, keep one side and cap the cut");
+    case "thicken": return t("a closed shell of a given thickness from a surface");
+    case "hollow": return t("a closed surface with an inner, reversed wall inside it");
+    case "exaggerate": return t("displace the points along their normals by a scaled, clamped, smoothed deviation field");
+    case "colorize": return t("bake a field into COLOR_R / COLOR_G / COLOR_B (0-255) through a colormap");
+    case "profileSolid": return t("build a solid from a fitted-curve sketch by features (full artifact only)");
+    case "metricFromHessian": return t("turn a Hessian field and a target error into an MMG metric field");
+    default: return KERNEL_OP_EXAMPLES[kind as KernelOpKind].description;
+  }
+}
+
 /**
  * Advanced ▸ Sweep, mirror & layers…: one of the meshio++ 17.23.0 kernels run
  * on the open mesh and written as a new mesh. The kernel is picked from a list
@@ -1296,14 +1326,14 @@ const KERNEL_OP_EXAMPLES: Record<KernelOpKind, { description: string; options: R
  */
 export async function exportKernelOp(ctx: ExportContext): Promise<void> {
   const pick = await vscode.window.showQuickPick(
-    KERNEL_OP_KINDS.map((kind) => ({ label: kind, description: KERNEL_OP_EXAMPLES[kind].description })),
+    KERNEL_OP_KINDS.map((kind) => ({ label: kind, description: kernelOpDescription(kind) })),
     { title: t("Sweep, mirror & layers — operation"), placeHolder: t("Derived mesh") }
   );
   if (!pick) return;
   const kind = pick.label as KernelOpKind;
   const answer = await vscode.window.showInputBox({
     title: t("{kind} — options (JSON)", { kind }),
-    prompt: "The kernel's options by name; {} takes the defaults.",
+    prompt: t("The kernel's options by name; {} takes the defaults."),
     value: JSON.stringify(KERNEL_OP_EXAMPLES[kind].options),
     validateInput: (v) => {
       try {
@@ -1326,14 +1356,14 @@ export async function exportKernelOp(ctx: ExportContext): Promise<void> {
  */
 export async function exportGenerated(ctx: ExportContext): Promise<void> {
   const pick = await vscode.window.showQuickPick(
-    GENERATOR_SHAPES.map((shape) => ({ label: shape, description: GENERATOR_EXAMPLES[shape].description })),
+    GENERATOR_SHAPES.map((shape) => ({ label: shape, description: generatorDescription(shape) })),
     { title: t("Generate mesh — shape"), placeHolder: t("Procedural mesh") }
   );
   if (!pick) return;
   const shape = pick.label as GeneratorShape;
   const answer = await vscode.window.showInputBox({
     title: t("Generate {shape} — parameters (JSON)", { shape }),
-    prompt: "Arguments by name; leave {} for the kernel defaults. \"order\": 2 gives quadratic cells.",
+    prompt: t("Arguments by name; leave {} for the kernel defaults. \"order\": 2 gives quadratic cells."),
     value: JSON.stringify(GENERATOR_EXAMPLES[shape].params),
     validateInput: (v) => {
       try {
@@ -1411,7 +1441,7 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
   const ghost = await vscode.window.showQuickPick(
     [
       { label: t("0 — no ghost cells"), description: "each part holds only what it owns", value: 0 },
-      { label: t("1 layer"), description: "face-adjacent neighbours of each part", value: 1 },
+      { label: t("1 layer"), description: t("face-adjacent neighbours of each part"), value: 1 },
       { label: t("2 layers"), description: "", value: 2 },
       { label: t("3 layers"), description: "", value: 3 },
     ],
@@ -1423,8 +1453,8 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
   if (meshioFullInstalled()) {
     const picked = await vscode.window.showQuickPick(
       [
-        { label: t("KaHIP"), description: "minimizes the edge cut between parts; slightly uneven part sizes", value: "kahip" as const },
-        { label: t("Space-filling curve"), description: "exactly balanced by cell count; the interface is not optimized", value: "sfc" as const },
+        { label: t("KaHIP"), description: t("minimizes the edge cut between parts; slightly uneven part sizes"), value: "kahip" as const },
+        { label: t("Space-filling curve"), description: t("exactly balanced by cell count; the interface is not optimized"), value: "sfc" as const },
       ],
       { title: t("Partitioning method"), placeHolder: t("Partitioning method") }
     );
@@ -1493,9 +1523,9 @@ export async function exportPartitions(ctx: ExportContext): Promise<void> {
 export async function splitMesh(ctx: ExportContext): Promise<void> {
   const elemental = ctx.model.fields.filter((f) => f.kind === "Elemental" && f.components === 1).map((f) => f.variable);
   const options = [
-    { label: t("Connected components"), description: "elements sharing a node form one body", spec: { by: "component" } as SplitSpec },
-    { label: t("Element type"), description: "one file per element block", spec: { by: "type" } as SplitSpec },
-    ...elemental.map((v) => ({ label: t("Field {v}", { v }), description: "one file per distinct value", spec: { by: "field", variable: v } as SplitSpec })),
+    { label: t("Connected components"), description: t("elements sharing a node form one body"), spec: { by: "component" } as SplitSpec },
+    { label: t("Element type"), description: t("one file per element block"), spec: { by: "type" } as SplitSpec },
+    ...elemental.map((v) => ({ label: t("Field {v}", { v }), description: t("one file per distinct value"), spec: { by: "field", variable: v } as SplitSpec })),
   ];
   const pick = await vscode.window.showQuickPick(options, { title: t("Split mesh by…"), placeHolder: t("Split by") });
   if (!pick) return;
