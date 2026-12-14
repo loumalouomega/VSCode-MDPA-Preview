@@ -41,9 +41,12 @@ export interface SeriesScanController {
   flow(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
   /** `aleSeries` request (ALE mesh quality over the timeline). */
   ale(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
+  /** `timeExtrudeSeries` request (space-time extrusion, roadmap item 82). */
+  timeExtrude(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
   cancelField(): void;
   cancelFlow(): void;
   cancelAle(): void;
+  cancelTimeExtrude(): void;
   /** Aborts both scans (their workers are terminated) and silences further posts. */
   dispose(): void;
 }
@@ -53,11 +56,11 @@ const FIELD_KINDS = ["Nodal", "Elemental", "Conditional"];
 export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScanController {
   const inWorker = deps.runInWorker ?? runSeriesScanInWorker;
   let disposed = false;
-  const aborts: { field?: AbortController; flow?: AbortController; ale?: AbortController } = {};
+  const aborts: { field?: AbortController; flow?: AbortController; ale?: AbortController; timeExtrude?: AbortController } = {};
   const killer = new AbortController();
 
   const run = async (
-    which: "field" | "flow" | "ale",
+    which: "field" | "flow" | "ale" | "timeExtrude",
     scan: SeriesScan,
     input: SeriesScanInput,
     labels: { progress: string; result: string }
@@ -138,15 +141,35 @@ export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScan
       if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series to analyse.");
       await run("ale", { kind: "ale", spec: { variable } }, input, { progress: "aleSeriesProgress", result: "aleSeriesResult" });
     },
+    async timeExtrude(msg, resolve) {
+      const refuse = (message: string): void => {
+        if (!disposed) deps.post({ type: "timeExtrudeSeriesResult", message });
+      };
+      if (aborts.timeExtrude) return refuse("A time-extrude scan is already running.");
+      const scale = Number(msg.scale);
+      if (!Number.isFinite(scale) || scale <= 0) return refuse("timeExtrude scale must be a finite positive number.");
+      const stride = msg.stride === undefined ? 1 : Number(msg.stride);
+      if (!Number.isInteger(stride) || stride < 1) return refuse("timeExtrude stride must be an integer >= 1.");
+      const input = resolve();
+      if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series to extrude.");
+      await run(
+        "timeExtrude",
+        { kind: "timeExtrude", spec: { scale, stride } },
+        input,
+        { progress: "timeExtrudeSeriesProgress", result: "timeExtrudeSeriesResult" }
+      );
+    },
     cancelAle: () => aborts.ale?.abort(),
     cancelField: () => aborts.field?.abort(),
     cancelFlow: () => aborts.flow?.abort(),
+    cancelTimeExtrude: () => aborts.timeExtrude?.abort(),
     dispose() {
       disposed = true;
       killer.abort();
       aborts.field?.abort();
       aborts.flow?.abort();
       aborts.ale?.abort();
+      aborts.timeExtrude?.abort();
     },
   };
 }

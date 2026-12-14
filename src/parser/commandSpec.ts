@@ -67,6 +67,7 @@ export type ViewFn =
   | "revolve"
   | "sector"
   | "explode"
+  | "timeExtrude"
   | "viewTemplate"
   | "mode"
   | "opacity"
@@ -401,6 +402,15 @@ const VIEW: CommandSpec[] = [
     "state:enum(on|off) factor:number axis:enum(x|y|z)",
     { kind: "view", fn: "explode" },
     "explode factor=1.5 axis=z",
+    { positional: ["state"] }
+  ),
+  cmd(
+    "timeExtrude",
+    "view",
+    "View-only space-time extrusion of a planar series: stack frames along +z scaled by physical time (nothing is written)",
+    "state:enum(on|off) scale:number stride:int",
+    { kind: "view", fn: "timeExtrude" },
+    "timeExtrude scale=1",
     { positional: ["state"] }
   ),
   cmd("opacity", "view", "Global model opacity (0..1)", "value:number!", { kind: "view", fn: "opacity" }, "opacity 0.6", { positional: ["value"] }),
