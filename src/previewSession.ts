@@ -34,6 +34,7 @@ import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { MeshPreviewDocument, MeshEditorHooks } from "./meshDocument";
 import { LinkMember, previewLinks } from "./parser/previewLinkHub";
+import { t } from "./parser/i18n/runtime";
 import { comparePeerRel, loadCompareModel, resolveComparePeer } from "./parser/comparePeer";
 import { ExportContext, pickMergeMeshFile, saveMesh, saveMeshToPath, viewTypeForMesh } from "./meshExport";
 import { MmgRunOptions, OP_LABELS } from "./parser/operations";
@@ -702,7 +703,7 @@ export class PreviewSession {
         this.history.noteStatus(index, out.noop ? "noop" : "applied", out.message);
         if (out.noop) {
           void vscode.window.showWarningMessage(
-            out.message ?? `"${OP_LABELS[rec.op]}" no longer applies here; nothing changed.`
+            out.message ?? t("\"{label}\" no longer applies here; nothing changed.", { label: OP_LABELS[rec.op] })
           );
         }
       },

@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 
 function decodeDataUrl(dataUrl: string): Buffer {
   const comma = dataUrl.indexOf(",");
@@ -16,13 +17,13 @@ export async function saveScreenshot(dataUrl: string, sourceFsPath: string): Pro
   const stem = stemOf(sourceFsPath);
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(path.dirname(sourceFsPath), `${stem}.png`)),
-    filters: { "PNG Image": ["png"] },
-    title: "Save Screenshot",
+    filters: { [t("PNG Image")]: ["png"] },
+    title: t("Save Screenshot"),
   });
   if (!dest) return;
   try {
     await fs.promises.writeFile(dest.fsPath, decodeDataUrl(dataUrl));
   } catch (err) {
-    vscode.window.showErrorMessage(`Could not save screenshot: ${err instanceof Error ? err.message : String(err)}`);
+    vscode.window.showErrorMessage(t("Could not save screenshot: {err}", { err: err instanceof Error ? err.message : String(err) }));
   }
 }

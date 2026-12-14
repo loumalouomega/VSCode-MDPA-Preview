@@ -25,6 +25,7 @@
  * `parser/packPvd.ts`, which stream one step at a time and return bytes.
  */
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -177,8 +178,7 @@ export async function packSeries(
   const source = await sourceFor(target, defaultStem, discoveryAbort.signal);
   if (source.count === 0) {
     vscode.window.showWarningMessage(
-      `No multi-step series found in ${path.basename(target)}. ` +
-        `Packing combines a run's per-step files; a single file has nothing to combine.`
+      t("No multi-step series found in {file}. Packing combines a run's per-step files; a single file has nothing to combine.", { file: path.basename(target) })
     );
     return;
   }
@@ -190,41 +190,42 @@ export async function packSeries(
     const picked = await vscode.window.showQuickPick(
       [
         {
-          label: "XDMF — one file",
+          label: t("XDMF — one file"),
           description: "A single .xdmf plus its .h5. Needs the same mesh at every step.",
+          value: "xdmf",
         },
         {
-          label: "ParaView collection (.pvd) — index + step files",
+          label: t("ParaView collection (.pvd) — index + step files"),
           description: "One file per step, each with its own mesh. Writes a directory beside the index.",
+          value: "pvd",
         },
       ],
       {
-        title: `Pack ${source.count} steps into…`,
-        placeHolder: "XDMF needs a constant mesh; .pvd does not",
+        title: t("Pack {n} steps into…", { n: source.count }),
+        placeHolder: t("XDMF needs a constant mesh; .pvd does not"),
       }
     );
     if (!picked) {
       discoveryAbort.abort();
       return;
     }
-    chosen = picked.label.startsWith("ParaView") ? "pvd" : "xdmf";
+    chosen = picked.value as SeriesContainer;
   }
 
   if (chosen === "xdmf" && source.files.length === 0) {
     vscode.window.showWarningMessage(
-      `${path.basename(target)} already carries its own steps, so there are no files to combine — ` +
-        `and an XDMF pack cannot take it apart. Choose .pvd, which writes one file per step.`
+      t("{file} already carries its own steps, so there are no files to combine — and an XDMF pack cannot take it apart. Choose .pvd, which writes one file per step.", { file: path.basename(target) })
     );
     return;
   }
 
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(source.dir, `${source.stem}${EXT[chosen]}`)),
-    filters: chosen === "xdmf" ? { XDMF: ["xdmf"] } : { "ParaView collection": ["pvd"] },
+    filters: chosen === "xdmf" ? { XDMF: ["xdmf"] } : { [t("ParaView collection")]: ["pvd"] },
     title:
       chosen === "xdmf"
-        ? `Pack ${source.count} steps into one file`
-        : `Pack ${source.count} steps into a .pvd and its ${source.count} step files`,
+        ? t("Pack {n} steps into one file", { n: source.count })
+        : t("Pack {n} steps into a .pvd and its {n} step files", { n: source.count }),
   });
   if (!dest) return;
 
@@ -287,15 +288,15 @@ export async function packSeries(
         }
         if (result.sidecar) await fs.promises.writeFile(path.join(outDir, result.sidecar.name), result.sidecar.text);
         announceReports(result.reports.map(expandCompactReport),
-          `Packed ${result.steps} steps into ${[path.basename(dest.fsPath), ...result.companions.map((c) => c.name)].join(" + ")}.`
+          t("Packed {n} steps into {files}.", { n: result.steps, files: [path.basename(dest.fsPath), ...result.companions.map((c) => c.name)].join(" + ") })
         );
       } catch (err) {
         if (abort.signal.aborted) {
-          vscode.window.showWarningMessage("Packing cancelled — nothing was written.");
+          vscode.window.showWarningMessage(t("Packing cancelled — nothing was written."));
           return;
         }
         vscode.window.showErrorMessage(
-          `Could not pack the series: ${err instanceof Error ? err.message : String(err)}`
+          t("Could not pack the series: {err}", { err: err instanceof Error ? err.message : String(err) })
         );
       } finally {
         subscription.dispose();
