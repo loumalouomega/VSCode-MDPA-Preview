@@ -37,6 +37,15 @@ Begin SubModelPart Body
   Begin SubModelPartElements
   1
   End SubModelPartElements
+  Begin SubModelPart Contact
+    Begin SubModelPartNodes
+    1
+    2
+    End SubModelPartNodes
+    Begin SubModelPartElements
+    1
+    End SubModelPartElements
+  End SubModelPart
 End SubModelPart
 Begin SubModelPart Grid
   Begin SubModelPartNodes
@@ -48,6 +57,15 @@ Begin SubModelPart Grid
   Begin SubModelPartElements
   50
   End SubModelPartElements
+  Begin SubModelPart Contact
+    Begin SubModelPartNodes
+    5
+    6
+    End SubModelPartNodes
+    Begin SubModelPartElements
+    50
+    End SubModelPartElements
+  End SubModelPart
 End SubModelPart
 Begin SubModelPart Support
   Begin SubModelPartNodes
@@ -160,6 +178,61 @@ test("slip and particle load processes target the grid root and slice into the g
   assert.equal(load.Parameters?.variable_name, "POINT_LOAD");
   assert.equal(load.Parameters?.modulus, 800);
   assert.deepEqual(load.Parameters?.direction, [0, -1, 0]);
+});
+
+test("coupling conditions emit grid-root processes and slice into the grid file", async () => {
+  const state = mpmState();
+  state.assignments = [
+    ...state.assignments,
+    { conditionId: "body", smpPath: "Body/Contact", values: {} },
+    { conditionId: "couplingDirichlet", smpPath: "Grid/Contact", values: { value: [0, 0, 0], impositionType: "penalty", penaltyCoefficient: 1e9 } },
+    { conditionId: "couplingNeumann", smpPath: "Grid/Contact", values: { modulus: 500, direction: [0, -1, 0] } },
+  ];
+  state.materials = [
+    ...state.materials,
+    { smpPath: "Body/Contact", lawId: "linearElasticPlaneStrain2D", values: {} },
+  ];
+
+  const plan = planCaseMesh(mpm, parseMdpa(MDPA), state, "case", false);
+  const grid = plan.splitMeshes.find((m) => m.stem === "case_Grid")!.model;
+  const hasPath = (ps: typeof grid.subModelParts): boolean =>
+    ps.some((p) => p.path === "Grid/Contact" || hasPath(p.children));
+  assert.ok(hasPath(grid.subModelParts));
+
+  const out = await generateCase(mpm, parseMdpa(MDPA), state, "case");
+  const pp = JSON.parse(out.projectParameters) as { processes: Record<string, Record<string, unknown>[]> };
+  const dirichlet = (pp.processes.constraints_process_list ?? []).find(
+    (p) => p.python_module === "apply_mpm_coupling_interface_dirichlet_condition_process"
+  ) as { Parameters?: Record<string, unknown> } | undefined;
+  assert.ok(dirichlet, "coupling dirichlet emitted");
+  assert.equal(dirichlet.Parameters?.model_part_name, "Background_Grid.Grid.Contact");
+  assert.equal(dirichlet.Parameters?.imposition_type, "penalty");
+  assert.equal(dirichlet.Parameters?.penalty_coefficient, 1e9);
+  assert.equal(dirichlet.Parameters?.constrained, "fixed");
+
+  const neumann = (pp.processes.loads_process_list ?? []).find(
+    (p) => p.python_module === "apply_mpm_coupling_interface_neumann_condition_process"
+  ) as { Parameters?: Record<string, unknown> } | undefined;
+  assert.ok(neumann, "coupling neumann emitted");
+  assert.equal(neumann.Parameters?.model_part_name, "Background_Grid.Grid.Contact");
+  assert.equal(neumann.Parameters?.modulus, 500);
+
+  // Unpaired leaf and missing penalty are refused by name.
+  const unpaired = mpmState();
+  unpaired.assignments = [
+    ...unpaired.assignments,
+    { conditionId: "couplingDirichlet", smpPath: "Support", values: { penaltyCoefficient: 1 } },
+  ];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), unpaired, "case"), /no Body part named "Support"/);
+
+  const noPenalty = mpmState();
+  noPenalty.assignments = [
+    ...noPenalty.assignments,
+    { conditionId: "body", smpPath: "Body/Contact", values: {} },
+    { conditionId: "couplingDirichlet", smpPath: "Grid/Contact", values: { impositionType: "penalty", penaltyCoefficient: 0 } },
+  ];
+  noPenalty.materials = [...noPenalty.materials, { smpPath: "Body/Contact", lawId: "linearElasticPlaneStrain2D", values: {} }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), noPenalty, "case"), /penalty coefficient greater than zero/);
 });
 
 test("refusals name the problem", async () => {

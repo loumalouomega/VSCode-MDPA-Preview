@@ -78,6 +78,29 @@ List: `loads_process_list`
 | `modulus` | Modulus | number | `800` |  |  |
 | `direction` | Direction | vector3 | `[0,-1,0]` |  |  |
 
+### Coupling Dirichlet (interface) (`couplingDirichlet`)
+
+List: `constraints_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Value [m] | vector3 | `[0,0,0]` | m |  |
+| `impositionType` | Imposition | enum | `"penalty"` |  | penalty, lagrange, perturbed_lagrange |
+| `penaltyCoefficient` | Penalty coefficient | number | `0` |  |  |
+| `constrained` | Constrained | enum | `"fixed"` |  | fixed, contact, slip, contact_slip |
+| `materialPointsPerCondition` | Material points per condition | int | `0` |  |  |
+| `isEqualDistributed` | Equal distribution (2D) | bool | `false` |  |  |
+
+### Coupling Neumann (interface) (`couplingNeumann`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `modulus` | Modulus | number | `800` |  |  |
+| `direction` | Direction | vector3 | `[0,-1,0]` |  |  |
+| `materialPointsPerCondition` | Material points per condition | int | `0` |  |  |
+
 ## Material laws
 
 ### linearElasticPlaneStrain2D

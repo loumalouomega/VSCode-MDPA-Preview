@@ -9,8 +9,8 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  * points generated solver-side from the body elements
  * (`MATERIAL_POINTS_PER_ELEMENT`), gravity as its own process list, and
  * boundary conditions on the grid (displacement, conforming slip, particle
- * loads). Coupling interfaces, UP formulations and axisymmetry are later
- * increments.
+ * loads, coupling-interface Dirichlet/Neumann). UP formulations and
+ * axisymmetry are later increments.
  */
 
 import {
@@ -19,6 +19,7 @@ import {
   asNum,
   asStr,
   dottedModelPart,
+  fieldDefault,
   resolveProcessTemplate,
 } from "../api";
 import { buildMaterials } from "../generate";
@@ -30,8 +31,16 @@ const GRID_CONDITION = "grid";
 const DISPLACEMENT_CONDITION = "displacement";
 const SLIP_CONDITION = "slipBoundary";
 const LOAD_CONDITION = "particleLoad";
+const COUPLING_DIRICHLET_CONDITION = "couplingDirichlet";
+const COUPLING_NEUMANN_CONDITION = "couplingNeumann";
 /** Conditions whose processes target the Background_Grid root, not MPM_Material. */
-const GRID_ROOT_CONDITIONS = new Set([DISPLACEMENT_CONDITION, SLIP_CONDITION, LOAD_CONDITION]);
+const GRID_ROOT_CONDITIONS = new Set([
+  DISPLACEMENT_CONDITION,
+  SLIP_CONDITION,
+  LOAD_CONDITION,
+  COUPLING_DIRICHLET_CONDITION,
+  COUPLING_NEUMANN_CONDITION,
+]);
 const DYNAMIC = { field: "solverType", equals: "Dynamic" };
 const IMPLICIT_DYNAMIC = [
   { field: "solverType", equals: "Dynamic" },
@@ -188,7 +197,14 @@ export const mpm = defineProblemtype(
         id: "gridMesh",
         label: "Grid",
         tag: "_Grid",
-        conditionIds: [GRID_CONDITION, DISPLACEMENT_CONDITION, SLIP_CONDITION, LOAD_CONDITION],
+        conditionIds: [
+          GRID_CONDITION,
+          DISPLACEMENT_CONDITION,
+          SLIP_CONDITION,
+          LOAD_CONDITION,
+          COUPLING_DIRICHLET_CONDITION,
+          COUPLING_NEUMANN_CONDITION,
+        ],
         dropUnnamedBlocks: true,
         blockNames: {
           elements: {
@@ -291,6 +307,74 @@ export const mpm = defineProblemtype(
           },
         },
         help: "A force applied to the material points of a grid part (points, lines or surfaces).",
+      },
+      {
+        id: COUPLING_DIRICHLET_CONDITION,
+        label: "Coupling Dirichlet (interface)",
+        list: "constraints_process_list",
+        target: "any",
+        category: "constraints",
+        icon: "ptConstraint",
+        fields: [
+          { id: "value", label: "Value [m]", type: "vector3", default: [0, 0, 0], unit: "m" },
+          {
+            id: "impositionType",
+            label: "Imposition",
+            type: "enum",
+            default: "penalty",
+            options: [{ value: "penalty" }, { value: "lagrange" }, { value: "perturbed_lagrange" }],
+          },
+          { id: "penaltyCoefficient", label: "Penalty coefficient", type: "number", default: 0, min: 0, help: "Must be greater than zero for penalty and perturbed-Lagrange imposition." },
+          {
+            id: "constrained",
+            label: "Constrained",
+            type: "enum",
+            default: "fixed",
+            options: [{ value: "fixed" }, { value: "contact" }, { value: "slip" }, { value: "contact_slip" }],
+          },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+          { id: "isEqualDistributed", label: "Equal distribution (2D)", type: "bool", default: false, advanced: true },
+        ],
+        processTemplate: {
+          python_module: "apply_mpm_coupling_interface_dirichlet_condition_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          Parameters: {
+            model_part_name: "$path",
+            material_points_per_condition: "$field:materialPointsPerCondition",
+            imposition_type: "$field:impositionType",
+            penalty_coefficient: "$field:penaltyCoefficient",
+            constrained: "$field:constrained",
+            value: "$field:value",
+            interval: [0.0, "End"],
+            is_equal_distributed: "$field:isEqualDistributed",
+          },
+        },
+        help: "Imposes a displacement on the material points of the same-named body part (the process resolves MPM_Material.<part>), coupling grid nodes to material points at the interface.",
+      },
+      {
+        id: COUPLING_NEUMANN_CONDITION,
+        label: "Coupling Neumann (interface)",
+        list: "loads_process_list",
+        target: "any",
+        category: "loads",
+        icon: "ptLoad",
+        fields: [
+          { id: "modulus", label: "Modulus", type: "number", default: 800, min: 0 },
+          { id: "direction", label: "Direction", type: "vector3", default: [0, -1, 0] },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+        ],
+        processTemplate: {
+          python_module: "apply_mpm_coupling_interface_neumann_condition_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          Parameters: {
+            model_part_name: "$path",
+            material_points_per_condition: "$field:materialPointsPerCondition",
+            variable_name: "POINT_LOAD",
+            modulus: "$field:modulus",
+            direction: "$field:direction",
+          },
+        },
+        help: "Applies a force to the material points of the same-named body part at the interface.",
       },
     ],
     materialLaws: LINEAR_ELASTIC_LAWS,
@@ -412,6 +496,39 @@ export const mpm = defineProblemtype(
       for (const a of ctx.assignments.filter((x) => x.conditionId === BODY_CONDITION)) {
         if (!ctx.materials.some((m) => m.smpPath === a.smpPath)) {
           problems.push(`"${a.smpPath}": assigned as Body but has no material.`);
+        }
+      }
+      // Coupling processes resolve the material-point side as
+      // MPM_Material.<relative path>, whose submodelparts are named after the
+      // body parts' leaf names (material_point_generator_utility.cpp).
+      const bodyLeaves = new Set(
+        ctx.assignments
+          .filter((a) => a.conditionId === BODY_CONDITION)
+          .map((a) => a.smpPath.split("/").pop() ?? a.smpPath)
+      );
+      const dirichlet = mpm.decl.conditions.find((c) => c.id === COUPLING_DIRICHLET_CONDITION);
+      const dflt = (id: string): JsonValue | undefined => {
+        const f = dirichlet?.fields.find((x) => x.id === id);
+        return f ? fieldDefault(f) : undefined;
+      };
+      for (const a of ctx.assignments) {
+        if (a.conditionId !== COUPLING_DIRICHLET_CONDITION && a.conditionId !== COUPLING_NEUMANN_CONDITION) continue;
+        const leaf = a.smpPath.split("/").pop() ?? a.smpPath;
+        if (!ctx.subModelParts.includes(a.smpPath)) {
+          problems.push(`Coupling part "${a.smpPath}" is not in this mesh.`);
+        } else if (!bodyLeaves.has(leaf)) {
+          problems.push(
+            `Coupling part "${a.smpPath}" has no Body part named "${leaf}": the coupling process resolves the material points as MPM_Material.${leaf}, so assign a Body part with the same leaf name.`
+          );
+        }
+        if (a.conditionId === COUPLING_DIRICHLET_CONDITION) {
+          const imposition = asStr(a.values.impositionType ?? dflt("impositionType"), "penalty");
+          const penalty = asNum(a.values.penaltyCoefficient ?? dflt("penaltyCoefficient"), 0);
+          if (imposition !== "lagrange" && !(penalty > 0)) {
+            problems.push(
+              `Coupling Dirichlet on "${a.smpPath}": imposition "${imposition}" needs a penalty coefficient greater than zero (lagrange imposes without one).`
+            );
+          }
         }
       }
       return problems;
