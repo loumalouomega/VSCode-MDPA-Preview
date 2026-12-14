@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.89.0] - 2026-12-14
+
+### Added
+
+- **UI drift check against the sibling extensions (roadmap item 74).** The cross-repo mechanism is decided — verbatim copies plus a failing drift check per repo, no shared package yet — and this repo's half ships: `npm run check:ui-drift` compares the `--ui-*` tokens in `webview/design-system.css` against CAD-Preview's and KKSS's stylesheets when those checkouts are present (skipped otherwise, non-zero exit on unallowed token drift, icon drift informational). The design-system document's glossary now matches what ships (`Clip`/`BACK` here; CAD-Preview's `Cut Plane` rename is still theirs to make).
+
 ## [5.88.0] - 2026-12-14
 
 ### Added
@@ -1947,7 +1953,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...HEAD
+[5.89.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...v5.89.0
 [5.88.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...v5.88.0
 [5.87.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...v5.87.0
 [5.86.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...v5.86.0
