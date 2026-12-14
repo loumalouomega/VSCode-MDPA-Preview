@@ -130,6 +130,36 @@ test("fewer than two keyframes give an empty plan", () => {
   assert.equal(buildRecordPlan(settings({ source: "keyframes" }), 0).steps.length, 0);
 });
 
+test("keyframe range subsets the bookmarks exactly (roadmap item 71f)", () => {
+  const camC: CameraState = { position: [0, 10, 0], focalPoint: [0, 0, 0], viewUp: [0, 1, 0], parallelScale: 5 };
+  const plan = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB, camC], keyframeSeconds: 1, firstKeyframe: 2, lastKeyframe: 3 }), 0);
+  assert.equal(plan.steps.length, 11);
+  const first = plan.steps[0], last = plan.steps[10];
+  assert.ok(first.kind === "keyframes" && last.kind === "keyframes");
+  if (first.kind === "keyframes" && last.kind === "keyframes") {
+    assert.deepEqual(first.camera, camB);
+    assert.deepEqual(last.camera, camC);
+  }
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], firstKeyframe: 2, lastKeyframe: 1 }), 0), /valid keyframe range/);
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], lastKeyframe: 3 }), 0), /valid keyframe range/);
+});
+
+test("keyframe pause holds each keyframe for pause+1 frames (roadmap item 71f)", () => {
+  const plan = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB], keyframeSeconds: 1, pauseFrames: 3 }), 0);
+  // 3 holds + 10 segment steps + 3 holds + final = 17.
+  assert.equal(plan.steps.length, 17);
+  const at = (i: number): CameraState | undefined => {
+    const s = plan.steps[i];
+    return s?.kind === "keyframes" ? s.camera : undefined;
+  };
+  assert.deepEqual(at(0), camA);
+  assert.deepEqual(at(2), camA);
+  assert.deepEqual(at(3), camA); // first travel step is still keyframe A (k=0)
+  assert.ok((at(4)?.position[0] ?? 0) > 0); // then the camera moves
+  assert.deepEqual(at(16), camB);
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], pauseFrames: -1 }), 0), /non-negative pause/);
+});
+
 test("interpolation keeps a constant distance and does not swing through the model", () => {
   const mid = interpolateCamera(camA, camB, 0.5);
   assert.ok(Math.abs(Math.hypot(...mid.position) - 10) < 1e-9);

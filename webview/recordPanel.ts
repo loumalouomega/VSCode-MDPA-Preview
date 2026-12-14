@@ -66,6 +66,9 @@ export function renderRecordPanel(root: HTMLElement, state: RecordPanelState, h:
       row(`${at >= 0 ? `${at + 1}. ` : ""}${b.name || `Bookmark ${i + 1}`}`, box);
     });
     const secs = document.createElement("input"); secs.type = "number"; secs.min = "0.1"; secs.max = "60"; secs.step = "0.1"; secs.value = String(s.keyframeSeconds ?? 2); secs.disabled = busy; secs.onchange = () => set({ keyframeSeconds: Number(secs.value) }); row("Seconds per segment", secs);
+    number("First keyframe", s.firstKeyframe ?? 1, 1, Math.max(1, chosen.length), firstKeyframe => set({ firstKeyframe }));
+    number("Last keyframe", s.lastKeyframe ?? chosen.length, 1, Math.max(1, chosen.length), lastKeyframe => set({ lastKeyframe }));
+    number("Pause frames at keyframes", s.pauseFrames ?? 0, 0, 120, pauseFrames => set({ pauseFrames }));
   } else if (s.source === "mode") number("Frames per period", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
   else number("Turntable frames", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
   const details = document.createElement("details"); details.open = captureOpen;

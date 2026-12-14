@@ -30,6 +30,11 @@ export interface RecordSettings {
   /** Keyframes only: ordered cameras (at least two) and the seconds each segment takes. */
   keyframes?: CameraState[];
   keyframeSeconds?: number;
+  /** Keyframes only: inclusive one-based bookmark range (roadmap item 71f). */
+  firstKeyframe?: number;
+  lastKeyframe?: number;
+  /** Keyframes only: extra hold frames repeated at each keyframe (roadmap item 71f). */
+  pauseFrames?: number;
 }
 
 export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
@@ -115,14 +120,23 @@ export function buildRecordPlan(settings: RecordSettings, availableFrames: numbe
     }
     if (count < 2) steps.length = 0;
   } else if (settings.source === "keyframes") {
-    const cams = settings.keyframes ?? [];
+    const all = settings.keyframes ?? [];
+    const first = settings.firstKeyframe ?? 1;
+    const last = settings.lastKeyframe ?? all.length;
+    const pause = settings.pauseFrames ?? 0;
+    if (all.length >= 2 && (![first, last, pause].every(Number.isInteger) || first < 1 || last > all.length || last < first || pause < 0)) {
+      throw new Error("Choose a valid keyframe range and a non-negative pause.");
+    }
+    const cams = all.slice(first - 1, last);
     const seconds = Number.isFinite(settings.keyframeSeconds) && (settings.keyframeSeconds as number) > 0 ? (settings.keyframeSeconds as number) : 2;
     if (cams.length >= 2) {
       const perSegment = Math.max(1, Math.round(seconds * fps));
-      if (perSegment * (cams.length - 1) + 1 > MAX_FRAMES) throw new Error(`Keyframes would need more than ${MAX_FRAMES} frames; shorten the segments or lower the fps.`);
+      if (perSegment * (cams.length - 1) + pause * cams.length + 1 > MAX_FRAMES) throw new Error(`Keyframes would need more than ${MAX_FRAMES} frames; shorten the segments, lower the fps or the pause.`);
       for (let seg = 0; seg < cams.length - 1; seg++) {
+        for (let hold = 0; hold < pause; hold++) steps.push({ kind: "keyframes", camera: interpolateCamera(cams[seg], cams[seg + 1], 0) });
         for (let k = 0; k < perSegment; k++) steps.push({ kind: "keyframes", camera: interpolateCamera(cams[seg], cams[seg + 1], k / perSegment) });
       }
+      for (let hold = 0; hold < pause; hold++) steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
       steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
     }
   } else if (settings.source === "mode") {
