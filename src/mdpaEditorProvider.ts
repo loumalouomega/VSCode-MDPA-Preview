@@ -1,4 +1,5 @@
 import { MeshAnalysisMessage, runMeshAnalysis } from "./meshAnalysis";
+import { t } from "./parser/i18n/runtime";
 import { createAnalysisDispatcher, createStreamlineController } from "./analysisDispatch";
 import { createPlotController } from "./plotController";
 import { plotPreviews } from "./plotPreviewNavigation";
@@ -308,7 +309,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         webviewPanel.webview.postMessage({ type: "opState", ...session.history.state() });
         if (r.noops > 0) {
           vscode.window.showWarningMessage(
-            `${r.noops} operation(s) no longer apply to the reloaded file; they are kept in the history, marked.`
+            t("{n} operation(s) no longer apply to the reloaded file; they are kept in the history, marked.", { n: r.noops })
           );
         }
       }, title);
@@ -334,12 +335,12 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         out = { model: r.model, highlightNodes: r.highlightNodes };
         if (r.noops > 0) {
           vscode.window.showWarningMessage(
-            `${r.noops} operation(s) no longer apply to this frame; they are kept in the history, marked.`
+            t("{n} operation(s) no longer apply to this frame; they are kept in the history, marked.", { n: r.noops })
           );
         }
       };
       if (skipAsyncOps) await run();
-      else await replayWithProgress(run, "Re-applying operations\u2026");
+      else await replayWithProgress(run, t("Re-applying operations\u2026"));
       return out;
     };
 
@@ -444,8 +445,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
             const waiting = document.restoredOps?.length ?? 0;
             if (waiting > 0) {
               vscode.window.showWarningMessage(
-                `${waiting} restored edit operation(s) are waiting for this mesh. Choose ` +
-                  "\u201cOpen full mesh anyway\u201d to re-apply them \u2014 closing this tab discards them."
+                t("{n} restored edit operation(s) are waiting for this mesh. Choose “Open full mesh anyway” to re-apply them — closing this tab discards them.", { n: waiting })
               );
             }
           }
@@ -662,7 +662,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       if (!session.lastModel) {
         vscode.window.showWarningMessage(
           session.summaryShown
-            ? "Only a header summary is loaded for this file. Choose \u201cOpen full mesh anyway\u201d first."
+            ? t("Only a header summary is loaded for this file. Choose “Open full mesh anyway” first.")
             : "The mesh is still loading; try again."
         );
         return undefined;
@@ -685,10 +685,10 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
     /** Adds one or more picked meshes through the normal undoable merge op. */
     const importMeshes = async (): Promise<void> => {
       if (!session.history.hasBase() || !session.lastModel) {
-        vscode.window.showWarningMessage("The mesh is still loading; try again.");
+        vscode.window.showWarningMessage(t("The mesh is still loading; try again."));
         return;
       }
-      const paths = await pickMergeMeshFile(true, "Import Mesh Files");
+      const paths = await pickMergeMeshFile(true, t("Import Mesh Files"));
       if (!paths || session.disposed) return;
       await session.opRunner?.applyOperation({ op: "mergeMesh", paths });
     };
