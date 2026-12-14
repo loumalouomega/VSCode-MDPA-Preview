@@ -692,7 +692,7 @@ function fieldInput(
   onChange: (v: JsonValue) => void,
   allowFieldSource = false
 ): HTMLElement {
-  // An initial value sampled from a field (`{"fieldSource": {...}}`, item 58):
+  // A value sampled from a field (`{"fieldSource": {...}}`, items 58, 92):
   // the row carries a small form (file, field, match) instead of the number
   // input, with a Constant… way out. Vector whole-markers land here too.
   if ((f.type === "number" || f.type === "int" || f.type === "vector3") && isFieldSourceValue(value)) {
@@ -773,7 +773,7 @@ function fieldInput(
       btn.type = "button";
       btn.className = "panel-btn";
       btn.textContent = "From field…";
-      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.title = "Sample this value from a Nodal field of a result file";
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -902,7 +902,7 @@ function fieldInput(
       btn.type = "button";
       btn.className = "panel-btn";
       btn.textContent = "From field…";
-      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.title = "Sample this value from a Nodal field of a result file";
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -2008,7 +2008,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon, undefined, undefined, cond!.category === "initial")
+        }, cond!.icon ?? branch.icon, undefined, undefined, true)
       );
     }
     body.appendChild(group);

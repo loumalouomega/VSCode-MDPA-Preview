@@ -1,5 +1,5 @@
 /**
- * Sampling initial-condition fields from source result files (roadmap item 58).
+ * Sampling condition fields from source result files (roadmap items 58, 92).
  *
  * Owning fs + the parsers so `generateCase` stays pure: the caller (MCP
  * `case_generate`, `PtController.generate`) resolves the field sources its
@@ -118,7 +118,7 @@ export async function resolveFieldSources(
   const uses = collectFieldSources(decl, state);
   if (uses.length === 0) return { model: target, stats: [], files: [], warnings: [] };
   if (decl.domains && decl.domains.length > 0) {
-    throw new Error("Initial conditions from a field are not yet supported for coupled problemtypes (one mesh per domain has no single case model to write into).");
+    throw new Error("Conditions from a field are not yet supported for coupled problemtypes (one mesh per domain has no single case model to write into).");
   }
   const cache = new Map<string, { model: MdpaModel; revision: string }>();
   const stats: FieldSourceStat[] = [];
@@ -241,7 +241,7 @@ export async function resolveFieldSources(
     });
   }
 
-  for (const [, slot] of merged) if (slot.overlapped) warnings.push("Two initial field sources write the same node; the later assignment's value wins.");
+  for (const [, slot] of merged) if (slot.overlapped) warnings.push("Two field sources write the same node; the later assignment's value wins.");
 
   let model = target;
   for (const [variable, slot] of merged) {
