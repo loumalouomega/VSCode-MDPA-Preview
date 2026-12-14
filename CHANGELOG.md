@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.76.0] - 2026-12-14
+
+### Added
+
+- **Legacy VTK ASCII parser in the Rust/WASM core (roadmap item 87, legacy-VTK phase).** `mdpa-core` gains `parseVtkBytes` mirroring the streaming TS parser whole (header/BINARY handling, numeric token collection, POINT_DATA/CELL_DATA modes, identical diagnostics, stride walk + normalization with expansion returned for elemental realignment), dispatched from `parseVtk` and from a buffered route in `parseVtkFile` with the TS parser as oracle/fallback; binary legacy VTK stays on the TS reader. Measured **1.93×** on an 82 MB / 1M-hex file (`npm run bench:vtk-wasm`); parity pinned in `vtkLegacyParser.test.ts`.
+
 ## [5.75.0] - 2026-12-14
 
 ### Added
@@ -1869,7 +1875,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...HEAD
+[5.76.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...v5.76.0
 [5.75.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...v5.75.0
 [5.74.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.73.0...v5.74.0
 [5.73.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...v5.73.0
