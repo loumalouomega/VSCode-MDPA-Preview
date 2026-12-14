@@ -1388,6 +1388,42 @@ if (Symbol.dispose) WasmVtkXmlWriter.prototype[Symbol.dispose] = WasmVtkXmlWrite
 exports.WasmVtkXmlWriter = WasmVtkXmlWriter;
 
 /**
+ * Render ASCII STL text from coords + triangle indices (roadmap item 87,
+ * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
+ * @param {string} name
+ * @param {Float32Array | number[]} coords
+ * @param {Int32Array | number[]} tris
+ * @returns {string}
+ */
+function buildStlText(name, coords, tris) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(tris, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.buildStlText(ptr0, len0, ptr1, len1, ptr2, len2);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+exports.buildStlText = buildStlText;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmParsedMdpa}

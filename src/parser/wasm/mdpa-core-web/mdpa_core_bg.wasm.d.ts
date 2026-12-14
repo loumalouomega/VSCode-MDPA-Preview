@@ -17,6 +17,7 @@ export const __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
 export const __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
 export const __wbg_wasmvtkresult_free: (a: number, b: number) => void;
 export const __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
+export const buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const parseMdpaBytes: (a: number, b: number) => number;
 export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
@@ -110,7 +111,7 @@ export const wasmvtkxmlwriter_setNodes: (a: number, b: number, c: number, d: num
 export const wasmvtkxmlwriter_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
-export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_start: () => void;
