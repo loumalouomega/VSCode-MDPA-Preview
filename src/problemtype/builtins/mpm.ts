@@ -8,8 +8,9 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  * (two split files, `<stem>_Body.mdpa` / `<stem>_Grid.mdpa`), material
  * points generated solver-side from the body elements
  * (`MATERIAL_POINTS_PER_ELEMENT`), gravity as its own process list, and
- * boundary conditions on the grid. Slip/friction, coupling interfaces,
- * UP formulations and axisymmetry are later increments.
+ * boundary conditions on the grid (displacement, conforming slip, particle
+ * loads). Coupling interfaces, UP formulations and axisymmetry are later
+ * increments.
  */
 
 import {
@@ -27,6 +28,10 @@ import { linearSolverFields, linearSolverSettings } from "./common";
 const BODY_CONDITION = "body";
 const GRID_CONDITION = "grid";
 const DISPLACEMENT_CONDITION = "displacement";
+const SLIP_CONDITION = "slipBoundary";
+const LOAD_CONDITION = "particleLoad";
+/** Conditions whose processes target the Background_Grid root, not MPM_Material. */
+const GRID_ROOT_CONDITIONS = new Set([DISPLACEMENT_CONDITION, SLIP_CONDITION, LOAD_CONDITION]);
 const DYNAMIC = { field: "solverType", equals: "Dynamic" };
 const IMPLICIT_DYNAMIC = [
   { field: "solverType", equals: "Dynamic" },
@@ -183,7 +188,7 @@ export const mpm = defineProblemtype(
         id: "gridMesh",
         label: "Grid",
         tag: "_Grid",
-        conditionIds: [GRID_CONDITION, DISPLACEMENT_CONDITION],
+        conditionIds: [GRID_CONDITION, DISPLACEMENT_CONDITION, SLIP_CONDITION, LOAD_CONDITION],
         dropUnnamedBlocks: true,
         blockNames: {
           elements: {
@@ -242,6 +247,51 @@ export const mpm = defineProblemtype(
         },
         help: "Prescribed displacement on background-grid nodes (the grid root is Background_Grid, substituted by the generator).",
       },
+      {
+        id: SLIP_CONDITION,
+        label: "Slip boundary (grid)",
+        list: "list_other_processes",
+        target: "any",
+        fields: [
+          { id: "frictionCoefficient", label: "Friction coefficient", type: "number", default: 0, min: 0 },
+          { id: "tangentialPenaltyCoefficient", label: "Tangential penalty coefficient", type: "number", default: 0, min: 0 },
+          { id: "flipNormal", label: "Flip normal", type: "bool", default: false, advanced: true },
+        ],
+        processTemplate: {
+          python_module: "apply_mpm_slip_boundary_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          Parameters: {
+            model_part_name: "$path",
+            friction_coefficient: "$field:frictionCoefficient",
+            tangential_penalty_coefficient: "$field:tangentialPenaltyCoefficient",
+            option: "",
+          },
+        },
+        help: "Conforming slip boundary on a grid part (frictionless while both coefficients are 0).",
+      },
+      {
+        id: LOAD_CONDITION,
+        label: "Particle load",
+        list: "loads_process_list",
+        target: "any",
+        category: "loads",
+        icon: "ptLoad",
+        fields: [
+          { id: "modulus", label: "Modulus", type: "number", default: 800, min: 0 },
+          { id: "direction", label: "Direction", type: "vector3", default: [0, -1, 0] },
+        ],
+        processTemplate: {
+          python_module: "apply_mpm_particle_neumann_condition_process",
+          kratos_module: "KratosMultiphysics.MPMApplication",
+          Parameters: {
+            model_part_name: "$path",
+            variable_name: "POINT_LOAD",
+            modulus: "$field:modulus",
+            direction: "$field:direction",
+          },
+        },
+        help: "A force applied to the material points of a grid part (points, lines or surfaces).",
+      },
     ],
     materialLaws: LINEAR_ELASTIC_LAWS,
     output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY"] },
@@ -282,15 +332,20 @@ export const mpm = defineProblemtype(
       return settings;
     },
     buildProcess: (cond, a, ctx) => {
-      if (cond.id !== DISPLACEMENT_CONDITION) return undefined;
+      if (!GRID_ROOT_CONDITIONS.has(cond.id)) return undefined;
       const proc = resolveProcessTemplate(cond, a, ctx);
       const params = { ...((proc.Parameters as JsonObject | undefined) ?? {}) };
       params.model_part_name = dottedModelPart("Background_Grid", a.smpPath);
-      params.constrained = [
-        asBool(a.values.fixedX ?? true, true),
-        asBool(a.values.fixedY ?? true, true),
-        asBool(a.values.fixedZ ?? true, true),
-      ];
+      if (cond.id === DISPLACEMENT_CONDITION) {
+        params.constrained = [
+          asBool(a.values.fixedX ?? true, true),
+          asBool(a.values.fixedY ?? true, true),
+          asBool(a.values.fixedZ ?? true, true),
+        ];
+      }
+      if (cond.id === SLIP_CONDITION) {
+        params.option = asBool(a.values.flipNormal, false) ? "flip_normal" : "";
+      }
       return { ...proc, Parameters: params };
     },
     postProcess: (doc, ctx) => {
@@ -338,9 +393,15 @@ export const mpm = defineProblemtype(
       };
       need(BODY_CONDITION, "Body", "the material body the solver discretises into material points");
       need(GRID_CONDITION, "Grid", "the background grid mesh");
-      for (const a of ctx.assignments.filter((x) => x.conditionId === DISPLACEMENT_CONDITION)) {
-        if (!ctx.subModelParts.includes(a.smpPath)) {
-          problems.push(`Displacement part "${a.smpPath}" is not in this mesh.`);
+      for (const [conditionId, label] of [
+        [DISPLACEMENT_CONDITION, "Displacement"],
+        [SLIP_CONDITION, "Slip boundary"],
+        [LOAD_CONDITION, "Particle load"],
+      ] as const) {
+        for (const a of ctx.assignments.filter((x) => x.conditionId === conditionId)) {
+          if (!ctx.subModelParts.includes(a.smpPath)) {
+            problems.push(`${label} part "${a.smpPath}" is not in this mesh.`);
+          }
         }
       }
       for (const m of ctx.materials) {

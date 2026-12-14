@@ -182,11 +182,30 @@ function stampSmpData(
     let data = part.data;
     if (assignment) {
       const leaf = part.path.split("/").pop() ?? part.path;
+      const fieldValue = (fieldId: string): JsonValue | undefined => {
+        if (assignment.values[fieldId] !== undefined) return assignment.values[fieldId];
+        const specField = condById.get(assignment.conditionId)?.fields.find((f) => f.id === fieldId);
+        return specField ? fieldDefault(specField) : undefined;
+      };
+      const whenHolds = (line: SplitMeshSmpDataLine): boolean => {
+        if (!line.when) return true;
+        const v = fieldValue(line.when.field);
+        if (line.when.notEmpty) {
+          return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
+        }
+        return JSON.stringify(v ?? null) === JSON.stringify(line.when.equals ?? null);
+      };
       const rows: SubModelPartDataEntry[] = [];
+      const emitted = new Set<string>();
       for (const line of spec.smpData!) {
+        if (emitted.has(line.key)) continue;
+        if (!whenHolds(line)) continue;
         const r = resolveSmpDataLine(line, assignment, condById, domainSize, leaf);
         if ("problem" in r) problems.push(`"${part.path}": SubModelPartData "${line.key}": ${r.problem}.`);
-        else rows.push({ key: line.key, value: r.value });
+        else {
+          rows.push({ key: line.key, value: r.value + (line.suffix ?? "") });
+          emitted.add(line.key);
+        }
       }
       data = rows;
     }

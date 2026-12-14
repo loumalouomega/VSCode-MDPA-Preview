@@ -399,6 +399,19 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
           if (line.format !== undefined && !["raw", "bool01", "vector3bracket"].includes(line.format)) {
             errors.push(`split mesh file "${s.id}": smpData "${line.key}" has unknown format "${line.format}"`);
           }
+          if (line.when !== undefined) {
+            if (typeof line.when.field !== "string" || line.when.field.length === 0) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" has a "when" without field`);
+            } else if (!specFieldIds.has(line.when.field)) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" "when" names unknown field "${line.when.field}"`);
+            }
+            if (line.when.notEmpty === undefined && line.when.equals === undefined) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" "when" needs notEmpty or equals`);
+            }
+          }
+          if (line.suffix !== undefined && typeof line.suffix !== "string") {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" suffix must be a string`);
+          }
         }
       }
     }

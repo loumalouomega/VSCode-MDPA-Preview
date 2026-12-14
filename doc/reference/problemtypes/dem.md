@@ -94,6 +94,7 @@ List: `list_other_processes` — marks a SubModelPart, emits no process
 | `standardDeviation` | Standard deviation | number | `0` |  |  |
 | `denseInlet` | Dense inlet | bool | `false` |  |  |
 | `rigidBodyMotion` | Rigid body motion | bool | `false` |  |  |
+| `clusterShape` | Inject clusters | enum | `""` |  | , singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D |
 
 ## Material laws
 
