@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.62.0] - 2026-12-14
+
+### Added
+
+- **DEM clusters (roadmap item 69, increment 4).** The **DEM (particles)** builtin gains a **Clusters** condition and a cluster material law: pre-placed one-node cluster elements slice into `<stem>DEM_Clusters.mdpa`, the chosen built-in shape (six embedded GiDInterface `.clu` definitions) is written beside the case as a hashed extra file, and the materials row carries `CLUSTER_FILE_NAME`, `BREAKABLE_CLUSTER` and the `DEM_KDEM` continuum law. Nodal fields wider than a vector now write their size bracket (`[4] (…)` for `ORIENTATION`) in both writers. Inlet clusters and custom `.clu` files remain deferred; the solver acceptance run is pending. Tests: `problemtypeDem.test.ts`.
+
 ## [5.61.0] - 2026-12-14
 
 ### Added
@@ -1785,7 +1791,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...HEAD
+[5.62.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...v5.62.0
 [5.61.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...v5.61.0
 [5.60.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...v5.60.0
 [5.59.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...v5.59.0
