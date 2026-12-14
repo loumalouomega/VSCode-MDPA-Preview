@@ -34,6 +34,7 @@ import {
   meshFitPrimitives,
   meshAleQuality,
   caseModes,
+  meshFrequencyResponse,
   meshRecoverFlux,
   meshCompare,
   meshDerive,
@@ -670,6 +671,25 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(caseModes)
+  );
+
+  server.registerTool(
+    "mesh_frequency_response",
+    {
+      description:
+        "Peak response of a harmonic sweep (roadmap item 110): for every frame of a complex (real/imaginary) result series, the peak displacement amplitude and acceleration amplitude (ω²·|u|) over the whole mesh or a SubModelPart, at the frequency its label states (f=/freq= Hz, omega=, EIGENVALUE λ→√λ/2π). With stressVariable + an explicit tensor layout, also the peak von Mises amplitude sqrt(vm(re)²+vm(im)²) (stated derived quantity). eigenFrequencies annotates the nearest mode per row and flags sweep past the highest known mode. Read-only; .csv outputPath writes the peak table.",
+      inputSchema: {
+        path: meshPath,
+        variable: z.string().optional().describe("Complex-pair base Nodal field (auto-discovered from _REAL/_IMAG-style pairs when absent)"),
+        stressVariable: z.string().optional().describe("Stress tensor base field for von Mises peaks (requires layout)"),
+        regions: z.array(z.string()).optional().describe("SubModelPart paths to peak over (default: whole mesh)"),
+        layout: z.union([z.literal("full3x3"), z.literal("full2x2"), z.record(z.string(), z.number())]).optional().describe("Tensor layout for von Mises (never inferred)"),
+        shear: z.enum(["tensor", "engineering"]).optional(),
+        eigenFrequencies: z.array(z.number()).optional().describe("Known eigenfrequencies [Hz] for nearest-mode annotation"),
+        outputPath: z.string().optional().describe("Write the peak table as .csv"),
+      },
+    },
+    runCancellable(meshFrequencyResponse)
   );
 
   server.registerTool(

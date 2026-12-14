@@ -18,6 +18,7 @@
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
 import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
+import { isTableValue, parseTableText } from "../caseTables";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
 import {
@@ -689,6 +690,45 @@ export const structural = defineProblemtype(
         },
         help: "Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.",
       },
+      {
+        id: "baseExcitation",
+        label: "Base excitation (shake table)",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          {
+            id: "axis",
+            label: "Shaking axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "amplitude", label: "Amplitude", type: "number", default: 0.5, min: 0 },
+          {
+            id: "amplitudeUnit",
+            label: "Amplitude unit",
+            type: "enum",
+            default: "g",
+            options: [
+              { value: "g", label: "g" },
+              { value: "ms2", label: "m/s²" },
+            ],
+          },
+          { id: "frequencyMin", label: "Frequency min [Hz]", type: "number", default: 0, min: 0 },
+          { id: "frequencyMax", label: "Frequency max [Hz]", type: "number", default: 50, min: 0 },
+          { id: "frequencyPoints", label: "Frequency points", type: "int", default: 51, min: 2 },
+          { id: "density", label: "Density override [kg/m³] (0 = Properties)", type: "number", default: 0, min: 0 },
+        ],
+        processTemplate: {},
+        help: "Equivalent inertial load −m·a on this (support) part for a harmonic sweep (roadmap item 110): per-node lumped masses × amplitude written as POINT_LOAD NodalData on an emitted sibling, and the frequency range becomes the sweep's time stepping (modal harmonic reads TIME as frequency). Needs harmonic analysis and a density (Properties or the override).",
+      },
       vectorByDirection("VOLUME_ACCELERATION", {
         id: "selfWeight",
         label: "Self weight",
@@ -978,6 +1018,22 @@ export const structural = defineProblemtype(
       return settings;
     },
     postProcess: (pp, ctx) => {
+      // Base-excitation sweep (roadmap item 110): modal harmonic reads TIME as
+      // the excitation frequency, so the condition's frequency range becomes
+      // the time stepping (problem_data + solver time_stepping).
+      const baseEx = ctx.assignments.find((a) => a.conditionId === "baseExcitation");
+      if (baseEx) {
+        const fMin = asNum(baseEx.values.frequencyMin, 0);
+        const fMax = asNum(baseEx.values.frequencyMax, 50);
+        const points = Math.max(2, Math.round(asNum(baseEx.values.frequencyPoints, 51)));
+        const problemData = (pp.problem_data ?? {}) as JsonObject;
+        const solverSettings = (pp.solver_settings ?? {}) as JsonObject;
+        return {
+          ...pp,
+          problem_data: { ...problemData, start_time: fMin, end_time: fMax },
+          solver_settings: { ...solverSettings, time_stepping: { time_step: (fMax - fMin) / (points - 1) } },
+        };
+      }
       if (ctx.values.solverType !== "eigen_value") return pp;
       // GiD drops the regular output for an eigenvalue run and instead
       // post-processes the modes (the .post.res frequencies are what it plots).
@@ -1096,6 +1152,31 @@ export const structural = defineProblemtype(
           if (!(angle !== 0 && Math.abs(angle) < 360)) problems.push(`Cyclic symmetry on "${a.smpPath}": give a sector angle in degrees, not 0 or a full turn.`);
         } else if (a.conditionId === "centrifugal") {
           // Any finite omega is authorable (0 is a no-op load, stated by the value itself).
+        } else if (a.conditionId === "baseExcitation") {
+          const amp = asNum(a.values.amplitude, -1);
+          if (!(amp >= 0)) problems.push(`Base excitation on "${a.smpPath}": give a non-negative amplitude.`);
+          const fMin = asNum(a.values.frequencyMin, 0);
+          const fMax = asNum(a.values.frequencyMax, 0);
+          const points = Math.round(asNum(a.values.frequencyPoints, 0));
+          if (!(fMax > fMin) || !(points >= 2)) {
+            problems.push(`Base excitation on "${a.smpPath}": give a frequency range with at least two points (max > min ≥ 0).`);
+          }
+          if (asStr(ctx.values.solverType, "static") !== "harmonic_analysis") {
+            problems.push(`Base excitation on "${a.smpPath}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.`);
+          }
+          const tSlot = ctx.values.timeStepTable;
+          let tableConflict = false;
+          if (isTableValue(tSlot as never)) {
+            try { tableConflict = parseTableText(tSlot as never).length > 0; } catch { tableConflict = true; }
+          } else if (typeof tSlot === "string" && tSlot.trim() !== "") tableConflict = true;
+          if (tableConflict) {
+            problems.push(`Base excitation on "${a.smpPath}": the frequency points own the time stepping — clear the dynamic time-step table first.`);
+          }
+          const ra = asNum(ctx.values.rayleighAlpha, 0);
+          const rb = asNum(ctx.values.rayleighBeta, 0);
+          if (!(ra > 0) && !(rb > 0)) {
+            problems.push(`Base excitation on "${a.smpPath}": no damping is set (Rayleigh α/β are both 0) — modal peaks are unbounded; set damping (the α/β helper) first.`);
+          }
         }
       }
       return problems;
