@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.78.0] - 2026-12-14
+
+### Added
+
+- **VTK XML writers in the Rust/WASM core (roadmap item 87, XML-writer phase).** `mdpa-core` gains `WasmVtkXmlWriter` (`buildVtu`/`buildVtp`) on the legacy writer's shared layout: polyhedra fold-back with faces/faceoffsets and apex-node pruning, VTP section routing, integer-typed fields and XML name escaping — byte-identical to the TS oracles and dispatched from `writeVtu`/`writeVtp` with TS fallback. Measured **2.65×** on 262k nodes / 1.25M tets with point+cell data (`npm run bench:vtk-xml-writer-wasm`); parity pinned in `vtkXmlWriterWasmParity.test.ts`.
+
 ## [5.77.0] - 2026-12-14
 
 ### Added
@@ -1881,7 +1887,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...HEAD
+[5.78.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...v5.78.0
 [5.77.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...v5.77.0
 [5.76.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...v5.76.0
 [5.75.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.74.0...v5.75.0
