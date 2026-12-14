@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.68.0] - 2026-12-14
+
+### Added
+
+- **MPM coupling-interface conditions (roadmap item 69, MPM increment 3).** **Coupling Dirichlet** (value, penalty/Lagrange/perturbed-Lagrange imposition, penalty coefficient, constrained mode, material points per condition) and **Coupling Neumann** (modulus, direction) on grid parts, emitting the pinned coupling processes against `Background_Grid` and slicing into the grid file. Generation refuses an interface part with no same-leaf-name Body counterpart and a penalty imposition without a positive penalty coefficient, both naming the part. Tests: `problemtypeMpm.test.ts`.
+
 ## [5.67.0] - 2026-12-14
 
 ### Added
@@ -1821,7 +1827,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...HEAD
+[5.68.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...v5.68.0
 [5.67.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...v5.67.0
 [5.66.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...v5.66.0
 [5.65.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...v5.65.0
