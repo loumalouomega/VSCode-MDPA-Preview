@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.72.0] - 2026-12-14
+
+### Added
+
+- **MPM Mohr-Coulomb plastic laws (roadmap item 69, MPM increments 5-6).** Perfectly-plastic Hencky MC laws (plane-strain 2D, axisym 2D, 3D, UP variants) and strain-softening variants (residual cohesion/friction/dilatancy + exponential beta, residuals defaulting to the peaks) with GiD's Sand-material defaults, gated by the axisymmetric/UP modes like the elastic set. Tests: `problemtypeMpm.test.ts`.
+
 ## [5.71.0] - 2026-12-14
 
 ### Added
@@ -1845,7 +1851,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.72.0...HEAD
+[5.72.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.71.0...v5.72.0
 [5.71.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.70.0...v5.71.0
 [5.70.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...v5.70.0
 [5.69.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...v5.69.0
