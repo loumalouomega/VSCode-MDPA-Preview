@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.103.0] - 2026-12-14
+
+### Added
+
+- **Documentation Spanish pilot locale (roadmap item 15, docs increment).** The VitePress site gains an `es` locale (locale switcher, translated nav/sidebar/footer) with Languages and Getting Started translated under `/es/guide/`; the English site is unchanged and untranslated pages link back to their English source. Verified with `npm run docs:build` in `doc/`.
+
 ## [5.102.0] - 2026-12-14
 
 ### Added
@@ -2031,7 +2037,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.102.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...HEAD
+[5.103.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.102.0...v5.103.0
 [5.102.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.101.0...v5.102.0
 [5.101.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.100.0...v5.101.0
 [5.100.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.99.0...v5.100.0
