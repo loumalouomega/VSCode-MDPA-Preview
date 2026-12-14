@@ -104,6 +104,23 @@ export class WasmParsedMdpa {
 }
 
 /**
+ * PLY parse result (roadmap item 87, PLY phase).
+ */
+export class WasmPlyResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
 export class WasmQuadraticBuilder {
@@ -191,6 +208,11 @@ export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
 export function parseObjBytes(bytes: Uint8Array | number[]): WasmObjResult | undefined;
 
 /**
+ * Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parsePlyBytes(bytes: Uint8Array | number[]): WasmPlyResult | undefined;
+
+/**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  */
 export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
@@ -206,6 +228,7 @@ export interface InitOutput {
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
+    readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
@@ -213,6 +236,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
+    readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
@@ -249,6 +273,11 @@ export interface InitOutput {
     readonly wasmparsedmdpa_metaJson: (a: number) => [number, number, number, number];
     readonly wasmparsedmdpa_nodeIds: (a: number) => any;
     readonly wasmparsedmdpa_subpartIds: (a: number, b: number) => any;
+    readonly wasmplyresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmplyresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmplyresult_coords: (a: number) => any;
+    readonly wasmplyresult_fieldValues: (a: number, b: number) => any;
+    readonly wasmplyresult_metaJson: (a: number) => [number, number];
     readonly wasmquadraticbuilder_convertBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly wasmquadraticbuilder_midCoords: (a: number) => any;
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;

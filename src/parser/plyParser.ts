@@ -8,13 +8,14 @@
  * are consumed and ignored.  Pure module: no vscode/DOM/vtk imports.
  */
 
-import { FieldData, MdpaDiagnostic, MdpaModel } from "./types";
+import { EntityBlock, FieldData, MdpaDiagnostic, MdpaModel } from "./types";
 import {
   buildBlocksFromOffsets,
   fieldFromTuples,
   finalizeModel,
 } from "./modelBuilder";
 import { binaryType, BinaryType } from "./binaryTypes";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 
 const LINE = 3;
 const POLYGON = 7;
@@ -104,7 +105,62 @@ export function parsePlyHeader(
   return { format, elements, bodyStart };
 }
 
+/**
+ * Parse a PLY buffer (ascii / binary). Uses the mdpa-core Rust/WASM parser
+ * when built (roadmap item 87, PLY phase); `parsePlyTs` is the oracle and
+ * fallback for anything the WASM parser refuses.
+ */
 export function parsePly(buf: Buffer): MdpaModel {
+  const parse = loadMdpaWasm()?.parsePlyBytes;
+  if (!parse || buf.length === 0) return parsePlyTs(buf);
+  return wasmOrFallback(
+    () => {
+      const res = parse(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+      if (!res) return parsePlyTs(buf);
+      try {
+        return plyModelFromWasm(res);
+      } finally {
+        freeQuietly(res);
+      }
+    },
+    () => parsePlyTs(buf)
+  );
+}
+
+function plyModelFromWasm(res: {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  fieldValues(idx: number): Float64Array;
+}): MdpaModel {
+  const coords = res.coords();
+  const meta = JSON.parse(res.metaJson()) as {
+    blocks: { name: string; vtkCellType: number; stride: number; count: number }[];
+    fields: { name: string }[];
+    diagnostics: MdpaDiagnostic[];
+  };
+  const blocks: EntityBlock[] = meta.blocks.map((b, i) => ({
+    kind: "Elements" as const,
+    name: b.name,
+    vtkCellType: b.vtkCellType,
+    count: b.count,
+    stride: b.stride,
+    entityIds: res.blockEntityIds(i),
+    connectivity: res.blockConnectivity(i),
+  }));
+  const fields: FieldData[] = meta.fields.map((f, i) => fieldFromTuples("Nodal", f.name, 1, res.fieldValues(i)));
+  return finalizeModel({
+    nodeCount: coords.length / 3,
+    coords,
+    blocks,
+    fields,
+    diagnostics: meta.diagnostics,
+  });
+}
+
+/** The TypeScript PLY parser: test oracle and fallback for `parsePly`. */
+export function parsePlyTs(buf: Buffer): MdpaModel {
   const diagnostics: MdpaDiagnostic[] = [];
   const empty = () =>
     finalizeModel({

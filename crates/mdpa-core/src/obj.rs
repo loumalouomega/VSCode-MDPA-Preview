@@ -62,7 +62,7 @@ const POLYGON: u32 = 7;
 
 /// JS `Number(token) || 0` for the token shapes this parser feeds it, with hex /
 /// octal / binary literals (which Rust's parser rejects but JS accepts) refused.
-fn js_number(token: &str) -> Result<f64, ObjError> {
+pub(crate) fn js_number(token: &str) -> Result<f64, ObjError> {
     let t = token.trim();
     if t.is_empty() {
         return Ok(0.0);
@@ -253,7 +253,7 @@ const QUAD: u32 = 9;
 /// Mirror of `buildBlocksFromOffsets` (modelBuilder.ts) for one staged group:
 /// groups emitted cells by (cellType, stride) in first-seen order and
 /// normalizes POLY_VERTEX/POLY_LINE/POLYGON/TRIANGLE_STRIP to drawable types.
-fn build_blocks(
+pub(crate) fn build_blocks(
     types: &[u32],
     offsets: &[u32],
     connectivity: &[i32],
