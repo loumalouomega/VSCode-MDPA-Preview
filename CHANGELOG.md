@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.97.0] - 2026-12-14
+
+### Added
+
+- **More host messages localized (roadmap item 15, host increments 6–7).** `problemArchive.ts` (save/load problem dialogs and extraction toasts), `batchCommand.ts` (batch dialogs, resume/overwrite confirmations, run progress and summary) and `extension.ts` (activation guidance, entity finder, install-path picker, renderer-setting notice) now go through `t()` with es/fr/de/pt catalogue entries (~105 new strings). Persisted manifest text and parser-originated messages still pass through in English; English output is unchanged.
+
 ## [5.96.0] - 2026-12-14
 
 ### Added
@@ -1995,7 +2001,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...HEAD
+[5.97.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...v5.97.0
 [5.96.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.95.0...v5.96.0
 [5.95.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.94.0...v5.95.0
 [5.94.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.93.0...v5.94.0
