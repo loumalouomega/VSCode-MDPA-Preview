@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.46.0] - 2026-12-14
+
+### Added
+
+- **Adaptive remeshing loop as a recipe (roadmap item 67).** New `adaptRecipe` (`adaptToResultRecipe`, `CadSizeMap`): joins `estimateErrorModel` / `hessianFieldModel`, `computeMeshSize`, binary-search target element count scaling within `[hMin, hMax]`, `remeshModel` via MMG `ADAPT_SIZE`, and `applyRuleParts` re-evaluation; writes the adapted mesh plus an optional CAD-Preview JSON size map with source result SHA-256, metric bounds, element counts and SubModelPart carry-over. MCP `mesh_adapt` (write-class). Tests: `adaptRecipe.test.ts` (no solver loop run).
+- **Problemtype forms pre-filled from the handoff manifest (roadmap item 72, headless/MCP half).** New `handoffSuggestions` (`suggestHandoffAssignments` with explicit per-built-in role-to-condition tables, name-first/value-second material catalogue matching with `domainSize` filtering and density-mismatch detection, `unusedRoles` preservation, `applyHandoffSuggestions`): wired into `case_validate` (`handoffSuggestions`) and `case_generate` (`applyHandoffSuggestions: true`). Tolerantly parses optional `role`, `material`, `localAxes`, `recommendedElementSize`. Tests: `handoffSuggestions.test.ts`; sidebar banner UI pending.
+- **Space-time view of a planar result, core (roadmap item 82, core).** New `timeExtrudeDisplay` (`timeExtrudeExpand`): stacks planar xy frames with unchanged topology into wedges/hexahedra/quads along +z scaled by physical time, carries Nodal fields onto each layer, enforces `TIME_EXTRUDE_MAX_CELLS`, refuses topology changes naming the frame, and maps picked ids back to source frame and entity. Tests: `timeExtrudeDisplay.test.ts`; webview `main.ts` / series-scan worker wiring pending.
+- **Safety factor and allowable-limit check fields (roadmap item 88).** New `limitCheck` op (`limitCheckModel`: evaluates `vonMises`, `principalMax` or `tresca` from an explicit `TensorLayout` against user-supplied `allowables` per SubModelPart or `propertiesAllowables` per Properties id, writing `SAFETY_FACTOR` capped at `cap` default 15 recorded in provenance, plus `UTILISATION`; missing/zero-equivalent entries are `NaN` gaps), with `exceedingUtilisationSeed` field seed. New `worstUtilisation` plot preset (worst per SubModelPart bar chart, reports `worstPart`). Sidebar form, command line, `mesh_transform`, MCP `plot_preset`. Tests: `limitCheck.test.ts`, `commandSpec.test.ts`.
+- **Results in a user coordinate system (roadmap item 97, core + op + MCP).** New `transformField` (`transformFieldModel`, `validateCoordinateFrame`): re-expresses 2/3-component vector or 3x3 tensor fields with explicit `TensorLayout` in a Cartesian or cylindrical frame, recording the frame in provenance and preserving dimensions. Wired as `transformField` op in `operations.ts`, `commandSpec.ts`, `mesh_transform`. Tests: `transformField.test.ts`, `commandSpec.test.ts`; Field-panel display-only picker pending.
+- **Relative energy-norm error and stress-error field (roadmap item 107).** New `stressError` (`estimateStressErrorModel`: recovers smoothed stress within each SubModelPart independently so material interfaces do not smear, weights by elastic compliance from `Properties` or explicit `materials`, attaches Elemental `STRESS_ERROR` in stress units, reports `relativeErrorPercent`, `numSkipped`, high-share `flaggedCornerCells` and SimWB advisory thresholds without verdict). Wired as `preset: "stressError"` on `estimateError` (`operations.ts`, `commandSpec.ts`, `mesh_transform`). Tests: `stressError.test.ts`.
+
 ## [5.45.0] - 2026-12-13
 
 ### Added
@@ -1677,7 +1688,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...HEAD
+[5.46.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...v5.46.0
 [5.45.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.44.0...v5.45.0
 [5.44.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.43.0...v5.44.0
 [5.43.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.42.0...v5.43.0
