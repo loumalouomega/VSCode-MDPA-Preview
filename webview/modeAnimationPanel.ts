@@ -11,6 +11,7 @@
 import { t } from "../src/parser/i18n/runtime";
 import { glyph } from "../src/uiGlyphs";
 import { COMPLEX_NAME_RULES, type ComplexPair, type ComplexView } from "../src/parser/render/modeAnimation";
+import type { ModalMassResult } from "../src/parser/modalMass";
 
 export interface ModePanelState {
   /** Deformable vector fields (Nodal, 2+ components). */
@@ -29,6 +30,10 @@ export interface ModePanelState {
   pair: string;
   view: ComplexView | "";
   message?: string;
+  /** Effective modal mass table (roadmap item 89), when computed. */
+  modes?: ModalMassResult;
+  modesProgress?: { done: number; total: number; label: string };
+  modesMessage?: string;
 }
 
 export interface ModePanelHandlers {
@@ -39,6 +44,8 @@ export interface ModePanelHandlers {
   onFrames(n: number): void;
   onPhase(phase: number): void;
   onPair(base: string, view: ComplexView | ""): void;
+  onModesScan(): void;
+  onModesCancel(): void;
 }
 
 const VIEW_LABELS: [ComplexView, string][] = [
@@ -156,6 +163,19 @@ export function renderModeAnimationPanel(container: HTMLElement, state: ModePane
     container.appendChild(actions);
 
     container.appendChild(note(state.frequency ? t("Frequency: {value}", { value: state.frequency }) : t("Frequency: not stated by this result's label.")));
+
+    // Effective modal mass (roadmap item 89): a host scan over every frame.
+    const modesActions = document.createElement("div");
+    modesActions.className = "meshsize-actions";
+    const scanBtn = document.createElement("button");
+    scanBtn.className = "panel-btn";
+    scanBtn.textContent = state.modesProgress ? t("Cancel modal scan") : t("Compute modal mass");
+    scanBtn.addEventListener("click", () => (state.modesProgress ? handlers.onModesCancel() : handlers.onModesScan()));
+    modesActions.appendChild(scanBtn);
+    container.appendChild(modesActions);
+    if (state.modesProgress) container.appendChild(note(`${t("Scanning modes")} ${state.modesProgress.done}/${state.modesProgress.total} ${state.modesProgress.label}`));
+    if (state.modesMessage) container.appendChild(note(state.modesMessage));
+    if (state.modes) container.appendChild(modesTable(state.modes));
   }
 
   // A real-only result shows no complex control at all.
@@ -195,4 +215,50 @@ export function renderModeAnimationPanel(container: HTMLElement, state: ModePane
   }
 
   if (state.message) container.appendChild(note(state.message));
+}
+
+const pct = (v: number | undefined): string => (v === undefined ? "–" : `${(v * 100).toFixed(1)}%`);
+
+/** The modal-mass table: frequency, per-direction fractions and cumulative. */
+function modesTable(result: ModalMassResult): HTMLElement {
+  const wrap = document.createElement("div");
+  const summary = document.createElement("div");
+  summary.className = "meshsize-summary";
+  summary.textContent =
+    `${result.modes.length} ${t("mode(s)")} · ${t("total mass")} ${result.totalMass !== undefined ? result.totalMass.toPrecision(5) : "–"} (${result.densitySource})`;
+  wrap.appendChild(summary);
+  const table = document.createElement("table");
+  table.className = "meshsize-table";
+  const head = document.createElement("tr");
+  for (const c of [t("Mode"), t("Freq [Hz]"), t("Mass X/Y/Z [%]"), t("Cumul. X/Y/Z [%]"), t("Band")]) {
+    const th = document.createElement("th");
+    th.textContent = c;
+    head.appendChild(th);
+  }
+  table.appendChild(head);
+  for (const m of result.modes) {
+    const tr = document.createElement("tr");
+    const cells = [
+      m.label,
+      m.frequencyHz !== undefined ? m.frequencyHz.toPrecision(5) : "–",
+      m.fraction ? `${pct(m.fraction[0])} / ${pct(m.fraction[1])} / ${pct(m.fraction[2])}` : "–",
+      m.cumulative ? `${pct(m.cumulative[0])} / ${pct(m.cumulative[1])} / ${pct(m.cumulative[2])}` : "–",
+      m.inBand ? "★" : "",
+    ];
+    for (const text of cells) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    if (m.reason) tr.title = m.reason;
+    table.appendChild(tr);
+  }
+  wrap.appendChild(table);
+  for (const w of result.warnings) {
+    const n = document.createElement("div");
+    n.className = "meshsize-summary";
+    n.textContent = w;
+    wrap.appendChild(n);
+  }
+  return wrap;
 }

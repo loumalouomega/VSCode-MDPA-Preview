@@ -20,3 +20,7 @@ When the mesh carries a real/imaginary pair, the **Complex pair** and **Derived 
 Picking a derived view adds a temporary Nodal field (for example `DISPLACEMENT[amplitude]`) and focuses the Field panel on it. Like recovered flux, it is never saved or exported and is dropped when the panel closes.
 
 In MCP, `mesh_info` lists `complexPairs` and `complexNameRules`, `mesh_capabilities` publishes `modeAnimation`, and `mesh_field_series` accepts `complexView` and `phase` (radians, `re · cos φ − im · sin φ`) when `variable` names the pair's base.
+
+## Effective modal mass
+
+**Compute modal mass** (in the Mode animation panel) scans every frame as one mode and tabulates the frequency (from the step label: `f=`/`freq=` in Hz, `EIGENVALUE` λ → √λ/2π, `omega=` → ω/2π), the effective mass per global direction Γ² and its fraction of the total mass, and the cumulative fraction. Masses are lumped from element volumes × density (Properties `DENSITY`, else ask via `case_modes`' `density`); 3D meshes only. The numbers are only meaningful for eigenvectors the solver mass-normalised (`normalize_eigenvectors_with_mass_matrix` in the eigenvalue settings): a mode whose lumped φᵀMφ is not 1 gets no mass columns, with the reason stated — never an invented number. Excitation-band flags and the cumulative-below-90% warning (a rule of thumb, labelled as such) are available headlessly through the read-only `case_modes` tool (CSV output included).

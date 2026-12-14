@@ -764,6 +764,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
     const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.ale(msg, mdpaScanInput);
     const runTimeExtrudeSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.timeExtrude(msg, mdpaScanInput);
     const runShapeHistorySeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.shapeHistory(msg, mdpaScanInput);
+    const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.modes(msg, mdpaScanInput);
 
     let plots: ReturnType<typeof createPlotController> | undefined;
     let plotPreviewReady!: () => void;
@@ -983,6 +984,10 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         void runShapeHistorySeries(msg as Record<string, unknown>);
       } else if (msg?.type === "shapeHistorySeriesCancel") {
         seriesScans.cancelShapeHistory();
+      } else if (msg?.type === "modesSeries") {
+        void runModesSeries(msg as Record<string, unknown>);
+      } else if (msg?.type === "modesSeriesCancel") {
+        seriesScans.cancelModes();
       } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
         // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
       } else if (session.handleWindTunnelMessage(msg as Record<string, unknown>)) {
