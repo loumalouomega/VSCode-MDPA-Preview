@@ -7,17 +7,21 @@ import { demMainKratosPy } from "../mainKratosTemplate";
  * assignation table — not the per-SubModelPart properties shape), and the
  * split mesh files the stage reads (`<problem_name>DEM.mdpa` for the
  * particles, `<problem_name>DEM_FEM_boundary.mdpa` for the rigid walls,
- * `<problem_name>DEM_Inlet.mdpa` for the particle injectors).
- * Clusters and bonded/continuum particles are a later increment.
+ * `<problem_name>DEM_Inlet.mdpa` for the particle injectors,
+ * `<problem_name>DEM_Clusters.mdpa` for pre-placed clusters).
+ * Inlet clusters and bonded/damage particles are a later increment.
  */
 
 import { defineProblemtype, asBool, asNum, asStr, dottedModelPart, fieldDefault } from "../api";
 import { validateMaterialAssignment } from "../materialCatalog";
 import { GenContext, JsonObject, JsonValue, MaterialAssignment, MaterialLawSpec } from "../types";
+import { DEM_CLUSTER_SHAPES, demClusterShape } from "./demClusters";
 
 const SPHERE_LAW = "sphereMaterial";
+const CLUSTER_LAW = "clusterMaterial";
 const WALL_LAW = "wallMaterial";
 const PARTICLES_CONDITION = "particles";
+const CLUSTERS_CONDITION = "clusters";
 const WALL_CONDITION = "wall";
 const INLET_CONDITION = "inlet";
 
@@ -32,6 +36,27 @@ const SPHERE_MATERIAL: MaterialLawSpec = {
     { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number", default: 1e9, unit: "Pa" },
     { id: "POISSON_RATIO", label: "Poisson ratio", type: "number", default: 0.2 },
     { id: "PARTICLE_SPHERICITY", label: "Particle sphericity", type: "number", default: 1 },
+  ],
+};
+
+const CLUSTER_MATERIAL: MaterialLawSpec = {
+  id: CLUSTER_LAW,
+  name: "",
+  group: "DEM materials",
+  variables: [
+    { id: "PARTICLE_DENSITY", label: "Particle density [kg/m³]", type: "number", default: 2500, unit: "kg/m³" },
+    { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number", default: 1e9, unit: "Pa" },
+    { id: "POISSON_RATIO", label: "Poisson ratio", type: "number", default: 0.2 },
+    { id: "PARTICLE_SPHERICITY", label: "Particle sphericity", type: "number", default: 1 },
+    {
+      id: "clusterShape",
+      label: "Cluster shape",
+      type: "enum",
+      default: "beadcluster3D",
+      options: DEM_CLUSTER_SHAPES.map((s) => ({ value: s.id, label: s.label })),
+      help: "The built-in shape written beside the case as <shape>.clu (increment 4: pre-placed clusters only; inlet clusters are a later increment).",
+    },
+    { id: "breakableCluster", label: "Breakable cluster", type: "bool", default: false },
   ],
 };
 
@@ -74,6 +99,7 @@ interface DemMaterial {
 function demMaterialsDocument(ctx: GenContext): JsonObject {
   const problems: string[] = [];
   const sphereParts = new Set(ctx.assignments.filter((a) => a.conditionId === PARTICLES_CONDITION).map((a) => a.smpPath));
+  const clusterParts = new Set(ctx.assignments.filter((a) => a.conditionId === CLUSTERS_CONDITION).map((a) => a.smpPath));
   const inletParts = new Set(ctx.assignments.filter((a) => a.conditionId === INLET_CONDITION).map((a) => a.smpPath));
   const wallParts = new Set(ctx.assignments.filter((a) => a.conditionId === WALL_CONDITION).map((a) => a.smpPath));
   const materials: DemMaterial[] = [];
@@ -82,13 +108,18 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
   const assignation: JsonValue[] = [];
 
   for (const m of ctx.materials) {
-    const law = m.lawId === SPHERE_LAW ? SPHERE_MATERIAL : m.lawId === WALL_LAW ? WALL_MATERIAL : undefined;
+    const law =
+      m.lawId === SPHERE_LAW ? SPHERE_MATERIAL : m.lawId === CLUSTER_LAW ? CLUSTER_MATERIAL : m.lawId === WALL_LAW ? WALL_MATERIAL : undefined;
     if (!law) {
       problems.push(`"${m.smpPath}": material law "${m.lawId}" is not a DEM material law.`);
       continue;
     }
-    const sphere = m.lawId === SPHERE_LAW;
-    if (sphere && !sphereParts.has(m.smpPath) && !inletParts.has(m.smpPath)) {
+    const cluster = m.lawId === CLUSTER_LAW;
+    const sphere = m.lawId === SPHERE_LAW || cluster;
+    if (cluster && !clusterParts.has(m.smpPath)) {
+      problems.push(`"${m.smpPath}": a cluster material is assigned but the part is not assigned as Clusters.`);
+    }
+    if (m.lawId === SPHERE_LAW && !sphereParts.has(m.smpPath) && !inletParts.has(m.smpPath)) {
       problems.push(`"${m.smpPath}": a sphere material is assigned but the part is not assigned as Particles or as an Inlet.`);
     }
     if (!sphere && !wallParts.has(m.smpPath)) {
@@ -103,7 +134,19 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
     }
     const variables: JsonObject = {};
     for (const f of law.variables) {
+      if (cluster && f.id === "clusterShape") continue;
       variables[f.id] = m.values[f.id] !== undefined ? m.values[f.id] : fieldDefault(f);
+    }
+    if (cluster) {
+      const shapeId = asStr(m.values.clusterShape, "beadcluster3D");
+      const shape = demClusterShape(shapeId);
+      if (!shape) {
+        problems.push(`"${m.smpPath}": cluster shape "${shapeId}" is not in the built-in library.`);
+      } else {
+        variables.CLUSTER_FILE_NAME = shape.fileName;
+        variables.BREAKABLE_CLUSTER = asBool(m.values.breakableCluster, false);
+        variables.DEM_CONTINUUM_CONSTITUTIVE_LAW_NAME = ctx.domainSize === 2 ? "DEM_KDEM2D" : "DEM_KDEM";
+      }
     }
     const presetName = m.preset?.name?.trim() ?? "";
     const key = `${m.lawId}|${presetName}|${JSON.stringify(variables)}`;
@@ -117,12 +160,15 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
     // resolves names and ids alike.
     const isInlet = sphere && inletParts.has(m.smpPath);
     assignation.push([
-      dottedModelPart(isInlet ? "DEMInletPart" : sphere ? "SpheresPart" : "RigidFacePart", m.smpPath),
+      dottedModelPart(isInlet ? "DEMInletPart" : cluster ? "ClusterPart" : sphere ? "SpheresPart" : "RigidFacePart", m.smpPath),
       isInlet ? mat.id : mat.name,
     ]);
   }
   for (const part of sphereParts) {
     if (!byPart.has(part)) problems.push(`"${part}": assigned as Particles but has no sphere material.`);
+  }
+  for (const part of clusterParts) {
+    if (!byPart.has(part)) problems.push(`"${part}": assigned as Clusters but has no cluster material.`);
   }
   for (const part of inletParts) {
     if (!byPart.has(part)) problems.push(`"${part}": assigned as an Inlet but has no sphere material.`);
@@ -338,6 +384,16 @@ export const dem = defineProblemtype(
         nodalRadiusFromElemental: true,
       },
       {
+        id: "clustersMesh",
+        label: "Clusters",
+        tag: "DEM_Clusters",
+        conditionIds: [CLUSTERS_CONDITION],
+        blockNames: {
+          elements: { "2D1N": "Cluster3D", "3D1N": "Cluster3D" },
+        },
+        dropUnnamedBlocks: true,
+      },
+      {
         id: "inletMesh",
         label: "Inlet",
         tag: "DEM_Inlet",
@@ -408,6 +464,16 @@ export const dem = defineProblemtype(
         help: "Marks a surface SubModelPart as a rigid FEM wall; assign a wall material to it. Written to the <stem>DEM_FEM_boundary.mdpa file as RigidFace conditions.",
       },
       {
+        id: CLUSTERS_CONDITION,
+        label: "Clusters",
+        list: "list_other_processes",
+        target: "any",
+        fields: [],
+        processTemplate: {},
+        noProcess: true,
+        help: "Marks a SubModelPart holding pre-placed cluster elements (one node each); assign a cluster material (shape) to it. Written to the <stem>DEM_Clusters.mdpa file. Inlet-injected clusters are a later increment.",
+      },
+      {
         id: INLET_CONDITION,
         label: "Inlet",
         list: "list_other_processes",
@@ -437,7 +503,7 @@ export const dem = defineProblemtype(
         help: "Marks a part as a particle injector (one node per injector); assign a sphere material to it. Written to the <stem>DEM_Inlet.mdpa file with its injection settings. Clusters and moving inlets are a later increment.",
       },
     ],
-    materialLaws: [SPHERE_MATERIAL, WALL_MATERIAL],
+    materialLaws: [SPHERE_MATERIAL, CLUSTER_MATERIAL, WALL_MATERIAL],
     output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY", "RADIUS"] },
   },
   {
@@ -446,6 +512,21 @@ export const dem = defineProblemtype(
     solverSettings: () => ({}),
     postProcess: (_doc, ctx) => demProjectParameters(ctx),
     materialsDocument: (ctx) => demMaterialsDocument(ctx),
+    // One .clu per distinct cluster shape in use (increment 4), written
+    // verbatim from the built-in library and hashed like every extra file.
+    extraFiles: (ctx) => {
+      const seen = new Set<string>();
+      const files: { name: string; content: string }[] = [];
+      for (const m of ctx.materials) {
+        if (m.lawId !== CLUSTER_LAW) continue;
+        const shape = demClusterShape(asStr(m.values.clusterShape, "beadcluster3D"));
+        if (shape && !seen.has(shape.fileName)) {
+          seen.add(shape.fileName);
+          files.push({ name: shape.fileName, content: shape.content });
+        }
+      }
+      return files;
+    },
     validate: (ctx) => {
       const problems: string[] = [];
       const particles = ctx.assignments.filter((a) => a.conditionId === PARTICLES_CONDITION);
@@ -465,6 +546,11 @@ export const dem = defineProblemtype(
       for (const a of ctx.assignments.filter((x) => x.conditionId === INLET_CONDITION)) {
         if (!ctx.subModelParts.includes(a.smpPath)) {
           problems.push(`Inlet part "${a.smpPath}" is not in this mesh.`);
+        }
+      }
+      for (const a of ctx.assignments.filter((x) => x.conditionId === CLUSTERS_CONDITION)) {
+        if (!ctx.subModelParts.includes(a.smpPath)) {
+          problems.push(`Clusters part "${a.smpPath}" is not in this mesh.`);
         }
       }
       return problems;

@@ -27,6 +27,8 @@ Begin Nodes
 12 1 1 -0.5
 13 -1 1 -0.5
 14 0.5 2 0.5
+15 0.2 0.2 0.2
+16 0.6 0.2 0.2
 End Nodes
 Begin Elements Element3D4N
 1 0 9 1 8 5
@@ -40,6 +42,14 @@ Begin Elements Triangle3D3N
 101 0 10 11 12
 102 0 10 12 13
 End Elements
+Begin Elements Sphere3D1N
+201 0 15
+202 0 16
+End Elements
+Begin NodalData CHARACTERISTIC_LENGTH
+15 0 0.4
+16 0 0.4
+End NodalData
 Begin SubModelPart Body
   Begin SubModelPartNodes
   1
@@ -77,6 +87,16 @@ Begin SubModelPart Inlet1
   Begin SubModelPartNodes
   14
   End SubModelPartNodes
+End SubModelPart
+Begin SubModelPart Clusters
+  Begin SubModelPartNodes
+  15
+  16
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  201
+  202
+  End SubModelPartElements
 End SubModelPart
 `;
 
@@ -279,6 +299,74 @@ End SubModelPart
   ]);
   const out = writeMdpa(model);
   assert.deepEqual(parseMdpa(out).subModelParts[0].data, model.subModelParts[0].data);
+});
+
+function demStateWithClusters(): CaseState {
+  const state = demState();
+  state.assignments = [...state.assignments, { conditionId: "clusters", smpPath: "Clusters", values: {} }];
+  state.materials = [
+    ...state.materials,
+    {
+      smpPath: "Clusters",
+      lawId: "clusterMaterial",
+      values: { PARTICLE_DENSITY: 2500, YOUNG_MODULUS: 1e9, POISSON_RATIO: 0.2, clusterShape: "beadcluster3D", breakableCluster: false },
+    },
+  ];
+  return state;
+}
+
+test("clusters split file renames elements and keeps cluster fields", () => {
+  const plan = planCaseMesh(dem, seededModel(), demStateWithClusters(), "case", false);
+  assert.deepEqual(plan.splitMeshes.map((m) => m.stem), ["caseDEM", "caseDEM_Clusters", "caseDEM_FEM_boundary"]);
+  const clusters = plan.splitMeshes.find((m) => m.stem === "caseDEM_Clusters")!.model;
+  assert.equal(clusters.blocks.length, 1);
+  assert.equal(clusters.blocks[0].name, "Cluster3D");
+  assert.equal(clusters.blocks[0].count, 2);
+  const cl = clusters.fields.find((f) => f.variable === "CHARACTERISTIC_LENGTH")!;
+  assert.equal(cl.kind, "Nodal");
+  assert.equal(cl.ids.length, 2);
+});
+
+test("generated cluster documents and the .clu extra file match the pinned shape", async () => {
+  const out = await generateCase(dem, seededModel(), demStateWithClusters(), "case");
+  const mats = JSON.parse(out.materials) as {
+    materials: { material_name: string; Variables: Record<string, unknown> }[];
+    material_relations: { material_names_list: string[] }[];
+    material_assignation_table: (string | number)[][];
+  };
+  const clusterMat = mats.materials.find((m) => m.Variables.CLUSTER_FILE_NAME === "beadcluster3D.clu")!;
+  assert.ok(clusterMat, "cluster material row exists");
+  assert.equal(clusterMat.Variables.BREAKABLE_CLUSTER, false);
+  assert.equal(clusterMat.Variables.DEM_CONTINUUM_CONSTITUTIVE_LAW_NAME, "DEM_KDEM");
+  assert.equal("clusterShape" in clusterMat.Variables, false);
+  assert.deepEqual(mats.material_assignation_table[mats.material_assignation_table.length - 1], ["ClusterPart.Clusters", clusterMat.material_name]);
+  // Cluster materials take part in relations like sphere materials.
+  assert.ok(mats.material_relations.some((r) => r.material_names_list[0] === clusterMat.material_name && r.material_names_list[1] === clusterMat.material_name));
+
+  const clu = out.extraFiles.find((f) => f.name === "beadcluster3D.clu")!;
+  assert.ok(clu, "the .clu extra file is emitted");
+  assert.match(clu.content, /Begin centers_and_radii\n-0\.4 0\.0 0\.0 0\.1/);
+
+  const wrongPart = demStateWithClusters();
+  wrongPart.materials = [{ smpPath: "Body", lawId: "clusterMaterial", values: {} }];
+  await assert.rejects(generateCase(dem, seededModel(), wrongPart, "case"), /not assigned as Clusters/);
+});
+
+test("wide nodal fields are written with their size bracket", () => {
+  const model = parseMdpa(`Begin Properties 0
+End Properties
+Begin Nodes
+1 0 0 0
+End Nodes
+Begin NodalData ORIENTATION
+1 0 [4](1.0, 2.0, 3.0, 4.0)
+End NodalData
+`);
+  const field = model.fields.find((f) => f.variable === "ORIENTATION")!;
+  assert.equal(field.components, 4);
+  const text = writeMdpa(model);
+  assert.match(text, /\[4\] \(1,2,3,4\)/);
+  assert.equal(parseMdpa(text).fields[0].components, 4);
 });
 
 test("refusals name the problem", async () => {
