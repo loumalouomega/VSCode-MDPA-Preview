@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.65.0] - 2026-12-14
+
+### Added
+
+- **Thermal contact resistance (roadmap item 109, thin-layer route).** The thermal builtin gains a **Contact resistance** condition (partner part, layer thickness, resistance): generation duplicates the partner's interface nodes, extrudes a layer of cells between the shared faces into a `<part>ContactLayer` sibling (geometry grows by the thickness — stated), and writes the layer's material row with conductivity k = t/R. Pairs sharing no coincident faces are refused by name. The series-conduction solver run remains pending. Tests: `thermalContactLayer.test.ts`.
+
 ## [5.64.0] - 2026-12-14
 
 ### Added
@@ -1803,7 +1809,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...HEAD
+[5.65.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...v5.65.0
 [5.64.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...v5.64.0
 [5.63.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...v5.63.0
 [5.62.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...v5.62.0
