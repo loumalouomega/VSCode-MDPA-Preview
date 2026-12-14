@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.60.0] - 2026-12-14
+
+### Added
+
+- **DEM problemtype (roadmap item 69, increment 2).** New **DEM (particles)** built-in: assign seeded sphere parts **Particles** and surface parts **Wall**, set gravity/time/contact once for every material pair, and Generate writes the flat `ProjectParametersDEM.json`, the DEM materials schema (deduplicated materials, pair relations, assignation table — via a new generic `materialsDocument` hook) and the split mesh files the DEM stage reads (`<stem>DEM.mdpa` with nodal `RADIUS`, `<stem>DEM_FEM_boundary.mdpa` with `RigidFace*` wall conditions). `particleSeed` now registers its spheres in the seeded part. Inlets, clusters and bonded particles remain deferred; the solver acceptance run is pending (no importable DEMApplication here). Tests: `problemtypeDem.test.ts`.
+
 ## [5.59.0] - 2026-12-14
 
 ### Added
@@ -1773,7 +1779,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...HEAD
+[5.60.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...v5.60.0
 [5.59.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...v5.59.0
 [5.58.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...v5.58.0
 [5.57.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...v5.57.0
