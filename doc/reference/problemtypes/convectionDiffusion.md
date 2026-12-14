@@ -41,6 +41,16 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 
 List: `list_other_processes`
 
+### Contact resistance (`contactResistance`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `partnerPart` | Partner part | smp |  |  |  |
+| `thickness` | Layer thickness [m] | number | `0.001` | m |  |
+| `resistance` | Contact resistance [K·m²/W] | number | `0.0001` | K·m²/W |  |
+
 ### Initial temperature (`initialTemperature`)
 
 List: `initial_conditions_process_list`

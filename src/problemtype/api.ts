@@ -697,7 +697,7 @@ export function defineProblemtype(
       return custom ?? resolveProcessTemplate(cond, a, ctx);
     },
     postProcess: async (pp, ctx) => (hooks.postProcess ? hooks.postProcess(pp, ctx) : pp),
-    materialsDocument: async (ctx) => (hooks.materialsDocument ? hooks.materialsDocument(ctx) : undefined),
+    materialsDocument: async (ctx, warnings) => (hooks.materialsDocument ? hooks.materialsDocument(ctx, warnings) : undefined),
     mainScript: async (ctx) => (hooks.mainScript ? hooks.mainScript(ctx) : driverTemplateScript(decl)),
     extraFiles: async (ctx, materials) => (hooks.extraFiles ? hooks.extraFiles(ctx, materials) : []),
     validate: async (ctx) => (hooks.validate ? hooks.validate(ctx) : []),
