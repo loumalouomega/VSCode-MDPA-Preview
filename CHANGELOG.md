@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.69.0] - 2026-12-14
+
+### Added
+
+- **MPM particle Dirichlet, axisymmetric and UP modes (roadmap item 69, MPM increment 4).** A plain **Particle Dirichlet** condition (value, imposition type, penalty coefficient, constrained mode incl. particle-based slip) on grid parts; an **Axisymmetric (2D)** mode writing `axis_symmetric_flag` with its gated linear-elastic law; and a **Pressure dofs (UP)** mode (`pressure_dofs` + stabilization) with gated hyperelastic UP laws. Mismatched law/mode assignments refuse by name; defaults are byte-identical to 5.68.0. Tests: `problemtypeMpm.test.ts`.
+
 ## [5.68.0] - 2026-12-14
 
 ### Added
@@ -1827,7 +1833,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.69.0...HEAD
+[5.69.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.68.0...v5.69.0
 [5.68.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.67.0...v5.68.0
 [5.67.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...v5.67.0
 [5.66.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...v5.66.0
