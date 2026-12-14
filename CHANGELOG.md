@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.80.0] - 2026-12-14
+
+### Added
+
+- **OBJ and PLY writers in the Rust/WASM core (roadmap item 87, OBJ+PLY writer phase).** `mdpa-core` gains `WasmObjPlyWriter` carrying the routing/formatting whole — id remap, vertex/group lines, dangling-cell skips, PLY field alignment and edge routing — byte-identical to the TS oracles and dispatched from `writeObj`/`writePly` with TS fallback; the boundary walk stays shared in `surfaceTrianglesHost`. Measured end-to-end **1.09× (OBJ) / 1.11× (PLY)** on the Phase 3d model (`npm run bench:objply-writer-wasm`; the shared walk dominates both paths, the delta is the formatting loop); parity pinned in `objPlyWriterWasmParity.test.ts`.
+
 ## [5.79.0] - 2026-12-14
 
 ### Added
@@ -1893,7 +1899,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...HEAD
+[5.80.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...v5.80.0
 [5.79.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...v5.79.0
 [5.78.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...v5.78.0
 [5.77.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...v5.77.0
