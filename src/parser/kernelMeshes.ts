@@ -16,6 +16,7 @@
  */
 
 import { addHangingNodeConstraints } from "./hangingNodes";
+import { t } from "./i18n/runtime";
 import type { MdpaDiagnostic, MdpaModel } from "./types";
 import { meshioToModel, modelToMeshio, sanitizeVariable } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
@@ -202,6 +203,47 @@ export const GENERATOR_EXAMPLES: Record<GeneratorShape, { description: string; p
   fichera: { description: "Fichera corner (cube minus an octant)", params: { n: 3, size: 2 } },
   solidTorus: { description: "solid torus of hexahedra", params: { majorRadius: 1, minorRadius: 0.25, n: 4, nu: 32 } },
 };
+
+/** Localized generator descriptions (roadmap item 15): the English record in GENERATOR_EXAMPLES stays the source text. */
+export function generatorDescription(shape: GeneratorShape): string {
+  switch (shape) {
+    case "rectangle": return t("regular quad or triangle grid, side regions xmin…ymax");
+    case "box": return t("regular hexahedron, tetra or wedge grid, six side regions");
+    case "disk": return t("disk of quads (or triangles), region rim");
+    case "uvSphere": return t("latitude/longitude sphere surface");
+    case "icosaSphere": return t("icosahedral sphere surface, 20·4^n triangles");
+    case "cylinder": return t("solid cylinder along z, regions side/top/bottom");
+    case "referenceTriangle": return t("reference triangle refined into n·n triangles");
+    case "ngon": return t("regular polygon fanned or ringed with triangles");
+    case "annulus": return t("annulus or sector, regions inner/outer (start/end)");
+    case "lshape": return t("L-shaped domain with a re-entrant corner");
+    case "plateWithHole": return t("square plate around a circular hole");
+    case "honeycomb": return t("pointy-top hexagon tiling (one polygon block)");
+    case "referenceCells": return t("one cell of every meshio type in reference coordinates");
+    case "line": return t("polyline of n segments between two points");
+    case "circle": return t("closed ring of line segments");
+    case "helix": return t("helical polyline");
+    case "spherePoints": return t("point cloud on a sphere (Fibonacci)");
+    case "boxPoints": return t("seeded random point cloud in a box");
+    case "tetraSphere": return t("sphere surface refined from a tetrahedron");
+    case "octaSphere": return t("sphere surface refined from an octahedron");
+    case "cubeSphere": return t("sphere surface from a projected cube (quads)");
+    case "geoSphere": return t("geodesic sphere surface of triangles");
+    case "torus": return t("torus surface");
+    case "moebius": return t("Moebius strip surface");
+    case "tube": return t("open cylindrical surface along z");
+    case "cone": return t("cone surface with its base");
+    case "capsule": return t("cylinder with hemispherical caps (surface)");
+    case "boxSurface": return t("boundary surface of a box only");
+    case "platonic": return t("a Platonic solid surface by name");
+    case "ball": return t("solid ball of hexahedra");
+    case "sphericalShell": return t("solid spherical shell of hexahedra");
+    case "pipe": return t("solid pipe (hollow cylinder) of hexahedra");
+    case "fichera": return t("Fichera corner (cube minus an octant)");
+    case "solidTorus": return t("solid torus of hexahedra");
+    default: return GENERATOR_EXAMPLES[shape as GeneratorShape].description;
+  }
+}
 
 export interface GenerateSpec {
   kind: "generate";
