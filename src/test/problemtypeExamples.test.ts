@@ -306,6 +306,18 @@ const CASES: ExampleCase[] = [
     materials: [{ smpPath: "Parts/Solid", lawId: "thermal_elastic_3d", values: {} }],
   },
   {
+    label: "centrifugal load + spring (roadmap items 95, 98)",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "centrifugal", smpPath: "Parts/Solid", values: { axis: "z", omega: 2 } },
+      { conditionId: "spring", smpPath: "Parts/Solid", values: { stiffness: [0, 0, 1000] } },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "linear_elastic_3d", values: {} }],
+  },
+  {
     file: "fluid.py",
     builtinId: "fluid",
     assignments: [

@@ -218,6 +218,25 @@ def _moving_load_process(cond, assignment, ctx):
 def build_process(cond, assignment, ctx):
     if cond["id"] == "movingLoad":
         return _moving_load_process(cond, assignment, ctx)
+    if cond["id"] == "centrifugal":
+        axis = assignment["values"].get("axis", "z")
+        omega = assignment["values"].get("omega", 0)
+        omega = omega if isinstance(omega, (int, float)) else 0
+        w2 = omega * omega
+        perp = ["y", "z"] if axis == "x" else ["x", "z"] if axis == "y" else ["x", "y"]
+        value = [f"{w2}*{'xyz'[i]}" if 'xyz'[i] in perp else 0 for i in range(3)]
+        return {
+            "python_module": "assign_vector_variable_process",
+            "kratos_module": "KratosMultiphysics",
+            "process_name": "AssignVectorVariableProcess",
+            "Parameters": {
+                "model_part_name": ctx["model_part_name"] + "." + assignment["smpPath"].replace("/", "."),
+                "variable_name": "VOLUME_ACCELERATION",
+                "interval": [0, "End"],
+                "constrained": [False, False, False],
+                "value": value,
+            },
+        }
     template = cond["processTemplate"]
     if template.get("python_module") != "assign_vector_variable_process":
         if not cond.get("emit"):
@@ -260,6 +279,21 @@ def validate(ctx):
             alpha = m["values"].get("THERMAL_EXPANSION_COEFFICIENT")
             if isinstance(alpha, (int, float)) and alpha < 0:
                 problems.append(f'Thermal law on "{m["smpPath"]}": THERMAL_EXPANSION_COEFFICIENT {alpha} is negative — the thermal laws refuse a negative value.')
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "spring":
+            k = a["values"].get("stiffness", [0, 0, 1000])
+            if not isinstance(k, list) or math.sqrt(sum(x * x for x in k if isinstance(x, (int, float)))) < 1e-12:
+                problems.append(f'Spring on "{a["smpPath"]}": give a non-zero stiffness vector.')
+        elif a["conditionId"] == "pointMass":
+            m = a["values"].get("mass", 0)
+            if not isinstance(m, (int, float)) or not m > 0:
+                problems.append(f'Point mass on "{a["smpPath"]}": the mass must be positive.')
+        elif a["conditionId"] == "rigidLink":
+            master = a["values"].get("masterPart", "")
+            if not master:
+                problems.append(f'Rigid link on "{a["smpPath"]}": name the master part.')
+            elif master == a["smpPath"]:
+                problems.append(f'Rigid link on "{a["smpPath"]}": the master is the slave part itself — a node cannot be its own master.')
     return problems
 
 
@@ -471,6 +505,45 @@ CONDITIONS = [
                   },
               },
               help="Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.", category="initial", icon="ptInitial"),
+    condition("spring", "Spring", list="loads_process_list", target="nodes",
+              fields=[field("stiffness", "Stiffness [N/m]", "vector3", default=[0, 0, 1000]),
+                      field("damping", "Damping ratio", "vector3", default=[0, 0, 0]),
+                      field("rotationalStiffness", "Rotational stiffness [N·m/rad]", "vector3", default=[0, 0, 0]),
+                      field("rotationalDamping", "Rotational damping ratio", "vector3", default=[0, 0, 0]),
+                      field("partnerPart", "Partner part (blank = ground)", "smp")],
+              process_template={
+
+              },
+              help="SpringDamper elements from this part's nodes to the partner part's nodes (by order), or to a fixed ground node when no partner is named (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("pointMass", "Point mass", list="loads_process_list", target="nodes",
+              fields=[field("mass", "Mass per node [kg]", "number", default=1, unit="kg"),
+                      field("inertia", "Rotational inertia [kg·m²]", "number", default=0, unit="kg·m²")],
+              process_template={
+
+              },
+              help="NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("rigidLink", "Rigid link", list="constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp")],
+              process_template={
+
+              },
+              help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("centrifugal", "Centrifugal load", list="loads_process_list", target="volume",
+              fields=[field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("omega", "Angular velocity [rad/s]", "number", default=0, unit="rad/s")],
+              process_template={
+                  "python_module": "assign_vector_variable_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignVectorVariableProcess",
+                  "Parameters": {
+                      "model_part_name": "$path",
+                      "variable_name": "VOLUME_ACCELERATION",
+                      "interval": [0, "End"],
+                      "constrained": [False, False, False],
+                      "value": [0, 0, 0],
+                  },
+              },
+              help="Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.", category="loads", icon="ptGravity"),
     condition("selfWeight", "Self weight", list="loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],

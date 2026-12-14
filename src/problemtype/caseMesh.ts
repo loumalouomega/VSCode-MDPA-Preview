@@ -23,6 +23,8 @@ import { domainOfLaw, resolveDomainSize } from "./generate";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
+import { discreteEmitRequests, emitDiscreteConditions } from "./emitDiscreteConditions";
+import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
 /** One physics domain's own mesh file, sliced from the source (coupled problemtypes). */
 export interface DomainMesh {
@@ -127,6 +129,17 @@ export function planCaseMesh(
   // the assigned parts into sibling parts (the mesh rarely carries them).
   const emitted = emitLoads(adapted.model, decl, values, state.assignments, domainSize);
   warnings.push(...emitted.warnings);
+  // Springs, point masses and rigid links synthesize their elements/constraints
+  // the same way (roadmap item 95); standalone problemtypes only for now.
+  const discreteRequests = decl.domains && decl.domains.length > 0 ? [] : discreteEmitRequests(decl.conditions, state.assignments);
+  const discrete = discreteRequests.length
+    ? emitDiscreteConditions(emitted.model, discreteRequests, {
+        domainSize,
+        rotationDofs: STRUCTURAL_ROTATION_FORMULATIONS.has(String(values.elementBase ?? "")),
+      })
+    : { model: emitted.model, warnings: [] as string[] };
+  warnings.push(...discrete.warnings);
+  const caseModel = discrete.model;
   if (
     model.subModelParts.length === 0 &&
     (state.assignments.length > 0 || state.materials.length > 0)
@@ -192,9 +205,9 @@ export function planCaseMesh(
       (v) => isFieldSourceValue(v as import("./types").JsonValue) || (Array.isArray(v) && (v as unknown[]).some((c) => isFieldSourceValue(c as import("./types").JsonValue)))
     )
   );
-  const shouldWriteMesh = !isMdpaSource || adapted.renames.length > 0 || emitted.model !== adapted.model || needsFieldCopy;
+  const shouldWriteMesh = !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy;
   return {
-    caseModel: emitted.model,
+    caseModel,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,
     shouldWriteMesh,
     domainSize,

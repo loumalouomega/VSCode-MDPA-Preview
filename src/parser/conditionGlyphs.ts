@@ -156,11 +156,64 @@ export function conditionGlyphs(
       supports.push(...pts);
       continue;
     }
+    // Discrete conditions (roadmap item 95): markers/arrows read from the same assignments.
+    if (cond.id === "pointMass") {
+      const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
+      if (!pts) notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);
+      else supports.push(...pts);
+      continue;
+    }
+    if (cond.id === "rigidLink") {
+      const masterPath = typeof a.values.masterPart === "string" ? a.values.masterPart : "";
+      const pts = masterPath ? partNodePositions(model, masterPath, MAX_SUPPORTS_PER_ASSIGNMENT) : undefined;
+      if (!pts) notes.push(`${label}: master part "${masterPath || "(none)"}" has no nodes in this mesh — nothing drawn.`);
+      else supports.push(...pts);
+      continue;
+    }
+    if (cond.id === "spring") {
+      const pts = partNodePositions(model, a.smpPath, MAX_ARROWS_PER_ASSIGNMENT);
+      if (!pts) {
+        notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);
+        continue;
+      }
+      const stiff = asVec3(a.values.stiffness);
+      const mag = stiff ? Math.hypot(stiff[0], stiff[1], stiff[2]) : 0;
+      const partnerPath = typeof a.values.partnerPart === "string" ? a.values.partnerPart : "";
+      const pPts = partnerPath ? partNodePositions(model, partnerPath, 1) : undefined;
+      const target: [number, number, number] = pPts ? [pPts[0], pPts[1], pPts[2]] : centre;
+      for (let i = 0; i < pts.length; i += 3) {
+        const at: [number, number, number] = [pts[i], pts[i + 1], pts[i + 2]];
+        const d: [number, number, number] = [target[0] - at[0], target[1] - at[1], target[2] - at[2]];
+        const len = Math.hypot(d[0], d[1], d[2]) || 1;
+        pushArrow(at, [(d[0] / len) * mag, (d[1] / len) * mag, (d[2] / len) * mag]);
+      }
+      continue;
+    }
     if ((cond.category ?? derivedCategory(cond)) === "constraints") continue;
 
     const modulus = asNum(a.values.modulus);
     const direction = asVec3(a.values.direction);
     const value = asNum(a.values.value);
+
+    // Centrifugal (roadmap item 98): one radial arrow at the part centroid.
+    if (cond.id === "centrifugal") {
+      const pts = partNodePositions(model, a.smpPath, 1);
+      if (!pts) {
+        notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);
+        continue;
+      }
+      const axis = typeof a.values.axis === "string" ? a.values.axis : "z";
+      const omega = asNum(a.values.omega) ?? 0;
+      const at: [number, number, number] = [pts[0], pts[1], pts[2]];
+      const radial: [number, number, number] =
+        axis === "x" ? [0, at[1], at[2]] : axis === "y" ? [at[0], 0, at[2]] : [at[0], at[1], 0];
+      const r = Math.hypot(radial[0], radial[1], radial[2]);
+      if (r > 1e-12 && omega !== 0) {
+        const k = omega * omega;
+        pushArrow(at, [radial[0] * k, radial[1] * k, radial[2] * k]);
+      }
+      continue;
+    }
 
     // Volume loads (self weight): one arrow at the part centroid.
     if (cond.target === "volume" && modulus !== undefined && direction) {
