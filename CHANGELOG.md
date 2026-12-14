@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.55.0] - 2026-12-14
+
+### Added
+
+- **Effective modal mass and excitation-band flags (roadmap item 89, probe passed).** New pure `modalMass` core: lumped nodal masses from element measures × density, per-mode frequency (label-parsed), Γ² effective mass fractions per direction with cumulative sums, band flags widened by a stated margin, and a cumulative-threshold rule-of-thumb warning; un-normalised modes get no mass columns with the reason. Wired as MCP `case_modes` (read-class, CSV) and a `modes` series-scan kind feeding the Mode animation panel's table. Tests: `modalMass.test.ts` (cantilever first mode ≈ 61%), `mcpTools.test.ts`; the eigen-tutorial solver run remains pending.
+
 ## [5.54.0] - 2026-12-14
 
 ### Added
@@ -1741,7 +1747,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...HEAD
+[5.55.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...v5.55.0
 [5.54.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...v5.54.0
 [5.53.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...v5.53.0
 [5.52.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...v5.52.0
