@@ -42,15 +42,26 @@ export function applicationsInDocument(doc: JsonValue, out: Set<string> = new Se
   return out;
 }
 
-/** The declaration's applications that apply to these values. */
+/**
+ * The declaration's applications that apply to these values. A `when` rule
+ * over a collection entry's fields (roadmap item 77: MeshMovingApplication
+ * only while a shape control selects mesh-moving analysis) matches when ANY
+ * entry's values satisfy it, so callers pass the flattened entry values too.
+ */
 export function declaredApplications(
   declared: RequiredApplication[] | undefined,
-  values: Record<string, JsonValue>
+  values: Record<string, JsonValue>,
+  collectionValues: readonly Record<string, JsonValue>[] = []
 ): string[] {
   const out: string[] = [];
   for (const entry of declared ?? []) {
     if (typeof entry === "string") out.push(entry);
-    else if (isFieldVisible({ visibleWhen: entry.when }, values)) out.push(entry.application);
+    else if (
+      isFieldVisible({ visibleWhen: entry.when }, values) ||
+      collectionValues.some((cv) => isFieldVisible({ visibleWhen: entry.when }, cv))
+    ) {
+      out.push(entry.application);
+    }
   }
   return out;
 }
@@ -63,12 +74,13 @@ export function requiredApplications(
   },
   values: Record<string, JsonValue>,
   documents: JsonValue[],
-  materials: readonly { lawId: string }[] = []
+  materials: readonly { lawId: string }[] = [],
+  collectionValues: readonly Record<string, JsonValue>[] = []
 ): string[] {
   const all = new Set<string>();
   const stage = applicationOfModule(decl.analysisStage);
   if (stage) all.add(stage);
-  for (const app of declaredApplications(decl.applications, values)) all.add(app);
+  for (const app of declaredApplications(decl.applications, values, collectionValues)) all.add(app);
   for (const doc of documents) applicationsInDocument(doc, all);
   // A materials file carries no module path, so the scan above cannot see a
   // law's own application (`ConstitutiveLawsApplication`): add it for every
