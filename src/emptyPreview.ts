@@ -20,6 +20,7 @@
  */
 
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 import * as path from "node:path";
 import * as fs from "node:fs";
 
@@ -297,7 +298,7 @@ function attachEmptyPanel(
       postModelMessage(corrected, true);
       if (r.noops > 0) {
         void vscode.window.showWarningMessage(
-          `${r.noops} operation(s) no longer apply to the reloaded file; they are kept in the history, marked.`
+          t("{n} operation(s) no longer apply to the reloaded file; they are kept in the history, marked.", { n: r.noops })
         );
       }
     }, title);
@@ -315,7 +316,7 @@ function attachEmptyPanel(
     const r = await session.history.replayOntoBase({ skipAsyncOps });
     if (r.noops > 0) {
       void vscode.window.showWarningMessage(
-        `${r.noops} operation(s) no longer apply here; they are kept in the history, marked.`
+        t("{n} operation(s) no longer apply here; they are kept in the history, marked.", { n: r.noops })
       );
     }
     return r.model;
@@ -465,7 +466,7 @@ function attachEmptyPanel(
           if (pending && pending.length > 0) {
             registerPendingOps(fsPath, pending);
             void vscode.window.showWarningMessage(
-              `${pending.length} edit operation(s) are waiting for this mesh. Choose “Open full mesh anyway” to re-apply them.`
+              t("{n} edit operation(s) are waiting for this mesh. Choose “Open full mesh anyway” to re-apply them.", { n: pending.length })
             );
           }
         }
@@ -621,8 +622,8 @@ function attachEmptyPanel(
     if (!session.lastModel || !session.fsPath) {
       void vscode.window.showWarningMessage(
         session.summaryShown
-          ? "Only a header summary is loaded for this file. Choose “Open full mesh anyway” first."
-          : "The mesh is still loading; try again."
+          ? t("Only a header summary is loaded for this file. Choose “Open full mesh anyway” first.")
+          : t("The mesh is still loading; try again.")
       );
       return undefined;
     }
@@ -787,7 +788,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         await loadBound("initial");
         return;
       }
-      void vscode.window.showInformationMessage("Open a mesh first — use File ▸ Open… in this window.");
+      void vscode.window.showInformationMessage(t("Open a mesh first — use File ▸ Open… in this window."));
       return;
     }
     if (msg?.type === "meshSummaryOpenFull") {
