@@ -59,3 +59,14 @@ export const DEM_CLUSTER_SHAPES: DemClusterShape[] = [
 export function demClusterShape(id: string): DemClusterShape | undefined {
   return DEM_CLUSTER_SHAPES.find((s) => s.id === id);
 }
+
+/** The cluster material law id (shared by dem.ts and the generator's extra-file refs). */
+export const DEM_CLUSTER_LAW = "clusterMaterial";
+/** The enum value selecting a user-supplied `.clu` file instead of a library shape. */
+export const DEM_CLUSTER_CUSTOM = "custom";
+
+/** The file name a cluster file path is written under beside the case. */
+export function demClusterBaseName(filePath: string): string {
+  const parts = filePath.split(/[\\/]/);
+  return parts[parts.length - 1] ?? filePath;
+}

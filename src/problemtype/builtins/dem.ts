@@ -15,10 +15,16 @@ import { demMainKratosPy } from "../mainKratosTemplate";
 import { defineProblemtype, asBool, asNum, asStr, dottedModelPart, fieldDefault } from "../api";
 import { validateMaterialAssignment } from "../materialCatalog";
 import { GenContext, JsonObject, JsonValue, MaterialAssignment, MaterialLawSpec } from "../types";
-import { DEM_CLUSTER_SHAPES, demClusterShape } from "./demClusters";
+import {
+  DEM_CLUSTER_CUSTOM,
+  DEM_CLUSTER_LAW,
+  DEM_CLUSTER_SHAPES,
+  demClusterBaseName,
+  demClusterShape,
+} from "./demClusters";
 
 const SPHERE_LAW = "sphereMaterial";
-const CLUSTER_LAW = "clusterMaterial";
+const CLUSTER_LAW = DEM_CLUSTER_LAW;
 const WALL_LAW = "wallMaterial";
 const PARTICLES_CONDITION = "particles";
 const CLUSTERS_CONDITION = "clusters";
@@ -53,8 +59,19 @@ const CLUSTER_MATERIAL: MaterialLawSpec = {
       label: "Cluster shape",
       type: "enum",
       default: "beadcluster3D",
-      options: DEM_CLUSTER_SHAPES.map((s) => ({ value: s.id, label: s.label })),
-      help: "The built-in shape written beside the case as <shape>.clu (increment 4: pre-placed clusters only; inlet clusters are a later increment).",
+      options: [
+        ...DEM_CLUSTER_SHAPES.map((s) => ({ value: s.id, label: s.label })),
+        { value: DEM_CLUSTER_CUSTOM, label: "Custom file (.clu)" },
+      ],
+      help: "The built-in shape written beside the case as <shape>.clu, or a custom .clu file of your own (copied beside the case under its file name).",
+    },
+    {
+      id: "clusterFile",
+      label: "Cluster file (.clu)",
+      type: "string",
+      default: "",
+      visibleWhen: { field: "clusterShape", equals: DEM_CLUSTER_CUSTOM },
+      help: "Path to your .clu file (relative to the mesh folder or absolute); copied beside the case under its file name.",
     },
     { id: "breakableCluster", label: "Breakable cluster", type: "bool", default: false },
   ],
@@ -134,16 +151,20 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
     }
     const variables: JsonObject = {};
     for (const f of law.variables) {
-      if (cluster && f.id === "clusterShape") continue;
+      if (cluster && (f.id === "clusterShape" || f.id === "clusterFile")) continue;
       variables[f.id] = m.values[f.id] !== undefined ? m.values[f.id] : fieldDefault(f);
     }
     if (cluster) {
       const shapeId = asStr(m.values.clusterShape, "beadcluster3D");
       const shape = demClusterShape(shapeId);
-      if (!shape) {
+      const customFile = shapeId === DEM_CLUSTER_CUSTOM ? asStr(m.values.clusterFile, "") : "";
+      const customName = customFile ? demClusterBaseName(customFile) : "";
+      if (shapeId === DEM_CLUSTER_CUSTOM && !customName) {
+        problems.push(`"${m.smpPath}": cluster shape is Custom but no cluster file is named.`);
+      } else if (!shape && shapeId !== DEM_CLUSTER_CUSTOM) {
         problems.push(`"${m.smpPath}": cluster shape "${shapeId}" is not in the built-in library.`);
       } else {
-        variables.CLUSTER_FILE_NAME = shape.fileName;
+        variables.CLUSTER_FILE_NAME = shape ? shape.fileName : customName;
         variables.BREAKABLE_CLUSTER = asBool(m.values.breakableCluster, false);
         variables.DEM_CONTINUUM_CONSTITUTIVE_LAW_NAME = ctx.domainSize === 2 ? "DEM_KDEM2D" : "DEM_KDEM";
       }
@@ -414,6 +435,7 @@ export const dem = defineProblemtype(
           },
           { key: "CONTAINS_CLUSTERS", value: 1, when: { field: "clusterShape", notEmpty: true } },
           { key: "CONTAINS_CLUSTERS", value: 0 },
+          { key: "CLUSTER_FILE_NAME", field: "clusterFile", format: "basename", when: { field: "clusterShape", equals: DEM_CLUSTER_CUSTOM } },
           { key: "CLUSTER_FILE_NAME", field: "clusterShape", suffix: ".clu", when: { field: "clusterShape", notEmpty: true } },
           { key: "VELOCITY", field: "velocity", format: "vector3bracket" },
           { key: "MAX_RAND_DEVIATION_ANGLE", field: "maxRandDeviationAngle" },
@@ -508,8 +530,17 @@ export const dem = defineProblemtype(
             options: [
               { value: "", label: "None (spheres)" },
               ...DEM_CLUSTER_SHAPES.map((s) => ({ value: s.id, label: s.label })),
+              { value: DEM_CLUSTER_CUSTOM, label: "Custom file (.clu)" },
             ],
-            help: "Inject this built-in cluster shape instead of single spheres; the .clu is written beside the case.",
+            help: "Inject this cluster shape instead of single spheres; the .clu is written beside the case.",
+          },
+          {
+            id: "clusterFile",
+            label: "Cluster file (.clu)",
+            type: "string",
+            default: "",
+            visibleWhen: { field: "clusterShape", equals: DEM_CLUSTER_CUSTOM },
+            help: "Path to your .clu file (relative to the mesh folder or absolute); copied beside the case under its file name.",
           },
         ],
         processTemplate: {},

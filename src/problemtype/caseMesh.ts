@@ -160,6 +160,10 @@ function resolveSmpDataLine(
   }
   if (raw === undefined) return { problem: "no value (no field value, default or literal)" };
   if (raw === "$partName") return { value: partLeaf };
+  if (line.format === "basename" && typeof raw === "string") {
+    const segments = raw.split(/[\\/]/);
+    return { value: segments[segments.length - 1] ?? raw };
+  }
   return formatSmpDataValue(raw);
 }
 

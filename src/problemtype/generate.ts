@@ -38,6 +38,7 @@ import { validateMaterialAssignment } from "./materialCatalog";
 import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
 import { adviseElementSize } from "./sizeAdvice";
+import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, requiredApplications } from "./applications";
@@ -595,6 +596,24 @@ export async function generateCase(
   // the caller, never into the case files themselves.
   const recommendedSize = adviseElementSize(decl.id, values, state.materials, model.bounds.min, model.bounds.max);
 
+  // Custom cluster files (roadmap item 69 tails): referenced by path, copied
+  // beside the case by the caller before preparation hashing.
+  const extraFileRefs: { name: string; sourcePath: string }[] = [];
+  const seenRefs = new Set<string>();
+  const addRef = (sourcePath: unknown): void => {
+    if (typeof sourcePath !== "string" || !sourcePath.trim()) return;
+    const name = demClusterBaseName(sourcePath.trim());
+    if (!name || seenRefs.has(name)) return;
+    seenRefs.add(name);
+    extraFileRefs.push({ name, sourcePath: sourcePath.trim() });
+  };
+  for (const m of state.materials) {
+    if (m.lawId === DEM_CLUSTER_LAW && m.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(m.values.clusterFile);
+  }
+  for (const a of state.assignments) {
+    if (a.conditionId === "inlet" && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
+  }
+
   return {
     projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
     materials: materialsText,
@@ -608,6 +627,7 @@ export async function generateCase(
     ...(loadMeasures.length > 0 ? { loadMeasures } : {}),
     ...(withAdditional.report ? { additionalSettings: withAdditional.report } : {}),
     ...(recommendedSize ? { recommendedSize } : {}),
+    ...(extraFileRefs.length > 0 ? { extraFileRefs } : {}),
   };
 }
 

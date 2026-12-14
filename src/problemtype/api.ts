@@ -396,7 +396,7 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
           if (line.field === undefined && line.value === undefined && line.valueByDim === undefined) {
             errors.push(`split mesh file "${s.id}": smpData "${line.key}" needs a field, a value or a valueByDim`);
           }
-          if (line.format !== undefined && !["raw", "bool01", "vector3bracket"].includes(line.format)) {
+          if (line.format !== undefined && !["raw", "bool01", "vector3bracket", "basename"].includes(line.format)) {
             errors.push(`split mesh file "${s.id}": smpData "${line.key}" has unknown format "${line.format}"`);
           }
           if (line.when !== undefined) {

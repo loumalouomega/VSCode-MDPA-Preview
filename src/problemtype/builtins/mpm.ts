@@ -71,7 +71,7 @@ const NOT_AXISYM_NOT_UP = [
   { field: "pressureDofs", equals: false },
 ] as const;
 
-const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
+const MPM_LAWS: MaterialLawSpec[] = [
   {
     id: "linearElasticPlaneStrain2D",
     name: "LinearElasticIsotropicPlaneStrain2DLaw",
@@ -131,6 +131,58 @@ const LINEAR_ELASTIC_LAWS: MaterialLawSpec[] = [
     group: "UP (mixed pressure)",
     when: [{ field: "pressureDofs", equals: true }],
     variables: elasticVars(false, 8),
+  },
+  {
+    id: "hyperelasticPlaneStrain2D",
+    name: "HyperElasticNeoHookeanPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Hyperelastic",
+    when: [...NOT_AXISYM_NOT_UP],
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "hyperelasticAxisym2D",
+    name: "HyperElasticNeoHookeanAxisym2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Hyperelastic",
+    when: [
+      { field: "axisymmetric", equals: true },
+      { field: "pressureDofs", equals: false },
+    ],
+    variables: elasticVars(true, 4),
+  },
+  {
+    id: "hyperelastic3D",
+    name: "HyperElasticNeoHookean3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Hyperelastic",
+    when: [{ field: "pressureDofs", equals: false }],
+    variables: elasticVars(false, 8),
+  },
+  {
+    id: "dispNewtonianFluidPlaneStrain2D",
+    name: "DispNewtonianFluidPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Fluid",
+    when: [...NOT_AXISYM_NOT_UP],
+    variables: [
+      { id: "THICKNESS", label: "Thickness [m]", type: "number", default: 1, unit: "m" },
+      {
+        id: "MATERIAL_POINTS_PER_ELEMENT",
+        label: "Material points per element",
+        type: "int",
+        default: 4,
+        min: 1,
+        help: "Material points the solver generates inside each body element (must be a perfect square in 2D, a perfect cube in 3D).",
+      },
+      { id: "DENSITY", label: "Density [kg/m³]", type: "number", default: 1000, unit: "kg/m³" },
+      { id: "BULK_MODULUS", label: "Bulk modulus [Pa]", type: "number", default: 2e6, unit: "Pa" },
+      { id: "DYNAMIC_VISCOSITY", label: "Dynamic viscosity [Pa·s]", type: "number", default: 0.0015, unit: "Pa·s" },
+    ],
   },
 ];
 
@@ -482,7 +534,7 @@ export const mpm = defineProblemtype(
         help: "Imposes the value on the material points inside this grid part's elements (constrained \"slip\" is the particle-based slip boundary).",
       },
     ],
-    materialLaws: LINEAR_ELASTIC_LAWS,
+    materialLaws: MPM_LAWS,
     output: { nodalDefaults: ["DISPLACEMENT", "VELOCITY"] },
   },
   {

@@ -306,6 +306,52 @@ test("generated documents with an inlet match the pinned shape", async () => {
   ]);
 });
 
+test("custom cluster file: basename in materials/inlet data and a referenced extra file (increment 5)", async () => {
+  const { materializeExtraFileRefs } = await import("../problemtype/preparation");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+
+  const state = demStateWithClusters();
+  state.materials = state.materials.map((m) =>
+    m.lawId === "clusterMaterial"
+      ? { ...m, values: { ...m.values, clusterShape: "custom", clusterFile: "shapes/mine.clu" } }
+      : m
+  );
+  const out = await generateCase(dem, seededModel(), state, "case");
+  const mats = JSON.parse(out.materials) as { materials: { Variables: Record<string, unknown> }[] };
+  const clusterMat = mats.materials.find((m) => m.Variables.CLUSTER_FILE_NAME === "mine.clu");
+  assert.ok(clusterMat, "custom file name (basename) in the materials row");
+  assert.deepEqual(out.extraFileRefs, [{ name: "mine.clu", sourcePath: "shapes/mine.clu" }]);
+  assert.equal(out.extraFiles.some((f) => f.name === "mine.clu"), false, "not embedded: the caller materializes it");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "clu-refs-"));
+  try {
+    fs.mkdirSync(path.join(dir, "shapes"));
+    fs.writeFileSync(path.join(dir, "shapes", "mine.clu"), "Name\nmine\n");
+    materializeExtraFileRefs(out, dir);
+    assert.equal(out.extraFiles.find((f) => f.name === "mine.clu")?.content, "Name\nmine\n");
+    // A missing referenced file throws naming the path.
+    const missing = await generateCase(dem, seededModel(), state, "case");
+    assert.throws(() => materializeExtraFileRefs(missing, path.join(dir, "elsewhere")), /shapes\/mine\.clu/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Custom inlet: SMP data carries the basename, first-match over the library line.
+  const inletState = demStateWithInlet();
+  inletState.assignments = inletState.assignments.map((a) =>
+    a.conditionId === "inlet" ? { ...a, values: { ...a.values, clusterShape: "custom", clusterFile: "deep/dir/rock.clu" } } : a
+  );
+  const plan = planCaseMesh(dem, seededModel(), inletState, "case", false);
+  const inlet = plan.splitMeshes.find((m) => m.stem === "caseDEM_Inlet")!.model;
+  const part = inlet.subModelParts.find((p) => p.name === "Inlet1")!;
+  const data = new Map((part.data ?? []).map((d) => [d.key, d.value]));
+  assert.equal(data.get("CLUSTER_FILE_NAME"), "rock.clu");
+  assert.equal(data.get("CONTAINS_CLUSTERS"), "1");
+  assert.equal(data.get("ELEMENT_TYPE"), "Cluster3D");
+});
+
 test("SubModelPartData parses and round-trips", () => {
   const text = `Begin Properties 0
 End Properties

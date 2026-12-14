@@ -294,6 +294,27 @@ test("axisymmetric and UP modes gate laws and write their flags (increment 4)", 
   await assert.rejects(generateCase(mpm, parseMdpa(MDPA), both, "case"), /Axisymmetric UP/);
 });
 
+test("hyperelastic and fluid laws generate with their pinned variables (increment 5)", async () => {
+  const hyper = mpmState();
+  hyper.materials = [{ smpPath: "Body", lawId: "hyperelasticPlaneStrain2D", values: {} }];
+  const outH = await generateCase(mpm, parseMdpa(MDPA), hyper, "case");
+  const matsH = JSON.parse(outH.materials) as { properties: { Material: { constitutive_law: { name: string } } }[] };
+  assert.equal(matsH.properties[0].Material.constitutive_law.name, "HyperElasticNeoHookeanPlaneStrain2DLaw");
+
+  const fluidState = mpmState();
+  fluidState.materials = [{ smpPath: "Body", lawId: "dispNewtonianFluidPlaneStrain2D", values: {} }];
+  const outF = await generateCase(mpm, parseMdpa(MDPA), fluidState, "case");
+  const matsF = JSON.parse(outF.materials) as { properties: { Material: { Variables: Record<string, unknown> } }[] };
+  assert.equal(matsF.properties[0].Material.Variables.BULK_MODULUS, 2000000);
+  assert.equal(matsF.properties[0].Material.Variables.DYNAMIC_VISCOSITY, 0.0015);
+
+  // The non-UP hyperelastic law is refused under UP mode by its when-rule.
+  const wrongMode = mpmState();
+  wrongMode.values.problem = { ...wrongMode.values.problem, pressureDofs: true };
+  wrongMode.materials = [{ smpPath: "Body", lawId: "hyperelasticPlaneStrain2D", values: {} }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), wrongMode, "case"), /not available for the current setup/);
+});
+
 test("refusals name the problem", async () => {
   const noGrid = mpmState();
   noGrid.assignments = noGrid.assignments.filter((a) => a.conditionId !== "grid");
