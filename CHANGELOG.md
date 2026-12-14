@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.79.0] - 2026-12-14
+
+### Added
+
+- **STL writer formatting in the Rust/WASM core (roadmap item 87, STL-writer phase).** `mdpa-core` gains `buildStlText` rendering the per-facet lines (unit normal, `num()` formatting via `num_fmt`) byte-identical to the TS oracle, dispatched from `writeStl` with TS fallback; the boundary walk stays shared in `surfaceTrianglesHost`. Measured **1.27×** end-to-end on the Phase 3d model (212k nodes / 1M tets, `npm run bench:stl-writer-wasm` — the shared walk dominates both paths, the ~1.3 s delta is the formatting loop); parity pinned in `stlWriterWasmParity.test.ts`.
+
 ## [5.78.0] - 2026-12-14
 
 ### Added
@@ -1887,7 +1893,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...HEAD
+[5.79.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...v5.79.0
 [5.78.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...v5.78.0
 [5.77.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.76.0...v5.77.0
 [5.76.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.75.0...v5.76.0
