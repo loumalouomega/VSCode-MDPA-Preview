@@ -295,6 +295,17 @@ const CASES: ExampleCase[] = [
     contact: { pairs: [{ slave: "Contact/Slave", master: "Contact/Master", formulation: "tie" }] },
   },
   {
+    label: "thermo-mechanical one-way, constant temperature (roadmap item 68)",
+    file: "structural.py",
+    builtinId: "structural",
+    assignments: [
+      { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+      { conditionId: "temperature", smpPath: "Parts/Solid", values: { value: 350 } },
+      { conditionId: "displacement", smpPath: "Support", values: { value: [0, 0, 0], constrained: true } },
+    ],
+    materials: [{ smpPath: "Parts/Solid", lawId: "thermal_elastic_3d", values: {} }],
+  },
+  {
     file: "fluid.py",
     builtinId: "fluid",
     assignments: [

@@ -786,6 +786,37 @@ export const STRUCTURAL_MAIN_KRATOS_PY = MAIN_KRATOS_PY
         def Initialize(self):`
   );
 
+/** True when the case carries a nodal temperature input (roadmap item 68): a
+ * Temperature assignment or a material on a thermal law. The thermal laws read
+ * nodal TEMPERATURE at the Gauss points, so the driver must declare it before
+ * the mesh is read — the structural solver never adds it (probe, item 68). */
+export function hasTemperatureInput(ctx: { assignments: { conditionId: string }[]; materials: { lawId: string }[] }): boolean {
+  return (
+    ctx.assignments.some((a) => a.conditionId === "temperature") ||
+    ctx.materials.some((m) => m.lawId.startsWith("thermal_"))
+  );
+}
+
+/** The structural driver for a case: the adapter above, plus a `_AddVariables`
+ * override declaring TEMPERATURE when the case carries one (item 68). The
+ * stage adds variables before importing the mesh, so NodalData/Assign values
+ * land on a declared variable; cases without a temperature keep byte-identical
+ * drivers. */
+export function structuralMainKratosPy(ctx: {
+  assignments: { conditionId: string }[];
+  materials: { lawId: string }[];
+}): string {
+  if (!hasTemperatureInput(ctx)) return STRUCTURAL_MAIN_KRATOS_PY;
+  return STRUCTURAL_MAIN_KRATOS_PY.replace(
+    "        def FinalizeSolutionStep(self):",
+    `        def _AddVariables(self):
+            super()._AddVariables()
+            self._GetSolver().main_model_part.AddNodalSolutionStepVariable(KratosMultiphysics.TEMPERATURE)
+
+        def FinalizeSolutionStep(self):`
+  );
+}
+
 /** Built-in adapters share framing and validation; policy is solver-specific.
  * Only a solver's published boolean and the owning criterion's ProcessInfo
  * values qualify as convergence evidence. Buffer warmup is not a solve. */
