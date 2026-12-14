@@ -448,6 +448,7 @@ const PANELS: CommandSpec[] = [
   ui("sectionResultant", "panel", "Section resultant and stress linearisation panel", "sectionResultant"),
   ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),
   ui("aleQuality", "panel", "ALE mesh quality panel (per-frame element quality of the deformed mesh)", "aleQuality"),
+  ui("shapeHistory", "panel", "Shape history panel (boundary outline over a run, coloured by time)", "shapeHistory"),
   ui("windTunnel", "panel", "Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate", "windTunnel"),
   ui("linkPreviews", "panel", "Link two previews", "linkPreviews"),
   ui("compareSplit", "panel", "Compare a second mesh in a split pane", "compareSplit"),

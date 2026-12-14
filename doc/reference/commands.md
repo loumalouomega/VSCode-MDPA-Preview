@@ -163,6 +163,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `sectionResultant` | Section resultant and stress linearisation panel | `state` (enum: on/off) | `sectionResultant` |
 | `loadCombine` | Load-case combination and envelope panel | `state` (enum: on/off) | `loadCombine` |
 | `aleQuality` | ALE mesh quality panel (per-frame element quality of the deformed mesh) | `state` (enum: on/off) | `aleQuality` |
+| `shapeHistory` | Shape history panel (boundary outline over a run, coloured by time) | `state` (enum: on/off) | `shapeHistory` |
 | `windTunnel` | Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate | `state` (enum: on/off) | `windTunnel` |
 | `linkPreviews` | Link two previews | `state` (enum: on/off) | `linkPreviews` |
 | `compareSplit` | Compare a second mesh in a split pane | `state` (enum: on/off) | `compareSplit` |

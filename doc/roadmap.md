@@ -662,6 +662,8 @@ Admission criterion: closes a gap between a generated case and how its results a
 
 ### 83. Shape history of a boundary over a run — S–M
 
+**Delivered 2026-12-14 (Node-tested via `shapeHistory.test.ts`; no browser harness run):** `src/parser/shapeHistory.ts` (pure: `shapeHistoryFrameLines` = item 90's `deformOutlineLines` over the part's cells on optionally warped coordinates; `collectShapeHistory` with stride/from/to, progress, cooperative cancel keeping completed frames, missing part/field skipped and named, segment budget) + `shapeHistory` series-scan kind (worker path, all three providers) + **Advanced ▸ Shape history…** panel (part/displacement/scale/range form, time-coloured line overlays with legend, CSV export). The isovalue form is not included — the part form ships. Original text follows.
+
 **Pending — added 2026-11-13 (ElmerStudio fourth pass).** A boundary that moves during a run (an FSI interface, a free surface taken as an isoline, an optimized shape per iteration) can be looked at one frame at a time. ElmerStudio draws the electrode's outline at every output time in one view. Add **Shape history** for one SubModelPart or one isovalue: its outline (2D) or feature edges and silhouette (3D) at a chosen set of frames, drawn as line overlays coloured by time with a legend, on top of the current frame. It reuses the deformed-shape coordinates when a displacement field is selected, reads frames through the series scan worker, and caps the frame count with a stride it states.
 
 **Acceptance:** on a synthetic moving-boundary series the part's outline at five frames matches the per-frame deformed view to round-off; cancelling keeps the frames already read; a part missing from a frame is skipped and named. **MCP:** UI-only.

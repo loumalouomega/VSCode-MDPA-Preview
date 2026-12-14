@@ -91,5 +91,6 @@
   "customEditor.kratos.vtkPreview.displayName": "Vista previa VTK / de malla",
   "view.kratos.recentMeshes.name": "Mallas recientes",
   "view.kratos.runsSidebar.name": "Ejecuciones de Kratos",
-  "view.kratos.runs.name": "Ejecuciones de Kratos"
+  "view.kratos.runs.name": "Ejecuciones de Kratos",
+  "command.kratos.mdpa.shapeHistory.title": "Historial de forma…"
 }
