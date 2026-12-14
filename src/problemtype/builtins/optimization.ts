@@ -308,8 +308,17 @@ export const OPTIMIZATION_COLLECTIONS: CollectionSpec[] = [
             options: [
               { value: "none", label: "Design surface only" },
               { value: "filter_based", label: "Filter based (implicit filter)" },
+              { value: "mesh_moving_analysis", label: "Mesh-moving analysis (structural similarity)" },
             ],
-            help: "Filter-based motion moves interior nodes with the implicit filter. Mesh-moving analysis is not offered.",
+            help: "Filter-based motion moves interior nodes with the implicit filter. Mesh-moving analysis solves a structural-similarity problem for the interior motion (MeshMovingApplication).",
+          },
+          {
+            id: "meshMotionTimeStep",
+            label: "Mesh-motion time step",
+            type: "number",
+            default: 1.0,
+            min: 0,
+            visibleWhen: { field: "meshMotion", equals: "mesh_moving_analysis" },
           },
           { id: "outputAllFields", label: "Output all fields", type: "bool", default: true },
         ],
@@ -431,7 +440,7 @@ function projectionSettings(v: Record<string, JsonValue>, prefix: string, penalt
   };
 }
 
-function controlDocument(e: ResolvedCollectionEntry, root: string): JsonObject {
+function controlDocument(e: ResolvedCollectionEntry, root: string, domainSize: number): JsonObject {
   const v = e.values;
   if (e.type === "material") {
     return {
@@ -458,15 +467,34 @@ function controlDocument(e: ResolvedCollectionEntry, root: string): JsonObject {
     };
   }
   if (e.type === "shape") {
+    const meshMotion = asStr(v.meshMotion, "none");
+    const settings: JsonObject = {
+      controlled_model_part_names: e.modelParts,
+      filter_settings: filterSettings(v, root),
+      mesh_motion_solver_type: meshMotion,
+      output_all_fields: asBool(v.outputAllFields, true),
+    };
+    if (meshMotion === "mesh_moving_analysis") {
+      // The pinned shape (OptimizationApplication's vertex-morphing test):
+      // a structural-similarity solve over the primal model part.
+      settings.mesh_motion_solver_settings = {
+        problem_data: { echo_level: 0, parallel_type: "OpenMP", start_time: 0.0, end_time: 1.0 },
+        solver_settings: {
+          domain_size: domainSize,
+          echo_level: 0,
+          solver_type: "structural_similarity",
+          model_part_name: root,
+          compute_reactions: false,
+          calculate_mesh_velocity: false,
+          model_import_settings: { input_type: "use_input_model_part" },
+          time_stepping: { time_step: asNum(v.meshMotionTimeStep, 1.0) },
+        },
+      };
+    }
     return {
       name: e.name,
       type: "shape.vertex_morphing_shape_control",
-      settings: {
-        controlled_model_part_names: e.modelParts,
-        filter_settings: filterSettings(v, root),
-        mesh_motion_solver_type: asStr(v.meshMotion, "none"),
-        output_all_fields: asBool(v.outputAllFields, true),
-      },
+      settings,
     };
   }
   const densities = numList(v.densities);
@@ -614,7 +642,7 @@ export function optimizationDocument(ctx: GenContext): JsonObject {
       },
     ],
     responses: (collections.responses ?? []).map((e) => responseDocument(e, root)),
-    controls: (collections.controls ?? []).map((e) => controlDocument(e, root)),
+    controls: (collections.controls ?? []).map((e) => controlDocument(e, root, ctx.domainSize)),
     algorithm_settings: algorithmDocument(v, collections),
     processes: {
       kratos_processes: {
@@ -698,7 +726,12 @@ const decl: ProblemtypeDeclaration = {
   family: "optimization",
   primaryDocumentName: OPTIMIZATION_DOCUMENT,
   driverScriptName: "MainKratosOpt.py",
-  applications: ["OptimizationApplication"],
+  applications: [
+    "OptimizationApplication",
+    // Only while a shape control selects mesh-moving analysis (item 77);
+    // the when-rule is evaluated over collection entries too.
+    { application: "MeshMovingApplication", when: { field: "meshMotion", equals: "mesh_moving_analysis" } },
+  ],
   sections: [
     ...structural.decl.sections.map((s) => (s.id === "problem" ? { ...s, label: "Primal analysis" } : s)),
     {

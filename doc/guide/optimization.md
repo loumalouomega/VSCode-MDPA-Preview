@@ -40,7 +40,7 @@ A control is a design quantity the optimizer changes over a design region. Add a
 | Shape (vertex morphing) | `shape.vertex_morphing_shape_control` | node positions of the design surface, filtered (implicit Helmholtz or explicit vertex morphing), with optional damped parts and filter-based mesh motion |
 | Topology (SIMP) | `material.simp_control` | element densities of a volume region, interpolated between a list of materials (densities with increasing Young moduli) through a projection |
 
-Filter radii are in mesh length units. A shell thickness control needs exactly two physical thicknesses; filter-based mesh motion needs the implicit filter; a SIMP control needs at least two materials with as many Young moduli as densities, increasing with density. Two controls that change the same quantity on the same SubModelPart are refused. Mesh motion with a separate `mesh_moving_analysis` is not offered.
+Filter radii are in mesh length units. A shell thickness control needs exactly two physical thicknesses; filter-based mesh motion needs the implicit filter; a SIMP control needs at least two materials with as many Young moduli as densities, increasing with density. Two controls that change the same quantity on the same SubModelPart are refused. The shape control's **Mesh motion** can instead select *Mesh-moving analysis (structural similarity)* (roadmap item 77): interior nodes then move by a MeshMovingApplication solve (`mesh_motion_solver_settings` with the primal model part and a time step you set), and generation requires MeshMovingApplication only while that option is selected. Without it, larger shape changes tangle the interior mesh — item 46's mesh-quality series shows whether it helped.
 
 ### Constraints
 

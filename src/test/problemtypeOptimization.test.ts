@@ -236,6 +236,37 @@ test("relaxed gradient projection writes the RGP constraint form and a fixed ref
   assert.equal(settings.buffer_coeff_update_factor, 0.1);
 });
 
+test("shape control with mesh-moving analysis writes the nested solver settings and requires the application (item 77)", async () => {
+  const state = withControl(baseCase(), "shape", "moving_shape", ["Load"], {
+    meshMotion: "mesh_moving_analysis",
+    meshMotionTimeStep: 0.25,
+  });
+  const { out, opt } = await generate(state);
+  const shape = (opt.controls as JsonObject[])[0];
+  const settings = shape.settings as JsonObject;
+  assert.equal(settings.mesh_motion_solver_type, "mesh_moving_analysis");
+  assert.deepEqual(settings.mesh_motion_solver_settings, {
+    problem_data: { echo_level: 0, parallel_type: "OpenMP", start_time: 0, end_time: 1 },
+    solver_settings: {
+      domain_size: 3,
+      echo_level: 0,
+      solver_type: "structural_similarity",
+      model_part_name: "Structure",
+      compute_reactions: false,
+      calculate_mesh_velocity: false,
+      model_import_settings: { input_type: "use_input_model_part" },
+      time_stepping: { time_step: 0.25 },
+    },
+  });
+  assert.ok(out.applications.includes("MeshMovingApplication"), "gated on by the collection entry");
+
+  // Without the option the application is not required and no settings are written.
+  const plain = await generate(withControl(baseCase(), "shape", "plain_shape", ["Load"], {}));
+  assert.equal(plain.out.applications.includes("MeshMovingApplication"), false);
+  const plainSettings = (plain.opt.controls as JsonObject[])[0].settings as JsonObject;
+  assert.equal("mesh_motion_solver_settings" in plainSettings, false);
+});
+
 test("shape control: explicit vertex morphing with damped parts; SIMP: paired materials and projections", async () => {
   let state = withControl(baseCase(), "shape", "shape_control", ["Load"], { dampedParts: ["Support"], filterRadius: 25, dampZ: false });
   state = withControl(state, "simp", "topology", ["Solid"]);

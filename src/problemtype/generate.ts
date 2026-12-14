@@ -578,7 +578,9 @@ export async function generateCase(
       finalParameters,
       ...finalExtraFiles.filter((f) => f.name.toLowerCase().endsWith(".json")).map((f) => parseJsonOrNull(f.content)),
     ],
-    state.materials
+    state.materials,
+    // Collection entry values, for `when` rules over entry fields (item 77).
+    Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values))
   );
   if (state.parallel) applications.push(...MPI_APPLICATIONS.filter((a) => !applications.includes(a)));
   applications.sort();
