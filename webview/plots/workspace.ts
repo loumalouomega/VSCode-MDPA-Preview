@@ -34,7 +34,7 @@ const inventories=new Map<string,PlotColumn[]>();
 const post=(message:unknown)=>vscode.postMessage(message);
 let context:FemPlotContext|undefined,pickMode=false,picked:{kind:"Nodal"|"Elemental"|"Conditional";id:number}|undefined;
 let target="point",fieldKey="",region="",operation:PlotRegionSource["operation"]="max",component:number|"magnitude"="magnitude",scope:"current"|"history"="history",referencePoint:[number,number,number]|undefined,thickness:number|undefined,pressureDensity:number|undefined;
-let presetId="",presetSections:string[]=[],presetRegion="",presetTensorPart="",presetTensorLayout="auto",presetTensorIndices="0,1,2,3,4,5",presetTensorShear="tensor",presetTensorInvariant="vonMises";
+let presetId="",presetSections:string[]=[],presetRegion="",presetTensorPart="",presetTensorLayout="auto",presetTensorIndices="0,1,2,3,4,5",presetTensorShear="tensor",presetTensorInvariant="vonMises",presetTablePath="",presetTableX="c0",presetTableY="c1";
 let orientation:"outward"|"winding"="outward",pressureOffset=0,boundarySource:"conditions"|"exterior"="conditions";
 const operationLabels:Record<string,string>={min:"Minimum",max:"Maximum",mean:"Entity mean",sum:"Sum / support reactions",boundaryMean:"Boundary mean pressure",boundaryIntegral:"Boundary scalar integral",pressureForce:"Pressure force",pressureMoment:"Pressure moment",flux:"Flow / heat flux",reactionMoment:"Reaction moment",measureIntegral:"Measure-weighted total (Elemental)"};
 const selectedField=()=>context?.fields.find(f=>`${f.kind}:${f.variable}`===fieldKey);
@@ -77,7 +77,7 @@ function renderPresets(quick:HTMLElement){
   if(!context)return;
   const ctx=context,elemental=ctx.fields.filter(f=>f.kind==="Elemental"&&f.components===1),scalars=ctx.fields.filter(f=>f.components===1);
   const tensors=ctx.fields.filter(f=>f.components>=4);
-  const items=[{value:"",label:"None"},...(ctx.parts.length>=1&&tensors.length?[{value:"tensorInvariants",label:"Tensor invariants (supplied layout)"}]:[]),...(ctx.parts.length>=2&&scalars.length?[{value:"sectionComparison",label:"Section comparison over time"}]:[]),...(elemental.length?[{value:"volumeTotal",label:"Measure-weighted total (Elemental)"}]:[])];
+  const items=[{value:"",label:"None"},...(ctx.fields.length?[{value:"fieldDistribution",label:"Distribution of a displayed field"}]:[]),...(ctx.parts.length>=1&&tensors.length?[{value:"tensorInvariants",label:"Tensor invariants (supplied layout)"}]:[]),...(ctx.parts.length>=2&&scalars.length?[{value:"sectionComparison",label:"Section comparison over time"}]:[]),...(elemental.length?[{value:"volumeTotal",label:"Measure-weighted total (Elemental)"}]:[]),...(ctx.parts.length>=1&&ctx.fields.some(f=>f.components>=2)?[{value:"tensorComponents",label:"Components of a tensor/vector field over time"}]:[]),...(ctx.parts.length>=1&&ctx.fields.some(f=>f.kind==="Nodal"&&f.components>=2)?[{value:"heatFluxBalance",label:"Heat-flux balance through boundary sections"}]:[]),...(ctx.parts.length>=1?[{value:"worstUtilisation",label:"Worst utilisation per SubModelPart"}]:[]),{value:"tableRelationship",label:"Table relationship (load vs displacement)"}];
   if(items.length<2)return;
   if(!items.some(i=>i.value===presetId))presetId="";
   select(quick,"Preset",presetId,items,v=>{presetId=v;renderQuick();});
@@ -93,6 +93,18 @@ function renderPresets(quick:HTMLElement){
     select(quick,"Invariant",presetTensorInvariant,[...TENSOR_INVARIANTS].map(v=>({value:v,label:v})),v=>{presetTensorInvariant=v;});
   }else if(presetId==="volumeTotal"){
     select(quick,"Region",presetRegion,[{value:"",label:"Whole mesh"},...ctx.parts.map(p=>({value:p.path,label:p.path}))],v=>{presetRegion=v;});
+  }else if(presetId==="tensorComponents"){
+    const part=ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path;
+    select(quick,"Section",part,ctx.parts.map(p=>({value:p.path,label:p.path})),v=>{presetTensorPart=v;});
+  }else if(presetId==="heatFluxBalance"){
+    const sel=presetSections[0]??ctx.parts[0].path;
+    select(quick,"Section",sel,ctx.parts.map(p=>({value:p.path,label:p.path})),v=>{presetSections[0]=v;});
+  }else if(presetId==="worstUtilisation"){
+    select(quick,"Region",presetRegion,[{value:"",label:"All parts"},...ctx.parts.map(p=>({value:p.path,label:p.path}))],v=>{presetRegion=v;});
+  }else if(presetId==="tableRelationship"){
+    input(quick,"Table path",presetTablePath,v=>{presetTablePath=v;});
+    input(quick,"X column",presetTableX,v=>{presetTableX=v;});
+    input(quick,"Y column",presetTableY,v=>{presetTableY=v;});
   }
   if(presetId)button(quick,"Build preset",()=>{
     try{
@@ -109,6 +121,24 @@ function renderPresets(quick:HTMLElement){
           layout=n.length===3?{xx:n[0],yy:n[1],xy:n[2]}:{xx:n[0],yy:n[1],zz:n[2],xy:n[3],...(n[4]!==undefined?{yz:n[4]}:{}),...(n[5]!==undefined?{xz:n[5]}:{})};
         }else layout=field.components===9?"full3x3":field.components===4?"full2x2":(()=>{throw new Error("A full tensor has 4 or 9 components; use Custom indices.");})();
         applyRecipe(buildPlotPreset("tensorInvariants",{path:ctx.path,variable:field.variable,kind:field.kind,submodelpart:ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path,layout,shear:presetTensorShear,invariants:[presetTensorInvariant],operation:"mean"}));
+      }else if(presetId==="fieldDistribution"){
+        if(!field)throw new Error("Choose a Quantity first.");
+        applyRecipe(buildPlotPreset("fieldDistribution",{path:ctx.path,variable:field.variable,kind:field.kind,components:field.components,component:field.components>1?(component==="magnitude"?"magnitude":component):undefined,timeStep:ctx.hasTimeline?context?.frameIndex:undefined}));
+      }else if(presetId==="tensorComponents"){
+        if(!field||field.components<2)throw new Error("Choose a vector or tensor Quantity (2 or more components) first.");
+        const part=ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path;
+        applyRecipe(buildPlotPreset("tensorComponents",{path:ctx.path,variable:field.variable,kind:field.kind,submodelpart:part,width:field.components,operation:"mean"}));
+      }else if(presetId==="heatFluxBalance"){
+        const f=field&&field.kind==="Nodal"&&field.components>=2?field:ctx.fields.find(x=>x.kind==="Nodal"&&x.components>=2);
+        if(!f)throw new Error("Choose a nodal vector Quantity (heat flux) first.");
+        const section=presetSections[0]??ctx.parts[0].path;
+        applyRecipe(buildPlotPreset("heatFluxBalance",{path:ctx.path,variable:f.variable,sections:[section]}));
+      }else if(presetId==="worstUtilisation"){
+        const regions=presetRegion?[presetRegion]:ctx.parts.map(p=>p.path);
+        applyRecipe(buildPlotPreset("worstUtilisation",{path:ctx.path,regions,variable:"UTILISATION",kind:"Elemental",timeStep:ctx.hasTimeline?context?.frameIndex:undefined}));
+      }else if(presetId==="tableRelationship"){
+        if(!presetTablePath.trim())throw new Error("Give the table file path first.");
+        applyRecipe(buildPlotPreset("tableRelationship",{path:presetTablePath.trim(),x:presetTableX.trim(),y:presetTableY.trim()}));
       }else{
         const f=field&&field.kind==="Elemental"&&field.components===1?field:elemental[0];
         applyRecipe(buildPlotPreset("volumeTotal",{path:ctx.path,variable:f.variable,regions:presetRegion?[presetRegion]:[],scope:ctx.hasTimeline?scope:"current"}));

@@ -4,7 +4,7 @@ The Plots quick panel carries a **Preset** selector that builds a complete, vali
 
 ![A table-relationship preset: measured load against displacement from a tensile-test table, the missing measurement left as a gap rather than bridged](/screenshots/plot-presets.png)
 
-## The five presets
+## The presets
 
 ### Field distribution
 
@@ -48,4 +48,4 @@ With `differences: [{from, to}]` (series ids), an evaluated run also reports `fr
 
 ## In the viewer
 
-The quick panel's Preset selector offers the section comparison and the measure-weighted total against the open mesh: it prefills the path, the current field and the SubModelParts, and the built recipe lands in the workspace like any hand-assembled one — editable, exportable, and saved with the same provenance. The remaining presets are reachable through `plot_preset` today; the panel selector does not yet drive them, which is stated rather than hidden so nobody hunts for a control that is not there.
+The quick panel's Preset selector offers every preset the `plot_preset` tool builds, each enabled only when the open mesh supplies what it needs (a tensor field, two parts, an elemental total, a nodal vector…): it prefills the path, the current field and the SubModelParts, and the built recipe lands in the workspace like any hand-assembled one — editable, exportable, and saved with the same provenance. Distribution, components, heat-flux balance and worst-utilisation take their section/region from a picker; table relationship asks for the table path and its two column ids.
