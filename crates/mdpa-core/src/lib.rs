@@ -9,6 +9,7 @@ pub mod skin;
 pub mod surface_defects;
 pub mod surface_tris;
 pub mod obj;
+pub mod objply_writer;
 pub mod ply;
 pub mod stl;
 pub mod stl_writer;
@@ -943,5 +944,87 @@ impl WasmSurfaceDefects {
     #[wasm_bindgen(js_name = degenerateFaces)]
     pub fn degenerate_faces(&self) -> js_sys::Uint32Array {
         js_sys::Uint32Array::from(self.inner.degenerate_faces().as_slice())
+    }
+}
+
+/// OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
+/// in the constructor (blocks pre-classified by TS, PLY scalar field names),
+/// bulk arrays streamed in call order, boundary triangles set in bulk.
+#[wasm_bindgen]
+pub struct WasmObjPlyWriter {
+    inner: crate::objply_writer::ObjPlyWriter,
+}
+
+#[wasm_bindgen]
+impl WasmObjPlyWriter {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmObjPlyWriter, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
+        let mut blocks_meta = Vec::new();
+        if let Some(arr) = meta["blocks"].as_array() {
+            for b in arr {
+                blocks_meta.push(crate::objply_writer::BlockMeta {
+                    category: b["category"].as_str().unwrap_or("unknown").to_string(),
+                    corners: b["corners"].as_u64().unwrap_or(0) as usize,
+                    name: b["name"].as_str().unwrap_or("").to_string(),
+                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
+                    count: b["count"].as_u64().unwrap_or(0) as usize,
+                });
+            }
+        }
+        let mut field_names = Vec::new();
+        if let Some(arr) = meta["fields"].as_array() {
+            for f in arr {
+                field_names.push(f.as_str().unwrap_or("field").to_string());
+            }
+        }
+        Ok(WasmObjPlyWriter {
+            inner: crate::objply_writer::ObjPlyWriter {
+                node_count,
+                blocks_meta,
+                field_names,
+                node_ids: Vec::new(),
+                coords: Vec::new(),
+                blocks_conn: Vec::new(),
+                fields: Vec::new(),
+                boundary_tris: Vec::new(),
+            },
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
+        self.inner.node_ids = node_ids.to_vec();
+        self.inner.coords = coords.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, connectivity: &[i32]) {
+        self.inner.blocks_conn.push(connectivity.to_vec());
+    }
+
+    #[wasm_bindgen(js_name = addField)]
+    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
+            ids: ids.to_vec(),
+            values: values.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = setBoundaryTris)]
+    pub fn set_boundary_tris(&mut self, tris: &[i32]) {
+        self.inner.boundary_tris = tris.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = buildObj)]
+    pub fn build_obj(&self) -> String {
+        self.inner.build_obj()
+    }
+
+    #[wasm_bindgen(js_name = buildPly)]
+    pub fn build_ply(&self) -> String {
+        self.inner.build_ply()
     }
 }
