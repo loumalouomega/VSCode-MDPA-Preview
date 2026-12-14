@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.49.0] - 2026-12-14
+
+### Added
+
+- **Thermo-mechanical one-way (roadmap item 68, generator half).** Structural gains **Thermal** material laws (`ThermalElasticIsotropic3D`, `ThermalLinearPlaneStrain`, `ThermalLinearPlaneStress` from the pinned `ConstitutiveLawsApplication`) and a **Temperature** initial condition (constant, expression, or from-field `TEMPERATURE` NodalData via item 92); the driver declares `TEMPERATURE` before mesh read only for cases carrying one. Refusals by name: thermal law without a Temperature assignment, negative expansion coefficient, thermal laws under eigenvalue/harmonic. Python port byte-identical (parity-tested). Tests: `thermoMechanical.test.ts`, `problemtypeExamples.test.ts`; the closed-form solver run remains pending.
+
 ## [5.48.0] - 2026-12-14
 
 ### Added
@@ -1703,7 +1709,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...HEAD
+[5.49.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...v5.49.0
 [5.48.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...v5.48.0
 [5.47.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...v5.47.0
 [5.46.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.45.0...v5.46.0
