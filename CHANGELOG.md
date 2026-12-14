@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.59.0] - 2026-12-14
+
+### Added
+
+- **DEM particle seeding + probe (roadmap item 69, increment 1).** New `mesh_derive` kind `particleSeed`: seeded rejection sampling of spheres inside a volume SubModelPart (minimum-distance rule, reproducible per seed), emitted as nodes + `Sphere3D1N` vertex elements + Elemental `RADIUS`. Probe recorded: pinned `DEMApplication` + GiDInterface DEM writers exist; the DEM builtin (its flat document and materials schema need a custom materials writer) is the next increment. Tests: `particleSeed.test.ts`.
+- **Plot profile following re-binds automatically (roadmap item 71e)** when the same preview's timeline changes; pauses with the reason only when the file changes or the timeline disappears. **71g:** the SurfaceLIC un-defer measurement is recorded in `vtk-js-evaluation.md`.
+
 ## [5.58.0] - 2026-12-14
 
 ### Added
@@ -1766,7 +1773,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.59.0...HEAD
+[5.59.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.58.0...v5.59.0
 [5.58.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...v5.58.0
 [5.57.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...v5.57.0
 [5.56.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...v5.56.0
