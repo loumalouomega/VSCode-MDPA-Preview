@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.64.0] - 2026-12-14
+
+### Added
+
+- **DEM inlet clusters + MPM boundary conditions (roadmap item 69 batch).** DEM inlets can inject a built-in cluster shape (`clusterShape` on the Inlet condition): the injector SMP data stamps `CONTAINS_CLUSTERS 1`, `CLUSTER_FILE_NAME` and `ELEMENT_TYPE Cluster3D` through a new conditional SMP-data line form, and the `.clu` is written beside the case (plain inlets byte-identical). MPM gains a conforming **Slip boundary** (friction + tangential penalty coefficients, flip-normal option) and **Particle load** (modulus + direction) conditions on grid parts, both targeting the `Background_Grid` root and slicing into the grid file. Solver acceptance runs remain pending. Tests: `problemtypeDem.test.ts`, `problemtypeMpm.test.ts`.
+
 ## [5.63.0] - 2026-12-14
 
 ### Added
@@ -1797,7 +1803,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...HEAD
+[5.64.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...v5.64.0
 [5.63.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...v5.63.0
 [5.62.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.61.0...v5.62.0
 [5.61.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.60.0...v5.61.0
