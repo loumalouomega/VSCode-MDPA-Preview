@@ -29,6 +29,7 @@ import {
 import { isMeshioReadExtension, meshioSiblingNames } from "./meshioFormats";
 import { meditSolCompanionNames, meditMeshForSolNames, parseMeditSol, parseMeditSolb } from "./meditSol";
 import { parseGidPostResGaussPoints } from "./gaussPoints";
+import { parseGidPostBinary } from "./gidPostBinary";
 import {
   cleanFlac3dPartNames,
   dropFlac3dInternalFields,
@@ -421,6 +422,34 @@ export async function parseMeshFile(
   const ext = meshExtname(fsPath);
   const signal = opts?.signal;
   throwIfCancelled(signal);
+  if (ext === ".post.bin") {
+    // Native GiD binary post reader (roadmap item 48a): meshio++'s gid reader
+    // returns the mesh but no result data for .post.bin (verified against a
+    // solver-written fixture), so results are read here directly. Anything
+    // this reader does not understand falls through to meshio++ as before.
+    try {
+      const raw = await fs.promises.readFile(fsPath);
+      throwIfCancelled(signal);
+      const parsed = parseGidPostBinary(zlib.gunzipSync(raw));
+      const model = finalizeModel({
+        nodeCount: parsed.nodeIds.length,
+        coords: parsed.coords,
+        nodeIds: parsed.nodeIds,
+        blocks: parsed.blocks,
+        fields: parsed.fields,
+        diagnostics: [
+          {
+            line: 0,
+            message: "Read by the native GiD binary (.post.bin) reader, which surfaces the result fields meshio++ drops for this format (roadmap item 48).",
+          },
+        ],
+      });
+      if (parsed.integrationFields.length > 0) model.integrationFields = parsed.integrationFields;
+      return model;
+    } catch {
+      // Fall through to the meshio++ gid reader below.
+    }
+  }
   if (ext === ".sol" || ext === ".solb") {
     // A solution file has values and no geometry: open its sibling mesh, which
     // attaches the fields itself, or say what is missing (never an empty view).
