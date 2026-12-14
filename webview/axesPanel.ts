@@ -114,8 +114,8 @@ export function renderAxesPanel(
   row.className = "field-row";
   const l = document.createElement("label");
   l.className = "field-label";
-  l.textContent = "Arrow length";
-  l.title = "Arrow length in model units.";
+  l.textContent = t("Arrow length");
+  l.title = t("Arrow length in model units.");
   row.appendChild(l);
   const input = document.createElement("input");
   input.type = "number";

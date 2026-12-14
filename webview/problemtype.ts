@@ -645,9 +645,9 @@ function fieldSourceField(
   const wrap = document.createElement("div");
   wrap.className = "edit-field pt-field pt-field-source";
   wrap.dataset.field = f.id;
-  wrap.title = "Sampled at generate time from a Nodal field of a result file; written as NodalData in the case mesh.";
+  wrap.title = t("Sampled at generate time from a Nodal field of a result file; written as NodalData in the case mesh.");
   const caption = document.createElement("span");
-  caption.textContent = `${f.label} (from field)`;
+  caption.textContent = t("{label} (from field)", { label: f.label });
   wrap.appendChild(caption);
   const spec = marker.fieldSource;
   // Every commit re-reads all three live controls: the form never re-renders
@@ -659,15 +659,15 @@ function fieldSourceField(
   fileInput.className = "edit-num edit-num-wide";
   fileInput.placeholder = "source.vtu / result.mdpa";
   fileInput.value = typeof spec.file === "string" ? spec.file : "";
-  fileInput.title = "file";
-  fileInput.setAttribute("aria-label", "file");
+  fileInput.title = t("file");
+  fileInput.setAttribute("aria-label", t("file"));
   const fieldInput = document.createElement("input");
   fieldInput.type = "text";
   fieldInput.className = "edit-num edit-num-wide";
   fieldInput.placeholder = "TEMPERATURE";
   fieldInput.value = typeof spec.field === "string" ? spec.field : "";
-  fieldInput.title = "field";
-  fieldInput.setAttribute("aria-label", "field");
+  fieldInput.title = t("field");
+  fieldInput.setAttribute("aria-label", t("field"));
   const match = document.createElement("select");
   match.className = "edit-sel";
   for (const m of ["spatial", "same"]) {
@@ -700,15 +700,15 @@ function fieldSourceField(
   row("field", fieldInput);
   const matchLab = document.createElement("span");
   matchLab.className = "pt-unit";
-  matchLab.textContent = "match";
+  matchLab.textContent = t("match");
   match.addEventListener("change", commit);
   wrap.appendChild(match);
   wrap.appendChild(matchLab);
   const constant = document.createElement("button");
   constant.type = "button";
   constant.className = "panel-btn";
-  constant.textContent = "Constant…";
-  constant.title = "Replace the field source with a constant";
+  constant.textContent = t("Constant…");
+  constant.title = t("Replace the field source with a constant");
   constant.addEventListener("click", () => {
     onChange(f.type === "vector3" ? ([0, 0, 0] as unknown as JsonValue) : (0 as unknown as JsonValue));
     render();
@@ -804,8 +804,8 @@ function fieldInput(
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
-      btn.textContent = "From field…";
-      btn.title = "Sample this value from a Nodal field of a result file";
+      btn.textContent = t("From field…");
+      btn.title = t("Sample this value from a Nodal field of a result file");
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -933,8 +933,8 @@ function fieldInput(
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
-      btn.textContent = "From field…";
-      btn.title = "Sample this value from a Nodal field of a result file";
+      btn.textContent = t("From field…");
+      btn.title = t("Sample this value from a Nodal field of a result file");
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -1212,7 +1212,7 @@ function renderSections(decl: ProblemtypeDeclaration): void {
     if (layout.advanced.length > 0) {
       const { group, body: gbody } = groupBlock({
         key: `${decl.id}:section:${s.id}:advanced`,
-        title: "Advanced",
+        title: t("Advanced"),
         collapsed: true,
         icon: "ptSolver",
       });
@@ -2013,7 +2013,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const { form, body } = cardBlock({
     key: `${decl.id}:conditions`,
-    title: "Conditions",
+    title: t("Conditions"),
     icon: "condition",
     count: total,
   });
@@ -2105,7 +2105,7 @@ function renderMaterials(decl: ProblemtypeDeclaration): void {
   if (decl.materialLaws.length === 0) return;
   const { form, body } = cardBlock({
     key: `${decl.id}:materials`,
-    title: "Materials",
+    title: t("Materials"),
     icon: "material",
     count: state.materials.length,
   });
@@ -2423,7 +2423,7 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
   host.appendChild(stageCaption("Results", "results"));
   const { form, body } = cardBlock({
     key: `${decl.id}:output`,
-    title: "Output",
+    title: t("Output"),
     icon: "field",
     collapsed: true,
   });

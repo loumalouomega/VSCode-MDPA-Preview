@@ -450,34 +450,34 @@ function buildModeSelect(
   const hasVector = state.infos.some(isDeformable);
   const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
   const modes: { mode: FieldMode; label: string; enabled: boolean; title: string }[] = [
-    { mode: "contour", label: "Contour", enabled: !!info, title: "Color map on the mesh" },
+    { mode: "contour", label: t("Contour"), enabled: !!info, title: t("Color map on the mesh") },
     {
       mode: "quiver",
-      label: info?.isTensor ? "Principal" : "Quiver",
+      label: info?.isTensor ? t("Principal") : t("Quiver"),
       enabled: !!(info?.isVector || info?.isTensor),
       title: info?.isTensor
-        ? "Principal-direction line glyphs (tension / compression)"
+        ? t("Principal-direction line glyphs (tension / compression)")
         : info?.isVector
-        ? "Vector arrows"
-        : "Requires a vector or tensor field",
+        ? t("Vector arrows")
+        : t("Requires a vector or tensor field"),
     },
     {
       mode: "iso",
-      label: "Isosurface",
+      label: t("Isosurface"),
       enabled: !!info && (!info.isVector || tensorDerived),
-      title: info && (!info.isVector || tensorDerived) ? "Scalar isosurface" : "Requires a scalar field",
+      title: info && (!info.isVector || tensorDerived) ? t("Scalar isosurface") : t("Requires a scalar field"),
     },
     {
       mode: "deformed",
-      label: "Deformed",
+      label: t("Deformed"),
       enabled: hasVector,
-      title: hasVector ? "Warp the geometry by a vector field, or lift it by a nodal scalar (relief along Z)" : "Requires a vector or nodal scalar field",
+      title: hasVector ? t("Warp the geometry by a vector field, or lift it by a nodal scalar (relief along Z)") : t("Requires a vector or nodal scalar field"),
     },
     {
       mode: "threshold",
-      label: "Threshold",
+      label: t("Threshold"),
       enabled: !!info,
-      title: "Show only cells within a value window",
+      title: t("Show only cells within a value window"),
     },
   ];
   for (const m of modes) {
@@ -1049,8 +1049,8 @@ function buildIsoControls(
   wrap.appendChild(
     exportButtons([
       {
-        label: "Export isosurface…",
-        title: "Write the isosurface at these values as a mesh file (with the interpolated nodal fields, ISO_VALUE and the source cell of every face)",
+        label: t("Export isosurface…"),
+        title: t("Write the isosurface at these values as a mesh file (with the interpolated nodal fields, ISO_VALUE and the source cell of every face)"),
         run: () => handlers.onExportDerived("isosurface"),
       },
     ])
@@ -1262,13 +1262,13 @@ function buildThresholdControls(
   wrap.appendChild(
     exportButtons([
       {
-        label: "Export region…",
-        title: "Write the cells inside this window as a mesh file, keeping their original ids, groups, fields and the conditions still on them",
+        label: t("Export region…"),
+        title: t("Write the cells inside this window as a mesh file, keeping their original ids, groups, fields and the conditions still on them"),
         run: () => handlers.onExportDerived("threshold"),
       },
       {
-        label: "Export boundary…",
-        title: "Write the boundary surface of that region as a mesh file",
+        label: t("Export boundary…"),
+        title: t("Write the boundary surface of that region as a mesh file"),
         run: () => handlers.onExportDerived("thresholdSkin"),
       },
     ])
