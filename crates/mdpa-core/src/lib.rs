@@ -13,6 +13,7 @@ pub mod ply;
 pub mod stl;
 pub mod vtk;
 pub mod vtk_writer;
+pub mod vtk_xml_writer;
 pub mod num_fmt;
 pub mod parser;
 pub mod properties;
@@ -664,6 +665,112 @@ impl WasmVtkLegacyWriter {
     #[wasm_bindgen(js_name = build)]
     pub fn build(&self) -> String {
         self.inner.build()
+    }
+}
+
+/// VTK XML writer builder (roadmap item 87, XML-writer phase): same
+/// bulk-transfer shape as `WasmVtkLegacyWriter`, plus the polyhedra side
+/// channel and `buildVtu`/`buildVtp` rendering.
+#[wasm_bindgen]
+pub struct WasmVtkXmlWriter {
+    inner: crate::vtk_xml_writer::VtkXmlWriter,
+}
+
+#[wasm_bindgen]
+impl WasmVtkXmlWriter {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmVtkXmlWriter, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
+        let mut blocks_meta = Vec::new();
+        if let Some(arr) = meta["blocks"].as_array() {
+            for b in arr {
+                blocks_meta.push(crate::vtk_writer::BlockMeta {
+                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
+                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
+                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
+                    count: b["count"].as_u64().unwrap_or(0) as usize,
+                });
+            }
+        }
+        let mut fields_meta = Vec::new();
+        if let Some(arr) = meta["fields"].as_array() {
+            for f in arr {
+                fields_meta.push(crate::vtk_xml_writer::XmlFieldMeta {
+                    name: f["name"].as_str().unwrap_or("field").to_string(),
+                    kind: f["kind"].as_str().unwrap_or("Nodal").to_string(),
+                    components: f["components"].as_u64().unwrap_or(1) as usize,
+                    numeric_type: f["numericType"].as_str().map(|s| s.to_string()),
+                });
+            }
+        }
+        Ok(WasmVtkXmlWriter {
+            inner: crate::vtk_xml_writer::VtkXmlWriter {
+                node_count,
+                blocks_meta,
+                fields_meta,
+                node_ids: Vec::new(),
+                coords: Vec::new(),
+                blocks: Vec::new(),
+                fields: Vec::new(),
+                polyhedra: None,
+            },
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
+        self.inner.node_ids = node_ids.to_vec();
+        self.inner.coords = coords.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+        self.inner.blocks.push(crate::vtk_writer::BlockData {
+            entity_ids: entity_ids.to_vec(),
+            connectivity: connectivity.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = addField)]
+    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
+            ids: ids.to_vec(),
+            values: values.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = setPolyhedra)]
+    pub fn set_polyhedra(
+        &mut self,
+        count: usize,
+        nodes: &[i32],
+        face_offsets: &[i32],
+        cell_offsets: &[i32],
+        child_offsets: &[i32],
+        child_ids: &[i32],
+        apex_node_ids: &[i32],
+    ) {
+        self.inner.polyhedra = Some(crate::vtk_xml_writer::PolyhedraArrays {
+            count,
+            nodes: nodes.to_vec(),
+            face_offsets: face_offsets.to_vec(),
+            cell_offsets: cell_offsets.to_vec(),
+            child_offsets: child_offsets.to_vec(),
+            child_ids: child_ids.to_vec(),
+            apex_node_ids: apex_node_ids.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = buildVtu)]
+    pub fn build_vtu(&self) -> String {
+        self.inner.build_vtu()
+    }
+
+    #[wasm_bindgen(js_name = buildVtp)]
+    pub fn build_vtp(&self) -> String {
+        self.inner.build_vtp()
     }
 }
 
