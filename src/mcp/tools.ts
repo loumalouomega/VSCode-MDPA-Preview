@@ -2603,7 +2603,8 @@ export async function meshDerive(args: {
     | "exaggerate"
     | "colorize"
     | "profileSolid"
-    | "pathlines";
+    | "pathlines"
+    | "particleSeed";
   outputPath: string;
   outputFormat?: string;
   /** Read this step of a multi-step file instead of the first (the frame every kind works on). */
@@ -2613,6 +2614,13 @@ export async function meshDerive(args: {
   seedPlane?: { origin: number[]; u: number[]; v: number[]; nu: number; nv: number };
   seedPart?: string;
   seedPartFaces?: { path: string; count: number; seed?: number };
+  part?: string;
+  count?: number;
+  radius?: number;
+  radiusField?: string;
+  seed?: number;
+  minDistanceFactor?: number;
+  maxAttempts?: number;
   substepsPerFrame?: number;
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
@@ -2887,6 +2895,19 @@ export async function meshDerive(args: {
       shear: opts.shear as TensorShear | undefined,
       cylindrical: opts.cylindrical as CylindricalFrame | undefined,
       prefix: typeof opts.prefix === "string" ? opts.prefix : undefined,
+    };
+  } else if (args.kind === "particleSeed") {
+    if (!args.part) throw new Error('particleSeed needs a `part` (the volume SubModelPart to fill).');
+    if (args.count === undefined) throw new Error("particleSeed needs a `count` (target sphere count).");
+    spec = {
+      kind: "particleSeed",
+      part: args.part,
+      count: args.count,
+      ...(args.radius !== undefined ? { radius: args.radius } : {}),
+      ...(args.radiusField ? { radiusField: args.radiusField } : {}),
+      ...(args.seed !== undefined ? { seed: args.seed } : {}),
+      ...(args.minDistanceFactor !== undefined ? { minDistanceFactor: args.minDistanceFactor } : {}),
+      ...(args.maxAttempts !== undefined ? { maxAttempts: args.maxAttempts } : {}),
     };
   } else if (args.kind === "octreeMesh") {
     spec = { kind: "octreeMesh", options: args.options, hangingConstraints: args.hangingConstraints };

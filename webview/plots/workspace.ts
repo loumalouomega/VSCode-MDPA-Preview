@@ -65,8 +65,12 @@ function followControl(parent:HTMLElement,source:Extract<PlotSource,{type:"probe
 }
 function syncFollowing(){
   if(!context)return;
-  let paused=false;
-  for(const source of recipe.sources)if(source.type==="probe"&&followBindings.has(source.id)&&(!context.hasTimeline||source.path!==context.path||followBindings.get(source.id)!==context.timelineId)){followBindings.delete(source.id);paused=true;}
+  let paused=false, rebound=false;
+  for(const source of recipe.sources)if(source.type==="probe"&&followBindings.has(source.id)){
+    if(!context.hasTimeline||source.path!==context.path){followBindings.delete(source.id);paused=true;}
+    else if(context.timelineId&&followBindings.get(source.id)!==context.timelineId){followBindings.set(source.id,context.timelineId);rebound=true;}
+  }
+  if(rebound){renderConfig();renderQuick();status.textContent=tr("Timeline changed — profile following re-bound to the new timeline automatically.");}
   if(paused){renderConfig();renderQuick();status.textContent=tr("Timeline/rank changed — profile following paused. Resume explicitly to bind to the new timeline; fixed curves are retained.");}
   if(collectionActive)return;
   let changed=false;
