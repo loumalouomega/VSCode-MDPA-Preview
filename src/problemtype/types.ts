@@ -641,7 +641,7 @@ export interface SplitMeshSmpDataLine {
    * `vector3bracket` (`[3] (x, y, z)`); default `raw` (booleans still 1/0,
    * arrays still bracketed — the DEM reader's spelling).
    */
-  format?: "raw" | "bool01" | "vector3bracket";
+  format?: "raw" | "bool01" | "vector3bracket" | "basename";
 }
 
 /** One coupling interface: the label refusals use and its two side conditions. */
@@ -973,4 +973,11 @@ export interface GeneratedCase {
    * changes. Callers publish it into the handoff manifest beside the mesh.
    */
   recommendedSize?: import("./sizeAdvice").SizeAdvice;
+  /**
+   * Files the case references by path that generation does not embed (DEM
+   * custom `.clu` files, roadmap item 69 tails): the caller materializes
+   * each beside the case (read from `sourcePath`, relative to the mesh
+   * folder) before the preparation record hashes the extra files.
+   */
+  extraFileRefs?: { name: string; sourcePath: string }[];
 }

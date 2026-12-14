@@ -173,6 +173,29 @@ export function preparedRestart(directory: string): PreparationRestart | undefin
   }
 }
 
+/**
+ * Copies files a generated case references by path (DEM custom `.clu`
+ * files, roadmap item 69 tails) into `generated.extraFiles`, resolving each
+ * relative to the mesh folder. Runs before `writePreparedCase` so the copies
+ * are hashed into the preparation record like every generated file. Throws
+ * naming the unresolved path; callers refuse before writing case files.
+ */
+export function materializeExtraFileRefs(generated: GeneratedCase, meshDir: string): void {
+  for (const ref of generated.extraFileRefs ?? []) {
+    if (generated.extraFiles.some((f) => f.name === ref.name)) continue;
+    const resolved = path.isAbsolute(ref.sourcePath) ? ref.sourcePath : path.join(meshDir, ref.sourcePath);
+    let content: string;
+    try {
+      content = fs.readFileSync(resolved, "utf8");
+    } catch (err) {
+      throw new Error(
+        `Referenced file "${ref.sourcePath}" (looked for "${resolved}") could not be read, so no case files were written: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+    generated.extraFiles.push({ name: ref.name, content });
+  }
+}
+
 export function writePreparedCase(options: {
   directory: string; sourcePath: string; solverMeshPath: string;
   runtime: ProblemtypeRuntime; state: CaseState; generated: GeneratedCase; warnings: string[];

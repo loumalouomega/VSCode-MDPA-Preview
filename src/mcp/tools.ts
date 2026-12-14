@@ -228,7 +228,7 @@ import {
 import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
 import { publishRecommendedSize, readHandoff } from "../problemtype/handoffFile";
 import { handoffIdentity } from "../problemtype/handoff";
-import { preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
+import { materializeExtraFileRefs, preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
 import { planRunWorkspace, snapshotRunInputs } from "../problemtype/runWorkspace";
 import { compareRuns } from "../problemtype/runCompare";
 import { probeKratosApplications } from "../problemtype/kratosAppProbe";
@@ -4866,6 +4866,9 @@ export async function caseGenerate(args: {
   // Checked against the mesh this case will read, before the solver files are written.
   state = resolveStateRestart(caseDir, state, domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`));
   const out = await generateCase(runtime, caseModel, state, caseStem);
+  // Referenced files (custom .clu, item 69 tails) join the extra files
+  // before the preparation record hashes them.
+  materializeExtraFileRefs(out, caseDir);
   const handoff = readHandoff(args.meshPath);
   // The CAD export this mesh came from, when it left a handoff beside it:
   // identity only, so the chain stays checkable without a path in the record.

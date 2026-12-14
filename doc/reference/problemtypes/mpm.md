@@ -188,4 +188,51 @@ Constitutive law: `HyperElasticNeoHookeanUP3DLaw`, 3D only
 | `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### hyperelasticPlaneStrain2D
+
+Constitutive law: `HyperElasticNeoHookeanPlaneStrain2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### hyperelasticAxisym2D
+
+Constitutive law: `HyperElasticNeoHookeanAxisym2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### hyperelastic3D
+
+Constitutive law: `HyperElasticNeoHookean3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `206900000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+
+### dispNewtonianFluidPlaneStrain2D
+
+Constitutive law: `DispNewtonianFluidPlaneStrain2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `1000` | kg/m³ |  |
+| `BULK_MODULUS` | Bulk modulus [Pa] | number | `2000000` | Pa |  |
+| `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.0015` | Pa·s |  |
 <!-- END GENERATED: problemtype-mpm -->

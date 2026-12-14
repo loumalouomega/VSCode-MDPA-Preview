@@ -20,7 +20,7 @@ import { meshExtname, meshStem } from "./parser/meshFormats";
 import { CaseState, ProblemtypeRuntime, ProblemtypeSource } from "./problemtype/types";
 import { BUILTIN_PROBLEMTYPES } from "./problemtype/builtins";
 import { generateCase } from "./problemtype/generate";
-import { writePreparedCase } from "./problemtype/preparation";
+import { materializeExtraFileRefs, writePreparedCase } from "./problemtype/preparation";
 import { checkRestart, listRestartLabels, resolveStateRestart, restartIdentity } from "./problemtype/restartFile";
 import type { PreparationHandoff } from "./problemtype/preparation";
 import { planRunWorkspace, runWorkspaceFolder, snapshotRunInputs, type RunInputSnapshot } from "./problemtype/runWorkspace";
@@ -687,6 +687,9 @@ export class PtController {
       const solverMesh = path.join(caseDir, `${plan.domainMeshes[0]?.stem ?? plan.splitMeshes[0]?.stem ?? plan.caseStem}.mdpa`);
       const generating = resolveStateRestart(caseDir, state, solverMesh);
       const out = await generateCase(runtime, caseModel, generating, plan.caseStem);
+      // Referenced files (custom .clu, item 69 tails) join the extra files
+      // before the preparation record hashes them.
+      materializeExtraFileRefs(out, path.dirname(path.resolve(meshPath)));
       const ppPath = path.join(caseDir, out.primaryDocumentName);
       const domainStems = [...plan.domainMeshes.map((m) => path.join(caseDir, `${m.stem}.mdpa`)), ...splitStems];
       const handoff = this.handoff();

@@ -94,7 +94,8 @@ List: `list_other_processes` — marks a SubModelPart, emits no process
 | `standardDeviation` | Standard deviation | number | `0` |  |  |
 | `denseInlet` | Dense inlet | bool | `false` |  |  |
 | `rigidBodyMotion` | Rigid body motion | bool | `false` |  |  |
-| `clusterShape` | Inject clusters | enum | `""` |  | , singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D |
+| `clusterShape` | Inject clusters | enum | `""` |  | , singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D, custom |
+| `clusterFile` | Cluster file (.clu) | string | `""` |  |  |
 
 ## Material laws
 
@@ -119,7 +120,8 @@ Constitutive law: —
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `1000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.2` |  |  |
 | `PARTICLE_SPHERICITY` | Particle sphericity | number | `1` |  |  |
-| `clusterShape` | Cluster shape | enum | `"beadcluster3D"` |  | singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D |
+| `clusterShape` | Cluster shape | enum | `"beadcluster3D"` |  | singlespherecluster3D, beadcluster3D, capsulecluster3D, soybean3cluster3D, tetrahedral3D, linecluster3D, custom |
+| `clusterFile` | Cluster file (.clu) | string | `""` |  |  |
 | `breakableCluster` | Breakable cluster | bool | `false` |  |  |
 
 ### wallMaterial
