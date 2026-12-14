@@ -235,4 +235,133 @@ Constitutive law: `DispNewtonianFluidPlaneStrain2DLaw`, 2D only
 | `DENSITY` | Density [kg/m³] | number | `1000` | kg/m³ |  |
 | `BULK_MODULUS` | Bulk modulus [Pa] | number | `2000000` | Pa |  |
 | `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.0015` | Pa·s |  |
+
+### henckyMcPlaneStrain2D
+
+Constitutive law: `HenckyMCPlasticPlaneStrain2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+
+### henckyMcAxisym2D
+
+Constitutive law: `HenckyMCPlasticAxisym2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+
+### henckyMc3D
+
+Constitutive law: `HenckyMCPlastic3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+
+### henckyMcUpPlaneStrain2D
+
+Constitutive law: `HenckyMCPlasticPlaneStrainUP2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+
+### henckyMcUp3D
+
+Constitutive law: `HenckyMCPlasticUP3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+
+### henckyMcSofteningPlaneStrain2D
+
+Constitutive law: `HenckyMCStrainSofteningPlasticPlaneStrain2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+| `COHESION_RESIDUAL` | Residual cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE_RESIDUAL` | Residual friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE_RESIDUAL` | Residual dilatancy angle [°] | number | `0` | ° |  |
+| `SHAPE_FUNCTION_BETA` | Exponential softening beta | number | `1` |  |  |
+
+### henckyMcSofteningAxisym2D
+
+Constitutive law: `HenckyMCStrainSofteningPlasticAxisym2DLaw`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `4` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+| `COHESION_RESIDUAL` | Residual cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE_RESIDUAL` | Residual friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE_RESIDUAL` | Residual dilatancy angle [°] | number | `0` | ° |  |
+| `SHAPE_FUNCTION_BETA` | Exponential softening beta | number | `1` |  |  |
+
+### henckyMcSoftening3D
+
+Constitutive law: `HenckyMCStrainSofteningPlastic3DLaw`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Material points per element | int | `8` |  |  |
+| `DENSITY` | Density [kg/m³] | number | `2300` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `6000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.3` |  |  |
+| `COHESION` | Cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE` | Internal friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE` | Internal dilatancy angle [°] | number | `0` | ° |  |
+| `COHESION_RESIDUAL` | Residual cohesion [Pa] | number | `0` | Pa |  |
+| `INTERNAL_FRICTION_ANGLE_RESIDUAL` | Residual friction angle [°] | number | `30` | ° |  |
+| `INTERNAL_DILATANCY_ANGLE_RESIDUAL` | Residual dilatancy angle [°] | number | `0` | ° |  |
+| `SHAPE_FUNCTION_BETA` | Exponential softening beta | number | `1` |  |  |
 <!-- END GENERATED: problemtype-mpm -->

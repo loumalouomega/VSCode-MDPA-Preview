@@ -315,6 +315,37 @@ test("hyperelastic and fluid laws generate with their pinned variables (incremen
   await assert.rejects(generateCase(mpm, parseMdpa(MDPA), wrongMode, "case"), /not available for the current setup/);
 });
 
+test("Mohr-Coulomb plastic laws generate with the Sand defaults; softening adds residuals (increments 5-6)", async () => {
+  const mc = mpmState();
+  mc.materials = [{ smpPath: "Body", lawId: "henckyMcPlaneStrain2D", values: {} }];
+  const out = await generateCase(mpm, parseMdpa(MDPA), mc, "case");
+  const mats = JSON.parse(out.materials) as { properties: { Material: { constitutive_law: { name: string }; Variables: Record<string, unknown> } }[] };
+  assert.equal(mats.properties[0].Material.constitutive_law.name, "HenckyMCPlasticPlaneStrain2DLaw");
+  assert.equal(mats.properties[0].Material.Variables.DENSITY, 2300);
+  assert.equal(mats.properties[0].Material.Variables.COHESION, 0);
+  assert.equal(mats.properties[0].Material.Variables.INTERNAL_FRICTION_ANGLE, 30);
+  assert.equal("SHAPE_FUNCTION_BETA" in mats.properties[0].Material.Variables, false);
+
+  const soft = mpmState();
+  soft.materials = [{ smpPath: "Body", lawId: "henckyMcSofteningPlaneStrain2D", values: {} }];
+  const outS = await generateCase(mpm, parseMdpa(MDPA), soft, "case");
+  const matsS = JSON.parse(outS.materials) as { properties: { Material: { Variables: Record<string, unknown> } }[] };
+  assert.equal(matsS.properties[0].Material.Variables.INTERNAL_FRICTION_ANGLE_RESIDUAL, 30);
+  assert.equal(matsS.properties[0].Material.Variables.SHAPE_FUNCTION_BETA, 1);
+
+  // UP plastic law only under pressure dofs; refused by name otherwise.
+  const up = mpmState();
+  up.values.problem = { ...up.values.problem, pressureDofs: true };
+  up.materials = [{ smpPath: "Body", lawId: "henckyMcUpPlaneStrain2D", values: {} }];
+  const outU = await generateCase(mpm, parseMdpa(MDPA), up, "case");
+  const matsU = JSON.parse(outU.materials) as { properties: { Material: { constitutive_law: { name: string } } }[] };
+  assert.equal(matsU.properties[0].Material.constitutive_law.name, "HenckyMCPlasticPlaneStrainUP2DLaw");
+
+  const plain = mpmState();
+  plain.materials = [{ smpPath: "Body", lawId: "henckyMcUpPlaneStrain2D", values: {} }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), plain, "case"), /not available for the current setup/);
+});
+
 test("refusals name the problem", async () => {
   const noGrid = mpmState();
   noGrid.assignments = noGrid.assignments.filter((a) => a.conditionId !== "grid");
