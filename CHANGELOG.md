@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.92.0] - 2026-12-14
+
+### Added
+
+- **VTU polyhedron interleaving pinned (roadmap item 10 verification).** A test proves a folded polyhedron keeps its place among ordinary cells of its block on `.vtu` export (`10 42 10`), settling the recorded interleaving concern at block scope; the roadmap's remaining polyhedral scope is now OpenFOAM reader ordering, edited-child field transfer, and the Inspect line.
+
 ## [5.91.0] - 2026-12-14
 
 ### Added
@@ -1965,7 +1971,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.92.0...HEAD
+[5.92.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...v5.92.0
 [5.91.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...v5.91.0
 [5.90.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...v5.90.0
 [5.89.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...v5.89.0
