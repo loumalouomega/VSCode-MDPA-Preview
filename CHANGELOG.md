@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.66.0] - 2026-12-14
+
+### Added
+
+- **Mesh-moving analysis for shape optimization (roadmap item 77, slice 1).** The shape control's Mesh motion gains the *Mesh-moving analysis (structural similarity)* option: the control writes the pinned nested `mesh_motion_solver_settings` (primal model part, `use_input_model_part`, your time step), and `MeshMovingApplication` is required only while a shape control selects it — declaration `when` rules now also evaluate over collection entry values. The no-inverted-elements acceptance run remains solver-pending. Tests: `problemtypeOptimization.test.ts`, `applications.test.ts`.
+
 ## [5.65.0] - 2026-12-14
 
 ### Added
@@ -1809,7 +1815,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.66.0...HEAD
+[5.66.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.65.0...v5.66.0
 [5.65.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.64.0...v5.65.0
 [5.64.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.63.0...v5.64.0
 [5.63.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.62.0...v5.63.0
