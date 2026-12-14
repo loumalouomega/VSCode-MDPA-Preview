@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.54.0] - 2026-12-14
+
+### Added
+
+- **Cyclic-symmetry constraint authoring (roadmap item 99, probe passed).** Structural gains a **Cyclic symmetry** condition: slave cut nodes pair to master nodes by rotated position (any unmatched node refuses the link by name with the count) and `LinearMasterSlaveConstraint` rows carry `u_slave = R·u_master` per component (rotation rows on ROTATION-dof formulations), emitted into the case mesh like item 95's rigid links; pairs with item 24's Sector repeat view. Python port byte-identical. Tests: `cyclicSymmetry.test.ts` (pairing, cos/sin rows, angle refusal, mdpa round-trip); the sector hoop-stress run remains pending.
+
 ## [5.53.0] - 2026-12-14
 
 ### Added
@@ -1735,7 +1741,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...HEAD
+[5.54.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...v5.54.0
 [5.53.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...v5.53.0
 [5.52.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...v5.52.0
 [5.51.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...v5.51.0
