@@ -60,6 +60,7 @@ export function renderRunComparisonMarkdown(comparison: RunComparison, now: numb
     ["Identical settings", comparison.same.settings],
     ["Same CAD source", comparison.same.cadSource],
     ["Same restart source", comparison.same.restartSource],
+    ["Same stages (in order)", comparison.same.stages],
   ];
   if (sameEntries.some(([, value]) => value !== undefined)) {
     out.push("## Identity", "", "| Check | Result |", "| --- | --- |");
@@ -67,6 +68,10 @@ export function renderRunComparisonMarkdown(comparison: RunComparison, now: numb
       if (value !== undefined) out.push(`| ${label} | ${yesNo(value)} |`);
     }
     out.push("");
+  }
+
+  if (comparison.stages) {
+    out.push("## Stages", "", `Left: ${comparison.stages.left.length ? comparison.stages.left.join(" → ") : "(single-stage)"}  `, `Right: ${comparison.stages.right.length ? comparison.stages.right.join(" → ") : "(single-stage)"}`, "");
   }
 
   out.push("## Settings", "");

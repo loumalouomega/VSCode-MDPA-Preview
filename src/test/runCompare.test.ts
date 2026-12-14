@@ -243,3 +243,28 @@ test("a restarted run names its restart source and whether both share one", (t) 
   assert.deepEqual(different.restartedFrom, { left: { requestId: "src", label: 5 } });
   assert.equal(compareRuns(c, run(t, { receipt: { requestId: "request-d" } })).same.restartSource, undefined);
 });
+
+test("multi-stage runs list their stages and compare them in order (roadmap item 57 tail)", (t) => {
+  const stages = (labels: string[]) => ({
+    orchestrator: { settings: { execution_list: labels } },
+    stages: Object.fromEntries(labels.map((l) => [l, {}])),
+  });
+  const left = run(t);
+  const right = run(t, { receipt: { requestId: "request-b" } });
+  fs.writeFileSync(path.join(left, "ProjectParameters.json"), JSON.stringify(stages(["gravity", "load"])));
+  fs.writeFileSync(path.join(right, "ProjectParameters.json"), JSON.stringify(stages(["gravity", "load"])));
+  const sameStages = compareRuns(left, right);
+  assert.deepEqual(sameStages.stages, { left: ["gravity", "load"], right: ["gravity", "load"] });
+  assert.equal(sameStages.same.stages, true);
+
+  fs.writeFileSync(path.join(right, "ProjectParameters.json"), JSON.stringify(stages(["gravity"])));
+  const differ = compareRuns(left, right);
+  assert.deepEqual(differ.stages, { left: ["gravity", "load"], right: ["gravity"] });
+  assert.equal(differ.same.stages, false);
+
+  fs.writeFileSync(path.join(left, "ProjectParameters.json"), "{}");
+  fs.writeFileSync(path.join(right, "ProjectParameters.json"), "{}");
+  const neither = compareRuns(left, right);
+  assert.equal(neither.stages, undefined);
+  assert.equal(neither.same.stages, undefined);
+});
