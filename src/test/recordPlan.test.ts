@@ -175,3 +175,25 @@ test("antipodal cameras interpolate without NaN", () => {
     assert.ok(Math.abs(Math.hypot(...c.position) - 10) < 1e-9);
   }
 });
+
+test("advancing the timeline spreads the step range across the whole flight (roadmap item 62 tail)", () => {
+  // 10 fps x 2 s = 20 segment steps + final = 21 captured frames over steps 1..5.
+  const plan = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB], keyframeSeconds: 2, advanceTimeline: true }), 5);
+  assert.equal(plan.steps.length, 21);
+  const frames = plan.steps.map((s) => (s.kind === "keyframes" ? s.frameIndex : undefined));
+  assert.equal(frames[0], 0);
+  assert.equal(frames[20], 4);
+  for (let i = 1; i < frames.length; i++) assert.ok((frames[i] ?? -1) >= (frames[i - 1] ?? -1), "monotone");
+  // Sub-range honoured exactly at both ends.
+  const sub = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB], keyframeSeconds: 2, advanceTimeline: true, firstStep: 2, lastStep: 4 }), 5);
+  const subFrames = sub.steps.map((s) => (s.kind === "keyframes" ? s.frameIndex : undefined));
+  assert.equal(subFrames[0], 1);
+  assert.equal(subFrames[subFrames.length - 1], 3);
+  // Without advancing, steps carry no frameIndex (the flight stays on one frame).
+  const still = buildRecordPlan(settings({ source: "keyframes", fps: 10, keyframes: [camA, camB], keyframeSeconds: 2 }), 5);
+  assert.ok(still.steps.every((s) => s.kind !== "keyframes" || s.frameIndex === undefined));
+  // Refusals by name: fewer than two steps, out-of-range ends, inverted range.
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], advanceTimeline: true }), 1), /at least two steps/);
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], advanceTimeline: true, lastStep: 9 }), 5), /valid step range/);
+  assert.throws(() => buildRecordPlan(settings({ source: "keyframes", keyframes: [camA, camB], advanceTimeline: true, firstStep: 4, lastStep: 2 }), 5), /valid step range/);
+});
