@@ -294,6 +294,15 @@ def validate(ctx):
                 problems.append(f'Rigid link on "{a["smpPath"]}": name the master part.')
             elif master == a["smpPath"]:
                 problems.append(f'Rigid link on "{a["smpPath"]}": the master is the slave part itself — a node cannot be its own master.')
+        elif a["conditionId"] == "cyclicLink":
+            master = a["values"].get("masterPart", "")
+            if not master:
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": name the master part.')
+            elif master == a["smpPath"]:
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": the master is the slave part itself — a node cannot be its own master.')
+            angle = a["values"].get("angle", 0)
+            if not isinstance(angle, (int, float)) or not (angle != 0 and abs(angle) < 360):
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": give a sector angle in degrees, not 0 or a full turn.')
     return problems
 
 
@@ -528,6 +537,15 @@ CONDITIONS = [
 
               },
               help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("cyclicLink", "Cyclic symmetry", list="constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp"),
+                      field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("angle", "Sector angle [deg]", "number", default=90, unit="°"),
+                      field("tolerance", "Pairing tolerance [m]", "number", default=0, unit="m")],
+              process_template={
+
+              },
+              help="Ties this cut face to the master cut rotated by the sector angle about the axis (360/count for equal sectors): u_slave = R·u_master through LinearMasterSlaveConstraint rows (roadmap item 99). Nodes pair by rotated position; an unmatched node refuses the link. Pair with the Sector repeat view to see the full ring.", category="constraints", icon="ptConstraint", no_process=True),
     condition("centrifugal", "Centrifugal load", list="loads_process_list", target="volume",
               fields=[field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
                       field("omega", "Angular velocity [rad/s]", "number", default=0, unit="rad/s")],

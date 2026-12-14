@@ -15,6 +15,8 @@
  *    its master counterpart (translation always; rotation rows when the
  *    formulation carries ROTATION dofs). No sibling part: constraints live in
  *    their own blocks, and the slave part gains the constraint ids.
+ *  - Cyclic link (roadmap item 99): rotated tie `u_slave = R(axis, θ)·u_master`,
+ *    pairs matched by rotated position; any unmatched slave refuses the link.
  *
  * Pure module: no vscode / DOM imports. The input model is never mutated.
  */
@@ -342,6 +344,97 @@ export function emitDiscreteConditions(
       added.push({ path: req.smpPath, elements: count, name: "LinearMasterSlaveConstraint" });
       continue;
     }
+
+    if (req.conditionId === "cyclicLink") {
+      // Rotated tie (roadmap item 99): u_slave = R(axis, θ) · u_master per pair,
+      // paired by rotated position. A partial tie is a wrong model, so every
+      // refusal here throws (planCaseMesh → generate refuses by name).
+      const masterPath = asStr(req.values.masterPart);
+      if (!masterPath) throw new Error(`Cyclic symmetry on "${req.smpPath}": name the master part.`);
+      if (masterPath === req.smpPath) {
+        throw new Error(`Cyclic symmetry on "${req.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+      }
+      const master = findSubModelPart(output, masterPath);
+      if (!master) throw new Error(`Cyclic symmetry on "${req.smpPath}": master part "${masterPath}" is not in this mesh.`);
+      const axisName = asStr(req.values.axis) ?? "z";
+      const axisIdx = axisName === "x" ? 0 : axisName === "y" ? 1 : axisName === "z" ? 2 : -1;
+      if (axisIdx < 0) throw new Error(`Cyclic symmetry on "${req.smpPath}": axis must be x, y or z, not "${axisName}".`);
+      const angleDeg = asNum(req.values.angle);
+      if (angleDeg === undefined || angleDeg === 0 || Math.abs(angleDeg) >= 360) {
+        throw new Error(`Cyclic symmetry on "${req.smpPath}": give a sector angle in degrees, not 0 or a full turn.`);
+      }
+      const th = (angleDeg * Math.PI) / 180;
+      const cos = Math.cos(th), sin = Math.sin(th);
+      // R(axis, θ), right-handed.
+      const R = [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ];
+      const [i1, i2] = axisIdx === 0 ? [1, 2] : axisIdx === 1 ? [2, 0] : [0, 1];
+      R[i1][i1] = cos; R[i1][i2] = -sin; R[i2][i1] = sin; R[i2][i2] = cos;
+      const rot = (p: [number, number, number], s: number): [number, number, number] => {
+        const c = s * cos, sn = s * sin;
+        const out: [number, number, number] = [p[0], p[1], p[2]];
+        out[i1] = c * p[i1] - sn * p[i2];
+        out[i2] = sn * p[i1] + c * p[i2];
+        return out;
+      };
+      const masters = partNodesSorted(output, master);
+      const tolIn = asNum(req.values.tolerance);
+      const diag = Math.hypot(
+        output.bounds.max[0] - output.bounds.min[0],
+        output.bounds.max[1] - output.bounds.min[1],
+        output.bounds.max[2] - output.bounds.min[2]
+      ) || 1;
+      const tol = tolIn !== undefined && tolIn > 0 ? tolIn : Math.max(diag * 1e-6, 1e-9);
+      const pairs: { slave: number; master: number }[] = [];
+      let unmatched = 0;
+      for (const s of nodes) {
+        const sp = nodePos(output, s);
+        if (!sp) { unmatched++; continue; }
+        const back = rot(sp, -1); // R(-θ)·p_slave should land on its master
+        let best: number | undefined;
+        let bestD = Infinity;
+        for (const m of masters) {
+          const mp = nodePos(output, m);
+          if (!mp) continue;
+          const d = Math.hypot(mp[0] - back[0], mp[1] - back[1], mp[2] - back[2]);
+          if (d < bestD) { bestD = d; best = m; }
+        }
+        if (best === undefined || bestD > tol) unmatched++;
+        else pairs.push({ slave: s, master: best });
+      }
+      if (unmatched > 0) {
+        throw new Error(
+          `Cyclic symmetry on "${req.smpPath}": ${unmatched} of ${nodes.length} slave node(s) have no master node of "${masterPath}" within ${tol} after rotating by ${angleDeg}° about ${axisName} — the angle does not match the cut, so no link was emitted.`
+        );
+      }
+      let nextId = nextConstraintId(output);
+      let blocks: ConstraintBlock[] = output.constraints ? [...output.constraints] : [];
+      const dispVars = ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"];
+      const rotVars = ["ROTATION_X", "ROTATION_Y", "ROTATION_Z"];
+      const emitRows = (vars: string[]): void => {
+        for (let a = 0; a < 3; a++) {
+          const entries = [0, 1, 2].filter((b) => Math.abs(R[a][b]) > 1e-15);
+          const header = [vars[a], ...entries.map((b) => vars[b])];
+          const rows: ConstraintBlock["rows"] = pairs.map((p) => ({
+            kind: "linear" as const,
+            id: nextId++,
+            constant: 0,
+            weights: entries.map((b) => R[a][b]),
+            slaveIds: [p.slave],
+            masterIds: entries.map(() => p.master),
+          }));
+          blocks = addConstraintRows(blocks, header, rows);
+        }
+      };
+      emitRows(dispVars);
+      if (opts.rotationDofs) emitRows(rotVars);
+      output = { ...output, constraints: blocks };
+      added.push({ path: req.smpPath, elements: pairs.length, name: "LinearMasterSlaveConstraint" });
+      continue;
+    }
   }
 
   if (!added.length) return { model, added, warnings };
@@ -355,6 +448,6 @@ export function discreteEmitRequests(
 ): DiscreteEmitRequest[] {
   const known = new Set(declConditions.map((c) => c.id));
   return assignments
-    .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink"))
+    .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink" || a.conditionId === "cyclicLink"))
     .map((a) => ({ smpPath: a.smpPath, conditionId: a.conditionId, values: a.values }));
 }
