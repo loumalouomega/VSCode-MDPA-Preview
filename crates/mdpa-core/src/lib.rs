@@ -8,6 +8,7 @@ pub mod metrics;
 pub mod skin;
 pub mod surface_defects;
 pub mod surface_tris;
+pub mod obj;
 pub mod stl;
 pub mod num_fmt;
 pub mod parser;
@@ -380,6 +381,62 @@ impl WasmStlResult {
 #[wasm_bindgen(js_name = parseStlBytes)]
 pub fn parse_stl_bytes(bytes: &[u8]) -> Option<WasmStlResult> {
     crate::stl::parse_stl(bytes).ok().map(|inner| WasmStlResult { inner })
+}
+
+/// OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
+/// shared TypeScript finalizer (`buildBlocksFromOffsets`).
+#[wasm_bindgen]
+pub struct WasmObjResult {
+    inner: crate::obj::ObjResult,
+}
+
+#[wasm_bindgen]
+impl WasmObjResult {
+    /// `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
+    #[wasm_bindgen(js_name = metaJson)]
+    pub fn meta_json(&self) -> String {
+        let blocks: Vec<serde_json::Value> = self
+            .inner
+            .blocks
+            .iter()
+            .map(|b| {
+                serde_json::json!({
+                    "name": b.name,
+                    "vtkCellType": b.vtk_cell_type,
+                    "stride": b.stride,
+                    "count": b.entity_ids.len(),
+                })
+            })
+            .collect();
+        let diags: Vec<serde_json::Value> = self
+            .inner
+            .diagnostics
+            .iter()
+            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
+            .collect();
+        serde_json::json!({ "blocks": blocks, "diagnostics": diags }).to_string()
+    }
+
+    #[wasm_bindgen(js_name = coords)]
+    pub fn coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.coords.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = blockEntityIds)]
+    pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.blocks[idx].entity_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = blockConnectivity)]
+    pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.inner.blocks[idx].connectivity.as_slice())
+    }
+}
+
+/// Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
+#[wasm_bindgen(js_name = parseObjBytes)]
+pub fn parse_obj_bytes(bytes: &[u8]) -> Option<WasmObjResult> {
+    crate::obj::parse_obj(bytes).ok().map(|inner| WasmObjResult { inner })
 }
 
 /// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).

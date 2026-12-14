@@ -396,6 +396,69 @@ export class WasmMetricsMesh {
 if (Symbol.dispose) WasmMetricsMesh.prototype[Symbol.dispose] = WasmMetricsMesh.prototype.free;
 
 /**
+ * OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
+ * shared TypeScript finalizer (`buildBlocksFromOffsets`).
+ */
+export class WasmObjResult {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmObjResult.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmObjResultFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmObjResultFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmobjresult_free(ptr, 0);
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockConnectivity(idx) {
+        const ret = wasm.wasmobjresult_blockConnectivity(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {Int32Array}
+     */
+    blockEntityIds(idx) {
+        const ret = wasm.wasmobjresult_blockEntityIds(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmobjresult_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
+     * @returns {string}
+     */
+    metaJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmobjresult_metaJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmObjResult.prototype[Symbol.dispose] = WasmObjResult.prototype.free;
+
+/**
  * Result of parsing an MDPA document. Holds typed arrays in WASM linear memory
  * until extracted via bulk-copy getters and freed.
  */
@@ -925,6 +988,18 @@ export function parseMdpaBytes(bytes) {
 }
 
 /**
+ * Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {WasmObjResult | undefined}
+ */
+export function parseObjBytes(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parseObjBytes(ptr0, len0);
+    return ret === 0 ? undefined : WasmObjResult.__wrap(ret);
+}
+
+/**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmStlResult | undefined}
@@ -996,6 +1071,9 @@ const WasmMdpaWriterFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmMetricsMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmetricsmesh_free(ptr, 1));
+const WasmObjResultFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmobjresult_free(ptr, 1));
 const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmparsedmdpa_free(ptr, 1));

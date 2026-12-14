@@ -67,6 +67,23 @@ export class WasmMetricsMesh {
 }
 
 /**
+ * OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
+ * shared TypeScript finalizer (`buildBlocksFromOffsets`).
+ */
+export class WasmObjResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Result of parsing an MDPA document. Holds typed arrays in WASM linear memory
  * until extracted via bulk-copy getters and freed.
  */
@@ -167,6 +184,11 @@ export class WasmSurfaceTris {
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
+
+/**
+ * Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseObjBytes(bytes: Uint8Array | number[]): WasmObjResult | undefined;
 
 /**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
