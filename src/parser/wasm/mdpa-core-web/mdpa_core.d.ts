@@ -15,6 +15,25 @@ export class WasmGeomMesh {
 }
 
 /**
+ * Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
+ * JSON in the constructor (iso value, field components, block types),
+ * bulk arrays streamed in call order, `finish()` runs the contouring.
+ */
+export class WasmIsoExtractor {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    finish(): void;
+    is2d(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    points(): Float32Array;
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    triangles(): Uint32Array;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
@@ -300,6 +319,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -327,6 +347,15 @@ export interface InitOutput {
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
     readonly wasmgeommesh_qualityBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly wasmgeommesh_sizeBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmisoextractor_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmisoextractor_finish: (a: number) => void;
+    readonly wasmisoextractor_is2d: (a: number) => number;
+    readonly wasmisoextractor_lines: (a: number) => any;
+    readonly wasmisoextractor_new: (a: number, b: number) => [number, number, number];
+    readonly wasmisoextractor_points: (a: number) => any;
+    readonly wasmisoextractor_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmisoextractor_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmisoextractor_triangles: (a: number) => any;
     readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];

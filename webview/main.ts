@@ -90,7 +90,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
+import { computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -128,7 +128,7 @@ import {
   IntegralPanelState,
   renderIntegralPanel,
 } from "./integralPanel";
-import { computeIsoSurface, isoLabelAnchor } from "../src/parser/isoSurface";
+import { isoLabelAnchor } from "../src/parser/isoSurface";
 import { computePlaneCut } from "../src/parser/planeCut";
 import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";

@@ -7,6 +7,7 @@
 
 import { EntityKind, MdpaModel } from "./types";
 import type { MdpaWasmModule } from "./mdpaWasm";
+import { IsoKernel } from "./isoSurface";
 import { QualityKernel, Topo } from "./meshQuality";
 import { SizeKernel } from "./meshSize";
 import { SurfaceDefects } from "./surfaceDefects";
@@ -15,6 +16,7 @@ import { cellCategory, cornerCount } from "./writers/writerCommon";
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
 export type GeomMeshCtor = NonNullable<MdpaWasmModule["WasmGeomMesh"]>;
 export type DefectsWalkerCtor = NonNullable<MdpaWasmModule["WasmSurfaceDefects"]>;
+export type IsoExtractorCtor = NonNullable<MdpaWasmModule["WasmIsoExtractor"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -78,4 +80,43 @@ export function surfaceDefectsWith(Walker: DefectsWalkerCtor, model: MdpaModel):
       /* a trapped handle stays borrowed */
     }
   }
+}
+
+/** The whole contouring run on a `WasmIsoExtractor` (roadmap item 87). */
+export function isoKernel(Extractor: IsoExtractorCtor): IsoKernel {
+  return {
+    contour: (model, field, isoValue) => {
+      const meta = {
+        isoValue,
+        components: field.components,
+        blocks: model.blocks.map((b) => ({
+          vtkCellType: b.vtkCellType ?? null,
+          stride: b.stride,
+          count: b.count,
+        })),
+      };
+      const extractor = new Extractor(JSON.stringify(meta));
+      try {
+        extractor.setNodes(
+          model.nodeIds.subarray(0, model.nodeCount),
+          model.coords.subarray(0, model.nodeCount * 3)
+        );
+        for (const b of model.blocks) extractor.addBlock(b.connectivity);
+        extractor.setField(field.ids, field.values);
+        extractor.finish();
+        return {
+          points: extractor.points(),
+          triangles: extractor.triangles(),
+          lines: extractor.lines(),
+          is2D: extractor.is2d(),
+        };
+      } finally {
+        try {
+          extractor.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
 }

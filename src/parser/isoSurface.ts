@@ -233,7 +233,26 @@ function attachVirtuals(
   return true;
 }
 
+/**
+ * Optional accelerator for the whole contouring run (roadmap item 87,
+ * isoSurface phase): the Rust/WASM extractor when the caller supplies one
+ * (the webview via `wasmCore`, the host via `geomKernels`). Without a
+ * kernel the TypeScript implementation below runs unchanged.
+ */
+export interface IsoKernel {
+  contour(model: MdpaModel, field: FieldData, isoValue: number): IsoSurfaceResult;
+}
+
 export function computeIsoSurface(
+  model: MdpaModel,
+  field: FieldData,
+  isoValue: number,
+  kernel?: IsoKernel
+): IsoSurfaceResult {
+  return kernel ? kernel.contour(model, field, isoValue) : computeIsoSurfaceTs(model, field, isoValue);
+}
+
+export function computeIsoSurfaceTs(
   model: MdpaModel,
   field: FieldData,
   isoValue: number

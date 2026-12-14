@@ -15,6 +15,25 @@ export class WasmGeomMesh {
 }
 
 /**
+ * Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
+ * JSON in the constructor (iso value, field components, block types),
+ * bulk arrays streamed in call order, `finish()` runs the contouring.
+ */
+export class WasmIsoExtractor {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    finish(): void;
+    is2d(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    points(): Float32Array;
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    triangles(): Uint32Array;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
