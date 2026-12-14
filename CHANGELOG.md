@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.88.0] - 2026-12-14
+
+### Added
+
+- **Polyhedral export through meshio++ writers (roadmap item 10, polyhedral-export increment).** Probed on meshio++ 21.1.0: MED, CGNS, Exodus and EnSight all accept polyhedron blocks. Exports to those formats now fold a read polyhedron's decomposed tetrahedra back into a real polyhedron block (faces intact on round-trip, cell data on the representative child, fold diagnosed in the export report) instead of always writing the decomposition; other formats keep the decomposed path. Pinned in `polyhedralExport.test.ts`.
+
 ## [5.87.0] - 2026-12-14
 
 ### Added
@@ -1941,7 +1947,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...HEAD
+[5.88.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...v5.88.0
 [5.87.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.86.0...v5.87.0
 [5.86.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...v5.86.0
 [5.85.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...v5.85.0
