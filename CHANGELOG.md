@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.85.0] - 2026-12-14
+
+### Added
+
+- **Revolved probe circles for polar plots (roadmap item 30 tail).** `probeAroundAxis` samples a nodal field around a named circle (`center`, `axis`, `radius`, optional start angle; seam excluded, gaps stay gaps) and returns per-row angles; plot probe sources gain a validated `circle` variant whose extraction exposes the `angle` column a polar series plots against, the Plots workspace edits circle sources in place, and MCP `mesh_probe` takes `circle` instead of `points` (exactly one of the two) with the angle in its CSV too.
+
 ## [5.84.0] - 2026-12-14
 
 ### Added
@@ -1923,7 +1929,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.85.0...HEAD
+[5.85.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.84.0...v5.85.0
 [5.84.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.83.0...v5.84.0
 [5.83.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.82.0...v5.83.0
 [5.82.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...v5.82.0
