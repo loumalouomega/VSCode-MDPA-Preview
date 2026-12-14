@@ -35,6 +35,12 @@ export interface RecordSettings {
   lastKeyframe?: number;
   /** Keyframes only: extra hold frames repeated at each keyframe (roadmap item 71f). */
   pauseFrames?: number;
+  /**
+   * Keyframes only (roadmap item 62 tail): advance the timeline steadily
+   * across `firstStep`..`lastStep` over the whole flight, pauses included,
+   * so the camera move plays over the time series instead of one frame.
+   */
+  advanceTimeline?: boolean;
 }
 
 export const DEFAULT_RECORD_SETTINGS: RecordSettings = {
@@ -65,6 +71,8 @@ export interface KeyframeStep {
   kind: "keyframes";
   /** The camera to apply BEFORE capturing this frame. */
   camera: CameraState;
+  /** Timeline frame to show (roadmap item 62 tail); absent unless advancing. */
+  frameIndex?: number;
 }
 
 export interface ModeStep {
@@ -138,6 +146,18 @@ export function buildRecordPlan(settings: RecordSettings, availableFrames: numbe
       }
       for (let hold = 0; hold < pause; hold++) steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
       steps.push({ kind: "keyframes", camera: interpolateCamera(cams[cams.length - 2], cams[cams.length - 1], 1) });
+      if (settings.advanceTimeline) {
+        // Spread firstStep..lastStep evenly over every captured frame (pauses
+        // hold their frame too); the first frame is firstStep and the last is
+        // lastStep exactly, so endpoints never drift by rounding.
+        const count = Math.max(0, Math.floor(availableFrames));
+        const f = settings.firstStep ?? 1, l = settings.lastStep ?? count;
+        if (count < 2 || ![f, l].every(Number.isInteger) || f < 1 || l > count || l < f) throw new Error("Advancing the timeline needs a valid step range over at least two steps.");
+        const span = l - f;
+        steps.forEach((s, i) => {
+          if (s.kind === "keyframes") s.frameIndex = f - 1 + Math.round((i * span) / Math.max(1, steps.length - 1));
+        });
+      }
     }
   } else if (settings.source === "mode") {
     // One period at `turntableFrames` phases; the frame after the last would repeat the first, so the loop closes.

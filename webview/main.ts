@@ -10145,6 +10145,7 @@ async function startRecording(): Promise<void> {
       if (recordCancelled) throw new Error("Capture cancelled; completed frames are retained.");
       const step = plan.steps[i];
       if (step.kind === "timeline") await goToFrameAwaited(step.frameIndex, true);
+      else if (step.kind === "keyframes" && step.frameIndex !== undefined) await goToFrameAwaited(step.frameIndex, true);
       if (recordCancelled) throw new Error("Capture cancelled; completed frames are retained.");
       for (const s of snapshots) {
         const info = fieldInfos.find(f => f.key === s.field.selectedKey);
@@ -10160,7 +10161,8 @@ async function startRecording(): Promise<void> {
       }
       const canvas = captureScene(settings);
       try {
-        await recordingClient.request({ op: "append", id, data: canvas.toDataURL("image/png"), frame: { index: i, sourceIndex: step.kind === "timeline" ? step.frameIndex : undefined, label: step.kind === "timeline" ? currentStepLabel ?? String(currentFrameIndex + 1) : String(i + 1), labelKind: step.kind === "timeline" ? currentStepKind : "step", timeUnit: currentStepKind === "time" ? model?.source?.units?.time : undefined } });
+        const stepFrameIndex = step.kind === "timeline" ? step.frameIndex : step.kind === "keyframes" ? step.frameIndex : undefined;
+        await recordingClient.request({ op: "append", id, data: canvas.toDataURL("image/png"), frame: { index: i, sourceIndex: stepFrameIndex, label: stepFrameIndex !== undefined ? currentStepLabel ?? String(currentFrameIndex + 1) : String(i + 1), labelKind: stepFrameIndex !== undefined ? currentStepKind : "step", timeUnit: currentStepKind === "time" ? model?.source?.units?.time : undefined } });
       } finally { canvas.width = 0; canvas.height = 0; }
       recordProgress = { done: i + 1, total: plan.steps.length }; paintRecordProgress();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -10169,7 +10171,8 @@ async function startRecording(): Promise<void> {
   finally {
     // Keep interaction locked until the original source and view have been restored.
     try {
-      if (plan.source === "timeline") {
+      const advancedTimeline = plan.steps.some(s => s.kind === "keyframes" && s.frameIndex !== undefined);
+      if (plan.source === "timeline" || advancedTimeline) {
         if (recordCancelled) {
           // The original frame is still resident in memory. Restore immediately
           // even if the cancelled file read is slow; its request token is stale.
