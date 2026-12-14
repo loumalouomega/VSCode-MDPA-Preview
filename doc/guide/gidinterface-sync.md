@@ -31,7 +31,7 @@ Saved cases from earlier versions keep working: field ids are unchanged and regr
 
 ## Not provided
 
-Dam, GeoMechanics, PFEM and its variants, Stent, CDEM, DEMPFEM, FluidDEM and StenosisWizard. (DEM left this list in 5.60.0, roadmap item 69 increment 2: seeded spheres over rigid FEM walls, from the pinned DEMApplication's own test shapes; extended with particle injectors in 5.61.0 and pre-placed clusters in 5.62.0. MPM left it in 5.63.0 with the same increment: body + background grid, gravity and grid displacements — slip/friction and coupling interfaces remain to be authored; inlet clusters likewise.)
+Dam, GeoMechanics, PFEM and its variants, Stent, CDEM, DEMPFEM, FluidDEM and StenosisWizard. (DEM left this list in 5.60.0, roadmap item 69 increment 2: seeded spheres over rigid FEM walls, from the pinned DEMApplication's own test shapes; extended with particle injectors in 5.61.0, pre-placed clusters in 5.62.0 and cluster injectors in 5.64.0. MPM left it in 5.63.0: body + background grid, gravity and grid displacements, extended in 5.64.0 with slip boundaries and particle loads — coupling interfaces remain to be authored.)
 
 Structural **Contact** left this list in 5.44.0 (roadmap item 55): it is authored for the structural problemtype from Kratos' ContactStructuralMechanicsApplication (mortar ALM frictionless/frictional, penalty and mesh tying) rather than from GiDInterface, which has no structural Contact app of its own — see [Contact](./contact).
 

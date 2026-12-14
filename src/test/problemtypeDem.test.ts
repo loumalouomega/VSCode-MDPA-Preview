@@ -258,6 +258,38 @@ test("inlet split file stamps injector data and keeps the bare node", () => {
   assert.deepEqual(back.subModelParts.find((p) => p.name === "Inlet1")!.data, part.data);
 });
 
+test("cluster inlet stamps cluster data and emits the .clu", () => {
+  const state = demStateWithInlet();
+  state.assignments = state.assignments.map((a) =>
+    a.conditionId === "inlet" ? { ...a, values: { ...a.values, clusterShape: "beadcluster3D" } } : a
+  );
+  const plan = planCaseMesh(dem, seededModel(), state, "case", false);
+  const inlet = plan.splitMeshes.find((m) => m.stem === "caseDEM_Inlet")!.model;
+  const part = inlet.subModelParts.find((p) => p.name === "Inlet1")!;
+  const data = new Map((part.data ?? []).map((d) => [d.key, d.value]));
+  assert.equal(data.get("CONTAINS_CLUSTERS"), "1");
+  assert.equal(data.get("ELEMENT_TYPE"), "Cluster3D");
+  assert.equal(data.get("CLUSTER_FILE_NAME"), "beadcluster3D.clu");
+  assert.equal(data.get("INJECTOR_ELEMENT_TYPE"), "SphericParticle3D");
+  // Exactly one ELEMENT_TYPE / CONTAINS_CLUSTERS line each (first-match wins).
+  assert.equal((part.data ?? []).filter((d) => d.key === "ELEMENT_TYPE").length, 1);
+  assert.equal((part.data ?? []).filter((d) => d.key === "CONTAINS_CLUSTERS").length, 1);
+});
+
+test("cluster inlet emits the .clu extra file", async () => {
+  const state = demStateWithInlet();
+  state.assignments = state.assignments.map((a) =>
+    a.conditionId === "inlet" ? { ...a, values: { ...a.values, clusterShape: "beadcluster3D" } } : a
+  );
+  const out = await generateCase(dem, seededModel(), state, "case");
+  const clu = out.extraFiles.find((f) => f.name === "beadcluster3D.clu")!;
+  assert.ok(clu, "inlet cluster .clu emitted");
+  assert.match(clu.content, /Begin centers_and_radii/);
+  // And a plain inlet emits no .clu.
+  const plain = await generateCase(dem, seededModel(), demStateWithInlet(), "case");
+  assert.equal(plain.extraFiles.some((f) => f.name.endsWith(".clu")), false);
+});
+
 test("generated documents with an inlet match the pinned shape", async () => {
   const out = await generateCase(dem, seededModel(), demStateWithInlet(), "case");
   const pp = JSON.parse(out.projectParameters) as Record<string, unknown>;

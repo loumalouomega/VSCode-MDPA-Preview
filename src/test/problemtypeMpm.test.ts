@@ -55,6 +55,17 @@ Begin SubModelPart Support
   6
   End SubModelPartNodes
 End SubModelPart
+Begin SubModelPart SlipWall
+  Begin SubModelPartNodes
+  6
+  7
+  End SubModelPartNodes
+End SubModelPart
+Begin SubModelPart LoadPart
+  Begin SubModelPartNodes
+  8
+  End SubModelPartNodes
+End SubModelPart
 `;
 
 function mpmState(): CaseState {
@@ -114,6 +125,41 @@ test("generated documents match the pinned MPM shape", async () => {
   assert.equal(mats.properties[0].Material.constitutive_law.name, "LinearElasticIsotropicPlaneStrain2DLaw");
   assert.equal(mats.properties[0].Material.Variables.MATERIAL_POINTS_PER_ELEMENT, 4);
   assert.equal(mats.properties[0].Material.Variables.THICKNESS, 1);
+});
+
+test("slip and particle load processes target the grid root and slice into the grid file", async () => {
+  const state = mpmState();
+  state.assignments = [
+    ...state.assignments,
+    { conditionId: "slipBoundary", smpPath: "SlipWall", values: { frictionCoefficient: 0.3, tangentialPenaltyCoefficient: 1000 } },
+    { conditionId: "particleLoad", smpPath: "LoadPart", values: { modulus: 800, direction: [0, -1, 0] } },
+  ];
+  const plan = planCaseMesh(mpm, parseMdpa(MDPA), state, "case", false);
+  const grid = plan.splitMeshes.find((m) => m.stem === "case_Grid")!.model;
+  assert.ok(grid.subModelParts.some((p) => p.name === "SlipWall"));
+  assert.ok(grid.subModelParts.some((p) => p.name === "LoadPart"));
+
+  const out = await generateCase(mpm, parseMdpa(MDPA), state, "case");
+  const pp = JSON.parse(out.projectParameters) as {
+    processes: Record<string, Record<string, unknown>[]>;
+  };
+  const slip = (pp.processes.list_other_processes ?? []).find(
+    (p) => p.python_module === "apply_mpm_slip_boundary_process"
+  ) as { Parameters?: Record<string, unknown> } | undefined;
+  assert.ok(slip, "slip process emitted");
+  assert.equal(slip.Parameters?.model_part_name, "Background_Grid.SlipWall");
+  assert.equal(slip.Parameters?.friction_coefficient, 0.3);
+  assert.equal(slip.Parameters?.tangential_penalty_coefficient, 1000);
+  assert.equal(slip.Parameters?.option, "");
+
+  const load = (pp.processes.loads_process_list ?? []).find(
+    (p) => p.python_module === "apply_mpm_particle_neumann_condition_process"
+  ) as { Parameters?: Record<string, unknown> } | undefined;
+  assert.ok(load, "particle load emitted");
+  assert.equal(load.Parameters?.model_part_name, "Background_Grid.LoadPart");
+  assert.equal(load.Parameters?.variable_name, "POINT_LOAD");
+  assert.equal(load.Parameters?.modulus, 800);
+  assert.deepEqual(load.Parameters?.direction, [0, -1, 0]);
 });
 
 test("refusals name the problem", async () => {

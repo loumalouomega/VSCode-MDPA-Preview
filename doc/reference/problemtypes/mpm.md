@@ -59,6 +59,25 @@ List: `constraints_process_list`
 | `fixedY` | Fix Y | bool | `true` |  |  |
 | `fixedZ` | Fix Z | bool | `true` |  |  |
 
+### Slip boundary (grid) (`slipBoundary`)
+
+List: `list_other_processes`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `frictionCoefficient` | Friction coefficient | number | `0` |  |  |
+| `tangentialPenaltyCoefficient` | Tangential penalty coefficient | number | `0` |  |  |
+| `flipNormal` | Flip normal | bool | `false` |  |  |
+
+### Particle load (`particleLoad`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `modulus` | Modulus | number | `800` |  |  |
+| `direction` | Direction | vector3 | `[0,-1,0]` |  |  |
+
 ## Material laws
 
 ### linearElasticPlaneStrain2D

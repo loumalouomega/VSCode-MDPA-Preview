@@ -407,11 +407,14 @@ export const dem = defineProblemtype(
             key: "INJECTOR_ELEMENT_TYPE",
             valueByDim: { 2: "CylinderParticle2D", 3: "SphericParticle3D" },
           },
+          { key: "ELEMENT_TYPE", value: "Cluster3D", when: { field: "clusterShape", notEmpty: true } },
           {
             key: "ELEMENT_TYPE",
             valueByDim: { 2: "CylinderParticle2D", 3: "SphericParticle3D" },
           },
+          { key: "CONTAINS_CLUSTERS", value: 1, when: { field: "clusterShape", notEmpty: true } },
           { key: "CONTAINS_CLUSTERS", value: 0 },
+          { key: "CLUSTER_FILE_NAME", field: "clusterShape", suffix: ".clu", when: { field: "clusterShape", notEmpty: true } },
           { key: "VELOCITY", field: "velocity", format: "vector3bracket" },
           { key: "MAX_RAND_DEVIATION_ANGLE", field: "maxRandDeviationAngle" },
           { key: "INLET_NUMBER_OF_PARTICLES", field: "particleCount" },
@@ -497,10 +500,21 @@ export const dem = defineProblemtype(
           { id: "standardDeviation", label: "Standard deviation", type: "number", default: 0, min: 0, advanced: true },
           { id: "denseInlet", label: "Dense inlet", type: "bool", default: false, advanced: true },
           { id: "rigidBodyMotion", label: "Rigid body motion", type: "bool", default: false, advanced: true },
+          {
+            id: "clusterShape",
+            label: "Inject clusters",
+            type: "enum",
+            default: "",
+            options: [
+              { value: "", label: "None (spheres)" },
+              ...DEM_CLUSTER_SHAPES.map((s) => ({ value: s.id, label: s.label })),
+            ],
+            help: "Inject this built-in cluster shape instead of single spheres; the .clu is written beside the case.",
+          },
         ],
         processTemplate: {},
         noProcess: true,
-        help: "Marks a part as a particle injector (one node per injector); assign a sphere material to it. Written to the <stem>DEM_Inlet.mdpa file with its injection settings. Clusters and moving inlets are a later increment.",
+        help: "Marks a part as a particle injector (one node per injector); assign a sphere material to it. Written to the <stem>DEM_Inlet.mdpa file with its injection settings. Moving inlets are a later increment.",
       },
     ],
     materialLaws: [SPHERE_MATERIAL, CLUSTER_MATERIAL, WALL_MATERIAL],
@@ -512,18 +526,27 @@ export const dem = defineProblemtype(
     solverSettings: () => ({}),
     postProcess: (_doc, ctx) => demProjectParameters(ctx),
     materialsDocument: (ctx) => demMaterialsDocument(ctx),
-    // One .clu per distinct cluster shape in use (increment 4), written
-    // verbatim from the built-in library and hashed like every extra file.
+    // One .clu per distinct cluster shape in use (pre-placed cluster
+    // materials and cluster inlets), written verbatim from the built-in
+    // library and hashed like every extra file.
     extraFiles: (ctx) => {
       const seen = new Set<string>();
       const files: { name: string; content: string }[] = [];
-      for (const m of ctx.materials) {
-        if (m.lawId !== CLUSTER_LAW) continue;
-        const shape = demClusterShape(asStr(m.values.clusterShape, "beadcluster3D"));
+      const emit = (shapeId: string): void => {
+        const shape = demClusterShape(shapeId);
         if (shape && !seen.has(shape.fileName)) {
           seen.add(shape.fileName);
           files.push({ name: shape.fileName, content: shape.content });
         }
+      };
+      for (const m of ctx.materials) {
+        if (m.lawId !== CLUSTER_LAW) continue;
+        emit(asStr(m.values.clusterShape, "beadcluster3D"));
+      }
+      for (const a of ctx.assignments) {
+        if (a.conditionId !== INLET_CONDITION) continue;
+        const shapeId = asStr(a.values.clusterShape, "");
+        if (shapeId) emit(shapeId);
       }
       return files;
     },

@@ -627,6 +627,16 @@ export interface SplitMeshSmpDataLine {
   value?: JsonValue;
   valueByDim?: { 2?: JsonValue; 3?: JsonValue };
   /**
+   * Emit this line only while the assignment's `when.field` value (field
+   * default when unset) is non-empty (`notEmpty`) or equals `equals`. Lines
+   * sharing a key are tried in order and the first emitted wins, so a
+   * conditional line can shadow a default for the same key (DEM inlet
+   * clusters: `ELEMENT_TYPE` is `Cluster3D` only while a shape is set).
+   */
+  when?: { field: string; notEmpty?: boolean; equals?: JsonValue };
+  /** Appended to the resolved string value (e.g. a shape id plus ".clu"). */
+  suffix?: string;
+  /**
    * How a non-string value is spelled: `bool01` (true→1, false→0),
    * `vector3bracket` (`[3] (x, y, z)`); default `raw` (booleans still 1/0,
    * arrays still bracketed — the DEM reader's spelling).
