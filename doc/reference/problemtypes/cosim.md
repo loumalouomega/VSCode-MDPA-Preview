@@ -400,6 +400,20 @@ List: `structure_loads_process_list`
 | `axis` | Rotation axis | enum | `"z"` |  | x, y, z |
 | `omega` | Angular velocity [rad/s] | number | `0` | rad/s |  |
 
+### Base excitation (shake table) (`s_baseExcitation`)
+
+List: `structure_loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `axis` | Shaking axis | enum | `"z"` |  | x, y, z |
+| `amplitude` | Amplitude | number | `0.5` |  |  |
+| `amplitudeUnit` | Amplitude unit | enum | `"g"` |  | g, ms2 |
+| `frequencyMin` | Frequency min [Hz] | number | `0` |  |  |
+| `frequencyMax` | Frequency max [Hz] | number | `50` |  |  |
+| `frequencyPoints` | Frequency points | int | `51` |  |  |
+| `density` | Density override [kg/m³] (0 = Properties) | number | `0` |  |  |
+
 ### Self weight (`s_selfWeight`)
 
 List: `structure_loads_process_list`

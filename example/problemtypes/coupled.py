@@ -1584,6 +1584,18 @@ STRUCTURE_CONDITIONS = [
                   },
               },
               help="Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.", category="loads", icon="ptGravity"),
+    condition("s_baseExcitation", "Base excitation (shake table)", list="structure_loads_process_list", target="nodes",
+              fields=[field("axis", "Shaking axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("amplitude", "Amplitude", "number", default=0.5, min=0),
+                      field("amplitudeUnit", "Amplitude unit", "enum", default="g", options=[{"value": "g", "label": "g"}, {"value": "ms2", "label": "m/s²"}]),
+                      field("frequencyMin", "Frequency min [Hz]", "number", default=0, min=0),
+                      field("frequencyMax", "Frequency max [Hz]", "number", default=50, min=0),
+                      field("frequencyPoints", "Frequency points", "int", default=51, min=2),
+                      field("density", "Density override [kg/m³] (0 = Properties)", "number", default=0, min=0)],
+              process_template={
+
+              },
+              help="Equivalent inertial load −m·a on this (support) part for a harmonic sweep (roadmap item 110): per-node lumped masses × amplitude written as POINT_LOAD NodalData on an emitted sibling, and the frequency range becomes the sweep's time stepping (modal harmonic reads TIME as frequency). Needs harmonic analysis and a density (Properties or the override).", category="loads", icon="ptLoad", no_process=True),
     condition("s_selfWeight", "Self weight", list="structure_loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
@@ -2333,7 +2345,7 @@ FSI_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_baseExcitation", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",
@@ -2692,7 +2704,7 @@ COSIM_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_baseExcitation", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",

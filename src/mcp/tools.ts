@@ -68,6 +68,7 @@ import { fitPrimitivesReport } from "../parser/primitiveReport";
 import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parser/scanTools";
 import { aleQualitySeries } from "../parser/aleQuality";
 import { collectModalMass } from "../parser/modalMass";
+import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
 import { recoverBoundaryFlux } from "../parser/boundaryFlux";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes, compareFieldModel } from "../parser/meshCompare";
@@ -1257,6 +1258,70 @@ export async function caseModes(args: {
     warnings: result.warnings,
     outputPath: written,
   };
+}
+
+/**
+ * mesh_frequency_response (roadmap item 110): peak displacement/acceleration
+ * (and von Mises amplitude when a tensor layout is supplied) per frequency
+ * over a harmonic sweep's real/imaginary result frames. Read-only; .csv
+ * outputPath writes the peak table.
+ */
+export async function meshFrequencyResponse(args: {
+  path: string;
+  variable?: string;
+  stressVariable?: string;
+  regions?: string[];
+  layout?: unknown;
+  shear?: "tensor" | "engineering";
+  eigenFrequencies?: number[];
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const abs = path.resolve(args.path);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+  if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
+  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+  const results = await frequencyResponseSeries(loadable, args, execution.signal);
+  throwIfCancelled(execution.signal);
+  let written: string | undefined;
+  if (args.outputPath) {
+    written = path.resolve(args.outputPath);
+    const rows = ["region,frame,label,frequency_hz,displacement_peak,acceleration_peak,von_mises_peak,nearest_eigen_hz"];
+    for (const r of results) {
+      for (const m of r.rows) {
+        rows.push([JSON.stringify(r.region), m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.displacementPeak ?? "", m.accelerationPeak ?? "", m.vonMisesPeak ?? "", m.nearestEigenHz ?? ""].join(","));
+      }
+    }
+    fs.writeFileSync(written, rows.join("\n") + "\n", "utf8");
+  }
+  return {
+    path: abs,
+    source,
+    regions: results.map((r) => ({ region: r.region, peak: r.peak, beyondHighestMode: r.beyondHighestMode, notes: r.notes })),
+    tables: results.map((r) => ({ region: r.region, rows: r.rows })),
+    outputPath: written,
+  };
+}
+
+/** Loads every series frame and evaluates the frequency-response table. */
+async function frequencyResponseSeries(
+  steps: Awaited<ReturnType<typeof discoverSeriesSteps>>["steps"],
+  args: { variable?: string; stressVariable?: string; regions?: string[]; layout?: unknown; shear?: "tensor" | "engineering"; eigenFrequencies?: number[] },
+  signal?: AbortSignal
+): Promise<ReturnType<typeof frequencyResponseTable>> {
+  const frames = [];
+  for (const s of steps) {
+    if (signal?.aborted) throw new Error("cancelled");
+    frames.push({ label: s.label, frameIndex: s.frameIndex, model: await s.load(signal) });
+  }
+  return frequencyResponseTable(frames, {
+    ...(args.variable ? { variable: args.variable } : {}),
+    ...(args.stressVariable ? { stressVariable: args.stressVariable } : {}),
+    ...(args.regions?.length ? { regions: args.regions } : {}),
+    ...(args.layout !== undefined ? { layout: args.layout as never } : {}),
+    ...(args.shear ? { shear: args.shear } : {}),
+    ...(args.eigenFrequencies?.length ? { eigenFrequencies: args.eigenFrequencies } : {}),
+  });
 }
 
 /**
@@ -4190,6 +4255,26 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     const paired = monitorPairPlot(ra, rb, { basis, title });
     recipe = paired.recipe;
     pairNotes = [...evaluation.notes, ...paired.notes];
+  } else if (args.preset === "frequencyResponse") {
+    // Async like monitorPair: the sweep frames are evaluated first, then the
+    // peaks ride an inline log-log recipe (roadmap item 110).
+    const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
+    if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
+    const abs = path.resolve(p.path);
+    if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+    const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+    const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+    const table = await frequencyResponseSeries(loadable, {
+      variable: typeof p.variable === "string" ? p.variable : undefined,
+      stressVariable: typeof p.stressVariable === "string" ? p.stressVariable : undefined,
+      regions: Array.isArray(p.regions) ? (p.regions as string[]) : undefined,
+      layout: p.layout,
+      shear: p.shear === "tensor" || p.shear === "engineering" ? p.shear : undefined,
+      eigenFrequencies: Array.isArray(p.eigenFrequencies) ? (p.eigenFrequencies as number[]) : undefined,
+    }, execution.signal);
+    const built = frequencyResponseRecipe(table);
+    recipe = built.recipe;
+    pairNotes = [...built.notes, ...table.flatMap((r) => r.notes)];
   } else {
     recipe = buildPlotPreset(args.preset, args.params);
   }

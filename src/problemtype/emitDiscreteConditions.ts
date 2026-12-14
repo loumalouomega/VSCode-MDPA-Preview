@@ -25,6 +25,7 @@ import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
 import { ConstraintBlock } from "../parser/constraintsParser";
 import type { PropertySet } from "../parser/propertiesParser";
 import { findSubModelPart, subModelPartNodeIds } from "../parser/subModelPartExtract";
+import { lumpedNodalMasses } from "../parser/modalMass";
 import { siblingPathFor } from "./emitLoadConditions";
 import type { Assignment, JsonValue } from "./types";
 
@@ -435,6 +436,70 @@ export function emitDiscreteConditions(
       added.push({ path: req.smpPath, elements: pairs.length, name: "LinearMasterSlaveConstraint" });
       continue;
     }
+
+    if (req.conditionId === "baseExcitation") {
+      // Equivalent inertial load -m·a as POINT_LOAD NodalData on a sibling of
+      // emitted point-load conditions (roadmap item 110). No process rewrites
+      // it: the values live in the case mesh. Lumped masses need a density
+      // (Properties or the condition's override) — lumpedNodalMasses refuses.
+      const axisName = asStr(req.values.axis) ?? "z";
+      const axisIdx = axisName === "x" ? 0 : axisName === "y" ? 1 : axisName === "z" ? 2 : -1;
+      if (axisIdx < 0) throw new Error(`Base excitation on "${req.smpPath}": axis must be x, y or z, not "${axisName}".`);
+      const amplitude = asNum(req.values.amplitude);
+      if (amplitude === undefined || amplitude < 0) {
+        throw new Error(`Base excitation on "${req.smpPath}": give a non-negative amplitude.`);
+      }
+      const unit = asStr(req.values.amplitudeUnit) ?? "g";
+      const accel = unit === "g" ? amplitude * 9.80665 : amplitude;
+      const densityOverride = asNum(req.values.density);
+      const { masses } = lumpedNodalMasses(output, densityOverride);
+      const siblingPath = siblingPathFor(req.smpPath, "BaseExcitation");
+      if (findSubModelPart(output, siblingPath)) continue;
+      let nextId = nextElementId(output);
+      // Rename collision guard: point-load condition ids live in Conditions space.
+      let maxCond = 0;
+      for (const b of output.blocks) if (b.kind === "Conditions") for (const e of b.entityIds) maxCond = Math.max(maxCond, e);
+      nextId = Math.max(nextId, maxCond + 1);
+      const ids = nodes.map(() => nextId++);
+      const block: EntityBlock = {
+        kind: "Conditions",
+        name: `PointLoadCondition${opts.domainSize}D1N`,
+        count: ids.length,
+        stride: 1,
+        entityIds: Int32Array.from(ids),
+        propertyIds: Int32Array.from(ids.map(() => 0)),
+        connectivity: Int32Array.from(nodes),
+      };
+      // Merge POINT_LOAD rows (existing rows keep their values off these ids).
+      const prev = output.fields.find((f) => f.kind === "Nodal" && f.variable === "POINT_LOAD");
+      const byId = new Map<number, number[]>();
+      if (prev) for (let i = 0; i < prev.ids.length; i++) byId.set(prev.ids[i], [...prev.values.subarray(i * prev.components, (i + 1) * prev.components)]);
+      for (const id of nodes) {
+        const m = masses.get(id) ?? 0;
+        const v = [0, 0, 0];
+        v[axisIdx] = -m * accel;
+        byId.set(id, v);
+      }
+      const mergedIds = Int32Array.from([...byId.keys()].sort((a, b) => a - b));
+      const mergedVals = new Float64Array(mergedIds.length * 3);
+      mergedIds.forEach((id, i) => { const r = byId.get(id)!; mergedVals[i * 3] = r[0]; mergedVals[i * 3 + 1] = r[1]; mergedVals[i * 3 + 2] = r[2]; });
+      const fields = prev
+        ? output.fields.map((f) => (f === prev ? { ...prev, components: 3, ids: mergedIds, values: mergedVals } : f))
+        : [...output.fields, { kind: "Nodal" as const, variable: "POINT_LOAD", components: 3, ids: mergedIds, values: mergedVals }];
+      const parts = insertUnder(output.subModelParts, parentPathOf(req.smpPath), {
+        name: `${part.name}BaseExcitation`,
+        nodeIds: Int32Array.from(nodes),
+        elementIds: new Int32Array(0),
+        conditionIds: Int32Array.from(ids),
+        geometryIds: new Int32Array(0),
+        constraintIds: new Int32Array(0),
+        path: siblingPath,
+        children: [],
+      });
+      output = { ...output, blocks: [...output.blocks, block], fields, subModelParts: parts };
+      added.push({ path: siblingPath, elements: ids.length, name: block.name });
+      continue;
+    }
   }
 
   if (!added.length) return { model, added, warnings };
@@ -448,6 +513,6 @@ export function discreteEmitRequests(
 ): DiscreteEmitRequest[] {
   const known = new Set(declConditions.map((c) => c.id));
   return assignments
-    .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink" || a.conditionId === "cyclicLink"))
+    .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink" || a.conditionId === "cyclicLink" || a.conditionId === "baseExcitation"))
     .map((a) => ({ smpPath: a.smpPath, conditionId: a.conditionId, values: a.values }));
 }

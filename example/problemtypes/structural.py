@@ -303,10 +303,34 @@ def validate(ctx):
             angle = a["values"].get("angle", 0)
             if not isinstance(angle, (int, float)) or not (angle != 0 and abs(angle) < 360):
                 problems.append(f'Cyclic symmetry on "{a["smpPath"]}": give a sector angle in degrees, not 0 or a full turn.')
+        elif a["conditionId"] == "baseExcitation":
+            amp = a["values"].get("amplitude", -1)
+            if not isinstance(amp, (int, float)) or not amp >= 0:
+                problems.append(f'Base excitation on "{a["smpPath"]}": give a non-negative amplitude.')
+            f_min = a["values"].get("frequencyMin", 0)
+            f_max = a["values"].get("frequencyMax", 0)
+            points = a["values"].get("frequencyPoints", 0)
+            if not isinstance(f_max, (int, float)) or not isinstance(f_min, (int, float)) or not f_max > f_min or not isinstance(points, (int, float)) or points < 2:
+                problems.append(f'Base excitation on "{a["smpPath"]}": give a frequency range with at least two points (max > min ≥ 0).')
+            if ctx["values"].get("solverType", "static") != "harmonic_analysis":
+                problems.append(f'Base excitation on "{a["smpPath"]}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.')
+            ra = ctx["values"].get("rayleighAlpha", 0)
+            rb = ctx["values"].get("rayleighBeta", 0)
+            if not (isinstance(ra, (int, float)) and ra > 0) and not (isinstance(rb, (int, float)) and rb > 0):
+                problems.append(f'Base excitation on "{a["smpPath"]}": no damping is set (Rayleigh α/β are both 0) — modal peaks are unbounded; set damping (the α/β helper) first.')
     return problems
 
 
 def post_process(project_parameters, ctx):
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "baseExcitation":
+            f_min = a["values"].get("frequencyMin", 0)
+            f_max = a["values"].get("frequencyMax", 50)
+            points = max(2, round(a["values"].get("frequencyPoints", 51)))
+            project_parameters["problem_data"]["start_time"] = f_min
+            project_parameters["problem_data"]["end_time"] = f_max
+            project_parameters["solver_settings"]["time_stepping"] = {"time_step": (f_max - f_min) / (points - 1)}
+            return project_parameters
     if ctx["values"]["solverType"] != "eigen_value":
         return project_parameters
     project_parameters.pop("output_processes", None)
@@ -562,6 +586,18 @@ CONDITIONS = [
                   },
               },
               help="Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.", category="loads", icon="ptGravity"),
+    condition("baseExcitation", "Base excitation (shake table)", list="loads_process_list", target="nodes",
+              fields=[field("axis", "Shaking axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("amplitude", "Amplitude", "number", default=0.5, min=0),
+                      field("amplitudeUnit", "Amplitude unit", "enum", default="g", options=[{"value": "g", "label": "g"}, {"value": "ms2", "label": "m/s²"}]),
+                      field("frequencyMin", "Frequency min [Hz]", "number", default=0, min=0),
+                      field("frequencyMax", "Frequency max [Hz]", "number", default=50, min=0),
+                      field("frequencyPoints", "Frequency points", "int", default=51, min=2),
+                      field("density", "Density override [kg/m³] (0 = Properties)", "number", default=0, min=0)],
+              process_template={
+
+              },
+              help="Equivalent inertial load −m·a on this (support) part for a harmonic sweep (roadmap item 110): per-node lumped masses × amplitude written as POINT_LOAD NodalData on an emitted sibling, and the frequency range becomes the sweep's time stepping (modal harmonic reads TIME as frequency). Needs harmonic analysis and a density (Properties or the override).", category="loads", icon="ptLoad", no_process=True),
     condition("selfWeight", "Self weight", list="loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
