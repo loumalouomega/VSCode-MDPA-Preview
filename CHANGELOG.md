@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.91.0] - 2026-12-14
+
+### Added
+
+- **Edit-history host messages localized (roadmap item 15, host increment 2).** The operation-history dialogs and toasts in `opHistory.ts`/`opApply.ts` (save/load recipes, replay cancellation, queued-step save/load, batch apply progress and summary) now go through `t()` with Spanish, French, German and Brazilian Portuguese catalogue entries; English output is unchanged. Messages originating in the pure parser layer still pass through in English.
+
 ## [5.90.0] - 2026-12-14
 
 ### Added
@@ -1959,7 +1965,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.91.0...HEAD
+[5.91.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.90.0...v5.91.0
 [5.90.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.89.0...v5.90.0
 [5.89.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.88.0...v5.89.0
 [5.88.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.87.0...v5.88.0
