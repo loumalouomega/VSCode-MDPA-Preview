@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.81.0] - 2026-12-14
+
+### Added
+
+- **Isosurface extraction in the Rust/WASM core (roadmap item 87, isoSurface phase).** `mdpa-core` gains `WasmIsoExtractor` mirroring the contouring whole — decomposition tables, quadratic/symmetric subdivisions with welded virtual points, marching tets/tris, packed-key edge welding — with bit-identical output to the TS oracle. `isoSurface.ts` takes an optional kernel (Phase 3c shape): the webview supplies the web build via `wasmCore` (guarded, TS fallback), the host via `geomKernels`. Measured **2.43×** on 212k nodes / 1M tets (`npm run bench:iso-wasm`); parity pinned in `isoSurfaceWasmParity.test.ts`.
+
 ## [5.80.0] - 2026-12-14
 
 ### Added
@@ -1899,7 +1905,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.81.0...HEAD
+[5.81.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.80.0...v5.81.0
 [5.80.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.79.0...v5.80.0
 [5.79.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.78.0...v5.79.0
 [5.78.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.77.0...v5.78.0
