@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.53.0] - 2026-12-14
+
+### Added
+
+- **Springs, point masses and rigid links (roadmap item 95, probe passed).** Structural gains **Spring** (to a partner part by node order, or to a synthesized fixed ground node), **Point mass** and **Rigid link** conditions; `emitDiscreteConditions` synthesizes `SpringDamperElement`/`NodalConcentratedElement` siblings with their `NODAL_*` properties and `LinearMasterSlaveConstraint` rows (rotation rows on ROTATION-dof formulations) into the case mesh, refused by name on zero stiffness, non-positive mass and master = slave. Python port byte-identical. Tests: `discreteConditions.test.ts` (incl. mdpa round-trip).
+- **Centrifugal load (roadmap item 98, probe half).** Axis + angular velocity written as per-component `VOLUME_ACCELERATION` functions ω²·r by a build hook; bolt pretension recorded as authorable today via paired point loads (dedicated condition deferred). Tests: `discreteConditions.test.ts`, parity.
+
 ## [5.52.0] - 2026-12-14
 
 ### Added
@@ -1728,7 +1735,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...HEAD
+[5.53.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.52.0...v5.53.0
 [5.52.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.51.0...v5.52.0
 [5.51.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...v5.51.0
 [5.50.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...v5.50.0
