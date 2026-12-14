@@ -94,8 +94,8 @@ export function renderShellPanel(
   row.className = "field-row";
   const l = document.createElement("label");
   l.className = "field-label";
-  l.textContent = "Exaggeration";
-  l.title = "Multiplier on thickness and offset. At 1 the drawn faces measure exactly THICKNESS apart; the offset follows SHELL_OFFSET.";
+  l.textContent = t("Exaggeration");
+  l.title = t("Multiplier on thickness and offset. At 1 the drawn faces measure exactly THICKNESS apart; the offset follows SHELL_OFFSET.");
   row.appendChild(l);
   const input = document.createElement("input");
   input.type = "number";
