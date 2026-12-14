@@ -2,7 +2,7 @@
   "name": "vscode-mdpa",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "5.49.0",
+  "version": "5.50.0",
   "icon": "images/icon_transparency.png",
   "publisher": "kratos-multiphysics",
   "license": "AGPL-3.0-or-later",
@@ -740,6 +740,11 @@
       {
         "command": "kratos.mdpa.aleQuality",
         "title": "%command.kratos.mdpa.aleQuality.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.shapeHistory",
+        "title": "%command.kratos.mdpa.shapeHistory.title%",
         "category": "%category.KratosMdpa%"
       },
       {

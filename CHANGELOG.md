@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.50.0] - 2026-12-14
+
+### Added
+
+- **Shape history of a boundary over a run (roadmap item 83, part form).** New `shapeHistory` core (`shapeHistoryFrameLines` reusing item 90's outline rule on optionally warped coordinates; `collectShapeHistory` with stride/from/to, progress, cooperative cancel keeping completed frames, missing part/field skipped and named, segment budget) + `shapeHistory` series-scan kind (worker path) + **Advanced ▸ Shape history…** panel (time-coloured line overlays with legend, CSV export). The isovalue form is not included. Tests: `shapeHistory.test.ts`.
+
 ## [5.49.0] - 2026-12-14
 
 ### Added
@@ -1709,7 +1715,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.50.0...HEAD
+[5.50.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.49.0...v5.50.0
 [5.49.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.48.0...v5.49.0
 [5.48.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.47.0...v5.48.0
 [5.47.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.46.0...v5.47.0
