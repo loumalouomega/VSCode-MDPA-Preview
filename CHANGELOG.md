@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.100.0] - 2026-12-14
+
+### Added
+
+- **Configuration descriptions localized (roadmap item 15, host increment 9).** All 34 `config.kratos.*` setting descriptions and enum descriptions (including `pythonCompanionPath`) now have Spanish, French, German and Brazilian Portuguese translations in the manifest catalogues; settings text follows VS Code's display language like the rest of the manifest.
+
 ## [5.99.0] - 2026-12-14
 
 ### Added
@@ -2013,7 +2019,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.99.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.100.0...HEAD
+[5.100.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.99.0...v5.100.0
 [5.99.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.98.0...v5.99.0
 [5.98.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.97.0...v5.98.0
 [5.97.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.96.0...v5.97.0
