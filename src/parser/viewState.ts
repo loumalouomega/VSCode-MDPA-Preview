@@ -137,6 +137,16 @@ export interface ViewState {
   combinations?: LoadCombinationDef[];
   /** Saved load-case envelopes (roadmap item 54). */
   envelopes?: EnvelopeDef[];
+  /** Volume view settings (roadmap item 71b): mode + transfer function. Omitted = off. */
+  volume?: {
+    scalar?: string;
+    mode?: "off" | "volume" | "slices" | "contour";
+    colormap?: string;
+    opacity?: { x: number; a: number }[];
+    slice?: [number, number, number];
+    sliceOn?: [boolean, boolean, boolean];
+    isoValues?: number[];
+  };
 }
 
 export const MAX_PANES = 4;
@@ -204,7 +214,8 @@ export function isEmptyViewState(v: ViewState): boolean {
     v.selections.length === 0 &&
     v.link === undefined &&
     !(v.combinations && v.combinations.length > 0) &&
-    !(v.envelopes && v.envelopes.length > 0)
+    !(v.envelopes && v.envelopes.length > 0) &&
+    v.volume === undefined
   );
 }
 
@@ -635,6 +646,33 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
     }
     if (envs.length > 0) view.envelopes = envs;
   }
+  if (rawRec.volume !== undefined) {
+    const vv = rawRec.volume as Record<string, unknown>;
+    if (vv && typeof vv === "object" && !Array.isArray(vv)) {
+      const out: NonNullable<ViewState["volume"]> = {};
+      if (typeof vv.scalar === "string" && vv.scalar) out.scalar = vv.scalar;
+      if (vv.mode === "off" || vv.mode === "volume" || vv.mode === "slices" || vv.mode === "contour") {
+        if (vv.mode !== "off") out.mode = vv.mode as NonNullable<ViewState["volume"]>["mode"];
+      } else if (vv.mode !== undefined) warnings.push("View sidecar volume.mode is unknown — ignored.");
+      if (typeof vv.colormap === "string" && vv.colormap) out.colormap = vv.colormap;
+      if (Array.isArray(vv.opacity)) {
+        const pts = (vv.opacity as unknown[]).filter(
+          (p): p is { x: number; a: number } =>
+            !!p && typeof p === "object" && isFiniteNumber((p as { x?: unknown }).x) && isFiniteNumber((p as { a?: unknown }).a)
+        ).map((p) => ({ x: Math.min(1, Math.max(0, p.x)), a: Math.min(1, Math.max(0, p.a)) }));
+        if (pts.length >= 2) out.opacity = pts;
+      }
+      if (
+        Array.isArray(vv.slice) && vv.slice.length === 3 && vv.slice.every(isFiniteNumber) &&
+        Array.isArray(vv.sliceOn) && vv.sliceOn.length === 3 && vv.sliceOn.every((v) => typeof v === "boolean")
+      ) {
+        out.slice = [Math.floor(vv.slice[0]), Math.floor(vv.slice[1]), Math.floor(vv.slice[2])];
+        out.sliceOn = [vv.sliceOn[0] as boolean, vv.sliceOn[1] as boolean, vv.sliceOn[2] as boolean];
+      }
+      if (Array.isArray(vv.isoValues) && vv.isoValues.every(isFiniteNumber)) out.isoValues = (vv.isoValues as number[]).slice(0, 4);
+      if (Object.keys(out).length > 0) view.volume = out;
+    } else warnings.push("View sidecar volume is malformed — ignored.");
+  }
 
   return { view, warnings };
 }
@@ -704,6 +742,17 @@ export function serializeViewState(v: ViewState): Record<string, unknown> {
       sources: e.sources.map((s) => ({ ...s })),
       ...(e.fields ? { fields: [...e.fields] } : {}),
     }));
+  }
+  if (v.volume && Object.keys(v.volume).length > 0) {
+    out.volume = {
+      ...(v.volume.scalar ? { scalar: v.volume.scalar } : {}),
+      ...(v.volume.mode ? { mode: v.volume.mode } : {}),
+      ...(v.volume.colormap ? { colormap: v.volume.colormap } : {}),
+      ...(v.volume.opacity ? { opacity: v.volume.opacity.map((p) => ({ ...p })) } : {}),
+      ...(v.volume.slice ? { slice: [...v.volume.slice] } : {}),
+      ...(v.volume.sliceOn ? { sliceOn: [...v.volume.sliceOn] } : {}),
+      ...(v.volume.isoValues ? { isoValues: [...v.volume.isoValues] } : {}),
+    };
   }
   return out;
 }

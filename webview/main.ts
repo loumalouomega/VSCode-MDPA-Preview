@@ -38,6 +38,7 @@ import {
 } from "../src/parser/render/glyphSets";
 import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
 import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
+import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
@@ -1203,6 +1204,7 @@ function setPaneLayout(next: PaneLayoutId): void {
     toast(`Compare with ${name} closed by the layout change — reopen it in the new layout.`);
   }
   applyLightPlacement();
+  if (volumeState.mode !== "off" && currentLattice()) setVolumeMode(volumeState.mode);
   render();
 }
 
@@ -1249,6 +1251,19 @@ let recoverVisible = false;
 let recoverSeq = 0;
 let recoveredField: FieldData | undefined;
 let recoverState: RecoverFluxPanelState = { parts: [], loads: [], part: "", variable: "", output: "", busy: false };
+// User coordinate frame (roadmap item 97): display-only transformed field, held
+// here like recoveredField, never in model/hostModel.
+let transformedField: FieldData | undefined;
+let transformSourceKey = "";
+let frameForm: { type: "off" | "cartesian" | "cylindrical"; origin: string; xAxis: string; yAxis: string; axis: string; layout: string } = {
+  type: "off",
+  origin: "0,0,0",
+  xAxis: "1,0,0",
+  yAxis: "0,1,0",
+  axis: "0,0,1",
+  layout: "",
+};
+let frameError: string | undefined;
 let sectionResultantVisible = false;
 let sectionResultantSeq = 0;
 let sectionResultantState: SectionResultantPanelState = {
@@ -2947,6 +2962,22 @@ function buildScene(resetCam = true): void {
     info.recovered = true;
     fieldInfos.push(info);
   }
+  // User coordinate frame (roadmap item 97): keep the transformed field only
+  // while its source still exists; it is display-only like the recovered field.
+  if (transformedField) {
+    const [srcKind, ...srcRest] = transformSourceKey.split(":");
+    const srcVar = srcRest.join(":");
+    const srcExists = srcVar && model.fields.some((f) => `${f.kind}:${f.variable}` === transformSourceKey || (f.variable === srcVar && (!srcKind || f.kind === srcKind)));
+    if (!srcExists) {
+      transformedField = undefined;
+      frameError = undefined;
+    } else if (!model.fields.some((f) => f.kind === transformedField!.kind && f.variable === transformedField!.variable)) {
+      const info = buildFieldInfo(transformedField);
+      info.recovered = true;
+      info.derivedNote = "Transformed to a user coordinate frame: display-only, never saved or exported.";
+      fieldInfos.push(info);
+    }
+  }
   // A complex view belongs to the model it was derived from; recompute it from this one while its panel is open.
   if (modeComplexField && !modeVisible) modeComplexField = undefined;
   if (modeVisible) refreshModeChoices(false);
@@ -3077,6 +3108,13 @@ function buildScene(resetCam = true): void {
   nextOpacityOverride = undefined;
   nextPaneHiddenOverride = undefined;
 
+  // Volume view (roadmap item 71b): clearScene tore down the renderer object
+  // but kept volumeState.mode, so a rebuild re-creates it instead of resetting
+  // to Surface like before.
+  if (volumeState.mode !== "off") {
+    if (currentLattice()) setVolumeMode(volumeState.mode);
+    else disposeVolume();
+  }
   // A saved view waiting for its scene lands now; then whatever the scene
   // looks like becomes the baseline, so a rebuild (new frame, edit) that
   // merely re-created layers does not read as a user change worth saving.
@@ -3813,6 +3851,48 @@ function syncClipWidget(pane: Pane): void {
   }
   entry.widget.setVisible(true);
 }
+
+// Shift+drag moves the clip plane along its own normal (roadmap item 71a):
+// looking straight down the normal the 3D handle cannot move along it, so a
+// vertical drag with Shift held adjusts `clip.t` directly. Capture phase + stop
+// propagation keeps the camera orbit from also running.
+let clipNormalDrag: { pointerId: number; startY: number; startT: number } | undefined;
+renderRoot.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (!e.shiftKey || e.button !== 0 || clipNormalDrag) return;
+    const pane = focusedPane();
+    if (!pane?.clip.active) return;
+    clipNormalDrag = { pointerId: e.pointerId, startY: e.clientY, startT: pane.clip.t };
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  { capture: true }
+);
+renderRoot.addEventListener(
+  "pointermove",
+  (e) => {
+    if (!clipNormalDrag || e.pointerId !== clipNormalDrag.pointerId) return;
+    const pane = focusedPane();
+    const dt = (clipNormalDrag.startY - e.clientY) * 0.003;
+    pane.clip.t = Math.min(1, Math.max(0, clipNormalDrag.startT + dt));
+    updateClipPlane(pane);
+    scheduleCutCapRebuild(pane);
+    render();
+    e.stopPropagation();
+  },
+  { capture: true }
+);
+const endClipNormalDrag = (e: PointerEvent): void => {
+  if (!clipNormalDrag || e.pointerId !== clipNormalDrag.pointerId) return;
+  clipNormalDrag = undefined;
+  const pane = focusedPane();
+  syncClipUI();
+  scheduleViewSave();
+  e.stopPropagation();
+};
+renderRoot.addEventListener("pointerup", endClipNormalDrag, { capture: true });
+renderRoot.addEventListener("pointercancel", endClipNormalDrag, { capture: true });
 
 // Chromium checks only: the screenshot harness (it sets the
 // window.__HARNESS__ marker) can ask where the clip handle is on screen.
@@ -7183,7 +7263,6 @@ function disposeVolume(): void {
   volumeHandle.rvolume.setMode("off");
   volumeHandle.rvolume.dispose();
   volumeHandle = undefined;
-  volumeState.mode = "off";
   syncVolumeSuppression(false);
   if (volumeVisible) queueMicrotask(renderVolumeUI);
 }
@@ -7199,7 +7278,9 @@ function volumeColoring(l: Lattice): void {
 function setVolumeMode(mode: VolumeViewMode): void {
   const l = currentLattice();
   if (mode === "off" || !l) {
+    volumeState.mode = "off";
     disposeVolume();
+    scheduleViewSave();
     render();
     return;
   }
@@ -7230,6 +7311,7 @@ function setVolumeMode(mode: VolumeViewMode): void {
   volumeHandle.rvolume.setIsoValues(volumeState.isoValues);
   volumeHandle.rvolume.setMode(mode);
   syncVolumeSuppression(true);
+  scheduleViewSave();
   render();
 }
 
@@ -7256,27 +7338,32 @@ function renderVolumeUI(): void {
       onColormap: (name) => {
         volumeState.colormap = name;
         if (l) volumeColoring(l);
+        scheduleViewSave();
         render();
         renderVolumeUI();
       },
       onOpacity: (points) => {
         volumeState.opacity = points;
         if (l) volumeColoring(l);
+        scheduleViewSave();
         render();
       },
       onSlice: (axis, index) => {
         volumeState.slice[axis] = index;
         volumeHandle?.rvolume.setSlices(volumeState.slice, volumeState.sliceOn);
+        scheduleViewSave();
         render();
       },
       onSliceVisible: (axis, on) => {
         volumeState.sliceOn[axis] = on;
         volumeHandle?.rvolume.setSlices(volumeState.slice, volumeState.sliceOn);
+        scheduleViewSave();
         render();
       },
       onIsoValues: (values) => {
         volumeState.isoValues = values;
         volumeHandle?.rvolume.setIsoValues(values);
+        scheduleViewSave();
         render();
         renderVolumeUI();
       },
@@ -7969,6 +8056,108 @@ function hideFieldPanel(): void {
   render();
 }
 
+function parseFrameVec3(s: string): [number, number, number] | undefined {
+  const parts = s.split(",").map((p) => Number(p.trim()));
+  if (parts.length !== 3 || !parts.every((v) => Number.isFinite(v))) return undefined;
+  return [parts[0], parts[1], parts[2]];
+}
+
+function applyFrameTransform(pane: Pane): void {
+  const info = selectedFieldInfo(pane);
+  const src = scopeModel(pane);
+  if (!info || !src) {
+    frameError = "Pick a field first.";
+    renderFieldPanelUI();
+    return;
+  }
+  if (frameForm.type === "off") {
+    clearFrameTransform();
+    return;
+  }
+  let frame: CoordinateFrame | undefined;
+  if (frameForm.type === "cartesian") {
+    const xAxis = parseFrameVec3(frameForm.xAxis);
+    const yAxis = parseFrameVec3(frameForm.yAxis);
+    if (!xAxis || !yAxis) {
+      frameError = "Cartesian frame needs X and Y axes as x,y,z of finite numbers.";
+      renderFieldPanelUI();
+      return;
+    }
+    const origin = parseFrameVec3(frameForm.origin);
+    frame = origin ? { type: "cartesian", xAxis, yAxis, origin } : { type: "cartesian", xAxis, yAxis };
+  } else {
+    const axis = parseFrameVec3(frameForm.axis) ?? [0, 0, 1];
+    const origin = parseFrameVec3(frameForm.origin) ?? [0, 0, 0];
+    frame = { type: "cylindrical", axis, origin };
+  }
+  let layout: unknown;
+  if (info.isTensor) {
+    const raw = frameForm.layout.trim();
+    if (!raw) {
+      frameError = `Field "${info.field.variable}" needs an explicit tensor layout (never inferred).`;
+      renderFieldPanelUI();
+      return;
+    }
+    if (raw === "full3x3") layout = "full3x3";
+    else {
+      try {
+        layout = JSON.parse(raw);
+      } catch {
+        frameError = "Tensor layout must be JSON or full3x3.";
+        renderFieldPanelUI();
+        return;
+      }
+    }
+  }
+  const r = transformFieldModel(src, {
+    variable: info.field.variable,
+    kind: info.field.kind,
+    frame,
+    ...(layout !== undefined ? { layout: layout as never } : {}),
+  });
+  if ("problem" in r) {
+    frameError = r.problem;
+    renderFieldPanelUI();
+    return;
+  }
+  const out = r.model.fields.find((f) => f.variable === r.result.output && f.kind === r.result.kind);
+  if (!out) {
+    frameError = "Transform produced no field.";
+    renderFieldPanelUI();
+    return;
+  }
+  transformedField = { ...out, ids: Int32Array.from(out.ids), values: Float64Array.from(out.values) };
+  transformSourceKey = info.key;
+  frameError = undefined;
+  const fieldInfo = buildFieldInfo(transformedField);
+  fieldInfo.recovered = true;
+  fieldInfo.derivedNote = "Transformed to a user coordinate frame: display-only, never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== fieldInfo.key), fieldInfo];
+  pane.field.selectedKey = fieldInfo.key;
+  resetFieldStateForSelection(pane);
+  renderFieldPanelUI();
+  applyFieldMode(pane);
+}
+
+function clearFrameTransform(): void {
+  if (transformedField) {
+    const key = `${transformedField.kind}:${transformedField.variable}`;
+    fieldInfos = fieldInfos.filter((i) => i.key !== key);
+    for (const p of panes) {
+      if (p.field.selectedKey === key) {
+        p.field.selectedKey = transformSourceKey || fieldInfos[0]?.key || "";
+        resetFieldStateForSelection(p);
+      }
+    }
+  }
+  transformedField = undefined;
+  transformSourceKey = "";
+  frameError = undefined;
+  frameForm.type = "off";
+  if (fieldVisible) renderFieldPanelUI();
+  for (const p of panes) applyFieldMode(p);
+}
+
 function renderFieldPanelUI(): void {
   const pane = focusedPane();
   const fs = pane.field;
@@ -8007,6 +8196,9 @@ function renderFieldPanelUI(): void {
     gaussDisplayMode: fs.gaussDisplayMode,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
+    frameForm: { ...frameForm },
+    frameError,
+    frameActiveKey: transformedField ? `${transformedField.kind}:${transformedField.variable}` : undefined,
   };
   // Every handler writes the FOCUSED pane's state and rebuilds only that pane.
   const rebuild = (): void => applyFieldMode(pane);
@@ -8076,6 +8268,21 @@ function renderFieldPanelUI(): void {
       fs.thresholdRange = undefined;
       renderFieldPanelUI();
       rebuild();
+    },
+    onFrameType: (type) => {
+      frameForm.type = type;
+      frameError = undefined;
+      renderFieldPanelUI();
+    },
+    onFrameInput: (field, value) => {
+      (frameForm as Record<string, string>)[field] = value;
+      renderFieldPanelUI();
+    },
+    onApplyFrameTransform: () => {
+      applyFrameTransform(pane);
+    },
+    onClearFrameTransform: () => {
+      clearFrameTransform();
     },
     onSelectDisplayUnit: (unit) => {
       fs.displayUnit = unit;
@@ -11509,6 +11716,17 @@ function captureViewState(): ViewState {
   v.selections = selectionSets;
   if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
   if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
+  if (volumeState.mode !== "off") {
+    v.volume = {
+      scalar: volumeState.scalar || undefined,
+      mode: volumeState.mode,
+      colormap: volumeState.colormap || undefined,
+      opacity: volumeState.opacity.map((p) => ({ ...p })),
+      slice: [...volumeState.slice],
+      sliceOn: [...volumeState.sliceOn],
+      isoValues: [...volumeState.isoValues],
+    };
+  }
   return v;
 }
 
@@ -11660,6 +11878,16 @@ function applyPendingView(): void {
         activeIndex: 0,
       };
       if (combineVisible) renderCombine();
+    }
+    if (view.volume?.mode && view.volume.mode !== "off") {
+      if (view.volume.scalar) volumeState.scalar = view.volume.scalar;
+      if (view.volume.colormap) volumeState.colormap = view.volume.colormap;
+      if (view.volume.opacity && view.volume.opacity.length >= 2) volumeState.opacity = view.volume.opacity.map((p) => ({ ...p }));
+      if (view.volume.slice) volumeState.slice = [...view.volume.slice];
+      if (view.volume.sliceOn) volumeState.sliceOn = [...view.volume.sliceOn];
+      if (view.volume.isoValues) volumeState.isoValues = [...view.volume.isoValues];
+      setVolumeMode(view.volume.mode);
+      if (volumeVisible) renderVolumeUI();
     }
     render();
     if (dropped.length > 0) toast(`View state: ${dropped.join(" ")}`);
