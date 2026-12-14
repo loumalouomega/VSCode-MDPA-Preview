@@ -25,6 +25,7 @@ import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
 import { discreteEmitRequests, emitDiscreteConditions } from "./emitDiscreteConditions";
+import { CONTACT_LAYER_CONDITION, emitContactLayers, type ContactLayerRequest } from "./emitContactLayer";
 import { STRUCTURAL_ROTATION_FORMULATIONS } from "./builtins/structural";
 
 /** One physics domain's own mesh file, sliced from the source (coupled problemtypes). */
@@ -447,7 +448,31 @@ export function planCaseMesh(
       })
     : { model: emitted.model, warnings: [] as string[] };
   warnings.push(...discrete.warnings);
-  const caseModel = discrete.model;
+  // Thermal contact thin layers (roadmap item 109): duplicate the partner's
+  // interface nodes and fill the gap with a layer the materials hook then
+  // assigns k = t/R. Collected by condition id, values with field defaults.
+  const contactCond = decl.conditions.find((c) => c.id === CONTACT_LAYER_CONDITION);
+  const contactRequests: ContactLayerRequest[] = [];
+  if (contactCond) {
+    const fieldDefaultOf = (id: string): JsonValue | undefined => {
+      const f = contactCond.fields.find((x) => x.id === id);
+      return f ? fieldDefault(f) : undefined;
+    };
+    for (const a of state.assignments) {
+      if (a.conditionId !== CONTACT_LAYER_CONDITION) continue;
+      const partner = a.values.partnerPart ?? fieldDefaultOf("partnerPart");
+      const thickness = a.values.thickness ?? fieldDefaultOf("thickness");
+      const resistance = a.values.resistance ?? fieldDefaultOf("resistance");
+      contactRequests.push({
+        smpPath: a.smpPath,
+        partnerPath: typeof partner === "string" ? partner : "",
+        thickness: typeof thickness === "number" ? thickness : Number.NaN,
+        resistance: typeof resistance === "number" ? resistance : Number.NaN,
+        domainSize,
+      });
+    }
+  }
+  const caseModel = contactRequests.length ? emitContactLayers(discrete.model, contactRequests).model : discrete.model;
   if (
     model.subModelParts.length === 0 &&
     (state.assignments.length > 0 || state.materials.length > 0)

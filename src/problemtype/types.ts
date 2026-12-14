@@ -885,7 +885,7 @@ export interface ProblemtypeHooks {
    * returned document is written under `materialsFileName` and hashed into
    * the preparation record like any other.
    */
-  materialsDocument?(ctx: GenContext): JsonObject | Promise<JsonObject>;
+  materialsDocument?(ctx: GenContext, warnings?: string[]): JsonObject | Promise<JsonObject>;
   /** Replaces the default MainKratos.py text. */
   mainScript?(ctx: GenContext): string | Promise<string>;
   /**
@@ -917,7 +917,7 @@ export interface ProblemtypeRuntime {
   extraFiles(ctx: GenContext, materials: JsonObject): Promise<{ name: string; content: string }[]>;
   validate(ctx: GenContext): Promise<string[]>;
   /** The custom materials document hook, when the problemtype declares one. */
-  materialsDocument?(ctx: GenContext): Promise<JsonObject | undefined>;
+  materialsDocument?(ctx: GenContext, warnings?: string[]): Promise<JsonObject | undefined>;
 }
 
 /** One path an additional-settings patch changed (roadmap item 80). */

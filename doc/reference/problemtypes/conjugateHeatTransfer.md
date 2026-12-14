@@ -248,6 +248,16 @@ List: `auxiliar_process_list` — marks a SubModelPart, emits no process
 | `outputFile` | Output file | string | `"statistics"` |  |  |
 | `startTime` | Start time [s] | number | `0` |  |  |
 
+### Thermal · Contact resistance (`t_contactResistance`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `partnerPart` | Partner part | smp |  |  |  |
+| `thickness` | Layer thickness [m] | number | `0.001` | m |  |
+| `resistance` | Contact resistance [K·m²/W] | number | `0.0001` | K·m²/W |  |
+
 ### Thermal · Initial temperature (`t_initialTemperature`)
 
 List: `initial_conditions_process_list`
@@ -302,6 +312,16 @@ List: `constraints_process_list`
 ### Solid body (`s_parts`)
 
 List: `solid_list_other_processes`
+
+### Contact resistance (`s_contactResistance`)
+
+List: `solid_list_other_processes` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `partnerPart` | Partner part | smp |  |  |  |
+| `thickness` | Layer thickness [m] | number | `0.001` | m |  |
+| `resistance` | Contact resistance [K·m²/W] | number | `0.0001` | K·m²/W |  |
 
 ### Initial temperature (`s_initialTemperature`)
 
