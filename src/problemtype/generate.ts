@@ -549,7 +549,9 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
     for (const d of docs.slice(1)) extraFiles.push({ name: d.name, content: materialJson(d.doc, runtime) });
   } else {
-    materials = buildMaterials(ctx, state, runtime, warnings);
+    // A problemtype whose materials schema is not the per-SubModelPart
+    // properties shape (DEM, roadmap item 69) builds its own document.
+    materials = (await runtime.materialsDocument?.(ctx)) ?? buildMaterials(ctx, state, runtime, warnings);
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));

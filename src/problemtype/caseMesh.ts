@@ -14,9 +14,10 @@
  * `planCaseMesh`, so the two cannot drift apart again.
  */
 
-import { MdpaModel } from "../parser/types";
+import { MdpaModel, SubModelPart } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
-import { CaseState, ConditionEmitSpec, JsonValue, ProblemtypeRuntime } from "./types";
+import { CaseState, ConditionEmitSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec } from "./types";
+import { meshShapeKey } from "./meshNaming";
 import { asStr, flattenValues, resolveMeshNaming } from "./api";
 import { isFieldSourceValue } from "./fieldSource";
 import { domainOfLaw, resolveDomainSize } from "./generate";
@@ -51,6 +52,14 @@ export interface CaseMeshPlan {
    * `shouldWriteMesh` is false and `caseStem` stays the source stem.
    */
   domainMeshes: DomainMesh[];
+  /**
+   * For a problemtype with `splitMeshFiles` (DEM, roadmap item 69): one sliced
+   * mesh per declared file, written as `<stem><tag>.mdpa` beside the case
+   * documents. The solver reads these (never a single case mesh), so
+   * `shouldWriteMesh` is false and `caseStem` stays the source stem — the
+   * split files are named from it.
+   */
+  splitMeshes: DomainMesh[];
 }
 
 /**
@@ -99,6 +108,175 @@ function refuseMesh(problems: MeshAdaptProblem[], domain?: string): void {
   throw new Error(
     `The mesh cannot be adapted to the selected formulation, so no case files were written:\n- ${bullets.join("\n- ")}`
   );
+}
+
+/**
+ * Adapts one split slice to its solver file (roadmap item 69): renames blocks
+ * by the spec's shape tables, optionally flips element blocks to conditions
+ * (DEM walls: surface cells become `RigidFace*` conditions, and the
+ * SubModelPart lists follow them), and optionally derives a Nodal `RADIUS`
+ * from the Elemental one the particle seeding wrote. A shape with no declared
+ * name, or a particle without a radius, refuses by name.
+ */
+function adaptSplitMesh(
+  model: MdpaModel,
+  spec: SplitMeshFileSpec,
+  domainSize: 2 | 3
+): { model: MdpaModel; renames: BlockRename[] } {
+  const problems: string[] = [];
+  const renames: BlockRename[] = [];
+  const flippedIds = new Set<number>();
+  const droppedElementIds = new Set<number>();
+  const droppedConditionIds = new Set<number>();
+  const drop = (block: import("../parser/types").EntityBlock): null => {
+    const into = block.kind === "Elements" ? droppedElementIds : droppedConditionIds;
+    for (const id of block.entityIds) into.add(id);
+    return null;
+  };
+  const mapped = model.blocks.map((block) => {
+    const shape = meshShapeKey(domainSize, block.stride);
+    let kind = block.kind;
+    let name = block.name;
+    if (spec.flipElementsToConditions && block.kind === "Elements") {
+      const target = spec.blockNames?.conditions?.[shape];
+      if (target === undefined) {
+        if (spec.dropUnnamedBlocks) return drop(block);
+        problems.push(`Element block "${block.name}" (${shape}) cannot become a wall condition: no condition name is declared for that shape in the "${spec.label}" file.`);
+        return block;
+      }
+      kind = "Conditions";
+      for (const id of block.entityIds) flippedIds.add(id);
+      name = target;
+    } else if (block.kind === "Elements" && spec.blockNames?.elements) {
+      const target = spec.blockNames.elements[shape];
+      if (target === undefined) {
+        if (spec.dropUnnamedBlocks) return drop(block);
+        problems.push(`Element block "${block.name}" (${shape}) has no name in the "${spec.label}" file — only the declared particle elements belong there.`);
+        return block;
+      }
+      name = target;
+    } else if (block.kind === "Conditions" && spec.blockNames?.conditions) {
+      const target = spec.blockNames.conditions[shape];
+      if (target === undefined) {
+        if (spec.dropUnnamedBlocks) return drop(block);
+        problems.push(`Condition block "${block.name}" (${shape}) has no name in the "${spec.label}" file.`);
+        return block;
+      }
+      name = target;
+    }
+    if (name !== block.name || kind !== block.kind) {
+      renames.push({ kind: kind as BlockRename["kind"], from: block.name, to: name });
+    }
+    return kind === block.kind && name === block.name ? block : { ...block, kind, name };
+  });
+  const blocks = mapped.filter((b): b is NonNullable<typeof b> => b !== null);
+
+  let fields = model.fields;
+  if (spec.nodalRadiusFromElemental) {
+    const nodal = fields.find((f) => f.kind === "Nodal" && f.variable === "RADIUS");
+    const elemental = fields.find((f) => f.kind === "Elemental" && f.variable === "RADIUS");
+    if (!nodal && !elemental) {
+      problems.push(`The "${spec.label}" part carries no RADIUS: seed it with the particle seeding operation or add a NodalData RADIUS block.`);
+    } else if (!nodal && elemental) {
+      const radiusOf = new Map<number, number>();
+      elemental.ids.forEach((id, i) => radiusOf.set(id, elemental.values[i]));
+      const ids: number[] = [];
+      const values: number[] = [];
+      for (const block of blocks) {
+        if (block.kind !== "Elements" || block.stride !== 1) continue;
+        for (let c = 0; c < block.count; c++) {
+          const entityId = block.entityIds[c];
+          const radius = radiusOf.get(entityId);
+          if (radius === undefined || !(radius > 0)) {
+            problems.push(`Particle element ${entityId} has no positive RADIUS.`);
+            continue;
+          }
+          ids.push(block.connectivity[c]);
+          values.push(radius);
+        }
+      }
+      if (problems.length === 0) {
+        fields = [
+          ...fields.filter((f) => f !== elemental),
+          {
+            kind: "Nodal",
+            variable: "RADIUS",
+            components: 1,
+            numericType: "float",
+            ids: Int32Array.from(ids),
+            values: Float64Array.from(values),
+          },
+        ];
+      }
+    } else if (elemental) {
+      fields = fields.filter((f) => f !== elemental);
+    }
+  }
+
+  if (problems.length > 0) {
+    throw new Error(
+      `The "${spec.label}" mesh file cannot be written, so no case files were written:\n- ${[...new Set(problems)].join("\n- ")}`
+    );
+  }
+
+  // Prune to what survived: dropped blocks take their SubModelPart listings
+  // and (with dropUnnamedBlocks) their now-orphan nodes with them, so a
+  // particles file holds exactly the seeded spheres' nodes.
+  const referencedNodes = new Set<number>();
+  const keptElementIds = new Set<number>();
+  const keptConditionIds = new Set<number>();
+  for (const block of blocks) {
+    for (const id of block.entityIds) (block.kind === "Elements" ? keptElementIds : keptConditionIds).add(id);
+    for (const id of block.connectivity) referencedNodes.add(id);
+  }
+  const pruneTree = (part: SubModelPart): SubModelPart => ({
+    ...part,
+    nodeIds: Int32Array.from([...part.nodeIds].filter((id) => referencedNodes.has(id))),
+    elementIds: Int32Array.from(
+      [...part.elementIds].filter((id) => !droppedElementIds.has(id) && (!spec.flipElementsToConditions || !flippedIds.has(id))),
+    ),
+    conditionIds: Int32Array.from(
+      [...new Set([...part.conditionIds.filter((id) => !droppedConditionIds.has(id)), ...[...part.elementIds].filter((id) => flippedIds.has(id))])],
+    ),
+    children: part.children.map(pruneTree),
+  });
+  let nodeIds = model.nodeIds;
+  let coords = model.coords;
+  if (spec.dropUnnamedBlocks && (droppedElementIds.size > 0 || droppedConditionIds.size > 0)) {
+    const keepRows: number[] = [];
+    for (let i = 0; i < model.nodeCount; i++) {
+      if (referencedNodes.has(model.nodeIds[i])) keepRows.push(i);
+    }
+    nodeIds = Int32Array.from(keepRows.map((i) => model.nodeIds[i]));
+    coords = Float32Array.from(keepRows.flatMap((i) => [model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]));
+    const filterField = (f: (typeof fields)[number]) => {
+      const keep = f.kind === "Nodal" ? referencedNodes : f.kind === "Elemental" ? keptElementIds : keptConditionIds;
+      const rows: number[] = [];
+      f.ids.forEach((id, i) => {
+        if (keep.has(id)) rows.push(i);
+      });
+      if (rows.length === f.ids.length) return f;
+      return {
+        ...f,
+        ids: Int32Array.from(rows.map((i) => f.ids[i])),
+        values: Float64Array.from(rows.flatMap((i) => [...f.values.subarray(i * f.components, (i + 1) * f.components)])),
+        ...(f.fixed ? { fixed: Uint8Array.from(rows.map((i) => f.fixed![i])) } : {}),
+      };
+    };
+    fields = fields.map(filterField).filter((f) => f.ids.length > 0);
+  }
+  return {
+    model: {
+      ...model,
+      nodeCount: nodeIds.length,
+      nodeIds,
+      coords,
+      blocks,
+      subModelParts: model.subModelParts.map(pruneTree),
+      fields,
+    },
+    renames,
+  };
 }
 
 /**
@@ -195,6 +373,36 @@ export function planCaseMesh(
       renames: domainMeshes.flatMap((m) => m.renames),
       warnings,
       domainMeshes,
+      splitMeshes: [],
+    };
+  }
+  if (decl.splitMeshFiles && decl.splitMeshFiles.length > 0) {
+    // Roadmap item 69 (DEM): the solver reads several files named from the
+    // case stem, one slice per declared tag. A tag whose conditions have no
+    // assignment is skipped — the solver treats a missing file as absent
+    // input, so an all-particles case writes no walls file.
+    const splitMeshes: DomainMesh[] = [];
+    for (const spec of decl.splitMeshFiles) {
+      const own = state.assignments.filter((a) => spec.conditionIds.includes(a.conditionId));
+      if (own.length === 0) continue;
+      const paths = own.map((a) => a.smpPath);
+      const slice = extractSubModelParts(caseModel, paths, { keepTree: true });
+      if (!slice) {
+        warnings.push(`"${spec.label}": none of its assigned SubModelParts exist in the mesh, so its mesh file is empty.`);
+      }
+      const base = slice ?? { ...model, nodeCount: 0, nodeIds: new Int32Array(0), coords: new Float32Array(0), blocks: [], subModelParts: [], fields: [] };
+      const adaptedSlice = adaptSplitMesh(base, spec, domainSize);
+      splitMeshes.push({ domainId: spec.id, stem: `${stem}${spec.tag}`, model: adaptedSlice.model, renames: adaptedSlice.renames });
+    }
+    return {
+      caseModel,
+      caseStem: stem,
+      shouldWriteMesh: false,
+      domainSize,
+      renames: [...adapted.renames, ...splitMeshes.flatMap((m) => m.renames)],
+      warnings,
+      domainMeshes: [],
+      splitMeshes,
     };
   }
   // An initial condition sampled from a field is written as NodalData in the
@@ -214,5 +422,6 @@ export function planCaseMesh(
     renames: adapted.renames,
     warnings,
     domainMeshes: [],
+    splitMeshes: [],
   };
 }

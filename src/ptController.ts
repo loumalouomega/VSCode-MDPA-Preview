@@ -670,11 +670,25 @@ export class PtController {
           `Meshes written for ${runtime.decl.name}: ${plan.domainMeshes.map((m) => `${m.stem}.mdpa`).join(", ")}; the source file stays untouched.`
         );
       }
-      const solverMesh = path.join(caseDir, `${plan.domainMeshes[0]?.stem ?? plan.caseStem}.mdpa`);
+      // A problemtype whose solver reads several named mesh files (DEM,
+      // roadmap item 69) writes its split slices the same way.
+      const splitStems: string[] = [];
+      for (const dm of plan.splitMeshes) {
+        const splitPath = path.join(caseDir, `${dm.stem}.mdpa`);
+        fs.writeFileSync(splitPath, writeMdpa(dm.model));
+        files.push(`${dm.stem}.mdpa`);
+        splitStems.push(splitPath);
+      }
+      if (plan.splitMeshes.length > 0) {
+        vscode.window.showInformationMessage(
+          `Meshes written for ${runtime.decl.name}: ${plan.splitMeshes.map((m) => `${m.stem}.mdpa`).join(", ")}; the source file stays untouched.`
+        );
+      }
+      const solverMesh = path.join(caseDir, `${plan.domainMeshes[0]?.stem ?? plan.splitMeshes[0]?.stem ?? plan.caseStem}.mdpa`);
       const generating = resolveStateRestart(caseDir, state, solverMesh);
       const out = await generateCase(runtime, caseModel, generating, plan.caseStem);
       const ppPath = path.join(caseDir, out.primaryDocumentName);
-      const domainStems = plan.domainMeshes.map((m) => path.join(caseDir, `${m.stem}.mdpa`));
+      const domainStems = [...plan.domainMeshes.map((m) => path.join(caseDir, `${m.stem}.mdpa`)), ...splitStems];
       const handoff = this.handoff();
       const prepared = writePreparedCase({ directory: caseDir, sourcePath: meshPath, restart: restartIdentity(caseDir, generating),
         solverMeshPath: domainStems[0] ?? path.join(caseDir, `${plan.caseStem}.mdpa`), runtime, state,

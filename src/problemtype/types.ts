@@ -551,6 +551,14 @@ export interface ProblemtypeDeclaration {
    * boundary cells of the right dimension, or a pair that does not overlap.
    */
   couplingInterfaces?: CouplingInterfaceSpec[];
+  /**
+   * Extra mesh files the solver reads beside the main one (roadmap item 69:
+   * the DEM stage reads `<problem_name>DEM.mdpa`, `<problem_name>DEM_FEM_boundary.mdpa`
+   * and friends). Generate slices the parts assigned to `conditionIds` into
+   * `<stem><tag>.mdpa`; a file whose conditions have no assignment is skipped
+   * (the DEM stage treats a missing file as "not found. Continuing.").
+   */
+  splitMeshFiles?: SplitMeshFileSpec[];
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**
@@ -560,6 +568,40 @@ export interface ProblemtypeDeclaration {
    */
   meshNaming?: MeshNamingSpec;
   output: OutputSpec;
+}
+
+/**
+ * One split mesh file of a problemtype whose solver reads several `.mdpa`
+ * inputs derived from one problem name (roadmap item 69, DEM). The parts are
+ * sliced from the assignments of `conditionIds`; `blockNames` renames the
+ * slice's blocks by shape key ("3D1N", "3D3N"), and with
+ * `flipElementsToConditions` the slice's element blocks become conditions
+ * (a DEM wall's surface cells are read as `RigidFace*` conditions).
+ */
+export interface SplitMeshFileSpec {
+  id: string;
+  label: string;
+  /** File tag appended to the case stem: the file is `<stem><tag>.mdpa`. */
+  tag: string;
+  /** Condition ids whose assignments name the parts sliced into this file. */
+  conditionIds: string[];
+  /** Exact solver block name per shape key, per block kind. */
+  blockNames?: { elements?: { [shape: string]: string }; conditions?: { [shape: string]: string } };
+  /** Emit the slice's element blocks as conditions (DEM FEM walls). */
+  flipElementsToConditions?: boolean;
+  /**
+   * Drop blocks whose shape has no declared name instead of refusing, and
+   * prune the slice to the nodes/entities that remain (DEM particles: the
+   * seeded spheres sit in the part beside the background volume cells they
+   * were seeded into, and only the spheres belong in the file).
+   */
+  dropUnnamedBlocks?: boolean;
+  /**
+   * Derive a Nodal `RADIUS` field from an Elemental one (DEM spheres: the
+   * seeded mesh carries the radius per element, the DEM reader wants it per
+   * node). An existing Nodal `RADIUS` is kept; neither present refuses.
+   */
+  nodalRadiusFromElemental?: boolean;
 }
 
 /** One coupling interface: the label refusals use and its two side conditions. */
@@ -795,6 +837,15 @@ export interface ProblemtypeHooks {
   ): JsonObject | undefined | null | Promise<JsonObject | undefined | null>;
   /** Last-chance mutation of the assembled ProjectParameters document. */
   postProcess?(projectParameters: JsonObject, ctx: GenContext): JsonObject | Promise<JsonObject>;
+  /**
+   * Replaces the materials document `buildMaterials` would write (roadmap
+   * item 69: the DEM materials schema — deduplicated materials, pair
+   * relations and an assignation table — is not the per-SubModelPart
+   * properties shape). Throwing refuses Generate with the message; the
+   * returned document is written under `materialsFileName` and hashed into
+   * the preparation record like any other.
+   */
+  materialsDocument?(ctx: GenContext): JsonObject | Promise<JsonObject>;
   /** Replaces the default MainKratos.py text. */
   mainScript?(ctx: GenContext): string | Promise<string>;
   /**
@@ -825,6 +876,8 @@ export interface ProblemtypeRuntime {
   mainScript(ctx: GenContext): Promise<string>;
   extraFiles(ctx: GenContext, materials: JsonObject): Promise<{ name: string; content: string }[]>;
   validate(ctx: GenContext): Promise<string[]>;
+  /** The custom materials document hook, when the problemtype declares one. */
+  materialsDocument?(ctx: GenContext): Promise<JsonObject | undefined>;
 }
 
 /** One path an additional-settings patch changed (roadmap item 80). */
