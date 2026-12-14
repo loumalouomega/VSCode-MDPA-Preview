@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.57.0] - 2026-12-14
+
+### Added
+
+- **Shake-table harmonic sweep (roadmap item 110, probe passed).** Structural gains a **Base excitation** condition: per-node inertial loads −m·a (lumped masses) emitted as `POINT_LOAD` values on a sibling part, frequency range mapped onto the sweep's time stepping (modal harmonic reads TIME as frequency); refused by name without harmonic analysis, damping, a valid range, or a density. Reading: `frequencyResponse` core (peak displacement/acceleration and von Mises amplitude per frequency/region, nearest-eigenvalue annotation, past-the-highest-mode flag) wired as MCP `mesh_frequency_response` and the `frequencyResponse` plot preset (inline log–log). Tests: `shakeTable.test.ts`, parity; the cantilever acceptance run remains pending.
+
 ## [5.56.0] - 2026-12-14
 
 ### Added
@@ -1754,7 +1760,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.57.0...HEAD
+[5.57.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.56.0...v5.57.0
 [5.56.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.55.0...v5.56.0
 [5.55.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.54.0...v5.55.0
 [5.54.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.53.0...v5.54.0
