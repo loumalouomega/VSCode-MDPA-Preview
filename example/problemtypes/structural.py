@@ -248,6 +248,18 @@ def validate(ctx):
     if ctx["values"].get("solverType") == "harmonic_analysis" and ctx["values"].get("harmonicType", "modal") == "direct":
         if not any(a["conditionId"] == "pointLoad" for a in ctx["assignments"]):
             problems.append('Direct harmonic analysis assembles its real load from point loads, so assign at least one "Point load".')
+    thermal_materials = [m for m in ctx["materials"] if m["lawId"].startswith("thermal_")]
+    if thermal_materials:
+        solver_type = ctx["values"].get("solverType", "static")
+        if solver_type in ("eigen_value", "harmonic_analysis"):
+            problems.append(f'Thermal laws: a thermal strain has no meaning in an {"eigenvalue" if solver_type == "eigen_value" else "harmonic"} linearization — use a static or dynamic analysis, or drop the thermal law.')
+        if not any(a["conditionId"] == "temperature" for a in ctx["assignments"]):
+            for m in thermal_materials:
+                problems.append(f'Thermal law on "{m["smpPath"]}": the law reads the nodal TEMPERATURE field, so assign a "Temperature" condition first (a constant, or from field).')
+        for m in thermal_materials:
+            alpha = m["values"].get("THERMAL_EXPANSION_COEFFICIENT")
+            if isinstance(alpha, (int, float)) and alpha < 0:
+                problems.append(f'Thermal law on "{m["smpPath"]}": THERMAL_EXPANSION_COEFFICIENT {alpha} is negative — the thermal laws refuse a negative value.')
     return problems
 
 
@@ -443,6 +455,22 @@ CONDITIONS = [
                   },
               },
               category="initial", icon="ptInitial"),
+    condition("temperature", "Temperature", list="constraints_process_list", target="any",
+              fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
+                      field("constrained", "Fixed", "bool", default=False)],
+              process_template={
+                  "python_module": "assign_scalar_variable_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignScalarVariableProcess",
+                  "Parameters": {
+                      "model_part_name": "$path",
+                      "variable_name": "TEMPERATURE",
+                      "interval": [0, 0],
+                      "constrained": "$field:constrained",
+                      "value": "$field:value",
+                  },
+              },
+              help="Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.", category="initial", icon="ptInitial"),
     condition("selfWeight", "Self weight", list="loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
@@ -605,6 +633,38 @@ MATERIAL_LAWS = [
                             field("POISSON_RATIO", "Poisson ratio", "number", default=0.29)],
                  group="Elastic",
                  when={"field": "elementBase", "one_of": ["AxisymSmallDisplacementElement", "AxisymTotalLagrangianElement", "AxisymUpdatedLagrangianElement"]},
+                 domain_size=2),
+    material_law("thermal_elastic_3d", "ThermalElasticIsotropic3D",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism", "ShellThinElementCorotational", "ShellThickElementCorotational", "ShellThinElement", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]},
+                 domain_size=3),
+    material_law("thermal_plane_strain", "ThermalLinearPlaneStrain",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THICKNESS", "Thickness [m]", "number", default=1, unit="m"),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism"]},
+                 domain_size=2),
+    material_law("thermal_plane_stress", "ThermalLinearPlaneStress",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THICKNESS", "Thickness [m]", "number", default=1, unit="m"),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism"]},
                  domain_size=2),
     material_law("beam_2d", "BeamConstitutiveLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),

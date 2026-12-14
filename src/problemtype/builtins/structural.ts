@@ -16,7 +16,7 @@
  */
 
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
-import { STRUCTURAL_MAIN_KRATOS_PY } from "../mainKratosTemplate";
+import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
@@ -175,6 +175,13 @@ const DENSITY = { id: "DENSITY", label: "Density [kg/m³]", type: "number" as co
 const YOUNG = { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number" as const, default: 2.1e11, unit: "Pa" };
 const POISSON = { id: "POISSON_RATIO", label: "Poisson ratio", type: "number" as const, default: 0.29 };
 const ELASTIC = [DENSITY, YOUNG, POISSON];
+// Thermal laws (ConstitutiveLawsApplication, roadmap item 68): the law's own
+// Check() requires THERMAL_EXPANSION_COEFFICIENT >= 0 and REFERENCE_TEMPERATURE
+// in the material properties, and interpolates nodal TEMPERATURE at the Gauss
+// points. Probe recorded in doc/roadmap.md item 68.
+const THERMAL_EXPANSION = { id: "THERMAL_EXPANSION_COEFFICIENT", label: "Thermal expansion [1/K]", type: "number" as const, default: 1.2e-5, unit: "1/K" };
+const REFERENCE_TEMPERATURE = { id: "REFERENCE_TEMPERATURE", label: "Reference temperature [K]", type: "number" as const, default: 293.15, unit: "K" };
+const THERMAL = [THERMAL_EXPANSION, REFERENCE_TEMPERATURE];
 const THICKNESS = { id: "THICKNESS", label: "Thickness [m]", type: "number" as const, default: 1.0, unit: "m" };
 const CROSS_AREA = { id: "CROSS_AREA", label: "Cross area [m²]", type: "number" as const, default: 1.0, unit: "m²" };
 const I22 = { id: "I22", label: "Bending inertia I22 [m⁴]", type: "number" as const, default: 1.0, unit: "m⁴" };
@@ -559,6 +566,17 @@ export const structural = defineProblemtype(
         interval: INITIAL,
         fixed: false,
       }),
+      scalarConstraint("TEMPERATURE", {
+        id: "temperature",
+        label: "Temperature",
+        unit: "K",
+        dflt: 293.15,
+        category: "initial",
+        icon: "ptInitial",
+        interval: INITIAL,
+        fixed: false,
+        help: "Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.",
+      }),
       vectorByDirection("VOLUME_ACCELERATION", {
         id: "selfWeight",
         label: "Self weight",
@@ -661,6 +679,12 @@ export const structural = defineProblemtype(
         when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_axisym", name: "LinearElasticAxisym2DLaw", domainSize: 2, group: "Elastic",
         when: forFormulations(...ofKind("axisym")), variables: ELASTIC },
+      { id: "thermal_elastic_3d", name: "ThermalElasticIsotropic3D", domainSize: 3, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: [...ELASTIC, ...THERMAL] },
+      { id: "thermal_plane_strain", name: "ThermalLinearPlaneStrain", domainSize: 2, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
+      { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
         when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, CROSS_AREA, I33] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
@@ -758,7 +782,7 @@ export const structural = defineProblemtype(
     output: { nodalDefaults: ["DISPLACEMENT", "REACTION"], gaussDefaults: ["VON_MISES_STRESS"] },
   },
   {
-    mainScript: () => STRUCTURAL_MAIN_KRATOS_PY,
+    mainScript: (ctx) => structuralMainKratosPy(ctx),
     solverSettings: (v, ctx) => {
       const type = asStr(v.solverType, "static");
       const dynamic = type === "dynamic";
@@ -893,6 +917,27 @@ export const structural = defineProblemtype(
       if (asStr(ctx.values.solverType, "static") === "harmonic_analysis" && asStr(ctx.values.harmonicType, "modal") === "direct") {
         if (!ctx.assignments.some((a) => a.conditionId === "pointLoad")) {
           problems.push(`Direct harmonic analysis assembles its real load from point loads, so assign at least one "Point load".`);
+        }
+      }
+      // Thermal laws (roadmap item 68): the pinned law's Check refuses a
+      // missing TEMPERATURE variable and a negative expansion coefficient;
+      // refuse both here, by name, before the solver would.
+      const thermalMaterials = ctx.materials.filter((m) => m.lawId.startsWith("thermal_"));
+      if (thermalMaterials.length > 0) {
+        const solverType = asStr(ctx.values.solverType, "static");
+        if (solverType === "eigen_value" || solverType === "harmonic_analysis") {
+          problems.push(`Thermal laws: a thermal strain has no meaning in an ${solverType === "eigen_value" ? "eigenvalue" : "harmonic"} linearization — use a static or dynamic analysis, or drop the thermal law.`);
+        }
+        if (!ctx.assignments.some((a) => a.conditionId === "temperature")) {
+          for (const m of thermalMaterials) {
+            problems.push(`Thermal law on "${m.smpPath}": the law reads the nodal TEMPERATURE field, so assign a "Temperature" condition first (a constant, or from field).`);
+          }
+        }
+        for (const m of thermalMaterials) {
+          const alpha = m.values.THERMAL_EXPANSION_COEFFICIENT;
+          if (typeof alpha === "number" && alpha < 0) {
+            problems.push(`Thermal law on "${m.smpPath}": THERMAL_EXPANSION_COEFFICIENT ${alpha} is negative — the thermal laws refuse a negative value.`);
+          }
         }
       }
       return problems;

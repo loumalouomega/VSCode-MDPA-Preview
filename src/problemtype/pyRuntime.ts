@@ -21,7 +21,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { validateDeclaration, resolveProcessTemplate } from "./api";
-import { monitoredMainScript, CONVERGENCE_ADAPTERS, driverTemplateScript } from "./mainKratosTemplate";
+import { monitoredMainScript, CONVERGENCE_ADAPTERS, driverTemplateScript, structuralMainKratosPy } from "./mainKratosTemplate";
 import { trackEngine } from "../engineActivity";
 import {
   GenContext,
@@ -152,6 +152,7 @@ function wrapRuntime(
       const result = call("mainScript", { ctx });
       // Shipped Python counterparts use the identical builtin monitor.
       const builtin = decl.id.replace(/_py$/, "");
+      if (builtin === "structural" && result === undefined) return structuralMainKratosPy(ctx);
       if (decl.id.endsWith("_py") && CONVERGENCE_ADAPTERS[builtin] && result === undefined) return monitoredMainScript(builtin);
       return result !== undefined ? (JSON.parse(result) as string) : driverTemplateScript(decl);
     },
