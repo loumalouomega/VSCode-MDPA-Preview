@@ -200,6 +200,17 @@ List: `constraints_process_list` — marks a SubModelPart, emits no process
 | --- | --- | --- | --- | --- | --- |
 | `masterPart` | Master part | smp |  |  |  |
 
+### Cyclic symmetry (`cyclicLink`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `masterPart` | Master part | smp |  |  |  |
+| `axis` | Rotation axis | enum | `"z"` |  | x, y, z |
+| `angle` | Sector angle [deg] | number | `90` | ° |  |
+| `tolerance` | Pairing tolerance [m] | number | `0` | m |  |
+
 ### Centrifugal load (`centrifugal`)
 
 List: `loads_process_list`

@@ -163,7 +163,7 @@ export function conditionGlyphs(
       else supports.push(...pts);
       continue;
     }
-    if (cond.id === "rigidLink") {
+    if (cond.id === "rigidLink" || cond.id === "cyclicLink") {
       const masterPath = typeof a.values.masterPart === "string" ? a.values.masterPart : "";
       const pts = masterPath ? partNodePositions(model, masterPath, MAX_SUPPORTS_PER_ASSIGNMENT) : undefined;
       if (!pts) notes.push(`${label}: master part "${masterPath || "(none)"}" has no nodes in this mesh — nothing drawn.`);

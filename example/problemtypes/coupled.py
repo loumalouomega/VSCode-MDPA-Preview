@@ -1559,6 +1559,15 @@ STRUCTURE_CONDITIONS = [
 
               },
               help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("s_cyclicLink", "Cyclic symmetry", list="structure_constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp"),
+                      field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("angle", "Sector angle [deg]", "number", default=90, unit="°"),
+                      field("tolerance", "Pairing tolerance [m]", "number", default=0, unit="m")],
+              process_template={
+
+              },
+              help="Ties this cut face to the master cut rotated by the sector angle about the axis (360/count for equal sectors): u_slave = R·u_master through LinearMasterSlaveConstraint rows (roadmap item 99). Nodes pair by rotated position; an unmatched node refuses the link. Pair with the Sector repeat view to see the full ring.", category="constraints", icon="ptConstraint", no_process=True),
     condition("s_centrifugal", "Centrifugal load", list="structure_loads_process_list", target="volume",
               fields=[field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
                       field("omega", "Angular velocity [rad/s]", "number", default=0, unit="rad/s")],
@@ -2324,7 +2333,7 @@ FSI_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",
@@ -2683,7 +2692,7 @@ COSIM_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_cyclicLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",

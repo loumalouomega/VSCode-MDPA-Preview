@@ -628,6 +628,33 @@ export const structural = defineProblemtype(
         help: "Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.",
       },
       {
+        id: "cyclicLink",
+        label: "Cyclic symmetry",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "masterPart", label: "Master part", type: "smp" },
+          {
+            id: "axis",
+            label: "Rotation axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "angle", label: "Sector angle [deg]", type: "number", default: 90, unit: "°" },
+          { id: "tolerance", label: "Pairing tolerance [m]", type: "number", default: 0, unit: "m" },
+        ],
+        processTemplate: {},
+        help: "Ties this cut face to the master cut rotated by the sector angle about the axis (360/count for equal sectors): u_slave = R·u_master through LinearMasterSlaveConstraint rows (roadmap item 99). Nodes pair by rotated position; an unmatched node refuses the link. Pair with the Sector repeat view to see the full ring.",
+      },
+      {
         id: "centrifugal",
         label: "Centrifugal load",
         list: "loads_process_list",
@@ -1061,6 +1088,12 @@ export const structural = defineProblemtype(
           const master = asStr(a.values.masterPart, "");
           if (!master) problems.push(`Rigid link on "${a.smpPath}": name the master part.`);
           else if (master === a.smpPath) problems.push(`Rigid link on "${a.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+        } else if (a.conditionId === "cyclicLink") {
+          const master = asStr(a.values.masterPart, "");
+          if (!master) problems.push(`Cyclic symmetry on "${a.smpPath}": name the master part.`);
+          else if (master === a.smpPath) problems.push(`Cyclic symmetry on "${a.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+          const angle = asNum(a.values.angle, 0);
+          if (!(angle !== 0 && Math.abs(angle) < 360)) problems.push(`Cyclic symmetry on "${a.smpPath}": give a sector angle in degrees, not 0 or a full turn.`);
         } else if (a.conditionId === "centrifugal") {
           // Any finite omega is authorable (0 is a no-op load, stated by the value itself).
         }
