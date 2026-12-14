@@ -96,6 +96,7 @@ import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
 import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
+import { probeCompanion } from "../problemtype/companionProbe";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -4209,10 +4210,27 @@ async function saveSelectionAsRule(
  * file. UI-exempt features have no entry here; every mesh tool's format
  * vocabulary does.
  */
-export async function meshCapabilities(): Promise<object> {
+export async function meshCapabilities(args: { companionPython?: string } = {}): Promise<object> {
   const viewTemplates = discoverViewTemplates([process.cwd()], DEFAULT_RECIPE_PRESET_PATHS);
+  const caps = await getMeshCapabilities();
+  // Optional Python companion discovery (roadmap item 11): what the
+  // configured Python can import beyond the WASM build, and which writers
+  // only it has. Absence is reported, never dressed up as availability.
+  const companionPython = args.companionPython || process.env.MDPA_PYTHON_COMPANION || defaultPythonPath(process.platform);
+  const companion = await probeCompanion({ python: companionPython });
+  const companionWriters = [...new Set([...(companion.meshio?.writers ?? []), ...(companion.meshioplusplus?.writers ?? [])])].sort();
+  const wasmWriters = new Set(caps.live.writers);
   return {
-    ...await getMeshCapabilities(),
+    ...caps,
+    pythonCompanion: {
+      python: companionPython,
+      available: companion.available,
+      ...(companion.unavailable ? { unavailable: companion.unavailable } : {}),
+      ...(companion.meshio ? { meshio: companion.meshio } : {}),
+      ...(companion.meshioplusplus ? { meshioplusplus: companion.meshioplusplus } : {}),
+      ...(companion.zarr ? { zarr: companion.zarr } : {}),
+      onlyCompanionWriters: companionWriters.filter((w) => !wasmWriters.has(w)),
+    },
     // Named view templates found under <cwd>/.kratos/recipes/views (item 65).
     viewTemplates: {
       directory: `${DEFAULT_RECIPE_PRESET_PATHS[0]}/views`,
