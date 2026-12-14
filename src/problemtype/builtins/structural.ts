@@ -95,6 +95,11 @@ const FORMULATIONS: FormulationSpec[] = [
 const ofKind = (...kinds: FormulationKind[]): string[] =>
   FORMULATIONS.filter((f) => kinds.includes(f.kind)).map((f) => f.value);
 
+/** Formulations carrying ROTATION dofs (rigid-link rotation rows, item 95). */
+export const STRUCTURAL_ROTATION_FORMULATIONS: ReadonlySet<string> = new Set(
+  FORMULATIONS.filter((f) => f.rotation === true).map((f) => f.value)
+);
+
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
 
@@ -577,6 +582,86 @@ export const structural = defineProblemtype(
         fixed: false,
         help: "Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.",
       }),
+      {
+        id: "spring",
+        label: "Spring",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          { id: "stiffness", label: "Stiffness [N/m]", type: "vector3", default: [0, 0, 1000] },
+          { id: "damping", label: "Damping ratio", type: "vector3", default: [0, 0, 0] },
+          { id: "rotationalStiffness", label: "Rotational stiffness [N·m/rad]", type: "vector3", default: [0, 0, 0] },
+          { id: "rotationalDamping", label: "Rotational damping ratio", type: "vector3", default: [0, 0, 0] },
+          { id: "partnerPart", label: "Partner part (blank = ground)", type: "smp" },
+        ],
+        processTemplate: {},
+        help: "SpringDamper elements from this part's nodes to the partner part's nodes (by order), or to a fixed ground node when no partner is named (roadmap item 95). Emitted into the case mesh as a sibling part.",
+      },
+      {
+        id: "pointMass",
+        label: "Point mass",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          { id: "mass", label: "Mass per node [kg]", type: "number", default: 1, unit: "kg" },
+          { id: "inertia", label: "Rotational inertia [kg·m²]", type: "number", default: 0, unit: "kg·m²" },
+        ],
+        processTemplate: {},
+        help: "NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.",
+      },
+      {
+        id: "rigidLink",
+        label: "Rigid link",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [{ id: "masterPart", label: "Master part", type: "smp" }],
+        processTemplate: {},
+        help: "Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.",
+      },
+      {
+        id: "centrifugal",
+        label: "Centrifugal load",
+        list: "loads_process_list",
+        target: "volume",
+        category: "loads",
+        icon: "ptGravity",
+        fields: [
+          {
+            id: "axis",
+            label: "Rotation axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "omega", label: "Angular velocity [rad/s]", type: "number", default: 0, unit: "rad/s" },
+        ],
+        processTemplate: {
+          python_module: "assign_vector_variable_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: "AssignVectorVariableProcess",
+          Parameters: {
+            model_part_name: "$path",
+            variable_name: "VOLUME_ACCELERATION",
+            interval: [0, "End"],
+            constrained: [false, false, false],
+            value: [0, 0, 0],
+          },
+        },
+        help: "Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.",
+      },
       vectorByDirection("VOLUME_ACCELERATION", {
         id: "selfWeight",
         label: "Self weight",
@@ -890,6 +975,30 @@ export const structural = defineProblemtype(
     // everything else uses its template.
     buildProcess: (cond, a, ctx) => {
       if (cond.id === "movingLoad") return movingLoadProcess(cond, a, ctx);
+      if (cond.id === "centrifugal") {
+        // ω²·r about the chosen axis through the origin, as per-component
+        // Kratos functions on VOLUME_ACCELERATION (roadmap item 98).
+        const axis = asStr(a.values.axis, "z");
+        const omega = asNum(a.values.omega, 0);
+        const w2 = omega * omega;
+        const perp = axis === "x" ? ["y", "z"] : axis === "y" ? ["x", "z"] : ["x", "y"];
+        const value = [0, 1, 2].map((i) => {
+          const comp = "xyz"[i];
+          return perp.includes(comp) ? `${w2}*${comp}` : 0;
+        });
+        return {
+          python_module: "assign_vector_variable_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: "AssignVectorVariableProcess",
+          Parameters: {
+            model_part_name: dottedModelPart(ctx.modelPartName, a.smpPath),
+            variable_name: "VOLUME_ACCELERATION",
+            interval: [0, "End"],
+            constrained: [false, false, false],
+            value,
+          },
+        } as JsonObject;
+      }
       if (cond.emit !== undefined) {
         const resolved = resolveProcessTemplate(cond, a, ctx) as { Parameters: JsonObject };
         resolved.Parameters.model_part_name = dottedModelPart(
@@ -938,6 +1047,22 @@ export const structural = defineProblemtype(
           if (typeof alpha === "number" && alpha < 0) {
             problems.push(`Thermal law on "${m.smpPath}": THERMAL_EXPANSION_COEFFICIENT ${alpha} is negative — the thermal laws refuse a negative value.`);
           }
+        }
+      }
+      // Discrete conditions (roadmap item 95): values the emission would refuse.
+      for (const a of ctx.assignments) {
+        if (a.conditionId === "spring") {
+          const k = asVec3(a.values.stiffness);
+          if (!k || norm3(k) < 1e-12) problems.push(`Spring on "${a.smpPath}": give a non-zero stiffness vector.`);
+        } else if (a.conditionId === "pointMass") {
+          const m = asNum(a.values.mass, 0);
+          if (!(m > 0)) problems.push(`Point mass on "${a.smpPath}": the mass must be positive.`);
+        } else if (a.conditionId === "rigidLink") {
+          const master = asStr(a.values.masterPart, "");
+          if (!master) problems.push(`Rigid link on "${a.smpPath}": name the master part.`);
+          else if (master === a.smpPath) problems.push(`Rigid link on "${a.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+        } else if (a.conditionId === "centrifugal") {
+          // Any finite omega is authorable (0 is a no-op load, stated by the value itself).
         }
       }
       return problems;

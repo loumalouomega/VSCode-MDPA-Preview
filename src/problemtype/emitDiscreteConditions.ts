@@ -1,0 +1,360 @@
+/**
+ * Discrete-condition emission for springs, point masses and rigid links
+ * (roadmap item 95).
+ *
+ * The assigned parts rarely carry the elements Kratos assembles, so — like the
+ * load conditions of `emitLoadConditions.ts` — assigning one of these
+ * conditions synthesizes its elements into a sibling SubModelPart
+ * (`<part><Sibling>`), with a fresh Properties set carrying the constants:
+ *  - Spring: `SpringDamperElement{2,3}D2N` pairs (part node → partner part
+ *    node by order, or → a synthesized fixed ground node), properties
+ *    `NODAL_DISPLACEMENT_STIFFNESS` (+ optional rotational/damping twins).
+ *  - Point mass: `NodalConcentratedElement{2,3}D1N` per part node, properties
+ *    `NODAL_MASS` (+ optional `NODAL_INERTIA`).
+ *  - Rigid link: `LinearMasterSlaveConstraint` rows tying each slave node to
+ *    its master counterpart (translation always; rotation rows when the
+ *    formulation carries ROTATION dofs). No sibling part: constraints live in
+ *    their own blocks, and the slave part gains the constraint ids.
+ *
+ * Pure module: no vscode / DOM imports. The input model is never mutated.
+ */
+
+import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
+import { ConstraintBlock } from "../parser/constraintsParser";
+import type { PropertySet } from "../parser/propertiesParser";
+import { findSubModelPart, subModelPartNodeIds } from "../parser/subModelPartExtract";
+import { siblingPathFor } from "./emitLoadConditions";
+import type { Assignment, JsonValue } from "./types";
+
+export interface DiscreteEmitRequest {
+  smpPath: string;
+  conditionId: string;
+  values: Record<string, JsonValue>;
+}
+
+export interface DiscreteEmitOptions {
+  domainSize: 2 | 3;
+  /** The formulation carries ROTATION dofs (rigid-link rotation rows). */
+  rotationDofs: boolean;
+}
+
+export interface DiscreteEmitResult {
+  model: MdpaModel;
+  added: { path: string; elements: number; name: string }[];
+  warnings: string[];
+}
+
+const parentPathOf = (path: string): string =>
+  path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+
+function insertUnder(parts: SubModelPart[], parentPath: string, sibling: SubModelPart): SubModelPart[] {
+  if (parentPath === "") return [...parts, sibling];
+  return parts.map((p) =>
+    p.path === parentPath
+      ? { ...p, children: [...p.children, sibling] }
+      : { ...p, children: insertUnder(p.children, parentPath, sibling) }
+  );
+}
+
+function partNodesSorted(model: MdpaModel, part: SubModelPart): number[] {
+  const set = subModelPartNodeIds(model, part.path);
+  return set ? [...set].sort((a, b) => a - b) : [];
+}
+
+const asNum = (v: JsonValue | undefined): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+const asVec3 = (v: JsonValue | undefined): number[] | undefined =>
+  Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x))
+    ? (v as number[]).slice()
+    : undefined;
+
+const asStr = (v: JsonValue | undefined): string | undefined =>
+  typeof v === "string" && v.trim() ? v.trim() : undefined;
+
+function nextPropertyId(model: MdpaModel): number {
+  let id = 0;
+  for (const p of model.properties ?? []) id = Math.max(id, p.id);
+  return id + 1;
+}
+
+function nextElementId(model: MdpaModel): number {
+  let id = 1;
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements") continue;
+    for (const e of block.entityIds) id = Math.max(id, e + 1);
+  }
+  return id;
+}
+
+function nextConstraintId(model: MdpaModel): number {
+  let id = 1;
+  for (const block of model.constraints ?? []) for (const row of block.rows) if (row.kind === "linear") id = Math.max(id, row.id + 1);
+  return id;
+}
+
+function nodePos(model: MdpaModel, id: number): [number, number, number] | undefined {
+  for (let i = 0; i < model.nodeCount; i++) {
+    if (model.nodeIds[i] === id) return [model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]];
+  }
+  return undefined;
+}
+
+/** Appends a fixed ground node + its DISPLACEMENT NodalData row; returns its id. */
+function addGroundNode(model: MdpaModel, at: [number, number, number]): { model: MdpaModel; id: number } {
+  let maxId = 0;
+  for (const id of model.nodeIds) maxId = Math.max(maxId, id);
+  const id = maxId + 1;
+  const nodeIds = Int32Array.from([...model.nodeIds, id]);
+  const coords = Float32Array.from([...model.coords, at[0], at[1], at[2]]);
+  const dispAt = model.fields.findIndex((f) => f.kind === "Nodal" && f.variable === "DISPLACEMENT");
+  let fields = model.fields;
+  if (dispAt >= 0 && model.fields[dispAt].components === 3) {
+    const prev = model.fields[dispAt];
+    const fixed = prev.fixed ? Uint8Array.from(prev.fixed) : new Uint8Array(prev.ids.length);
+    const nf = Uint8Array.from([...fixed, 1]);
+    const grown = { ...prev, ids: Int32Array.from([...prev.ids, id]), values: Float64Array.from([...prev.values, 0, 0, 0]), fixed: nf };
+    fields = fields.map((f, i) => (i === dispAt ? grown : f));
+  } else {
+    fields = [
+      ...fields,
+      {
+        kind: "Nodal" as const,
+        variable: "DISPLACEMENT",
+        components: 3,
+        ids: Int32Array.from([id]),
+        values: Float64Array.from([0, 0, 0]),
+        fixed: Uint8Array.from([1]),
+      },
+    ];
+  }
+  return { model: { ...model, nodeCount: model.nodeCount + 1, nodeIds, coords, fields }, id };
+}
+
+function addConstraintRows(
+  blocks: ConstraintBlock[],
+  header: string[],
+  rows: ConstraintBlock["rows"]
+): ConstraintBlock[] {
+  const at = blocks.findIndex(
+    (b) => b.name === "LinearMasterSlaveConstraint" && b.variables.length === header.length && b.variables.every((v, i) => v === header[i])
+  );
+  if (at >= 0) return blocks.map((b, i) => (i === at ? { ...b, rows: [...b.rows, ...rows] } : b));
+  return [...blocks, { name: "LinearMasterSlaveConstraint", variables: header.slice(), rows }];
+}
+
+export function emitDiscreteConditions(
+  model: MdpaModel,
+  requests: DiscreteEmitRequest[],
+  opts: DiscreteEmitOptions
+): DiscreteEmitResult {
+  const warnings: string[] = [];
+  const added: DiscreteEmitResult["added"] = [];
+  let output = model;
+
+  for (const req of requests) {
+    const part = findSubModelPart(output, req.smpPath);
+    if (!part) {
+      warnings.push(`"${req.smpPath}" is not in this mesh, so no "${req.conditionId}" was emitted for it.`);
+      continue;
+    }
+    const nodes = partNodesSorted(output, part);
+    if (nodes.length === 0) {
+      warnings.push(`"${req.smpPath}" holds no nodes, so no "${req.conditionId}" was emitted for it.`);
+      continue;
+    }
+
+    if (req.conditionId === "spring") {
+      const stiffness = asVec3(req.values.stiffness);
+      if (!stiffness || stiffness.every((v) => v === 0)) {
+        warnings.push(`Spring on "${req.smpPath}": give a non-zero stiffness vector, so no spring was emitted.`);
+        continue;
+      }
+      const partnerPath = asStr(req.values.partnerPart);
+      let partners: number[];
+      let groundAt: [number, number, number] | undefined;
+      if (partnerPath) {
+        const partner = findSubModelPart(output, partnerPath);
+        if (!partner) {
+          warnings.push(`Spring on "${req.smpPath}": partner part "${partnerPath}" is not in this mesh, so no spring was emitted.`);
+          continue;
+        }
+        partners = partNodesSorted(output, partner);
+        if (partners.length !== nodes.length) {
+          warnings.push(`Spring on "${req.smpPath}": partner "${partnerPath}" has ${partners.length} node(s) against ${nodes.length} — pair them by order anyway (the shorter side stops early).`);
+        }
+      } else {
+        const c: [number, number, number] = [0, 0, 0];
+        for (const id of nodes) {
+          const p = nodePos(output, id);
+          if (p) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+        }
+        groundAt = [c[0] / nodes.length, c[1] / nodes.length, c[2] / nodes.length];
+        partners = [];
+      }
+      const count = partnerPath ? Math.min(nodes.length, partners.length) : nodes.length;
+      if (count === 0) continue;
+      let groundId: number | undefined;
+      if (groundAt) {
+        const g = addGroundNode(output, groundAt);
+        output = g.model;
+        groundId = g.id;
+      }
+      const propId = nextPropertyId(output);
+      const variables: PropertySet["variables"] = { NODAL_DISPLACEMENT_STIFFNESS: { kind: "vector", values: stiffness } };
+      const damping = asVec3(req.values.damping);
+      if (damping && damping.some((v) => v !== 0)) variables.NODAL_DAMPING_RATIO = { kind: "vector", values: damping };
+      const rotStiffness = asVec3(req.values.rotationalStiffness);
+      if (rotStiffness && rotStiffness.some((v) => v !== 0)) variables.NODAL_ROTATIONAL_STIFFNESS = { kind: "vector", values: rotStiffness };
+      const rotDamping = asVec3(req.values.rotationalDamping);
+      if (rotDamping && rotDamping.some((v) => v !== 0)) variables.NODAL_ROTATIONAL_DAMPING_RATIO = { kind: "vector", values: rotDamping };
+      const properties = [...(output.properties ?? []), { id: propId, variables, tables: [] }];
+      let nextId = nextElementId(output);
+      const ids: number[] = [];
+      const conn: number[] = [];
+      for (let i = 0; i < count; i++) {
+        ids.push(nextId++);
+        conn.push(nodes[i], partnerPath ? partners[i] : groundId!);
+      }
+      const block: EntityBlock = {
+        kind: "Elements",
+        name: `SpringDamperElement${opts.domainSize}D2N`,
+        count: ids.length,
+        stride: 2,
+        entityIds: Int32Array.from(ids),
+        propertyIds: Int32Array.from(ids.map(() => propId)),
+        connectivity: Int32Array.from(conn),
+      };
+      const siblingPath = siblingPathFor(req.smpPath, "Spring");
+      const siblingNodes = [...new Set([...nodes.slice(0, count), ...(partnerPath ? partners.slice(0, count) : [groundId!])])].sort((a, b) => a - b);
+      const parts = findSubModelPart(output, siblingPath)
+        ? output.subModelParts
+        : insertUnder(output.subModelParts, parentPathOf(req.smpPath), {
+            name: `${part.name}Spring`,
+            nodeIds: Int32Array.from(siblingNodes),
+            elementIds: Int32Array.from(ids),
+            conditionIds: new Int32Array(0),
+            geometryIds: new Int32Array(0),
+            constraintIds: new Int32Array(0),
+            path: siblingPath,
+            children: [],
+          });
+      output = { ...output, blocks: [...output.blocks, block], properties, subModelParts: parts };
+      added.push({ path: siblingPath, elements: ids.length, name: block.name });
+      continue;
+    }
+
+    if (req.conditionId === "pointMass") {
+      const mass = asNum(req.values.mass);
+      if (mass === undefined || mass <= 0) {
+        warnings.push(`Point mass on "${req.smpPath}": give a positive mass, so no mass was emitted.`);
+        continue;
+      }
+      const propId = nextPropertyId(output);
+      const variables: PropertySet["variables"] = { NODAL_MASS: { kind: "number", value: mass } };
+      const inertia = asNum(req.values.inertia);
+      if (inertia !== undefined && inertia > 0) variables.NODAL_INERTIA = { kind: "number", value: inertia };
+      const properties = [...(output.properties ?? []), { id: propId, variables, tables: [] }];
+      let nextId = nextElementId(output);
+      const ids = nodes.map(() => nextId++);
+      const block: EntityBlock = {
+        kind: "Elements",
+        name: `NodalConcentratedElement${opts.domainSize}D1N`,
+        count: ids.length,
+        stride: 1,
+        entityIds: Int32Array.from(ids),
+        propertyIds: Int32Array.from(ids.map(() => propId)),
+        connectivity: Int32Array.from(nodes),
+      };
+      const siblingPath = siblingPathFor(req.smpPath, "PointMass");
+      const parts = findSubModelPart(output, siblingPath)
+        ? output.subModelParts
+        : insertUnder(output.subModelParts, parentPathOf(req.smpPath), {
+            name: `${part.name}PointMass`,
+            nodeIds: Int32Array.from(nodes),
+            elementIds: Int32Array.from(ids),
+            conditionIds: new Int32Array(0),
+            geometryIds: new Int32Array(0),
+            constraintIds: new Int32Array(0),
+            path: siblingPath,
+            children: [],
+          });
+      output = { ...output, blocks: [...output.blocks, block], properties, subModelParts: parts };
+      added.push({ path: siblingPath, elements: ids.length, name: block.name });
+      continue;
+    }
+
+    if (req.conditionId === "rigidLink") {
+      const masterPath = asStr(req.values.masterPart);
+      if (!masterPath) {
+        warnings.push(`Rigid link on "${req.smpPath}": name the master part, so no link was emitted.`);
+        continue;
+      }
+      if (masterPath === req.smpPath) {
+        warnings.push(`Rigid link on "${req.smpPath}": the master is the slave part itself — a node cannot be its own master, so no link was emitted.`);
+        continue;
+      }
+      const master = findSubModelPart(output, masterPath);
+      if (!master) {
+        warnings.push(`Rigid link on "${req.smpPath}": master part "${masterPath}" is not in this mesh, so no link was emitted.`);
+        continue;
+      }
+      const masters = partNodesSorted(output, master);
+      if (masters.length !== nodes.length) {
+        warnings.push(`Rigid link on "${req.smpPath}": master "${masterPath}" has ${masters.length} node(s) against ${nodes.length} — linked by order anyway (the shorter side stops early).`);
+      }
+      const count = Math.min(nodes.length, masters.length);
+      if (count === 0) continue;
+      let nextId = nextConstraintId(output);
+      let blocks: ConstraintBlock[] = output.constraints ? [...output.constraints] : [];
+      const vars = ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"];
+      for (let a = 0; a < 3; a++) {
+        const rows: ConstraintBlock["rows"] = [];
+        for (let i = 0; i < count; i++) {
+          rows.push({ kind: "linear", id: nextId++, constant: 0, weights: [1], slaveIds: [nodes[i]], masterIds: [masters[i]] });
+        }
+        blocks = addConstraintRows(blocks, [vars[a], vars[a]], rows);
+      }
+      if (opts.rotationDofs) {
+        const rotVars = ["ROTATION_X", "ROTATION_Y", "ROTATION_Z"];
+        for (let a = 0; a < 3; a++) {
+          const b1 = (a + 1) % 3, b2 = (a + 2) % 3;
+          const header = [vars[a], vars[a], rotVars[b1], rotVars[b2]];
+          const rows: ConstraintBlock["rows"] = [];
+          for (let i = 0; i < count; i++) {
+            const sp = nodePos(output, nodes[i]);
+            const mp = nodePos(output, masters[i]);
+            if (!sp || !mp) continue;
+            const d = [sp[0] - mp[0], sp[1] - mp[1], sp[2] - mp[2]];
+            rows.push({
+              kind: "linear",
+              id: nextId++,
+              constant: 0,
+              weights: [1, d[b1], -d[b2]],
+              slaveIds: [nodes[i]],
+              masterIds: [masters[i], masters[i], masters[i]],
+            });
+          }
+          if (rows.length > 0) blocks = addConstraintRows(blocks, header, rows);
+        }
+      }
+      output = { ...output, constraints: blocks };
+      added.push({ path: req.smpPath, elements: count, name: "LinearMasterSlaveConstraint" });
+      continue;
+    }
+  }
+
+  if (!added.length) return { model, added, warnings };
+  return { model: output, added, warnings };
+}
+
+/** The assignments of decl-declared discrete conditions, as emission requests. */
+export function discreteEmitRequests(
+  declConditions: { id: string }[],
+  assignments: Assignment[]
+): DiscreteEmitRequest[] {
+  const known = new Set(declConditions.map((c) => c.id));
+  return assignments
+    .filter((a) => known.has(a.conditionId) && (a.conditionId === "spring" || a.conditionId === "pointMass" || a.conditionId === "rigidLink"))
+    .map((a) => ({ smpPath: a.smpPath, conditionId: a.conditionId, values: a.values }));
+}

@@ -175,6 +175,44 @@ List: `constraints_process_list`
 | `value` | Value [K] | number | `293.15` |  |  |
 | `constrained` | Fixed | bool | `false` |  |  |
 
+### Spring (`spring`)
+
+List: `loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `stiffness` | Stiffness [N/m] | vector3 | `[0,0,1000]` |  |  |
+| `damping` | Damping ratio | vector3 | `[0,0,0]` |  |  |
+| `rotationalStiffness` | Rotational stiffness [N·m/rad] | vector3 | `[0,0,0]` |  |  |
+| `rotationalDamping` | Rotational damping ratio | vector3 | `[0,0,0]` |  |  |
+| `partnerPart` | Partner part (blank = ground) | smp |  |  |  |
+
+### Point mass (`pointMass`)
+
+List: `loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `mass` | Mass per node [kg] | number | `1` | kg |  |
+| `inertia` | Rotational inertia [kg·m²] | number | `0` | kg·m² |  |
+
+### Rigid link (`rigidLink`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `masterPart` | Master part | smp |  |  |  |
+
+### Centrifugal load (`centrifugal`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `axis` | Rotation axis | enum | `"z"` |  | x, y, z |
+| `omega` | Angular velocity [rad/s] | number | `0` | rad/s |  |
+
 ### Self weight (`selfWeight`)
 
 List: `loads_process_list`

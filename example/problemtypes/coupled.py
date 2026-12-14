@@ -1536,6 +1536,45 @@ STRUCTURE_CONDITIONS = [
                   },
               },
               help="Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.", category="initial", icon="ptInitial"),
+    condition("s_spring", "Spring", list="structure_loads_process_list", target="nodes",
+              fields=[field("stiffness", "Stiffness [N/m]", "vector3", default=[0, 0, 1000]),
+                      field("damping", "Damping ratio", "vector3", default=[0, 0, 0]),
+                      field("rotationalStiffness", "Rotational stiffness [N·m/rad]", "vector3", default=[0, 0, 0]),
+                      field("rotationalDamping", "Rotational damping ratio", "vector3", default=[0, 0, 0]),
+                      field("partnerPart", "Partner part (blank = ground)", "smp")],
+              process_template={
+
+              },
+              help="SpringDamper elements from this part's nodes to the partner part's nodes (by order), or to a fixed ground node when no partner is named (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("s_pointMass", "Point mass", list="structure_loads_process_list", target="nodes",
+              fields=[field("mass", "Mass per node [kg]", "number", default=1, unit="kg"),
+                      field("inertia", "Rotational inertia [kg·m²]", "number", default=0, unit="kg·m²")],
+              process_template={
+
+              },
+              help="NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("s_rigidLink", "Rigid link", list="structure_constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp")],
+              process_template={
+
+              },
+              help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("s_centrifugal", "Centrifugal load", list="structure_loads_process_list", target="volume",
+              fields=[field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("omega", "Angular velocity [rad/s]", "number", default=0, unit="rad/s")],
+              process_template={
+                  "python_module": "assign_vector_variable_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignVectorVariableProcess",
+                  "Parameters": {
+                      "model_part_name": "$path",
+                      "variable_name": "VOLUME_ACCELERATION",
+                      "interval": [0, "End"],
+                      "constrained": [False, False, False],
+                      "value": [0, 0, 0],
+                  },
+              },
+              help="Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.", category="loads", icon="ptGravity"),
     condition("s_selfWeight", "Self weight", list="structure_loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
@@ -2285,7 +2324,7 @@ FSI_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",
@@ -2644,7 +2683,7 @@ COSIM_DOMAINS = [
                "conditions": "WallCondition",
            }),
     domain("structure", "Structure", "Structure", "Structural", "s_parts",
-           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
+           condition_ids=["s_parts", "s_displacement", "s_rotation", "s_pressure", "s_volumetricStrain", "s_initialVelocity", "s_initialAcceleration", "s_angularVelocity", "s_angularAcceleration", "s_temperature", "s_spring", "s_pointMass", "s_rigidLink", "s_centrifugal", "s_selfWeight", "s_pointLoad", "s_pointMoment", "s_imaginaryPointLoad", "s_movingLoad", "s_lineLoad", "s_surfaceLoad", "s_surfacePressure", "structureInterface"],
            materials_file_name="StructuralMaterials.json",
            required=[{
                "conditionId": "structureInterface",
