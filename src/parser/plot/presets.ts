@@ -243,6 +243,52 @@ export function fieldDistributionPreset(p: FieldDistributionParams): PlotRecipe 
   return validatePlotRecipe(recipe);
 }
 
+export interface WorstUtilisationParams {
+  path: string;
+  /** Utilisation field name (default "UTILISATION"). */
+  variable?: string;
+  /** Field association (default "Elemental"). */
+  kind?: FieldBlockKind;
+  /** Distinct SubModelParts to compare; at least one. */
+  regions: string[];
+  timeStep?: number;
+}
+/** Worst (maximum) utilisation per SubModelPart as a bar chart. */
+export function worstUtilisationPreset(p: WorstUtilisationParams): PlotRecipe {
+  if (!Array.isArray(p.regions) || p.regions.length < 1 || new Set(p.regions).size !== p.regions.length) {
+    throw new Error("Worst utilisation needs at least one distinct SubModelPart in regions.");
+  }
+  const variable = p.variable?.trim() || "UTILISATION";
+  const kind = p.kind ?? "Elemental";
+  const recipe = emptyPlotRecipe();
+  p.regions.forEach((region, i) => {
+    const source: PlotRegionSource = {
+      id: `util:${i}`,
+      type: "region",
+      path: p.path,
+      kind,
+      variable,
+      submodelpart: region,
+      scope: "current",
+      operation: "max",
+      ...(p.timeStep !== undefined ? { timeStep: p.timeStep } : {}),
+    };
+    recipe.sources.push(source);
+    recipe.series.push({
+      id: `bar:${source.id}`,
+      source: source.id,
+      name: region,
+      x: "region",
+      y: "v0",
+      color: COLORS[i % COLORS.length],
+    });
+  });
+  recipe.presentation.family = "bar";
+  recipe.presentation.title = `Worst ${variable} by SubModelPart`;
+  recipe.presentation.yLabel = variable;
+  return validatePlotRecipe(recipe);
+}
+
 export const PLOT_PRESETS = [
   { id: "fieldDistribution", label: "Distribution of a displayed field", params: ["path", "variable", "kind?", "components?", "component?", "submodelpart?", "bins?", "timeStep?"] },
   { id: "sectionComparison", label: "Section comparison over time", params: ["path", "variable", "sections", "kind?", "operation?", "component?", "pressureDensity?", "times?", "timeUnit?"] },
@@ -251,6 +297,7 @@ export const PLOT_PRESETS = [
   { id: "tensorInvariants", label: "Tensor invariants (von Mises, principal) from a supplied layout", params: ["path", "variable", "submodelpart", "layout", "invariants", "shear?", "kind?", "operation?", "times?", "timeUnit?"] },
   { id: "heatFluxBalance", label: "Heat-flux balance through boundary sections", params: ["path", "variable", "sections", "orientation?", "thickness?", "times?", "timeUnit?"] },
   { id: "tableRelationship", label: "Table column relationship", params: ["path", "x", "y", "units?", "family?", "xLabel?", "yLabel?"] },
+  { id: "worstUtilisation", label: "Worst utilisation per SubModelPart", params: ["path", "regions", "variable?", "kind?", "timeStep?"] },
 ] as const;
 export type PlotPresetId = typeof PLOT_PRESETS[number]["id"];
 export function buildPlotPreset(id: string, params: any): PlotRecipe {
@@ -261,5 +308,6 @@ export function buildPlotPreset(id: string, params: any): PlotRecipe {
   if (id === "heatFluxBalance") return heatFluxBalancePreset(params);
   if (id === "tensorInvariants") return tensorInvariantsPreset(params);
   if (id === "tableRelationship") return tableRelationshipPreset(params);
+  if (id === "worstUtilisation") return worstUtilisationPreset(params);
   throw new Error(`Unknown plot preset ${id}; available: ${PLOT_PRESETS.map(p => p.id).join(", ")}.`);
 }

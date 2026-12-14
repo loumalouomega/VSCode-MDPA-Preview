@@ -69,6 +69,8 @@ export interface FieldData {
    * count the full field will carry.
    */
   pendingRows?: number;
+  /** Optional provenance note for derived fields (e.g. cap, coordinate frame). */
+  provenance?: string;
 }
 
 export interface MdpaDiagnostic {
