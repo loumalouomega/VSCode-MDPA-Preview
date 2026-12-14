@@ -1727,10 +1727,33 @@ let revolveState: RevolveSpec | undefined;
 let sectorState: SectorSpec | undefined;
 /** View-only exploded view by top-level SubModelPart (roadmap item 61); exclusive with the symmetry views. */
 let explodeState: ExplodeSpec | undefined;
+/** View-only space-time extrusion (roadmap item 82); exclusive with the other expansions. Async: needs a series scan. */
+let timeExtrudeState: { scale: number; stride?: number } | undefined;
+let timeExtrudeResult:
+  | { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string }
+  | undefined;
+let timeExtrudeSeq = 0;
+let timeExtrudeBusy = false;
+let timeExtrudeProgress: { done: number; total: number; label: string } | undefined;
 /** The id maps of whichever expansion is on, so a pick on a copy names its source. */
 let mirrorInfo: { sourceNodeId(id: number): number; sourceEntityId(id: number): number } | undefined;
 function applyMirror(m: MdpaModel): MdpaModel {
   mirrorInfo = undefined;
+  if (timeExtrudeState && timeExtrudeResult) {
+    const r = timeExtrudeResult;
+    mirrorInfo = {
+      sourceNodeId: (id: number) => {
+        const k = Math.floor(id / r.nodeStride);
+        const src = id - k * r.nodeStride;
+        return src;
+      },
+      sourceEntityId: (id: number) => {
+        const k = Math.floor(id / r.entityStride);
+        return id - k * r.entityStride;
+      },
+    };
+    return r.model;
+  }
   if (explodeState) {
     try {
       const r = explodeExpand(m, explodeState);
@@ -1795,9 +1818,10 @@ function setMirror(state: MirrorState | undefined): void {
   const same = (!state && !mirrorState) || (!!state && !!mirrorState && state.axis === mirrorState.axis && state.at === mirrorState.at);
   if (same) return;
   mirrorState = state;
-  if (state) { revolveState = undefined; sectorState = undefined; explodeState = undefined; }
+  if (state) { revolveState = undefined; sectorState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
@@ -1809,8 +1833,9 @@ function setRevolve(state: RevolveSpec | undefined): void {
   const same = (!state && !revolveState) || (!!state && !!revolveState && JSON.stringify(state) === JSON.stringify(revolveState));
   if (same) return;
   revolveState = state;
-  if (state) { mirrorState = undefined; sectorState = undefined; explodeState = undefined; }
+  if (state) { mirrorState = undefined; sectorState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   syncMirrorMenu();
   scheduleViewSave();
   if (!model || !hostModel) return;
@@ -1824,10 +1849,11 @@ function setSector(state: SectorSpec | undefined): void {
   const same = (!state && !sectorState) || (!!state && !!sectorState && JSON.stringify(state) === JSON.stringify(sectorState));
   if (same) return;
   sectorState = state;
-  if (state) { mirrorState = undefined; revolveState = undefined; explodeState = undefined; }
+  if (state) { mirrorState = undefined; revolveState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="sector"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
@@ -1840,17 +1866,104 @@ function setExplode(state: ExplodeSpec | undefined): void {
   const same = (!state && !explodeState) || (!!state && !!explodeState && JSON.stringify(state) === JSON.stringify(explodeState));
   if (same) return;
   explodeState = state;
-  if (state) { mirrorState = undefined; revolveState = undefined; sectorState = undefined; }
+  if (state) { mirrorState = undefined; revolveState = undefined; sectorState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="explode"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
   model = applyMirror(hostModel);
   buildScene(false);
   setMeshModFields(model.fields, model.globals);
+}
+
+function setTimeExtrude(state: { scale: number; stride?: number } | undefined): void {
+  const same =
+    (!state && !timeExtrudeState) ||
+    (!!state && !!timeExtrudeState && JSON.stringify(state) === JSON.stringify(timeExtrudeState));
+  if (same && !state) return;
+  if (!state) {
+    timeExtrudeState = undefined;
+    timeExtrudeResult = undefined;
+    timeExtrudeBusy = false;
+    if (timelineFrameCount > 1) vscode.postMessage({ type: "timeExtrudeSeriesCancel" });
+    syncMirrorMenu();
+    document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="explode"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
+    scheduleViewSave();
+    if (!model || !hostModel) return;
+    snapshotVisibility();
+    model = applyMirror(hostModel);
+    buildScene(false);
+    setMeshModFields(model.fields, model.globals);
+    return;
+  }
+  timeExtrudeState = state;
+  mirrorState = undefined;
+  revolveState = undefined;
+  sectorState = undefined;
+  explodeState = undefined;
+  timeExtrudeResult = undefined;
+  syncMirrorMenu();
+  document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="explode"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", true);
+  scheduleViewSave();
+  requestTimeExtrude();
+}
+
+function requestTimeExtrude(): void {
+  if (!timeExtrudeState) return;
+  if (timelineFrameCount < 2) {
+    toast("Time extrude needs a time series with at least 2 frames.");
+    setTimeExtrude(undefined);
+    return;
+  }
+  timeExtrudeSeq += 1;
+  timeExtrudeBusy = true;
+  timeExtrudeProgress = { done: 0, total: timelineFrameCount, label: "extruding" };
+  vscode.postMessage({ type: "timeExtrudeSeries", scale: timeExtrudeState.scale, stride: timeExtrudeState.stride ?? 1 });
+}
+
+function applyTimeExtrudeResult(msg: {
+  message?: string;
+  series?: { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string; diagnostics?: string[] };
+}): void {
+  if (!timeExtrudeState) return;
+  if (msg.message) {
+    toast(msg.message);
+    setTimeExtrude(undefined);
+    return;
+  }
+  const s = msg.series;
+  if (!s || !s.model) {
+    toast("Time extrude produced no model.");
+    setTimeExtrude(undefined);
+    return;
+  }
+  timeExtrudeResult = {
+    model: s.model,
+    nodeStride: s.nodeStride,
+    entityStride: s.entityStride,
+    frameCount: s.frameCount,
+    frameTimes: s.frameTimes,
+    axisLabel: s.axisLabel,
+  };
+  timeExtrudeBusy = false;
+  timeExtrudeProgress = undefined;
+  if (s.diagnostics && s.diagnostics.length > 0) toast(s.diagnostics[0]);
+  if (!model || !hostModel) return;
+  snapshotVisibility();
+  model = applyMirror(hostModel);
+  buildScene(false);
+  setMeshModFields(model.fields, model.globals);
+  toast(`Time extrude: ${s.frameCount} frames along ${s.axisLabel}. Pick reports the source frame.`);
 }
 
 function setLod(on: boolean): void {
@@ -2377,6 +2490,27 @@ function handleHostMessage(event: MessageEvent): void {
       if (aleVisible) {
         aleState = { ...aleState, progress: undefined, series: r.series, message: r.message, historyNote: r.historyNote };
         renderAle();
+      }
+      break;
+    }
+
+    case "timeExtrudeSeriesProgress": {
+      const p = msg as unknown as { done: number; total: number; label: string };
+      if (timeExtrudeState) {
+        timeExtrudeProgress = p;
+        messageEl.textContent = `Time extrude ${p.done}/${p.total} ${p.label}`;
+      }
+      break;
+    }
+
+    case "timeExtrudeSeriesResult": {
+      const r = msg as unknown as {
+        series?: { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string; diagnostics?: string[] };
+        message?: string;
+      };
+      if (timeExtrudeState) {
+        messageEl.textContent = "";
+        applyTimeExtrudeResult(r);
       }
       break;
     }
@@ -4770,6 +4904,10 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "explode") setExplode(explodeState ? undefined : { factor: 1 });
   else if (action === "sector") setSector(sectorState ? undefined : { axis: "z", copies: 6 });
   else if (action === "revolve") setRevolve(revolveState ? undefined : { axis: "y", startDeg: 0, sweepDeg: 360, layers: 36 });
+  else if (action === "timeExtrude") {
+    if (timeExtrudeState) setTimeExtrude(undefined);
+    else setTimeExtrude({ scale: 1 });
+  }
   else if (action === "flatParts") {
     setOutlineView({ ...outlineView, flattenSubModelParts: !outlineView.flattenSubModelParts }, true);
   }
@@ -4862,6 +5000,7 @@ function uiToggleState(action: string): boolean | undefined {
     case "revolve": return !!revolveState;
     case "sector": return !!sectorState;
     case "explode": return !!explodeState;
+    case "timeExtrude": return !!timeExtrudeState;
     case "constraintLinks": return constraintLinksOn;
     case "pan": return panMode;
     case "grid": return gridVisible;
@@ -4998,6 +5137,16 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       if (ax !== "x" && ax !== "y") return "axis must be x or y";
       const num = (v: unknown, d: number): number => (typeof v === "number" ? v : d);
       setRevolve({ axis: ax, startDeg: num(args.start, 0), sweepDeg: num(args.sweep, 360), layers: Math.floor(num(args.layers, 36)) });
+      return undefined;
+    }
+    case "timeExtrude": {
+      if (!model) return "No mesh loaded";
+      if (args.state === "off") { setTimeExtrude(undefined); return undefined; }
+      const scale = typeof args.scale === "number" ? args.scale : 1;
+      if (!(scale > 0 && Number.isFinite(scale))) return "scale must be a finite positive number";
+      const stride = args.stride === undefined ? 1 : Number(args.stride);
+      if (!Number.isInteger(stride) || stride < 1) return "stride must be an integer >= 1";
+      setTimeExtrude({ scale, stride });
       return undefined;
     }
     case "labels": {
@@ -11682,6 +11831,7 @@ function captureViewState(): ViewState {
   if (revolveState) v.revolve = { ...revolveState };
   if (sectorState) v.sector = { ...sectorState };
   if (explodeState) v.explode = { ...explodeState };
+  if (timeExtrudeState) v.timeExtrude = { ...timeExtrudeState };
   if (modeState.on && modeState.vector) v.mode = { vector: modeState.vector, frames: modeState.frames, phase: modeState.phase };
   v.panes = panes.map((p, i) => ({
     field: fieldToSaved(p.field),
@@ -11790,6 +11940,14 @@ function applyPendingView(): void {
     if (view.revolve) setRevolve({ ...view.revolve });
     if (view.sector) setSector({ ...view.sector });
     if (view.explode) setExplode({ ...view.explode });
+    if (view.timeExtrude) {
+      timeExtrudeState = { ...view.timeExtrude };
+      mirrorState = undefined;
+      revolveState = undefined;
+      sectorState = undefined;
+      explodeState = undefined;
+      requestTimeExtrude();
+    }
     if (view.mode) {
       modeState = { ...modeState, vector: view.mode.vector, frames: view.mode.frames, phase: view.mode.phase };
       setModeOn(true);
@@ -12323,6 +12481,17 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (pick.mirrorOf) {
     const mo = pick.mirrorOf;
     toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`} (view only)`);
+  }
+  if (timeExtrudeState && timeExtrudeResult) {
+    const r = timeExtrudeResult;
+    let k: number | undefined;
+    if (result.nodeId !== undefined) k = Math.floor(result.nodeId / r.nodeStride);
+    else if (result.entityId !== undefined) k = Math.floor(result.entityId / r.entityStride);
+    if (k !== undefined) {
+      const kc = Math.min(Math.max(k, 0), r.frameCount - 1);
+      const t = r.frameTimes[kc];
+      toast(`Time extrude frame ${kc}${r.axisLabel ? ` (${r.axisLabel} ${t})` : ` (t=${t})`} source frame.`);
+    }
   }
   recordEvaluationRow(selection, pick.kind);
   if(selection.node)plotPane.pick("Nodal",selection.node.id);

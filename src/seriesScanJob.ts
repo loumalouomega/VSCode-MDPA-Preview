@@ -18,6 +18,8 @@ import type { TemporalStatsResult, TemporalStatsSpec } from "./parser/fieldSerie
 import { flowBalanceSeries } from "./parser/flowBalance";
 import { aleQualitySeries } from "./parser/aleQuality";
 import type { AleSeries } from "./parser/aleQuality";
+import { collectTimeExtrudeSeries } from "./parser/timeExtrudeSeries";
+import type { TimeExtrudeSeriesResult, TimeExtrudeSpec } from "./parser/timeExtrudeSeries";
 import type { FlowBalanceSpec, FlowSeries } from "./parser/flowBalance";
 import { parseMdpaFile } from "./parser/mdpaParser";
 import { fileFor, VtkFileGroup } from "./parser/vtkFileGroup";
@@ -38,9 +40,10 @@ export type SeriesScan =
   | { kind: "field"; spec: FieldSeriesSpec }
   | { kind: "flow"; spec: FlowBalanceSpec }
   | { kind: "ale"; spec: { variable?: string } }
-  | { kind: "stats"; spec: TemporalStatsSpec };
+  | { kind: "stats"; spec: TemporalStatsSpec }
+  | { kind: "timeExtrude"; spec: TimeExtrudeSpec };
 
-export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries | TemporalStatsResult;
+export type SeriesScanResult = FieldSeries | FlowSeries | AleSeries | TemporalStatsResult | TimeExtrudeSeriesResult;
 
 export interface SeriesScanOptions {
   /** Cooperative cancel: the scan stops between steps and resolves the partial series. */
@@ -79,5 +82,6 @@ export function runSeriesScan(
   if (scan.kind === "field") return collectFieldSeries(steps, scan.spec, opts);
   if (scan.kind === "ale") return aleQualitySeries(steps, { variable: scan.spec.variable, signal: opts.signal, onProgress: opts.onProgress });
   if (scan.kind === "stats") return temporalStatisticsSeries(steps, scan.spec, opts);
+  if (scan.kind === "timeExtrude") return collectTimeExtrudeSeries(steps, scan.spec, opts);
   return flowBalanceSeries(steps, scan.spec, opts);
 }

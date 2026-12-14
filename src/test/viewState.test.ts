@@ -414,6 +414,16 @@ test("volume round-trips and rejects bad values (roadmap item 71b)", () => {
   assert.equal(validateViewState({ volume: { mode: "bogus" } }).view.volume, undefined);
 });
 
+test("timeExtrude round-trips and wins over other expansions (roadmap item 82)", () => {
+  const v = validateViewState({ timeExtrude: { scale: 2, stride: 2 } }).view;
+  assert.deepEqual(v.timeExtrude, { scale: 2, stride: 2 });
+  assert.deepEqual(serializeViewState(v).timeExtrude, { scale: 2, stride: 2 });
+  assert.equal("timeExtrude" in serializeViewState(emptyViewState()), false);
+  assert.equal(validateViewState({ timeExtrude: { scale: 0 } }).view.timeExtrude, undefined);
+  const both = validateViewState({ explode: { factor: 1 }, timeExtrude: { scale: 1 } });
+  assert.ok(both.view.timeExtrude && !both.view.explode);
+});
+
 test("labels round-trip and reject bad values", () => {
   const v = validateViewState({ labels: { target: "element", source: "smp" } }).view;
   assert.deepEqual(v.labels, { target: "element", source: "smp" });

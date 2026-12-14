@@ -94,6 +94,8 @@ export interface ViewState {
   sector?: { axis: "x" | "y" | "z"; copies: number; angleDeg?: number };
   /** View-only exploded view by top-level SubModelPart (roadmap item 61). Exclusive with the symmetry views. Omitted = off. */
   explode?: { factor: number; axis?: "x" | "y" | "z" };
+  /** View-only space-time extrusion of a planar series (roadmap item 82). Exclusive with the other expansions. Omitted = off. */
+  timeExtrude?: { scale: number; stride?: number; from?: number; to?: number };
   /** View-only mode-shape animation state (roadmap item 48). Omitted = off. */
   mode?: { vector: string; frames: number; phase: number };
   /** Element or condition id labels (roadmap item 60). Omitted = node labels / labels off. */
@@ -203,6 +205,7 @@ export function isEmptyViewState(v: ViewState): boolean {
     v.revolve === undefined &&
     v.sector === undefined &&
     v.explode === undefined &&
+    v.timeExtrude === undefined &&
     v.mode === undefined &&
     v.labels === undefined &&
     v.panes.length === 0 &&
@@ -444,6 +447,29 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
         warnings.push("View sidecar holds an explode together with another expansion view — the explode wins.");
       }
     } else warnings.push("View sidecar explode is malformed — ignored.");
+  }
+
+  if (r.timeExtrude !== undefined) {
+    const m = r.timeExtrude as { scale?: unknown; stride?: unknown; from?: unknown; to?: unknown } | null;
+    const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+    const strideOk = m?.stride === undefined || (fin(m.stride) && m.stride >= 1 && m.stride <= 1000);
+    const fromOk = m?.from === undefined || (fin(m.from) && m.from >= 0);
+    const toOk = m?.to === undefined || (fin(m.to) && m.to >= 0);
+    if (m && fin(m.scale) && m.scale > 0 && strideOk && fromOk && toOk) {
+      view.timeExtrude = {
+        scale: m.scale,
+        ...(m.stride !== undefined ? { stride: Math.floor(m.stride as number) } : {}),
+        ...(m.from !== undefined ? { from: Math.floor(m.from as number) } : {}),
+        ...(m.to !== undefined ? { to: Math.floor(m.to as number) } : {}),
+      };
+      if (view.mirror || view.revolve || view.sector || view.explode) {
+        delete view.mirror;
+        delete view.revolve;
+        delete view.sector;
+        delete view.explode;
+        warnings.push("View sidecar holds a time extrude together with another expansion view — the time extrude wins.");
+      }
+    } else warnings.push("View sidecar timeExtrude is malformed — ignored.");
   }
 
   if (r.mode !== undefined) {
@@ -725,6 +751,7 @@ export function serializeViewState(v: ViewState): Record<string, unknown> {
   if (v.revolve) out.revolve = { ...v.revolve };
   if (v.sector) out.sector = { ...v.sector };
   if (v.explode) out.explode = { ...v.explode };
+  if (v.timeExtrude) out.timeExtrude = { ...v.timeExtrude };
   if (v.mode) out.mode = { ...v.mode };
   if (v.labels) out.labels = { ...v.labels };
   if (v.fieldPanel) out.fieldPanel = true;
