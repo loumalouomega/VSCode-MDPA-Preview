@@ -5,10 +5,10 @@
 import type { RendererKind } from "./types";
 
 /** The `kratos.preview.renderer` setting's values and their meaning. */
-export const RENDERER_SETTING_VALUES: readonly RendererKind[] = ["vtkjs", "vtkwasm"];
+export const RENDERER_SETTING_VALUES: readonly RendererKind[] = ["vtkwasm", "vtkjs"];
 
-/** vtk.js is the default and stays so; VTK-wasm is an experimental opt-in (decision 2026-09-26). */
-export const DEFAULT_RENDERER: RendererKind = "vtkjs";
+/** VTK-wasm is the default renderer; vtk.js is retained as the legacy fallback. */
+export const DEFAULT_RENDERER: RendererKind = "vtkwasm";
 
 export function parseRendererSetting(raw: unknown): RendererKind {
   return raw === "vtkwasm" || raw === "vtkjs" ? raw : DEFAULT_RENDERER;
