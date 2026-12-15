@@ -204,6 +204,15 @@ export const conjugateHeatTransfer = defineProblemtype(decl, {
     const solidCtx = ctx.domains!.solid;
     const fluidSettings = (await buoyancy.solverSettings(v, fluidCtx)) as JsonObject;
     (fluidSettings.thermal_solver_settings as JsonObject).model_part_name = FLUID_THERMAL_MODEL_PART;
+    // Buoyancy rooted the thermal problem domain at its own thermal part
+    // name; re-root it at the fluid-thermal copy this solverSettings uses.
+    const thermalDomain = (fluidSettings.thermal_solver_settings as JsonObject).problem_domain_sub_model_part_list as string[] | undefined;
+    if (thermalDomain) {
+      (fluidSettings.thermal_solver_settings as JsonObject).problem_domain_sub_model_part_list = thermalDomain.map((p) => {
+        const dot = p.indexOf(".");
+        return dot < 0 ? FLUID_THERMAL_MODEL_PART : `${FLUID_THERMAL_MODEL_PART}.${p.slice(dot + 1)}`;
+      });
+    }
     const solidValues: Record<string, JsonValue> = {
       ...unprefixValues(v, S),
       timeStep: v.timeStep,

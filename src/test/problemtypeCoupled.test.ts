@@ -177,7 +177,8 @@ test("buoyancy: thermally-coupled nested settings, Boussinesq process and two ma
   assert.equal(pp.solver_settings.fluid_solver_settings.solver_type, "Monolithic");
   assert.deepEqual(pp.solver_settings.fluid_solver_settings.model_import_settings, { input_type: "use_input_model_part" });
   assert.equal(pp.solver_settings.thermal_solver_settings.material_import_settings.materials_filename, "BuoyancyMaterials.json");
-  assert.deepEqual(pp.solver_settings.thermal_solver_settings.problem_domain_sub_model_part_list, ["ThermalModelPart.Fluid"]);
+  assert.deepEqual(pp.solver_settings.thermal_solver_settings.problem_domain_sub_model_part_list, ["ThermalModelPartThermal.Fluid"]);
+  assert.equal(pp.solver_settings.thermal_solver_settings.model_part_name, "ThermalModelPartThermal");
   // Both nested solvers read the shared model part, so a modeler must import
   // the mesh into it — without one the materials read fails at solve time.
   assert.deepEqual(pp.modelers, [{
@@ -192,7 +193,10 @@ test("buoyancy: thermally-coupled nested settings, Boussinesq process and two ma
   assert.ok(extra, "the second materials file is written");
   const doc = JSON.parse(extra!.content);
   assert.equal(doc.properties.length, 1);
-  assert.equal(doc.properties[0].model_part_name, "ThermalModelPart");
+  assert.equal(doc.properties[0].model_part_name, "ThermalModelPartThermal");
+  // Thermal processes act on the thermal copy, fluid ones on the fluid part.
+  const tempProc = pp.processes.constraints_process_list.find((p: { Parameters?: { variable_name?: string } }) => p.Parameters?.variable_name === "TEMPERATURE");
+  assert.equal(tempProc.Parameters.model_part_name, "ThermalModelPartThermal.FluidWall");
   assert.equal(doc.properties[0].Material.Variables.CONDUCTIVITY, 0.024);
 });
 
