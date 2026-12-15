@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.120.0] - 2026-12-15
+
+### Added
+
+- **Spanish reference pages from the docs generator (roadmap item 15).** `referenceDocs.ts` gains a locale hook and `npm run docs:reference` now also emits `/es/reference/` (commands, operations, MCP tools and all 22 problemtype pages): command/operation summaries fully translated, tool descriptions condensed from the Spanish MCP guide, problemtype headings and common labels mapped with per-string English fallback. The English islands are byte-identical, a freshness test guards both locales, and the es sidebar gains a Referencia section.
+
 ## [5.119.0] - 2026-12-15
 
 ### Added
@@ -2133,7 +2139,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...HEAD
+[5.120.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...v5.120.0
 [5.119.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.118.0...v5.119.0
 [5.118.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.117.0...v5.118.0
 [5.117.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.116.0...v5.117.0
