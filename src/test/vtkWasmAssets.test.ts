@@ -39,7 +39,7 @@ test("the manifest pins the selected build by commit, file by file, with its pat
   assert.ok(glue, "patched glue recorded");
   assert.equal(glue.inputSha256, sel.files["vtkWebAssembly.mjs"].sha256);
   assert.match(glue.outputSha256, /^[0-9a-f]{64}$/);
-  assert.ok(glue.patches.includes("emval-create-invoker@1"));
+  assert.ok(glue.patches.some((p: string) => p.startsWith("emval-create-invoker@")));
   assert.match(manifest.licenses.vtkCommit, /^[0-9a-f]{40}$/);
   assert.match(manifest.licenses.emscriptenCommit, /^[0-9a-f]{40}$/);
 });

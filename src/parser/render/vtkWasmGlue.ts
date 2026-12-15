@@ -28,6 +28,7 @@ import {
   NEEDLE_CREATE_JS_INVOKER_ASYNC,
   NEEDLE_CREATE_JS_INVOKER_SYNC,
   NEEDLE_EMVAL_CREATE_INVOKER,
+  NEEDLE_EMVAL_CREATE_INVOKER_PROP,
   NEEDLE_EXPORTS_ANCHOR,
 } from "./vtkWasmGlueNeedles";
 
@@ -45,8 +46,8 @@ export class GluePatchError extends Error {
   }
 }
 
-// Shared body of the createJsInvoker replacement up to the C++ call. `this` is
-// the embind handle for class methods; the invoker is called with an
+// Shared body of the sync createJsInvoker replacement up to the C++ call. `this`
+// is the embind handle for class methods; the invoker is called with an
 // undefined receiver exactly as the generated code's bare `invoker(...)`.
 const INVOKER_PROLOGUE =
   "function createJsInvoker(argTypes,isClassMethodFunc,returns,isAsync){" +
@@ -72,20 +73,33 @@ const INVOKER_EPILOGUE =
 /** Replacement for the SYNC build's createJsInvoker (no onDone/isAsync tail). */
 export const REPLACEMENT_CREATE_JS_INVOKER_SYNC = INVOKER_PROLOGUE + INVOKER_DONE + INVOKER_EPILOGUE;
 
-/** Replacement for the JSPI/unified build's createJsInvoker (onDone + rv.then). */
+/** Replacement for the JSPI/unified build's createJsInvoker (argsUseStackAlloc/stackSave + onDone + rv.then). */
 export const REPLACEMENT_CREATE_JS_INVOKER_ASYNC =
-  INVOKER_PROLOGUE +
+  "function createJsInvoker(argTypes,isClassMethodFunc,returns,isAsync){" +
+  "/* " + GLUE_PATCH_MARKER + " closure replacement for Emscripten's new Function invoker factory (no dynamic code, so no 'unsafe-eval'). */" +
+  "var needsDestructorStack=usesDestructorStack(argTypes);var argsNeedStack=argsUseStackAlloc(argTypes);" +
+  "var useStackFrame=argsNeedStack&&!isAsync&&!needsDestructorStack;if(argsNeedStack&&!useStackFrame)needsDestructorStack=true;" +
+  "var argCount=argTypes.length-2;var dtorSlots=[];" +
+  "if(!needsDestructorStack){for(var i=isClassMethodFunc?1:2;i<argTypes.length;++i){if(argTypes[i].destructorFunction!==null){dtorSlots.push(i===1?-1:i-2)}}}" +
+  "return function(humanName,throwBindingError,invoker,fn,runDestructors,fromRetWire,toClassParamWire){" +
+  "var off=useStackFrame?9:7;var stackSave=useStackFrame?arguments[7]:null;var stackRestore=useStackFrame?arguments[8]:null;" +
+  "var toArgWire=[];for(var a=0;a<argCount;++a){toArgWire.push(arguments[off+a])}" +
+  "var dtorFns=[];for(var d=0;d<dtorSlots.length;++d){dtorFns.push(arguments[off+argCount+d])}" +
+  "var invokerFn=function(){var destructors=needsDestructorStack?[]:null;var callArgs=[fn];var thisWired;var wired=[];var rv;" +
+  "if(useStackFrame){var sp=stackSave();try{" +
+  "if(isClassMethodFunc){thisWired=toClassParamWire(destructors,this);callArgs.push(thisWired)}" +
+  "for(var k=0;k<argCount;++k){var w=toArgWire[k](destructors,arguments[k]);wired.push(w);callArgs.push(w)}" +
+  "rv=invoker.apply(undefined,callArgs)}finally{stackRestore(sp)}}" +
+  "else{" +
+  "if(isClassMethodFunc){thisWired=toClassParamWire(destructors,this);callArgs.push(thisWired)}" +
+  "for(var k=0;k<argCount;++k){var w=toArgWire[k](destructors,arguments[k]);wired.push(w);callArgs.push(w)}" +
+  "rv=invoker.apply(undefined,callArgs)}" +
   "var onDone=function(rv){" + INVOKER_DONE + "};" +
   "return isAsync?rv.then(onDone):onDone(rv);" +
   INVOKER_EPILOGUE;
 
-/**
- * Replacement for `__emval_create_invoker`. Evaluation order matches the
- * generated source: the callee (and, for a method, the property lookup) is
- * resolved BEFORE the arguments are read, as `a[b](c)` does in JavaScript.
- */
-export const REPLACEMENT_EMVAL_CREATE_INVOKER =
-  "var __emval_create_invoker=function(argCount,argTypesPtr,kind){" +
+const EMVAL_INVOKER_BODY =
+  "function(argCount,argTypesPtr,kind){" +
   "/* " + GLUE_PATCH_MARKER + " closure replacement for the new Function emval method caller. */" +
   "argTypesPtr>>>=0;var GenericWireTypeSize=8;var[retType,...argTypes]=emval_lookupTypes(argCount,argTypesPtr);" +
   "var toReturnWire=retType.toWireType.bind(retType);var argFromPtr=argTypes.map(type=>type.readValueFromPointer.bind(type));argCount--;" +
@@ -100,6 +114,17 @@ export const REPLACEMENT_EMVAL_CREATE_INVOKER =
   "if(!isVoid){return emval_returnValue(toReturnWire,destructorsRef,rv)}};" +
   "var functionName=\"methodCaller<(\"+argTypes.map(t=>t.name)+\") => \"+retType.name+\">\";" +
   "return emval_addMethodCaller(createNamedFunction(functionName,invokerFunction))}";
+
+/**
+ * Replacement for `__emval_create_invoker` (standalone var form). Evaluation
+ * order matches the generated source: the callee (and, for a method, the
+ * property lookup) is resolved BEFORE the arguments are read, as `a[b](c)` does
+ * in JavaScript.
+ */
+export const REPLACEMENT_EMVAL_CREATE_INVOKER = "var __emval_create_invoker=" + EMVAL_INVOKER_BODY;
+
+/** Replacement for `_emval_create_invoker` inlined as a wasmImports property (9.7.20261206+). */
+export const REPLACEMENT_EMVAL_CREATE_INVOKER_PROP = "_emval_create_invoker:" + EMVAL_INVOKER_BODY;
 
 /**
  * Live accessors for the heap and allocator, inserted after the export
@@ -154,9 +179,11 @@ export function patchGlue(src: string): GluePatchResult {
   if (nSync === 1 && nAsync === 0) {
     variant = "sync";
     out = replaceOnce(out, NEEDLE_CREATE_JS_INVOKER_SYNC, REPLACEMENT_CREATE_JS_INVOKER_SYNC);
+    applied.push("embind-createJsInvoker-sync@1");
   } else if (nAsync === 1 && nSync === 0) {
     variant = "async";
     out = replaceOnce(out, NEEDLE_CREATE_JS_INVOKER_ASYNC, REPLACEMENT_CREATE_JS_INVOKER_ASYNC);
+    applied.push("embind-createJsInvoker-async@2");
   } else {
     const hasFn = out.includes("function createJsInvoker(");
     throw new GluePatchError(
@@ -167,14 +194,22 @@ export function patchGlue(src: string): GluePatchResult {
         : "createJsInvoker not found in the glue"
     );
   }
-  applied.push(`embind-createJsInvoker-${variant}@1`);
 
-  const nEmval = occurrences(out, NEEDLE_EMVAL_CREATE_INVOKER);
-  if (nEmval !== 1) {
-    throw new GluePatchError("emval-create-invoker", nEmval, `__emval_create_invoker: ${nEmval} exact matches, expected 1`);
+  const nEmvalVar = occurrences(out, NEEDLE_EMVAL_CREATE_INVOKER);
+  const nEmvalProp = occurrences(out, NEEDLE_EMVAL_CREATE_INVOKER_PROP);
+  if (nEmvalVar === 1 && nEmvalProp === 0) {
+    out = replaceOnce(out, NEEDLE_EMVAL_CREATE_INVOKER, REPLACEMENT_EMVAL_CREATE_INVOKER);
+    applied.push("emval-create-invoker@1");
+  } else if (nEmvalProp === 1 && nEmvalVar === 0) {
+    out = replaceOnce(out, NEEDLE_EMVAL_CREATE_INVOKER_PROP, REPLACEMENT_EMVAL_CREATE_INVOKER_PROP);
+    applied.push("emval-create-invoker@2");
+  } else {
+    throw new GluePatchError(
+      "emval-create-invoker",
+      nEmvalVar + nEmvalProp,
+      `emval create invoker: ${nEmvalVar} var matches, ${nEmvalProp} prop matches, expected exactly 1`
+    );
   }
-  out = replaceOnce(out, NEEDLE_EMVAL_CREATE_INVOKER, REPLACEMENT_EMVAL_CREATE_INVOKER);
-  applied.push("emval-create-invoker@1");
 
   if (!out.includes('Module["HEAPU8"]=')) {
     const nAnchor = occurrences(out, NEEDLE_EXPORTS_ANCHOR);

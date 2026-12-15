@@ -1508,7 +1508,7 @@
     "build:icons": "cd icons && make ts",
     "icons:sheet": "node icons/icon-sheet.mjs",
     "build:mdpa-wasm": "node scripts/build-mdpa-wasm.mjs",
-    "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261018",
+    "vtkwasm:fetch": "node scripts/vtk-wasm/fetch.mjs --candidate latest-9.7.20261206",
     "vtkwasm:prepare": "node scripts/vtk-wasm/prepare-assets.mjs",
     "build:tests": "tsc -p ./tsconfig.test.json",
     "test": "npm run build:tests && node --test out/test/",
