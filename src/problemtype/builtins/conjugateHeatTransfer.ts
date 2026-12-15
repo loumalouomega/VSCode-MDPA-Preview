@@ -267,18 +267,29 @@ export const conjugateHeatTransfer = defineProblemtype(decl, {
       outputs.vtk_output = [fluidOut, solidOut];
     }
 
-    // The thermal copy is a second import of the fluid mesh, not a
-    // ConnectivityPreserveModeler copy: the preserve modeler copies elements
-    // but no conditions, and the coupling's mortar mappers require conditions
-    // on both interface model parts (verified against Kratos 10.4.3: the
-    // preserve copy leaves FluidThermalModelPart with zero conditions and
-    // SimpleMortarMapperProcess refuses to construct).
+    // The thermal copy is a ConnectivityPreserveModeler clone of the fluid
+    // mesh, with reference element/condition names so entities (and their
+    // SubModelPart membership, which the mortar mappers need on the
+    // interface) are duplicated. The clone is load-bearing twice over: it
+    // shares NODES (velocity/temperature) and it shares the ProcessInfo
+    // pointer — ConjugateHeatTransferSolver.AdvanceInTime advances only the
+    // fluid part and assumes the thermal part sees the same TIME/DELTA_TIME.
+    // A direct second import leaves DELTA_TIME = 0 on the thermal part and
+    // the transient solve NaNs every free DOF (verified live on Kratos
+    // 10.4.3). Reference names assume simplicial elements (the CAD meshers'
+    // output); a quad/hex fluid mesh needs its own node counts here.
+    const dim = ctx.domainSize;
     pp.modelers = [
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: fluidCtx.mdpaStem, model_part_name: FLUID_MODEL_PART } },
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: ctx.domains!.solid.mdpaStem, model_part_name: SOLID_MODEL_PART } },
       {
-        name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
-        parameters: { input_filename: fluidCtx.mdpaStem, model_part_name: FLUID_THERMAL_MODEL_PART },
+        name: "Modelers.KratosMultiphysics.ConnectivityPreserveModeler",
+        parameters: {
+          origin_model_part_name: FLUID_MODEL_PART,
+          destination_model_part_name: FLUID_THERMAL_MODEL_PART,
+          reference_element: `Element${dim}D${dim + 1}N`,
+          reference_condition: dim === 3 ? "SurfaceCondition3D3N" : "LineCondition2D2N",
+        },
       },
     ];
     return pp;

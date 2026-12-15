@@ -327,10 +327,14 @@ test("conjugate heat transfer: fluid and solid domains, modelers and coupling in
   assert.deepEqual(ss.coupling_settings.solid_interfaces_list, ["ThermalModelPart.SolidWall"]);
   assert.equal(ss.coupling_settings.max_iteration, 10);
   // GiD imports both meshes through modelers and copies the fluid connectivity for its thermal solver.
-  assert.deepEqual(pp.modelers.map((m: { name: string }) => m.name.split(".").pop()), ["ImportMDPAModeler", "ImportMDPAModeler", "ImportMDPAModeler"]);
-  // The thermal copy is a direct second import: the preserve modeler copies
-  // no conditions, and the coupling mappers require them on both interfaces.
-  assert.equal(pp.modelers[2].parameters.model_part_name, "FluidThermalModelPart");
+  assert.deepEqual(pp.modelers.map((m: { name: string }) => m.name.split(".").pop()), ["ImportMDPAModeler", "ImportMDPAModeler", "ConnectivityPreserveModeler"]);
+  // The thermal copy is a connectivity-preserving clone (shared nodes and
+  // ProcessInfo — a second import leaves DELTA_TIME at 0 and NaNs) with
+  // reference entities so conditions land on the interface submodelpart.
+  assert.equal(pp.modelers[2].parameters.origin_model_part_name, "FluidModelPart");
+  assert.equal(pp.modelers[2].parameters.destination_model_part_name, "FluidThermalModelPart");
+  assert.equal(pp.modelers[2].parameters.reference_element, "Element3D4N");
+  assert.equal(pp.modelers[2].parameters.reference_condition, "SurfaceCondition3D3N");
   assert.equal(pp.modelers[0].parameters.input_filename, "plate_Fluid");
   assert.equal(pp.modelers[1].parameters.input_filename, "plate_Solid");
   // Fluid thermal processes act on the thermal copy; solid ones stay in their own lists.
