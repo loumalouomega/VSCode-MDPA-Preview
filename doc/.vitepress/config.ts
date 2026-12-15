@@ -78,7 +78,13 @@ export default defineConfig({
                 { text: 'Backend de renderizado (experimental)', link: '/es/guide/renderer' },
                 { text: 'Elementos esfera / partícula', link: '/es/guide/sphere-elements' },
                 { text: 'Tabla de datos y exportación CSV', link: '/es/guide/data-table' },
-                { text: 'Vista dividida', link: '/es/guide/split-view' }
+                { text: 'Vista dividida', link: '/es/guide/split-view' },
+                { text: 'Contacto estructural', link: '/es/guide/contact' },
+                { text: 'Resumen de encabezado', link: '/es/guide/header-summary' },
+                { text: 'Navegación y orientación', link: '/es/guide/navigation' },
+                { text: 'Casos OpenFOAM', link: '/es/guide/openfoam' },
+                { text: 'Simulaciones acopladas (FSI y CoSimulation)', link: '/es/guide/coupled-simulations' },
+                { text: 'Servidor MCP', link: '/es/guide/mcp' }
               ]
             }
           ]
