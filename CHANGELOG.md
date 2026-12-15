@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-15
+
 ### Added
 
 - **VTK-wasm backend capability parity (`webview/render/vtkwasm/`):** implemented `displayFilters` (smooth shading and feature-angle normals via `vtkPolyDataNormals` and `computeFeatureNormals`), `lightModes` (scene/positional/headlight via `vtkLight`), `gpuLabels` (`viewTile` and `compositeMatrix` via `vtkCamera::GetCompositeProjectionTransformMatrix`), `volume` (image-data volume via `vtkGPUVolumeRayCastMapper`, three orthogonal `vtkImageSlice`s, `vtkFlyingEdges3D` iso surfaces and a bounding-box outline in `webview/render/vtkwasm/volume.ts`), and `widgets` (interactive 3D clip-plane handle in `webview/render/vtkwasm/widgets.ts` backed by pure ray/drag math in `src/parser/render/planeWidgetDrag.ts` with unit tests in `src/test/planeWidgetDrag.test.ts`). Verified in headless Chromium under the real preview CSP by `scripts/vtk-wasm/check-capabilities.mjs` (0 console errors, 0 VTK `ERR|` warnings). Two capabilities remain `false` due to upstream wrapping limits in `9.7.20261206`: `hardwareSelection` (no `vtkHardwareSelector`/`vtkOpenGLHardwareSelector`, grid `pick` fallback stays) and `impostors` (`vtkOpenGLSphereMapper` is wrapped but `vtkOpenGLStickMapper` is not, tessellated glyphs stay).
@@ -2164,7 +2166,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.1.0...HEAD
+[6.1.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...v6.0.0
 [5.121.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...v5.121.0
 [5.120.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...v5.120.0
