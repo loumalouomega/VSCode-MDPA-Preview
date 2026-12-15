@@ -90,7 +90,10 @@ export default defineConfig({
                 { text: 'Optimización estructural', link: '/es/guide/optimization' },
                 { text: 'CAD, glTF e IGA', link: '/es/guide/cad-import-export' },
                 { text: 'Conjuntos de selección y autoría de Properties', link: '/es/guide/selection' },
-                { text: 'Autorar tipos de problema (Python)', link: '/es/guide/problemtype-python' }
+                { text: 'Autorar tipos de problema (Python)', link: '/es/guide/problemtype-python' },
+                { text: 'Ejecutar un caso', link: '/es/guide/running-a-case' },
+                { text: 'Gráficos científicos y posproceso FEM', link: '/es/guide/scientific-plots' },
+                { text: 'Línea de comandos', link: '/es/guide/command-line' }
               ]
             }
           ]
