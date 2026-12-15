@@ -11,10 +11,9 @@ export default defineConfig({
     'Preview, organize, and manage Kratos Multiphysics .mdpa model-part files: a 3D mesh viewer with a navigable ModelPart/SubModelPart outline and toggleable layers.',
   lang: 'en-US',
 
-  // i18n pilot (roadmap item 15): English remains the source of every page;
-  // the es locale carries the pages translated so far (languages +
-  // getting-started) and grows page by page. Untranslated pages have no es
-  // counterpart yet, so the es sidebar lists only what exists.
+  // i18n (roadmap item 15): English remains the source of every page; the
+  // es locale carries the full guide translation (62/62 pages). The
+  // /reference/ pages have no es counterpart yet and stay English only.
   locales: {
     root: { label: 'English', lang: 'en-US' },
     es: {
