@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.119.0] - 2026-12-15
+
+### Added
+
+- **Item 87 flat-layout port prototyped, measured, and closed by recorded decision.** On the Phase 3d model (212k nodes / 1,009,490 tets), a Rust flat extraction plus a flat consumer (contiguous-run grouping, range-copy connectivity, carriers from map pairs — output checksum-identical to the TS walk) runs the layout+group segment in ~320–335 ms vs ~460–470 ms TS (1.38–1.47×), but that is ~135 ms of `modelToMeshio`'s ~1016 ms, and the remaining consumers still need id→cell Maps. Not adopted; `WasmLayoutBuilder` and `scripts/bench/flat-layout-bench.mjs` stay as the measured prototype.
+
 ## [5.118.0] - 2026-12-14
 
 ### Added
@@ -2127,7 +2133,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.118.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...HEAD
+[5.119.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.118.0...v5.119.0
 [5.118.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.117.0...v5.118.0
 [5.117.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.116.0...v5.117.0
 [5.116.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.115.0...v5.116.0
