@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.109.0] - 2026-12-14
+
+### Added
+
+- **Six more guide pages in Spanish (roadmap item 15, docs increment 4).** Flowgraph Node Editor, Mode Animation, Mesh Size, Headless Rendering, Embedder Contracts and Mesh Analysis are translated under `/es/guide/` and registered in the es sidebar (20 es pages total), verified by `npm run docs:build` including its dead-link check.
+
 ## [5.108.0] - 2026-12-14
 
 ### Added
@@ -2067,7 +2073,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.108.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.109.0...HEAD
+[5.109.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.108.0...v5.109.0
 [5.108.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.107.0...v5.108.0
 [5.107.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.106.0...v5.107.0
 [5.106.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...v5.106.0
