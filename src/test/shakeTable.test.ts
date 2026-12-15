@@ -146,6 +146,44 @@ function pairFrame(label: string, frameIndex: number, amp: number) {
   return { label, frameIndex, model: m };
 }
 
+function modalFrame(label: string, frameIndex: number, amp: number, phase: number) {
+  const mk = (variable: string, v: number) => ({
+    kind: "Nodal" as const, variable, components: 3,
+    ids: Int32Array.from([1, 2]), values: Float64Array.from([0, v, 0, 0, v * 0.5, 0]),
+  });
+  const m = {
+    ...model,
+    fields: [mk("DISPLACEMENT", amp), mk("REACTION", phase)],
+  } as unknown as import("../parser/types").MdpaModel;
+  return { label, frameIndex, model: m };
+}
+
+test("frequency peaks read a modal amplitude/phase series (DISPLACEMENT + REACTION phase)", () => {
+  // Bare numeric labels are TIME = omega (the modal strategy sweeps angular
+  // frequency); DISPLACEMENT carries signed magnitudes and REACTION the
+  // per-component phase, as ModalHarmonicAnalysisStrategy writes them.
+  const frames = [
+    modalFrame(String(2 * Math.PI * 1), 0, 0.001, 0),
+    modalFrame(String(2 * Math.PI * 2), 1, 0.025, -Math.PI / 2),
+    modalFrame(String(2 * Math.PI * 3), 2, 0.002, -Math.PI),
+  ];
+  const results = frequencyResponseTable(frames, { eigenFrequencies: [2] });
+  const r = results[0];
+  assert.ok(Math.abs((r.rows[1].frequencyHz ?? 0) - 2) < 1e-9);
+  assert.ok(Math.abs((r.rows[1].displacementPeak ?? 0) - 0.025) < 1e-12);
+  assert.ok(Math.abs((r.rows[1].phasePeakRad ?? 0) + Math.PI / 2) < 1e-12);
+  assert.equal(r.peak?.frameIndex, 1);
+  assert.ok(r.notes.some((n) => n.includes("Amplitude/phase series")));
+  const { recipe } = frequencyResponseRecipe(results);
+  assert.ok(recipe.series.some((s) => s.y === "displacementPeak:(whole mesh)"));
+  // Explicit frequencies (VTK step labels carry no time) override labels.
+  const stepped = [modalFrame("7", 0, 0.001, 0), modalFrame("8", 1, 0.025, -Math.PI / 2)];
+  const r2 = frequencyResponseTable(stepped, { frequencies: [100, 200] });
+  assert.equal(r2[0].rows[0].frequencyHz, 100);
+  assert.equal(r2[0].rows[1].frequencyHz, 200);
+  assert.equal(r2[0].peak?.frameIndex, 1);
+});
+
 test("frequency peaks: displacement, acceleration ω²·|u|, resonance amplification", () => {
   const frames = [
     pairFrame("f=1 Hz", 0, 0.001),

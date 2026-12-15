@@ -1295,11 +1295,13 @@ export async function caseModes(args: {
 export async function meshFrequencyResponse(args: {
   path: string;
   variable?: string;
+  phaseVariable?: string;
   stressVariable?: string;
   regions?: string[];
   layout?: unknown;
   shear?: "tensor" | "engineering";
   eigenFrequencies?: number[];
+  frequencies?: number[];
   outputPath?: string;
 }, execution: PlotExecution = {}): Promise<object> {
   const abs = path.resolve(args.path);
@@ -1312,10 +1314,10 @@ export async function meshFrequencyResponse(args: {
   let written: string | undefined;
   if (args.outputPath) {
     written = path.resolve(args.outputPath);
-    const rows = ["region,frame,label,frequency_hz,displacement_peak,acceleration_peak,von_mises_peak,nearest_eigen_hz"];
+    const rows = ["region,frame,label,frequency_hz,displacement_peak,acceleration_peak,von_mises_peak,nearest_eigen_hz,phase_peak_rad"];
     for (const r of results) {
       for (const m of r.rows) {
-        rows.push([JSON.stringify(r.region), m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.displacementPeak ?? "", m.accelerationPeak ?? "", m.vonMisesPeak ?? "", m.nearestEigenHz ?? ""].join(","));
+        rows.push([JSON.stringify(r.region), m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.displacementPeak ?? "", m.accelerationPeak ?? "", m.vonMisesPeak ?? "", m.nearestEigenHz ?? "", m.phasePeakRad ?? ""].join(","));
       }
     }
     fs.writeFileSync(written, rows.join("\n") + "\n", "utf8");
@@ -1332,7 +1334,7 @@ export async function meshFrequencyResponse(args: {
 /** Loads every series frame and evaluates the frequency-response table. */
 async function frequencyResponseSeries(
   steps: Awaited<ReturnType<typeof discoverSeriesSteps>>["steps"],
-  args: { variable?: string; stressVariable?: string; regions?: string[]; layout?: unknown; shear?: "tensor" | "engineering"; eigenFrequencies?: number[] },
+  args: { variable?: string; phaseVariable?: string; stressVariable?: string; regions?: string[]; layout?: unknown; shear?: "tensor" | "engineering"; eigenFrequencies?: number[]; frequencies?: number[] },
   signal?: AbortSignal
 ): Promise<ReturnType<typeof frequencyResponseTable>> {
   const frames = [];
@@ -1342,11 +1344,13 @@ async function frequencyResponseSeries(
   }
   return frequencyResponseTable(frames, {
     ...(args.variable ? { variable: args.variable } : {}),
+    ...(args.phaseVariable ? { phaseVariable: args.phaseVariable } : {}),
     ...(args.stressVariable ? { stressVariable: args.stressVariable } : {}),
     ...(args.regions?.length ? { regions: args.regions } : {}),
     ...(args.layout !== undefined ? { layout: args.layout as never } : {}),
     ...(args.shear ? { shear: args.shear } : {}),
     ...(args.eigenFrequencies?.length ? { eigenFrequencies: args.eigenFrequencies } : {}),
+    ...(args.frequencies?.length ? { frequencies: args.frequencies } : {}),
   });
 }
 
