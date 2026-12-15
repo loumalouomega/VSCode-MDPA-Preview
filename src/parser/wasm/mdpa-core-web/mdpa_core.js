@@ -376,6 +376,157 @@ export class WasmIsoExtractor {
 if (Symbol.dispose) WasmIsoExtractor.prototype[Symbol.dispose] = WasmIsoExtractor.prototype.free;
 
 /**
+ * Cell-layout builder (roadmap item 87, flat-layout phase): the
+ * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
+ * typed arrays so TS consumers can group/fill connectivity without
+ * materializing per-cell objects. Meta JSON carries per-block kind
+ * (KIND_ORDER index), VTK type, stride, count and name; bulk node ids and
+ * per-block (entityIds, connectivity) stream in original block order;
+ * `finish()` runs the shared `build_layout`.
+ */
+export class WasmLayoutBuilder {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLayoutBuilderFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmlayoutbuilder_free(ptr, 0);
+    }
+    /**
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(entity_ids, connectivity) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmlayoutbuilder_addBlock(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    cellBlockIndex() {
+        const ret = wasm.wasmlayoutbuilder_cellBlockIndex(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    cellNodes() {
+        const ret = wasm.wasmlayoutbuilder_cellNodes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    cellOffsets() {
+        const ret = wasm.wasmlayoutbuilder_cellOffsets(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    cellTypes() {
+        const ret = wasm.wasmlayoutbuilder_cellTypes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    conditionMapCells() {
+        const ret = wasm.wasmlayoutbuilder_conditionMapCells(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    conditionMapIds() {
+        const ret = wasm.wasmlayoutbuilder_conditionMapIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    elementMapCells() {
+        const ret = wasm.wasmlayoutbuilder_elementMapCells(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    elementMapIds() {
+        const ret = wasm.wasmlayoutbuilder_elementMapIds(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmlayoutbuilder_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    geometryMapCells() {
+        const ret = wasm.wasmlayoutbuilder_geometryMapCells(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    geometryMapIds() {
+        const ret = wasm.wasmlayoutbuilder_geometryMapIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {string}
+     */
+    metaJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmlayoutbuilder_metaJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @param {string} meta_json
+     */
+    constructor(meta_json) {
+        const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmlayoutbuilder_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmLayoutBuilderFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     */
+    setNodes(node_ids) {
+        const ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmlayoutbuilder_setNodes(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) WasmLayoutBuilder.prototype[Symbol.dispose] = WasmLayoutBuilder.prototype.free;
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
@@ -1914,6 +2065,9 @@ const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmIsoExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmisoextractor_free(ptr, 1));
+const WasmLayoutBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmlayoutbuilder_free(ptr, 1));
 const WasmMdpaStreamParserFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmdpastreamparser_free(ptr, 1));

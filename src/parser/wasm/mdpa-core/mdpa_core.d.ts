@@ -59,6 +59,35 @@ export class WasmIsoExtractor {
 }
 
 /**
+ * Cell-layout builder (roadmap item 87, flat-layout phase): the
+ * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
+ * typed arrays so TS consumers can group/fill connectivity without
+ * materializing per-cell objects. Meta JSON carries per-block kind
+ * (KIND_ORDER index), VTK type, stride, count and name; bulk node ids and
+ * per-block (entityIds, connectivity) stream in original block order;
+ * `finish()` runs the shared `build_layout`.
+ */
+export class WasmLayoutBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cellBlockIndex(): Int32Array;
+    cellNodes(): Uint32Array;
+    cellOffsets(): Uint32Array;
+    cellTypes(): Uint32Array;
+    conditionMapCells(): Int32Array;
+    conditionMapIds(): Int32Array;
+    elementMapCells(): Int32Array;
+    elementMapIds(): Int32Array;
+    finish(): void;
+    geometryMapCells(): Int32Array;
+    geometryMapIds(): Int32Array;
+    metaJson(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[]): void;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
