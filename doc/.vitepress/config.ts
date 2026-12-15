@@ -84,7 +84,13 @@ export default defineConfig({
                 { text: 'Navegación y orientación', link: '/es/guide/navigation' },
                 { text: 'Casos OpenFOAM', link: '/es/guide/openfoam' },
                 { text: 'Simulaciones acopladas (FSI y CoSimulation)', link: '/es/guide/coupled-simulations' },
-                { text: 'Servidor MCP', link: '/es/guide/mcp' }
+                { text: 'Servidor MCP', link: '/es/guide/mcp' },
+                { text: 'Remallado MMG y división por level set', link: '/es/guide/mmg-remeshing' },
+                { text: 'Elementos viga / línea', link: '/es/guide/beam-elements' },
+                { text: 'Optimización estructural', link: '/es/guide/optimization' },
+                { text: 'CAD, glTF e IGA', link: '/es/guide/cad-import-export' },
+                { text: 'Conjuntos de selección y autoría de Properties', link: '/es/guide/selection' },
+                { text: 'Autorar tipos de problema (Python)', link: '/es/guide/problemtype-python' }
               ]
             }
           ]
