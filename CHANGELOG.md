@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.107.0] - 2026-12-14
+
+### Added
+
+- **More documentation pages in Spanish (roadmap item 15, docs increment 2).** Opening a Preview, The 3D Viewer & Outline, Mesh Quality and Time-series Playback are translated under `/es/guide/` (untranslated cross-links point at the English originals), registered in the es sidebar beside Languages and Getting Started. Verified with `npm run docs:build` in `doc/` (dead-link check included).
+
 ## [5.106.0] - 2026-12-14
 
 ### Added
@@ -2055,7 +2061,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.106.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.107.0...HEAD
+[5.107.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.106.0...v5.107.0
 [5.106.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...v5.106.0
 [5.105.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...v5.105.0
 [5.104.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...v5.104.0
