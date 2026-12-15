@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.108.0] - 2026-12-14
+
+### Added
+
+- **Eight more guide pages in Spanish (roadmap item 15, docs increment 3).** Screenshot Export, Ribbon, Compare in Split, Load-Case Combinations, Volume View, Recovered Flux, Shell Sections and the Settings Reference are translated under `/es/guide/` and registered in the es sidebar (14 es pages total), verified by `npm run docs:build` including its dead-link check.
+
 ## [5.107.0] - 2026-12-14
 
 ### Added
@@ -2061,7 +2067,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.107.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.108.0...HEAD
+[5.108.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.107.0...v5.108.0
 [5.107.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.106.0...v5.107.0
 [5.106.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...v5.106.0
 [5.105.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...v5.105.0
