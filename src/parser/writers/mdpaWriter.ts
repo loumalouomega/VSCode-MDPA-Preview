@@ -176,32 +176,46 @@ function writeBlocks(model: MdpaModel, lines: string[]): void {
 function writeField(field: FieldData, lines: string[]): void {
   const block = FIELD_BLOCK[field.kind];
   const isNodal = field.kind === "Nodal";
-  lines.push(`Begin ${block} ${field.variable}`);
-  for (let i = 0; i < field.ids.length; i++) {
-    const id = field.ids[i];
-    if (field.components === 1) {
-      const v = num(field.values[i]);
-      if (isNodal) {
+  // Kratos's own MDPA writer spells nodal vectors as per-component scalar
+  // blocks (DISPLACEMENT_X/Y/Z, POINT_LOAD_X/Y/Z, …) and its 10.4.x reader
+  // segfaults in ReadNodalVectorialVariableData on the tuple form
+  // `(x,y,z)` — verified live against the pinned build. Emit the component
+  // form for nodal 2/3-component fields; wider tuples and the elemental /
+  // conditional spellings keep the historical form.
+  const split = isNodal && (field.components === 2 || field.components === 3);
+  const suffixes = split ? (field.components === 2 ? ["_X", "_Y"] : ["_X", "_Y", "_Z"]) : [""];
+  for (const [ci, suffix] of suffixes.entries()) {
+    lines.push(`Begin ${block} ${field.variable}${suffix}`);
+    for (let i = 0; i < field.ids.length; i++) {
+      const id = field.ids[i];
+      if (split) {
+        const v = num(field.values[i * field.components + ci]);
         const fixed = field.fixed ? field.fixed[i] : 0;
         lines.push(`  ${id} ${fixed} ${v}`);
+      } else if (field.components === 1) {
+        const v = num(field.values[i]);
+        if (isNodal) {
+          const fixed = field.fixed ? field.fixed[i] : 0;
+          lines.push(`  ${id} ${fixed} ${v}`);
+        } else {
+          lines.push(`  ${id} ${v}`);
+        }
       } else {
-        lines.push(`  ${id} ${v}`);
-      }
-    } else {
-      const comps: string[] = [];
-      for (let k = 0; k < field.components; k++) comps.push(num(field.values[i * field.components + k]));
-      // Widths past a vector carry their size, as the pinned files spell
-      // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
-      const vec = field.components > 3 ? `[${field.components}] (${comps.join(",")})` : `(${comps.join(",")})`;
-      if (isNodal) {
-        const fixed = field.fixed ? field.fixed[i] : 0;
-        lines.push(`  ${id} ${fixed} ${vec}`);
-      } else {
-        lines.push(`  ${id} ${vec}`);
+        const comps: string[] = [];
+        for (let k = 0; k < field.components; k++) comps.push(num(field.values[i * field.components + k]));
+        // Widths past a vector carry their size, as the pinned files spell
+        // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
+        const vec = field.components > 3 ? `[${field.components}] (${comps.join(",")})` : `(${comps.join(",")})`;
+        if (isNodal) {
+          const fixed = field.fixed ? field.fixed[i] : 0;
+          lines.push(`  ${id} ${fixed} ${vec}`);
+        } else {
+          lines.push(`  ${id} ${vec}`);
+        }
       }
     }
+    lines.push(`End ${block}`, "");
   }
-  lines.push(`End ${block}`, "");
 }
 
 function writeSubModelPart(part: SubModelPart, lines: string[], indent: string): void {
