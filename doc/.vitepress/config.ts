@@ -93,7 +93,10 @@ export default defineConfig({
                 { text: 'Autorar tipos de problema (Python)', link: '/es/guide/problemtype-python' },
                 { text: 'Ejecutar un caso', link: '/es/guide/running-a-case' },
                 { text: 'Gráficos científicos y posproceso FEM', link: '/es/guide/scientific-plots' },
-                { text: 'Línea de comandos', link: '/es/guide/command-line' }
+                { text: 'Línea de comandos', link: '/es/guide/command-line' },
+                { text: 'Ejecutar simulaciones Kratos', link: '/es/guide/simulation' },
+                { text: 'Autorar tipos de problema (JavaScript)', link: '/es/guide/problemtype-authoring' },
+                { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
               ]
             }
           ]
