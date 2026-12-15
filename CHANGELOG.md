@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.106.0] - 2026-12-14
+
+### Added
+
+- **Adoption-conversion evaluation recorded (roadmap items 2/87).** Dispatching just the cell layout to Rust was measured and reverted the same day: Rust `finish` is 116 ms on the 1M-tet Phase 3d model, but flat-array extraction plus TS-side reconstruction of a million cell objects made the host path slower than the TS walk (511 ms vs 411 ms). The remaining win needs `modelToMeshio` consuming flat layout arrays directly; `LaidOutCell.block_index` lands in the shared Rust layout as groundwork. No behaviour change.
+
 ## [5.105.0] - 2026-12-14
 
 ### Added
@@ -2049,7 +2055,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.106.0...HEAD
+[5.106.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.105.0...v5.106.0
 [5.105.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.104.0...v5.105.0
 [5.104.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.103.0...v5.104.0
 [5.103.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.102.0...v5.103.0
