@@ -17,6 +17,7 @@
  */
 
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 import * as path from "node:path";
 import { OpRecord } from "./parser/operations";
 import { readOpsBackup, writeOpsBackup, deleteOpsBackup } from "./parser/opsBackup";
@@ -106,7 +107,7 @@ export async function restoreOpsFromBackup(
   }
   const back = await readOpsBackup(fsPath);
   if (!back) return undefined;
-  for (const w of back.warnings) vscode.window.showWarningMessage(`Restored edits: ${w}`);
+  for (const w of back.warnings) vscode.window.showWarningMessage(t("Restored edits: {warning}", { warning: w }));
   return back.operations;
 }
 

@@ -5,13 +5,16 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmGeomMesh, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, GeomMeshCtor } from "../src/parser/geomKernels";
-import { MdpaModel } from "../src/parser/types";
+import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { displayKernel, isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
+import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
+import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
+import { BuiltDisplayGeometry } from "../src/parser/render/types";
+import { FieldData, MdpaModel } from "../src/parser/types";
 import { QualityReport, computeMeshQuality } from "../src/parser/meshQuality";
 import { MeshSizeResult, computeMeshSize } from "../src/parser/meshSize";
 import { SurfaceDefects, surfaceDefects } from "../src/parser/surfaceDefects";
+import { IsoSurfaceResult, computeIsoSurface } from "../src/parser/isoSurface";
 
 void initWasm; // default export is the async initializer we deliberately do not use
 
@@ -71,6 +74,32 @@ export function computeMeshSizeW(model: MdpaModel): MeshSizeResult {
       }
     },
     () => computeMeshSize(model)
+  );
+}
+
+export function computeIsoSurfaceW(model: MdpaModel, field: FieldData, isoValue: number): IsoSurfaceResult {
+  return guarded(
+    () => computeIsoSurface(model, field, isoValue, isoKernel(WasmIsoExtractor as unknown as IsoExtractorCtor)),
+    () => computeIsoSurface(model, field, isoValue)
+  );
+}
+
+export function buildDisplayGeometryW(
+  prep: PreparedNodes,
+  cells: Cell[],
+  attach?: FieldAttach,
+  opts?: BuildDisplayGeometryOptions
+): BuiltDisplayGeometry | null {
+  return guarded(
+    () =>
+      buildDisplayGeometry(
+        prep,
+        cells,
+        attach,
+        opts,
+        displayKernel(WasmDisplayBuilder as unknown as DisplayBuilderCtor)
+      ),
+    () => buildDisplayGeometry(prep, cells, attach, opts)
   );
 }
 

@@ -11,6 +11,7 @@
  */
 
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 
 import { loadViewLayers, saveViewLayers } from "./viewLayersIO";
 import { serializeViewState } from "./parser/viewState";
@@ -27,7 +28,7 @@ export class ViewSidecarHost {
 
   private warn(warnings: string[]): void {
     if (warnings.length === 0) return;
-    const text = `View layers: ${warnings.join(" ")}`;
+    const text = t("View layers: {warnings}", { warnings: warnings.join(" ") });
     if (text === this.lastWarning) return;
     this.lastWarning = text;
     void vscode.window.showWarningMessage(text);

@@ -25,7 +25,7 @@ import {
 } from "./types";
 import { meshShapeKey } from "./meshNaming";
 import { DRIVER_TEMPLATES, driverTemplateScript } from "./mainKratosTemplate";
-import { APPLICATION_NAME, applicationDeclarationProblems } from "./applications";
+import { APPLICATION_NAME, applicationDeclarationProblems, pythonModuleDeclarationProblems } from "./applications";
 import { couplingInterfaceDeclarationProblems } from "./interfaceCheck";
 import { DEFAULT_PRIMARY_DOCUMENT } from "./documentNames";
 
@@ -347,7 +347,77 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
       }
     }
   }
+  if (decl.splitMeshFiles !== undefined) {
+    if (!Array.isArray(decl.splitMeshFiles) || decl.splitMeshFiles.length === 0) {
+      errors.push("splitMeshFiles must be a non-empty array");
+    } else {
+      const splitIds = new Set<string>();
+      const tags = new Set<string>();
+      for (const s of decl.splitMeshFiles) {
+        if (!s || typeof s.id !== "string" || s.id.length === 0) {
+          errors.push("split mesh file without id");
+          continue;
+        }
+        if (splitIds.has(s.id)) errors.push(`duplicate split mesh file id "${s.id}"`);
+        splitIds.add(s.id);
+        for (const key of ["label", "tag"] as const) {
+          if (typeof s[key] !== "string" || s[key].length === 0) errors.push(`split mesh file "${s.id}": missing ${key}`);
+        }
+        if (typeof s.tag === "string" && s.tag.length > 0 && !/^[A-Za-z0-9_]+$/.test(s.tag)) {
+          errors.push(`split mesh file "${s.id}": tag "${s.tag}" must be plain letters, digits or underscores`);
+        }
+        if (typeof s.tag === "string" && tags.has(s.tag)) errors.push(`split mesh file "${s.id}": tag "${s.tag}" is used twice`);
+        tags.add(s.tag);
+        const owned = Array.isArray(s.conditionIds) ? s.conditionIds : [];
+        if (owned.length === 0) errors.push(`split mesh file "${s.id}": conditionIds must name at least one condition`);
+        for (const cid of owned) {
+          if (!condIds.has(cid)) errors.push(`split mesh file "${s.id}": unknown condition "${cid}"`);
+        }
+        for (const kind of ["elements", "conditions"] as const) {
+          for (const [shape, name] of Object.entries(s.blockNames?.[kind] ?? {})) {
+            if (!/^[23]D[0-9]+N$/.test(shape)) errors.push(`split mesh file "${s.id}": blockNames.${kind} key "${shape}" is not a shape key like "3D3N"`);
+            if (typeof name !== "string" || name.length === 0) errors.push(`split mesh file "${s.id}": blockNames.${kind}["${shape}"] must be a non-empty name`);
+          }
+        }
+        const specFieldIds = new Set(
+          (Array.isArray(s.conditionIds) ? s.conditionIds : []).flatMap((cid) => {
+            const cond = (decl.conditions as { id: string; fields?: { id: string }[] }[]).find((c) => c.id === cid);
+            return cond?.fields?.map((f) => f.id) ?? [];
+          })
+        );
+        for (const line of s.smpData ?? []) {
+          if (!line || typeof line.key !== "string" || line.key.length === 0) {
+            errors.push(`split mesh file "${s.id}": smpData without key`);
+            continue;
+          }
+          if (line.field !== undefined && !specFieldIds.has(line.field)) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" names unknown field "${line.field}"`);
+          }
+          if (line.field === undefined && line.value === undefined && line.valueByDim === undefined) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" needs a field, a value or a valueByDim`);
+          }
+          if (line.format !== undefined && !["raw", "bool01", "vector3bracket", "basename"].includes(line.format)) {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" has unknown format "${line.format}"`);
+          }
+          if (line.when !== undefined) {
+            if (typeof line.when.field !== "string" || line.when.field.length === 0) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" has a "when" without field`);
+            } else if (!specFieldIds.has(line.when.field)) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" "when" names unknown field "${line.when.field}"`);
+            }
+            if (line.when.notEmpty === undefined && line.when.equals === undefined) {
+              errors.push(`split mesh file "${s.id}": smpData "${line.key}" "when" needs notEmpty or equals`);
+            }
+          }
+          if (line.suffix !== undefined && typeof line.suffix !== "string") {
+            errors.push(`split mesh file "${s.id}": smpData "${line.key}" suffix must be a string`);
+          }
+        }
+      }
+    }
+  }
   errors.push(...applicationDeclarationProblems(decl.applications));
+  errors.push(...pythonModuleDeclarationProblems(decl.pythonDependencies));
   errors.push(...couplingInterfaceDeclarationProblems(decl));
   if (decl.collections !== undefined) {
     if (!Array.isArray(decl.collections)) {
@@ -628,6 +698,7 @@ export function defineProblemtype(
       return custom ?? resolveProcessTemplate(cond, a, ctx);
     },
     postProcess: async (pp, ctx) => (hooks.postProcess ? hooks.postProcess(pp, ctx) : pp),
+    materialsDocument: async (ctx, warnings) => (hooks.materialsDocument ? hooks.materialsDocument(ctx, warnings) : undefined),
     mainScript: async (ctx) => (hooks.mainScript ? hooks.mainScript(ctx) : driverTemplateScript(decl)),
     extraFiles: async (ctx, materials) => (hooks.extraFiles ? hooks.extraFiles(ctx, materials) : []),
     validate: async (ctx) => (hooks.validate ? hooks.validate(ctx) : []),

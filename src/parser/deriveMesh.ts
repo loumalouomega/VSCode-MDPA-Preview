@@ -32,6 +32,7 @@ import { generateMesh, octreeMeshModel, octreeModel, cadSurfaceModel, GenerateSp
 import { describeStreamlines, streamlinesToModel, traceStreamlines, StreamlineParams, StreamlineResult } from "./streamlines";
 import { computeFlowQuantities, FlowQuantitiesParams, FlowQuantitiesResult } from "./flowQuantities";
 import { computeTensorInvariants, TensorInvariantsParams } from "./tensorInvariants";
+import { seedParticles, type ParticleSeedParams } from "./particleSeed";
 import type { StreamlineOptions } from "./streamlines";
 import type { MeshioMesh as RawMeshioMesh } from "./meshioConvert";
 
@@ -109,8 +110,9 @@ export type StreamlineSpec = { kind: "streamlines"; frame?: string } & Streamlin
 
 export type FlowQuantitiesSpec = { kind: "flowQuantities" } & FlowQuantitiesParams;
 export type TensorInvariantsSpec = { kind: "tensorInvariants"; fieldKind?: "Nodal" | "Elemental" | "Conditional" } & Omit<TensorInvariantsParams, "kind">;
+export type ParticleSeedSpec = { kind: "particleSeed" } & ParticleSeedParams;
 
-export type DeriveSpec = ({ kind: "featureEdges" } & FeatureEdgeOptions) | SliceSpec | IsosurfaceSpec | ThresholdSpec | DecimateSpec | DecimateVolumeSpec | TessellateSpec | GridSampleSpec | StreamlineSpec | IgaRefineSpec | IgaSampleSpec | GenerateSpec | OctreeMeshSpec | OctreeSpec | CadSurfaceSpec | KernelOpSpec | FlowQuantitiesSpec | TensorInvariantsSpec;
+export type DeriveSpec = ({ kind: "featureEdges" } & FeatureEdgeOptions) | SliceSpec | IsosurfaceSpec | ThresholdSpec | DecimateSpec | DecimateVolumeSpec | TessellateSpec | GridSampleSpec | StreamlineSpec | IgaRefineSpec | IgaSampleSpec | GenerateSpec | OctreeMeshSpec | OctreeSpec | CadSurfaceSpec | KernelOpSpec | FlowQuantitiesSpec | TensorInvariantsSpec | ParticleSeedSpec;
 export const DERIVE_KINDS = ["featureEdges", "slice", "isosurface", "threshold", "decimate", "decimateVolume", "tessellate", "grid", "voxelize", "sdfVolume", "streamlines", "igaRefine", "igaSample", "generate", "octreeMesh", "octree", "cadSurface", "extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid", "flowQuantities", "tensorInvariants"] as const;
 /** Kinds that need no input mesh at all (a grid is made from nothing). */
 export const DERIVE_STANDALONE_KINDS: readonly string[] = ["grid", "generate"];
@@ -239,6 +241,12 @@ export async function deriveMesh(
   if (signal?.aborted) throw new Error("cancelled");
   if (model.nodeCount === 0 && !DERIVE_STANDALONE_KINDS.includes(spec.kind)) throw new Error("The mesh has no nodes.");
   switch (spec.kind) {
+    case "particleSeed": {
+      const { kind: _k, ...params } = spec;
+      const r = seedParticles(model, params);
+      if ("problem" in r) throw new Error(r.problem);
+      return { model: r.model, suffix: "particles", summary: r.result.summary };
+    }
     case "featureEdges": { const r = await featureEdges(model, spec); if (signal?.aborted) throw new Error("cancelled"); return { model: r.model, suffix: "feature_edges", summary: `Feature edges: ${JSON.stringify(r.counts)}` }; }
     case "streamlines": {
       const { kind: _kind, frame, ...params } = spec;

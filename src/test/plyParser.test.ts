@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePly } from "../parser/plyParser";
+import { parsePly, parsePlyTs } from "../parser/plyParser";
+import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
 
 const LINE = 3;
 const TRIANGLE = 5;
@@ -142,6 +143,54 @@ test("binary_big_endian PLY parses", () => {
   const m = parsePly(buildBinaryPly("big"));
   assert.equal(m.nodeCount, 3);
   assert.deepEqual([...m.blocks[0].connectivity], [1, 2, 3]);
+});
+
+test("WASM staging matches the TS oracle across shapes (item 87 PLY phase)", { skip: !isMdpaWasmAvailable() }, () => {
+  const ascii = Buffer.from(`ply
+format ascii 1.0
+comment parity case
+element vertex 4
+property float x
+property float y
+property float z
+property float temp
+property uchar red
+element face 2
+property list uchar int vertex_indices
+property uchar flags
+element edge 1
+property int vertex1
+property int vertex2
+element junk 1
+property float a
+end_header
+0 0 0 10 255
+1 0 0 20 128
+1 1 0 30 0
+0 1 0 40 7
+3 0 1 2 9
+4 0 1 2 3 8
+0 3
+42
+`);
+  const cases: Buffer[] = [
+    ascii,
+    buildBinaryPly("little"),
+    buildBinaryPly("big"),
+    Buffer.from("ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n3 0 1 9\n"),
+    Buffer.from("not a ply file"),
+  ];
+  const shape = (m: ReturnType<typeof parsePlyTs>) => ({
+    nodeCount: m.nodeCount,
+    nodeIds: [...m.nodeIds],
+    coords: [...m.coords],
+    blocks: m.blocks.map((b) => [b.name, b.vtkCellType, b.count, b.stride, [...b.entityIds], [...b.connectivity]]),
+    fields: m.fields.map((f) => [f.variable, f.components, [...f.ids], [...f.values]]),
+    diagnostics: m.diagnostics,
+  });
+  for (const buf of cases) {
+    assert.deepEqual(shape(parsePly(buf)), shape(parsePlyTs(buf)), `parity for ${buf.subarray(0, 24).toString("latin1")}`);
+  }
 });
 
 // ---- Edge cases -----------------------------------------------------------------

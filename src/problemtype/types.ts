@@ -451,6 +451,12 @@ export interface MaterialLawSpec {
    * `Variables` — Kratos would reject the unknown variable.
    */
   tables?: { id: string; inputVariable: string; outputVariable: string; dataField: string }[];
+  /**
+   * Laminate law (roadmap item 96): the named field holds the ply table
+   * (`thickness,angle,E1,E2,nu12,G12; …`); Generate computes the layer
+   * vectors and per-ply sub-properties the composite law reads.
+   */
+  laminate?: { pliesField: string };
 }
 
 export interface OutputSpec {
@@ -519,6 +525,13 @@ export interface ProblemtypeDeclaration {
    * union before running and the run path probes it before launching.
    */
   applications?: RequiredApplication[];
+  /**
+   * Plain Python modules the case needs beyond Kratos applications (roadmap
+   * item 77: TensorFlow for ANN ROM training), with the same optional `when`
+   * rules. They ride to GeneratedCase.pythonModules, the preparation record,
+   * and the launch probe, which reports them by name like missing applications.
+   */
+  pythonDependencies?: RequiredApplication[];
   domainSizes: (2 | 3)[];
   /** Problem-data + solver-settings forms. Field ids must be unique across sections. */
   sections: SectionSpec[];
@@ -545,6 +558,14 @@ export interface ProblemtypeDeclaration {
    * boundary cells of the right dimension, or a pair that does not overlap.
    */
   couplingInterfaces?: CouplingInterfaceSpec[];
+  /**
+   * Extra mesh files the solver reads beside the main one (roadmap item 69:
+   * the DEM stage reads `<problem_name>DEM.mdpa`, `<problem_name>DEM_FEM_boundary.mdpa`
+   * and friends). Generate slices the parts assigned to `conditionIds` into
+   * `<stem><tag>.mdpa`; a file whose conditions have no assignment is skipped
+   * (the DEM stage treats a missing file as "not found. Continuing.").
+   */
+  splitMeshFiles?: SplitMeshFileSpec[];
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**
@@ -554,6 +575,80 @@ export interface ProblemtypeDeclaration {
    */
   meshNaming?: MeshNamingSpec;
   output: OutputSpec;
+}
+
+/**
+ * One split mesh file of a problemtype whose solver reads several `.mdpa`
+ * inputs derived from one problem name (roadmap item 69, DEM). The parts are
+ * sliced from the assignments of `conditionIds`; `blockNames` renames the
+ * slice's blocks by shape key ("3D1N", "3D3N"), and with
+ * `flipElementsToConditions` the slice's element blocks become conditions
+ * (a DEM wall's surface cells are read as `RigidFace*` conditions).
+ */
+export interface SplitMeshFileSpec {
+  id: string;
+  label: string;
+  /** File tag appended to the case stem: the file is `<stem><tag>.mdpa`. */
+  tag: string;
+  /** Condition ids whose assignments name the parts sliced into this file. */
+  conditionIds: string[];
+  /** Exact solver block name per shape key, per block kind. */
+  blockNames?: { elements?: { [shape: string]: string }; conditions?: { [shape: string]: string } };
+  /** Emit the slice's element blocks as conditions (DEM FEM walls). */
+  flipElementsToConditions?: boolean;
+  /**
+   * Drop blocks whose shape has no declared name instead of refusing, and
+   * prune the slice to the nodes/entities that remain (DEM particles: the
+   * seeded spheres sit in the part beside the background volume cells they
+   * were seeded into, and only the spheres belong in the file).
+   */
+  dropUnnamedBlocks?: boolean;
+  /**
+   * Derive a Nodal `RADIUS` field from an Elemental one (DEM spheres: the
+   * seeded mesh carries the radius per element, the DEM reader wants it per
+   * node). An existing Nodal `RADIUS` is kept; neither present refuses.
+   */
+  nodalRadiusFromElemental?: boolean;
+  /**
+   * `SubModelPartData` rows stamped onto each sliced part from its assignment
+   * (roadmap item 69, DEM inlets): one row per line, resolved per part.
+   */
+  smpData?: SplitMeshSmpDataLine[];
+  /**
+   * Keep the parts' listed nodes even when no block references them (DEM
+   * inlets: an injector is a bare node with data and no elements).
+   */
+  keepListedNodes?: boolean;
+}
+
+/**
+ * One `SubModelPartData` row a split file stamps onto each of its parts
+ * (roadmap item 69, DEM inlets). The value comes from the part's assignment
+ * field (`field`, falling back to the field's declared default) or from the
+ * literal `value` / `valueByDim` (per-dimension, e.g. element types); the
+ * literal `"$partName"` resolves to the part's own leaf name (IDENTIFIER).
+ */
+export interface SplitMeshSmpDataLine {
+  key: string;
+  field?: string;
+  value?: JsonValue;
+  valueByDim?: { 2?: JsonValue; 3?: JsonValue };
+  /**
+   * Emit this line only while the assignment's `when.field` value (field
+   * default when unset) is non-empty (`notEmpty`) or equals `equals`. Lines
+   * sharing a key are tried in order and the first emitted wins, so a
+   * conditional line can shadow a default for the same key (DEM inlet
+   * clusters: `ELEMENT_TYPE` is `Cluster3D` only while a shape is set).
+   */
+  when?: { field: string; notEmpty?: boolean; equals?: JsonValue };
+  /** Appended to the resolved string value (e.g. a shape id plus ".clu"). */
+  suffix?: string;
+  /**
+   * How a non-string value is spelled: `bool01` (true→1, false→0),
+   * `vector3bracket` (`[3] (x, y, z)`); default `raw` (booleans still 1/0,
+   * arrays still bracketed — the DEM reader's spelling).
+   */
+  format?: "raw" | "bool01" | "vector3bracket" | "basename";
 }
 
 /** One coupling interface: the label refusals use and its two side conditions. */
@@ -789,6 +884,15 @@ export interface ProblemtypeHooks {
   ): JsonObject | undefined | null | Promise<JsonObject | undefined | null>;
   /** Last-chance mutation of the assembled ProjectParameters document. */
   postProcess?(projectParameters: JsonObject, ctx: GenContext): JsonObject | Promise<JsonObject>;
+  /**
+   * Replaces the materials document `buildMaterials` would write (roadmap
+   * item 69: the DEM materials schema — deduplicated materials, pair
+   * relations and an assignation table — is not the per-SubModelPart
+   * properties shape). Throwing refuses Generate with the message; the
+   * returned document is written under `materialsFileName` and hashed into
+   * the preparation record like any other.
+   */
+  materialsDocument?(ctx: GenContext, warnings?: string[]): JsonObject | Promise<JsonObject>;
   /** Replaces the default MainKratos.py text. */
   mainScript?(ctx: GenContext): string | Promise<string>;
   /**
@@ -819,6 +923,8 @@ export interface ProblemtypeRuntime {
   mainScript(ctx: GenContext): Promise<string>;
   extraFiles(ctx: GenContext, materials: JsonObject): Promise<{ name: string; content: string }[]>;
   validate(ctx: GenContext): Promise<string[]>;
+  /** The custom materials document hook, when the problemtype declares one. */
+  materialsDocument?(ctx: GenContext, warnings?: string[]): Promise<JsonObject | undefined>;
 }
 
 /** One path an additional-settings patch changed (roadmap item 80). */
@@ -864,8 +970,23 @@ export interface GeneratedCase {
   driverScriptName: string;
   /** The Kratos applications the case needs (sorted); the driver checks them first. */
   applications: string[];
+  /** Plain Python modules the case needs (roadmap item 77); absent when none. */
+  pythonModules?: string[];
   /** Total-force loads and the measure each was divided by (roadmap item 42); absent when none. */
   loadMeasures?: import("./totalLoad").LoadMeasure[];
   /** Applied additional-settings changes (roadmap item 80); absent when none. */
   additionalSettings?: AdditionalSettingsReport;
+  /**
+   * Physics-based recommended element size (roadmap item 33), when a rule
+   * applies to this case; absent otherwise. Advice only — no generated file
+   * changes. Callers publish it into the handoff manifest beside the mesh.
+   */
+  recommendedSize?: import("./sizeAdvice").SizeAdvice;
+  /**
+   * Files the case references by path that generation does not embed (DEM
+   * custom `.clu` files, roadmap item 69 tails): the caller materializes
+   * each beside the case (read from `sourcePath`, relative to the mesh
+   * folder) before the preparation record hashes the extra files.
+   */
+  extraFileRefs?: { name: string; sourcePath: string }[];
 }

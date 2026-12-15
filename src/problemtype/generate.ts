@@ -37,15 +37,18 @@ import { asNum, dottedModelPart, fieldDefault, flattenValues } from "./api";
 import { validateMaterialAssignment } from "./materialCatalog";
 import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
+import { adviseElementSize } from "./sizeAdvice";
+import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
-import { applicationCheckPy, requiredApplications } from "./applications";
+import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
 import { isFieldVisible } from "./layout";
 import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasures";
+import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
@@ -263,6 +266,7 @@ export function buildMaterials(
       else warnings.push(message);
     }
     const tableFields = new Set((law.tables ?? []).map((t) => t.dataField));
+    if (law.laminate) tableFields.add(law.laminate.pliesField);
     const variables: JsonObject = {};
     for (const v of law.variables) {
       if (tableFields.has(v.id)) continue;
@@ -283,6 +287,35 @@ export function buildMaterials(
     const material: JsonObject = { Variables: variables, Tables: tables };
     if (law.name.length > 0) {
       material.constitutive_law = { name: law.name, ...(law.parameters ?? {}) };
+    }
+    // Laminate (roadmap item 96): layer vectors + one sub-property per ply.
+    if (law.laminate) {
+      const raw = m.values[law.laminate.pliesField];
+      try {
+        const plies = parsePlyRows(typeof raw === "string" ? raw : "");
+        const { z, total } = plyZCoordinates(plies);
+        variables.THICKNESS = total;
+        const cl = (material.constitutive_law ?? {}) as JsonObject;
+        cl.z_layer_coordinate_vector = z;
+        cl.Euler_angle_layer_vector = plies.map((p) => p.angleDeg);
+        cl.thickness_layer_vector = plies.map((p) => p.thickness);
+        material.constitutive_law = cl;
+        material.sub_properties = plies.map((p, k) => ({
+          properties_id: (i + 1) * 100 + (k + 1),
+          Material: {
+            constitutive_law: { name: "GenericAnisotropicPlaneStress2DLaw" },
+            Variables: {
+              ORTHOTROPIC_ELASTIC_CONSTANTS: [p.E1, p.E2, p.E3, p.nu12, p.nu23, p.nu13],
+              SHEAR_MODULUS_XY: p.G12,
+              SHEAR_MODULUS_YZ: p.G23,
+              SHEAR_MODULUS_XZ: p.G13,
+            },
+            Tables: {},
+          },
+        }));
+      } catch (err) {
+        problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
     properties.push({
       model_part_name: dottedModelPart(ctx.modelPartName, m.smpPath),
@@ -518,7 +551,9 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
     for (const d of docs.slice(1)) extraFiles.push({ name: d.name, content: materialJson(d.doc, runtime) });
   } else {
-    materials = buildMaterials(ctx, state, runtime, warnings);
+    // A problemtype whose materials schema is not the per-SubModelPart
+    // properties shape (DEM, roadmap item 69) builds its own document.
+    materials = (await runtime.materialsDocument?.(ctx, warnings)) ?? buildMaterials(ctx, state, runtime, warnings);
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
@@ -538,6 +573,7 @@ export async function generateCase(
   }
   const finalParameters = withAdditional.primary as JsonObject;
   const finalExtraFiles = withAdditional.extraFiles;
+  const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
     decl,
     values,
@@ -545,14 +581,40 @@ export async function generateCase(
       finalParameters,
       ...finalExtraFiles.filter((f) => f.name.toLowerCase().endsWith(".json")).map((f) => parseJsonOrNull(f.content)),
     ],
-    state.materials
+    state.materials,
+    // Collection entry values, for `when` rules over entry fields (item 77).
+    collectionValues
   );
+  const pythonModules = declaredPythonModules(decl.pythonDependencies, values, collectionValues);
   if (state.parallel) applications.push(...MPI_APPLICATIONS.filter((a) => !applications.includes(a)));
   applications.sort();
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
   const driverScript = isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
   const mainScript = applicationCheckPy(applications) + mpiPrelude + driverScript;
+
+  // Physics-based size advice (roadmap item 33): computed from the same
+  // inputs case_validate reports; published into the handoff manifest by
+  // the caller, never into the case files themselves.
+  const recommendedSize = adviseElementSize(decl.id, values, state.materials, model.bounds.min, model.bounds.max);
+
+  // Custom cluster files (roadmap item 69 tails): referenced by path, copied
+  // beside the case by the caller before preparation hashing.
+  const extraFileRefs: { name: string; sourcePath: string }[] = [];
+  const seenRefs = new Set<string>();
+  const addRef = (sourcePath: unknown): void => {
+    if (typeof sourcePath !== "string" || !sourcePath.trim()) return;
+    const name = demClusterBaseName(sourcePath.trim());
+    if (!name || seenRefs.has(name)) return;
+    seenRefs.add(name);
+    extraFileRefs.push({ name, sourcePath: sourcePath.trim() });
+  };
+  for (const m of state.materials) {
+    if (m.lawId === DEM_CLUSTER_LAW && m.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(m.values.clusterFile);
+  }
+  for (const a of state.assignments) {
+    if (a.conditionId === "inlet" && a.values.clusterShape === DEM_CLUSTER_CUSTOM) addRef(a.values.clusterFile);
+  }
 
   return {
     projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
@@ -566,6 +628,9 @@ export async function generateCase(
     applications,
     ...(loadMeasures.length > 0 ? { loadMeasures } : {}),
     ...(withAdditional.report ? { additionalSettings: withAdditional.report } : {}),
+    ...(recommendedSize ? { recommendedSize } : {}),
+    ...(extraFileRefs.length > 0 ? { extraFileRefs } : {}),
+    ...(pythonModules.length > 0 ? { pythonModules } : {}),
   };
 }
 

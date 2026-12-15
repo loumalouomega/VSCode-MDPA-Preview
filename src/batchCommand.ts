@@ -45,14 +45,15 @@ import {
   discoverRecipePresets,
 } from "./recipePresetLibrary";
 import { RecipePreset } from "./parser/recipePresets";
+import { t } from "./parser/i18n/runtime";
 
 const MESH_FILTER = ["mdpa", ...SUPPORTED_MESH_EXTENSIONS.map((e) => e.slice(1))];
 
 async function pickInputs(): Promise<string[] | undefined> {
   const picks = await vscode.window.showOpenDialog({
     canSelectMany: true,
-    filters: { "Mesh files": MESH_FILTER, "All files": ["*"] },
-    title: "Batch Inputs (Mesh Files)",
+    filters: { [t("Mesh files")]: MESH_FILTER, [t("All files")]: ["*"] },
+    title: t("Batch Inputs (Mesh Files)"),
   });
   if (!picks || picks.length === 0) return undefined;
   return picks.map((p) => p.fsPath);
@@ -61,30 +62,30 @@ async function pickInputs(): Promise<string[] | undefined> {
 async function pickRecipe(): Promise<{ raw: unknown[]; recipeName: string; preset?: RecipePreset } | undefined> {
   const source = await vscode.window.showQuickPick(
     [
-      { label: "Recipe file…", detail: "A saved operations recipe (.ops.json)", source: "file" },
-      { label: "Preset…", detail: "A named preset from .kratos/recipes", source: "preset" },
+      { label: t("Recipe file…"), detail: "A saved operations recipe (.ops.json)", source: "file" },
+      { label: t("Preset…"), detail: "A named preset from .kratos/recipes", source: "preset" },
     ],
-    { placeHolder: "Batch recipe source" }
+    { placeHolder: t("Batch recipe source") }
   );
   if (!source) return undefined;
   if (source.source === "file") {
     const picks = await vscode.window.showOpenDialog({
       canSelectMany: false,
-      filters: { "Operation recipe": ["json"], "All files": ["*"] },
-      title: "Batch Recipe File",
+      filters: { [t("Operation recipe")]: ["json"], [t("All files")]: ["*"] },
+      title: t("Batch Recipe File"),
     });
     if (!picks || picks.length === 0) return undefined;
     let text: string;
     try {
       text = await fs.promises.readFile(picks[0].fsPath, "utf8");
     } catch (err) {
-      vscode.window.showErrorMessage(`Could not read recipe: ${err instanceof Error ? err.message : String(err)}`);
+      vscode.window.showErrorMessage(t("Could not read recipe: {err}", { err: err instanceof Error ? err.message : String(err) }));
       return undefined;
     }
     const parsed = parseOpsJson(text);
     for (const w of parsed.warnings) vscode.window.showWarningMessage(w);
     if (parsed.operations.length === 0) {
-      vscode.window.showWarningMessage("Recipe contained no usable operations.");
+      vscode.window.showWarningMessage(t("Recipe contained no usable operations."));
       return undefined;
     }
     return {
@@ -97,10 +98,10 @@ async function pickRecipe(): Promise<{ raw: unknown[]; recipeName: string; prese
     vscode.workspace.getConfiguration("kratos").get<string[]>("recipes.extraPaths", DEFAULT_RECIPE_PRESET_PATHS) ??
     DEFAULT_RECIPE_PRESET_PATHS;
   const found = discoverRecipePresets(roots, extra);
-  for (const p of found.problems) vscode.window.showWarningMessage(`${p.file}: ${p.message}`);
+  for (const p of found.problems) vscode.window.showWarningMessage(t("{file}: {message}", { file: p.file, message: p.message }));
   if (found.presets.length === 0) {
     vscode.window.showWarningMessage(
-      "No recipe presets found. Save JSON presets under .kratos/recipes (see the kratos.recipes.extraPaths setting)."
+      t("No recipe presets found. Save JSON presets under .kratos/recipes (see the kratos.recipes.extraPaths setting).")
     );
     return undefined;
   }
@@ -111,7 +112,7 @@ async function pickRecipe(): Promise<{ raw: unknown[]; recipeName: string; prese
       detail: p.description ?? `${p.ops.length} operation(s)`,
       preset: p,
     })),
-    { placeHolder: "Batch recipe preset" }
+    { placeHolder: t("Batch recipe preset") }
   );
   if (!pick) return undefined;
   return { raw: pick.preset.ops, recipeName: pick.preset.name, preset: pick.preset };
@@ -126,33 +127,35 @@ export async function runBatchCommand(): Promise<void> {
     canSelectFiles: false,
     canSelectFolders: true,
     canSelectMany: false,
-    title: "Batch Output Directory",
+    title: t("Batch Output Directory"),
   });
   if (!outputUri || outputUri.length === 0) return;
   const outputDir = outputUri[0].fsPath;
   const naming =
     (await vscode.window.showInputBox({
       value: recipe.preset?.naming ?? DEFAULT_BATCH_NAMING,
-      prompt: "Output name template ({stem} {recipe} {index} {ext})",
+      prompt: t("Output name template ({stem} {recipe} {index} {ext})"),
     })) ??
     recipe.preset?.naming ??
     DEFAULT_BATCH_NAMING;
-  const extPick = await vscode.window.showQuickPick(["Keep each input's format", ...EXPORTABLE_EXTENSIONS], {
-    placeHolder: "Output format",
+  const keepFormat = t("Keep each input's format");
+  const extPick = await vscode.window.showQuickPick([keepFormat, ...EXPORTABLE_EXTENSIONS], {
+    placeHolder: t("Output format"),
   });
   if (!extPick) return;
-  const outputExt = extPick === "Keep each input's format" ? undefined : extPick;
+  const outputExt = extPick === keepFormat ? undefined : extPick;
   const recipeName = recipe.recipeName;
   const hash = recipeHash(JSON.stringify(recipe.raw));
 
   let resume: BatchManifest | undefined;
   const manifestPath = path.join(outputDir, BATCH_MANIFEST_NAME);
   if (fs.existsSync(manifestPath)) {
-    const action = await vscode.window.showQuickPick(["Resume previous batch", "Start fresh"], {
-      placeHolder: `${BATCH_MANIFEST_NAME} already exists here`,
+    const resumeLabel = t("Resume previous batch");
+    const action = await vscode.window.showQuickPick([resumeLabel, t("Start fresh")], {
+      placeHolder: t("{file} already exists here", { file: BATCH_MANIFEST_NAME }),
     });
     if (!action) return;
-    if (action === "Resume previous batch") {
+    if (action === resumeLabel) {
       const parsed = parseBatchManifest(fs.readFileSync(manifestPath, "utf8"));
       for (const w of parsed.warnings) vscode.window.showWarningMessage(w);
       resume = parsed.manifest;
@@ -165,16 +168,17 @@ export async function runBatchCommand(): Promise<void> {
   if (planned.problems.length > 0) {
     const existsOnly = planned.problems.every((p) => /already exists/.test(p));
     if (existsOnly && !(recipe.preset?.overwrite ?? false)) {
+      const overwriteRun = t("Overwrite and run");
       const retry = await vscode.window.showErrorMessage(
-        `Batch refused — ${planned.problems.length} output(s) already exist.`,
+        t("Batch refused — {n} output(s) already exist.", { n: planned.problems.length }),
         { modal: true, detail: planned.problems.slice(0, 10).join("\n") },
-        "Overwrite and run"
+        overwriteRun
       );
-      if (retry !== "Overwrite and run") return;
+      if (retry !== overwriteRun) return;
       planned = await run(true);
     }
     if (planned.problems.length > 0) {
-      await vscode.window.showErrorMessage("Batch refused, nothing written.", {
+      await vscode.window.showErrorMessage(t("Batch refused, nothing written."), {
         modal: true,
         detail: planned.problems.slice(0, 20).join("\n"),
       });
@@ -183,17 +187,18 @@ export async function runBatchCommand(): Promise<void> {
   }
 
   const preview = planned.entries.slice(0, 10).map((e) => path.basename(e.output));
+  const runLabel = t("Run");
   const go = await vscode.window.showInformationMessage(
-    `Run batch "${recipeName}" on ${planned.entries.length} file(s) into ${outputDir}?`,
-    { modal: true, detail: [...preview, planned.entries.length > 10 ? `…and ${planned.entries.length - 10} more` : ""].filter(Boolean).join("\n") },
-    "Run"
+    t("Run batch \"{name}\" on {n} file(s) into {dir}?", { name: recipeName, n: planned.entries.length, dir: outputDir }),
+    { modal: true, detail: [...preview, planned.entries.length > 10 ? t("…and {n} more", { n: planned.entries.length - 10 }) : ""].filter(Boolean).join("\n") },
+    runLabel
   );
-  if (go !== "Run") return;
+  if (go !== runLabel) return;
 
   await fs.promises.mkdir(outputDir, { recursive: true });
   const abort = new AbortController();
   const result = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: `Batch "${recipeName}"`, cancellable: true },
+    { location: vscode.ProgressLocation.Notification, title: t("Batch \"{name}\"", { name: recipeName }), cancellable: true },
     async (progress, token) => {
       token.onCancellationRequested(() => abort.abort());
       return runBatch(
@@ -233,22 +238,24 @@ export async function runBatchCommand(): Promise<void> {
           recipeHash: hash,
           signal: abort.signal,
           resume,
-          onProgress: (d, t, e) => progress.report({ message: `File ${d}/${t}: ${path.basename(e.input)}`, increment: 100 / t }),
+          onProgress: (d, total, e) => progress.report({ message: t("File {done}/{total}: {file}", { done: d, total, file: path.basename(e.input) }), increment: 100 / total }),
         }
       );
     }
   );
   const summary =
-    `Batch "${recipeName}": ${result.done} done, ${result.failed} failed, ${result.skipped} skipped` +
-    (result.cancelled ? " (cancelled)" : "") +
-    (result.resumeNote ? ` — ${result.resumeNote}` : "");
+    t("Batch \"{name}\": {done} done, {failed} failed, {skipped} skipped", { name: recipeName, done: result.done, failed: result.failed, skipped: result.skipped }) +
+    (result.cancelled ? t(" (cancelled)") : "") +
+    (result.resumeNote ? t(" — {note}", { note: result.resumeNote }) : "");
   if (result.failed > 0 && !result.cancelled) {
-    const open = await vscode.window.showWarningMessage(summary, "Open manifest");
-    if (open === "Open manifest") void vscode.workspace.openTextDocument(manifestPath).then((d) => vscode.window.showTextDocument(d));
+    const openManifest = t("Open manifest");
+    const open = await vscode.window.showWarningMessage(summary, openManifest);
+    if (open === openManifest) void vscode.workspace.openTextDocument(manifestPath).then((d) => vscode.window.showTextDocument(d));
   } else if (result.cancelled) {
     vscode.window.showWarningMessage(summary);
   } else {
-    const open = await vscode.window.showInformationMessage(summary, "Open manifest");
-    if (open === "Open manifest") void vscode.workspace.openTextDocument(manifestPath).then((d) => vscode.window.showTextDocument(d));
+    const openManifest2 = t("Open manifest");
+    const open = await vscode.window.showInformationMessage(summary, openManifest2);
+    if (open === openManifest2) void vscode.workspace.openTextDocument(manifestPath).then((d) => vscode.window.showTextDocument(d));
   }
 }

@@ -309,3 +309,33 @@ test("every analysis_stage resolves to a class of the wrapper module, whatever t
   }
   assert.ok(wrapper.includes('for _name in ["stage_1", "stage_2"]:'));
 });
+
+test("stageLabels and stageOutputRows read the project file per stage (roadmap item 57 tail)", async () => {
+  const { stageLabels, stageOutputRows } = await import("../problemtype/outputDiscovery");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ms-rows-"));
+  try {
+    assert.equal(stageLabels(dir), undefined);
+    assert.deepEqual(stageOutputRows(dir), []);
+    fs.writeFileSync(path.join(dir, "ProjectParameters.json"), JSON.stringify({
+      orchestrator: { name: "SequentialOrchestrator", settings: { execution_list: ["gravity", "settle"] } },
+      stages: { gravity: {}, settle: {} },
+    }));
+    fs.mkdirSync(path.join(dir, "vtk_output_gravity"));
+    fs.writeFileSync(path.join(dir, "vtk_output_gravity", "a.vtk"), "");
+    fs.writeFileSync(path.join(dir, "vtk_output_gravity", "b.vtk"), "");
+    fs.mkdirSync(path.join(dir, "vtk_output_settle/sub"), { recursive: true });
+    assert.deepEqual(stageLabels(dir), ["gravity", "settle"]);
+    assert.deepEqual(stageOutputRows(dir), [
+      { label: "gravity", folder: "vtk_output_gravity", files: 2 },
+      { label: "settle", folder: "vtk_output_settle", files: 0 },
+    ]);
+    // Unsafe labels are dropped, never sanitised into a folder name.
+    fs.writeFileSync(path.join(dir, "ProjectParameters.json"), JSON.stringify({
+      orchestrator: { settings: { execution_list: ["ok", "../evil"] } },
+      stages: { ok: {}, "../evil": {} },
+    }));
+    assert.deepEqual(stageLabels(dir), ["ok"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

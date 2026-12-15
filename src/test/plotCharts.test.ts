@@ -133,3 +133,31 @@ test("polar family: angle/radius traces carry the explicit angle unit and no car
   assert.equal(fig.layout.xaxis, undefined);
   assert.equal(fig.layout.polar.angularaxis.thetaunit, "radians");
 });
+
+test("a circle probe source feeds a polar recipe with an angle column (item 30 tail)", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { collectPlot } = await import("../parser/plot/sources");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdpa-circle-probe-"));
+  const file = path.join(dir, "square.mdpa");
+  fs.writeFileSync(file,
+    "Begin Nodes\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\nEnd Nodes\nBegin Elements Element2D3N\n1 0 1 2 3\n2 0 1 3 4\nEnd Elements\n" +
+    "Begin NodalData T\n1 0 0\n2 0 1\n3 0 3\n4 0 2\nEnd NodalData\n");
+  const r: PlotRecipe = {
+    version: 1,
+    sources: [{ id: "p", type: "probe", path: file, variable: "T", samples: 8, circle: { center: [0.5, 0.5, 0], axis: [0, 0, 1], radius: 0.25 } }],
+    series: [{ id: "s", source: "p", name: "T around", x: "angle", y: "v0" }],
+    presentation: { family: "polar", title: "Around", panels: 1, angleUnit: "deg" },
+  };
+  const validated = validatePlotRecipe(JSON.parse(JSON.stringify(r)));
+  const dataset = await collectPlot(validated);
+  assert.deepEqual(dataset.series[0].points.map((pt) => pt.x), [0, 45, 90, 135, 180, 225, 270, 315]);
+  assert.ok(dataset.series[0].points.every((pt) => pt.y !== null));
+  const fig = plotFigure(dataset, theme);
+  assert.deepEqual(fig.traces[0].theta, [0, 45, 90, 135, 180, 225, 270, 315]);
+  // Refusals by name.
+  assert.throws(() => validatePlotRecipe({ ...r, sources: [{ ...r.sources[0], circle: { center: [0.5, 0.5, 0], axis: [0, 0, 0], radius: 0.25 } }] }), /zero vector/);
+  assert.throws(() => validatePlotRecipe({ ...r, sources: [{ ...r.sources[0], points: [[0, 0, 0], [1, 0, 0]] }] }), /no points/);
+  assert.throws(() => validatePlotRecipe({ ...r, sources: [{ ...r.sources[0], samples: 2 }] }), /3–100000/);
+});

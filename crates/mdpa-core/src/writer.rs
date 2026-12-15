@@ -286,7 +286,15 @@ fn write_field(fm: &WriteFieldMeta, fd: &WriteFieldData, out: &mut Vec<u8>) {
         if comps == 1 {
             push_num(out, fd.values[i]);
         } else {
-            out.push(b'(');
+            // Widths past a vector carry their size, as the pinned files spell
+            // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
+            if comps > 3 {
+                out.push(b'[');
+                out.extend_from_slice(ibuf.format(comps).as_bytes());
+                out.extend_from_slice(b"] (");
+            } else {
+                out.push(b'(');
+            }
             let base = i * comps;
             for k in 0..comps {
                 if k > 0 {
@@ -336,6 +344,22 @@ fn write_submodel_part(
     out.extend_from_slice(part.name.as_bytes());
     out.push(b'\n');
     let inner = format!("{}  ", indent);
+    if !part.data.is_empty() {
+        out.extend_from_slice(inner.as_bytes());
+        out.extend_from_slice(b"Begin SubModelPartData\n");
+        for row in &part.data {
+            out.extend_from_slice(inner.as_bytes());
+            out.extend_from_slice(b"  ");
+            out.extend_from_slice(row.key.as_bytes());
+            if !row.value.is_empty() {
+                out.push(b' ');
+                out.extend_from_slice(row.value.as_bytes());
+            }
+            out.push(b'\n');
+        }
+        out.extend_from_slice(inner.as_bytes());
+        out.extend_from_slice(b"End SubModelPartData\n");
+    }
     write_subpart_list(b"SubModelPartNodes", &arrays[part.node_ids_idx], &inner, out);
     write_subpart_list(
         b"SubModelPartElements",

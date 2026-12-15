@@ -19,6 +19,10 @@ import { mergeNodes } from "./mergeNodes";
 import { collapseSlivers } from "./collapseSlivers";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
 import { applyDisplacementModel } from "./applyDisplacement";
+import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
+import { plyFailureModel } from "./plyFailure";
+import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformField";
+import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
 import { skinDistanceSurface } from "./extractSkin";
 import { deleteSubModelPart } from "./deleteSubModelPart";
@@ -257,6 +261,41 @@ export type OpRecord =
   | { op: "rotate"; axis: Axis; angle: number; cx?: number; cy?: number; cz?: number; part?: string }
   // Displaces every node by scale * a Nodal vector field (see applyDisplacement.ts).
   | { op: "applyDisplacement"; variable: string; scale?: number }
+  // Safety factor and utilisation fields from a stress tensor field (see limitCheck.ts).
+  | {
+      op: "limitCheck";
+      variable: string;
+      kind?: FieldBlockKind;
+      layout: TensorLayout;
+      shear?: TensorShear;
+      measure?: LimitCheckMeasure;
+      allowables?: Record<string, number>;
+      propertiesAllowables?: Record<string, number>;
+      cap?: number;
+      safetyField?: string;
+      utilisationField?: string;
+    }
+  // Re-express a vector or 3x3 tensor field in a user coordinate system (see transformField.ts).
+  | {
+      op: "transformField";
+      variable: string;
+      frame: CoordinateFrame;
+      kind?: FieldBlockKind;
+      layout?: TensorLayout;
+      shear?: TensorShear;
+      output?: string;
+    }
+  // Per-ply failure indices from a stress tensor field (see plyFailure.ts).
+  | {
+      op: "plyFailure";
+      variable: string;
+      kind?: FieldBlockKind;
+      layout: TensorLayout;
+      shear?: TensorShear;
+      angles: number[];
+      strengths: { Xt: number; Xc: number; Yt: number; Yc: number; S: number }[];
+      prefix?: string;
+    }
   | { op: "deleteSubModelPart"; path: string }
   | { op: "renameSubModelPart"; path: string; newName: string }
   | { op: "createSubModelPart"; parentPath: string; name: string }
@@ -789,6 +828,47 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
     }
     case "applyDisplacement": {
       const r = applyDisplacementModel(model, { variable: rec.variable, scale: rec.scale });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      return { model: r.model, message: r.result.summary };
+    }
+    case "limitCheck": {
+      const r = limitCheckModel(model, {
+        variable: rec.variable,
+        kind: rec.kind,
+        layout: rec.layout,
+        shear: rec.shear,
+        measure: rec.measure,
+        allowables: rec.allowables,
+        propertiesAllowables: rec.propertiesAllowables,
+        cap: rec.cap,
+        safetyField: rec.safetyField,
+        utilisationField: rec.utilisationField,
+      });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      return { model: r.model, message: r.result.summary };
+    }
+    case "plyFailure": {
+      const r = plyFailureModel(model, {
+        variable: rec.variable,
+        kind: rec.kind,
+        layout: rec.layout,
+        shear: rec.shear,
+        angles: rec.angles,
+        strengths: rec.strengths,
+        prefix: rec.prefix,
+      });
+      if ("problem" in r) return { model, noop: true, message: r.problem };
+      return { model: r.model, message: r.result.summary };
+    }
+    case "transformField": {
+      const r = transformFieldModel(model, {
+        variable: rec.variable,
+        frame: rec.frame,
+        kind: rec.kind,
+        layout: rec.layout,
+        shear: rec.shear,
+        output: rec.output,
+      });
       if ("problem" in r) return { model, noop: true, message: r.problem };
       return { model: r.model, message: r.result.summary };
     }
@@ -1693,6 +1773,14 @@ async function applyAsyncOpInProcess(
       if (!r.output) {
         return { model, noop: true, message: `No "${rec.variable}" field to estimate from.` };
       }
+      if (r.relativeErrorPercent !== undefined) {
+        return {
+          model: r.model,
+          message:
+            `Computed ${r.output}; relative energy-norm error ${r.relativeErrorPercent.toFixed(2)}%` +
+            ` (${r.numSkipped} skipped). ${r.advice ?? ""}`.trim(),
+        };
+      }
       const notes: string[] = [];
       if (r.marked) notes.push(`${r.numMarked} cell(s) marked as ${r.marked}`);
       if (r.numSkipped > 0) notes.push(`${r.numSkipped} cell(s) could not be evaluated (NaN)`);
@@ -1825,6 +1913,9 @@ const KNOWN_OPS = new Set<OpName>([
   "translate",
   "rotate",
   "applyDisplacement",
+  "limitCheck",
+  "transformField",
+  "plyFailure",
   "deleteSubModelPart",
   "renameSubModelPart",
   "createSubModelPart",
@@ -2079,6 +2170,178 @@ export function opRecordFromMessage(
       return variable !== undefined && Number.isFinite(scale)
         ? { op, variable, ...(msg.scale === undefined ? {} : { scale }) }
         : undefined;
+    }
+    case "limitCheck": {
+      const variable = typeof msg.variable === "string" && msg.variable.length > 0 ? msg.variable : undefined;
+      if (!variable) return undefined;
+      let kind: FieldBlockKind | undefined;
+      if (msg.kind !== undefined) {
+        if (msg.kind !== "Nodal" && msg.kind !== "Elemental" && msg.kind !== "Conditional") return undefined;
+        kind = msg.kind;
+      }
+      let layoutRaw: unknown = msg.layout;
+      if (typeof layoutRaw === "string" && layoutRaw.trim().startsWith("{")) {
+        try { layoutRaw = JSON.parse(layoutRaw); } catch { return undefined; }
+      }
+      let shear: TensorShear | undefined;
+      if (msg.shear !== undefined) {
+        if (msg.shear !== "tensor" && msg.shear !== "engineering") return undefined;
+        shear = msg.shear;
+      }
+      if (validateTensorSpec({ layout: layoutRaw, invariant: "vonMises", ...(shear ? { shear } : {}) })) {
+        return undefined;
+      }
+      const layout = layoutRaw as TensorLayout;
+      let measure: LimitCheckMeasure | undefined;
+      if (msg.measure !== undefined) {
+        if (!LIMIT_CHECK_MEASURES.includes(msg.measure as LimitCheckMeasure)) return undefined;
+        measure = msg.measure as LimitCheckMeasure;
+      }
+      const parseAllowables = (raw: unknown): Record<string, number> | undefined | null => {
+        if (raw === undefined) return undefined;
+        let obj: unknown = raw;
+        if (typeof obj === "string") {
+          try { obj = JSON.parse(obj); } catch { return null; }
+        }
+        if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+        const out: Record<string, number> = {};
+        for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+          const val = typeof v === "number" ? v : Number(v);
+          if (!Number.isFinite(val) || val <= 0) return null;
+          out[k] = val;
+        }
+        return out;
+      };
+      const allowables = parseAllowables(msg.allowables);
+      if (allowables === null) return undefined;
+      const propertiesAllowables = parseAllowables(msg.propertiesAllowables);
+      if (propertiesAllowables === null) return undefined;
+      if (propertiesAllowables) {
+        for (const k of Object.keys(propertiesAllowables)) {
+          const id = Number(k);
+          if (!Number.isInteger(id) || id < 0) return undefined;
+        }
+      }
+      if ((!allowables || Object.keys(allowables).length === 0) && (!propertiesAllowables || Object.keys(propertiesAllowables).length === 0)) {
+        return undefined;
+      }
+      let cap: number | undefined;
+      if (msg.cap !== undefined) {
+        cap = num("cap", NaN);
+        if (!Number.isFinite(cap) || cap <= 0) return undefined;
+      }
+      const safetyField = typeof msg.safetyField === "string" && msg.safetyField.trim().length > 0 ? msg.safetyField.trim() : undefined;
+      const utilisationField = typeof msg.utilisationField === "string" && msg.utilisationField.trim().length > 0 ? msg.utilisationField.trim() : undefined;
+      if (msg.safetyField !== undefined && !safetyField) return undefined;
+      if (msg.utilisationField !== undefined && !utilisationField) return undefined;
+      return {
+        op,
+        variable,
+        ...(kind ? { kind } : {}),
+        layout,
+        ...(shear ? { shear } : {}),
+        ...(measure ? { measure } : {}),
+        ...(allowables && Object.keys(allowables).length > 0 ? { allowables } : {}),
+        ...(propertiesAllowables && Object.keys(propertiesAllowables).length > 0 ? { propertiesAllowables } : {}),
+        ...(cap !== undefined ? { cap } : {}),
+        ...(safetyField ? { safetyField } : {}),
+        ...(utilisationField ? { utilisationField } : {}),
+      };
+    }
+    case "plyFailure": {
+      const variable = typeof msg.variable === "string" && msg.variable.length > 0 ? msg.variable : undefined;
+      if (!variable) return undefined;
+      let kind: FieldBlockKind | undefined;
+      if (msg.kind !== undefined) {
+        if (msg.kind !== "Nodal" && msg.kind !== "Elemental" && msg.kind !== "Conditional") return undefined;
+        kind = msg.kind;
+      }
+      let layoutRaw: unknown = msg.layout;
+      if (typeof layoutRaw === "string" && layoutRaw.trim().startsWith("{")) {
+        try { layoutRaw = JSON.parse(layoutRaw); } catch { return undefined; }
+      }
+      let shear: TensorShear | undefined;
+      if (msg.shear !== undefined) {
+        if (msg.shear !== "tensor" && msg.shear !== "engineering") return undefined;
+        shear = msg.shear;
+      }
+      if (validateTensorSpec({ layout: layoutRaw, invariant: "vonMises", ...(shear ? { shear } : {}) })) return undefined;
+      const layout = layoutRaw as TensorLayout;
+      const parseNums = (raw: unknown): number[] | undefined => {
+        let arr: unknown = raw;
+        if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch { return undefined; } }
+        if (!Array.isArray(arr) || arr.length === 0) return undefined;
+        const nums = arr.map((v) => (typeof v === "number" ? v : Number(v)));
+        return nums.every((v) => Number.isFinite(v)) ? nums : undefined;
+      };
+      const angles = parseNums(msg.angles);
+      if (!angles) return undefined;
+      let strengthsRaw: unknown = msg.strengths;
+      if (typeof strengthsRaw === "string") { try { strengthsRaw = JSON.parse(strengthsRaw); } catch { return undefined; } }
+      if (!Array.isArray(strengthsRaw) || strengthsRaw.length !== angles.length) return undefined;
+      const strengths: { Xt: number; Xc: number; Yt: number; Yc: number; S: number }[] = [];
+      for (const s of strengthsRaw) {
+        if (!s || typeof s !== "object") return undefined;
+        const rec = s as Record<string, unknown>;
+        const one = (k: string): number => (typeof rec[k] === "number" ? (rec[k] as number) : Number(rec[k]));
+        const st = { Xt: one("Xt"), Xc: one("Xc"), Yt: one("Yt"), Yc: one("Yc"), S: one("S") };
+        if (Object.values(st).some((v) => !(v > 0) || !Number.isFinite(v))) return undefined;
+        strengths.push(st);
+      }
+      const prefix = typeof msg.prefix === "string" && msg.prefix.trim().length > 0 ? msg.prefix.trim() : undefined;
+      if (msg.prefix !== undefined && !prefix) return undefined;
+      return {
+        op,
+        variable,
+        ...(kind ? { kind } : {}),
+        layout,
+        ...(shear ? { shear } : {}),
+        angles,
+        strengths,
+        ...(prefix ? { prefix } : {}),
+      };
+    }
+    case "transformField": {
+      const variable = typeof msg.variable === "string" && msg.variable.length > 0 ? msg.variable : undefined;
+      if (!variable) return undefined;
+      let frameRaw: unknown = msg.frame;
+      if (typeof frameRaw === "string") {
+        try { frameRaw = JSON.parse(frameRaw); } catch { return undefined; }
+      }
+      if (validateCoordinateFrame(frameRaw)) return undefined;
+      const frame = frameRaw as CoordinateFrame;
+      let kind: FieldBlockKind | undefined;
+      if (msg.kind !== undefined) {
+        if (msg.kind !== "Nodal" && msg.kind !== "Elemental" && msg.kind !== "Conditional") return undefined;
+        kind = msg.kind;
+      }
+      let shear: TensorShear | undefined;
+      if (msg.shear !== undefined) {
+        if (msg.shear !== "tensor" && msg.shear !== "engineering") return undefined;
+        shear = msg.shear;
+      }
+      let layout: TensorLayout | undefined;
+      if (msg.layout !== undefined) {
+        let layoutRaw: unknown = msg.layout;
+        if (typeof layoutRaw === "string" && layoutRaw.trim().startsWith("{")) {
+          try { layoutRaw = JSON.parse(layoutRaw); } catch { return undefined; }
+        }
+        if (validateTensorSpec({ layout: layoutRaw, invariant: "vonMises", ...(shear ? { shear } : {}) })) {
+          return undefined;
+        }
+        layout = layoutRaw as TensorLayout;
+      }
+      const output = typeof msg.output === "string" && msg.output.trim().length > 0 ? msg.output.trim() : undefined;
+      if (msg.output !== undefined && !output) return undefined;
+      return {
+        op,
+        variable,
+        frame,
+        ...(kind ? { kind } : {}),
+        ...(layout !== undefined ? { layout } : {}),
+        ...(shear ? { shear } : {}),
+        ...(output ? { output } : {}),
+      };
     }
     case "rotate": {
       const axis = msg.axis;
@@ -2753,6 +3016,10 @@ export function opRecordFromMessage(
       const variable = msg.variable;
       if (typeof variable !== "string" || variable.length === 0) return undefined;
       const rec: Extract<OpRecord, { op: "estimateError" }> = { op, variable };
+      if (msg.preset !== undefined && msg.preset !== "") {
+        if (msg.preset !== "zz" && msg.preset !== "stressError") return undefined;
+        rec.preset = msg.preset;
+      }
       const marking = msg.marking;
       if (marking !== undefined && marking !== "") {
         if (!ERROR_MARKINGS.includes(marking as ErrorMarking)) return undefined;
@@ -2768,6 +3035,33 @@ export function opRecordFromMessage(
       }
       const output = msg.output;
       if (typeof output === "string" && output.trim().length > 0) rec.output = output.trim();
+      if (msg.materials !== undefined) {
+        let mRaw: unknown = msg.materials;
+        if (typeof mRaw === "string") {
+          try { mRaw = JSON.parse(mRaw); } catch { return undefined; }
+        }
+        if (!mRaw || typeof mRaw !== "object" || Array.isArray(mRaw)) return undefined;
+        const mats: Record<string, { youngModulus: number; poissonRatio: number }> = {};
+        for (const [k, v] of Object.entries(mRaw as Record<string, unknown>)) {
+          if (!v || typeof v !== "object") return undefined;
+          const mv = v as Record<string, unknown>;
+          const E = Number(mv.youngModulus);
+          const nu = Number(mv.poissonRatio);
+          if (!Number.isFinite(E) || E <= 0 || !Number.isFinite(nu) || nu <= -1 || nu >= 0.5) return undefined;
+          mats[k] = { youngModulus: E, poissonRatio: nu };
+        }
+        rec.materials = mats;
+      }
+      if (msg.planeStrain !== undefined) {
+        if (typeof msg.planeStrain === "boolean") rec.planeStrain = msg.planeStrain;
+        else if (msg.planeStrain === "true" || msg.planeStrain === "false") rec.planeStrain = msg.planeStrain === "true";
+        else return undefined;
+      }
+      if (msg.cornerShareThreshold !== undefined && msg.cornerShareThreshold !== "") {
+        const t = Number(msg.cornerShareThreshold);
+        if (!Number.isFinite(t) || t <= 0 || t > 1) return undefined;
+        rec.cornerShareThreshold = t;
+      }
       return rec;
     }
     case "sdfDistance": {
@@ -3353,6 +3647,35 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
       if (rec.scale !== undefined && typeof rec.scale !== "number") return bad("missing/invalid scale");
       return true;
+    case "limitCheck": {
+      if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
+      if (validateTensorSpec({ layout: rec.layout, invariant: "vonMises", ...(rec.shear ? { shear: rec.shear } : {}) })) {
+        return bad("missing/invalid layout");
+      }
+      const hasSmp = rec.allowables && typeof rec.allowables === "object" && Object.keys(rec.allowables).length > 0;
+      const hasProp = rec.propertiesAllowables && typeof rec.propertiesAllowables === "object" && Object.keys(rec.propertiesAllowables).length > 0;
+      if (!hasSmp && !hasProp) return bad("missing allowables");
+      return true;
+    }
+    case "plyFailure": {
+      if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
+      if (validateTensorSpec({ layout: rec.layout, invariant: "vonMises", ...(rec.shear ? { shear: rec.shear } : {}) })) {
+        return bad("missing/invalid layout");
+      }
+      if (!Array.isArray(rec.angles) || rec.angles.length === 0 || !rec.angles.every((a) => typeof a === "number" && Number.isFinite(a))) {
+        return bad("missing/invalid angles");
+      }
+      if (!Array.isArray(rec.strengths) || rec.strengths.length !== rec.angles.length) return bad("one strength set per ply required");
+      return true;
+    }
+    case "transformField": {
+      if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing/invalid variable");
+      if (validateCoordinateFrame(rec.frame)) return bad("missing/invalid frame");
+      if (rec.layout !== undefined && validateTensorSpec({ layout: rec.layout, invariant: "vonMises", ...(rec.shear ? { shear: rec.shear } : {}) })) {
+        return bad("invalid layout");
+      }
+      return true;
+    }
     case "rotate": {
       if (rec.part !== undefined && typeof rec.part !== "string") return bad("invalid part");
       const centerOk = (["cx", "cy", "cz"] as const).every(

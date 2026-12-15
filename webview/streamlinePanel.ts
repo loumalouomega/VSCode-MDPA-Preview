@@ -79,6 +79,19 @@ const SEED_LABELS: Record<StreamSeedKind, string> = {
   selection: "Selection",
 };
 
+/** Localized seed-kind labels (the record above stays the English source text). */
+function seedLabelText(k: StreamSeedKind): string {
+  switch (k) {
+    case "points": return t("Points");
+    case "line": return t("Line");
+    case "plane": return t("Plane");
+    case "part": return t("SubModelPart");
+    case "partFaces": return t("Part faces");
+    case "selection": return t("Selection");
+    default: return SEED_LABELS[k];
+  }
+}
+
 export function renderStreamlinePanel(
   container: HTMLElement,
   state: StreamlinePanelState,
@@ -159,12 +172,12 @@ export function renderStreamlinePanel(
   const traceMode: StreamTraceMode = state.hasTimeline ? (form.traceMode ?? "streamline") : "streamline";
   if (state.hasTimeline) {
     row(
-      "Trace",
+      t("Trace"),
       select(
         [
-          { value: "streamline", label: "Streamlines (steady)" },
-          { value: "pathline", label: "Pathlines (transient)" },
-          { value: "streakline", label: "Streaklines (transient)" },
+          { value: "streamline", label: t("Streamlines (steady)") },
+          { value: "pathline", label: t("Pathlines (transient)") },
+          { value: "streakline", label: t("Streaklines (transient)") },
         ],
         traceMode,
         (v) => {
@@ -177,22 +190,22 @@ export function renderStreamlinePanel(
   }
 
   row(
-    "Field",
+    t("Field"),
     select(
       state.variables.map((v) => ({ value: v, label: v })),
       form.variable,
       (v) => { form.variable = v; },
-      "The Nodal vector field to follow"
+      t("The Nodal vector field to follow")
     )
   );
 
   row(
-    "Seeds",
+    t("Seeds"),
     select(
-      (Object.keys(SEED_LABELS) as StreamSeedKind[]).map((k) => ({ value: k, label: SEED_LABELS[k] })),
+      (Object.keys(SEED_LABELS) as StreamSeedKind[]).map((k) => ({ value: k, label: seedLabelText(k) })),
       form.seedKind,
       (v) => handlers.onSeedKind(v as StreamSeedKind),
-      "Where the streamlines start"
+      t("Where the streamlines start")
     )
   );
 
@@ -206,7 +219,7 @@ export function renderStreamlinePanel(
       area.title = t("One seed point per line, as x y z");
       area.addEventListener("input", () => { form.points = area.value; });
       area.dataset.streamlineField = "points";
-      row("Points", area);
+      row(t("Points"), area);
       const pick = document.createElement("button");
       pick.className = "panel-btn";
       pick.textContent = state.picking ? "Stop picking" : "Pick seeds";
@@ -220,15 +233,15 @@ export function renderStreamlinePanel(
       break;
     }
     case "line":
-      row("From", text(form.lineFrom, (v) => { form.lineFrom = v; }, "x y z"));
-      row("To", text(form.lineTo, (v) => { form.lineTo = v; }, "x y z"));
-      row("Count", text(form.lineCount, (v) => { form.lineCount = v; }, "10", "Equidistant seeds, both ends included"));
+      row(t("From"), text(form.lineFrom, (v) => { form.lineFrom = v; }, "x y z"));
+      row(t("To"), text(form.lineTo, (v) => { form.lineTo = v; }, "x y z"));
+      row(t("Count"), text(form.lineCount, (v) => { form.lineCount = v; }, "10", "Equidistant seeds, both ends included"));
       break;
     case "plane":
-      row("Origin", text(form.planeOrigin, (v) => { form.planeOrigin = v; }, "x y z"));
-      row("U", text(form.planeU, (v) => { form.planeU = v; }, "x y z", "First in-plane edge vector, from the origin"));
-      row("V", text(form.planeV, (v) => { form.planeV = v; }, "x y z", "Second in-plane edge vector, from the origin"));
-      row("Nu × Nv", text(`${form.planeNu} ${form.planeNv}`, (v) => {
+      row(t("Origin"), text(form.planeOrigin, (v) => { form.planeOrigin = v; }, "x y z"));
+      row(t("U"), text(form.planeU, (v) => { form.planeU = v; }, "x y z", "First in-plane edge vector, from the origin"));
+      row(t("V"), text(form.planeV, (v) => { form.planeV = v; }, "x y z", "Second in-plane edge vector, from the origin"));
+      row(t("Nu × Nv"), text(`${form.planeNu} ${form.planeNv}`, (v) => {
         const [a, b] = v.trim().split(/[\s,x×]+/);
         form.planeNu = a ?? "";
         form.planeNv = b ?? "";
@@ -247,26 +260,26 @@ export function renderStreamlinePanel(
       break;
     case "part":
       row(
-        "Part",
+        t("Part"),
         select(
-          [{ value: "", label: state.parts.length ? "Choose…" : "No SubModelParts" }, ...state.parts.map((p) => ({ value: p, label: p }))],
+          [{ value: "", label: state.parts.length ? t("Choose…") : t("No SubModelParts") }, ...state.parts.map((p) => ({ value: p, label: p }))],
           form.part,
           (v) => { form.part = v; },
-          "Seed from the nodes of this part and its children"
+          t("Seed from the nodes of this part and its children")
         )
       );
       break;
     case "partFaces":
       row(
-        "Part",
+        t("Part"),
         select(
-          [{ value: "", label: state.parts.length ? "Choose…" : "No SubModelParts" }, ...state.parts.map((p) => ({ value: p, label: p }))],
+          [{ value: "", label: state.parts.length ? t("Choose…") : t("No SubModelParts") }, ...state.parts.map((p) => ({ value: p, label: p }))],
           form.part,
           (v) => { form.part = v; },
-          "Seed uniformly by area on the faces of this SubModelPart"
+          t("Seed uniformly by area on the faces of this SubModelPart")
         )
       );
-      row("Count", text(form.partFacesCount ?? "25", (v) => { form.partFacesCount = v; }, "25", "Number of uniform-by-area surface seeds"));
+      row(t("Count"), text(form.partFacesCount ?? "25", (v) => { form.partFacesCount = v; }, "25", "Number of uniform-by-area surface seeds"));
       break;
     case "selection":
       container.appendChild(
@@ -281,64 +294,64 @@ export function renderStreamlinePanel(
 
   if (traceMode === "streamline") {
     row(
-      "Direction",
+      t("Direction"),
       select(
         [
-          { value: "forward", label: "Forward" },
-          { value: "backward", label: "Backward" },
-          { value: "both", label: "Both" },
+          { value: "forward", label: t("Forward") },
+          { value: "backward", label: t("Backward") },
+          { value: "both", label: t("Both") },
         ],
         form.direction,
         (v) => { form.direction = v as StreamDirection; },
-        "Both traces two lines per seed"
+        t("Both traces two lines per seed")
       )
     );
-    row("Max steps", text(form.maxSteps, (v) => { form.maxSteps = v; }, "2000", "Steps per line (blank = 2000)"));
-    row("Max length", text(form.maxLength, (v) => { form.maxLength = v; }, "5 × diagonal", "Arc length per line, in mesh units (blank = five bounding-box diagonals)"));
-    row("Step", text(form.stepFraction, (v) => { form.stepFraction = v; }, "0.25", "Step as a fraction of the containing cell (blank = 0.25)"));
+    row(t("Max steps"), text(form.maxSteps, (v) => { form.maxSteps = v; }, "2000", "Steps per line (blank = 2000)"));
+    row(t("Max length"), text(form.maxLength, (v) => { form.maxLength = v; }, "5 × diagonal", "Arc length per line, in mesh units (blank = five bounding-box diagonals)"));
+    row(t("Step"), text(form.stepFraction, (v) => { form.stepFraction = v; }, "0.25", "Step as a fraction of the containing cell (blank = 0.25)"));
   } else {
-    row("Substeps", text(form.substepsPerFrame ?? "", (v) => { form.substepsPerFrame = v; }, "10", "RK4 substeps per frame interval"));
+    row(t("Substeps"), text(form.substepsPerFrame ?? "", (v) => { form.substepsPerFrame = v; }, "10", "RK4 substeps per frame interval"));
     if (traceMode === "streakline") {
-      row("Releases", text(form.releaseCount ?? "", (v) => { form.releaseCount = v; }, "auto", "Particles released per seed over the series"));
+      row(t("Releases"), text(form.releaseCount ?? "", (v) => { form.releaseCount = v; }, "auto", "Particles released per seed over the series"));
     }
   }
 
   // View-only styling for the overlay. The export below still writes line
   // cells — styling never reaches a file.
   row(
-    "Style",
+    t("Style"),
     select(
       [
-        { value: "lines", label: "Lines" },
-        { value: "tubes", label: "Tubes" },
+        { value: "lines", label: t("Lines") },
+        { value: "tubes", label: t("Tubes") },
       ],
       state.style.mode,
       (v) => handlers.onStyle({ ...state.style, mode: v as StreamlineStyle["mode"] }),
-      "Lines draw polylines; Tubes draw a surface around each line"
+      t("Lines draw polylines; Tubes draw a surface around each line")
     )
   );
   if (state.style.mode === "lines") {
     row(
-      "Width",
+      t("Width"),
       select(
         STREAMLINE_LINE_WIDTHS.map((w) => ({ value: String(w), label: `${w} px` })),
         String(state.style.lineWidth),
         (v) => handlers.onStyle({ ...state.style, lineWidth: Number(v) }),
-        "Polyline width in pixels"
+        t("Polyline width in pixels")
       )
     );
   } else {
     row(
-      "Radius",
+      t("Radius"),
       select(
         STREAMLINE_TUBE_RADIUS_FRACTIONS.map((f) => ({ value: String(f), label: `${f * 100} % of diagonal` })),
         String(state.style.tubeRadiusFraction),
         (v) => handlers.onStyle({ ...state.style, tubeRadiusFraction: Number(v) }),
-        "Tube radius as a share of the model's bounding-box diagonal"
+        t("Tube radius as a share of the model's bounding-box diagonal")
       )
     );
     row(
-      "Sides",
+      t("Sides"),
       select(
         STREAMLINE_TUBE_SIDES.map((s) => ({ value: String(s), label: String(s) })),
         String(state.style.tubeSides),

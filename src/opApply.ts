@@ -23,6 +23,7 @@ import { isRuleSeed, RuleSeed, summarizeRuleIds } from "./parser/ruleParts";
 import { findSubModelPart } from "./parser/subModelPartExtract";
 import { loadRuleParts, saveRuleParts } from "./rulePartsIO";
 import { explainOpMessage } from "./parser/opExplain";
+import { t } from "./parser/i18n/runtime";
 
 export interface OpRunnerDeps {
   history: OperationHistory;
@@ -96,10 +97,10 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
       for (const w of [...loaded.warnings, ...saved.warnings]) {
         vscode.window.showWarningMessage(w);
       }
-      return `Kept as a rule part — it will re-derive after remeshing (roadmap item 66).`;
+      return t("Kept as a rule part — it will re-derive after remeshing (roadmap item 66).");
     } catch (err) {
       vscode.window.showWarningMessage(
-        `The SubModelPart was created, but its rule could not be saved: ${err instanceof Error ? err.message : String(err)}`
+        t("The SubModelPart was created, but its rule could not be saved: {err}", { err: err instanceof Error ? err.message : String(err) })
       );
       return undefined;
     }
@@ -122,11 +123,11 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
       reply(false, text);
     };
     if (!history.hasBase() || !getLastModel()) {
-      warn("The mesh is still loading; try again.");
+      warn(t("The mesh is still loading; try again."));
       return;
     }
     if (opInFlight) {
-      warn("An operation is already running; wait for it to finish.");
+      warn(t("An operation is already running; wait for it to finish."));
       return;
     }
     // The live model lets remesh's `expr` mode see the mesh's own existing
@@ -198,11 +199,11 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
 
   async function applyBatch(msg: { ops?: unknown[] }): Promise<void> {
     if (!history.hasBase() || !getLastModel()) {
-      vscode.window.showWarningMessage("The mesh is still loading; try again.");
+      vscode.window.showWarningMessage(t("The mesh is still loading; try again."));
       return;
     }
     if (opInFlight) {
-      vscode.window.showWarningMessage("An operation is already running; wait for it to finish.");
+      vscode.window.showWarningMessage(t("An operation is already running; wait for it to finish."));
       return;
     }
     const raw = Array.isArray(msg.ops) ? msg.ops : [];
@@ -221,10 +222,10 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
     for (const entry of raw) {
       const rec = opRecordFromMessage((entry ?? {}) as Record<string, unknown>, lastModel);
       if (rec) records.push(rec);
-      else vscode.window.showWarningMessage("Skipped an invalid queued operation.");
+      else vscode.window.showWarningMessage(t("Skipped an invalid queued operation."));
     }
     if (records.length === 0) {
-      vscode.window.showWarningMessage("Nothing valid to apply.");
+      vscode.window.showWarningMessage(t("Nothing valid to apply."));
       return;
     }
     const postProgress = (running: boolean, message?: string): void => {
@@ -235,16 +236,16 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
     opInFlight = true;
     opAbort = new AbortController();
     try {
-      postProgress(true, `Applying ${records.length} queued step(s)…`);
+      postProgress(true, t("Applying {n} queued step(s)…", { n: records.length }));
       const result = await history.applyMany(records, {
         signal: opAbort.signal,
         onProgress: (message) => postProgress(true, message),
-        onStepProgress: (i, total, rec) => postProgress(true, `Step ${i + 1}/${total}: ${OP_LABELS[rec.op]}…`),
+        onStepProgress: (i, total, rec) => postProgress(true, t("Step {i}/{total}: {label}…", { i: i + 1, total, label: OP_LABELS[rec.op] })),
       });
       const summary =
-        `Applied ${result.appliedCount}/${records.length} queued step(s)` +
-        (result.noopCount > 0 ? ` (${result.noopCount} no-op)` : "") +
-        (result.stoppedEarly ? " — stopped early (cancelled)." : ".");
+        t("Applied {a}/{n} queued step(s)", { a: result.appliedCount, n: records.length }) +
+        (result.noopCount > 0 ? t(" ({n} no-op)", { n: result.noopCount }) : "") +
+        (result.stoppedEarly ? t(" — stopped early (cancelled).") : ".");
       if (result.appliedCount > 0) vscode.window.showInformationMessage(summary);
       else vscode.window.showWarningMessage(summary);
       if (result.appliedCount > 0) {
@@ -257,7 +258,7 @@ export function createOpRunner(deps: OpRunnerDeps): OpRunner {
       }
     } catch (err) {
       vscode.window.showErrorMessage(
-        `Batch apply failed: ${err instanceof Error ? err.message : String(err)}`
+        t("Batch apply failed: {err}", { err: err instanceof Error ? err.message : String(err) })
       );
       // Earlier steps in the batch may have committed before the throw.
       onHistoryChanged?.();

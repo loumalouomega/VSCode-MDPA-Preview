@@ -129,6 +129,78 @@ List: `constraints_process_list`
 | `value` | Value [rad/s²] | vector3 | `[0,0,0]` |  |  |
 | `constrained` | Fixed | bool | `false` |  |  |
 
+### Temperature (`temperature`)
+
+List: `constraints_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Value [K] | number | `293.15` |  |  |
+| `constrained` | Fixed | bool | `false` |  |  |
+
+### Spring (`spring`)
+
+List: `loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `stiffness` | Stiffness [N/m] | vector3 | `[0,0,1000]` |  |  |
+| `damping` | Damping ratio | vector3 | `[0,0,0]` |  |  |
+| `rotationalStiffness` | Rotational stiffness [N·m/rad] | vector3 | `[0,0,0]` |  |  |
+| `rotationalDamping` | Rotational damping ratio | vector3 | `[0,0,0]` |  |  |
+| `partnerPart` | Partner part (blank = ground) | smp |  |  |  |
+
+### Point mass (`pointMass`)
+
+List: `loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `mass` | Mass per node [kg] | number | `1` | kg |  |
+| `inertia` | Rotational inertia [kg·m²] | number | `0` | kg·m² |  |
+
+### Rigid link (`rigidLink`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `masterPart` | Master part | smp |  |  |  |
+
+### Cyclic symmetry (`cyclicLink`)
+
+List: `constraints_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `masterPart` | Master part | smp |  |  |  |
+| `axis` | Rotation axis | enum | `"z"` |  | x, y, z |
+| `angle` | Sector angle [deg] | number | `90` | ° |  |
+| `tolerance` | Pairing tolerance [m] | number | `0` | m |  |
+
+### Centrifugal load (`centrifugal`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `axis` | Rotation axis | enum | `"z"` |  | x, y, z |
+| `omega` | Angular velocity [rad/s] | number | `0` | rad/s |  |
+
+### Base excitation (shake table) (`baseExcitation`)
+
+List: `loads_process_list` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `axis` | Shaking axis | enum | `"z"` |  | x, y, z |
+| `amplitude` | Amplitude | number | `0.5` |  |  |
+| `amplitudeUnit` | Amplitude unit | enum | `"g"` |  | g, ms2 |
+| `frequencyMin` | Frequency min [Hz] | number | `0` |  |  |
+| `frequencyMax` | Frequency max [Hz] | number | `50` |  |  |
+| `frequencyPoints` | Frequency points | int | `51` |  |  |
+| `density` | Density override [kg/m³] (0 = Properties) | number | `0` |  |  |
+
 ### Self weight (`selfWeight`)
 
 List: `loads_process_list`
@@ -250,6 +322,44 @@ Constitutive law: `LinearElasticAxisym2DLaw`, 2D only
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 
+### thermal_elastic_3d
+
+Constitutive law: `ThermalElasticIsotropic3D`, 3D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+| `THERMAL_EXPANSION_COEFFICIENT` | Thermal expansion [1/K] | number | `0.000012` | 1/K |  |
+| `REFERENCE_TEMPERATURE` | Reference temperature [K] | number | `293.15` | K |  |
+
+### thermal_plane_strain
+
+Constitutive law: `ThermalLinearPlaneStrain`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `THERMAL_EXPANSION_COEFFICIENT` | Thermal expansion [1/K] | number | `0.000012` | 1/K |  |
+| `REFERENCE_TEMPERATURE` | Reference temperature [K] | number | `293.15` | K |  |
+
+### thermal_plane_stress
+
+Constitutive law: `ThermalLinearPlaneStress`, 2D only
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
+| `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
+| `THICKNESS` | Thickness [m] | number | `1` | m |  |
+| `THERMAL_EXPANSION_COEFFICIENT` | Thermal expansion [1/K] | number | `0.000012` | 1/K |  |
+| `REFERENCE_TEMPERATURE` | Reference temperature [K] | number | `293.15` | K |  |
+
 ### beam_2d
 
 Constitutive law: `BeamConstitutiveLaw`, 2D only
@@ -308,6 +418,15 @@ Constitutive law: `LinearElasticPlaneStress2DLaw`
 | `YOUNG_MODULUS` | Young modulus [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Poisson ratio | number | `0.29` |  |  |
 | `THICKNESS` | Thickness [m] | number | `1` | m |  |
+
+### laminate
+
+Constitutive law: `ThicknessIntegratedCompositeConstitutiveLaw`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `DENSITY` | Density [kg/m³] | number | `7850` | kg/m³ |  |
+| `plies` | Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated) | string | `"0.001,0,135000000000,10000000000,0.3,5000000000"` |  |  |
 
 ### hyperelastic_3d
 

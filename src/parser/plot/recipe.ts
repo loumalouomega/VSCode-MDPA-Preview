@@ -80,8 +80,15 @@ export function validatePlotRecipe(value: unknown): PlotRecipe {
       if (["pressureMoment", "reactionMoment"].includes(s.operation)) requireValue(s.referencePoint !== undefined, "Choose a moment reference point explicitly.");
     }
     if (s.type === "probe") {
-      requireValue(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 1000 && s.points.every((p: any) => Array.isArray(p) && p.length === 3 && p.every(number)) && text(s.variable), "Probe needs finite XYZ endpoints and a Nodal field.");
-      requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 2 && s.samples <= 100000), "Probe samples must be 2–100000.");
+      if (s.circle !== undefined) {
+        const c: any = s.circle;
+        requireValue(object(c) && Array.isArray(c.center) && c.center.length === 3 && c.center.every(number) && Array.isArray(c.axis) && c.axis.length === 3 && c.axis.every(number) && number(c.radius) && c.radius > 0 && (c.startAngleDegrees === undefined || number(c.startAngleDegrees)) && text(s.variable) && s.points === undefined, "Circle probe needs a finite center and axis, a positive radius and a Nodal field, and no points.");
+        requireValue(Math.hypot(c.axis[0], c.axis[1], c.axis[2]) > 0, "Circle probe axis must not be the zero vector.");
+        requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 3 && s.samples <= 100000), "Circle probe samples must be 3–100000.");
+      } else {
+        requireValue(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 1000 && s.points.every((p: any) => Array.isArray(p) && p.length === 3 && p.every(number)) && text(s.variable), "Probe needs finite XYZ endpoints and a Nodal field.");
+        requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 2 && s.samples <= 100000), "Probe samples must be 2–100000.");
+      }
     }
   }
   requireValue(Array.isArray(value.series) && value.series.length <= 64, "At most 64 plot series are supported.");
@@ -153,7 +160,7 @@ export function emptyPlotRecipe(source?: PlotSource): PlotRecipe {
 export const PLOT_CAPABILITIES = {
   version: 1, families: PLOT_FAMILIES, sources: ["table", "inline", "mesh", "history", "probe", "region"],
   regionOperations: REGION_OPERATIONS,
-  presets: [{ id: "fieldDistribution", label: "Distribution of a displayed field" }, { id: "sectionComparison", label: "Section comparison over time" }, { id: "volumeTotal", label: "Measure-weighted total of an Elemental field" }, { id: "tensorComponents", label: "Components of a tensor/vector field over time" }, { id: "tensorInvariants", label: "Tensor invariants (von Mises, principal) from a supplied layout" }, { id: "heatFluxBalance", label: "Heat-flux balance through boundary sections" }, { id: "tableRelationship", label: "Table column relationship" }],
+  presets: [{ id: "fieldDistribution", label: "Distribution of a displayed field" }, { id: "sectionComparison", label: "Section comparison over time" }, { id: "volumeTotal", label: "Measure-weighted total of an Elemental field" }, { id: "tensorComponents", label: "Components of a tensor/vector field over time" }, { id: "tensorInvariants", label: "Tensor invariants (von Mises, principal) from a supplied layout" }, { id: "heatFluxBalance", label: "Heat-flux balance through boundary sections" }, { id: "tableRelationship", label: "Table column relationship" }, { id: "worstUtilisation", label: "Worst utilisation per SubModelPart" }],
   thresholdCheck: "plot_preset threshold: user-supplied limit and direction on an evaluated curve; equality is not a violation and gaps are counted separately, never passed or failed",
   exteriorBoundary: "boundary: \"exterior\" integrates over faces owned by exactly one Element of the region (Nodal fields, outward normals); faces shared with an Element outside the region, faces shared by three or more Elements (non-manifold) and cells of unsupported type are excluded or flagged and reported (partial), never assigned to a side (unless interface: \"region\" explicitly includes interface faces on the region's own side); owners that are non-convex about a face are excluded and reported; higher-order Elements integrate and read Nodal values on their corner skeleton; outward normals use the centroid rule of the single owning Element",
   transforms: ["smooth", "regression", "derivative", "integral", "normalize", "convert", "spectrum"] as PlotTransform["op"][],

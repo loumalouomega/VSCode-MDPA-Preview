@@ -41,6 +41,15 @@ import {
 // import site moved — the src/parser/opLabels.ts arrangement.
 export type { FieldMode, GaussDisplayMode, ScalarBarOrientation };
 
+export interface FrameTransformForm {
+  type: "off" | "cartesian" | "cylindrical";
+  origin: string;
+  xAxis: string;
+  yAxis: string;
+  axis: string;
+  layout: string;
+}
+
 export interface FieldPanelState {
   infos: FieldInfo[];
   selectedKey: string;
@@ -91,6 +100,10 @@ export interface FieldPanelState {
   gaussDisplayMode?: GaussDisplayMode;
   /** Minimized to just the header — everything below it is skipped. */
   collapsed: boolean;
+  /** User coordinate frame form (roadmap item 97, display-only). */
+  frameForm: FrameTransformForm;
+  frameError?: string;
+  frameActiveKey?: string;
 }
 
 export interface FieldPanelHandlers {
@@ -122,6 +135,10 @@ export interface FieldPanelHandlers {
   onGoToExtreme(which: "min" | "max"): void;
   onThresholdRange(range: [number, number] | undefined): void;
   onThresholdRule(rule: ThresholdRule): void;
+  onFrameType(type: FrameTransformForm["type"]): void;
+  onFrameInput(field: "origin" | "xAxis" | "yAxis" | "axis" | "layout", value: string): void;
+  onApplyFrameTransform(): void;
+  onClearFrameTransform(): void;
   /** Push this pane's whole field setup onto every other pane. */
   onCopyToAllPanes(): void;
   /** Scroll the Variables sidebar section to the selected field's row. */
@@ -340,6 +357,11 @@ export function renderFieldPanel(
     container.appendChild(buildTensorCylindricalSelect(state, handlers));
   }
 
+  // --- user coordinate frame (roadmap item 97, display-only) ---
+  if (info && (info.isVector || info.isTensor)) {
+    container.appendChild(buildFrameTransform(state, info, handlers));
+  }
+
   // --- vector component select (contour/iso/threshold — quiver stays magnitude) ---
   if (info?.isVector && !tensorDerived && (state.modes.has("contour") || state.modes.has("iso") || state.modes.has("threshold"))) {
     container.appendChild(buildComponentSelect(state, handlers, info.field.components));
@@ -428,34 +450,34 @@ function buildModeSelect(
   const hasVector = state.infos.some(isDeformable);
   const tensorDerived = !!(info?.isTensor && (state.tensorInvariant ?? "vonMises") !== "raw");
   const modes: { mode: FieldMode; label: string; enabled: boolean; title: string }[] = [
-    { mode: "contour", label: "Contour", enabled: !!info, title: "Color map on the mesh" },
+    { mode: "contour", label: t("Contour"), enabled: !!info, title: t("Color map on the mesh") },
     {
       mode: "quiver",
-      label: info?.isTensor ? "Principal" : "Quiver",
+      label: info?.isTensor ? t("Principal") : t("Quiver"),
       enabled: !!(info?.isVector || info?.isTensor),
       title: info?.isTensor
-        ? "Principal-direction line glyphs (tension / compression)"
+        ? t("Principal-direction line glyphs (tension / compression)")
         : info?.isVector
-        ? "Vector arrows"
-        : "Requires a vector or tensor field",
+        ? t("Vector arrows")
+        : t("Requires a vector or tensor field"),
     },
     {
       mode: "iso",
-      label: "Isosurface",
+      label: t("Isosurface"),
       enabled: !!info && (!info.isVector || tensorDerived),
-      title: info && (!info.isVector || tensorDerived) ? "Scalar isosurface" : "Requires a scalar field",
+      title: info && (!info.isVector || tensorDerived) ? t("Scalar isosurface") : t("Requires a scalar field"),
     },
     {
       mode: "deformed",
-      label: "Deformed",
+      label: t("Deformed"),
       enabled: hasVector,
-      title: hasVector ? "Warp the geometry by a vector field, or lift it by a nodal scalar (relief along Z)" : "Requires a vector or nodal scalar field",
+      title: hasVector ? t("Warp the geometry by a vector field, or lift it by a nodal scalar (relief along Z)") : t("Requires a vector or nodal scalar field"),
     },
     {
       mode: "threshold",
-      label: "Threshold",
+      label: t("Threshold"),
       enabled: !!info,
-      title: "Show only cells within a value window",
+      title: t("Show only cells within a value window"),
     },
   ];
   for (const m of modes) {
@@ -534,6 +556,95 @@ function buildTensorCylindricalSelect(state: FieldPanelState, handlers: FieldPan
     handlers.onSelectTensorCylindrical(sel.value as "none" | "x" | "y" | "z");
   });
   return labeledRow("Frame", sel);
+}
+
+function buildFrameTransform(state: FieldPanelState, info: FieldInfo, handlers: FieldPanelHandlers): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "field-subform";
+  const form = state.frameForm ?? { type: "off", origin: "0,0,0", xAxis: "1,0,0", yAxis: "0,1,0", axis: "0,0,1", layout: "" };
+
+  const typeRow = document.createElement("div");
+  typeRow.className = "field-row";
+  const typeLabel = document.createElement("label");
+  typeLabel.className = "field-label";
+  typeLabel.textContent = t("Coord frame");
+  typeRow.appendChild(typeLabel);
+  const sel = document.createElement("select");
+  sel.className = "field-select";
+  const opts: { value: FrameTransformForm["type"]; label: string }[] = [
+    { value: "off", label: t("Global (off)") },
+    { value: "cartesian", label: t("Cartesian frame") },
+    { value: "cylindrical", label: t("Cylindrical frame") },
+  ];
+  for (const o of opts) {
+    const opt = document.createElement("option");
+    opt.value = o.value;
+    opt.textContent = o.label;
+    if (o.value === form.type) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", () => handlers.onFrameType(sel.value as FrameTransformForm["type"]));
+  typeRow.appendChild(sel);
+  wrap.appendChild(typeRow);
+
+  if (form.type !== "off") {
+    const textRow = (label: string, value: string, title: string, on: (v: string) => void): void => {
+      const row = document.createElement("div");
+      row.className = "field-row";
+      const l = document.createElement("label");
+      l.className = "field-label";
+      l.textContent = label;
+      l.title = title;
+      row.appendChild(l);
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "field-range-input";
+      input.value = value;
+      input.title = title;
+      input.addEventListener("change", () => on(input.value));
+      row.appendChild(input);
+      wrap.appendChild(row);
+    };
+    textRow("Origin", form.origin, t("Frame origin as x,y,z (cylindrical only; cartesian ignores it unless set)"), (v) => handlers.onFrameInput("origin", v));
+    if (form.type === "cartesian") {
+      textRow("X axis", form.xAxis, t("Cartesian X axis as x,y,z"), (v) => handlers.onFrameInput("xAxis", v));
+      textRow("Y axis", form.yAxis, t("Cartesian Y axis as x,y,z (must not be collinear with X)"), (v) => handlers.onFrameInput("yAxis", v));
+    } else {
+      textRow("Axis", form.axis, t("Cylinder axis as x,y,z (default 0,0,1)"), (v) => handlers.onFrameInput("axis", v));
+    }
+    if (info.isTensor) {
+      textRow("Layout", form.layout, t('Tensor layout JSON, e.g. {"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5} or full3x3'), (v) => handlers.onFrameInput("layout", v));
+    }
+    const btnRow = document.createElement("div");
+    btnRow.className = "field-row";
+    const apply = document.createElement("button");
+    apply.className = "panel-btn";
+    apply.textContent = t("Apply frame");
+    apply.title = t("Re-express this field in the frame above (display-only, never saved)");
+    apply.addEventListener("click", () => handlers.onApplyFrameTransform());
+    btnRow.appendChild(apply);
+    if (state.frameActiveKey) {
+      const clear = document.createElement("button");
+      clear.className = "field-range-reset";
+      clear.textContent = t("Clear");
+      clear.title = t("Remove the transformed field");
+      clear.addEventListener("click", () => handlers.onClearFrameTransform());
+      btnRow.appendChild(clear);
+    }
+    wrap.appendChild(btnRow);
+  }
+  if (state.frameError) {
+    const err = document.createElement("div");
+    err.className = "field-summary";
+    err.textContent = state.frameError;
+    wrap.appendChild(err);
+  } else if (state.frameActiveKey) {
+    const note = document.createElement("div");
+    note.className = "field-summary";
+    note.textContent = t("Transformed field shown as derived (display-only, never saved or exported).");
+    wrap.appendChild(note);
+  }
+  return wrap;
 }
 
 function buildUnitSelect(state: FieldPanelState, info: FieldInfo, handlers: FieldPanelHandlers): HTMLElement | undefined {
@@ -938,8 +1049,8 @@ function buildIsoControls(
   wrap.appendChild(
     exportButtons([
       {
-        label: "Export isosurface…",
-        title: "Write the isosurface at these values as a mesh file (with the interpolated nodal fields, ISO_VALUE and the source cell of every face)",
+        label: t("Export isosurface…"),
+        title: t("Write the isosurface at these values as a mesh file (with the interpolated nodal fields, ISO_VALUE and the source cell of every face)"),
         run: () => handlers.onExportDerived("isosurface"),
       },
     ])
@@ -1151,13 +1262,13 @@ function buildThresholdControls(
   wrap.appendChild(
     exportButtons([
       {
-        label: "Export region…",
-        title: "Write the cells inside this window as a mesh file, keeping their original ids, groups, fields and the conditions still on them",
+        label: t("Export region…"),
+        title: t("Write the cells inside this window as a mesh file, keeping their original ids, groups, fields and the conditions still on them"),
         run: () => handlers.onExportDerived("threshold"),
       },
       {
-        label: "Export boundary…",
-        title: "Write the boundary surface of that region as a mesh file",
+        label: t("Export boundary…"),
+        title: t("Write the boundary surface of that region as a mesh file"),
         run: () => handlers.onExportDerived("thresholdSkin"),
       },
     ])

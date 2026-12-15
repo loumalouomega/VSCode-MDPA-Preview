@@ -95,3 +95,35 @@ test("downsampleProbeResult bounds 100k-sample probe replies while preserving pe
   assert.ok(ds.rows.some((r) => r.values[0] === 999), "peak preserved");
   assert.ok(ds.rows.some((r) => r.values[0] === null), "gap preserved");
 });
+
+test("a revolved circle probe reads theta around the axis (roadmap item 30 tail)", async () => {
+  const { probeAroundAxis, revolvedCirclePositions } = await import("../parser/pathProbe");
+  const m = model(SQUARE);
+  // Circle in the mesh plane about its centre (0.5, 0.5) with axis +z, r=0.25:
+  // every sample is inside the square, T = x + 2y is linear so values are exact.
+  const r = await probeAroundAxis(m, { circle: { center: [0.5, 0.5, 0], axis: [0, 0, 1], radius: 0.25 }, samples: 8, variable: "T" });
+  assert.equal(r.rows.length, 8);
+  assert.equal(r.covered, 8);
+  assert.deepEqual(r.anglesDegrees, [0, 45, 90, 135, 180, 225, 270, 315]);
+  assert.ok(Math.abs(r.length - 2 * Math.PI * 0.25) < 1e-12);
+  for (const [i, row] of r.rows.entries()) {
+    const [x, y] = row.position;
+    assert.ok(Math.abs(Math.hypot(x - 0.5, y - 0.5) - 0.25) < 1e-9, "on the circle");
+    assert.ok(Math.abs(row.values[0]! - (x + 2 * y)) < 1e-6, "linear field exact");
+    assert.ok(Math.abs(row.distance - (i * r.length) / 8) < 1e-12, "arclength");
+  }
+  // Deterministic basis check: axis +z picks e=+x (smallest component), so
+  // u = normalize(axis x e) = +y and v = axis x u = -x; angle 0 sits at +y.
+  const p0 = r.rows[0].position;
+  assert.ok(Math.abs(p0[0] - 0.5) < 1e-12 && Math.abs(p0[1] - 0.75) < 1e-12);
+  // Start angle shifts the first sample; the seam is not repeated.
+  const shifted = revolvedCirclePositions({ center: [0, 0, 0], axis: [1, 0, 0], radius: 1, startAngleDegrees: 30 }, 4);
+  assert.deepEqual(shifted.anglesDegrees, [30, 120, 210, 300]);
+  // Refusals by name.
+  assert.throws(() => revolvedCirclePositions({ center: [0, 0, 0], axis: [0, 0, 0], radius: 1 }, 8), /zero vector/);
+  assert.throws(() => revolvedCirclePositions({ center: [0, 0, 0], axis: [0, 0, 1], radius: 0 }, 8), /radius/);
+  assert.throws(() => revolvedCirclePositions({ center: [0, 0, 0], axis: [0, 0, 1], radius: 1 }, 2), /samples/);
+  // CSV carries the angle column first.
+  const csv = probeToCsv(r);
+  assert.match(csv.split("\n")[0], /^angle_deg,distance,x,y,z,T$/);
+});

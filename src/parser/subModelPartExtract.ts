@@ -167,6 +167,7 @@ function reroot(part: SubModelPart, parentPath: string): SubModelPart {
     constraintIds: part.constraintIds,
     path,
     children: part.children.map((c) => reroot(c, path)),
+    ...(part.data !== undefined && part.data.length > 0 ? { data: part.data.map((d) => ({ ...d })) } : {}),
   };
 }
 

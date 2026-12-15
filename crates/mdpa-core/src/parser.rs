@@ -8,7 +8,8 @@ use crate::num_fmt::{parse_f64_token, parse_i32_token, parse_strict_i32, trim_as
 use crate::properties::{add_property_line, PropertySet, PropertyTable};
 use crate::types::{
     BlockMeta, BoundsMeta, FieldMeta, MdpaDiagnostic, MdpaScanBlock, MdpaScanField, MdpaScanPart,
-    MdpaScanPartCounts, MdpaScanResult, MetaBlock, ParsedModelMeta, SubModelPartMeta,
+    MdpaScanPartCounts, MdpaScanResult, MetaBlock, ParsedModelMeta, SubModelPartDataRow,
+    SubModelPartMeta,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +78,7 @@ struct StagingSubModelPart {
     geometry_ids: Vec<i32>,
     constraint_ids: Vec<i32>,
     children: Vec<usize>, // indices into `all_subparts`
+    data: Vec<(String, String)>,
 }
 
 enum FrameKind {
@@ -84,6 +86,7 @@ enum FrameKind {
     Nodes,
     Block(usize),
     SubModelPart(usize),
+    SmpData { part_idx: usize, meta_idx: usize },
     ListTarget { part_idx: usize, key: SubListKey },
     Field { meta_idx: usize, field_idx: usize },
     Constraints { meta_idx: usize, constraint_idx: usize },
@@ -508,6 +511,7 @@ impl MdpaParser {
                 geometry_ids: Vec::new(),
                 constraint_ids: Vec::new(),
                 children: Vec::new(),
+                data: Vec::new(),
             });
             if let Some(pidx) = parent {
                 self.all_subparts[pidx].children.push(part_idx);
@@ -518,6 +522,34 @@ impl MdpaParser {
                 block_type: "SubModelPart".to_string(),
                 kind: FrameKind::SubModelPart(part_idx),
             });
+        } else if block_type == "SubModelPartData" {
+            // A part's own data block (roadmap item 69, DEM inlets): rows
+            // accumulate verbatim onto the enclosing part.
+            if let Some(part_idx) = self.top_submodel_part() {
+                let label = if args.is_empty() {
+                    block_type.to_string()
+                } else {
+                    format!("{} {}", block_type, args.join(" "))
+                };
+                let meta_idx = self.meta.len();
+                self.meta.push(MetaBlock {
+                    label,
+                    line_count: 0,
+                });
+                self.stack.push(Frame {
+                    block_type: block_type.to_string(),
+                    kind: FrameKind::SmpData { part_idx, meta_idx },
+                });
+            } else {
+                self.diagnostics.push(MdpaDiagnostic {
+                    line: self.line_no,
+                    message: "SubModelPartData outside any SubModelPart.".to_string(),
+                });
+                self.stack.push(Frame {
+                    block_type: block_type.to_string(),
+                    kind: FrameKind::Ignored,
+                });
+            }
         } else if let Some(key) = sublist_key(block_type) {
             if let Some(part_idx) = self.top_submodel_part() {
                 self.stack.push(Frame {
@@ -709,6 +741,12 @@ impl MdpaParser {
                         pids.push(prop_id);
                     }
                 }
+            }
+            FrameKind::SmpData { part_idx, meta_idx } => {
+                self.meta[meta_idx].line_count += 1;
+                let key = String::from_utf8_lossy(head).to_string();
+                let value = String::from_utf8_lossy(trim_ascii_bytes(cursor)).to_string();
+                self.all_subparts[part_idx].data.push((key, value));
             }
             FrameKind::ListTarget { part_idx, key } => {
                 if let Some(id) = parse_i32_token(head) {
@@ -1142,6 +1180,14 @@ fn build_submodel_part_meta(
         geometry_ids_idx,
         constraint_ids_idx,
         children,
+        data: s
+            .data
+            .iter()
+            .map(|(key, value)| SubModelPartDataRow {
+                key: key.clone(),
+                value: value.clone(),
+            })
+            .collect(),
     }
 }
 

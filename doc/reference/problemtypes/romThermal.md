@@ -43,6 +43,14 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `romTestStages` | Test | enum | `"none"` |  | none, ROM, ROM_HROM |
 | `romProjection` | Projection | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
 | `romAssembling` | Assembling | enum | `"global"` |  | global, elemental |
+| `typeOfDecoder` | Decoder | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
+| `decoderModesFrom` | Modes from | int | `3` |  |  |
+| `decoderModesTo` | Modes to | int | `10` |  |  |
+| `decoderRetrainIfExists` | Retrain if a network exists | bool | `false` |  |  |
+| `annLayersSize` | ANN layers size | stringList | `["50","50"]` |  |  |
+| `annBatchSize` | ANN batch size | int | `2` |  |  |
+| `annEpochs` | ANN epochs | int | `200` |  |  |
+| `annGradientRegularisation` | ANN gradient regularisation | number | `1` |  |  |
 | `romSvdTolerance` | SVD truncation tolerance | number | `0.00001` |  |  |
 | `romNodalUnknowns` | Nodal unknowns | stringList | `[]` |  |  |
 | `romSnapshotsControl` | Snapshots every | enum | `"step"` |  | step, time |
@@ -77,6 +85,16 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 ### Thermal body (`parts`)
 
 List: `list_other_processes`
+
+### Contact resistance (`contactResistance`)
+
+List: `list_other_processes` — marks a SubModelPart, emits no process
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `partnerPart` | Partner part | smp |  |  |  |
+| `thickness` | Layer thickness [m] | number | `0.001` | m |  |
+| `resistance` | Contact resistance [K·m²/W] | number | `0.0001` | K·m²/W |  |
 
 ### Initial temperature (`initialTemperature`)
 
@@ -122,6 +140,8 @@ List: `constraints_process_list`
 | `emissivity` | Emissivity | number | `0` |  |  |
 | `addConvection` | Add ambient convection | bool | `false` |  |  |
 | `convectionCoefficient` | Convection coefficient [W/(m²·K)] | number | `0` |  |  |
+| `stillAir` | Still-air correlations (update coefficient per step) | bool | `false` |  |  |
+| `gravity` | Gravity [m/s²] | vector3 | `[0,-9.81,0]` |  |  |
 
 ## Material laws
 

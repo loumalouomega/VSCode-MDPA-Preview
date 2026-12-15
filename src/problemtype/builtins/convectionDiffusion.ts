@@ -7,7 +7,10 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  * temperature, initial temperature, heat fluxes and the thermal-face process.
  */
 
-import { defineProblemtype, asBool, asNum, asStr } from "../api";
+import { defineProblemtype, asBool, asNum, asStr, dottedModelPart, fieldDefault } from "../api";
+import { buildMaterials } from "../generate";
+import { CONTACT_LAYER_CONDITION, contactLayerPath } from "../emitContactLayer";
+import { STILL_AIR_MODULE, STILL_AIR_PROCESS, stillAirProcessPy } from "../stillAirDriver";
 import { JsonObject, JsonValue } from "../types";
 import {
   INITIAL,
@@ -112,6 +115,20 @@ export const convectionDiffusion = defineProblemtype(
         processTemplate: {},
         help: "Marks a SubModelPart as computing domain; assign a material to it.",
       },
+      {
+        id: "contactResistance",
+        label: "Contact resistance",
+        list: "list_other_processes",
+        target: "volume",
+        fields: [
+          { id: "partnerPart", label: "Partner part", type: "smp", help: "The touching part this part contacts (conforming shared faces)." },
+          { id: "thickness", label: "Layer thickness [m]", type: "number", default: 0.001, unit: "m", min: 0 },
+          { id: "resistance", label: "Contact resistance [K·m²/W]", type: "number", default: 0.0001, unit: "K·m²/W", min: 0 },
+        ],
+        processTemplate: {},
+        noProcess: true,
+        help: "Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (roadmap item 109); the layer's material row is written for you. The interface nodes are duplicated and the geometry grows by the layer thickness.",
+      },
       scalarConstraint("TEMPERATURE", {
         id: "initialTemperature",
         label: "Initial temperature",
@@ -204,6 +221,14 @@ export const convectionDiffusion = defineProblemtype(
             min: 0,
             visibleWhen: { field: "addConvection", equals: true },
           },
+          { id: "stillAir", label: "Still-air correlations (update coefficient per step)", type: "bool", default: false, visibleWhen: { field: "addConvection", equals: true } },
+          {
+            id: "gravity",
+            label: "Gravity [m/s²]",
+            type: "vector3",
+            default: [0, -9.81, 0],
+            visibleWhen: [{ field: "addConvection", equals: true }, { field: "stillAir", equals: true }],
+          },
         ],
         processTemplate: {
           python_module: "apply_thermal_face_process",
@@ -278,6 +303,71 @@ export const convectionDiffusion = defineProblemtype(
         settings.element_replace_settings = { element_name: "LaplacianElement", condition_name: "ThermalFace" };
       }
       return settings;
+    },
+    // Still-air (roadmap item 108): register the generated driver process per
+    // still-air thermal-face assignment and write its module beside the case.
+    postProcess: (projectParameters, ctx) => {
+      const entries = ctx.assignments
+        .filter((a) => a.conditionId === "thermalFace" && a.values.stillAir === true)
+        .map((a) => ({
+          python_module: STILL_AIR_MODULE,
+          process_name: STILL_AIR_PROCESS,
+          Parameters: {
+            model_part_name: dottedModelPart(ctx.modelPartName, a.smpPath),
+            ambient_temperature: asNum(a.values.ambientTemperature, 273.15),
+            gravity: (Array.isArray(a.values.gravity) ? a.values.gravity : [0, -9.81, 0]) as JsonValue,
+          },
+        }));
+      if (entries.length === 0) return projectParameters;
+      const processes = (projectParameters.processes ?? {}) as JsonObject;
+      const other = (processes.list_other_processes as JsonValue[] | undefined) ?? [];
+      return { ...projectParameters, processes: { ...processes, list_other_processes: [...other, ...entries] } };
+    },
+    extraFiles: async (ctx) =>
+      ctx.assignments.some((a) => a.conditionId === "thermalFace" && a.values.stillAir === true)
+        ? [{ name: `${STILL_AIR_MODULE}.py`, content: stillAirProcessPy() }]
+        : [],
+    // Contact layers (roadmap item 109): the standard materials document plus
+    // one row per emitted layer with conductivity k = t / R. The layer path
+    // and values are recomputed from the assignments (the emission in
+    // caseMesh.ts uses the same sibling convention and field defaults).
+    materialsDocument: (ctx, warnings) => {
+      const layers = ctx.assignments.filter((a) => a.conditionId === CONTACT_LAYER_CONDITION);
+      const doc = buildMaterials(ctx, { materials: ctx.materials }, convectionDiffusion, warnings ?? []);
+      if (layers.length === 0) return doc;
+      const cond = convectionDiffusion.decl.conditions.find((c) => c.id === CONTACT_LAYER_CONDITION);
+      const fieldDefaultOf = (id: string): JsonValue | undefined => {
+        const f = cond?.fields.find((x) => x.id === id);
+        return f ? fieldDefault(f) : undefined;
+      };
+      const thermalLaw = convectionDiffusion.decl.materialLaws.find((l) => l.id === "thermal");
+      const properties = (doc.properties as JsonObject[] | undefined) ?? [];
+      let nextId = properties.reduce((m, p) => Math.max(m, typeof p.properties_id === "number" ? p.properties_id : 0), 0);
+      for (const a of layers) {
+        const thickness = a.values.thickness ?? fieldDefaultOf("thickness");
+        const resistance = a.values.resistance ?? fieldDefaultOf("resistance");
+        const t = typeof thickness === "number" ? thickness : Number.NaN;
+        const r = typeof resistance === "number" ? resistance : Number.NaN;
+        if (!(t > 0) || !(r > 0)) continue; // the emission already refused these
+        const variables: JsonObject = {};
+        for (const f of thermalLaw?.variables ?? []) variables[f.id] = fieldDefault(f);
+        variables.CONDUCTIVITY = t / r;
+        properties.push({
+          model_part_name: dottedModelPart(ctx.modelPartName, contactLayerPath(a.smpPath)),
+          properties_id: ++nextId,
+          Material: { Variables: variables, Tables: {} },
+        });
+      }
+      return { ...doc, properties };
+    },
+    validate: (ctx) => {
+      const problems: string[] = [];
+      for (const a of ctx.assignments) {
+        if (a.conditionId === "thermalFace" && a.values.stillAir === true && a.values.addConvection !== true) {
+          problems.push(`Still air on "${a.smpPath}": enable "Add ambient convection" first — the correlations update the convection coefficient.`);
+        }
+      }
+      return problems;
     },
   }
 );

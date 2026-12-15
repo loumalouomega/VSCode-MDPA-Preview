@@ -10,6 +10,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { openPlotBuilder } from "./plotController";
 import { materialsPlotRecipes, materialsTables, type MaterialsTablesRead } from "./problemtype/materialsJsonPlot";
+import { t } from "./parser/i18n/runtime";
 
 /** What the Materials form hands the command: tables already read from the case on screen. */
 export interface MaterialTablesRequest {
@@ -47,13 +48,13 @@ export async function previewMaterialTables(context: vscode.ExtensionContext, ar
     try {
       read = materialsTables(JSON.parse(await fs.readFile(uri.fsPath, "utf8")));
     } catch (e) {
-      void vscode.window.showErrorMessage(`Cannot read ${label} as JSON: ${e instanceof Error ? e.message : String(e)}`);
+      void vscode.window.showErrorMessage(t("Cannot read {label} as JSON: {err}", { label, err: e instanceof Error ? e.message : String(e) }));
       return;
     }
   }
   const plots = materialsPlotRecipes(read, label);
   if (plots.length === 0) {
-    void vscode.window.showInformationMessage(read.notes.length > 0 ? read.notes.join(" ") : "There are no material tables to plot.");
+    void vscode.window.showInformationMessage(read.notes.length > 0 ? read.notes.join(" ") : t("There are no material tables to plot."));
     return;
   }
   let chosen = plots;
@@ -66,5 +67,5 @@ export async function previewMaterialTables(context: vscode.ExtensionContext, ar
     chosen = picks.map((p) => p.plot);
   }
   for (const plot of chosen) openPlotBuilder(context, undefined, plot.recipe, plot.title);
-  if (read.notes.length > 0) void vscode.window.showWarningMessage(`Material tables: ${read.notes.join(" ")}`);
+  if (read.notes.length > 0) void vscode.window.showWarningMessage(t("Material tables: {notes}", { notes: read.notes.join(" ") }));
 }

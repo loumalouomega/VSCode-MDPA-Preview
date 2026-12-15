@@ -38,6 +38,7 @@ import {
 } from "../src/parser/render/glyphSets";
 import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
 import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
+import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
@@ -61,9 +62,14 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
+import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
+import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
+import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import type { AleSeries } from "../src/parser/aleQuality";
 import { renderWindTunnelPanel } from "./windTunnelPanel";
 import type { WindTunnelPanelState, WindTunnelPlanView, WindTunnelResultView } from "./windTunnelPanel";
+import { flattenValues } from "../src/problemtype/api";
+import { formulationRevolveAxis } from "../src/problemtype/revolveAxis";
 import { buildWindTunnelRequest, defaultWindTunnelForm, planRequestOf, WIZARD_STEPS } from "../src/problemtype/windTunnel/form";
 import { emptyOptimizationPanelState, renderOptimizationPanel, OptimizationPanelState } from "./optimizationPanel";
 import { optimizationSummaryToCsv } from "../src/problemtype/optimization/summaryLog";
@@ -86,7 +92,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
+import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -124,14 +130,14 @@ import {
   IntegralPanelState,
   renderIntegralPanel,
 } from "./integralPanel";
-import { computeIsoSurface, isoLabelAnchor } from "../src/parser/isoSurface";
+import { isoLabelAnchor } from "../src/parser/isoSurface";
 import { computePlaneCut } from "../src/parser/planeCut";
 import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";
 import { revolveExpand, type RevolveSpec } from "../src/parser/render/revolveDisplay";
 import { sectorExpand, type SectorSpec } from "../src/parser/render/sectorDisplay";
 import { explodeExpand, type ExplodeSpec } from "../src/parser/render/explodeDisplay";
-import { buildDisplayGeometry, Cell, prepareNodes, PreparedNodes } from "../src/parser/render/displayGeometry";
+import { Cell, prepareNodes, PreparedNodes } from "../src/parser/render/displayGeometry";
 import {
   hideSummaryOverlay,
   renderSummaryOverlay,
@@ -245,7 +251,7 @@ import {
 } from "../src/parser/recordPlan";
 import { FieldSeries, seriesToCsv } from "../src/parser/fieldSeries";
 import type { FlowSeries } from "../src/parser/flowBalance";
-import { aleSeriesToCsv, flowBalanceToCsv, flowSeriesToCsv, integralsToCsv, meshSizeToCsv, qualityToCsv } from "../src/parser/analysisExport";
+import { aleSeriesToCsv, flowBalanceToCsv, flowSeriesToCsv, integralsToCsv, meshSizeToCsv, qualityToCsv, shapeHistoryToCsv } from "../src/parser/analysisExport";
 import {
   DataTablePanelState,
   PAGE_ROWS,
@@ -367,6 +373,11 @@ import {
   setProblemtypePreflight,
   setPreflightFrameHandler,
   setPreflightTargetHandler,
+  setCaseStateListener,
+  setConditionPreviewHandler,
+  setConditionGlyphsToggleHandler,
+  currentProblemtypeDecl,
+  currentCaseState,
   setProblemtypeStatus,
   setProblemtypeEstimate,
   setProblemtypeCapability,
@@ -674,6 +685,10 @@ const alePanelEl = document.createElement("div");
 alePanelEl.id = "ale-panel";
 alePanelEl.style.display = "none";
 vtkSub.appendChild(alePanelEl);
+const shapeHistoryPanelEl = document.createElement("div");
+shapeHistoryPanelEl.id = "shape-history-panel";
+shapeHistoryPanelEl.style.display = "none";
+vtkSub.appendChild(shapeHistoryPanelEl);
 const linkPanelEl = document.createElement("div");
 linkPanelEl.id = "link-panel";
 linkPanelEl.style.display = "none";
@@ -1203,6 +1218,7 @@ function setPaneLayout(next: PaneLayoutId): void {
     toast(`Compare with ${name} closed by the layout change — reopen it in the new layout.`);
   }
   applyLightPlacement();
+  if (volumeState.mode !== "off" && currentLattice()) setVolumeMode(volumeState.mode);
   render();
 }
 
@@ -1237,6 +1253,23 @@ let flowVisible = false;
 let flowSeq = 0;
 let aleVisible = false;
 let aleState: AlePanelState = { variable: "", vectors: [] };
+// Shape history (roadmap item 83): per-frame outline overlays, one pane prop per drawn frame.
+let shapeHistoryVisible = false;
+let shapeHistoryState: ShapeHistoryPanelState = {
+  parts: [],
+  part: "",
+  variable: "",
+  scale: "1",
+  stride: "1",
+  from: "",
+  to: "",
+  vectors: [],
+  frameCount: 0,
+};
+// Condition glyphs + preview (roadmap item 100): overlay state + a previewed
+// derived field held like the recovered flux (never in model/hostModel).
+let conditionGlyphsOn = false;
+let previewField: FieldData | undefined;
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
 // Mode animation (roadmap item 48): display-only phase of a mode shape and a derived complex view.
@@ -1249,6 +1282,19 @@ let recoverVisible = false;
 let recoverSeq = 0;
 let recoveredField: FieldData | undefined;
 let recoverState: RecoverFluxPanelState = { parts: [], loads: [], part: "", variable: "", output: "", busy: false };
+// User coordinate frame (roadmap item 97): display-only transformed field, held
+// here like recoveredField, never in model/hostModel.
+let transformedField: FieldData | undefined;
+let transformSourceKey = "";
+let frameForm: { type: "off" | "cartesian" | "cylindrical"; origin: string; xAxis: string; yAxis: string; axis: string; layout: string } = {
+  type: "off",
+  origin: "0,0,0",
+  xAxis: "1,0,0",
+  yAxis: "0,1,0",
+  axis: "0,0,1",
+  layout: "",
+};
+let frameError: string | undefined;
 let sectionResultantVisible = false;
 let sectionResultantSeq = 0;
 let sectionResultantState: SectionResultantPanelState = {
@@ -1643,7 +1689,7 @@ function applyConstraintLinks(): void {
   }
   const links = model ? buildConstraintLinks(model) : undefined;
   if (!links || links.segments === 0) {
-    messageEl.textContent = "This mesh has no multi-point constraints to draw.";
+    messageEl.textContent = t("This mesh has no multi-point constraints to draw.");
     render();
     return;
   }
@@ -1712,10 +1758,33 @@ let revolveState: RevolveSpec | undefined;
 let sectorState: SectorSpec | undefined;
 /** View-only exploded view by top-level SubModelPart (roadmap item 61); exclusive with the symmetry views. */
 let explodeState: ExplodeSpec | undefined;
+/** View-only space-time extrusion (roadmap item 82); exclusive with the other expansions. Async: needs a series scan. */
+let timeExtrudeState: { scale: number; stride?: number } | undefined;
+let timeExtrudeResult:
+  | { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string }
+  | undefined;
+let timeExtrudeSeq = 0;
+let timeExtrudeBusy = false;
+let timeExtrudeProgress: { done: number; total: number; label: string } | undefined;
 /** The id maps of whichever expansion is on, so a pick on a copy names its source. */
 let mirrorInfo: { sourceNodeId(id: number): number; sourceEntityId(id: number): number } | undefined;
 function applyMirror(m: MdpaModel): MdpaModel {
   mirrorInfo = undefined;
+  if (timeExtrudeState && timeExtrudeResult) {
+    const r = timeExtrudeResult;
+    mirrorInfo = {
+      sourceNodeId: (id: number) => {
+        const k = Math.floor(id / r.nodeStride);
+        const src = id - k * r.nodeStride;
+        return src;
+      },
+      sourceEntityId: (id: number) => {
+        const k = Math.floor(id / r.entityStride);
+        return id - k * r.entityStride;
+      },
+    };
+    return r.model;
+  }
   if (explodeState) {
     try {
       const r = explodeExpand(m, explodeState);
@@ -1780,9 +1849,10 @@ function setMirror(state: MirrorState | undefined): void {
   const same = (!state && !mirrorState) || (!!state && !!mirrorState && state.axis === mirrorState.axis && state.at === mirrorState.at);
   if (same) return;
   mirrorState = state;
-  if (state) { revolveState = undefined; sectorState = undefined; explodeState = undefined; }
+  if (state) { revolveState = undefined; sectorState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
@@ -1794,8 +1864,9 @@ function setRevolve(state: RevolveSpec | undefined): void {
   const same = (!state && !revolveState) || (!!state && !!revolveState && JSON.stringify(state) === JSON.stringify(revolveState));
   if (same) return;
   revolveState = state;
-  if (state) { mirrorState = undefined; sectorState = undefined; explodeState = undefined; }
+  if (state) { mirrorState = undefined; sectorState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   syncMirrorMenu();
   scheduleViewSave();
   if (!model || !hostModel) return;
@@ -1809,10 +1880,11 @@ function setSector(state: SectorSpec | undefined): void {
   const same = (!state && !sectorState) || (!!state && !!sectorState && JSON.stringify(state) === JSON.stringify(sectorState));
   if (same) return;
   sectorState = state;
-  if (state) { mirrorState = undefined; revolveState = undefined; explodeState = undefined; }
+  if (state) { mirrorState = undefined; revolveState = undefined; explodeState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="sector"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
@@ -1825,17 +1897,104 @@ function setExplode(state: ExplodeSpec | undefined): void {
   const same = (!state && !explodeState) || (!!state && !!explodeState && JSON.stringify(state) === JSON.stringify(explodeState));
   if (same) return;
   explodeState = state;
-  if (state) { mirrorState = undefined; revolveState = undefined; sectorState = undefined; }
+  if (state) { mirrorState = undefined; revolveState = undefined; sectorState = undefined; timeExtrudeState = undefined; timeExtrudeResult = undefined; }
   syncMirrorMenu();
   document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
   document.querySelector('[data-action="explode"]')?.classList.toggle("active", !!state);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
   scheduleViewSave();
   if (!model || !hostModel) return;
   snapshotVisibility();
   model = applyMirror(hostModel);
   buildScene(false);
   setMeshModFields(model.fields, model.globals);
+}
+
+function setTimeExtrude(state: { scale: number; stride?: number } | undefined): void {
+  const same =
+    (!state && !timeExtrudeState) ||
+    (!!state && !!timeExtrudeState && JSON.stringify(state) === JSON.stringify(timeExtrudeState));
+  if (same && !state) return;
+  if (!state) {
+    timeExtrudeState = undefined;
+    timeExtrudeResult = undefined;
+    timeExtrudeBusy = false;
+    if (timelineFrameCount > 1) vscode.postMessage({ type: "timeExtrudeSeriesCancel" });
+    syncMirrorMenu();
+    document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="explode"]')?.classList.toggle("active", false);
+    document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", false);
+    scheduleViewSave();
+    if (!model || !hostModel) return;
+    snapshotVisibility();
+    model = applyMirror(hostModel);
+    buildScene(false);
+    setMeshModFields(model.fields, model.globals);
+    return;
+  }
+  timeExtrudeState = state;
+  mirrorState = undefined;
+  revolveState = undefined;
+  sectorState = undefined;
+  explodeState = undefined;
+  timeExtrudeResult = undefined;
+  syncMirrorMenu();
+  document.querySelector('[data-action="revolve"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="sector"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="explode"]')?.classList.toggle("active", false);
+  document.querySelector('[data-action="timeExtrude"]')?.classList.toggle("active", true);
+  scheduleViewSave();
+  requestTimeExtrude();
+}
+
+function requestTimeExtrude(): void {
+  if (!timeExtrudeState) return;
+  if (timelineFrameCount < 2) {
+    toast("Time extrude needs a time series with at least 2 frames.");
+    setTimeExtrude(undefined);
+    return;
+  }
+  timeExtrudeSeq += 1;
+  timeExtrudeBusy = true;
+  timeExtrudeProgress = { done: 0, total: timelineFrameCount, label: "extruding" };
+  vscode.postMessage({ type: "timeExtrudeSeries", scale: timeExtrudeState.scale, stride: timeExtrudeState.stride ?? 1 });
+}
+
+function applyTimeExtrudeResult(msg: {
+  message?: string;
+  series?: { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string; diagnostics?: string[] };
+}): void {
+  if (!timeExtrudeState) return;
+  if (msg.message) {
+    toast(msg.message);
+    setTimeExtrude(undefined);
+    return;
+  }
+  const s = msg.series;
+  if (!s || !s.model) {
+    toast("Time extrude produced no model.");
+    setTimeExtrude(undefined);
+    return;
+  }
+  timeExtrudeResult = {
+    model: s.model,
+    nodeStride: s.nodeStride,
+    entityStride: s.entityStride,
+    frameCount: s.frameCount,
+    frameTimes: s.frameTimes,
+    axisLabel: s.axisLabel,
+  };
+  timeExtrudeBusy = false;
+  timeExtrudeProgress = undefined;
+  if (s.diagnostics && s.diagnostics.length > 0) toast(s.diagnostics[0]);
+  if (!model || !hostModel) return;
+  snapshotVisibility();
+  model = applyMirror(hostModel);
+  buildScene(false);
+  setMeshModFields(model.fields, model.globals);
+  toast(`Time extrude: ${s.frameCount} frames along ${s.axisLabel}. Pick reports the source frame.`);
 }
 
 function setLod(on: boolean): void {
@@ -2366,6 +2525,62 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
 
+    case "shapeHistorySeriesProgress": {
+      if (shapeHistoryVisible) {
+        shapeHistoryState = { ...shapeHistoryState, progress: msg as unknown as { done: number; total: number; label: string }, message: undefined };
+        renderShapeHistory();
+      }
+      break;
+    }
+
+    case "shapeHistorySeriesResult": {
+      const r = msg as unknown as { series?: ShapeHistoryResult; message?: string; historyNote?: string };
+      if (shapeHistoryVisible) {
+        shapeHistoryState = { ...shapeHistoryState, progress: undefined, series: r.series, message: r.message, historyNote: r.historyNote };
+        applyShapeHistoryOverlays();
+        renderShapeHistory();
+      }
+      break;
+    }
+
+    case "modesSeriesProgress": {
+      if (modeVisible) {
+        modeState = { ...modeState, modesProgress: msg as unknown as { done: number; total: number; label: string }, modesMessage: undefined };
+        renderMode();
+      }
+      break;
+    }
+
+    case "modesSeriesResult": {
+      const r = msg as unknown as { series?: import("../src/parser/modalMass").ModalMassResult; message?: string; historyNote?: string };
+      if (modeVisible) {
+        modeState = { ...modeState, modesProgress: undefined, modes: r.series, modesMessage: r.message, message: r.historyNote };
+        renderMode();
+      }
+      break;
+    }
+
+    case "timeExtrudeSeriesProgress": {
+      const p = msg as unknown as { done: number; total: number; label: string };
+      if (timeExtrudeState) {
+        timeExtrudeProgress = p;
+        messageEl.textContent = `Time extrude ${p.done}/${p.total} ${p.label}`;
+      }
+      break;
+    }
+
+    case "timeExtrudeSeriesResult": {
+      const r = msg as unknown as {
+        series?: { model: MdpaModel; nodeStride: number; entityStride: number; frameCount: number; frameTimes: number[]; axisLabel: string; diagnostics?: string[] };
+        message?: string;
+      };
+      if (timeExtrudeState) {
+        messageEl.textContent = "";
+        applyTimeExtrudeResult(r);
+      }
+      break;
+    }
+
     case "flowSeriesProgress": {
       const p = msg as unknown as { done: number; total: number; label: string };
       if (flowVisible) {
@@ -2838,7 +3053,7 @@ function buildScene(resetCam = true): void {
       styleLayer(layers.get(ISOLATED_LAYER_ID)!, { pointSize: 10 });
     }
     diagNodes.push({
-      label: "Isolated nodes",
+      label: t("Isolated nodes"),
       count: isolatedIds.length,
       layerId: created ? ISOLATED_LAYER_ID : undefined,
       visible,
@@ -2856,7 +3071,7 @@ function buildScene(resetCam = true): void {
       styleLayer(layers.get(MIDNODES_LAYER_ID)!, { opacity: 0.5, pointSize: 10 });
     }
     modNodes.push({
-      label: "Quadratic mid-nodes",
+      label: t("Quadratic mid-nodes"),
       count: midNodeIds.length,
       layerId: created ? MIDNODES_LAYER_ID : undefined,
       visible: true,
@@ -2865,12 +3080,12 @@ function buildScene(resetCam = true): void {
   }
 
   const roots: OutlineNode[] = [];
-  if (blockNodes.length) roots.push({ label: "Mesh", section: true, children: blockNodes });
+  if (blockNodes.length) roots.push({ label: t("Mesh"), section: true, children: blockNodes });
   // `partNodes` stays the full tree; flattening is applied at render time so the
   // toggle can re-render the outline without rebuilding the scene.
-  if (partNodes.length) roots.push({ label: "SubModelParts", section: true, children: partNodes });
-  if (diagNodes.length) roots.push({ label: "Diagnostics", section: true, children: diagNodes });
-  if (modNodes.length) roots.push({ label: "Mesh Modification", section: true, children: modNodes });
+  if (partNodes.length) roots.push({ label: t("SubModelParts"), section: true, children: partNodes });
+  if (diagNodes.length) roots.push({ label: t("Diagnostics"), section: true, children: diagNodes });
+  if (modNodes.length) roots.push({ label: t("Mesh Modification"), section: true, children: modNodes });
   outlineRoots = roots;
   // A compare survives rebuilds (frames, edits): the peer model is
   // independent of the document, so its layers are rebuilt here alongside the
@@ -2946,6 +3161,25 @@ function buildScene(resetCam = true): void {
     const info = buildFieldInfo(recoveredField);
     info.recovered = true;
     fieldInfos.push(info);
+  }
+  // Condition preview (roadmap item 100): belongs to the frame/values it was
+  // computed from; dropped with the next model (recompute by clicking Preview).
+  previewField = undefined;
+  // User coordinate frame (roadmap item 97): keep the transformed field only
+  // while its source still exists; it is display-only like the recovered field.
+  if (transformedField) {
+    const [srcKind, ...srcRest] = transformSourceKey.split(":");
+    const srcVar = srcRest.join(":");
+    const srcExists = srcVar && model.fields.some((f) => `${f.kind}:${f.variable}` === transformSourceKey || (f.variable === srcVar && (!srcKind || f.kind === srcKind)));
+    if (!srcExists) {
+      transformedField = undefined;
+      frameError = undefined;
+    } else if (!model.fields.some((f) => f.kind === transformedField!.kind && f.variable === transformedField!.variable)) {
+      const info = buildFieldInfo(transformedField);
+      info.recovered = true;
+      info.derivedNote = "Transformed to a user coordinate frame: display-only, never saved or exported.";
+      fieldInfos.push(info);
+    }
   }
   // A complex view belongs to the model it was derived from; recompute it from this one while its panel is open.
   if (modeComplexField && !modeVisible) modeComplexField = undefined;
@@ -3077,6 +3311,16 @@ function buildScene(resetCam = true): void {
   nextOpacityOverride = undefined;
   nextPaneHiddenOverride = undefined;
 
+  // Volume view (roadmap item 71b): clearScene tore down the renderer object
+  // but kept volumeState.mode, so a rebuild re-creates it instead of resetting
+  // to Surface like before.
+  if (volumeState.mode !== "off") {
+    if (currentLattice()) setVolumeMode(volumeState.mode);
+    else disposeVolume();
+  }
+  // Condition glyphs (roadmap item 100) belong to the case; a rebuild drops
+  // their pane props, so re-draw them while the toggle is on.
+  if (conditionGlyphsOn) applyConditionGlyphs();
   // A saved view waiting for its scene lands now; then whatever the scene
   // looks like becomes the baseline, so a rebuild (new frame, edit) that
   // merely re-created layers does not read as a user change worth saving.
@@ -3814,6 +4058,48 @@ function syncClipWidget(pane: Pane): void {
   entry.widget.setVisible(true);
 }
 
+// Shift+drag moves the clip plane along its own normal (roadmap item 71a):
+// looking straight down the normal the 3D handle cannot move along it, so a
+// vertical drag with Shift held adjusts `clip.t` directly. Capture phase + stop
+// propagation keeps the camera orbit from also running.
+let clipNormalDrag: { pointerId: number; startY: number; startT: number } | undefined;
+renderRoot.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (!e.shiftKey || e.button !== 0 || clipNormalDrag) return;
+    const pane = focusedPane();
+    if (!pane?.clip.active) return;
+    clipNormalDrag = { pointerId: e.pointerId, startY: e.clientY, startT: pane.clip.t };
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  { capture: true }
+);
+renderRoot.addEventListener(
+  "pointermove",
+  (e) => {
+    if (!clipNormalDrag || e.pointerId !== clipNormalDrag.pointerId) return;
+    const pane = focusedPane();
+    const dt = (clipNormalDrag.startY - e.clientY) * 0.003;
+    pane.clip.t = Math.min(1, Math.max(0, clipNormalDrag.startT + dt));
+    updateClipPlane(pane);
+    scheduleCutCapRebuild(pane);
+    render();
+    e.stopPropagation();
+  },
+  { capture: true }
+);
+const endClipNormalDrag = (e: PointerEvent): void => {
+  if (!clipNormalDrag || e.pointerId !== clipNormalDrag.pointerId) return;
+  clipNormalDrag = undefined;
+  const pane = focusedPane();
+  syncClipUI();
+  scheduleViewSave();
+  e.stopPropagation();
+};
+renderRoot.addEventListener("pointerup", endClipNormalDrag, { capture: true });
+renderRoot.addEventListener("pointercancel", endClipNormalDrag, { capture: true });
+
 // Chromium checks only: the screenshot harness (it sets the
 // window.__HARNESS__ marker) can ask where the clip handle is on screen.
 if ((window as unknown as { __HARNESS__?: unknown }).__HARNESS__ === true) {
@@ -4534,6 +4820,17 @@ initOpQueue((msg) => vscode.postMessage(msg));
 initVariablesPanel((msg) => vscode.postMessage(msg));
 initProblemtype((msg) => vscode.postMessage(msg));
 setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
+// Condition glyphs + load preview (roadmap item 100): the sidebar owns the
+// case state; the viewer draws from it through these accessors.
+setCaseStateListener(() => {
+  if (conditionGlyphsOn) applyConditionGlyphs();
+});
+setConditionGlyphsToggleHandler((on) => {
+  conditionGlyphsOn = on;
+  if (on) applyConditionGlyphs();
+  else clearConditionGlyphs();
+});
+setConditionPreviewHandler((assignment) => previewCondition(assignment));
 // Entity ids -> a transient-looking selection set ("Preflight"); a Properties id
 // -> the Properties editor scrolled to that set. Neither is an OpRecord.
 setPreflightTargetHandler((target) => {
@@ -4690,6 +4987,10 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "explode") setExplode(explodeState ? undefined : { factor: 1 });
   else if (action === "sector") setSector(sectorState ? undefined : { axis: "z", copies: 6 });
   else if (action === "revolve") setRevolve(revolveState ? undefined : { axis: "y", startDeg: 0, sweepDeg: 360, layers: 36 });
+  else if (action === "timeExtrude") {
+    if (timeExtrudeState) setTimeExtrude(undefined);
+    else setTimeExtrude({ scale: 1 });
+  }
   else if (action === "flatParts") {
     setOutlineView({ ...outlineView, flattenSubModelParts: !outlineView.flattenSubModelParts }, true);
   }
@@ -4722,6 +5023,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "loadCombine") toggleCombinePanel();
   else if (action === "modeAnimation") toggleModePanel();
   else if (action === "aleQuality") toggleAlePanel();
+  else if (action === "shapeHistory") toggleShapeHistoryPanel();
   else if (action === "linkPreviews") toggleLinkPanel();
   else if (action === "optimizationProgress") toggleOptimizationPanel();
   else if (action === "windTunnel") toggleWindTunnelPanel();
@@ -4782,6 +5084,7 @@ function uiToggleState(action: string): boolean | undefined {
     case "revolve": return !!revolveState;
     case "sector": return !!sectorState;
     case "explode": return !!explodeState;
+    case "timeExtrude": return !!timeExtrudeState;
     case "constraintLinks": return constraintLinksOn;
     case "pan": return panMode;
     case "grid": return gridVisible;
@@ -4920,6 +5223,16 @@ function runViewCommand(fn: string, args: Record<string, unknown>): string | und
       setRevolve({ axis: ax, startDeg: num(args.start, 0), sweepDeg: num(args.sweep, 360), layers: Math.floor(num(args.layers, 36)) });
       return undefined;
     }
+    case "timeExtrude": {
+      if (!model) return "No mesh loaded";
+      if (args.state === "off") { setTimeExtrude(undefined); return undefined; }
+      const scale = typeof args.scale === "number" ? args.scale : 1;
+      if (!(scale > 0 && Number.isFinite(scale))) return "scale must be a finite positive number";
+      const stride = args.stride === undefined ? 1 : Number(args.stride);
+      if (!Number.isInteger(stride) || stride < 1) return "stride must be an integer >= 1";
+      setTimeExtrude({ scale, stride });
+      return undefined;
+    }
     case "labels": {
       if (!model) return "No mesh loaded";
       if (args.state === "off") { if (showNodeIds) setNodeIds(false); return undefined; }
@@ -5025,7 +5338,7 @@ const commandLine = initCommandLine({
       const tg: LabelTarget = type === "Element" ? "element" : "condition";
       pinnedLabel = { target: tg, id };
       setLabelMode(tg, "id");
-    } else findStatusEl.textContent = "Geometries cannot be labelled.";
+    } else findStatusEl.textContent = t("Geometries cannot be labelled.");
   });
   document.getElementById("label-source")?.addEventListener("change", (e) => {
     const v = (e.target as HTMLSelectElement).value;
@@ -5068,6 +5381,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "loadCombine", dismiss: () => dismissCombinePanel() },
   { action: "modeAnimation", dismiss: () => dismissModePanel() },
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
+  { action: "shapeHistory", dismiss: () => dismissShapeHistoryPanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
   { action: "optimizationProgress", dismiss: () => dismissOptimizationPanel() },
   { action: "windTunnel", dismiss: () => dismissWindTunnelPanel() },
@@ -5567,6 +5881,13 @@ function hideIntegralPanel(): void {
 
 /** Ask the host, and show the pending state until it answers. */
 function requestIntegrals(): void {
+  // Default the axis from the case formulation when the user has not chosen
+  // one (roadmap item 44 tail): the formulation names it, the geometry does not.
+  if (integralState.revolveAbout === undefined) {
+    const st = currentCaseState();
+    const decl = currentProblemtypeDecl();
+    if (st && decl) integralState.revolveAbout = formulationRevolveAxis(st.problemtypeId, flattenValues(decl, st));
+  }
   integralState = { revolveAbout: integralState.revolveAbout };
   renderIntegrals();
   vscode.postMessage({ type: "meshAnalysis", kind: "integrate", ...(integralState.revolveAbout ? { revolveAbout: integralState.revolveAbout } : {}) });
@@ -6612,6 +6933,12 @@ function renderMode(): void {
     onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
     onPhase: (phase) => setModePhase(phase),
     onPair: (base, view) => setModeComplex(base, view),
+    onModesScan: () => {
+      modeState = { ...modeState, modes: undefined, modesMessage: undefined, modesProgress: { done: 0, total: 0, label: "" } };
+      renderMode();
+      vscode.postMessage({ type: "modesSeries", variable: modeState.vector || undefined });
+    },
+    onModesCancel: () => vscode.postMessage({ type: "modesSeriesCancel" }),
   });
 }
 
@@ -6776,6 +7103,177 @@ function renderAle(): void {
       if (aleState.series) postAnalysisCsv(aleSeriesToCsv(aleState.series), "ale-quality");
     },
   });
+}
+
+const SHAPE_HISTORY_OVERLAY_PREFIX = "shape-history:";
+
+function clearShapeHistoryOverlays(): void {
+  for (const pane of panes) {
+    for (const id of [...pane.overlays.keys()].filter((k) => k.startsWith(SHAPE_HISTORY_OVERLAY_PREFIX))) {
+      removePaneOverlay(pane, id);
+    }
+  }
+}
+
+/** One line prop per drawn frame, coloured by time (roadmap item 83). */
+function applyShapeHistoryOverlays(): void {
+  clearShapeHistoryOverlays();
+  const s = shapeHistoryState.series;
+  if (!s || s.frames.length === 0) return;
+  const n = Math.max(1, s.frames.length - 1);
+  const pane = focusedPane();
+  s.frames.forEach((f, i) => {
+    if (f.lines.length === 0) return;
+    const idx = new Uint32Array(f.lines.length / 3);
+    for (let k = 0; k < idx.length; k++) idx[k] = k;
+    const prop = backend.createProp();
+    prop.setGeometry(backend.createGeometry({ points: f.lines, lines: idx }));
+    prop.setColoring({ kind: "none" });
+    prop.setStyle({ color: shapeHistoryColor(i / n), lineWidth: 1, ambient: 1, diffuse: 0 });
+    registerPaneOverlay(pane, `${SHAPE_HISTORY_OVERLAY_PREFIX}${i}`, prop);
+  });
+  render();
+}
+
+function toggleShapeHistoryPanel(): void {
+  if (shapeHistoryVisible) hideShapeHistoryPanel();
+  else showShapeHistoryPanel();
+}
+
+function showShapeHistoryPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("shapeHistory");
+  shapeHistoryPanelEl.style.display = "";
+  shapeHistoryVisible = true;
+  document.querySelector('[data-action="shapeHistory"]')?.classList.add("active");
+  const parts = allSubModelPartPaths(model);
+  shapeHistoryState = {
+    ...shapeHistoryState,
+    parts,
+    part: parts.includes(shapeHistoryState.part) ? shapeHistoryState.part : parts[0] ?? "",
+    vectors: model.fields.filter((f) => f.kind === "Nodal" && f.components >= 2).map((f) => f.variable),
+    frameCount: timelineFrameCount,
+  };
+  applyShapeHistoryOverlays();
+  renderShapeHistory();
+}
+
+function dismissShapeHistoryPanel(): void {
+  shapeHistoryPanelEl.style.display = "none";
+  shapeHistoryVisible = false;
+  document.querySelector('[data-action="shapeHistory"]')?.classList.remove("active");
+}
+
+function hideShapeHistoryPanel(): void {
+  dismissShapeHistoryPanel();
+  vscode.postMessage({ type: "shapeHistorySeriesCancel" });
+  shapeHistoryState = { ...shapeHistoryState, progress: undefined };
+  clearShapeHistoryOverlays();
+  render();
+}
+
+function renderShapeHistory(): void {
+  const optInt = (v: string): number | undefined => {
+    if (v.trim() === "") return undefined;
+    const n = Number(v);
+    return Number.isInteger(n) ? n : undefined;
+  };
+  renderShapeHistoryPanel(shapeHistoryPanelEl, shapeHistoryState, {
+    onClose: hideShapeHistoryPanel,
+    onRun: () => {
+      clearShapeHistoryOverlays();
+      shapeHistoryState = { ...shapeHistoryState, series: undefined, message: undefined, historyNote: undefined, progress: { done: 0, total: 0, label: "" } };
+      renderShapeHistory();
+      const scale = Number(shapeHistoryState.scale);
+      vscode.postMessage({
+        type: "shapeHistorySeries",
+        part: shapeHistoryState.part,
+        variable: shapeHistoryState.variable || undefined,
+        scale: Number.isFinite(scale) ? scale : 1,
+        stride: optInt(shapeHistoryState.stride) ?? 1,
+        from: optInt(shapeHistoryState.from),
+        to: optInt(shapeHistoryState.to),
+      });
+    },
+    onCancel: () => vscode.postMessage({ type: "shapeHistorySeriesCancel" }),
+    onExport: () => {
+      if (shapeHistoryState.series) postAnalysisCsv(shapeHistoryToCsv(shapeHistoryState.series), "shape-history");
+    },
+  });
+}
+
+const CONDITION_GLYPH_SUPPORTS_ID = "condition-glyphs:supports";
+const CONDITION_GLYPH_ARROWS_ID = "condition-glyphs:arrows";
+
+function clearConditionGlyphs(): void {
+  const pane = focusedPane();
+  removePaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID);
+  render();
+}
+
+/** Draws the assigned conditions on the model (roadmap item 100). */
+function applyConditionGlyphs(): void {
+  clearConditionGlyphs();
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  const pane = focusedPane();
+  const scope = scopeModel(pane);
+  if (!decl || !state || !scope) return;
+  const paneIndex = panes.indexOf(pane);
+  const visibleState = {
+    ...state,
+    assignments: state.assignments.filter((a) => {
+      const layer = layers.get(`smp:${a.smpPath}`);
+      return !layer || layerShouldDraw(layer, paneIndex);
+    }),
+  };
+  const g = computeConditionGlyphs(scope, decl, visibleState);
+  const b = scope.bounds;
+  const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1;
+  if (g.supports.length > 0) {
+    const n = g.supports.length / 3;
+    const radii = new Float32Array(n).fill(diag * 0.012);
+    const geometry = backend.createGlyphGeometry(sphereImpostorSet({ points: g.supports, radii }, 1));
+    const prop = glyphProp(geometry, radiusColoring([0.95, 0.75, 0.2], undefined));
+    registerPaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID, prop);
+  }
+  if (g.arrowMagnitudes.length > 0) {
+    const maxMag = Math.max(...g.arrowMagnitudes);
+    const scale = maxMag > 0 ? (diag * 0.08) / maxMag : 1;
+    const geometry = backend.createGlyphGeometry(
+      quiverGlyphSet({ points: g.arrowPoints, vectors: g.arrowVectors, magnitudes: g.arrowMagnitudes }, scale)
+    );
+    const prop = glyphProp(geometry, quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 0, maxMag || 1, [0.2, 0.55, 1]));
+    registerPaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID, prop);
+  }
+  if (g.notes.length > 0) toast(g.notes[0]);
+  render();
+}
+
+/** Installs a condition's previewed values as a derived field (roadmap item 100). */
+function previewCondition(assignment: import("../src/problemtype/types").Assignment): void {
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  const pane = focusedPane();
+  const scope = scopeModel(pane);
+  if (!decl || !state || !scope) {
+    toast("No case is loaded.");
+    return;
+  }
+  const endTimeRaw = (state.values.problem as Record<string, unknown> | undefined)?.endTime;
+  const time = typeof endTimeRaw === "number" && Number.isFinite(endTimeRaw) ? endTimeRaw : 0;
+  const r = previewConditionField(scope, decl, state, assignment, time);
+  if ("problem" in r) {
+    toast(r.problem);
+    return;
+  }
+  previewField = { ...r.field, ids: Int32Array.from(r.field.ids), values: Float64Array.from(r.field.values) };
+  const info = buildFieldInfo(previewField);
+  info.recovered = true;
+  info.derivedNote = "Previewed condition values at the case end time: display-only, never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== info.key), info];
+  focusVariableField(info.key);
 }
 
 function renderFlow(): void {
@@ -7183,7 +7681,6 @@ function disposeVolume(): void {
   volumeHandle.rvolume.setMode("off");
   volumeHandle.rvolume.dispose();
   volumeHandle = undefined;
-  volumeState.mode = "off";
   syncVolumeSuppression(false);
   if (volumeVisible) queueMicrotask(renderVolumeUI);
 }
@@ -7199,7 +7696,9 @@ function volumeColoring(l: Lattice): void {
 function setVolumeMode(mode: VolumeViewMode): void {
   const l = currentLattice();
   if (mode === "off" || !l) {
+    volumeState.mode = "off";
     disposeVolume();
+    scheduleViewSave();
     render();
     return;
   }
@@ -7230,6 +7729,7 @@ function setVolumeMode(mode: VolumeViewMode): void {
   volumeHandle.rvolume.setIsoValues(volumeState.isoValues);
   volumeHandle.rvolume.setMode(mode);
   syncVolumeSuppression(true);
+  scheduleViewSave();
   render();
 }
 
@@ -7256,27 +7756,32 @@ function renderVolumeUI(): void {
       onColormap: (name) => {
         volumeState.colormap = name;
         if (l) volumeColoring(l);
+        scheduleViewSave();
         render();
         renderVolumeUI();
       },
       onOpacity: (points) => {
         volumeState.opacity = points;
         if (l) volumeColoring(l);
+        scheduleViewSave();
         render();
       },
       onSlice: (axis, index) => {
         volumeState.slice[axis] = index;
         volumeHandle?.rvolume.setSlices(volumeState.slice, volumeState.sliceOn);
+        scheduleViewSave();
         render();
       },
       onSliceVisible: (axis, on) => {
         volumeState.sliceOn[axis] = on;
         volumeHandle?.rvolume.setSlices(volumeState.slice, volumeState.sliceOn);
+        scheduleViewSave();
         render();
       },
       onIsoValues: (values) => {
         volumeState.isoValues = values;
         volumeHandle?.rvolume.setIsoValues(values);
+        scheduleViewSave();
         render();
         renderVolumeUI();
       },
@@ -7969,6 +8474,108 @@ function hideFieldPanel(): void {
   render();
 }
 
+function parseFrameVec3(s: string): [number, number, number] | undefined {
+  const parts = s.split(",").map((p) => Number(p.trim()));
+  if (parts.length !== 3 || !parts.every((v) => Number.isFinite(v))) return undefined;
+  return [parts[0], parts[1], parts[2]];
+}
+
+function applyFrameTransform(pane: Pane): void {
+  const info = selectedFieldInfo(pane);
+  const src = scopeModel(pane);
+  if (!info || !src) {
+    frameError = "Pick a field first.";
+    renderFieldPanelUI();
+    return;
+  }
+  if (frameForm.type === "off") {
+    clearFrameTransform();
+    return;
+  }
+  let frame: CoordinateFrame | undefined;
+  if (frameForm.type === "cartesian") {
+    const xAxis = parseFrameVec3(frameForm.xAxis);
+    const yAxis = parseFrameVec3(frameForm.yAxis);
+    if (!xAxis || !yAxis) {
+      frameError = "Cartesian frame needs X and Y axes as x,y,z of finite numbers.";
+      renderFieldPanelUI();
+      return;
+    }
+    const origin = parseFrameVec3(frameForm.origin);
+    frame = origin ? { type: "cartesian", xAxis, yAxis, origin } : { type: "cartesian", xAxis, yAxis };
+  } else {
+    const axis = parseFrameVec3(frameForm.axis) ?? [0, 0, 1];
+    const origin = parseFrameVec3(frameForm.origin) ?? [0, 0, 0];
+    frame = { type: "cylindrical", axis, origin };
+  }
+  let layout: unknown;
+  if (info.isTensor) {
+    const raw = frameForm.layout.trim();
+    if (!raw) {
+      frameError = `Field "${info.field.variable}" needs an explicit tensor layout (never inferred).`;
+      renderFieldPanelUI();
+      return;
+    }
+    if (raw === "full3x3") layout = "full3x3";
+    else {
+      try {
+        layout = JSON.parse(raw);
+      } catch {
+        frameError = "Tensor layout must be JSON or full3x3.";
+        renderFieldPanelUI();
+        return;
+      }
+    }
+  }
+  const r = transformFieldModel(src, {
+    variable: info.field.variable,
+    kind: info.field.kind,
+    frame,
+    ...(layout !== undefined ? { layout: layout as never } : {}),
+  });
+  if ("problem" in r) {
+    frameError = r.problem;
+    renderFieldPanelUI();
+    return;
+  }
+  const out = r.model.fields.find((f) => f.variable === r.result.output && f.kind === r.result.kind);
+  if (!out) {
+    frameError = "Transform produced no field.";
+    renderFieldPanelUI();
+    return;
+  }
+  transformedField = { ...out, ids: Int32Array.from(out.ids), values: Float64Array.from(out.values) };
+  transformSourceKey = info.key;
+  frameError = undefined;
+  const fieldInfo = buildFieldInfo(transformedField);
+  fieldInfo.recovered = true;
+  fieldInfo.derivedNote = "Transformed to a user coordinate frame: display-only, never saved or exported.";
+  fieldInfos = [...fieldInfos.filter((i) => i.key !== fieldInfo.key), fieldInfo];
+  pane.field.selectedKey = fieldInfo.key;
+  resetFieldStateForSelection(pane);
+  renderFieldPanelUI();
+  applyFieldMode(pane);
+}
+
+function clearFrameTransform(): void {
+  if (transformedField) {
+    const key = `${transformedField.kind}:${transformedField.variable}`;
+    fieldInfos = fieldInfos.filter((i) => i.key !== key);
+    for (const p of panes) {
+      if (p.field.selectedKey === key) {
+        p.field.selectedKey = transformSourceKey || fieldInfos[0]?.key || "";
+        resetFieldStateForSelection(p);
+      }
+    }
+  }
+  transformedField = undefined;
+  transformSourceKey = "";
+  frameError = undefined;
+  frameForm.type = "off";
+  if (fieldVisible) renderFieldPanelUI();
+  for (const p of panes) applyFieldMode(p);
+}
+
 function renderFieldPanelUI(): void {
   const pane = focusedPane();
   const fs = pane.field;
@@ -8007,6 +8614,9 @@ function renderFieldPanelUI(): void {
     gaussDisplayMode: fs.gaussDisplayMode,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
+    frameForm: { ...frameForm },
+    frameError,
+    frameActiveKey: transformedField ? `${transformedField.kind}:${transformedField.variable}` : undefined,
   };
   // Every handler writes the FOCUSED pane's state and rebuilds only that pane.
   const rebuild = (): void => applyFieldMode(pane);
@@ -8076,6 +8686,21 @@ function renderFieldPanelUI(): void {
       fs.thresholdRange = undefined;
       renderFieldPanelUI();
       rebuild();
+    },
+    onFrameType: (type) => {
+      frameForm.type = type;
+      frameError = undefined;
+      renderFieldPanelUI();
+    },
+    onFrameInput: (field, value) => {
+      (frameForm as Record<string, string>)[field] = value;
+      renderFieldPanelUI();
+    },
+    onApplyFrameTransform: () => {
+      applyFrameTransform(pane);
+    },
+    onClearFrameTransform: () => {
+      clearFrameTransform();
     },
     onSelectDisplayUnit: (unit) => {
       fs.displayUnit = unit;
@@ -9529,6 +10154,7 @@ async function startRecording(): Promise<void> {
       if (recordCancelled) throw new Error("Capture cancelled; completed frames are retained.");
       const step = plan.steps[i];
       if (step.kind === "timeline") await goToFrameAwaited(step.frameIndex, true);
+      else if (step.kind === "keyframes" && step.frameIndex !== undefined) await goToFrameAwaited(step.frameIndex, true);
       if (recordCancelled) throw new Error("Capture cancelled; completed frames are retained.");
       for (const s of snapshots) {
         const info = fieldInfos.find(f => f.key === s.field.selectedKey);
@@ -9544,7 +10170,8 @@ async function startRecording(): Promise<void> {
       }
       const canvas = captureScene(settings);
       try {
-        await recordingClient.request({ op: "append", id, data: canvas.toDataURL("image/png"), frame: { index: i, sourceIndex: step.kind === "timeline" ? step.frameIndex : undefined, label: step.kind === "timeline" ? currentStepLabel ?? String(currentFrameIndex + 1) : String(i + 1), labelKind: step.kind === "timeline" ? currentStepKind : "step", timeUnit: currentStepKind === "time" ? model?.source?.units?.time : undefined } });
+        const stepFrameIndex = step.kind === "timeline" ? step.frameIndex : step.kind === "keyframes" ? step.frameIndex : undefined;
+        await recordingClient.request({ op: "append", id, data: canvas.toDataURL("image/png"), frame: { index: i, sourceIndex: stepFrameIndex, label: stepFrameIndex !== undefined ? currentStepLabel ?? String(currentFrameIndex + 1) : String(i + 1), labelKind: stepFrameIndex !== undefined ? currentStepKind : "step", timeUnit: currentStepKind === "time" ? model?.source?.units?.time : undefined } });
       } finally { canvas.width = 0; canvas.height = 0; }
       recordProgress = { done: i + 1, total: plan.steps.length }; paintRecordProgress();
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -9553,7 +10180,8 @@ async function startRecording(): Promise<void> {
   finally {
     // Keep interaction locked until the original source and view have been restored.
     try {
-      if (plan.source === "timeline") {
+      const advancedTimeline = plan.steps.some(s => s.kind === "keyframes" && s.frameIndex !== undefined);
+      if (plan.source === "timeline" || advancedTimeline) {
         if (recordCancelled) {
           // The original frame is still resident in memory. Restore immediately
           // even if the cancelled file read is slow; its request token is stale.
@@ -11256,7 +11884,7 @@ function generateWindTunnel(): void {
     return;
   }
   windTunnelBuildSeq += 1;
-  windTunnelState = { ...windTunnelState, building: true, resultError: undefined, result: undefined, progress: { done: 0, total: 1, label: "Starting…" } };
+  windTunnelState = { ...windTunnelState, building: true, resultError: undefined, result: undefined, progress: { done: 0, total: 1, label: t("Starting…") } };
   renderWindTunnel();
   vscode.postMessage({ type: "windTunnelRun", seq: windTunnelBuildSeq, request: built.value });
 }
@@ -11475,6 +12103,7 @@ function captureViewState(): ViewState {
   if (revolveState) v.revolve = { ...revolveState };
   if (sectorState) v.sector = { ...sectorState };
   if (explodeState) v.explode = { ...explodeState };
+  if (timeExtrudeState) v.timeExtrude = { ...timeExtrudeState };
   if (modeState.on && modeState.vector) v.mode = { vector: modeState.vector, frames: modeState.frames, phase: modeState.phase };
   v.panes = panes.map((p, i) => ({
     field: fieldToSaved(p.field),
@@ -11509,6 +12138,17 @@ function captureViewState(): ViewState {
   v.selections = selectionSets;
   if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
   if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
+  if (volumeState.mode !== "off") {
+    v.volume = {
+      scalar: volumeState.scalar || undefined,
+      mode: volumeState.mode,
+      colormap: volumeState.colormap || undefined,
+      opacity: volumeState.opacity.map((p) => ({ ...p })),
+      slice: [...volumeState.slice],
+      sliceOn: [...volumeState.sliceOn],
+      isoValues: [...volumeState.isoValues],
+    };
+  }
   return v;
 }
 
@@ -11572,6 +12212,14 @@ function applyPendingView(): void {
     if (view.revolve) setRevolve({ ...view.revolve });
     if (view.sector) setSector({ ...view.sector });
     if (view.explode) setExplode({ ...view.explode });
+    if (view.timeExtrude) {
+      timeExtrudeState = { ...view.timeExtrude };
+      mirrorState = undefined;
+      revolveState = undefined;
+      sectorState = undefined;
+      explodeState = undefined;
+      requestTimeExtrude();
+    }
     if (view.mode) {
       modeState = { ...modeState, vector: view.mode.vector, frames: view.mode.frames, phase: view.mode.phase };
       setModeOn(true);
@@ -11661,6 +12309,16 @@ function applyPendingView(): void {
       };
       if (combineVisible) renderCombine();
     }
+    if (view.volume?.mode && view.volume.mode !== "off") {
+      if (view.volume.scalar) volumeState.scalar = view.volume.scalar;
+      if (view.volume.colormap) volumeState.colormap = view.volume.colormap;
+      if (view.volume.opacity && view.volume.opacity.length >= 2) volumeState.opacity = view.volume.opacity.map((p) => ({ ...p }));
+      if (view.volume.slice) volumeState.slice = [...view.volume.slice];
+      if (view.volume.sliceOn) volumeState.sliceOn = [...view.volume.sliceOn];
+      if (view.volume.isoValues) volumeState.isoValues = [...view.volume.isoValues];
+      setVolumeMode(view.volume.mode);
+      if (volumeVisible) renderVolumeUI();
+    }
     render();
     if (dropped.length > 0) toast(`View state: ${dropped.join(" ")}`);
   } finally {
@@ -11714,7 +12372,7 @@ function renderViewTemplateList(names: string[]): void {
     const hint = document.createElement("div");
     hint.className = "file-menu-group-label";
     hint.setAttribute("role", "presentation");
-    hint.textContent = "No view templates — save one from the command line";
+    hint.textContent = t("No view templates — save one from the command line");
     list.appendChild(hint);
     return;
   }
@@ -12095,6 +12753,17 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (pick.mirrorOf) {
     const mo = pick.mirrorOf;
     toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`} (view only)`);
+  }
+  if (timeExtrudeState && timeExtrudeResult) {
+    const r = timeExtrudeResult;
+    let k: number | undefined;
+    if (result.nodeId !== undefined) k = Math.floor(result.nodeId / r.nodeStride);
+    else if (result.entityId !== undefined) k = Math.floor(result.entityId / r.entityStride);
+    if (k !== undefined) {
+      const kc = Math.min(Math.max(k, 0), r.frameCount - 1);
+      const t = r.frameTimes[kc];
+      toast(`Time extrude frame ${kc}${r.axisLabel ? ` (${r.axisLabel} ${t})` : ` (t=${t})`} source frame.`);
+    }
   }
   recordEvaluationRow(selection, pick.kind);
   if(selection.node)plotPane.pick("Nodal",selection.node.id);

@@ -2,6 +2,31 @@
 /* eslint-disable */
 
 /**
+ * Display-geometry builder, linear path (roadmap item 87, display phase):
+ * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
+ * runs the weld/routing/boundary pass. Curved builds never reach here.
+ */
+export class WasmDisplayBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    cellEntityIds(): Int32Array;
+    cellScalars(): Float32Array;
+    finish(): void;
+    isNull(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    pointGlobalIds(): Int32Array;
+    pointScalars(): Float32Array;
+    points(): Float32Array;
+    polys(): Uint32Array;
+    setCellScalars(values: Float64Array | number[]): void;
+    setCells(types: Int32Array | number[], counts: Int32Array | number[], entity_ids: Int32Array | number[], flat_conn: Int32Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPointScalars(values: Float64Array | number[]): void;
+    verts(): Uint32Array;
+}
+
+/**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
 export class WasmGeomMesh {
@@ -12,6 +37,54 @@ export class WasmGeomMesh {
     nodalHByPosition(): Float64Array;
     qualityBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
     sizeBlock(category: number, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): Float64Array;
+}
+
+/**
+ * Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
+ * JSON in the constructor (iso value, field components, block types),
+ * bulk arrays streamed in call order, `finish()` runs the contouring.
+ */
+export class WasmIsoExtractor {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    finish(): void;
+    is2d(): boolean;
+    lines(): Uint32Array;
+    constructor(meta_json: string);
+    points(): Float32Array;
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    triangles(): Uint32Array;
+}
+
+/**
+ * Cell-layout builder (roadmap item 87, flat-layout phase): the
+ * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
+ * typed arrays so TS consumers can group/fill connectivity without
+ * materializing per-cell objects. Meta JSON carries per-block kind
+ * (KIND_ORDER index), VTK type, stride, count and name; bulk node ids and
+ * per-block (entityIds, connectivity) stream in original block order;
+ * `finish()` runs the shared `build_layout`.
+ */
+export class WasmLayoutBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cellBlockIndex(): Int32Array;
+    cellNodes(): Uint32Array;
+    cellOffsets(): Uint32Array;
+    cellTypes(): Uint32Array;
+    conditionMapCells(): Int32Array;
+    conditionMapIds(): Int32Array;
+    elementMapCells(): Int32Array;
+    elementMapIds(): Int32Array;
+    finish(): void;
+    geometryMapCells(): Int32Array;
+    geometryMapIds(): Int32Array;
+    metaJson(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[]): void;
 }
 
 /**
@@ -67,6 +140,40 @@ export class WasmMetricsMesh {
 }
 
 /**
+ * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
+ * in the constructor (blocks pre-classified by TS, PLY scalar field names),
+ * bulk arrays streamed in call order, boundary triangles set in bulk.
+ */
+export class WasmObjPlyWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    buildObj(): string;
+    buildPly(): string;
+    constructor(meta_json: string);
+    setBoundaryTris(tris: Int32Array | number[]): void;
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
+ * OBJ parse result (roadmap item 87, OBJ phase): staged groups for the
+ * shared TypeScript finalizer (`buildBlocksFromOffsets`).
+ */
+export class WasmObjResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
+}
+
+/**
  * Result of parsing an MDPA document. Holds typed arrays in WASM linear memory
  * until extracted via bulk-copy getters and freed.
  */
@@ -84,6 +191,23 @@ export class WasmParsedMdpa {
     metaJson(): string;
     nodeIds(): Int32Array;
     subpartIds(flat_idx: number): Int32Array;
+}
+
+/**
+ * PLY parse result (roadmap item 87, PLY phase).
+ */
+export class WasmPlyResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
+     */
+    metaJson(): string;
 }
 
 /**
@@ -164,37 +288,160 @@ export class WasmSurfaceTris {
 }
 
 /**
+ * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
+ * meta JSON in the constructor, bulk arrays streamed in call order
+ * (blocks in meta order, then fields in meta order), `build()` renders the
+ * byte-identical text the TS writer produces.
+ */
+export class WasmVtkLegacyWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    build(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+}
+
+/**
+ * Legacy VTK ASCII parse result (roadmap item 87, legacy-VTK phase).
+ */
+export class WasmVtkResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    blockConnectivity(idx: number): Int32Array;
+    blockEntityIds(idx: number): Int32Array;
+    coords(): Float32Array;
+    fieldValues(idx: number): Float64Array;
+    /**
+     * `{blocks: [{name, vtkCellType, stride, count}], fields: [{name, kind, components, tuples, numericType}], expansion: [i32], nCellsActual, diagnostics}`.
+     */
+    metaJson(): string;
+}
+
+/**
+ * VTK XML writer builder (roadmap item 87, XML-writer phase): same
+ * bulk-transfer shape as `WasmVtkLegacyWriter`, plus the polyhedra side
+ * channel and `buildVtu`/`buildVtp` rendering.
+ */
+export class WasmVtkXmlWriter {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    buildVtp(): string;
+    buildVtu(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    setPolyhedra(count: number, nodes: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], child_offsets: Int32Array | number[], child_ids: Int32Array | number[], apex_node_ids: Int32Array | number[]): void;
+}
+
+/**
+ * Render ASCII STL text from coords + triangle indices (roadmap item 87,
+ * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
+ */
+export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
 export function parseMdpaBytes(bytes: Uint8Array | number[]): WasmParsedMdpa;
+
+/**
+ * Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parseObjBytes(bytes: Uint8Array | number[]): WasmObjResult | undefined;
+
+/**
+ * Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
+ */
+export function parsePlyBytes(bytes: Uint8Array | number[]): WasmPlyResult | undefined;
 
 /**
  * Parse an STL buffer; `undefined` when the TypeScript parser must handle it.
  */
 export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | undefined;
 
+/**
+ * Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
+ */
+export function parseVtkBytes(bytes: Uint8Array | number[]): WasmVtkResult | undefined;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmobjplywriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
+    readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
+    readonly buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly parseMdpaBytes: (a: number, b: number) => number;
+    readonly parseObjBytes: (a: number, b: number) => number;
+    readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
+    readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
+    readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
+    readonly wasmdisplaybuilder_finish: (a: number) => void;
+    readonly wasmdisplaybuilder_isNull: (a: number) => number;
+    readonly wasmdisplaybuilder_lines: (a: number) => any;
+    readonly wasmdisplaybuilder_new: (a: number, b: number) => [number, number, number];
+    readonly wasmdisplaybuilder_pointGlobalIds: (a: number) => any;
+    readonly wasmdisplaybuilder_pointScalars: (a: number) => any;
+    readonly wasmdisplaybuilder_points: (a: number) => any;
+    readonly wasmdisplaybuilder_polys: (a: number) => any;
+    readonly wasmdisplaybuilder_setCellScalars: (a: number, b: number, c: number) => void;
+    readonly wasmdisplaybuilder_setCells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
+    readonly wasmdisplaybuilder_verts: (a: number) => any;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
     readonly wasmgeommesh_qualityBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly wasmgeommesh_sizeBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly wasmisoextractor_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmisoextractor_finish: (a: number) => void;
+    readonly wasmisoextractor_is2d: (a: number) => number;
+    readonly wasmisoextractor_lines: (a: number) => any;
+    readonly wasmisoextractor_new: (a: number, b: number) => [number, number, number];
+    readonly wasmisoextractor_points: (a: number) => any;
+    readonly wasmisoextractor_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmisoextractor_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmisoextractor_triangles: (a: number) => any;
+    readonly wasmlayoutbuilder_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmlayoutbuilder_cellBlockIndex: (a: number) => any;
+    readonly wasmlayoutbuilder_cellNodes: (a: number) => any;
+    readonly wasmlayoutbuilder_cellOffsets: (a: number) => any;
+    readonly wasmlayoutbuilder_cellTypes: (a: number) => any;
+    readonly wasmlayoutbuilder_conditionMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_conditionMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_elementMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_elementMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_finish: (a: number) => void;
+    readonly wasmlayoutbuilder_geometryMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_geometryMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_metaJson: (a: number) => [number, number];
+    readonly wasmlayoutbuilder_new: (a: number, b: number) => [number, number, number];
+    readonly wasmlayoutbuilder_setNodes: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
@@ -211,6 +458,17 @@ export interface InitOutput {
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmetricsmesh_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
     readonly wasmmetricsmesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmobjplywriter_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmobjplywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmobjplywriter_buildObj: (a: number) => [number, number];
+    readonly wasmobjplywriter_buildPly: (a: number) => [number, number];
+    readonly wasmobjplywriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmobjplywriter_setBoundaryTris: (a: number, b: number, c: number) => void;
+    readonly wasmobjplywriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmobjresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmobjresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmobjresult_coords: (a: number) => any;
+    readonly wasmobjresult_metaJson: (a: number) => [number, number];
     readonly wasmparsedmdpa_blockConnectivity: (a: number, b: number) => any;
     readonly wasmparsedmdpa_blockEntityIds: (a: number, b: number) => any;
     readonly wasmparsedmdpa_blockPropertyIds: (a: number, b: number) => any;
@@ -221,6 +479,11 @@ export interface InitOutput {
     readonly wasmparsedmdpa_metaJson: (a: number) => [number, number, number, number];
     readonly wasmparsedmdpa_nodeIds: (a: number) => any;
     readonly wasmparsedmdpa_subpartIds: (a: number, b: number) => any;
+    readonly wasmplyresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmplyresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmplyresult_coords: (a: number) => any;
+    readonly wasmplyresult_fieldValues: (a: number, b: number) => any;
+    readonly wasmplyresult_metaJson: (a: number) => [number, number];
     readonly wasmquadraticbuilder_convertBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly wasmquadraticbuilder_midCoords: (a: number) => any;
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -250,10 +513,27 @@ export interface InitOutput {
     readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmsurfacetris_finish: (a: number, b: number) => any;
     readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly wasmvtklegacywriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtklegacywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtklegacywriter_build: (a: number) => [number, number];
+    readonly wasmvtklegacywriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmvtklegacywriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkresult_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmvtkresult_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmvtkresult_coords: (a: number) => any;
+    readonly wasmvtkresult_fieldValues: (a: number, b: number) => any;
+    readonly wasmvtkresult_metaJson: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_buildVtp: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_buildVtu: (a: number) => [number, number];
+    readonly wasmvtkxmlwriter_new: (a: number, b: number) => [number, number, number];
+    readonly wasmvtkxmlwriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmvtkxmlwriter_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

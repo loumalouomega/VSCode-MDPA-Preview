@@ -2,7 +2,7 @@
   "name": "vscode-mdpa",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "5.45.0",
+  "version": "5.121.0",
   "icon": "images/icon_transparency.png",
   "publisher": "kratos-multiphysics",
   "license": "AGPL-3.0-or-later",
@@ -743,6 +743,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.shapeHistory",
+        "title": "%command.kratos.mdpa.shapeHistory.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.linkPreviews",
         "title": "%command.kratos.mdpa.linkPreviews.title%",
         "category": "%category.KratosMdpa%"
@@ -867,6 +872,12 @@
         "title": "%command.kratos.runs.openResults.title%",
         "category": "%category.KratosRuns%",
         "icon": "$(graph)"
+      },
+      {
+        "command": "kratos.runs.openStageResults",
+        "title": "%command.kratos.runs.openStageResults.title%",
+        "category": "%category.KratosRuns%",
+        "icon": "$(layers)"
       },
       {
         "command": "kratos.runs.remove",
@@ -1045,6 +1056,11 @@
           "type": "string",
           "default": "",
           "markdownDescription": "%config.kratos.pythonPath.markdownDescription%"
+        },
+        "kratos.pythonCompanionPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.kratos.pythonCompanionPath.markdownDescription%"
         },
         "kratos.installPath": {
           "type": "string",
@@ -1299,6 +1315,10 @@
           "group": "inline@3"
         },
         {
+          "command": "kratos.runs.openStageResults",
+          "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem == stageResult"
+        },
+        {
           "command": "kratos.runs.packResults",
           "when": "(view == kratos.runs || view == kratos.runsSidebar) && viewItem =~ /^kratosRun\\.(finished|failed|cancelled|orphaned)$/"
         },
@@ -1379,6 +1399,10 @@
         },
         {
           "command": "kratos.runs.openResults",
+          "when": "false"
+        },
+        {
+          "command": "kratos.runs.openStageResults",
           "when": "false"
         },
         {
@@ -1494,6 +1518,18 @@
     "bench:plot": "node scripts/bench/plot-budget.mjs",
     "bench:large-mesh": "node scripts/bench/large-mesh.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
+    "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
+    "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",
+    "bench:vtk-wasm": "node scripts/bench/vtk-wasm-bench.mjs",
+    "bench:vtk-writer-wasm": "node scripts/bench/vtk-writer-bench.mjs",
+    "bench:vtk-xml-writer-wasm": "node scripts/bench/vtk-xml-writer-bench.mjs",
+    "bench:stl-writer-wasm": "node scripts/bench/stl-writer-bench.mjs",
+    "bench:objply-writer-wasm": "node scripts/bench/objply-writer-bench.mjs",
+    "bench:iso-wasm": "node scripts/bench/iso-wasm-bench.mjs",
+    "bench:display-wasm": "node scripts/bench/display-wasm-bench.mjs",
+    "bench:curved-display-wasm": "node scripts/bench/curved-display-wasm-bench.mjs",
+    "bench:pipeline-eval": "node scripts/bench/pipeline-eval-bench.mjs",
+    "check:ui-drift": "node scripts/ui-drift-check.mjs",
     "bench:metrics-wasm": "node scripts/bench/metrics-wasm-bench.mjs",
     "bench:skin-wasm": "node scripts/bench/skin-wasm-bench.mjs",
     "bench:stl-wasm": "node scripts/bench/stl-wasm-bench.mjs",

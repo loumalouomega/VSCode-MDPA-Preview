@@ -9,6 +9,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 
 import { pickStepFit } from "./meshExport";
 import { parseMeshFile } from "./parser/meshFileParser";
@@ -28,43 +29,43 @@ async function pickMode(): Promise<OptimizedCadMode | undefined> {
   const pick = await vscode.window.showQuickPick(
     [
       {
-        label: "Shape — the final mesh as optimized",
+        label: t("Shape — the final mesh as optimized"),
         mode: "shape" as OptimizedCadMode,
         detail: "Vertex morphing moves the nodes, so the latest design-field frame IS the optimized geometry. Writes it as STEP.",
       },
       {
-        label: "Topology — contour a density field",
+        label: t("Topology — contour a density field"),
         mode: "topology" as OptimizedCadMode,
         detail: "A SIMP run leaves densities, not a surface: the level set at a threshold becomes the solid, then STEP.",
       },
     ],
-    { title: "Export optimized geometry as CAD — what is the solid?", placeHolder: "shape or topology" }
+    { title: t("Export optimized geometry as CAD — what is the solid?"), placeHolder: t("shape or topology") }
   );
   return pick?.mode;
 }
 
 async function pickDensityField(variables: string[], preselect?: string): Promise<string | undefined> {
   if (variables.length === 0) {
-    void vscode.window.showErrorMessage("This frame carries no scalar field to contour as density.");
+    void vscode.window.showErrorMessage(t("This frame carries no scalar field to contour as density."));
     return undefined;
   }
   if (variables.length === 1) return variables[0];
   const pick = await vscode.window.showQuickPick(
-    variables.map((v) => ({ label: v, description: v === preselect ? "density-like" : undefined })),
-    { title: "Topology — which field holds the densities?", placeHolder: "density field" }
+    variables.map((v) => ({ label: v, description: v === preselect ? t("density-like") : undefined })),
+    { title: t("Topology — which field holds the densities?"), placeHolder: t("density field") }
   );
   return pick?.label;
 }
 
 async function pickThreshold(): Promise<number | undefined> {
   const raw = await vscode.window.showInputBox({
-    title: "Topology — density threshold",
-    prompt: "Material where the density field is at or above this value",
+    title: t("Topology — density threshold"),
+    prompt: t("Material where the density field is at or above this value"),
     value: String(DEFAULT_DENSITY_THRESHOLD),
     validateInput: (v) => {
-      const t = v.trim();
-      if (t === "") return null;
-      return Number.isFinite(Number(t)) ? null : "Enter a finite number.";
+      const trimmed = v.trim();
+      if (trimmed === "") return null;
+      return Number.isFinite(Number(trimmed)) ? null : t("Enter a finite number.");
     },
   });
   if (raw === undefined) return undefined;
@@ -114,8 +115,8 @@ export async function runExportOptimizedCad(
   const stem = opts.stem ?? `${path.basename(caseDir)}_optimized`;
   const dest = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(path.join(caseDir, `${stem}.step`)),
-    filters: { "STEP CAD": ["step"] },
-    title: "Export optimized geometry as STEP",
+    filters: { [t("STEP CAD")]: ["step"] },
+    title: t("Export optimized geometry as STEP"),
   });
   if (!dest) return;
   let out;
@@ -129,7 +130,7 @@ export async function runExportOptimizedCad(
       stem: path.basename(dest.fsPath, ".step"),
     });
   } catch (err) {
-    void vscode.window.showErrorMessage(`The optimized geometry could not be exported as CAD: ${errText(err)}`);
+    void vscode.window.showErrorMessage(t("The optimized geometry could not be exported as CAD: {err}", { err: errText(err) }));
     return;
   }
   fs.writeFileSync(dest.fsPath, out.data);
@@ -140,8 +141,8 @@ export async function runExportOptimizedCad(
   }
   const fitted = out.notes.find((n) => n.includes("fitted CAD B-rep via fitCad"));
   const faceted = out.notes.find((n) => n.includes("faceted solid"));
-  const how = fitted ? fitted : (faceted ?? "wrote the solid");
+  const how = fitted ? fitted : (faceted ?? t("wrote the solid"));
   void vscode.window.showInformationMessage(
-    `Exported the optimized ${mode} (frame ${out.frame.fileName}) to ${path.basename(dest.fsPath)}: ${how}`
+    t("Exported the optimized {mode} (frame {file}) to {dest}: {how}", { mode, file: out.frame.fileName, dest: path.basename(dest.fsPath), how })
   );
 }

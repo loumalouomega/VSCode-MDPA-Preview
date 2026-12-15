@@ -67,6 +67,8 @@ import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, t
 import { fitPrimitivesReport } from "../parser/primitiveReport";
 import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parser/scanTools";
 import { aleQualitySeries } from "../parser/aleQuality";
+import { collectModalMass } from "../parser/modalMass";
+import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
 import { recoverBoundaryFlux } from "../parser/boundaryFlux";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes, compareFieldModel } from "../parser/meshCompare";
@@ -92,7 +94,9 @@ import {
 } from "../parser/headlessRender";
 import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
 import type { SeriesSource } from "../parser/fieldSeriesScan";
-import { probeAlongPath, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import { formulationRevolveAxis } from "../problemtype/revolveAxis";
+import { probeCompanion } from "../problemtype/companionProbe";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -224,9 +228,9 @@ import {
   summarizeRuleIds,
 } from "../parser/ruleParts";
 import { applyRulesAndPersist, loadRuleParts, saveRuleParts } from "../rulePartsIO";
-import { readHandoff } from "../problemtype/handoffFile";
+import { publishRecommendedSize, readHandoff } from "../problemtype/handoffFile";
 import { handoffIdentity } from "../problemtype/handoff";
-import { preparedNames, preparedApplications, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
+import { materializeExtraFileRefs, preparedNames, preparedApplications, preparedPythonModules, writePreparedCase, isRunIdentity, type PreparationRun } from "../problemtype/preparation";
 import { planRunWorkspace, snapshotRunInputs } from "../problemtype/runWorkspace";
 import { compareRuns } from "../problemtype/runCompare";
 import { probeKratosApplications } from "../problemtype/kratosAppProbe";
@@ -792,7 +796,8 @@ export async function meshInfo(args: {
   const beams = beamStats(model);
   const sections = sectionRecords(model);
   const shellData = shellCells(model);
-  const measures = computePartMeasures(model, args.revolveAbout ? { revolveAbout: args.revolveAbout } : {});
+  const infoRevolve = args.revolveAbout ?? formulationDefaultRevolve(args.path);
+  const measures = computePartMeasures(model, infoRevolve ? { revolveAbout: infoRevolve } : {});
   // Nodes referenced by no cell connectivity (connectivity-only: a node listed
   // in a SubModelPart but in no block still counts — see isolatedNodes.ts).
   // Reported only when non-empty, like `spheres`/`beams` below. Ids are capped
@@ -820,6 +825,7 @@ export async function meshInfo(args: {
           },
         }
       : {}),
+    ...(infoRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}),
     // Real/imaginary pairs by the listed name rules only (roadmap item 48); omitted when none.
     ...(() => {
       const pairs = pairComplexFields(model.fields.map((f) => f.variable));
@@ -1064,6 +1070,23 @@ export async function meshQuality(args: {
 }
 
 /**
+ * The revolution axis named by the mesh's saved case formulation, when the
+ * caller did not pass one (roadmap item 44 tail): the axisymmetric
+ * formulations above each imply their axis in Kratos' own sources (see
+ * `formulationRevolveAxis`). `undefined` when there is no case file, the
+ * problemtype is not a built-in, or the formulation is not axisymmetric —
+ * the caller then keeps its plain reading, never a guessed axis.
+ */
+function formulationDefaultRevolve(meshPath: string): "x" | "y" | undefined {
+  const read = readState({ meshPath });
+  const state = read.state;
+  if (!state) return undefined;
+  const runtime = BUILTIN_PROBLEMTYPES.find((r) => r.decl.id === state.problemtypeId);
+  if (!runtime) return undefined;
+  return formulationRevolveAxis(runtime.decl.id, flattenValues(runtime.decl, state));
+}
+
+/**
  * mesh_field_integrate: the cell-measure-weighted total and mean of the
  * Elemental/Conditional fields, for the whole mesh and per named region (one
  * per block and per SubModelPart, so this is the per-part breakdown).
@@ -1075,13 +1098,16 @@ export async function meshFieldIntegrate(args: {
   revolveAbout?: string;
 }, execution: PlotExecution = {}): Promise<object> {
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
-  const integrals = await integrateFields(model, args.variables ?? [], [], { revolveAbout: args.revolveAbout });
+  const fromFormulation = args.revolveAbout === undefined ? formulationDefaultRevolve(args.path) : undefined;
+  const revolveAbout = args.revolveAbout ?? fromFormulation;
+  const integrals = await integrateFields(model, args.variables ?? [], [], { revolveAbout });
   return {
     path: args.path,
+    ...(fromFormulation ? { revolveAboutSource: "case formulation" } : {}),
     frame:
-      args.revolveAbout === undefined
+      revolveAbout === undefined
         ? "plane integral (cell area/length weighted, NOT revolved)"
-        : `revolved about ${args.revolveAbout} (each cell weighted by 2*pi*r, Nodal fields by lumped nodal weights; planar xy mesh)`,
+        : `revolved about ${revolveAbout}${fromFormulation ? " (axis named by the case formulation)" : ""} (each cell weighted by 2*pi*r, Nodal fields by lumped nodal weights; planar xy mesh)`,
     integrals,
     // Regions are not a partition — a cell in two of them contributes fully to
     // both — so the region totals need not sum to the domain total. Said here
@@ -1114,6 +1140,7 @@ export async function meshFlowBalance(args: {
   allSteps?: boolean;
   outputPath?: string;
 }, execution: PlotExecution = {}): Promise<object> {
+  const flowRevolve = args.revolveAbout ?? formulationDefaultRevolve(args.path);
   const spec: FlowBalanceSpec = {
     sections: args.sections,
     velocity: args.velocity,
@@ -1123,7 +1150,7 @@ export async function meshFlowBalance(args: {
     pressureDrop: args.pressureDrop,
     pressureDensity: args.pressureDensity,
     pressureReference: args.pressureReference,
-    ...(args.revolveAbout ? { revolveAbout: args.revolveAbout } : {}),
+    ...(flowRevolve ? { revolveAbout: flowRevolve } : {}),
   };
   if (args.allSteps && args.timeStep !== undefined) throw new Error("Choose either allSteps or a single timeStep, not both.");
   let written: string | undefined;
@@ -1138,7 +1165,7 @@ export async function meshFlowBalance(args: {
     const { model } = await loadMesh(args.path, undefined, args.timeStep, undefined, undefined, undefined, execution.signal);
     const result = flowBalance(model, spec);
     writeCsv(flowBalanceToCsv(result));
-    return { path: path.resolve(args.path), summary: describeFlowBalance(result), ...result, outputPath: written };
+    return { path: path.resolve(args.path), summary: describeFlowBalance(result), ...result, ...(flowRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}), outputPath: written };
   }
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
@@ -1151,6 +1178,7 @@ export async function meshFlowBalance(args: {
   return {
     path: abs,
     source,
+    ...(flowRevolve && !args.revolveAbout ? { revolveAboutSource: "case formulation" } : {}),
     totalSteps: steps.length,
     steps: series.rows.map((r) => ({ label: r.label, ...(r.result ? { summary: describeFlowBalance(r.result), sections: r.result.sections, netFlux: r.result.netFlux, imbalance: r.result.imbalance, pressureDrop: r.result.pressureDrop, warnings: r.result.warnings } : { error: r.error }) })),
     outputPath: written,
@@ -1197,6 +1225,129 @@ export async function meshRecoverFlux(args: {
     out.warnings = warnings;
   }
   return out;
+}
+
+/**
+ * case_modes (roadmap item 89): effective modal mass per mode and direction
+ * over an eigen result's frames, with excitation-band flags. Mass-normalised
+ * eigenvectors (the structural eigensolver's
+ * normalize_eigenvectors_with_mass_matrix) give Γ² fractions; anything else
+ * reports no mass columns with the reason. Read-only; .csv outputPath writes
+ * the table.
+ */
+export async function caseModes(args: {
+  path: string;
+  variable?: string;
+  density?: number;
+  band?: [number, number];
+  bandMargin?: number;
+  threshold?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const abs = path.resolve(args.path);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+  if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
+  if (args.density !== undefined && !(args.density > 0)) throw new Error("density must be a positive number.");
+  if (args.band && (!(args.band[0] >= 0) || !(args.band[1] > args.band[0]))) throw new Error("band must be [lo, hi] in Hz with hi > lo.");
+  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+  const result = await collectModalMass(loadable, {
+    ...(args.variable ? { variable: args.variable } : {}),
+    ...(args.density !== undefined ? { density: args.density } : {}),
+    ...(args.band ? { band: args.band } : {}),
+    ...(args.bandMargin !== undefined ? { bandMargin: args.bandMargin } : {}),
+    ...(args.threshold !== undefined ? { threshold: args.threshold } : {}),
+  }, { signal: execution.signal });
+  throwIfCancelled(execution.signal);
+  let written: string | undefined;
+  if (args.outputPath) {
+    written = path.resolve(args.outputPath);
+    const rows = ["frame,label,frequency_hz,modal_mass_norm,normalised,mass_x,mass_y,mass_z,fraction_x,fraction_y,fraction_z,cumulative_x,cumulative_y,cumulative_z,in_band,reason"];
+    for (const m of result.modes) {
+      rows.push([
+        m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.modalMassNorm ?? "", String(m.normalised),
+        m.effectiveMass?.[0] ?? "", m.effectiveMass?.[1] ?? "", m.effectiveMass?.[2] ?? "",
+        m.fraction?.[0] ?? "", m.fraction?.[1] ?? "", m.fraction?.[2] ?? "",
+        m.cumulative?.[0] ?? "", m.cumulative?.[1] ?? "", m.cumulative?.[2] ?? "",
+        String(m.inBand), JSON.stringify(m.reason ?? ""),
+      ].join(","));
+    }
+    fs.writeFileSync(written, rows.join("\n") + "\n", "utf8");
+  }
+  return {
+    path: abs,
+    source,
+    variable: result.variable,
+    totalMass: result.totalMass,
+    densitySource: result.densitySource,
+    modes: result.modes,
+    warnings: result.warnings,
+    outputPath: written,
+  };
+}
+
+/**
+ * mesh_frequency_response (roadmap item 110): peak displacement/acceleration
+ * (and von Mises amplitude when a tensor layout is supplied) per frequency
+ * over a harmonic sweep's real/imaginary result frames. Read-only; .csv
+ * outputPath writes the peak table.
+ */
+export async function meshFrequencyResponse(args: {
+  path: string;
+  variable?: string;
+  stressVariable?: string;
+  regions?: string[];
+  layout?: unknown;
+  shear?: "tensor" | "engineering";
+  eigenFrequencies?: number[];
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const abs = path.resolve(args.path);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+  if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
+  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+  const results = await frequencyResponseSeries(loadable, args, execution.signal);
+  throwIfCancelled(execution.signal);
+  let written: string | undefined;
+  if (args.outputPath) {
+    written = path.resolve(args.outputPath);
+    const rows = ["region,frame,label,frequency_hz,displacement_peak,acceleration_peak,von_mises_peak,nearest_eigen_hz"];
+    for (const r of results) {
+      for (const m of r.rows) {
+        rows.push([JSON.stringify(r.region), m.frameIndex, JSON.stringify(m.label), m.frequencyHz ?? "", m.displacementPeak ?? "", m.accelerationPeak ?? "", m.vonMisesPeak ?? "", m.nearestEigenHz ?? ""].join(","));
+      }
+    }
+    fs.writeFileSync(written, rows.join("\n") + "\n", "utf8");
+  }
+  return {
+    path: abs,
+    source,
+    regions: results.map((r) => ({ region: r.region, peak: r.peak, beyondHighestMode: r.beyondHighestMode, notes: r.notes })),
+    tables: results.map((r) => ({ region: r.region, rows: r.rows })),
+    outputPath: written,
+  };
+}
+
+/** Loads every series frame and evaluates the frequency-response table. */
+async function frequencyResponseSeries(
+  steps: Awaited<ReturnType<typeof discoverSeriesSteps>>["steps"],
+  args: { variable?: string; stressVariable?: string; regions?: string[]; layout?: unknown; shear?: "tensor" | "engineering"; eigenFrequencies?: number[] },
+  signal?: AbortSignal
+): Promise<ReturnType<typeof frequencyResponseTable>> {
+  const frames = [];
+  for (const s of steps) {
+    if (signal?.aborted) throw new Error("cancelled");
+    frames.push({ label: s.label, frameIndex: s.frameIndex, model: await s.load(signal) });
+  }
+  return frequencyResponseTable(frames, {
+    ...(args.variable ? { variable: args.variable } : {}),
+    ...(args.stressVariable ? { stressVariable: args.stressVariable } : {}),
+    ...(args.regions?.length ? { regions: args.regions } : {}),
+    ...(args.layout !== undefined ? { layout: args.layout as never } : {}),
+    ...(args.shear ? { shear: args.shear } : {}),
+    ...(args.eigenFrequencies?.length ? { eigenFrequencies: args.eigenFrequencies } : {}),
+  });
 }
 
 /**
@@ -1564,6 +1715,73 @@ export async function meshFitCadIterate(args: { path: string; options?: Record<s
     out.warnings = warnings;
   }
   return out;
+}
+
+/** mesh_adapt (roadmap item 67): adapt a mesh to a Nodal result field and write the adapted mesh + optional CAD-Preview size map. */
+export async function meshAdapt(
+  args: {
+    path: string;
+    outputPath: string;
+    variable: string;
+    mode?: "error" | "hessian";
+    hMin: number;
+    hMax: number;
+    targetElements?: number;
+    sizeMapPath?: string;
+    provenance?: ProvenanceMode;
+    verify?: boolean;
+  },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { adaptToResultRecipe } = await import("../parser/adaptRecipe");
+  const crypto = await import("node:crypto");
+  const absIn = path.resolve(args.path);
+  const sourceResultHash = crypto.createHash("sha256").update(fs.readFileSync(absIn)).digest("hex");
+  const loaded = await loadMesh(absIn, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const ruleEval = evaluatedRules(loaded.model, absIn);
+  const r = await adaptToResultRecipe(loaded.model, {
+    variable: args.variable,
+    mode: args.mode,
+    hMin: args.hMin,
+    hMax: args.hMax,
+    targetElements: args.targetElements,
+    rules: ruleEval.rules,
+    sourceResultHash,
+  });
+  const warnings: string[] = [...ruleEval.warnings];
+  const written = await writeModelReported(
+    r.model,
+    args.outputPath,
+    loaded.sourceText,
+    undefined,
+    warnings,
+    {
+      sourceFile: args.path,
+      ops: [{ op: "adapt", parameters: { variable: args.variable, mode: args.mode ?? "error", hMin: args.hMin, hMax: args.hMax } }],
+      provenance: args.provenance,
+      verify: args.verify,
+    }
+  );
+  let sizeMapPath: string | undefined;
+  if (args.sizeMapPath) {
+    sizeMapPath = path.resolve(args.sizeMapPath);
+    fs.mkdirSync(path.dirname(sizeMapPath), { recursive: true });
+    fs.writeFileSync(sizeMapPath, JSON.stringify(r.sizeMap, null, 2), "utf8");
+  }
+  return {
+    path: args.path,
+    outputPath: written.path,
+    ...(sizeMapPath ? { sizeMapPath } : {}),
+    sourceResultHash,
+    metricBounds: r.metricBounds,
+    elementCounts: r.elementCounts,
+    subModelParts: r.subModelParts,
+    ruleChanges: r.ruleChanges,
+    emptyRules: r.emptyRules,
+    summary: r.summary,
+    report: written.report,
+    warnings,
+  };
 }
 
 /**
@@ -2411,7 +2629,8 @@ export async function meshDerive(args: {
     | "exaggerate"
     | "colorize"
     | "profileSolid"
-    | "pathlines";
+    | "pathlines"
+    | "particleSeed";
   outputPath: string;
   outputFormat?: string;
   /** Read this step of a multi-step file instead of the first (the frame every kind works on). */
@@ -2421,6 +2640,13 @@ export async function meshDerive(args: {
   seedPlane?: { origin: number[]; u: number[]; v: number[]; nu: number; nv: number };
   seedPart?: string;
   seedPartFaces?: { path: string; count: number; seed?: number };
+  part?: string;
+  count?: number;
+  radius?: number;
+  radiusField?: string;
+  seed?: number;
+  minDistanceFactor?: number;
+  maxAttempts?: number;
   substepsPerFrame?: number;
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
@@ -2696,6 +2922,19 @@ export async function meshDerive(args: {
       cylindrical: opts.cylindrical as CylindricalFrame | undefined,
       prefix: typeof opts.prefix === "string" ? opts.prefix : undefined,
     };
+  } else if (args.kind === "particleSeed") {
+    if (!args.part) throw new Error('particleSeed needs a `part` (the volume SubModelPart to fill).');
+    if (args.count === undefined) throw new Error("particleSeed needs a `count` (target sphere count).");
+    spec = {
+      kind: "particleSeed",
+      part: args.part,
+      count: args.count,
+      ...(args.radius !== undefined ? { radius: args.radius } : {}),
+      ...(args.radiusField ? { radiusField: args.radiusField } : {}),
+      ...(args.seed !== undefined ? { seed: args.seed } : {}),
+      ...(args.minDistanceFactor !== undefined ? { minDistanceFactor: args.minDistanceFactor } : {}),
+      ...(args.maxAttempts !== undefined ? { maxAttempts: args.maxAttempts } : {}),
+    };
   } else if (args.kind === "octreeMesh") {
     spec = { kind: "octreeMesh", options: args.options, hangingConstraints: args.hangingConstraints };
   } else if (args.kind === "octree") {
@@ -2845,14 +3084,18 @@ export async function meshDerive(args: {
  */
 export async function meshProbe(args: {
   path: string;
-  points: number[][];
+  points?: number[][];
+  /** Revolved-circle probe (roadmap item 30 tail); exactly one of points/circle. */
+  circle?: RevolvedCircle;
   variable: string;
   location?: "Nodal" | "integrationPoint";
   samples?: number;
   allSteps?: boolean;
   outputPath?: string;
 }, execution: PlotExecution = {}): Promise<object> {
-  const params = { points: args.points as [number, number, number][], samples: args.samples ?? 101, variable: args.variable };
+  if (!!args.points === !!args.circle) throw new Error("mesh_probe needs exactly one of `points` (a polyline) or `circle` (a revolved probe circle).");
+  if (args.circle && args.location === "integrationPoint") throw new Error("A circle probe reads a Nodal field; integrationPoint location needs a polyline `points` path.");
+  const params = { points: (args.points ?? []) as [number, number, number][], samples: args.samples ?? 101, variable: args.variable };
   let written: string | undefined;
   const writeCsv = (csv: string): void => {
     if (!args.outputPath) return;
@@ -2866,6 +3109,7 @@ export async function meshProbe(args: {
       return probeIntegrationPointsAlongPath(m, params);
     }
     const resolved = resolveDerivedTensorForProbe(m, args.variable);
+    if (args.circle) return probeAroundAxis(resolved.model, { circle: args.circle, samples: args.samples ?? 360, variable: resolved.variable });
     return probeAlongPath(resolved.model, { ...params, variable: resolved.variable });
   };
   if (!args.allSteps) {
@@ -2894,12 +3138,13 @@ export async function meshProbe(args: {
   }
   const first = results.find((x) => x.result)?.result;
   if (first) {
-    const lines = [["step", "distance", "x", "y", "z", ...first.columns].join(",")];
+    const angleCol = first.anglesDegrees ? ["angle_deg"] : [];
+    const lines = [["step", ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
     for (const r of results) {
       if (!r.result) continue;
-      for (const row of r.result.rows) {
-        lines.push([JSON.stringify(r.label), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
-      }
+      r.result.rows.forEach((row, rowIndex) => {
+        lines.push([JSON.stringify(r.label), ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
+      });
     }
     writeCsv(lines.join("\n") + "\n");
   }
@@ -3965,10 +4210,27 @@ async function saveSelectionAsRule(
  * file. UI-exempt features have no entry here; every mesh tool's format
  * vocabulary does.
  */
-export async function meshCapabilities(): Promise<object> {
+export async function meshCapabilities(args: { companionPython?: string } = {}): Promise<object> {
   const viewTemplates = discoverViewTemplates([process.cwd()], DEFAULT_RECIPE_PRESET_PATHS);
+  const caps = await getMeshCapabilities();
+  // Optional Python companion discovery (roadmap item 11): what the
+  // configured Python can import beyond the WASM build, and which writers
+  // only it has. Absence is reported, never dressed up as availability.
+  const companionPython = args.companionPython || process.env.MDPA_PYTHON_COMPANION || defaultPythonPath(process.platform);
+  const companion = await probeCompanion({ python: companionPython });
+  const companionWriters = [...new Set([...(companion.meshio?.writers ?? []), ...(companion.meshioplusplus?.writers ?? [])])].sort();
+  const wasmWriters = new Set(caps.live.writers);
   return {
-    ...await getMeshCapabilities(),
+    ...caps,
+    pythonCompanion: {
+      python: companionPython,
+      available: companion.available,
+      ...(companion.unavailable ? { unavailable: companion.unavailable } : {}),
+      ...(companion.meshio ? { meshio: companion.meshio } : {}),
+      ...(companion.meshioplusplus ? { meshioplusplus: companion.meshioplusplus } : {}),
+      ...(companion.zarr ? { zarr: companion.zarr } : {}),
+      onlyCompanionWriters: companionWriters.filter((w) => !wasmWriters.has(w)),
+    },
     // Named view templates found under <cwd>/.kratos/recipes/views (item 65).
     viewTemplates: {
       directory: `${DEFAULT_RECIPE_PRESET_PATHS[0]}/views`,
@@ -4063,6 +4325,26 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     const paired = monitorPairPlot(ra, rb, { basis, title });
     recipe = paired.recipe;
     pairNotes = [...evaluation.notes, ...paired.notes];
+  } else if (args.preset === "frequencyResponse") {
+    // Async like monitorPair: the sweep frames are evaluated first, then the
+    // peaks ride an inline log-log recipe (roadmap item 110).
+    const p = (args.params ?? {}) as { path?: unknown; variable?: unknown; stressVariable?: unknown; regions?: unknown; layout?: unknown; shear?: unknown; eigenFrequencies?: unknown };
+    if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
+    const abs = path.resolve(p.path);
+    if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+    const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+    const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
+    const table = await frequencyResponseSeries(loadable, {
+      variable: typeof p.variable === "string" ? p.variable : undefined,
+      stressVariable: typeof p.stressVariable === "string" ? p.stressVariable : undefined,
+      regions: Array.isArray(p.regions) ? (p.regions as string[]) : undefined,
+      layout: p.layout,
+      shear: p.shear === "tensor" || p.shear === "engineering" ? p.shear : undefined,
+      eigenFrequencies: Array.isArray(p.eigenFrequencies) ? (p.eigenFrequencies as number[]) : undefined,
+    }, execution.signal);
+    const built = frequencyResponseRecipe(table);
+    recipe = built.recipe;
+    pairNotes = [...built.notes, ...table.flatMap((r) => r.notes)];
   } else {
     recipe = buildPlotPreset(args.preset, args.params);
   }
@@ -4085,8 +4367,20 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     if (!a || !b) throw new Error(`No evaluated series ${!a ? d.from : d.to}.`);
     return sectionDifference(a, b);
   });
+  let worstPart: { region: string; utilisation: number } | undefined;
+  if (args.preset === "worstUtilisation") {
+    let bestVal = -Infinity;
+    for (const s of dataset.series) {
+      for (const pt of s.points) {
+        if (pt.y !== null && Number.isFinite(pt.y) && pt.y > bestVal) {
+          bestVal = pt.y;
+          worstPart = { region: s.name, utilisation: pt.y };
+        }
+      }
+    }
+  }
   const limit = Math.min(10000, Math.max(1, Math.floor(args.limit ?? 100)));
-  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
+  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
 }
 
 // --- problemtype catalog ------------------------------------------------------
@@ -4340,6 +4634,7 @@ export async function caseValidate(args: {
       python: args.python || defaultPythonPath(process.platform),
       envDelta,
       applications: report.applications,
+      modules: report.pythonModules ?? [],
     });
     install = {
       checked: probe.unavailable === undefined,
@@ -4361,6 +4656,15 @@ export async function caseValidate(args: {
     fieldSourceIssues = [err instanceof Error ? err.message : String(err)];
   }
   const issues = [...report.findings.filter((f) => f.severity === "error").map((f) => f.message), ...fieldSourceIssues];
+  const handoffRead = readHandoff(args.meshPath);
+  const { suggestHandoffAssignments } = await import("../problemtype/handoffSuggestions");
+  const handoffSuggestions = suggestHandoffAssignments(
+    handoffRead.manifest,
+    runtime.decl,
+    model,
+    restartCheck.state,
+    loadMaterialLibrary(args.workspaceDirs).presets
+  );
   return {
     ok: report.ok && fieldSourceIssues.length === 0,
     problemtype: ptId,
@@ -4381,6 +4685,9 @@ export async function caseValidate(args: {
     ],
     // Paths the additional settings override (roadmap item 80); empty when none.
     overrides: report.overrides ?? [],
+    ...(handoffSuggestions.suggestions.length > 0 || handoffSuggestions.unusedRoles.length > 0
+      ? { handoffSuggestions }
+      : {}),
     // Recommended element size and the inputs it came from; absent when the problemtype has no defensible rule.
     ...(() => {
       const a = adviseElementSize(runtime.decl.id, flattenValues(runtime.decl, state), state.materials, model.bounds.min, model.bounds.max);
@@ -4498,6 +4805,8 @@ export async function caseGenerate(args: {
   state?: unknown;
   casePath?: string;
   workspaceDirs?: string[];
+  /** Apply suggested condition and material assignments from `<mesh>.handoff.json` (roadmap item 72). */
+  applyHandoffSuggestions?: boolean;
   /** Recorded in kkss-preparation-v1.json when the case is prepared inside an isolated run. */
   run?: PreparationRun;
 }, execution: PlotExecution = {}): Promise<object> {
@@ -4536,6 +4845,30 @@ export async function caseGenerate(args: {
       `No case state (${read.from}) and no \`problemtype\` given — pass one or the other.`
     );
   }
+  let appliedHandoff:
+    | { applied: unknown[]; skipped: string[]; unusedRoles: unknown[] }
+    | undefined;
+  if (args.applyHandoffSuggestions) {
+    const handoffRead = readHandoff(args.meshPath);
+    const {
+      suggestHandoffAssignments,
+      applyHandoffSuggestions: applySuggestions,
+    } = await import("../problemtype/handoffSuggestions");
+    const report = suggestHandoffAssignments(
+      handoffRead.manifest,
+      runtime.decl,
+      src.model,
+      state,
+      loadMaterialLibrary(args.workspaceDirs).presets
+    );
+    const res = applySuggestions(state, runtime.decl, report);
+    state = res.state;
+    appliedHandoff = {
+      applied: res.applied,
+      skipped: res.skipped,
+      unusedRoles: report.unusedRoles,
+    };
+  }
   const caseDir = path.dirname(path.resolve(args.meshPath));
   // meshStem, not basename+extname: the latter yields `case.post` for a
   // `case.post.msh` source and the next join would double the suffix.
@@ -4571,9 +4904,21 @@ export async function caseGenerate(args: {
     written.push(domainPath);
     domainPaths.push(domainPath);
   }
+  // A problemtype whose solver reads several named mesh files (DEM,
+  // roadmap item 69) writes its split slices the same way.
+  for (const dm of plan.splitMeshes) {
+    const splitPath = path.join(caseDir, `${dm.stem}.mdpa`);
+    fs.writeFileSync(splitPath, writeMdpa(dm.model));
+    invalidateCache(splitPath);
+    written.push(splitPath);
+    domainPaths.push(splitPath);
+  }
   // Checked against the mesh this case will read, before the solver files are written.
   state = resolveStateRestart(caseDir, state, domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`));
   const out = await generateCase(runtime, caseModel, state, caseStem);
+  // Referenced files (custom .clu, item 69 tails) join the extra files
+  // before the preparation record hashes them.
+  materializeExtraFileRefs(out, caseDir);
   const handoff = readHandoff(args.meshPath);
   // The CAD export this mesh came from, when it left a handoff beside it:
   // identity only, so the chain stays checkable without a path in the record.
@@ -4585,6 +4930,16 @@ export async function caseGenerate(args: {
     ...(identity ? { handoff: identity } : {}),
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats.map((s) => ({ file: s.file.split(/[\\/]/).pop() ?? s.file, revision: s.revision, field: s.sourceField, match: s.match, covered: s.covered, total: s.total })) } : {}) });
   written.push(...prepared.written);
+  // Publish the physics-based size advice into the CAD handoff beside the
+  // mesh (roadmap item 33 remainder); merged, never fabricated.
+  const handoffRecommendedSize = out.recommendedSize
+    ? {
+        value: out.recommendedSize.firstCellHeight,
+        rule: out.recommendedSize.rule,
+        ...publishRecommendedSize(args.meshPath, { value: out.recommendedSize.firstCellHeight, rule: out.recommendedSize.rule }),
+      }
+    : undefined;
+  if (handoffRecommendedSize?.published) written.push(args.meshPath + ".handoff.json");
   warnings.push(...plan.warnings, ...fieldResolved.warnings, ...out.warnings);
   return {
     written,
@@ -4593,10 +4948,13 @@ export async function caseGenerate(args: {
     driverScript: out.driverScriptName,
     domainSize: plan.domainSize,
     renames: plan.renames,
+    ...(plan.splitMeshes.length > 0 ? { splitMeshes: plan.splitMeshes.map((m) => m.stem) } : {}),
     warnings,
     preparation: prepared.preparation,
     ...(fieldResolved.stats.length > 0 ? { fieldSources: fieldResolved.stats } : {}),
     ...(out.additionalSettings ? { additionalSettings: out.additionalSettings } : {}),
+    ...(appliedHandoff ? { appliedHandoffSuggestions: appliedHandoff } : {}),
+    ...(handoffRecommendedSize ? { handoffRecommendedSize } : {}),
   };
 }
 
@@ -5096,8 +5454,9 @@ export async function caseRun(args: {
   // The Kratos applications the case needs, recorded at generation. A probe
   // that cannot answer lets the launch proceed to the driver's own check.
   const applications = preparedApplications(caseDir);
-  if (applications) {
-    const probe = await probeKratosApplications({ python, envDelta, applications, cwd: caseDir });
+  const pythonModules = preparedPythonModules(caseDir);
+  if (applications || pythonModules) {
+    const probe = await probeKratosApplications({ python, envDelta, applications: applications ?? [], modules: pythonModules ?? [], cwd: caseDir });
     if (probe.missing.length > 0) {
       const message = describeMissingApplications(probe.missing);
       if (owned) updateExecution(owned, { state: "failed", message });

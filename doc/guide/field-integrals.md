@@ -38,6 +38,10 @@ Excluding rather than zero-filling is what keeps the **mean** meaningful on a pa
 
 Integration is cell-measure weighted, so it needs a value per cell. A nodal field is refused by name; run **Average field** in the `nodal → elemental` direction first, then integrate the result.
 
+## Axisymmetric results
+
+The **Integrate** selector defaults to the plane reading. For a result stored on the r–z plane, choose **Revolved about x** or **Revolved about y** to weight every cell by 2πr (nodal fields then integrate with exact lumped weights). When the mesh's saved case uses an axisymmetric formulation, the selector starts on that formulation's axis — structural and MPM axisymmetric elements take the radius from x (revolved about y), the fluid axisymmetric element from y (revolved about x), following Kratos' own element sources — and you can still override it, back to the plane reading included. The axis is never guessed from the geometry.
+
 ## Export
 
 **Export CSV** writes what the panel shows — one whole-mesh row plus one row per region, per variable — to a `.csv` file. Values are raw, not display-rounded.

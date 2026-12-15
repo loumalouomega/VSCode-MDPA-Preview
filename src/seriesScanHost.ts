@@ -41,9 +41,18 @@ export interface SeriesScanController {
   flow(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
   /** `aleSeries` request (ALE mesh quality over the timeline). */
   ale(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
+  /** `timeExtrudeSeries` request (space-time extrusion, roadmap item 82). */
+  timeExtrude(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
+  /** `shapeHistorySeries` request (boundary outlines over time, roadmap item 83). */
+  shapeHistory(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
+  /** `modesSeries` request (effective modal mass table, roadmap item 89). */
+  modes(msg: Record<string, unknown>, resolve: () => SeriesScanInput | undefined): Promise<void>;
   cancelField(): void;
   cancelFlow(): void;
   cancelAle(): void;
+  cancelTimeExtrude(): void;
+  cancelShapeHistory(): void;
+  cancelModes(): void;
   /** Aborts both scans (their workers are terminated) and silences further posts. */
   dispose(): void;
 }
@@ -53,11 +62,11 @@ const FIELD_KINDS = ["Nodal", "Elemental", "Conditional"];
 export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScanController {
   const inWorker = deps.runInWorker ?? runSeriesScanInWorker;
   let disposed = false;
-  const aborts: { field?: AbortController; flow?: AbortController; ale?: AbortController } = {};
+  const aborts: { field?: AbortController; flow?: AbortController; ale?: AbortController; timeExtrude?: AbortController; shapeHistory?: AbortController; modes?: AbortController } = {};
   const killer = new AbortController();
 
   const run = async (
-    which: "field" | "flow" | "ale",
+    which: "field" | "flow" | "ale" | "timeExtrude" | "shapeHistory" | "modes",
     scan: SeriesScan,
     input: SeriesScanInput,
     labels: { progress: string; result: string }
@@ -138,15 +147,87 @@ export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScan
       if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series to analyse.");
       await run("ale", { kind: "ale", spec: { variable } }, input, { progress: "aleSeriesProgress", result: "aleSeriesResult" });
     },
+    async timeExtrude(msg, resolve) {
+      const refuse = (message: string): void => {
+        if (!disposed) deps.post({ type: "timeExtrudeSeriesResult", message });
+      };
+      if (aborts.timeExtrude) return refuse("A time-extrude scan is already running.");
+      const scale = Number(msg.scale);
+      if (!Number.isFinite(scale) || scale <= 0) return refuse("timeExtrude scale must be a finite positive number.");
+      const stride = msg.stride === undefined ? 1 : Number(msg.stride);
+      if (!Number.isInteger(stride) || stride < 1) return refuse("timeExtrude stride must be an integer >= 1.");
+      const input = resolve();
+      if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series to extrude.");
+      await run(
+        "timeExtrude",
+        { kind: "timeExtrude", spec: { scale, stride } },
+        input,
+        { progress: "timeExtrudeSeriesProgress", result: "timeExtrudeSeriesResult" }
+      );
+    },
+    async shapeHistory(msg, resolve) {
+      const refuse = (message: string): void => {
+        if (!disposed) deps.post({ type: "shapeHistorySeriesResult", message });
+      };
+      if (aborts.shapeHistory) return refuse("A shape-history scan is already running.");
+      const part = typeof msg.part === "string" ? msg.part.trim() : "";
+      if (!part) return refuse("shapeHistory needs a SubModelPart path.");
+      const variable = msg.variable === undefined || msg.variable === "" ? undefined : String(msg.variable);
+      if (variable !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return refuse("Invalid displacement variable name.");
+      const scale = msg.scale === undefined ? 1 : Number(msg.scale);
+      if (!Number.isFinite(scale)) return refuse("shapeHistory scale must be a finite number.");
+      const stride = msg.stride === undefined ? 1 : Number(msg.stride);
+      if (!Number.isInteger(stride) || stride < 1) return refuse("shapeHistory stride must be an integer >= 1.");
+      const from = msg.from === undefined ? undefined : Number(msg.from);
+      const to = msg.to === undefined ? undefined : Number(msg.to);
+      if ((from !== undefined && (!Number.isInteger(from) || from < 0)) || (to !== undefined && (!Number.isInteger(to) || to < 0))) {
+        return refuse("shapeHistory from/to must be non-negative frame indices.");
+      }
+      if (from !== undefined && to !== undefined && to < from) return refuse("shapeHistory: to is before from.");
+      const input = resolve();
+      if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series for a shape history.");
+      await run(
+        "shapeHistory",
+        { kind: "shapeHistory", spec: { part, ...(variable ? { variable } : {}), scale, stride, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) } },
+        input,
+        { progress: "shapeHistorySeriesProgress", result: "shapeHistorySeriesResult" }
+      );
+    },
+    async modes(msg, resolve) {
+      const refuse = (message: string): void => {
+        if (!disposed) deps.post({ type: "modesSeriesResult", message });
+      };
+      if (aborts.modes) return refuse("A modal-mass scan is already running.");
+      const variable = msg.variable === undefined || msg.variable === "" ? undefined : String(msg.variable);
+      if (variable !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return refuse("Invalid mode-shape variable name.");
+      const density = msg.density === undefined ? undefined : Number(msg.density);
+      if (density !== undefined && !(density > 0)) return refuse("density must be a positive number.");
+      const band = Array.isArray(msg.band) && msg.band.length === 2 ? ([Number(msg.band[0]), Number(msg.band[1])] as [number, number]) : undefined;
+      if (band && (!(band[0] >= 0) || !(band[1] > band[0]))) return refuse("band must be [lo, hi] in Hz with hi > lo.");
+      const input = resolve();
+      if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series to read as modes.");
+      await run(
+        "modes",
+        { kind: "modes", spec: { ...(variable ? { variable } : {}), ...(density !== undefined ? { density } : {}), ...(band ? { band } : {}) } },
+        input,
+        { progress: "modesSeriesProgress", result: "modesSeriesResult" }
+      );
+    },
     cancelAle: () => aborts.ale?.abort(),
     cancelField: () => aborts.field?.abort(),
     cancelFlow: () => aborts.flow?.abort(),
+    cancelTimeExtrude: () => aborts.timeExtrude?.abort(),
+    cancelShapeHistory: () => aborts.shapeHistory?.abort(),
+    cancelModes: () => aborts.modes?.abort(),
     dispose() {
       disposed = true;
       killer.abort();
       aborts.field?.abort();
       aborts.flow?.abort();
       aborts.ale?.abort();
+      aborts.timeExtrude?.abort();
+      aborts.shapeHistory?.abort();
+      aborts.modes?.abort();
     },
   };
 }

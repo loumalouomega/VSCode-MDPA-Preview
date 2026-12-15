@@ -72,10 +72,12 @@ test("expression initial conditions already resolve through item 56 (part a)", (
   assert.deepEqual(resolved.warnings, []);
 });
 
-test("collect refuses a field source off an initial condition and a mixed vector", () => {
+test("collect accepts a field source on non-initial conditions; mixed vectors still refuse", () => {
   const s = thermalState();
   s.assignments.push({ conditionId: "temperature", smpPath: "Parts", values: { value: { fieldSource: { file: "a", field: "T" } } as never } });
-  assert.throws(() => collectFieldSources(convectionDiffusion.decl, s), /only accepted on initial/);
+  const uses = collectFieldSources(convectionDiffusion.decl, s);
+  assert.equal(uses.length, 1);
+  assert.equal(uses[0].conditionId, "temperature");
   const v = defaultCaseState(structural.decl);
   v.assignments = [
     { conditionId: "parts", smpPath: "Parts", values: {} },
@@ -230,6 +232,35 @@ End NodalData
     const s = thermalState();
     (s.assignments[1].values as Record<string, never>).value = { fieldSource: { file: "src.mdpa", field: "VELOCITY", match: "same" } } as never;
     await assert.rejects(() => resolveFieldSources(dir, target, s, convectionDiffusion.decl), /has no Nodal field "VELOCITY".*TEMPERATURE/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("non-initial field sources resolve to NodalData and omit the Assign (roadmap item 92)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fs-noninit-"));
+  try {
+    const srcText = SQUARE + `Begin NodalData TEMPERATURE
+1 0 300
+2 0 310
+3 0 320
+4 0 330
+End NodalData
+`;
+    const srcPath = path.join(dir, "src.mdpa");
+    fs.writeFileSync(srcPath, srcText);
+    const s = thermalState();
+    // temperature is a non-initial (Dirichlet) condition: same NodalData route as item 58.
+    s.assignments.push({ conditionId: "temperature", smpPath: "Parts", values: { value: { fieldSource: { file: "src.mdpa", field: "TEMPERATURE", match: "same" } } as never } });
+    const resolved = await resolveFieldSources(dir, target, s, convectionDiffusion.decl);
+    assert.equal(resolved.stats.length, 1);
+    assert.equal(resolved.stats[0].conditionId, "temperature");
+    assert.equal(resolved.stats[0].covered, 4);
+    const temp = resolved.model.fields.find((f) => f.kind === "Nodal" && f.variable === "TEMPERATURE")!;
+    assert.deepEqual([...temp.ids].sort((a, b) => a - b), [1, 2, 3, 4]);
+    // Uniform pressure resultant check: mean pressure times the square area (1.0).
+    const mean = [...temp.values].reduce((a, b) => a + b, 0) / temp.values.length;
+    assert.equal(mean, 315);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

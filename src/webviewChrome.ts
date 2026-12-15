@@ -188,6 +188,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   loadCombine: "kratos.mdpa.loadCombine",
   modeAnimation: "kratos.mdpa.modeAnimation",
   aleQuality: "kratos.mdpa.aleQuality",
+  shapeHistory: "kratos.mdpa.shapeHistory",
   linkPreviews: "kratos.mdpa.linkPreviews",
   optimizationProgress: "kratos.mdpa.optimizationProgress",
   windTunnel: "kratos.mdpa.windTunnel",
@@ -240,6 +241,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
         <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
         <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
+        <button type="button" class="file-menu-item" data-action="shapeHistory" role="menuitem" title="The outline of one SubModelPart at several frames of a run, drawn in one view and coloured by time (display only)">${ic("fieldContour")}<span>Shape history…</span></button>
         <div class="file-menu-sep"></div>
         <div class="file-menu-group-label" role="presentation">Special problemtypes</div>
         <button type="button" class="file-menu-item" data-action="optimizationProgress" role="menuitem" title="Follow an optimization run: objective and constraints per iteration, read from the optimizer's summary file">${ic("results")}<span>Optimization progress…</span></button>
@@ -295,6 +297,7 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
         <button type="button" class="file-menu-item" data-action="revolve" role="menuitemcheckbox" title="Show a 2D axisymmetric result as a solid of revolution about the y axis (36 layers). Display only: nothing is edited or written; use the command line for other axes and sweeps">${ic("wireframe")}<span>Revolve view</span></button>
         <button type="button" class="file-menu-item" data-action="explode" role="menuitemcheckbox" title="Move each top-level SubModelPart away from the model centre. Display only: nothing is edited or written; use the command line to change the factor or restrict it to one axis">${ic("wireframe")}<span>Explode by SubModelPart</span></button>
         <button type="button" class="file-menu-item" data-action="sector" role="menuitemcheckbox" title="Repeat a cyclic-symmetry sector six times about the z axis. Display only: nothing is edited or written; use the command line for other axes and counts">${ic("wireframe")}<span>Sector repeat</span></button>
+        <button type="button" class="file-menu-item" data-action="timeExtrude" role="menuitemcheckbox" title="Stack the frames of a 2D result into a 3D block along time (space-time view). Display only: nothing is edited or written; use the command line to change the scale">${ic("wireframe")}<span>Time extrude</span></button>
         <button type="button" class="file-menu-item" data-action="flatParts" role="menuitemcheckbox" title="List every SubModelPart as one flat row labelled with its full path, instead of the nested tree. View-only: layers, visibility and the mesh are untouched">${ic("tree")}<span>Flat SubModelPart list</span></button>
         <div class="file-menu-sep"></div>
         <button type="button" class="file-menu-item active" data-action="layout:1x1" role="menuitemcheckbox" title="One viewport">${ic("grid")}<span>Layout: Single</span></button>

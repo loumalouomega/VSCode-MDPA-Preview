@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseObj } from "../parser/objParser";
+import { parseObj, parseObjTs } from "../parser/objParser";
+import { isMdpaWasmAvailable } from "../parser/mdpaWasm";
 
 const VERTEX = 1;
 const LINE = 3;
@@ -131,6 +132,38 @@ vn 0 0 1
 `);
   assert.equal(m.nodeCount, 0);
   assert.equal(m.blocks.length, 0);
+});
+
+test("WASM staging matches the TS oracle across shapes (item 87 OBJ phase)", { skip: !isMdpaWasmAvailable() }, () => {
+  const cases = [
+    "",
+    "v 0 0 0\nv 1.5 -2 3e2\nv 0 1 0\nf 1 2 3\n",
+    "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv -1 0.5 0\ng quad\nf 1 2 3 4\nf 1 2 3 4 5\nl 1 5\no points\np 3\n",
+    "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3/1 -2//1 -1/9/9\nf 1 2 42\nf 0 1 2\ng\nl 1 2\n",
+    "v 1e-3 .5 5.\nv +1 -0 0x10\nv nan inf -inf\nf 1 2 3\n",
+    "# comment\n\nv 0 0 0\r\nv 1 0 0\r\nf 1 1 2\n",
+  ];
+  for (const text of cases) {
+    const wasm = parseObj(text);
+    const oracle = parseObjTs(text);
+    assert.deepEqual(
+      {
+        nodeCount: wasm.nodeCount,
+        nodeIds: [...wasm.nodeIds],
+        coords: [...wasm.coords],
+        blocks: wasm.blocks.map((b) => [b.name, b.vtkCellType, b.count, b.stride, [...b.entityIds], [...b.connectivity]]),
+        diagnostics: wasm.diagnostics,
+      },
+      {
+        nodeCount: oracle.nodeCount,
+        nodeIds: [...oracle.nodeIds],
+        coords: [...oracle.coords],
+        blocks: oracle.blocks.map((b) => [b.name, b.vtkCellType, b.count, b.stride, [...b.entityIds], [...b.connectivity]]),
+        diagnostics: oracle.diagnostics,
+      },
+      `parity for ${JSON.stringify(text.slice(0, 40))}`
+    );
+  }
 });
 
 test("out-of-range face index → diagnostic, face skipped", () => {

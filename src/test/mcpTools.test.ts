@@ -37,6 +37,7 @@ import {
   problemtypeDescribe,
   caseValidate,
   meshAleQuality,
+  caseModes,
   caseEstimateTimestep,
   caseWriteState,
   caseMaterialAssign,
@@ -3150,6 +3151,16 @@ test("mesh_derive writes a slice, an isosurface and a threshold region; mesh_pro
   assert.equal(all.source, "single");
   assert.equal(all.steps[0].result!.covered, 3);
   await assert.rejects(meshProbe({ path: tets, points: [[0, 0, 0]], variable: "T" }), /at least two/);
+  // Revolved-circle probe (roadmap item 30 tail): angles ride along the rows.
+  const circ = (await meshProbe({ path: tets, circle: { center: [1, 0.5, 0.5], axis: [1, 0, 0], radius: 0.25 }, variable: "T", samples: 4 })) as {
+    anglesDegrees?: number[];
+    rows: { distance: number }[];
+  };
+  assert.deepEqual(circ.anglesDegrees, [0, 90, 180, 270]);
+  assert.equal(circ.rows.length, 4);
+  await assert.rejects(meshProbe({ path: tets, points: [[0, 0, 0], [1, 0, 0]], circle: { center: [0, 0, 0], axis: [0, 0, 1], radius: 1 }, variable: "T" }), /exactly one/);
+  await assert.rejects(meshProbe({ path: tets, variable: "T" }), /exactly one/);
+  await assert.rejects(meshProbe({ path: tets, circle: { center: [0, 0, 0], axis: [0, 0, 1], radius: 1 }, variable: "T", location: "integrationPoint" }), /integrationPoint.*polyline|polyline.*integrationPoint|needs a polyline/);
 });
 
 test("mesh_probe allSteps walks the committed Kratos series and probes each step", async () => {
@@ -4980,6 +4991,39 @@ test("mesh_info revolveAbout reports revolved measures and refuses a 3D mesh (ro
   await assert.rejects(meshInfo({ path: writeFixture(tmpDir()), revolveAbout: "y" }), /planar/);
 });
 
+test("integral tools default the revolve axis from the saved case formulation (roadmap item 44 tail)", async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, "rect.mdpa");
+  fs.writeFileSync(file, "Begin Nodes\n1 0 0 0\n2 2 0 0\n3 2 3 0\n4 0 3 0\nEnd Nodes\nBegin Elements Element2D3N\n1 1 1 2 3\n2 1 1 3 4\nEnd Elements\nBegin ElementalData P\n1 1\n2 1\nEnd ElementalData\n");
+  const writeCase = (problemtypeId: string, values: object) =>
+    fs.writeFileSync(path.join(dir, "rect.kratoscase.json"), JSON.stringify({ version: 1, problemtypeId, values, assignments: [], materials: [], output: {} }));
+
+  // Fluid axisymmetric (radius = y in Kratos) -> revolve about x by default.
+  writeCase("fluid", { problem: { strategy: "monolithic", elementType: "axisymmetric" } });
+  const fluidInfo = (await meshInfo({ path: file })) as { measure: { kind: string; value: number; revolvedAbout?: string }; revolveAboutSource?: string };
+  assert.equal(fluidInfo.measure.kind, "volume");
+  assert.equal(fluidInfo.measure.revolvedAbout, "x");
+  assert.equal(fluidInfo.revolveAboutSource, "case formulation");
+  const fluidInt = (await meshFieldIntegrate({ path: file, variables: ["P"] })) as { frame: string; revolveAboutSource?: string };
+  assert.match(fluidInt.frame, /revolved about x \(axis named by the case formulation\)/);
+  assert.equal(fluidInt.revolveAboutSource, "case formulation");
+  // An explicit argument still wins over the formulation.
+  const explicit = (await meshFieldIntegrate({ path: file, variables: ["P"], revolveAbout: "y" })) as { frame: string; revolveAboutSource?: string };
+  assert.match(explicit.frame, /revolved about y \(each cell/);
+  assert.equal(explicit.revolveAboutSource, undefined);
+
+  // Structural Axisym* (radius = x in Kratos) -> revolve about y by default.
+  writeCase("structural", { problem: { elementBase: "AxisymSmallDisplacementElement" } });
+  const structuralInfo = (await meshInfo({ path: file })) as { measure: { revolvedAbout?: string } };
+  assert.equal(structuralInfo.measure.revolvedAbout, "y");
+
+  // No axisymmetric formulation -> the plain reading, no source claim.
+  writeCase("fluid", { problem: { strategy: "monolithic", elementType: "qsvms" } });
+  const plain = (await meshInfo({ path: file })) as { measure: { kind: string; revolvedAbout?: string }; revolveAboutSource?: string };
+  assert.equal(plain.measure.kind, "area");
+  assert.equal(plain.revolveAboutSource, undefined);
+});
+
 test("mesh_ale_quality walks a committed series and reports a per-frame table (roadmap item 46)", async () => {
   const series = path.resolve(__dirname, "../../example/VTK/Main_0_2.vtk");
   const csv = path.join(tmpDir(), "ale.csv");
@@ -4995,6 +5039,61 @@ test("mesh_ale_quality walks a committed series and reports a per-frame table (r
   assert.ok(fs.readFileSync(csv, "utf8").startsWith("frame,label,elements,inverted"));
   const noField = (await meshAleQuality({ path: series })) as { frames: { error?: string }[] };
   assert.match(noField.frames[0].error!, /MESH_DISPLACEMENT/);
+});
+
+test("case_modes reports effective mass fractions for a mass-normalised mode (roadmap item 89)", async () => {
+  const { lumpedNodalMasses } = await import("../parser/modalMass");
+  const { VtkCellType } = await import("../parser/geometryMap");
+  // 8x1x1 hex bar along x (L=8), first bending shape in y, mass-normalised lumped.
+  const nx = 8, L = 8;
+  const nid = (ix: number, iy: number, iz: number): number => 1 + ix + (nx + 1) * (iy + 2 * iz);
+  const nodeIds: number[] = [];
+  const coords: number[] = [];
+  for (let iz = 0; iz <= 1; iz++) for (let iy = 0; iy <= 1; iy++) for (let ix = 0; ix <= nx; ix++) {
+    nodeIds.push(nid(ix, iy, iz));
+    coords.push(ix, iy, iz);
+  }
+  const conn: number[] = [];
+  const eids: number[] = [];
+  let eid = 1;
+  for (let ix = 0; ix < nx; ix++) {
+    conn.push(nid(ix, 0, 0), nid(ix + 1, 0, 0), nid(ix + 1, 1, 0), nid(ix, 1, 0), nid(ix, 0, 1), nid(ix + 1, 0, 1), nid(ix + 1, 1, 1), nid(ix, 1, 1));
+    eids.push(eid++);
+  }
+  const model = {
+    nodeCount: nodeIds.length,
+    nodeIds: Int32Array.from(nodeIds),
+    coords: Float32Array.from(coords),
+    blocks: [{ kind: "Elements", name: "Hexahedra3D8", vtkCellType: VtkCellType.HEXAHEDRON, count: eids.length, stride: 8, entityIds: Int32Array.from(eids), propertyIds: Int32Array.from(eids.map(() => 1)), connectivity: Int32Array.from(conn) }],
+    subModelParts: [], meta: [], fields: [], diagnostics: [], is3D: true,
+    bounds: { min: [0, 0, 0], max: [L, 1, 1] },
+    properties: [{ id: 1, variables: { DENSITY: { kind: "number" as const, value: 1 } }, tables: [] }],
+  } as unknown as import("../parser/types").MdpaModel;
+  const { masses } = lumpedNodalMasses(model);
+  const beta = 1.875104068711961;
+  const sigma = (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta));
+  const phi = nodeIds.map((id) => {
+    const x = coords[(id - 1) * 3];
+    const xi = (beta * x) / L;
+    return Math.cosh(xi) - Math.cos(xi) - sigma * (Math.sinh(xi) - Math.sin(xi));
+  });
+  let q = 0;
+  nodeIds.forEach((id, i) => { q += (masses.get(id) ?? 0) * phi[i] * phi[i]; });
+  const s = 1 / Math.sqrt(q);
+  const values = new Float64Array(nodeIds.length * 3);
+  nodeIds.forEach((id, i) => { values[i * 3 + 1] = phi[i] * s; });
+  model.fields = [{ kind: "Nodal", variable: "DISPLACEMENT", components: 3, ids: Int32Array.from(nodeIds), values }];
+  const dir = tmpDir();
+  const file = path.join(dir, "mode.mdpa");
+  fs.writeFileSync(file, writeMdpa(model));
+  const r = (await caseModes({ path: file, band: [1, 3] })) as {
+    modes: { normalised: boolean; fraction?: number[]; inBand: boolean }[];
+    totalMass?: number;
+  };
+  assert.equal(r.modes.length, 1);
+  assert.equal(r.modes[0].normalised, true);
+  assert.ok(Math.abs((r.modes[0].fraction?.[1] ?? 0) - 0.6127) < 0.05, `fractionY ${r.modes[0].fraction?.[1]}`);
+  assert.ok(r.totalMass && r.totalMass > 0);
 });
 
 test("mesh_field_series samples a complex pair by view and phase, and refuses an incomplete one", async () => {

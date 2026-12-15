@@ -22,6 +22,7 @@ import { readOptimizationSummary } from './problemtype/optimization/summaryLogFi
  */
 
 import * as fs from "node:fs";
+import { t } from "./parser/i18n/runtime";
 import * as path from "node:path";
 import * as vscode from "vscode";
 
@@ -56,7 +57,7 @@ import {
 import { PreparedStopSentinel, prepareStopSentinel, removeStopFile, writeStopFile } from "./problemtype/stopSentinel";
 import { RUN_SIDECAR_INDEX_KEY } from "./problemtype/runReceipt";
 import { parseRecentList } from "./recentMeshesCore";
-import { preparedApplications } from "./problemtype/preparation";
+import { preparedApplications, preparedPythonModules } from "./problemtype/preparation";
 import { probeKratosApplications } from "./problemtype/kratosAppProbe";
 import { describeMissingApplications } from "./problemtype/applications";
 
@@ -188,22 +189,24 @@ export class RunManager implements vscode.Disposable {
     // The capability check is about the CASE, not the snapshot it runs in.
     const preflight = await this.checkStart(sourceMeshFsPath ?? meshFsPath, req.problemtypeId, true);
     if (!preflight.allowed) {
-      const reason = preflight.reason ?? "The configured simulation environment is unavailable.";
-      vscode.window.showErrorMessage(`Run unavailable: ${reason}`);
+      const reason = preflight.reason ?? t("The configured simulation environment is unavailable.");
+      vscode.window.showErrorMessage(t("Run unavailable: {reason}", { reason }));
       return undefined;
     }
     // The applications the case needs, recorded at generation; a probe that
     // cannot answer lets the launch proceed to the driver's own check.
     const applications = preparedApplications(req.caseDir);
-    if (applications) {
+    const pythonModules = preparedPythonModules(req.caseDir);
+    if (applications || pythonModules) {
       const probe = await probeKratosApplications({
         python: req.python,
         envDelta: req.envDelta,
-        applications,
+        applications: applications ?? [],
+        modules: pythonModules ?? [],
         cwd: req.caseDir,
       });
       if (probe.missing.length > 0) {
-        vscode.window.showErrorMessage(`Run unavailable: ${describeMissingApplications(probe.missing)}`);
+        vscode.window.showErrorMessage(t("Run unavailable: {reason}", { reason: describeMissingApplications(probe.missing) }));
         return undefined;
       }
     }
@@ -216,12 +219,13 @@ export class RunManager implements vscode.Disposable {
     // reads, so two of them may overlap by design.
     const mine = this.activeFor(caseKey);
     if (mine && mine.caseDir === req.caseDir) {
+      const restartLabel = t("Stop and restart");
       const choice = await vscode.window.showWarningMessage(
-        `A run for "${req.stem}" is already active. Its case files have just been regenerated underneath it.`,
+        t("A run for \"{stem}\" is already active. Its case files have just been regenerated underneath it.", { stem: req.stem }),
         { modal: true },
-        "Stop and restart"
+        restartLabel
       );
-      if (choice !== "Stop and restart") return undefined;
+      if (choice !== restartLabel) return undefined;
       await this.stop(mine.id);
     }
     // A run this session did not start — the MCP server's `case_run`. It is not
@@ -231,15 +235,17 @@ export class RunManager implements vscode.Disposable {
     // sidecar where the run actually executes.
     const foreign = this.foreignLiveRun(meshFsPath);
     if (foreign) {
-      const who = foreign.launchedBy === "mcp" ? "an MCP client" : "another window";
+      const who = foreign.launchedBy === "mcp" ? t("an MCP client") : t("another window");
+      const runAnyway = t("Run anyway");
       const choice = await vscode.window.showWarningMessage(
-        `A run for "${req.stem}" started by ${who} may still be active` +
-          `${foreign.pid !== undefined ? ` (pid ${foreign.pid})` : ""}. ` +
-          `Starting another will replace its status record.`,
+        t("A run for \"{stem}\" started by {who} may still be active{pid}. Starting another will replace its status record.", {
+          stem: req.stem, who,
+          pid: foreign.pid !== undefined ? t(" (pid {pid})", { pid: foreign.pid }) : "",
+        }),
         { modal: true },
-        "Run anyway"
+        runAnyway
       );
-      if (choice !== "Run anyway") return undefined;
+      if (choice !== runAnyway) return undefined;
     }
     // A DIFFERENT case in the same folder: they share ProjectParameters.json,
     // MainKratos.py and vtk_output/. Name it rather than silently interleave.
@@ -247,11 +253,11 @@ export class RunManager implements vscode.Disposable {
     if (neighbours.length > 0) {
       const names = neighbours.map((r) => r.stem).join(", ");
       const choice = await vscode.window.showWarningMessage(
-        `${names} is already running in this folder. Both cases share ProjectParameters.json, MainKratos.py and vtk_output/.`,
-        "Run anyway",
-        "Cancel"
+        t("{names} is already running in this folder. Both cases share ProjectParameters.json, MainKratos.py and vtk_output/.", { names }),
+        t("Run anyway"),
+        t("Cancel")
       );
-      if (choice !== "Run anyway") return undefined;
+      if (choice !== t("Run anyway")) return undefined;
     }
 
     const argv = solverArgv(req.python, script, req.threads ?? preflight.threads);
@@ -649,7 +655,7 @@ export class RunManager implements vscode.Disposable {
       void vscode.window.showTextDocument(vscode.Uri.file(log), { preview: true });
       return;
     }
-    vscode.window.showInformationMessage(`No captured output for "${record.stem}".`);
+    vscode.window.showInformationMessage(t("No captured output for \"{stem}\".", { stem: record.stem }));
   }
 
   // ---- progress -----------------------------------------------------------

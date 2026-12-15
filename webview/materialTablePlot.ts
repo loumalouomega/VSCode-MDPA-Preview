@@ -18,6 +18,7 @@ import {
   addPoint, canPlot, hitPoint, makeScale, movePoint, niceTicks, nudgePoint, plotExtent, plotPoints, removePoint,
   type Extent, type PlotBox, type PlotScale,
 } from "../src/problemtype/materialTablePlot";
+import { t } from "../src/parser/i18n/runtime";
 import type { TableRow } from "../src/problemtype/materialTables";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -59,12 +60,12 @@ export function createTablePlot(opts: TablePlotOptions): TablePlot {
   root.className = "pt-tplot";
   const hint = document.createElement("div");
   hint.className = "pt-tplot-hint";
-  hint.textContent = "Add at least two valid pairs to plot the table.";
+  hint.textContent = t("Add at least two valid pairs to plot the table.");
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "pt-tplot-svg", role: "group" });
   svg.setAttribute("aria-label", `${opts.outputLabel} against ${opts.inputLabel}. Drag a point, or focus it and use the arrow keys.`);
   const readout = document.createElement("div");
   readout.className = "pt-tplot-readout";
-  readout.textContent = "Drag a point to edit. Double-click to add one.";
+  readout.textContent = t("Drag a point to edit. Double-click to add one.");
   root.append(hint, svg, readout);
 
   /** The extent a drag started with: frozen so the axes do not chase the pointer. */

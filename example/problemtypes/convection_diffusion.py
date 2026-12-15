@@ -128,6 +128,14 @@ CONDITIONS = [
 
               },
               help="Marks a SubModelPart as computing domain; assign a material to it."),
+    condition("contactResistance", "Contact resistance", list="list_other_processes", target="volume",
+              fields=[field("partnerPart", "Partner part", "smp", help="The touching part this part contacts (conforming shared faces)."),
+                      field("thickness", "Layer thickness [m]", "number", default=0.001, unit="m", min=0),
+                      field("resistance", "Contact resistance [K·m²/W]", "number", default=0.0001, unit="K·m²/W", min=0)],
+              process_template={
+
+              },
+              help="Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (roadmap item 109); the layer's material row is written for you. The interface nodes are duplicated and the geometry grows by the layer thickness.", no_process=True),
     condition("initialTemperature", "Initial temperature", list="initial_conditions_process_list", target="any",
               fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],
@@ -193,7 +201,9 @@ CONDITIONS = [
                       field("addRadiation", "Add ambient radiation", "bool", default=False),
                       field("emissivity", "Emissivity", "number", default=0, visible_when={"field": "addRadiation", "equals": True}, min=0, max=1),
                       field("addConvection", "Add ambient convection", "bool", default=False),
-                      field("convectionCoefficient", "Convection coefficient [W/(m²·K)]", "number", default=0, visible_when={"field": "addConvection", "equals": True}, min=0)],
+                      field("convectionCoefficient", "Convection coefficient [W/(m²·K)]", "number", default=0, visible_when={"field": "addConvection", "equals": True}, min=0),
+                      field("stillAir", "Still-air correlations (update coefficient per step)", "bool", default=False, visible_when={"field": "addConvection", "equals": True}),
+                      field("gravity", "Gravity [m/s²]", "vector3", default=[0, -9.81, 0], visible_when=[{"field": "addConvection", "equals": True}, {"field": "stillAir", "equals": True}])],
               process_template={
                   "python_module": "apply_thermal_face_process",
                   "kratos_module": "KratosMultiphysics.ConvectionDiffusionApplication",

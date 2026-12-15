@@ -5,7 +5,7 @@ import { Plotly, renderPlotChart, type PlotElement } from "./chart";
 import { appendFemCurve, defaultPlotFieldKey, regionResultWidth, type FemPlotContext } from "../../src/parser/plot/fem";
 import { REGION_OPERATIONS, type PlotRegionSource } from "../../src/parser/plot/types";
 import { glyph, type UiGlyphId } from "../../src/uiGlyphs";
-import { CHART_CHOICES } from "./catalog";
+import { chartChoices } from "./catalog";
 import { buildPlotPreset } from "../../src/parser/plot/presets";
 import { TENSOR_INVARIANTS } from "../../src/parser/plot/tensorInvariants";
 export interface PlotBridge { postMessage(v:unknown):void; setState(v:unknown):void }
@@ -34,7 +34,7 @@ const inventories=new Map<string,PlotColumn[]>();
 const post=(message:unknown)=>vscode.postMessage(message);
 let context:FemPlotContext|undefined,pickMode=false,picked:{kind:"Nodal"|"Elemental"|"Conditional";id:number}|undefined;
 let target="point",fieldKey="",region="",operation:PlotRegionSource["operation"]="max",component:number|"magnitude"="magnitude",scope:"current"|"history"="history",referencePoint:[number,number,number]|undefined,thickness:number|undefined,pressureDensity:number|undefined;
-let presetId="",presetSections:string[]=[],presetRegion="",presetTensorPart="",presetTensorLayout="auto",presetTensorIndices="0,1,2,3,4,5",presetTensorShear="tensor",presetTensorInvariant="vonMises";
+let presetId="",presetSections:string[]=[],presetRegion="",presetTensorPart="",presetTensorLayout="auto",presetTensorIndices="0,1,2,3,4,5",presetTensorShear="tensor",presetTensorInvariant="vonMises",presetTablePath="",presetTableX="c0",presetTableY="c1";
 let orientation:"outward"|"winding"="outward",pressureOffset=0,boundarySource:"conditions"|"exterior"="conditions";
 const operationLabels:Record<string,string>={min:"Minimum",max:"Maximum",mean:"Entity mean",sum:"Sum / support reactions",boundaryMean:"Boundary mean pressure",boundaryIntegral:"Boundary scalar integral",pressureForce:"Pressure force",pressureMoment:"Pressure moment",flux:"Flow / heat flux",reactionMoment:"Reaction moment",measureIntegral:"Measure-weighted total (Elemental)"};
 const selectedField=()=>context?.fields.find(f=>`${f.kind}:${f.variable}`===fieldKey);
@@ -65,8 +65,12 @@ function followControl(parent:HTMLElement,source:Extract<PlotSource,{type:"probe
 }
 function syncFollowing(){
   if(!context)return;
-  let paused=false;
-  for(const source of recipe.sources)if(source.type==="probe"&&followBindings.has(source.id)&&(!context.hasTimeline||source.path!==context.path||followBindings.get(source.id)!==context.timelineId)){followBindings.delete(source.id);paused=true;}
+  let paused=false, rebound=false;
+  for(const source of recipe.sources)if(source.type==="probe"&&followBindings.has(source.id)){
+    if(!context.hasTimeline||source.path!==context.path){followBindings.delete(source.id);paused=true;}
+    else if(context.timelineId&&followBindings.get(source.id)!==context.timelineId){followBindings.set(source.id,context.timelineId);rebound=true;}
+  }
+  if(rebound){renderConfig();renderQuick();status.textContent=tr("Timeline changed — profile following re-bound to the new timeline automatically.");}
   if(paused){renderConfig();renderQuick();status.textContent=tr("Timeline/rank changed — profile following paused. Resume explicitly to bind to the new timeline; fixed curves are retained.");}
   if(collectionActive)return;
   let changed=false;
@@ -77,7 +81,7 @@ function renderPresets(quick:HTMLElement){
   if(!context)return;
   const ctx=context,elemental=ctx.fields.filter(f=>f.kind==="Elemental"&&f.components===1),scalars=ctx.fields.filter(f=>f.components===1);
   const tensors=ctx.fields.filter(f=>f.components>=4);
-  const items=[{value:"",label:"None"},...(ctx.parts.length>=1&&tensors.length?[{value:"tensorInvariants",label:"Tensor invariants (supplied layout)"}]:[]),...(ctx.parts.length>=2&&scalars.length?[{value:"sectionComparison",label:"Section comparison over time"}]:[]),...(elemental.length?[{value:"volumeTotal",label:"Measure-weighted total (Elemental)"}]:[])];
+  const items=[{value:"",label:"None"},...(ctx.fields.length?[{value:"fieldDistribution",label:"Distribution of a displayed field"}]:[]),...(ctx.parts.length>=1&&tensors.length?[{value:"tensorInvariants",label:"Tensor invariants (supplied layout)"}]:[]),...(ctx.parts.length>=2&&scalars.length?[{value:"sectionComparison",label:"Section comparison over time"}]:[]),...(elemental.length?[{value:"volumeTotal",label:"Measure-weighted total (Elemental)"}]:[]),...(ctx.parts.length>=1&&ctx.fields.some(f=>f.components>=2)?[{value:"tensorComponents",label:"Components of a tensor/vector field over time"}]:[]),...(ctx.parts.length>=1&&ctx.fields.some(f=>f.kind==="Nodal"&&f.components>=2)?[{value:"heatFluxBalance",label:"Heat-flux balance through boundary sections"}]:[]),...(ctx.parts.length>=1?[{value:"worstUtilisation",label:"Worst utilisation per SubModelPart"}]:[]),{value:"tableRelationship",label:"Table relationship (load vs displacement)"}];
   if(items.length<2)return;
   if(!items.some(i=>i.value===presetId))presetId="";
   select(quick,"Preset",presetId,items,v=>{presetId=v;renderQuick();});
@@ -93,6 +97,18 @@ function renderPresets(quick:HTMLElement){
     select(quick,"Invariant",presetTensorInvariant,[...TENSOR_INVARIANTS].map(v=>({value:v,label:v})),v=>{presetTensorInvariant=v;});
   }else if(presetId==="volumeTotal"){
     select(quick,"Region",presetRegion,[{value:"",label:"Whole mesh"},...ctx.parts.map(p=>({value:p.path,label:p.path}))],v=>{presetRegion=v;});
+  }else if(presetId==="tensorComponents"){
+    const part=ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path;
+    select(quick,"Section",part,ctx.parts.map(p=>({value:p.path,label:p.path})),v=>{presetTensorPart=v;});
+  }else if(presetId==="heatFluxBalance"){
+    const sel=presetSections[0]??ctx.parts[0].path;
+    select(quick,"Section",sel,ctx.parts.map(p=>({value:p.path,label:p.path})),v=>{presetSections[0]=v;});
+  }else if(presetId==="worstUtilisation"){
+    select(quick,"Region",presetRegion,[{value:"",label:"All parts"},...ctx.parts.map(p=>({value:p.path,label:p.path}))],v=>{presetRegion=v;});
+  }else if(presetId==="tableRelationship"){
+    input(quick,"Table path",presetTablePath,v=>{presetTablePath=v;});
+    input(quick,"X column",presetTableX,v=>{presetTableX=v;});
+    input(quick,"Y column",presetTableY,v=>{presetTableY=v;});
   }
   if(presetId)button(quick,"Build preset",()=>{
     try{
@@ -109,6 +125,24 @@ function renderPresets(quick:HTMLElement){
           layout=n.length===3?{xx:n[0],yy:n[1],xy:n[2]}:{xx:n[0],yy:n[1],zz:n[2],xy:n[3],...(n[4]!==undefined?{yz:n[4]}:{}),...(n[5]!==undefined?{xz:n[5]}:{})};
         }else layout=field.components===9?"full3x3":field.components===4?"full2x2":(()=>{throw new Error("A full tensor has 4 or 9 components; use Custom indices.");})();
         applyRecipe(buildPlotPreset("tensorInvariants",{path:ctx.path,variable:field.variable,kind:field.kind,submodelpart:ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path,layout,shear:presetTensorShear,invariants:[presetTensorInvariant],operation:"mean"}));
+      }else if(presetId==="fieldDistribution"){
+        if(!field)throw new Error("Choose a Quantity first.");
+        applyRecipe(buildPlotPreset("fieldDistribution",{path:ctx.path,variable:field.variable,kind:field.kind,components:field.components,component:field.components>1?(component==="magnitude"?"magnitude":component):undefined,timeStep:ctx.hasTimeline?context?.frameIndex:undefined}));
+      }else if(presetId==="tensorComponents"){
+        if(!field||field.components<2)throw new Error("Choose a vector or tensor Quantity (2 or more components) first.");
+        const part=ctx.parts.some(p=>p.path===presetTensorPart)?presetTensorPart:ctx.parts[0].path;
+        applyRecipe(buildPlotPreset("tensorComponents",{path:ctx.path,variable:field.variable,kind:field.kind,submodelpart:part,width:field.components,operation:"mean"}));
+      }else if(presetId==="heatFluxBalance"){
+        const f=field&&field.kind==="Nodal"&&field.components>=2?field:ctx.fields.find(x=>x.kind==="Nodal"&&x.components>=2);
+        if(!f)throw new Error("Choose a nodal vector Quantity (heat flux) first.");
+        const section=presetSections[0]??ctx.parts[0].path;
+        applyRecipe(buildPlotPreset("heatFluxBalance",{path:ctx.path,variable:f.variable,sections:[section]}));
+      }else if(presetId==="worstUtilisation"){
+        const regions=presetRegion?[presetRegion]:ctx.parts.map(p=>p.path);
+        applyRecipe(buildPlotPreset("worstUtilisation",{path:ctx.path,regions,variable:"UTILISATION",kind:"Elemental",timeStep:ctx.hasTimeline?context?.frameIndex:undefined}));
+      }else if(presetId==="tableRelationship"){
+        if(!presetTablePath.trim())throw new Error("Give the table file path first.");
+        applyRecipe(buildPlotPreset("tableRelationship",{path:presetTablePath.trim(),x:presetTableX.trim(),y:presetTableY.trim()}));
       }else{
         const f=field&&field.kind==="Elemental"&&field.components===1?field:elemental[0];
         applyRecipe(buildPlotPreset("volumeTotal",{path:ctx.path,variable:f.variable,regions:presetRegion?[presetRegion]:[],scope:ctx.hasTimeline?scope:"current"}));
@@ -220,14 +254,14 @@ function renderActions(){
 function chooseChart(family:PlotFamily){recipe.presentation.family=family;chartChosen=true;pickerOpen=false;renderConfig();schedule();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();}
 function renderChartTools(){
   const tools=root.querySelector<HTMLElement>("#plot-chart-tools");if(!tools)return;tools.textContent="";
-  const p=recipe.presentation,choice=CHART_CHOICES.find(c=>c.family===p.family)!;
+  const p=recipe.presentation,choice=chartChoices().find(c=>c.family===p.family)!;
   const bar=document.createElement("div");bar.className="plot-chart-heading";tools.appendChild(bar);
   const trigger=button(bar,choice.label,()=>{pickerOpen=!pickerOpen;renderChartTools();root.querySelector<HTMLElement>(pickerOpen?`#plot-type-picker [data-family="${p.family}"]`:"#plot-type-toggle")?.focus();},choice.icon);trigger.id="plot-type-toggle";trigger.setAttribute("aria-label",tr("Chart type"));trigger.title=`Chart type: ${choice.label}. ${choice.hint}`;trigger.setAttribute("aria-expanded",String(pickerOpen));trigger.setAttribute("aria-controls","plot-type-picker");trigger.insertAdjacentHTML("beforeend",glyph("chevronDown"));
   const title=document.createElement("span");title.className="plot-heading-title";title.textContent=p.title;title.title=p.title;bar.appendChild(title);
   const picker=document.createElement("div");picker.id="plot-type-picker";picker.hidden=!pickerOpen;picker.setAttribute("role","group");picker.setAttribute("aria-label",tr("Chart types"));tools.appendChild(picker);
-  for(const [i,c] of CHART_CHOICES.entries()){
+  for(const [i,c] of chartChoices().entries()){
     const b=button(picker,c.label,()=>chooseChart(c.family),c.icon);b.dataset.family=c.family;b.title=c.hint;b.setAttribute("aria-pressed",String(c.family===p.family));b.tabIndex=c.family===p.family?0:-1;
-    b.addEventListener("keydown",e=>{if(e.key==="Escape"){pickerOpen=false;renderChartTools();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();e.stopPropagation();}else if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();const columns=getComputedStyle(picker).gridTemplateColumns.split(" ").length;const next=e.key==="Home"?0:e.key==="End"?CHART_CHOICES.length-1:(i+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:e.key==="ArrowUp"?-columns:columns)+CHART_CHOICES.length)%CHART_CHOICES.length;picker.querySelectorAll<HTMLButtonElement>("button").forEach(item=>item.tabIndex=-1);const target=picker.querySelectorAll<HTMLButtonElement>("button")[next];target.tabIndex=0;target.focus();}});
+    b.addEventListener("keydown",e=>{if(e.key==="Escape"){pickerOpen=false;renderChartTools();root.querySelector<HTMLElement>("#plot-type-toggle")?.focus();e.stopPropagation();}else if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();const columns=getComputedStyle(picker).gridTemplateColumns.split(" ").length;const choices=chartChoices();const next=e.key==="Home"?0:e.key==="End"?choices.length-1:(i+(e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:e.key==="ArrowUp"?-columns:columns)+choices.length)%choices.length;picker.querySelectorAll<HTMLButtonElement>("button").forEach(item=>item.tabIndex=-1);const target=picker.querySelectorAll<HTMLButtonElement>("button")[next];target.tabIndex=0;target.focus();}});
   }
   const controls=document.createElement("div");controls.id="plot-style-controls";tools.appendChild(controls);
   if(p.family==="polar"){select(controls,"Angle unit (X column)",p.angleUnit??"deg",[{value:"deg",label:"Degrees"},{value:"rad",label:"Radians"}],v=>{p.angleUnit=v as typeof p.angleUnit;});select(controls,"Drawing",p.lineMode??"lines+markers",[{value:"lines",label:"Lines only"},{value:"lines+markers",label:"Lines + markers"}],v=>{p.lineMode=v as typeof p.lineMode;});}
@@ -249,7 +283,7 @@ function renderConfig(){
   config.textContent="";
   if(options.embedded){button(config,"Add source",addSource);button(config,"Add series",()=>addSeries());}
   const p=recipe.presentation,panel=section("Presentation");
-  select(panel,"Plot type",p.family,CHART_CHOICES.map(c=>({value:c.family,label:c.label})),v=>chooseChart(v as PlotFamily));
+  select(panel,"Plot type",p.family,chartChoices().map(c=>({value:c.family,label:c.label})),v=>chooseChart(v as PlotFamily));
    input(panel,"Title",p.title,v=>{p.title=v;renderChartTools();schedule();});input(panel,"X label",p.xLabel??"",v=>{p.xLabel=v;schedule();});input(panel,"Y label",p.yLabel??"",v=>{p.yLabel=v;schedule();});
   for(const axis of ["x","y"] as const){select(panel,`${axis.toUpperCase()} scale`,p[`${axis}Scale`]??"linear",choices(["linear","log"]),v=>{p[`${axis}Scale`]=v as "linear"|"log";schedule();});input(panel,`${axis.toUpperCase()} limits`,p[`${axis}Range`]?.join(", ")??"",v=>{p[`${axis}Range`]=v.trim()?v.split(",").map(Number) as [number,number]:undefined;schedule();});}
   select(panel,"Panels",String(p.panels??1),choices(["1","2","4"]),v=>{p.panels=Number(v) as 1|2|4;for(const s of recipe.series)if((s.panel??0)>=p.panels)s.panel=0;schedule();});
@@ -289,7 +323,7 @@ function renderConfig(){
       input(box,"Frame index",s.timeStep===undefined?"":String(s.timeStep),v=>{s.timeStep=v.trim()?Number(v):undefined;});input(box,"Physical times",s.times?.join(",")??"",v=>{s.times=v.trim()?v.split(",").map(Number):undefined;});input(box,"Time unit",s.timeUnit??"",v=>{s.timeUnit=v||undefined;});if(!s.run)input(box,"Run label (unverified)",s.runId??"",v=>{s.runId=v||undefined;});
       select(box,"Association",s.kind,choices(["Nodal","Elemental","Conditional"]),v=>{s.kind=v as typeof s.kind;});input(box,"Field",s.variable,v=>{s.variable=v;});input(box,"SubModelPart",s.submodelpart??"",v=>{s.submodelpart=v||undefined;});select(box,"Operation",s.operation,REGION_OPERATIONS.map(v=>({value:v,label:operationLabels[v]})),v=>{s.operation=v as typeof s.operation;});select(box,"Scope",s.scope,choices(["current","history"]),v=>{s.scope=v as typeof s.scope;});select(box,"Normals",s.orientation??"outward",choices(["outward","winding"]),v=>{s.orientation=v as "outward"|"winding";orientation=s.orientation;});input(box,"Pressure offset",String(s.pressureOffset??0),v=>{s.pressureOffset=Number(v);pressureOffset=s.pressureOffset;},"number");input(box,"Moment origin XYZ",s.referencePoint?.join(",")??"",v=>{s.referencePoint=v.trim()?v.split(",").map(Number) as [number,number,number]:undefined;});input(box,"2D thickness",s.thickness===undefined?"":String(s.thickness),v=>{s.thickness=v.trim()?Number(v):undefined;},"number");input(box,"Density kg/m³",s.pressureDensity===undefined?"":String(s.pressureDensity),v=>{s.pressureDensity=v.trim()?Number(v):undefined;},"number");
     } else if(s.type==="probe") {
-      input(box,"Nodal field",s.variable,v=>{s.variable=v;});input(box,"Endpoints (x y z;…)",s.points.map(p=>p.join(" ")).join("; "),v=>{s.points=v.split(";").map(p=>p.trim().split(/\s+/).map(Number) as [number,number,number]);});input(box,"Samples",String(s.samples??101),v=>{s.samples=Number(v);},"number");
+      input(box,"Nodal field",s.variable,v=>{s.variable=v;});if("circle" in s&&s.circle){const c=s.circle;input(box,"Center (x y z)",c.center.join(" "),v=>{c.center=v.trim().split(/\s+/).map(Number) as [number,number,number];});input(box,"Axis (x y z)",c.axis.join(" "),v=>{c.axis=v.trim().split(/\s+/).map(Number) as [number,number,number];});input(box,"Radius",String(c.radius),v=>{c.radius=Number(v);},"number");input(box,"Start angle (deg)",String(c.startAngleDegrees??0),v=>{c.startAngleDegrees=Number(v);},"number");input(box,"Samples",String(s.samples??360),v=>{s.samples=Number(v);},"number");}else if("points" in s){input(box,"Endpoints (x y z;…)",s.points.map(p=>p.join(" ")).join("; "),v=>{s.points=v.split(";").map(p=>p.trim().split(/\s+/).map(Number) as [number,number,number]);});input(box,"Samples",String(s.samples??101),v=>{s.samples=Number(v);},"number");}
       input(box,"Frame index",s.timeStep===undefined?"":String(s.timeStep),v=>{s.timeStep=v.trim()?Number(v):undefined;s.followTimeline=false;followBindings.delete(s.id);renderQuick();});
       if(options.embedded)followControl(box,s);
     }

@@ -21,6 +21,7 @@ import {
 } from "./parser/problemZip";
 import { collectProblemFiles } from "./problemFiles";
 import { meshioPackageVersion } from "./parser/meshio";
+import { t } from "./parser/i18n/runtime";
 
 const MDPA_VIEW_TYPE = "kratos.mdpaPreview";
 const VTK_VIEW_TYPE = "kratos.vtkPreview";
@@ -71,7 +72,7 @@ export async function saveProblem(ctx: ProblemContext, to?: string, overwrite?: 
     ({ files, manifest } = await collectProblemFiles(ctx.fsPath, opsJson, vscode.workspace.getConfiguration("kratos.export").get<import("./parser/exportReport").ProvenanceMode>("provenance", "auto")));
   } catch (err) {
     vscode.window.showErrorMessage(
-      `Cannot read ${meshName}: ${err instanceof Error ? err.message : String(err)}`
+      t("Cannot read {file}: {err}", { file: meshName, err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
@@ -84,8 +85,8 @@ export async function saveProblem(ctx: ProblemContext, to?: string, overwrite?: 
   } else {
     dest = await vscode.window.showSaveDialog({
       defaultUri: vscode.Uri.file(path.join(dir, `${stem}.kratosproblem.zip`)),
-      filters: { "Problem archive": ["zip"] },
-      title: "Save Problem",
+      filters: { [t("Problem archive")]: ["zip"] },
+      title: t("Save Problem"),
     });
   }
   if (!dest) return;
@@ -93,12 +94,12 @@ export async function saveProblem(ctx: ProblemContext, to?: string, overwrite?: 
     await fs.promises.writeFile(dest.fsPath, buildProblemZip(manifest, files));
   } catch (err) {
     vscode.window.showErrorMessage(
-      `Could not write the archive: ${err instanceof Error ? err.message : String(err)}`
+      t("Could not write the archive: {err}", { err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
   vscode.window.showInformationMessage(
-    `Saved problem (${files.length} file(s)) to ${path.basename(dest.fsPath)}.`
+    t("Saved problem ({n} file(s)) to {file}.", { n: files.length, file: path.basename(dest.fsPath) })
   );
 }
 
@@ -127,13 +128,13 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
   if (opts?.file) {
     const r = resolveCommandPath(opts.file, base, { ext: ".zip" });
     if (!r.ok) { vscode.window.showWarningMessage(r.reason); return; }
-    if (!fs.existsSync(r.path)) { vscode.window.showWarningMessage(`${r.path} does not exist.`); return; }
+    if (!fs.existsSync(r.path)) { vscode.window.showWarningMessage(t("{path} does not exist.", { path: r.path })); return; }
     zipPath = r.path;
   } else {
     const picks = await vscode.window.showOpenDialog({
       canSelectMany: false,
-      filters: { "Problem archive": ["zip"], "All files": ["*"] },
-      title: "Load Problem",
+      filters: { [t("Problem archive")]: ["zip"], [t("All files")]: ["*"] },
+      title: t("Load Problem"),
     });
     if (!picks || picks.length === 0) return;
     zipPath = picks[0].fsPath;
@@ -144,13 +145,13 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
     parsed = parseProblemZip(await fs.promises.readFile(zipPath));
   } catch (err) {
     vscode.window.showErrorMessage(
-      `Could not read the archive: ${err instanceof Error ? err.message : String(err)}`
+      t("Could not read the archive: {err}", { err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
   for (const w of parsed.warnings) vscode.window.showWarningMessage(w);
   if (!parsed.mesh) {
-    vscode.window.showErrorMessage("The archive contains no mesh file to open.");
+    vscode.window.showErrorMessage(t("The archive contains no mesh file to open."));
     return;
   }
 
@@ -165,8 +166,8 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
       canSelectFiles: false,
       canSelectFolders: true,
       defaultUri: vscode.Uri.file(path.dirname(zipPath)),
-      openLabel: "Extract Here",
-      title: "Choose the Folder to Extract the Problem Into",
+      openLabel: t("Extract Here"),
+      title: t("Choose the Folder to Extract the Problem Into"),
     });
     if (!destPick || destPick.length === 0) return;
     destDir = destPick[0].fsPath;
@@ -178,26 +179,28 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
   );
   const unsafe = toWrite.filter((e) => !isSafeEntryName(e.name));
   if (unsafe.length > 0) {
+    const unsafeNames = unsafe.map((e) => e.name).slice(0, 3).join(", ");
     vscode.window.showWarningMessage(
-      `Skipping ${unsafe.length} entr${unsafe.length === 1 ? "y" : "ies"} with unsafe path(s): ` +
-        unsafe.map((e) => e.name).slice(0, 3).join(", ")
+      unsafe.length === 1
+        ? t("Skipping {n} entry with unsafe path(s): {list}", { n: unsafe.length, list: unsafeNames })
+        : t("Skipping {n} entries with unsafe path(s): {list}", { n: unsafe.length, list: unsafeNames })
     );
   }
   const safe = toWrite.filter((e) => isSafeEntryName(e.name));
   if (safe.length === 0) {
-    vscode.window.showErrorMessage("The archive contains no extractable files.");
+    vscode.window.showErrorMessage(t("The archive contains no extractable files."));
     return;
   }
 
   const existing = safe.filter((e) => fs.existsSync(path.join(destDir, e.name)));
   if (existing.length > 0) {
+    const overwriteLabel = t("Overwrite");
     const choice = await vscode.window.showWarningMessage(
-      `${existing.length} file(s) already exist in ${path.basename(destDir) || destDir} ` +
-        `(e.g. ${existing[0].name}). Overwrite them?`,
+      t("{n} file(s) already exist in {dir} (e.g. {name}). Overwrite them?", { n: existing.length, dir: path.basename(destDir) || destDir, name: existing[0].name }),
       { modal: true },
-      "Overwrite"
+      overwriteLabel
     );
-    if (choice !== "Overwrite") return;
+    if (choice !== overwriteLabel) return;
   }
 
   try {
@@ -208,7 +211,7 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
     }
   } catch (err) {
     vscode.window.showErrorMessage(
-      `Extraction failed: ${err instanceof Error ? err.message : String(err)}`
+      t("Extraction failed: {err}", { err: err instanceof Error ? err.message : String(err) })
     );
     return;
   }
@@ -228,13 +231,13 @@ export async function loadProblem(opts?: { open?: boolean; file?: string; into?:
   const meshUri = vscode.Uri.file(meshFsPath);
   if (opts?.open === false) {
     vscode.window.showInformationMessage(
-      `Loaded problem: extracted ${safe.length} file(s) to ${destDir}.`
+      t("Loaded problem: extracted {n} file(s) to {dir}.", { n: safe.length, dir: destDir })
     );
     return meshUri;
   }
   await vscode.commands.executeCommand("vscode.openWith", meshUri, viewType);
   vscode.window.showInformationMessage(
-    `Loaded problem: extracted ${safe.length} file(s) to ${destDir}.`
+    t("Loaded problem: extracted {n} file(s) to {dir}.", { n: safe.length, dir: destDir })
   );
   return meshUri;
 }

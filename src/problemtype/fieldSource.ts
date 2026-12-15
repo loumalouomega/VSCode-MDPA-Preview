@@ -1,7 +1,8 @@
 /**
- * Initial conditions from a field, an expression or another mesh (roadmap item 58).
+ * Initial conditions from a field, an expression or another mesh (roadmap item 58),
+ * generalized to any condition value in item 92.
  *
- * An initial-category assignment (interval INITIAL) may hold, instead of a
+ * Any scalar/vector3 assignment value may hold, instead of a
  * constant, three things:
  *  - (a) an expression in x, y, z — item 56's evaluator already passes a free
  *    x/y/z/t text through on temporal fields, and every initial value field is
@@ -21,8 +22,10 @@
  *
  * The generator writes the sampled values as NodalData in the case's own
  * input (`<stem>_case.mdpa`, never the user's file), omits the Assign process
- * for those assignments, records the source file's hash in the preparation
- * record and never reads the source again at run time.
+ * for those assignments (item 58: the value lives in the mesh; item 92: the
+ * sampled Nodal field is the from-field input the run reads), records the
+ * source file's hash in the preparation record and never reads the source
+ * again at run time.
  *
  * Pure module: no vscode / DOM / fs imports. File loading and sampling live in
  * `fieldSourceResolve.ts` (which owns fs); this file validates the marker and
@@ -114,10 +117,10 @@ function valueFieldOf(cond: ConditionSpec): FieldSpec | undefined {
 }
 
 /**
- * Collects every field-source marker on initial-category assignments.
- * Refusals name the card: a marker off an initial condition, a whole-vector
- * marker mixed with constants, or a condition whose target variable cannot be
- * established. Malformed markers throw the same way Generate refuses.
+ * Collects every field-source marker on assignments.
+ * Refusals name the card: a whole-vector marker mixed with constants, or a
+ * condition whose target variable cannot be established. Malformed markers
+ * throw the same way Generate refuses.
  */
 export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseState): FieldSourceUse[] {
   const out: FieldSourceUse[] = [];
@@ -128,20 +131,14 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
     const target = targetOf(cond);
     const valueField = valueFieldOf(cond);
     if (!target || !valueField) continue;
-    const isInitial = cond.category === "initial";
     const raw = a.values[valueField.id];
     const usesMarker = (v: JsonValue | undefined): boolean => isFieldSourceValue(v);
     if (valueField.type === "vector3" && Array.isArray(raw)) {
       const markers = (raw as JsonValue[]).map((c, i) => (usesMarker(c) ? i : -1)).filter((i) => i >= 0);
       if (markers.length === 0) continue;
-      if (!isInitial) {
-        throw new Error(
-          `${cond.label} on ${a.smpPath}: a field source is only accepted on initial conditions — this condition's process takes a constant, function or table.`
-        );
-      }
       if (markers.length < (raw as JsonValue[]).length) {
         throw new Error(
-          `${cond.label} on ${a.smpPath}: a vector initial condition takes one field source for the whole vector, not a mix of field sources and constants.`
+          `${cond.label} on ${a.smpPath}: a vector condition takes one field source for the whole vector, not a mix of field sources and constants.`
         );
       }
       for (const i of markers) {
@@ -160,11 +157,6 @@ export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseSta
       continue;
     }
     if (!usesMarker(raw as JsonValue | undefined)) continue;
-    if (!isInitial) {
-      throw new Error(
-        `${cond.label} on ${a.smpPath}: a field source is only accepted on initial conditions — this condition's process takes a constant, function or table.`
-      );
-    }
     const comps = valueField.type === "vector3" ? 3 : 1;
     const where = `${cond.label} on ${a.smpPath}: ${valueField.label}`;
     out.push({

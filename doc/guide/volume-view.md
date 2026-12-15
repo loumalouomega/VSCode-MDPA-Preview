@@ -15,6 +15,6 @@ A thin outline frames the lattice in every mode.
 
 ## What it does not do
 
-It is display only. The cells, the fields and every export are the mesh you opened; edits you apply still act on that mesh. Rebuilding the scene (an edit, a new time step, a layout change) switches the view back to Surface because it belongs to one pane's renderer. Clicking to inspect an entity is a surface-view feature.
+It is display only. The cells, the fields and every export are the mesh you opened; edits you apply still act on that mesh. The mode, scalar, colormap, opacity curve, slices and iso values are kept in the saved view and restored after a rebuild or layout change. Clicking to inspect an entity is a surface-view feature.
 
 The decisions and measurements behind this, and the vtk.js modules that were evaluated and left out, are in the repository's `doc/vtk-js-evaluation.md`.

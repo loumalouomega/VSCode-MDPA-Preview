@@ -36,6 +36,7 @@ import { gridRowsToText, isTableValue, tableRowsForGrid, tableValueProblem } fro
 import { sampleKratosFunction } from "../src/problemtype/caseExpressions";
 import { isFieldSourceValue } from "../src/problemtype/fieldSource";
 import { supportsStages, stageLabel, stageChoices } from "../src/problemtype/multistage";
+import { applyHandoffSuggestions, type HandoffSuggestionsReport } from "../src/problemtype/handoffSuggestions";
 
 /** The resolved form a generated case writes: Kratos' `{name: "csv_table", filename, …}`. */
 function isCsvTableValue(v: JsonValue | undefined): boolean {
@@ -127,16 +128,48 @@ function currentDecl(): ProblemtypeDeclaration | undefined {
   return catalog.find((e) => e.decl && e.decl.id === state?.problemtypeId)?.decl;
 }
 
+/** The declaration + working case state, for the viewer's condition glyphs (roadmap item 100). */
+export function currentProblemtypeDecl(): ProblemtypeDeclaration | undefined {
+  return currentDecl();
+}
+export function currentCaseState(): CaseState | undefined {
+  return state;
+}
+
+/** Notified (debounced with the send) whenever the working state changes. */
+let caseStateListener: (() => void) | undefined;
+export function setCaseStateListener(fn: (() => void) | undefined): void {
+  caseStateListener = fn;
+}
+
+function notifyCaseChanged(): void {
+  caseStateListener?.();
+}
+
+/** Preview button handler (roadmap item 100), registered by the viewer page. */
+let conditionPreviewHandler: ((assignment: Assignment) => void) | undefined;
+export function setConditionPreviewHandler(fn: ((assignment: Assignment) => void) | undefined): void {
+  conditionPreviewHandler = fn;
+}
+
+/** Glyphs toggle handler (roadmap item 100), registered by the viewer page. */
+let conditionGlyphsToggleHandler: ((on: boolean) => void) | undefined;
+export function setConditionGlyphsToggleHandler(fn: ((on: boolean) => void) | undefined): void {
+  conditionGlyphsToggleHandler = fn;
+}
+
 /** Posts the working state (debounced) so the host persists the case file. */
 function scheduleSend(): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = setTimeout(sendStateNow, 300);
+  notifyCaseChanged();
 }
 
 function sendStateNow(): void {
   if (sendDebounce) clearTimeout(sendDebounce);
   sendDebounce = undefined;
   if (state) post({ type: "ptState", state });
+  notifyCaseChanged();
 }
 
 /** Wires the static skeleton. Safe to call once after the DOM is ready. */
@@ -612,9 +645,9 @@ function fieldSourceField(
   const wrap = document.createElement("div");
   wrap.className = "edit-field pt-field pt-field-source";
   wrap.dataset.field = f.id;
-  wrap.title = "Sampled at generate time from a Nodal field of a result file; written as NodalData in the case mesh.";
+  wrap.title = t("Sampled at generate time from a Nodal field of a result file; written as NodalData in the case mesh.");
   const caption = document.createElement("span");
-  caption.textContent = `${f.label} (from field)`;
+  caption.textContent = t("{label} (from field)", { label: f.label });
   wrap.appendChild(caption);
   const spec = marker.fieldSource;
   // Every commit re-reads all three live controls: the form never re-renders
@@ -626,15 +659,15 @@ function fieldSourceField(
   fileInput.className = "edit-num edit-num-wide";
   fileInput.placeholder = "source.vtu / result.mdpa";
   fileInput.value = typeof spec.file === "string" ? spec.file : "";
-  fileInput.title = "file";
-  fileInput.setAttribute("aria-label", "file");
+  fileInput.title = t("file");
+  fileInput.setAttribute("aria-label", t("file"));
   const fieldInput = document.createElement("input");
   fieldInput.type = "text";
   fieldInput.className = "edit-num edit-num-wide";
   fieldInput.placeholder = "TEMPERATURE";
   fieldInput.value = typeof spec.field === "string" ? spec.field : "";
-  fieldInput.title = "field";
-  fieldInput.setAttribute("aria-label", "field");
+  fieldInput.title = t("field");
+  fieldInput.setAttribute("aria-label", t("field"));
   const match = document.createElement("select");
   match.className = "edit-sel";
   for (const m of ["spatial", "same"]) {
@@ -667,15 +700,15 @@ function fieldSourceField(
   row("field", fieldInput);
   const matchLab = document.createElement("span");
   matchLab.className = "pt-unit";
-  matchLab.textContent = "match";
+  matchLab.textContent = t("match");
   match.addEventListener("change", commit);
   wrap.appendChild(match);
   wrap.appendChild(matchLab);
   const constant = document.createElement("button");
   constant.type = "button";
   constant.className = "panel-btn";
-  constant.textContent = "Constant…";
-  constant.title = "Replace the field source with a constant";
+  constant.textContent = t("Constant…");
+  constant.title = t("Replace the field source with a constant");
   constant.addEventListener("click", () => {
     onChange(f.type === "vector3" ? ([0, 0, 0] as unknown as JsonValue) : (0 as unknown as JsonValue));
     render();
@@ -691,7 +724,7 @@ function fieldInput(
   onChange: (v: JsonValue) => void,
   allowFieldSource = false
 ): HTMLElement {
-  // An initial value sampled from a field (`{"fieldSource": {...}}`, item 58):
+  // A value sampled from a field (`{"fieldSource": {...}}`, items 58, 92):
   // the row carries a small form (file, field, match) instead of the number
   // input, with a Constant… way out. Vector whole-markers land here too.
   if ((f.type === "number" || f.type === "int" || f.type === "vector3") && isFieldSourceValue(value)) {
@@ -771,8 +804,8 @@ function fieldInput(
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
-      btn.textContent = "From field…";
-      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.textContent = t("From field…");
+      btn.title = t("Sample this value from a Nodal field of a result file");
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -900,8 +933,8 @@ function fieldInput(
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "panel-btn";
-      btn.textContent = "From field…";
-      btn.title = "Sample this initial value from a Nodal field of a result file";
+      btn.textContent = t("From field…");
+      btn.title = t("Sample this value from a Nodal field of a result file");
       btn.addEventListener("click", () => {
         onChange({ fieldSource: { file: "", field: "", match: "spatial" } } as unknown as JsonValue);
         render();
@@ -1179,7 +1212,7 @@ function renderSections(decl: ProblemtypeDeclaration): void {
     if (layout.advanced.length > 0) {
       const { group, body: gbody } = groupBlock({
         key: `${decl.id}:section:${s.id}:advanced`,
-        title: "Advanced",
+        title: t("Advanced"),
         collapsed: true,
         icon: "ptSolver",
       });
@@ -1740,7 +1773,8 @@ function appliedRow(
   icon?: string,
   onEdit?: () => void,
   customField?: (f: FieldSpec) => HTMLElement | undefined,
-  allowFieldSource = false
+  allowFieldSource = false,
+  onPreview?: () => void
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = "pt-assign";
@@ -1771,7 +1805,17 @@ function appliedRow(
   del.textContent = "×";
   del.title = t("Remove");
   del.addEventListener("click", onDelete);
-  head.append(label, path, del);
+  head.append(label, path);
+  if (onPreview) {
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "panel-btn";
+    prev.textContent = t("Preview");
+    prev.title = t("Show the values this condition will write, at the case end time (display only)");
+    prev.addEventListener("click", onPreview);
+    head.appendChild(prev);
+  }
+  head.appendChild(del);
   box.appendChild(head);
   for (const f of fields) {
     if (values[f.id] === undefined) values[f.id] = fieldDefault(f);
@@ -1969,7 +2013,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const { form, body } = cardBlock({
     key: `${decl.id}:conditions`,
-    title: "Conditions",
+    title: t("Conditions"),
     icon: "condition",
     count: total,
   });
@@ -1987,6 +2031,17 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
       }
     )
   );
+  if (conditionGlyphsToggleHandler) {
+    const toggleRow = document.createElement("label");
+    toggleRow.className = "edit-check";
+    const ck = document.createElement("input");
+    ck.type = "checkbox";
+    ck.id = "pt-glyphs-toggle";
+    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, gravity, inlet/outlet). Display only.");
+    ck.addEventListener("change", () => conditionGlyphsToggleHandler?.(ck.checked));
+    toggleRow.append(ck, document.createTextNode(t("Show conditions on model")));
+    body.appendChild(toggleRow);
+  }
   let shown = 0;
   for (const branch of branches) {
     const rows = state.assignments
@@ -2002,12 +2057,13 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
     });
     for (const { a, i, cond } of rows) {
       pendingCardTag = { conditionId: a.conditionId };
+      const previewable = !!conditionPreviewHandler && cond!.fields.some((f) => f.id === "value" || f.id === "modulus");
       gbody.appendChild(
         appliedRow(cond!.label, a.smpPath, cond!.fields, a.values, () => {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon, undefined, undefined, cond!.category === "initial")
+        }, cond!.icon ?? branch.icon, undefined, undefined, true, previewable ? () => conditionPreviewHandler?.(a) : undefined)
       );
     }
     body.appendChild(group);
@@ -2049,7 +2105,7 @@ function renderMaterials(decl: ProblemtypeDeclaration): void {
   if (decl.materialLaws.length === 0) return;
   const { form, body } = cardBlock({
     key: `${decl.id}:materials`,
-    title: "Materials",
+    title: t("Materials"),
     icon: "material",
     count: state.materials.length,
   });
@@ -2367,7 +2423,7 @@ function renderOutput(decl: ProblemtypeDeclaration): void {
   host.appendChild(stageCaption("Results", "results"));
   const { form, body } = cardBlock({
     key: `${decl.id}:output`,
-    title: "Output",
+    title: t("Output"),
     icon: "field",
     collapsed: true,
   });
@@ -3091,6 +3147,9 @@ let preflightTargetHandler: (target: PreflightTarget) => void = () => {};
 /** The Preflight card starts open and remembers the user's choice across updates. */
 let preflightOpen = true;
 let lastPreflight: { counts: Record<string, number>; findings: PreflightFinding[] } | undefined;
+/** Handoff banner Review list open state (roadmap item 72). */
+let handoffReviewOpen = false;
+let lastHandoff: HandoffSuggestionsReport | undefined;
 
 /** Lets the host page decide what "show me that part" means (frame its outline layer). */
 export function setPreflightFrameHandler(handler: (smpPath: string) => void): void {
@@ -3205,11 +3264,14 @@ export function setProblemtypePreflight(msg: {
   active?: boolean;
   counts?: Record<string, number>;
   findings?: PreflightFinding[];
+  handoffSuggestions?: HandoffSuggestionsReport;
 }): void {
   const box = el("pt-preflight");
   if (!box) return;
   const findings = msg.findings ?? [];
   lastPreflight = msg.active ? { counts: msg.counts ?? {}, findings } : undefined;
+  if (msg.handoffSuggestions) lastHandoff = msg.handoffSuggestions;
+  else if (msg.active) lastHandoff = undefined;
   if (!msg.active) {
     box.replaceChildren();
     box.hidden = true;
@@ -3236,8 +3298,14 @@ export function setProblemtypePreflight(msg: {
   head.appendChild(summary);
   head.addEventListener("click", () => {
     preflightOpen = !preflightOpen;
-    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight });
+    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
   });
+  const children: HTMLElement[] = [head];
+  const handoff = msg.handoffSuggestions ?? lastHandoff;
+  if (handoff && (handoff.suggestions.length > 0 || handoff.unusedRoles.length > 0)) {
+    children.push(buildHandoffBanner(handoff));
+    if (handoffReviewOpen) children.push(buildHandoffReview(handoff));
+  }
   const rows = document.createElement("div");
   rows.className = "pt-preflight-rows";
   rows.hidden = !preflightOpen;
@@ -3267,7 +3335,67 @@ export function setProblemtypePreflight(msg: {
     }
     rows.appendChild(row);
   }
-  box.replaceChildren(head, rows);
+  children.push(rows);
+  box.replaceChildren(...children);
   box.hidden = false;
   applyConflictBadges();
+}
+
+function buildHandoffBanner(report: HandoffSuggestionsReport): HTMLElement {
+  const banner = document.createElement("div");
+  banner.className = "pt-handoff-banner";
+  const text = document.createElement("span");
+  text.className = "pt-handoff-text";
+  const n = report.suggestions.length;
+  text.textContent = n > 0 ? `${n} assignment${n === 1 ? "" : "s"} suggested by the CAD model` : "CAD model roles need review";
+  banner.appendChild(text);
+  if (n > 0) {
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "pt-handoff-apply";
+    apply.textContent = t("Apply");
+    apply.title = t("Apply all suggested assignments (ordinary assignments afterwards)");
+    apply.addEventListener("click", () => {
+      const decl = currentDecl();
+      if (!decl || !state) return;
+      const out = applyHandoffSuggestions(state, decl, report);
+      state = out.state;
+      scheduleSend();
+      render();
+    });
+    banner.appendChild(apply);
+  }
+  const review = document.createElement("button");
+  review.type = "button";
+  review.className = "pt-handoff-review";
+  review.textContent = handoffReviewOpen ? t("Hide") : t("Review");
+  review.title = t("List each suggestion and each unused role");
+  review.addEventListener("click", () => {
+    handoffReviewOpen = !handoffReviewOpen;
+    if (lastPreflight) setProblemtypePreflight({ active: true, ...lastPreflight, ...(lastHandoff ? { handoffSuggestions: lastHandoff } : {}) });
+  });
+  banner.appendChild(review);
+  return banner;
+}
+
+function buildHandoffReview(report: HandoffSuggestionsReport): HTMLElement {
+  const list = document.createElement("div");
+  list.className = "pt-handoff-review-list";
+  for (const s of report.suggestions) {
+    const row = document.createElement("div");
+    row.className = "pt-handoff-row";
+    const desc = document.createElement("span");
+    let extra = "";
+    if (s.kind === "material" && s.densityMismatch) extra = ` (density mismatch: manifest ${s.densityMismatch.manifest} vs preset ${s.densityMismatch.preset})`;
+    desc.textContent = `${s.description}${extra}`;
+    row.appendChild(desc);
+    list.appendChild(row);
+  }
+  for (const u of report.unusedRoles) {
+    const row = document.createElement("div");
+    row.className = "pt-handoff-row unused";
+    row.textContent = `Unused role "${u.role}" on ${u.part}: ${u.reason}`;
+    list.appendChild(row);
+  }
+  return list;
 }

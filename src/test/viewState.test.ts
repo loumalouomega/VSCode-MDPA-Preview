@@ -404,6 +404,26 @@ test("explode round-trips, rejects bad values and displaces other expansion view
   assert.ok(both.view.explode && !both.view.sector);
 });
 
+test("volume round-trips and rejects bad values (roadmap item 71b)", () => {
+  const v = validateViewState({
+    volume: { scalar: "T", mode: "volume", colormap: "Viridis", opacity: [{ x: 0, a: 0 }, { x: 1, a: 1 }], slice: [1, 2, 3], sliceOn: [true, false, true], isoValues: [0.5] },
+  }).view;
+  assert.deepEqual(v.volume?.mode, "volume");
+  assert.deepEqual(serializeViewState(v).volume, v.volume);
+  assert.equal("volume" in serializeViewState(emptyViewState()), false);
+  assert.equal(validateViewState({ volume: { mode: "bogus" } }).view.volume, undefined);
+});
+
+test("timeExtrude round-trips and wins over other expansions (roadmap item 82)", () => {
+  const v = validateViewState({ timeExtrude: { scale: 2, stride: 2 } }).view;
+  assert.deepEqual(v.timeExtrude, { scale: 2, stride: 2 });
+  assert.deepEqual(serializeViewState(v).timeExtrude, { scale: 2, stride: 2 });
+  assert.equal("timeExtrude" in serializeViewState(emptyViewState()), false);
+  assert.equal(validateViewState({ timeExtrude: { scale: 0 } }).view.timeExtrude, undefined);
+  const both = validateViewState({ explode: { factor: 1 }, timeExtrude: { scale: 1 } });
+  assert.ok(both.view.timeExtrude && !both.view.explode);
+});
+
 test("labels round-trip and reject bad values", () => {
   const v = validateViewState({ labels: { target: "element", source: "smp" } }).view;
   assert.deepEqual(v.labels, { target: "element", source: "smp" });

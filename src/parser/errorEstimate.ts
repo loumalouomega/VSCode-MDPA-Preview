@@ -41,6 +41,7 @@
 
 import { MdpaModel, MdpaDiagnostic } from "./types";
 import { sanitizeVariable } from "./meshioConvert";
+import { estimateStressErrorModel, type ElasticMaterial } from "./stressError";
 import {
   prepareMeshioOp,
   meshioCorrespondence,
@@ -52,6 +53,7 @@ import {
 
 /** Only `zz` is offered; it is the only estimator upstream implements. */
 export type ErrorEstimateMethod = "zz";
+export type ErrorEstimatePreset = "zz" | "stressError";
 
 /** How to turn the indicator into a 0/1 "refine me" flag. */
 export type ErrorMarking = "none" | "absolute" | "fraction" | "dorfler";
@@ -69,6 +71,8 @@ export const ERROR_MARKED_VARIABLE = "ERROR_MARKED";
 export interface ErrorEstimateParams {
   /** The NODAL field whose approximation error is estimated. */
   variable: string;
+  /** Preset: "zz" (default) or "stressError" (structural energy-norm error, item 107). */
+  preset?: ErrorEstimatePreset;
   method?: ErrorEstimateMethod;
   /**
    * `absolute` thresholds the indicator directly, `fraction` marks that
@@ -78,8 +82,14 @@ export interface ErrorEstimateParams {
   marking?: ErrorMarking;
   /** Meaning depends on `marking`: a threshold, or a fraction in (0, 1]. */
   markingValue?: number;
-  /** Name for the indicator field. Defaults to `ERROR_INDICATOR`. */
+  /** Name for the indicator field. Defaults to `ERROR_INDICATOR` (or `STRESS_ERROR` for stressError). */
   output?: string;
+  /** Explicit elastic materials per Properties id for `stressError`. */
+  materials?: Record<string, ElasticMaterial>;
+  /** For 2D elements in `stressError`: true = plane strain, false (default) = plane stress. */
+  planeStrain?: boolean;
+  /** Share of ||e||^2 above which a cell is flagged as a possible corner singularity. */
+  cornerShareThreshold?: number;
 }
 
 export interface ErrorEstimateResult {
@@ -94,6 +104,12 @@ export interface ErrorEstimateResult {
   numSkipped: number;
   /** Cells the marking policy selected. */
   numMarked: number;
+  /** Relative energy-norm error (%) when preset is "stressError". */
+  relativeErrorPercent?: number;
+  /** High-share element ids beside potential re-entrant corners ("stressError"). */
+  flaggedCornerCells?: number[];
+  /** Advisory note citing SimWB thresholds ("stressError"). */
+  advice?: string;
 }
 
 export async function estimateErrorModel(
@@ -101,6 +117,26 @@ export async function estimateErrorModel(
   params: ErrorEstimateParams,
   diagnostics: MdpaDiagnostic[] = []
 ): Promise<ErrorEstimateResult> {
+  if (params.preset === "stressError") {
+    const r = estimateStressErrorModel(model, {
+      variable: params.variable,
+      materials: params.materials,
+      planeStrain: params.planeStrain,
+      output: params.output,
+      cornerShareThreshold: params.cornerShareThreshold,
+    });
+    return {
+      model: r.model,
+      output: r.output,
+      marked: "",
+      globalError: r.energyError,
+      numSkipped: r.numSkipped,
+      numMarked: 0,
+      relativeErrorPercent: r.relativeErrorPercent,
+      flaggedCornerCells: r.flaggedCornerCells,
+      advice: r.advice,
+    };
+  }
   const noop: ErrorEstimateResult = {
     model,
     output: "",

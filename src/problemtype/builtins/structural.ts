@@ -16,8 +16,9 @@
  */
 
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
-import { STRUCTURAL_MAIN_KRATOS_PY } from "../mainKratosTemplate";
+import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
+import { isTableValue, parseTableText } from "../caseTables";
 import { Assignment, ConditionSpec, FieldSpec, GenContext, JsonObject, JsonValue, MeshNamingEntry, VisibleRule } from "../types";
 import { siblingPathFor } from "../emitLoadConditions";
 import {
@@ -94,6 +95,11 @@ const FORMULATIONS: FormulationSpec[] = [
 /** The values of the given kinds — the pairing rules of the material laws. */
 const ofKind = (...kinds: FormulationKind[]): string[] =>
   FORMULATIONS.filter((f) => kinds.includes(f.kind)).map((f) => f.value);
+
+/** Formulations carrying ROTATION dofs (rigid-link rotation rows, item 95). */
+export const STRUCTURAL_ROTATION_FORMULATIONS: ReadonlySet<string> = new Set(
+  FORMULATIONS.filter((f) => f.rotation === true).map((f) => f.value)
+);
 
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
@@ -175,6 +181,13 @@ const DENSITY = { id: "DENSITY", label: "Density [kg/m³]", type: "number" as co
 const YOUNG = { id: "YOUNG_MODULUS", label: "Young modulus [Pa]", type: "number" as const, default: 2.1e11, unit: "Pa" };
 const POISSON = { id: "POISSON_RATIO", label: "Poisson ratio", type: "number" as const, default: 0.29 };
 const ELASTIC = [DENSITY, YOUNG, POISSON];
+// Thermal laws (ConstitutiveLawsApplication, roadmap item 68): the law's own
+// Check() requires THERMAL_EXPANSION_COEFFICIENT >= 0 and REFERENCE_TEMPERATURE
+// in the material properties, and interpolates nodal TEMPERATURE at the Gauss
+// points. Probe recorded in doc/roadmap.md item 68.
+const THERMAL_EXPANSION = { id: "THERMAL_EXPANSION_COEFFICIENT", label: "Thermal expansion [1/K]", type: "number" as const, default: 1.2e-5, unit: "1/K" };
+const REFERENCE_TEMPERATURE = { id: "REFERENCE_TEMPERATURE", label: "Reference temperature [K]", type: "number" as const, default: 293.15, unit: "K" };
+const THERMAL = [THERMAL_EXPANSION, REFERENCE_TEMPERATURE];
 const THICKNESS = { id: "THICKNESS", label: "Thickness [m]", type: "number" as const, default: 1.0, unit: "m" };
 const CROSS_AREA = { id: "CROSS_AREA", label: "Cross area [m²]", type: "number" as const, default: 1.0, unit: "m²" };
 const I22 = { id: "I22", label: "Bending inertia I22 [m⁴]", type: "number" as const, default: 1.0, unit: "m⁴" };
@@ -559,6 +572,163 @@ export const structural = defineProblemtype(
         interval: INITIAL,
         fixed: false,
       }),
+      scalarConstraint("TEMPERATURE", {
+        id: "temperature",
+        label: "Temperature",
+        unit: "K",
+        dflt: 293.15,
+        category: "initial",
+        icon: "ptInitial",
+        interval: INITIAL,
+        fixed: false,
+        help: "Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.",
+      }),
+      {
+        id: "spring",
+        label: "Spring",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          { id: "stiffness", label: "Stiffness [N/m]", type: "vector3", default: [0, 0, 1000] },
+          { id: "damping", label: "Damping ratio", type: "vector3", default: [0, 0, 0] },
+          { id: "rotationalStiffness", label: "Rotational stiffness [N·m/rad]", type: "vector3", default: [0, 0, 0] },
+          { id: "rotationalDamping", label: "Rotational damping ratio", type: "vector3", default: [0, 0, 0] },
+          { id: "partnerPart", label: "Partner part (blank = ground)", type: "smp" },
+        ],
+        processTemplate: {},
+        help: "SpringDamper elements from this part's nodes to the partner part's nodes (by order), or to a fixed ground node when no partner is named (roadmap item 95). Emitted into the case mesh as a sibling part.",
+      },
+      {
+        id: "pointMass",
+        label: "Point mass",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          { id: "mass", label: "Mass per node [kg]", type: "number", default: 1, unit: "kg" },
+          { id: "inertia", label: "Rotational inertia [kg·m²]", type: "number", default: 0, unit: "kg·m²" },
+        ],
+        processTemplate: {},
+        help: "NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.",
+      },
+      {
+        id: "rigidLink",
+        label: "Rigid link",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [{ id: "masterPart", label: "Master part", type: "smp" }],
+        processTemplate: {},
+        help: "Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.",
+      },
+      {
+        id: "cyclicLink",
+        label: "Cyclic symmetry",
+        list: "constraints_process_list",
+        target: "nodes",
+        category: "constraints",
+        icon: "ptConstraint",
+        noProcess: true,
+        fields: [
+          { id: "masterPart", label: "Master part", type: "smp" },
+          {
+            id: "axis",
+            label: "Rotation axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "angle", label: "Sector angle [deg]", type: "number", default: 90, unit: "°" },
+          { id: "tolerance", label: "Pairing tolerance [m]", type: "number", default: 0, unit: "m" },
+        ],
+        processTemplate: {},
+        help: "Ties this cut face to the master cut rotated by the sector angle about the axis (360/count for equal sectors): u_slave = R·u_master through LinearMasterSlaveConstraint rows (roadmap item 99). Nodes pair by rotated position; an unmatched node refuses the link. Pair with the Sector repeat view to see the full ring.",
+      },
+      {
+        id: "centrifugal",
+        label: "Centrifugal load",
+        list: "loads_process_list",
+        target: "volume",
+        category: "loads",
+        icon: "ptGravity",
+        fields: [
+          {
+            id: "axis",
+            label: "Rotation axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "omega", label: "Angular velocity [rad/s]", type: "number", default: 0, unit: "rad/s" },
+        ],
+        processTemplate: {
+          python_module: "assign_vector_variable_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: "AssignVectorVariableProcess",
+          Parameters: {
+            model_part_name: "$path",
+            variable_name: "VOLUME_ACCELERATION",
+            interval: [0, "End"],
+            constrained: [false, false, false],
+            value: [0, 0, 0],
+          },
+        },
+        help: "Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.",
+      },
+      {
+        id: "baseExcitation",
+        label: "Base excitation (shake table)",
+        list: "loads_process_list",
+        target: "nodes",
+        category: "loads",
+        icon: "ptLoad",
+        noProcess: true,
+        fields: [
+          {
+            id: "axis",
+            label: "Shaking axis",
+            type: "enum",
+            default: "z",
+            options: [
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ],
+          },
+          { id: "amplitude", label: "Amplitude", type: "number", default: 0.5, min: 0 },
+          {
+            id: "amplitudeUnit",
+            label: "Amplitude unit",
+            type: "enum",
+            default: "g",
+            options: [
+              { value: "g", label: "g" },
+              { value: "ms2", label: "m/s²" },
+            ],
+          },
+          { id: "frequencyMin", label: "Frequency min [Hz]", type: "number", default: 0, min: 0 },
+          { id: "frequencyMax", label: "Frequency max [Hz]", type: "number", default: 50, min: 0 },
+          { id: "frequencyPoints", label: "Frequency points", type: "int", default: 51, min: 2 },
+          { id: "density", label: "Density override [kg/m³] (0 = Properties)", type: "number", default: 0, min: 0 },
+        ],
+        processTemplate: {},
+        help: "Equivalent inertial load −m·a on this (support) part for a harmonic sweep (roadmap item 110): per-node lumped masses × amplitude written as POINT_LOAD NodalData on an emitted sibling, and the frequency range becomes the sweep's time stepping (modal harmonic reads TIME as frequency). Needs harmonic analysis and a density (Properties or the override).",
+      },
       vectorByDirection("VOLUME_ACCELERATION", {
         id: "selfWeight",
         label: "Self weight",
@@ -661,6 +831,12 @@ export const structural = defineProblemtype(
         when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_axisym", name: "LinearElasticAxisym2DLaw", domainSize: 2, group: "Elastic",
         when: forFormulations(...ofKind("axisym")), variables: ELASTIC },
+      { id: "thermal_elastic_3d", name: "ThermalElasticIsotropic3D", domainSize: 3, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: [...ELASTIC, ...THERMAL] },
+      { id: "thermal_plane_strain", name: "ThermalLinearPlaneStrain", domainSize: 2, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
+      { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
         when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, CROSS_AREA, I33] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
@@ -671,6 +847,10 @@ export const structural = defineProblemtype(
         when: forFormulations(...ofKind("shell")), variables: [...ELASTIC, THICKNESS] },
       { id: "membrane", name: "LinearElasticPlaneStress2DLaw", group: "Membrane",
         when: forFormulations(...ofKind("membrane")), variables: [...ELASTIC, THICKNESS] },
+      { id: "laminate", name: "ThicknessIntegratedCompositeConstitutiveLaw", group: "Composite",
+        application: "ConstitutiveLawsApplication",
+        when: forFormulations(...ofKind("shell")), variables: [DENSITY, { id: "plies", label: "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", type: "string", default: "0.001,0,135000000000,10000000000,0.3,5000000000" }],
+        laminate: { pliesField: "plies" } },
       { id: "hyperelastic_3d", name: "HyperElastic3DLaw", domainSize: 3, group: "Hyperelastic",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: ELASTIC },
       { id: "hyperelastic_plane_strain", name: "HyperElasticPlaneStrain2DLaw", domainSize: 2, group: "Hyperelastic",
@@ -758,7 +938,7 @@ export const structural = defineProblemtype(
     output: { nodalDefaults: ["DISPLACEMENT", "REACTION"], gaussDefaults: ["VON_MISES_STRESS"] },
   },
   {
-    mainScript: () => STRUCTURAL_MAIN_KRATOS_PY,
+    mainScript: (ctx) => structuralMainKratosPy(ctx),
     solverSettings: (v, ctx) => {
       const type = asStr(v.solverType, "static");
       const dynamic = type === "dynamic";
@@ -842,6 +1022,22 @@ export const structural = defineProblemtype(
       return settings;
     },
     postProcess: (pp, ctx) => {
+      // Base-excitation sweep (roadmap item 110): modal harmonic reads TIME as
+      // the excitation frequency, so the condition's frequency range becomes
+      // the time stepping (problem_data + solver time_stepping).
+      const baseEx = ctx.assignments.find((a) => a.conditionId === "baseExcitation");
+      if (baseEx) {
+        const fMin = asNum(baseEx.values.frequencyMin, 0);
+        const fMax = asNum(baseEx.values.frequencyMax, 50);
+        const points = Math.max(2, Math.round(asNum(baseEx.values.frequencyPoints, 51)));
+        const problemData = (pp.problem_data ?? {}) as JsonObject;
+        const solverSettings = (pp.solver_settings ?? {}) as JsonObject;
+        return {
+          ...pp,
+          problem_data: { ...problemData, start_time: fMin, end_time: fMax },
+          solver_settings: { ...solverSettings, time_stepping: { time_step: (fMax - fMin) / (points - 1) } },
+        };
+      }
       if (ctx.values.solverType !== "eigen_value") return pp;
       // GiD drops the regular output for an eigenvalue run and instead
       // post-processes the modes (the .post.res frequencies are what it plots).
@@ -866,6 +1062,30 @@ export const structural = defineProblemtype(
     // everything else uses its template.
     buildProcess: (cond, a, ctx) => {
       if (cond.id === "movingLoad") return movingLoadProcess(cond, a, ctx);
+      if (cond.id === "centrifugal") {
+        // ω²·r about the chosen axis through the origin, as per-component
+        // Kratos functions on VOLUME_ACCELERATION (roadmap item 98).
+        const axis = asStr(a.values.axis, "z");
+        const omega = asNum(a.values.omega, 0);
+        const w2 = omega * omega;
+        const perp = axis === "x" ? ["y", "z"] : axis === "y" ? ["x", "z"] : ["x", "y"];
+        const value = [0, 1, 2].map((i) => {
+          const comp = "xyz"[i];
+          return perp.includes(comp) ? `${w2}*${comp}` : 0;
+        });
+        return {
+          python_module: "assign_vector_variable_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: "AssignVectorVariableProcess",
+          Parameters: {
+            model_part_name: dottedModelPart(ctx.modelPartName, a.smpPath),
+            variable_name: "VOLUME_ACCELERATION",
+            interval: [0, "End"],
+            constrained: [false, false, false],
+            value,
+          },
+        } as JsonObject;
+      }
       if (cond.emit !== undefined) {
         const resolved = resolveProcessTemplate(cond, a, ctx) as { Parameters: JsonObject };
         resolved.Parameters.model_part_name = dottedModelPart(
@@ -893,6 +1113,74 @@ export const structural = defineProblemtype(
       if (asStr(ctx.values.solverType, "static") === "harmonic_analysis" && asStr(ctx.values.harmonicType, "modal") === "direct") {
         if (!ctx.assignments.some((a) => a.conditionId === "pointLoad")) {
           problems.push(`Direct harmonic analysis assembles its real load from point loads, so assign at least one "Point load".`);
+        }
+      }
+      // Thermal laws (roadmap item 68): the pinned law's Check refuses a
+      // missing TEMPERATURE variable and a negative expansion coefficient;
+      // refuse both here, by name, before the solver would.
+      const thermalMaterials = ctx.materials.filter((m) => m.lawId.startsWith("thermal_"));
+      if (thermalMaterials.length > 0) {
+        const solverType = asStr(ctx.values.solverType, "static");
+        if (solverType === "eigen_value" || solverType === "harmonic_analysis") {
+          problems.push(`Thermal laws: a thermal strain has no meaning in an ${solverType === "eigen_value" ? "eigenvalue" : "harmonic"} linearization — use a static or dynamic analysis, or drop the thermal law.`);
+        }
+        if (!ctx.assignments.some((a) => a.conditionId === "temperature")) {
+          for (const m of thermalMaterials) {
+            problems.push(`Thermal law on "${m.smpPath}": the law reads the nodal TEMPERATURE field, so assign a "Temperature" condition first (a constant, or from field).`);
+          }
+        }
+        for (const m of thermalMaterials) {
+          const alpha = m.values.THERMAL_EXPANSION_COEFFICIENT;
+          if (typeof alpha === "number" && alpha < 0) {
+            problems.push(`Thermal law on "${m.smpPath}": THERMAL_EXPANSION_COEFFICIENT ${alpha} is negative — the thermal laws refuse a negative value.`);
+          }
+        }
+      }
+      // Discrete conditions (roadmap item 95): values the emission would refuse.
+      for (const a of ctx.assignments) {
+        if (a.conditionId === "spring") {
+          const k = asVec3(a.values.stiffness);
+          if (!k || norm3(k) < 1e-12) problems.push(`Spring on "${a.smpPath}": give a non-zero stiffness vector.`);
+        } else if (a.conditionId === "pointMass") {
+          const m = asNum(a.values.mass, 0);
+          if (!(m > 0)) problems.push(`Point mass on "${a.smpPath}": the mass must be positive.`);
+        } else if (a.conditionId === "rigidLink") {
+          const master = asStr(a.values.masterPart, "");
+          if (!master) problems.push(`Rigid link on "${a.smpPath}": name the master part.`);
+          else if (master === a.smpPath) problems.push(`Rigid link on "${a.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+        } else if (a.conditionId === "cyclicLink") {
+          const master = asStr(a.values.masterPart, "");
+          if (!master) problems.push(`Cyclic symmetry on "${a.smpPath}": name the master part.`);
+          else if (master === a.smpPath) problems.push(`Cyclic symmetry on "${a.smpPath}": the master is the slave part itself — a node cannot be its own master.`);
+          const angle = asNum(a.values.angle, 0);
+          if (!(angle !== 0 && Math.abs(angle) < 360)) problems.push(`Cyclic symmetry on "${a.smpPath}": give a sector angle in degrees, not 0 or a full turn.`);
+        } else if (a.conditionId === "centrifugal") {
+          // Any finite omega is authorable (0 is a no-op load, stated by the value itself).
+        } else if (a.conditionId === "baseExcitation") {
+          const amp = asNum(a.values.amplitude, -1);
+          if (!(amp >= 0)) problems.push(`Base excitation on "${a.smpPath}": give a non-negative amplitude.`);
+          const fMin = asNum(a.values.frequencyMin, 0);
+          const fMax = asNum(a.values.frequencyMax, 0);
+          const points = Math.round(asNum(a.values.frequencyPoints, 0));
+          if (!(fMax > fMin) || !(points >= 2)) {
+            problems.push(`Base excitation on "${a.smpPath}": give a frequency range with at least two points (max > min ≥ 0).`);
+          }
+          if (asStr(ctx.values.solverType, "static") !== "harmonic_analysis") {
+            problems.push(`Base excitation on "${a.smpPath}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.`);
+          }
+          const tSlot = ctx.values.timeStepTable;
+          let tableConflict = false;
+          if (isTableValue(tSlot as never)) {
+            try { tableConflict = parseTableText(tSlot as never).length > 0; } catch { tableConflict = true; }
+          } else if (typeof tSlot === "string" && tSlot.trim() !== "") tableConflict = true;
+          if (tableConflict) {
+            problems.push(`Base excitation on "${a.smpPath}": the frequency points own the time stepping — clear the dynamic time-step table first.`);
+          }
+          const ra = asNum(ctx.values.rayleighAlpha, 0);
+          const rb = asNum(ctx.values.rayleighBeta, 0);
+          if (!(ra > 0) && !(rb > 0)) {
+            problems.push(`Base excitation on "${a.smpPath}": no damping is set (Rayleigh α/β are both 0) — modal peaks are unbounded; set damping (the α/β helper) first.`);
+          }
         }
       }
       return problems;

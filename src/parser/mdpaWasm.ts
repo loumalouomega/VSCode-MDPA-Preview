@@ -101,6 +101,90 @@ interface WasmStlResultHandle {
   free(): void;
 }
 
+interface WasmPlyResultHandle {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  fieldValues(idx: number): Float64Array;
+  free(): void;
+}
+
+interface WasmVtkLegacyWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(entityIds: Int32Array, connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  build(): string;
+  free(): void;
+}
+
+interface WasmVtkXmlWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(entityIds: Int32Array, connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  setPolyhedra(count: number, nodes: Int32Array, faceOffsets: Int32Array, cellOffsets: Int32Array, childOffsets: Int32Array, childIds: Int32Array, apexNodeIds: Int32Array): void;
+  buildVtu(): string;
+  buildVtp(): string;
+  free(): void;
+}
+
+interface WasmObjPlyWriterHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(connectivity: Int32Array): void;
+  addField(ids: Int32Array, values: Float64Array): void;
+  setBoundaryTris(tris: Int32Array): void;
+  buildObj(): string;
+  buildPly(): string;
+  free(): void;
+}
+
+interface WasmDisplayBuilderHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  setCells(types: Int32Array, counts: Int32Array, entityIds: Int32Array, flatConn: Int32Array): void;
+  setPointScalars(values: Float64Array): void;
+  setCellScalars(values: Float64Array): void;
+  finish(): void;
+  isNull(): boolean;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  lines(): Uint32Array;
+  verts(): Uint32Array;
+  pointScalars(): Float32Array;
+  cellScalars(): Float32Array;
+  pointGlobalIds(): Int32Array;
+  cellEntityIds(): Int32Array;
+  free(): void;
+}
+
+interface WasmIsoExtractorHandle {
+  setNodes(nodeIds: Int32Array, coords: Float32Array): void;
+  addBlock(connectivity: Int32Array): void;
+  setField(ids: Int32Array, values: Float64Array): void;
+  finish(): void;
+  points(): Float32Array;
+  triangles(): Uint32Array;
+  lines(): Uint32Array;
+  is2d(): boolean;
+  free(): void;
+}
+
+interface WasmVtkResultHandle {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  fieldValues(idx: number): Float64Array;
+  free(): void;
+}
+
+interface WasmObjResultHandle {
+  metaJson(): string;
+  coords(): Float32Array;
+  blockEntityIds(idx: number): Int32Array;
+  blockConnectivity(idx: number): Int32Array;
+  free(): void;
+}
+
 interface WasmQuadraticBuilderHandle {
   convertBlock(vtkType: number, connectivity: Int32Array, count: number, stride: number): Int32Array | undefined;
   newIds(): Int32Array;
@@ -144,6 +228,24 @@ export interface MdpaWasmModule {
   WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */
   parseStlBytes?: (bytes: Uint8Array) => WasmStlResultHandle | undefined;
+  /** ASCII STL formatter (roadmap item 87, STL-writer phase); absent in older builds. */
+  buildStlText?: (name: string, coords: Float32Array, tris: Int32Array) => string;
+  /** OBJ staging parser (roadmap item 87, OBJ phase); absent in older builds. */
+  parseObjBytes?: (bytes: Uint8Array) => WasmObjResultHandle | undefined;
+  /** PLY parser (roadmap item 87, PLY phase); absent in older builds. */
+  parsePlyBytes?: (bytes: Uint8Array) => WasmPlyResultHandle | undefined;
+  /** Legacy VTK ASCII parser (roadmap item 87, legacy-VTK phase); absent in older builds. */
+  parseVtkBytes?: (bytes: Uint8Array) => WasmVtkResultHandle | undefined;
+  /** Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase); absent in older builds. */
+  WasmVtkLegacyWriter?: new (metaJson: string) => WasmVtkLegacyWriterHandle;
+  /** VTK XML writers (roadmap item 87, XML-writer phase); absent in older builds. */
+  WasmVtkXmlWriter?: new (metaJson: string) => WasmVtkXmlWriterHandle;
+  /** OBJ/PLY writers (roadmap item 87, OBJ+PLY writer phase); absent in older builds. */
+  WasmObjPlyWriter?: new (metaJson: string) => WasmObjPlyWriterHandle;
+  /** Isosurface extractor (roadmap item 87, isoSurface phase); absent in older builds. */
+  WasmIsoExtractor?: new (metaJson: string) => WasmIsoExtractorHandle;
+  /** Display-geometry builder, linear path (roadmap item 87, display phase); absent in older builds. */
+  WasmDisplayBuilder?: new (metaJson: string) => WasmDisplayBuilderHandle;
   /** Solver element-quality kernels (roadmap item 87, Phase 2); absent in older builds. */
   WasmMetricsMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMetricsMeshHandle;
   /** Boundary-skin extraction (roadmap item 87, Phase 2); absent in older builds. */
@@ -163,6 +265,7 @@ interface RawSubModelPartMeta {
   geometryIdsIdx: number;
   constraintIdsIdx: number;
   children: RawSubModelPartMeta[];
+  data?: { key: string; value: string }[];
 }
 
 interface RawPropertySet {
@@ -311,6 +414,7 @@ function hydrateSubModelPart(
     constraintIds: handle.subpartIds(raw.constraintIdsIdx),
     path: raw.path,
     children: raw.children.map((c) => hydrateSubModelPart(c, handle)),
+    ...(raw.data !== undefined && raw.data.length > 0 ? { data: raw.data.map((d) => ({ ...d })) } : {}),
   };
 }
 
@@ -603,6 +707,9 @@ export function writeMdpaBytesWasm(
       geometryIdsIdx,
       constraintIdsIdx,
       children: p.children.map(collectSubpart),
+      ...(p.data !== undefined && p.data.length > 0
+        ? { data: p.data.map((d) => ({ key: d.key, value: d.value })) }
+        : {}),
     };
   };
 

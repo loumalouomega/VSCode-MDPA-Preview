@@ -19,7 +19,7 @@ Measured verdicts for the vtk.js 37.4.3 modules that were evaluated rather than 
 
 - The prerequisites hold in this environment: WebGL2 reports `EXT_color_buffer_float` and `OES_texture_float_linear`.
 - It was **not integrated or compared pixel for pixel** against `streamlines.ts`. The module is a surface-only texture technique: it paints a dense per-pixel flow texture, whereas the existing streamlines are exportable line geometry that also works in a volume and writes `STREAM_*` fields, so LIC would be a display complement and never a replacement.
-- **Verdict: deferred, not rejected.** Adopt only if a request for a dense surface vector-field view appears; nothing is blocked by leaving it.
+- **Verdict: deferred, not rejected.** Adopt only if a request for a dense surface vector-field view appears; nothing is blocked by leaving it. **Un-defer measurement (roadmap item 71g):** a 1 M-triangle surface at interactive rates on integrated graphics — LIC's per-pixel advection cost is what decides it, and until that number exists on modest hardware the deferral stands.
 
 ## ImageCPRMapper
 

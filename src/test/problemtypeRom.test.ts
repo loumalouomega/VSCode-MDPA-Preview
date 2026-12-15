@@ -215,6 +215,39 @@ test("RomManagerParameters: every key of the manager's defaults, written from th
   assert.deepEqual((manager.ROM as JsonObject).nodal_unknowns, ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"]);
 });
 
+test("enhanced decoders write their settings blocks; linear stays byte-identical (item 77 slice 3)", async () => {
+  const annState = withParameter(CASES[0].state(), "p", CASES[0].address, 0, 1);
+  annState.values.rom = { ...annState.values.rom, typeOfDecoder: "ann_enhanced", decoderModesFrom: 3, decoderModesTo: 10, annLayersSize: ["50", "50"], annBatchSize: 2, annEpochs: 200 };
+  const ann = await generate(romStructural, annState);
+  assert.equal(ann.manager.type_of_decoder, "ann_enhanced");
+  const romBlock = ann.manager.ROM as JsonObject;
+  assert.deepEqual(romBlock.ann_enhanced_settings, {
+    training: { retrain_if_exists: false },
+    modes: [3, 10],
+    layers_size: [50, 50],
+    batch_size: 2,
+    epochs: 200,
+    NN_gradient_regularisation_weight: 1,
+    lr_strategy: { scheduler: "sgdr", base_lr: 0.001, additional_params: [0.0001, 10, 400] },
+    online: { model_number: 0 },
+  });
+  assert.deepEqual(ann.out.pythonModules, ["tensorflow"]);
+
+  const rbfState = withParameter(CASES[0].state(), "p", CASES[0].address, 0, 1);
+  rbfState.values.rom = { ...rbfState.values.rom, typeOfDecoder: "rbf_enhanced" };
+  const rbf = await generate(romStructural, rbfState);
+  assert.equal(rbf.manager.type_of_decoder, "rbf_enhanced");
+  assert.deepEqual((rbf.manager.ROM as JsonObject).rbf_enhanced_settings, {
+    training: { retrain_if_exists: false },
+    modes: [3, 10],
+  });
+  assert.equal(rbf.out.pythonModules, undefined);
+
+  const badModes = withParameter(CASES[0].state(), "p", CASES[0].address, 0, 1);
+  badModes.values.rom = { ...badModes.values.rom, typeOfDecoder: "ann_enhanced", decoderModesFrom: 10, decoderModesTo: 3 };
+  await assert.rejects(generateCase(romStructural, parseMdpa(MDPA), badModes, "case"), /modes must be a range/);
+});
+
 test("nodal unknowns default per physics and domain size, and a typed list wins", () => {
   const ctx = (dim: 2 | 3, values: Record<string, JsonValue> = {}) => ({ modelPartName: "M", domainSize: dim, values } as unknown as GenContext);
   const unknowns = (rt: ProblemtypeRuntime, dim: 2 | 3, values?: Record<string, JsonValue>) => {

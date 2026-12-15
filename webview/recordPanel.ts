@@ -66,6 +66,19 @@ export function renderRecordPanel(root: HTMLElement, state: RecordPanelState, h:
       row(`${at >= 0 ? `${at + 1}. ` : ""}${b.name || `Bookmark ${i + 1}`}`, box);
     });
     const secs = document.createElement("input"); secs.type = "number"; secs.min = "0.1"; secs.max = "60"; secs.step = "0.1"; secs.value = String(s.keyframeSeconds ?? 2); secs.disabled = busy; secs.onchange = () => set({ keyframeSeconds: Number(secs.value) }); row("Seconds per segment", secs);
+    number("First keyframe", s.firstKeyframe ?? 1, 1, Math.max(1, chosen.length), firstKeyframe => set({ firstKeyframe }));
+    number("Last keyframe", s.lastKeyframe ?? chosen.length, 1, Math.max(1, chosen.length), lastKeyframe => set({ lastKeyframe }));
+    number("Pause frames at keyframes", s.pauseFrames ?? 0, 0, 120, pauseFrames => set({ pauseFrames }));
+    if (state.availableFrames > 1) {
+      const adv = document.createElement("input"); adv.type = "checkbox"; adv.disabled = busy;
+      adv.checked = !!s.advanceTimeline;
+      adv.onchange = () => set({ advanceTimeline: adv.checked });
+      row("Advance timeline during flight", adv);
+      if (s.advanceTimeline) {
+        number("First step", s.firstStep ?? 1, 1, state.availableFrames, firstStep => set({ firstStep }));
+        number("Last step", s.lastStep ?? state.availableFrames, 1, state.availableFrames, lastStep => set({ lastStep }));
+      }
+    }
   } else if (s.source === "mode") number("Frames per period", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
   else number("Turntable frames", s.turntableFrames, 2, 720, turntableFrames => set({ turntableFrames }));
   const details = document.createElement("details"); details.open = captureOpen;

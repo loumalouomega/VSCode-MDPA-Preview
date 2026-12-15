@@ -7,6 +7,7 @@
 // command and always shows the full changelog. Pure logic lives in
 // `whatsNewCore.ts`.
 import * as vscode from "vscode";
+import { t } from "./parser/i18n/runtime";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -75,7 +76,7 @@ export function showWhatsNewCommand(context: vscode.ExtensionContext): void {
   const text = readChangelog(context);
   if (!text) {
     void vscode.window.showInformationMessage(
-      "No changelog is available for this extension."
+      t("No changelog is available for this extension.")
     );
     return;
   }

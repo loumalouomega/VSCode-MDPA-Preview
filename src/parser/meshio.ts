@@ -2770,6 +2770,10 @@ export async function writeMeshioBytes(
   const mesh = modelToMeshio(model, opts.diagnostics ?? [], {
     exodusAttributes: fmt === "exodus",
     lengthUnit: fmt === "med" || fmt === "unv" || fmt === "cgns",
+    // Polyhedron blocks probed accepted in meshio++ 21.1.0 (roadmap item 10):
+    // MED POE, CGNS NFACE, Exodus and EnSight round-trip them; OpenFOAM keeps
+    // the decomposed writer below (its own polyMesh path).
+    polyhedra: fmt === "med" || fmt === "cgns" || fmt === "exodus" || fmt === "ensight",
     dim: fmt === "triangle" ? 2 : 3,
     // Zone files come from the parts: no per-block cell region (a block is
     // not a zone) and face zones as side regions (former roadmap item 13, delivered 2026-10-19).

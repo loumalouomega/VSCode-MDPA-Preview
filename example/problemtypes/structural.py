@@ -218,6 +218,25 @@ def _moving_load_process(cond, assignment, ctx):
 def build_process(cond, assignment, ctx):
     if cond["id"] == "movingLoad":
         return _moving_load_process(cond, assignment, ctx)
+    if cond["id"] == "centrifugal":
+        axis = assignment["values"].get("axis", "z")
+        omega = assignment["values"].get("omega", 0)
+        omega = omega if isinstance(omega, (int, float)) else 0
+        w2 = omega * omega
+        perp = ["y", "z"] if axis == "x" else ["x", "z"] if axis == "y" else ["x", "y"]
+        value = [f"{w2}*{'xyz'[i]}" if 'xyz'[i] in perp else 0 for i in range(3)]
+        return {
+            "python_module": "assign_vector_variable_process",
+            "kratos_module": "KratosMultiphysics",
+            "process_name": "AssignVectorVariableProcess",
+            "Parameters": {
+                "model_part_name": ctx["model_part_name"] + "." + assignment["smpPath"].replace("/", "."),
+                "variable_name": "VOLUME_ACCELERATION",
+                "interval": [0, "End"],
+                "constrained": [False, False, False],
+                "value": value,
+            },
+        }
     template = cond["processTemplate"]
     if template.get("python_module") != "assign_vector_variable_process":
         if not cond.get("emit"):
@@ -248,10 +267,70 @@ def validate(ctx):
     if ctx["values"].get("solverType") == "harmonic_analysis" and ctx["values"].get("harmonicType", "modal") == "direct":
         if not any(a["conditionId"] == "pointLoad" for a in ctx["assignments"]):
             problems.append('Direct harmonic analysis assembles its real load from point loads, so assign at least one "Point load".')
+    thermal_materials = [m for m in ctx["materials"] if m["lawId"].startswith("thermal_")]
+    if thermal_materials:
+        solver_type = ctx["values"].get("solverType", "static")
+        if solver_type in ("eigen_value", "harmonic_analysis"):
+            problems.append(f'Thermal laws: a thermal strain has no meaning in an {"eigenvalue" if solver_type == "eigen_value" else "harmonic"} linearization — use a static or dynamic analysis, or drop the thermal law.')
+        if not any(a["conditionId"] == "temperature" for a in ctx["assignments"]):
+            for m in thermal_materials:
+                problems.append(f'Thermal law on "{m["smpPath"]}": the law reads the nodal TEMPERATURE field, so assign a "Temperature" condition first (a constant, or from field).')
+        for m in thermal_materials:
+            alpha = m["values"].get("THERMAL_EXPANSION_COEFFICIENT")
+            if isinstance(alpha, (int, float)) and alpha < 0:
+                problems.append(f'Thermal law on "{m["smpPath"]}": THERMAL_EXPANSION_COEFFICIENT {alpha} is negative — the thermal laws refuse a negative value.')
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "spring":
+            k = a["values"].get("stiffness", [0, 0, 1000])
+            if not isinstance(k, list) or math.sqrt(sum(x * x for x in k if isinstance(x, (int, float)))) < 1e-12:
+                problems.append(f'Spring on "{a["smpPath"]}": give a non-zero stiffness vector.')
+        elif a["conditionId"] == "pointMass":
+            m = a["values"].get("mass", 0)
+            if not isinstance(m, (int, float)) or not m > 0:
+                problems.append(f'Point mass on "{a["smpPath"]}": the mass must be positive.')
+        elif a["conditionId"] == "rigidLink":
+            master = a["values"].get("masterPart", "")
+            if not master:
+                problems.append(f'Rigid link on "{a["smpPath"]}": name the master part.')
+            elif master == a["smpPath"]:
+                problems.append(f'Rigid link on "{a["smpPath"]}": the master is the slave part itself — a node cannot be its own master.')
+        elif a["conditionId"] == "cyclicLink":
+            master = a["values"].get("masterPart", "")
+            if not master:
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": name the master part.')
+            elif master == a["smpPath"]:
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": the master is the slave part itself — a node cannot be its own master.')
+            angle = a["values"].get("angle", 0)
+            if not isinstance(angle, (int, float)) or not (angle != 0 and abs(angle) < 360):
+                problems.append(f'Cyclic symmetry on "{a["smpPath"]}": give a sector angle in degrees, not 0 or a full turn.')
+        elif a["conditionId"] == "baseExcitation":
+            amp = a["values"].get("amplitude", -1)
+            if not isinstance(amp, (int, float)) or not amp >= 0:
+                problems.append(f'Base excitation on "{a["smpPath"]}": give a non-negative amplitude.')
+            f_min = a["values"].get("frequencyMin", 0)
+            f_max = a["values"].get("frequencyMax", 0)
+            points = a["values"].get("frequencyPoints", 0)
+            if not isinstance(f_max, (int, float)) or not isinstance(f_min, (int, float)) or not f_max > f_min or not isinstance(points, (int, float)) or points < 2:
+                problems.append(f'Base excitation on "{a["smpPath"]}": give a frequency range with at least two points (max > min ≥ 0).')
+            if ctx["values"].get("solverType", "static") != "harmonic_analysis":
+                problems.append(f'Base excitation on "{a["smpPath"]}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.')
+            ra = ctx["values"].get("rayleighAlpha", 0)
+            rb = ctx["values"].get("rayleighBeta", 0)
+            if not (isinstance(ra, (int, float)) and ra > 0) and not (isinstance(rb, (int, float)) and rb > 0):
+                problems.append(f'Base excitation on "{a["smpPath"]}": no damping is set (Rayleigh α/β are both 0) — modal peaks are unbounded; set damping (the α/β helper) first.')
     return problems
 
 
 def post_process(project_parameters, ctx):
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "baseExcitation":
+            f_min = a["values"].get("frequencyMin", 0)
+            f_max = a["values"].get("frequencyMax", 50)
+            points = max(2, round(a["values"].get("frequencyPoints", 51)))
+            project_parameters["problem_data"]["start_time"] = f_min
+            project_parameters["problem_data"]["end_time"] = f_max
+            project_parameters["solver_settings"]["time_stepping"] = {"time_step": (f_max - f_min) / (points - 1)}
+            return project_parameters
     if ctx["values"]["solverType"] != "eigen_value":
         return project_parameters
     project_parameters.pop("output_processes", None)
@@ -443,6 +522,82 @@ CONDITIONS = [
                   },
               },
               category="initial", icon="ptInitial"),
+    condition("temperature", "Temperature", list="constraints_process_list", target="any",
+              fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
+                      field("constrained", "Fixed", "bool", default=False)],
+              process_template={
+                  "python_module": "assign_scalar_variable_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignScalarVariableProcess",
+                  "Parameters": {
+                      "model_part_name": "$path",
+                      "variable_name": "TEMPERATURE",
+                      "interval": [0, 0],
+                      "constrained": "$field:constrained",
+                      "value": "$field:value",
+                  },
+              },
+              help="Nodal temperature for the thermal laws (roadmap item 68): a constant, or from field of a thermal result. Read at the Gauss points; the law adds α·(T − T_ref) thermal strain.", category="initial", icon="ptInitial"),
+    condition("spring", "Spring", list="loads_process_list", target="nodes",
+              fields=[field("stiffness", "Stiffness [N/m]", "vector3", default=[0, 0, 1000]),
+                      field("damping", "Damping ratio", "vector3", default=[0, 0, 0]),
+                      field("rotationalStiffness", "Rotational stiffness [N·m/rad]", "vector3", default=[0, 0, 0]),
+                      field("rotationalDamping", "Rotational damping ratio", "vector3", default=[0, 0, 0]),
+                      field("partnerPart", "Partner part (blank = ground)", "smp")],
+              process_template={
+
+              },
+              help="SpringDamper elements from this part's nodes to the partner part's nodes (by order), or to a fixed ground node when no partner is named (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("pointMass", "Point mass", list="loads_process_list", target="nodes",
+              fields=[field("mass", "Mass per node [kg]", "number", default=1, unit="kg"),
+                      field("inertia", "Rotational inertia [kg·m²]", "number", default=0, unit="kg·m²")],
+              process_template={
+
+              },
+              help="NodalConcentrated elements on this part's nodes with NODAL_MASS (roadmap item 95). Emitted into the case mesh as a sibling part.", category="loads", icon="ptLoad", no_process=True),
+    condition("rigidLink", "Rigid link", list="constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp")],
+              process_template={
+
+              },
+              help="Each node of this part follows the master part's node (same order) through LinearMasterSlaveConstraint rows — displacement, plus rotation when the formulation carries ROTATION dofs (roadmap item 95). The master part must differ from this part.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("cyclicLink", "Cyclic symmetry", list="constraints_process_list", target="nodes",
+              fields=[field("masterPart", "Master part", "smp"),
+                      field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("angle", "Sector angle [deg]", "number", default=90, unit="°"),
+                      field("tolerance", "Pairing tolerance [m]", "number", default=0, unit="m")],
+              process_template={
+
+              },
+              help="Ties this cut face to the master cut rotated by the sector angle about the axis (360/count for equal sectors): u_slave = R·u_master through LinearMasterSlaveConstraint rows (roadmap item 99). Nodes pair by rotated position; an unmatched node refuses the link. Pair with the Sector repeat view to see the full ring.", category="constraints", icon="ptConstraint", no_process=True),
+    condition("centrifugal", "Centrifugal load", list="loads_process_list", target="volume",
+              fields=[field("axis", "Rotation axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("omega", "Angular velocity [rad/s]", "number", default=0, unit="rad/s")],
+              process_template={
+                  "python_module": "assign_vector_variable_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignVectorVariableProcess",
+                  "Parameters": {
+                      "model_part_name": "$path",
+                      "variable_name": "VOLUME_ACCELERATION",
+                      "interval": [0, "End"],
+                      "constrained": [False, False, False],
+                      "value": [0, 0, 0],
+                  },
+              },
+              help="Rotating-frame body acceleration ω²·r about the chosen axis through the origin (roadmap item 98): written as per-component Kratos functions of x/y/z on VOLUME_ACCELERATION.", category="loads", icon="ptGravity"),
+    condition("baseExcitation", "Base excitation (shake table)", list="loads_process_list", target="nodes",
+              fields=[field("axis", "Shaking axis", "enum", default="z", options=[{"value": "x", "label": "X"}, {"value": "y", "label": "Y"}, {"value": "z", "label": "Z"}]),
+                      field("amplitude", "Amplitude", "number", default=0.5, min=0),
+                      field("amplitudeUnit", "Amplitude unit", "enum", default="g", options=[{"value": "g", "label": "g"}, {"value": "ms2", "label": "m/s²"}]),
+                      field("frequencyMin", "Frequency min [Hz]", "number", default=0, min=0),
+                      field("frequencyMax", "Frequency max [Hz]", "number", default=50, min=0),
+                      field("frequencyPoints", "Frequency points", "int", default=51, min=2),
+                      field("density", "Density override [kg/m³] (0 = Properties)", "number", default=0, min=0)],
+              process_template={
+
+              },
+              help="Equivalent inertial load −m·a on this (support) part for a harmonic sweep (roadmap item 110): per-node lumped masses × amplitude written as POINT_LOAD NodalData on an emitted sibling, and the frequency range becomes the sweep's time stepping (modal harmonic reads TIME as frequency). Needs harmonic analysis and a density (Properties or the override).", category="loads", icon="ptLoad", no_process=True),
     condition("selfWeight", "Self weight", list="loads_process_list", target="volume",
               fields=[field("modulus", "Modulus [m/s²]", "number", default=9.81, temporal=True),
                       field("direction", "Direction", "vector3", default=[0, 0, -1], temporal=True)],
@@ -606,6 +761,38 @@ MATERIAL_LAWS = [
                  group="Elastic",
                  when={"field": "elementBase", "one_of": ["AxisymSmallDisplacementElement", "AxisymTotalLagrangianElement", "AxisymUpdatedLagrangianElement"]},
                  domain_size=2),
+    material_law("thermal_elastic_3d", "ThermalElasticIsotropic3D",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism", "ShellThinElementCorotational", "ShellThickElementCorotational", "ShellThinElement", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]},
+                 domain_size=3),
+    material_law("thermal_plane_strain", "ThermalLinearPlaneStrain",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THICKNESS", "Thickness [m]", "number", default=1, unit="m"),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism"]},
+                 domain_size=2),
+    material_law("thermal_plane_stress", "ThermalLinearPlaneStress",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
+                            field("POISSON_RATIO", "Poisson ratio", "number", default=0.29),
+                            field("THICKNESS", "Thickness [m]", "number", default=1, unit="m"),
+                            field("THERMAL_EXPANSION_COEFFICIENT", "Thermal expansion [1/K]", "number", default=0.000012, unit="1/K"),
+                            field("REFERENCE_TEMPERATURE", "Reference temperature [K]", "number", default=293.15, unit="K")],
+                 application="ConstitutiveLawsApplication",
+                 group="Thermal",
+                 when={"field": "elementBase", "one_of": ["SmallDisplacementElement", "SmallDisplacementBbarElement", "SmallDisplacementMixedVolumetricStrainElement", "SmallDisplacementMixedVolumetricStrainOssElement", "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "SmallDisplacementMixedStrainElement", "TotalLagrangianElement", "UpdatedLagrangianElement", "TotalLagrangianMixedVolumetricStrainElement", "TotalLagrangianQ1P0MixedElement", "SolidShellElementSprism"]},
+                 domain_size=2),
     material_law("beam_2d", "BeamConstitutiveLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
                             field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
@@ -648,6 +835,13 @@ MATERIAL_LAWS = [
                             field("THICKNESS", "Thickness [m]", "number", default=1, unit="m")],
                  group="Membrane",
                  when={"field": "elementBase", "one_of": ["MembraneElement"]}),
+    material_law("laminate", "ThicknessIntegratedCompositeConstitutiveLaw",
+                 variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
+                            field("plies", "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", "string", default="0.001,0,135000000000,10000000000,0.3,5000000000")],
+                 application="ConstitutiveLawsApplication",
+                 group="Composite",
+                 laminate={"pliesField": "plies"},
+                 when={"field": "elementBase", "one_of": ["ShellThinElementCorotational", "ShellThickElementCorotational", "ShellThinElement", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]}),
     material_law("hyperelastic_3d", "HyperElastic3DLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
                             field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),

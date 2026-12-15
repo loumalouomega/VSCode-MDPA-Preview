@@ -30,33 +30,49 @@ function paramText(p: ParamSpec): string {
   return `\`${p.name}\` (${p.type}${vals}${p.required ? ", required" : ""})`;
 }
 
-function commandRow(c: CommandSpec): string {
+/** Optional localization for a generated page (roadmap item 15): each hook
+ * returns the localized text, falling back to the English source string. */
+export interface ReferenceLocale {
+  commandSummary(name: string, fallback: string): string;
+  opLabel(name: string, fallback: string): string;
+  toolDescription(name: string, fallback: string): string;
+  /** Free text keyed by its exact English string (labels, headings). */
+  text(english: string): string;
+  /** Table header labels, keyed by their English header name. */
+  header(english: string): string;
+}
+
+function commandRow(c: CommandSpec, loc?: ReferenceLocale): string {
   const names = [c.name, ...(c.aliases ?? [])].map((n) => `\`${n}\``).join(", ");
   const params = c.params.length ? c.params.map(paramText).join(", ") : "—";
-  return `| ${names} | ${esc(c.summary)} | ${esc(params)} | \`${esc(c.example)}\` |`;
+  const summary = loc ? loc.commandSummary(c.name, c.summary) : c.summary;
+  return `| ${names} | ${esc(summary)} | ${esc(params)} | \`${esc(c.example)}\` |`;
 }
 
 /** The command list, one table per category. */
-export function renderCommandIsland(): string {
+export function renderCommandIsland(loc?: ReferenceLocale): string {
   const out: string[] = [];
+  const h = (en: string): string => (loc ? loc.header(en) : en);
   for (const cat of COMMAND_CATEGORIES) {
     const list = COMMANDS.filter((c) => c.category === cat);
     if (!list.length) continue;
-    out.push(`### ${cat}`, "", "| Command | Summary | Parameters | Example |", "| --- | --- | --- | --- |");
-    for (const c of list) out.push(commandRow(c));
+    out.push(`### ${loc ? loc.text(cat) : cat}`, "", `| ${h("Command")} | ${h("Summary")} | ${h("Parameters")} | ${h("Example")} |`, "| --- | --- | --- | --- |");
+    for (const c of list) out.push(commandRow(c, loc));
     out.push("");
   }
   return out.join("\n").trimEnd();
 }
 
 /** The operations table: every mesh operation, its label and its command line. */
-export function renderOperationIsland(): string {
+export function renderOperationIsland(loc?: ReferenceLocale): string {
   const byName = new Map(COMMANDS.filter((c) => c.exec.kind === "op").map((c) => [c.name, c]));
-  const out = ["| Operation | Label | Parameters | Example |", "| --- | --- | --- | --- |"];
+  const h = (en: string): string => (loc ? loc.header(en) : en);
+  const out = [`| ${h("Operation")} | ${h("Label")} | ${h("Parameters")} | ${h("Example")} |`, "| --- | --- | --- | --- |"];
   for (const op of Object.keys(OP_LABELS).sort()) {
     const c = byName.get(op);
     const params = c && c.params.length ? c.params.map(paramText).join(", ") : "—";
-    out.push(`| \`${op}\` | ${esc(OP_LABELS[op as keyof typeof OP_LABELS])} | ${esc(params)} | ${c ? `\`${esc(c.example)}\`` : "—"} |`);
+    const label = OP_LABELS[op as keyof typeof OP_LABELS];
+    out.push(`| \`${op}\` | ${esc(loc ? loc.opLabel(op, label) : label)} | ${esc(params)} | ${c ? `\`${esc(c.example)}\`` : "—"} |`);
   }
   return out.join("\n");
 }
@@ -72,41 +88,43 @@ export interface ReferencePage {
 
 const cell = (v: unknown): string => esc(String(v ?? "").replace(/\s+/g, " ").trim());
 
-function fieldRows(fields: readonly FieldSpec[]): string[] {
-  const rows = ["| Field | Label | Type | Default | Unit | Choices |", "| --- | --- | --- | --- | --- | --- |"];
+function fieldRows(fields: readonly FieldSpec[], loc?: ReferenceLocale): string[] {
+  const h = (en: string): string => (loc ? loc.header(en) : en);
+  const rows = [`| ${h("Field")} | ${h("Label")} | ${h("Type")} | ${h("Default")} | ${h("Unit")} | ${h("Choices")} |`, "| --- | --- | --- | --- | --- | --- |"];
   for (const f of fields) {
     const choices = f.options ? f.options.map((o) => o.value).join(", ") : "";
     const def = f.default === undefined ? "" : `\`${JSON.stringify(f.default)}\``;
-    rows.push(`| \`${f.id}\` | ${cell(f.label)} | ${f.type} | ${cell(def)} | ${cell(f.unit)} | ${cell(choices)} |`);
+    rows.push(`| \`${f.id}\` | ${cell(loc ? loc.text(f.label) : f.label)} | ${f.type} | ${cell(def)} | ${cell(f.unit)} | ${cell(choices)} |`);
   }
   return rows;
 }
 
 /** One problemtype: identity, sections, conditions and material laws. */
-export function renderProblemtypeIsland(d: ProblemtypeDeclaration): string {
+export function renderProblemtypeIsland(d: ProblemtypeDeclaration, loc?: ReferenceLocale): string {
+  const t = (en: string): string => (loc ? loc.text(en) : en);
   const out: string[] = [
-    `**${d.name}** (\`${d.id}\`)${d.description ? ` — ${cell(d.description)}` : ""}`,
+    `**${t(d.name)}** (\`${d.id}\`)${d.description ? ` — ${cell(t(d.description))}` : ""}`,
     "",
-    `- Analysis stage: \`${d.analysisStage}\``,
-    `- Root model part: \`${d.modelPartName}\``,
-    `- Materials file: \`${d.materialsFileName}\``,
-    `- Domain sizes: ${d.domainSizes.join(", ")}`,
+    `- ${t("Analysis stage")}: \`${d.analysisStage}\``,
+    `- ${t("Root model part")}: \`${d.modelPartName}\``,
+    `- ${t("Materials file")}: \`${d.materialsFileName}\``,
+    `- ${t("Domain sizes")}: ${d.domainSizes.join(", ")}`,
     "",
-    "## Sections",
+    `## ${t("Sections")}`,
     "",
   ];
-  for (const sec of d.sections) out.push(`### ${sec.label}`, "", ...fieldRows(sec.fields), "");
-  out.push("## Conditions", "");
-  if (!d.conditions.length) out.push("None.", "");
+  for (const sec of d.sections) out.push(`### ${t(sec.label)}`, "", ...fieldRows(sec.fields, loc), "");
+  out.push(`## ${t("Conditions")}`, "");
+  if (!d.conditions.length) out.push(`${t("None")}.`, "");
   for (const c of d.conditions) {
-    out.push(`### ${c.label} (\`${c.id}\`)`, "", `List: \`${c.list}\`${c.noProcess ? " — marks a SubModelPart, emits no process" : ""}`, "");
-    if (c.fields.length) out.push(...fieldRows(c.fields), "");
+    out.push(`### ${t(c.label)} (\`${c.id}\`)`, "", `${t("List")}: \`${c.list}\`${c.noProcess ? ` — ${t("marks a SubModelPart, emits no process")}` : ""}`, "");
+    if (c.fields.length) out.push(...fieldRows(c.fields, loc), "");
   }
-  out.push("## Material laws", "");
-  if (!d.materialLaws.length) out.push("None.", "");
+  out.push(`## ${t("Material laws")}`, "");
+  if (!d.materialLaws.length) out.push(`${t("None")}.`, "");
   for (const l of d.materialLaws) {
-    out.push(`### ${l.id}`, "", `Constitutive law: ${l.name ? `\`${l.name}\`` : "—"}${l.domainSize ? `, ${l.domainSize}D only` : ""}`, "");
-    if (l.variables.length) out.push(...fieldRows(l.variables), "");
+    out.push(`### ${l.id}`, "", `${t("Constitutive law")}: ${l.name ? `\`${l.name}\`` : "—"}${l.domainSize ? `, ${l.domainSize}D ${t("only")}` : ""}`, "");
+    if (l.variables.length) out.push(...fieldRows(l.variables, loc), "");
   }
   return out.join("\n").trimEnd();
 }
@@ -138,10 +156,11 @@ export const REFERENCE_PAGES: readonly ReferencePage[] = [
 ];
 
 /** The MCP tool table, rendered from `server.registerTool` calls in `src/mcp/register.ts`. */
-export function renderMcpToolsIsland(tools: readonly McpToolDoc[]): string {
-  const out = ["| Tool | What it does |", "| --- | --- |"];
+export function renderMcpToolsIsland(tools: readonly McpToolDoc[], loc?: ReferenceLocale): string {
+  const h = (en: string): string => (loc ? loc.header(en) : en);
+  const out = [`| ${h("Tool")} | ${h("What it does")} |`, "| --- | --- |"];
   for (const t of tools) {
-    out.push(`| \`${t.name}\` | ${escapeMcpCell(t.description)} |`);
+    out.push(`| \`${t.name}\` | ${escapeMcpCell(loc ? loc.toolDescription(t.name, t.description) : t.description)} |`);
   }
   return out.join("\n");
 }

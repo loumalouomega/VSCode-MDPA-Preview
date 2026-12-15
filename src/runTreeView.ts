@@ -24,7 +24,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { convergenceIconId, convergenceRowText, convergenceToCsv } from "./problemtype/convergence";
-import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
+import { lastStageOutputFolder, stageOutputRows } from "./problemtype/outputDiscovery";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
@@ -51,12 +51,17 @@ import {
   runRowDescription,
   runRowIconId,
   runRowLabel,
+  stageRowText,
 } from "./problemtype/runCore";
 import { RunManager } from "./runManager";
 import { packSeries } from "./sequenceExport";
+import { t } from "./parser/i18n/runtime";
 import { preparedNames } from "./problemtype/preparation";
 
-type Node = { kind: "run"; record: RunRecord } | { kind: "detail"; label: string; icon: string };
+type Node =
+  | { kind: "run"; record: RunRecord }
+  | { kind: "detail"; label: string; icon: string }
+  | { kind: "stage"; record: RunRecord; label: string; folder: string; files: number };
 
 class RunTreeProvider implements vscode.TreeDataProvider<Node> {
   private readonly emitter = new vscode.EventEmitter<Node | undefined>();
@@ -87,6 +92,13 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
     if (node.kind === "detail") {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
       item.iconPath = new vscode.ThemeIcon(node.icon);
+      return item;
+    }
+    if (node.kind === "stage") {
+      const item = new vscode.TreeItem(stageRowText(node.label, node.files), vscode.TreeItemCollapsibleState.None);
+      item.iconPath = new vscode.ThemeIcon("layers");
+      item.contextValue = "stageResult";
+      item.command = { command: "kratos.runs.openStageResults", title: "Open stage results", arguments: [node] };
       return item;
     }
     const r = node.record;
@@ -128,6 +140,11 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
         label: `Output — ${r.progress.fileCount} files${step}`,
         icon: "graph",
       });
+    }
+    // One row per stage of a multi-stage case, each opening that stage's own
+    // latest results (roadmap item 57 tail).
+    for (const row of stageOutputRows(r.caseDir)) {
+      out.push({ kind: "stage", record: r, label: row.label, folder: row.folder, files: row.files });
     }
     if (r.progress?.convergence) {
       out.push({
@@ -175,7 +192,7 @@ async function evaluateWithProgress(record: RunRecord) {
   const read = readMonitors(sourceMesh);
   for (const w of read.parsed.warnings) void vscode.window.showWarningMessage(w);
   if (read.parsed.monitors.length === 0) {
-    void vscode.window.showInformationMessage("No monitors are saved for this case. Add them with the case_monitors MCP tool or in the .kratosmonitors.json file beside the mesh.");
+    void vscode.window.showInformationMessage(t("No monitors are saved for this case. Add them with the case_monitors MCP tool or in the .kratosmonitors.json file beside the mesh."));
     return undefined;
   }
   const evaluation = await vscode.window.withProgress(
@@ -194,13 +211,13 @@ async function evaluateWithProgress(record: RunRecord) {
           },
         });
       } catch (err) {
-        if (!abort.signal.aborted) void vscode.window.showErrorMessage(`Monitors could not be evaluated: ${err instanceof Error ? err.message : String(err)}`);
+        if (!abort.signal.aborted) void vscode.window.showErrorMessage(t("Monitors could not be evaluated: {err}", { err: err instanceof Error ? err.message : String(err) }));
         return undefined;
       }
     }
   );
   if (evaluation && !evaluation.available) {
-    void vscode.window.showInformationMessage(evaluation.reason ?? "No monitor could be evaluated.");
+    void vscode.window.showInformationMessage(evaluation.reason ?? t("No monitor could be evaluated."));
     return undefined;
   }
   return evaluation;
@@ -222,12 +239,13 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
     vscode.commands.registerCommand("kratos.runs.stopAll", async () => {
       const live = runs.list().filter(isLive);
       if (live.length === 0) return;
+      const stopAll = t("Stop all");
       const choice = await vscode.window.showWarningMessage(
-        `Stop ${live.length} running solve(s)? Results already written are kept.`,
+        t("Stop {n} running solve(s)? Results already written are kept.", { n: live.length }),
         { modal: true },
-        "Stop all"
+        stopAll
       );
-      if (choice !== "Stop all") return;
+      if (choice !== stopAll) return;
       for (const r of live) await runs.stop(r.id);
     }),
     vscode.commands.registerCommand("kratos.runs.clearFinished", () => runs.clearFinished()),
@@ -244,6 +262,13 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
         excludeNewest: node.record.status !== "finished",
       });
     }),
+    vscode.commands.registerCommand("kratos.runs.openStageResults", (node?: Node) => {
+      if (node?.kind !== "stage") return;
+      void vscode.commands.executeCommand("kratos.vtk.openLatestResults", node.record.caseDir, {
+        excludeNewest: node.record.status !== "finished",
+        outputFolder: node.folder,
+      });
+    }),
     vscode.commands.registerCommand("kratos.runs.packResults", (node?: Node) => {
       if (node?.kind !== "run") return;
       void packSeries(path.join(node.record.caseDir, lastStageOutputFolder(node.record.caseDir) ?? "vtk_output"), node.record.stem);
@@ -256,7 +281,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       if (node?.kind !== "run") return;
       const read = readConvergence(node.record.caseDir);
       if (!read.parsed || read.parsed.steps.length === 0) {
-        void vscode.window.showInformationMessage(read.reason ?? "No convergence records have been written for this run yet.");
+        void vscode.window.showInformationMessage(read.reason ?? t("No convergence records have been written for this run yet."));
         return;
       }
       const target = await vscode.window.showSaveDialog({
@@ -266,13 +291,13 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       });
       if (!target) return;
       await vscode.workspace.fs.writeFile(target, Buffer.from(convergenceToCsv(read.parsed.steps), "utf8"));
-      void vscode.window.showInformationMessage(`Wrote ${read.parsed.steps.length} convergence record(s) to ${path.basename(target.fsPath)}.`);
+      void vscode.window.showInformationMessage(t("Wrote {n} convergence record(s) to {file}.", { n: read.parsed.steps.length, file: path.basename(target.fsPath) }));
     }),
     vscode.commands.registerCommand("kratos.runs.plotConvergence", (node?: Node) => {
       if (node?.kind !== "run") return;
       const read = readConvergence(node.record.caseDir);
       if (!read.parsed || read.parsed.steps.length === 0) {
-        void vscode.window.showInformationMessage(read.reason ?? "No convergence records have been written for this run yet.");
+        void vscode.window.showInformationMessage(read.reason ?? t("No convergence records have been written for this run yet."));
         return;
       }
       const title = `Convergence — ${node.record.stem}`;
@@ -284,7 +309,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       if (node?.kind !== "run") return;
       const read = readOptimization(node.record.caseDir);
       if (!read.parsed || !read.info || read.parsed.rows.length === 0) {
-        void vscode.window.showInformationMessage(read.reason ?? "No optimization iterations have been written for this run yet.");
+        void vscode.window.showInformationMessage(read.reason ?? t("No optimization iterations have been written for this run yet."));
         return;
       }
       const title = `Optimization — ${node.record.stem}`;
@@ -296,7 +321,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       if (node?.kind !== "run") return;
       const read = readOptimization(node.record.caseDir);
       if (!read.info?.designFieldsFolder) {
-        void vscode.window.showInformationMessage(read.info ? "This optimization case writes no design fields (VTU output is off)." : (read.reason ?? "Not an optimization case."));
+        void vscode.window.showInformationMessage(read.info ? t("This optimization case writes no design fields (VTU output is off).") : (read.reason ?? t("Not an optimization case.")));
         return;
       }
       void vscode.commands.executeCommand("kratos.vtk.openLatestResults", node.record.caseDir, {
@@ -317,12 +342,12 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       if (!results.singularValues || results.singularValues.length === 0) {
         void vscode.window.showInformationMessage(
           isRomCase(node.record.caseDir)
-            ? "No singular values have been written yet (rom_data/SingularValuesVector.npy; the case writes them when \"Write singular values\" is on)."
-            : "Not a ROM case."
+            ? t("No singular values have been written yet (rom_data/SingularValuesVector.npy; the case writes them when \"Write singular values\" is on).")
+            : t("Not a ROM case.")
         );
         return;
       }
-      const title = `Singular values — ${node.record.stem}`;
+      const title = t("Singular values — {stem}", { stem: node.record.stem });
       const plot = romSingularValuesRecipe(results.singularValues, results.modes, title);
       openPlotBuilder(context, undefined, plot.recipe, title);
       for (const note of [...plot.notes, ...results.warnings]) void vscode.window.showWarningMessage(note);
@@ -333,7 +358,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       const elements = results.hromElements ?? [];
       const conditions = results.hromConditions ?? [];
       if (elements.length + conditions.length === 0) {
-        void vscode.window.showInformationMessage("No HROM elements have been selected yet (rom_data/HROM_ElementIds.npy is written by the HROM training).");
+        void vscode.window.showInformationMessage(t("No HROM elements have been selected yet (rom_data/HROM_ElementIds.npy is written by the HROM training)."));
         return;
       }
       // The ids are Kratos entity ids (HRomTrainingUtility maps its numpy
@@ -356,7 +381,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       });
       if (!target) return;
       await vscode.workspace.fs.writeFile(target, Buffer.from(monitorsToCsv(evaluation.results), "utf8"));
-      void vscode.window.showInformationMessage(`Wrote ${evaluation.results.length} monitor(s) over ${evaluation.savedFrames} saved frame(s) to ${path.basename(target.fsPath)}.`);
+      void vscode.window.showInformationMessage(t("Wrote {n} monitor(s) over {frames} saved frame(s) to {file}.", { n: evaluation.results.length, frames: evaluation.savedFrames, file: path.basename(target.fsPath) }));
       for (const note of evaluation.notes) void vscode.window.showInformationMessage(note);
     }),
     vscode.commands.registerCommand("kratos.runs.plotMonitors", async (node?: Node) => {
@@ -373,7 +398,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       const evaluation = await evaluateWithProgress(node.record);
       if (!evaluation) return;
       if (evaluation.results.length < 2) {
-        void vscode.window.showInformationMessage("One monitor against another needs at least two saved monitors. Add a second one with the case_monitors MCP tool or the Inspect panel's Monitor button.");
+        void vscode.window.showInformationMessage(t("One monitor against another needs at least two saved monitors. Add a second one with the case_monitors MCP tool or the Inspect panel's Monitor button."));
         return;
       }
       const options = evaluation.results.map((r) => ({ label: r.def.name ?? r.def.id, description: r.def.id, result: r }));
@@ -406,7 +431,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       const source = node.record;
       if (!source.runDirectory) {
         void vscode.window.showInformationMessage(
-          "Compare needs an isolated run workspace: this run executed in its case folder and recorded no execution receipt. Turn on kratos.run.isolate (or run with case_run {isolate:true}) and compare those runs."
+          t("Compare needs an isolated run workspace: this run executed in its case folder and recorded no execution receipt. Turn on kratos.run.isolate (or run with case_run {isolate:true}) and compare those runs.")
         );
         return;
       }
@@ -417,12 +442,12 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
           (r.status === "finished" || r.status === "failed" || r.status === "cancelled")
       );
       if (candidates.length === 0) {
-        void vscode.window.showInformationMessage("No other finished, failed or cancelled isolated run to compare with.");
+        void vscode.window.showInformationMessage(t("No other finished, failed or cancelled isolated run to compare with."));
         return;
       }
       const pick = await vscode.window.showQuickPick(
         candidates.map((r) => ({ label: runRowLabel(r), description: runRowDescription(r, Date.now()), id: r.id })),
-        { placeHolder: `Compare "${source.stem}" with…` }
+        { placeHolder: t("Compare \"{stem}\" with…", { stem: source.stem }) }
       );
       if (!pick) return;
       const target = candidates.find((r) => r.id === pick.id);
@@ -450,19 +475,19 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       );
       if (sameCase.length === 0) {
         void vscode.window.showInformationMessage(
-          "This needs isolated run workspaces: turn on kratos.run.isolate (or run with case_run {isolate:true}) and run the case more than once."
+          t("This needs isolated run workspaces: turn on kratos.run.isolate (or run with case_run {isolate:true}) and run the case more than once.")
         );
         return;
       }
       const read = readMonitors(sourceMesh);
       for (const w of read.parsed.warnings) void vscode.window.showWarningMessage(w);
       if (read.parsed.monitors.length === 0) {
-        void vscode.window.showInformationMessage("No monitors are saved for this case. Add one with the case_monitors MCP tool or the Inspect panel's Monitor button.");
+        void vscode.window.showInformationMessage(t("No monitors are saved for this case. Add one with the case_monitors MCP tool or the Inspect panel's Monitor button."));
         return;
       }
       const pick = await vscode.window.showQuickPick(
         read.parsed.monitors.map((m) => ({ label: m.name ?? m.id, description: m.id, monitor: m })),
-        { placeHolder: `Quantity to read from each of the ${sameCase.length} run(s) of "${source.stem}"` }
+        { placeHolder: t("Quantity to read from each of the {n} run(s) of \"{stem}\"", { n: sameCase.length, stem: source.stem }) }
       );
       if (!pick) return;
       const quantity = await vscode.window.withProgress(
@@ -473,7 +498,7 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
           try {
             return await runQuantity(sameCase.map((r) => r.runDirectory as string), pick.monitor, { signal: abort.signal });
           } catch (err) {
-            if (!abort.signal.aborted) void vscode.window.showErrorMessage(`Quantity across runs failed: ${err instanceof Error ? err.message : String(err)}`);
+            if (!abort.signal.aborted) void vscode.window.showErrorMessage(t("Quantity across runs failed: {err}", { err: err instanceof Error ? err.message : String(err) }));
             return undefined;
           }
         }
@@ -486,11 +511,12 @@ export function registerRunTreeView(runs: RunManager, context: vscode.ExtensionC
       await vscode.window.showTextDocument(document, { preview: true });
       const parameters = numericParameterPaths(quantity);
       if (parameters.length === 0 || quantity.rows.every((r) => r.values === null)) return;
-      const action = await vscode.window.showInformationMessage("Plot the quantity against a case parameter?", "Plot");
-      if (action !== "Plot") return;
-      const parameter = parameters.length === 1 ? parameters[0] : await vscode.window.showQuickPick(parameters, { placeHolder: "Case parameter for the x axis" });
+      const plotLabel = t("Plot");
+      const action = await vscode.window.showInformationMessage(t("Plot the quantity against a case parameter?"), plotLabel);
+      if (action !== plotLabel) return;
+      const parameter = parameters.length === 1 ? parameters[0] : await vscode.window.showQuickPick(parameters, { placeHolder: t("Case parameter for the x axis") });
       if (!parameter) return;
-      const title = `${pick.monitor.name ?? pick.monitor.id} against ${parameter}`;
+      const title = t("{name} against {parameter}", { name: pick.monitor.name ?? pick.monitor.id, parameter });
       const plot = runQuantityPlotRecipe(quantity, parameter, title);
       openPlotBuilder(context, undefined, plot.recipe, title);
       for (const note of plot.notes) void vscode.window.showWarningMessage(note);

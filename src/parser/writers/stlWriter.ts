@@ -10,8 +10,28 @@
 import { MdpaDiagnostic, MdpaModel } from "../types";
 import { num } from "./writerCommon";
 import { surfaceTriangles } from "./surfaceTrianglesHost";
+import { loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
 
+/**
+ * ASCII STL text: the mdpa-core Rust formatter when built (roadmap item 87,
+ * STL-writer phase; byte-identical to the TS oracle). The boundary walk is
+ * shared (`surfaceTrianglesHost` dispatches on its own), so only the
+ * per-facet formatting loop crosses to Rust here.
+ */
 export function writeStl(model: MdpaModel, name = "mesh"): string {
+  const build = loadMdpaWasm()?.buildStlText;
+  if (!build) return writeStlTs(model, name);
+  return wasmOrFallback(
+    () => {
+      const diagnostics: MdpaDiagnostic[] = [];
+      const tris = surfaceTriangles(model, diagnostics);
+      return build(name, model.coords, Int32Array.from(tris));
+    },
+    () => writeStlTs(model, name)
+  );
+}
+
+export function writeStlTs(model: MdpaModel, name = "mesh"): string {
   const diagnostics: MdpaDiagnostic[] = [];
   const tris = surfaceTriangles(model, diagnostics);
   const c = model.coords;
