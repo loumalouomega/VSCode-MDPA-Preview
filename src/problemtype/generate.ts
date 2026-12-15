@@ -1,4 +1,4 @@
-import { materialJson } from "./materialJson";
+import { materialJson, parametersJson } from "./materialJson";
 /**
  * The case generator: assembles the GiD-shaped ProjectParameters.json,
  * the materials file and MainKratos.py from a ProblemtypeRuntime, the parsed
@@ -617,7 +617,7 @@ export async function generateCase(
   }
 
   return {
-    projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
+    projectParameters: parametersJson(finalParameters),
     materials: materialsText,
     materialsFileName,
     mainScript,
