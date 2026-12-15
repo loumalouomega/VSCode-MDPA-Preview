@@ -1,6 +1,7 @@
 import { validateRenderCapture } from "../captureLimits";
 // The VTK-wasm implementation of the renderer boundary (webview/render/backend.ts),
-// roadmap item 12. EXPERIMENTAL: selected by `kratos.preview.renderer`.
+// roadmap item 12. Default renderer (`kratos.preview.renderer: "vtkwasm"`), with
+// vtk.js retained as the legacy fallback.
 //
 // It talks to the NATIVE VTK session the pinned build exports
 // (Module.vtkStandaloneSession: create / invoke / invokeAsync / destroy)
@@ -32,7 +33,10 @@ import { validateRenderCapture } from "../captureLimits";
 import type { PaneViewport } from "../../../src/parser/paneLayout";
 import type { ScalarBarOrientation } from "../../../src/parser/paneView";
 import { legacyToOffsets } from "../../../src/parser/render/cellArrays";
+import { computeFeatureNormals } from "../../../src/parser/render/featureNormals";
 import { unitBoxX, unitCylinderX, unitIBeamX } from "../../../src/parser/render/glyphSources";
+import type { TileRect } from "../../../src/parser/render/labelLayout";
+import type { LightPlacement } from "../../../src/parser/render/lightMode";
 import { VTK_WASM_BOOL_PARAM_METHODS } from "../../../src/parser/render/vtkWasmApiUsage";
 import {
   WheelNormalizer,
@@ -62,13 +66,18 @@ import type {
   RGB,
   RGeometry,
   RPlane,
+  RPlaneWidget,
   RProp,
   RView,
+  RVolume,
   RenderBackend,
   ScalarBar,
   ScalarColoring,
   Vec3,
+  VolumeLattice,
 } from "../backend";
+import { createWasmVolume } from "./volume";
+import { createWasmPlaneWidget, type WasmWidgetPointerTarget } from "./widgets";
 
 // --- The native session ------------------------------------------------------
 
@@ -164,6 +173,10 @@ class Vtk {
     return arr;
   }
 
+  buildPolyData(g: DisplayGeometry): { pd: number; owned: number[] } {
+    return buildPolyData(this, g);
+  }
+
   /** Session errors logged since the last call (the invoker logs instead of throwing). */
   drainErrors(): string[] {
     const fresh = this.logged().splice(0).filter((l) => l.includes("ERR|"));
@@ -186,7 +199,7 @@ class Vtk {
 // --- Geometry ----------------------------------------------------------------
 
 /** Builds a vtkPolyData from plain display geometry; returns it and the ids it owns. */
-function buildPolyData(vtk: Vtk, g: DisplayGeometry): { pd: number; owned: number[] } {
+function buildPolyData(vtk: Vtk, g: DisplayGeometry, pointNormals?: Float32Array): { pd: number; owned: number[] } {
   const owned: number[] = [];
   const pd = vtk.create("vtkPolyData");
   const pts = vtk.create("vtkPoints");
@@ -219,11 +232,19 @@ function buildPolyData(vtk: Vtk, g: DisplayGeometry): { pd: number; owned: numbe
   };
   if (g.pointScalars) attach(g.pointScalars, "GetPointData");
   else if (g.cellScalars) attach(g.cellScalars, "GetCellData");
+  if (pointNormals && pointNormals.length === nPoints * 3) {
+    const na = vtk.upload(pointNormals, 3, "Normals");
+    const attrs = vtk.child(pd, "GetPointData");
+    vtk.call(attrs, "SetNormals", vtk.ref(na));
+    vtk.free(attrs);
+    owned.push(na);
+  }
   return { pd, owned };
 }
 
 class WasmGeometry implements RGeometry {
   private disposed = false;
+  private smoothCache = new Map<number, { pd: number; owned: number[] }>();
   constructor(
     private readonly vtk: Vtk,
     readonly kind: "mesh" | "glyphs",
@@ -232,9 +253,60 @@ class WasmGeometry implements RGeometry {
     readonly data?: DisplayGeometry,
     readonly glyphs?: { set: GlyphSet; source: number }
   ) {}
+
+  /**
+   * Polydata with smooth point normals attached, cached per feature angle.
+   * Mirrors VtkJsGeometry.smoothPolyData: >= 180 averages all incident faces
+   * via vtkPolyDataNormals; < 180 splits hard edges via computeFeatureNormals.
+   */
+  smoothPolyData(angle = 180): number {
+    const key = angle >= 180 ? 180 : angle;
+    const existing = this.smoothCache.get(key);
+    if (existing) return existing.pd;
+    let entry: { pd: number; owned: number[] };
+    const d = this.data;
+    const polys = d?.polys;
+    if (key >= 180 || !d || !polys || polys.length === 0) {
+      const f = this.vtk.create("vtkPolyDataNormals");
+      this.vtk.call(f, "SetInputData", this.vtk.ref(this.pd));
+      this.vtk.call(f, "SetSplitting", 0);
+      this.vtk.call(f, "SetComputePointNormals", 1);
+      this.vtk.call(f, "Update");
+      const out = this.vtk.child(f, "GetOutput");
+      entry = { pd: out, owned: [f] };
+    } else {
+      const fn = computeFeatureNormals(d.points, polys, key);
+      let pointScalars = d.pointScalars;
+      if (pointScalars) {
+        const remapped = new Float32Array(fn.pointSource.length);
+        for (let i = 0; i < fn.pointSource.length; i++) remapped[i] = pointScalars.values[fn.pointSource[i]];
+        pointScalars = { name: pointScalars.name, values: remapped };
+      }
+      entry = buildPolyData(
+        this.vtk,
+        {
+          points: fn.points,
+          verts: d.verts,
+          lines: d.lines,
+          polys: fn.polys,
+          pointScalars,
+          cellScalars: d.cellScalars,
+        },
+        fn.normals
+      );
+    }
+    this.smoothCache.set(key, entry);
+    return entry.pd;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    for (const entry of this.smoothCache.values()) {
+      for (const id of [...entry.owned].reverse()) this.vtk.free(id);
+      this.vtk.free(entry.pd);
+    }
+    this.smoothCache.clear();
     // Mappers hold their own references, so releasing the session ids is safe
     // even while a prop still draws this geometry.
     for (const id of [...this.owned].reverse()) this.vtk.free(id);
@@ -427,7 +499,7 @@ class WasmProp implements RProp {
       vtk.call(mapper, "SetScaleFactor", set.scaleFactor);
     } else {
       mapper = vtk.create("vtkPolyDataMapper");
-      vtk.call(mapper, "SetInputData", vtk.ref(g.pd));
+      vtk.call(mapper, "SetInputData", vtk.ref(this.smoothShading ? g.smoothPolyData(this.smoothAngle) : g.pd));
     }
     this.mapper = mapper;
     if (this.coloring) this.applyColoring(this.coloring);
@@ -446,9 +518,22 @@ class WasmProp implements RProp {
     this.vtk.call(this.actor, "SetPickable", on);
   }
 
+  private smoothShading = false;
+  private smoothAngle = 30;
+
   setStyle(s: PropStyle): void {
     const p = this.property;
     const c = (m: string, ...a: unknown[]) => this.vtk.call(p, m, ...a);
+    const angleChanged = s.smoothAngle !== undefined && s.smoothAngle !== this.smoothAngle;
+    if (angleChanged) this.smoothAngle = s.smoothAngle as number;
+    if ((s.smoothShading !== undefined && s.smoothShading !== this.smoothShading) || (angleChanged && this.smoothShading)) {
+      if (s.smoothShading !== undefined) this.smoothShading = s.smoothShading;
+      if (this.geometry?.kind === "mesh" && this.mapper) {
+        this.vtk.call(this.mapper, "SetInputData", this.vtk.ref(this.smoothShading ? this.geometry.smoothPolyData(this.smoothAngle) : this.geometry.pd));
+        // VTK_PHONG = 2, VTK_GOURAUD = 1
+        c("SetInterpolation", this.smoothShading ? 2 : 1);
+      }
+    }
     if (s.color) c("SetColor", s.color[0], s.color[1], s.color[2]);
     if (s.edgeVisible !== undefined) c("SetEdgeVisibility", s.edgeVisible);
     if (s.edgeColor) c("SetEdgeColor", s.edgeColor[0], s.edgeColor[1], s.edgeColor[2]);
@@ -653,10 +738,14 @@ class WasmView implements RView {
   viewport: [number, number, number, number] = [0, 0, 1, 1];
   private background: RGB = [0, 0, 0];
   readonly props = new Set<WasmProp>();
+  readonly widgets = new Set<WasmWidgetPointerTarget>();
+  private fixedLight = 0;
 
   constructor(
     private readonly vtk: Vtk,
     private readonly rw: number,
+    private readonly canvas: HTMLCanvasElement,
+    private readonly renderNow: () => void,
     private readonly onDispose: (v: WasmView) => void
   ) {
     this.ren = vtk.create("vtkRenderer");
@@ -685,20 +774,62 @@ class WasmView implements RView {
   getBackground(): RGB {
     return [...this.background] as RGB;
   }
-  createVolume(): never {
-    throw new Error("createVolume needs caps.volume");
+  createVolume(lattice: VolumeLattice): RVolume {
+    return createWasmVolume(this.vtk, this.ren, this.renderNow, lattice);
   }
-  createPlaneWidget(): never {
-    throw new Error("createPlaneWidget needs caps.widgets");
+  createPlaneWidget(onChange: (origin: Vec3, normal: Vec3) => void, onInteraction: (active: boolean) => void): RPlaneWidget {
+    return createWasmPlaneWidget(
+      this.vtk,
+      {
+        ren: this.ren,
+        compositeMatrix: () => this.compositeMatrix(),
+        directionOfProjection: () => this.camera.getDirectionOfProjection(),
+        registerWidget: (w) => this.widgets.add(w),
+        unregisterWidget: (w) => this.widgets.delete(w),
+      },
+      this.renderNow,
+      onChange,
+      onInteraction
+    );
   }
   compositeMatrix(): number[] {
-    throw new Error("compositeMatrix needs caps.gpuLabels");
+    const [x0, y0, x1, y1] = this.viewport;
+    const w = this.canvas.width * (x1 - x0);
+    const h = this.canvas.height * (y1 - y0);
+    const aspect = h > 0 ? w / h : 1;
+    const mat = this.vtk.child(this.camera.id, "GetCompositeProjectionTransformMatrix", aspect, -1, 1);
+    const data = toNumbers(this.vtk.call(mat, "GetData"));
+    this.vtk.free(mat);
+    return data.length === 16 ? data : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   }
   depthSnapshot(): undefined {
+    // Depth readback via vtkRenderWindow::GetZbufferData is in maySuspend;
+    // returning undefined lets labelLayout declutter projected labels without
+    // forcing a synchronous GPU depth stall.
     return undefined;
   }
-  setLight(): void {
-    // caps.lightModes is false: the wasm session keeps its default headlight.
+  setLight(placement: LightPlacement | null): void {
+    const vtk = this.vtk;
+    if (this.fixedLight) {
+      vtk.call(this.ren, "RemoveLight", vtk.ref(this.fixedLight));
+      vtk.free(this.fixedLight);
+      this.fixedLight = 0;
+    }
+    if (!placement) {
+      vtk.call(this.ren, "SetAutomaticLightCreation", 1);
+      vtk.call(this.ren, "RemoveAllLights");
+      vtk.call(this.ren, "CreateLight");
+      return;
+    }
+    vtk.call(this.ren, "SetAutomaticLightCreation", 0);
+    vtk.call(this.ren, "RemoveAllLights");
+    const l = vtk.create("vtkLight");
+    vtk.call(l, "SetLightTypeToSceneLight");
+    vtk.call(l, "SetPositional", placement.positional ? 1 : 0);
+    vtk.call(l, "SetPosition", placement.position[0], placement.position[1], placement.position[2]);
+    vtk.call(l, "SetFocalPoint", placement.focalPoint[0], placement.focalPoint[1], placement.focalPoint[2]);
+    vtk.call(this.ren, "AddLight", vtk.ref(l));
+    this.fixedLight = l;
   }
   addProp(prop: RProp): void {
     const p = prop as WasmProp;
@@ -746,6 +877,12 @@ class WasmView implements RView {
     return createGridAxes(this.vtk, this.ren, this.camera.id, theme);
   }
   dispose(): void {
+    if (this.fixedLight) {
+      this.vtk.call(this.ren, "RemoveLight", this.vtk.ref(this.fixedLight));
+      this.vtk.free(this.fixedLight);
+      this.fixedLight = 0;
+    }
+    this.widgets.clear();
     this.vtk.call(this.rw, "RemoveRenderer", this.vtk.ref(this.ren));
     this.vtk.free(this.ren);
     this.vtk.free(this.camera.id);
@@ -849,7 +986,7 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     if (poked === v) poked = undefined;
   };
   const makeView = (): WasmView => {
-    const v = new WasmView(vtk, rw, forget);
+    const v = new WasmView(vtk, rw, canvas, () => renderNow(), forget);
     views.set(v.ren, v);
     viewOrder.push(v);
     return v;
@@ -873,15 +1010,13 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   const caps: BackendCaps = {
     syncRender: true,
     impostors: false,
-    impostorsReason: "VTK-wasm has no ray-cast sphere or stick mapper; it draws tessellated glyphs.",
+    impostorsReason: "VTK-wasm 9.7.20261206 wraps vtkOpenGLSphereMapper but not vtkOpenGLStickMapper; tessellated glyphs are used.",
     hardwareSelection: false,
-    displayFilters: false,
-    lightModes: false,
-    gpuLabels: false,
-    volume: false,
-    volumeReason: "VTK-wasm's session is not wired for image-data volume, slice or marching-cubes rendering; the surface view stays.",
-    widgets: false,
-    widgetsReason: "VTK-wasm's native session has no widget framework; the Clip slider and numeric normal stay.",
+    displayFilters: true,
+    lightModes: true,
+    gpuLabels: true,
+    volume: true,
+    widgets: true,
   };
   let disposed = false;
 
@@ -968,14 +1103,42 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   let navPreset: "default" | "fusion" | "touchpad" = "default";
   type Drag = { view: WasmView; kind: "rotate" | "pan" | "zoom"; last: [number, number]; zoomScale: number; pointerId: number };
   let drag: Drag | undefined;
+  let widgetDrag: { view: WasmView; widget: WasmWidgetPointerTarget; pointerId: number } | undefined;
   const wheel = new WheelNormalizer();
   const noModifiers = (e: MouseEvent): boolean => !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+  const ndcInView = (view: WasmView, pos: [number, number]): [number, number] | undefined => {
+    const r = cssRect();
+    if (r.width <= 0 || r.height <= 0) return undefined;
+    const [x0, y0, x1, y1] = view.viewport;
+    const vw = (x1 - x0) * r.width;
+    const vh = (y1 - y0) * r.height;
+    if (vw <= 0 || vh <= 0) return undefined;
+    const nx = ((pos[0] - x0 * r.width) / vw) * 2 - 1;
+    const ny = ((pos[1] - y0 * r.height) / vh) * 2 - 1;
+    return [nx, ny];
+  };
 
   const onPointerDown = (e: PointerEvent): void => {
     const pos = displayPos(e);
     const view = viewAt(pos);
     poked = view;
-    if (!view || drag) return;
+    if (!view || drag || widgetDrag) return;
+    if (e.button === 0 && noModifiers(e) && view.widgets.size > 0) {
+      const ndc = ndcInView(view, pos);
+      if (ndc) {
+        for (const w of view.widgets) {
+          if (w.isVisible() && w.tryBeginDrag(ndc[0], ndc[1])) {
+            widgetDrag = { view, widget: w, pointerId: e.pointerId };
+            try {
+              canvas.setPointerCapture(e.pointerId);
+            } catch {
+              /* synthetic events have no capturable pointer */
+            }
+            return;
+          }
+        }
+      }
+    }
     let kind: Drag["kind"] | undefined;
     if (navPreset === "fusion" && e.button === 1 && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       kind = "rotate";
@@ -995,6 +1158,12 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   };
   const onPointerMove = (e: PointerEvent): void => {
     const pos = displayPos(e);
+    if (widgetDrag) {
+      if (e.pointerId !== widgetDrag.pointerId) return;
+      const ndc = ndcInView(widgetDrag.view, pos);
+      if (ndc) widgetDrag.widget.moveDrag(ndc[0], ndc[1]);
+      return;
+    }
     if (!drag) {
       poked = viewAt(pos) ?? poked;
       return;
@@ -1021,6 +1190,12 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     requestRender();
   };
   const endDrag = (e: PointerEvent): void => {
+    if (widgetDrag && e.pointerId === widgetDrag.pointerId) {
+      const w = widgetDrag.widget;
+      widgetDrag = undefined;
+      w.endDrag();
+      return;
+    }
     if (drag && e.pointerId === drag.pointerId) drag = undefined;
   };
   const onWheel = (e: WheelEvent): void => {
@@ -1240,8 +1415,10 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
       const sy = r.height > 0 ? canvas.height / r.height : dpr();
       return [(d[0] ?? 0) / sx, (canvas.height - (d[1] ?? 0)) / sy];
     },
-    viewTile(): never {
-      throw new Error("viewTile needs caps.gpuLabels");
+    viewTile(view: RView): TileRect {
+      const [x0, y0, x1, y1] = (view as WasmView).viewport;
+      const r = cssRect();
+      return { left: x0 * r.width, top: (1 - y1) * r.height, width: (x1 - x0) * r.width, height: (y1 - y0) * r.height };
     },
     pokedView(): RView | undefined {
       return poked;

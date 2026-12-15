@@ -7,6 +7,7 @@ import {
   REPLACEMENT_CREATE_JS_INVOKER_ASYNC,
   REPLACEMENT_CREATE_JS_INVOKER_SYNC,
   REPLACEMENT_EMVAL_CREATE_INVOKER,
+  REPLACEMENT_EMVAL_CREATE_INVOKER_PROP,
   REPLACEMENT_EXPORT_HEAP,
   patchGlue,
   scanDynamicCode,
@@ -15,6 +16,7 @@ import {
   NEEDLE_CREATE_JS_INVOKER_ASYNC,
   NEEDLE_CREATE_JS_INVOKER_SYNC,
   NEEDLE_EMVAL_CREATE_INVOKER,
+  NEEDLE_EMVAL_CREATE_INVOKER_PROP,
   NEEDLE_EXPORTS_ANCHOR,
 } from "../parser/render/vtkWasmGlueNeedles";
 
@@ -23,15 +25,17 @@ import {
 // with the replacement, drives both through the same mock wire types, and
 // requires identical traces, results, errors, arity and names.
 
-// Verbatim from the pinned glue: the helper both factories call.
+// Verbatim from the pinned glue: the helpers both factories call.
 const USES_DESTRUCTOR_STACK =
   "function usesDestructorStack(argTypes){for(var i=1;i<argTypes.length;++i){if(argTypes[i]!==null&&argTypes[i].destructorFunction===undefined){return true}}return false}";
+const ARGS_USE_STACK_ALLOC =
+  "function argsUseStackAlloc(argTypes){for(var i=1;i<argTypes.length;++i)if(argTypes[i]!==null&&argTypes[i].argStackAlloc)return true;return false}";
 
 type Factory = (argTypes: unknown[], isClassMethodFunc: boolean, returns: boolean, isAsync?: boolean) => (...closureArgs: unknown[]) => Function;
 
 function loadFactory(source: string): Factory {
   // eslint-disable-next-line no-new-func
-  return new Function(`${USES_DESTRUCTOR_STACK}\n${source}\nreturn createJsInvoker;`)() as Factory;
+  return new Function(`${USES_DESTRUCTOR_STACK}\n${ARGS_USE_STACK_ALLOC}\n${source}\nreturn createJsInvoker;`)() as Factory;
 }
 
 interface Scenario {
@@ -41,6 +45,8 @@ interface Scenario {
   isAsync: boolean;
   /** "stack": some arg has destructorFunction undefined. Otherwise a per-slot null/non-null pattern. */
   dtorMode: "stack" | number;
+  /** True when an arg type has `argStackAlloc: true` (Emscripten 9.7.20261206+ stackSave/stackRestore path). */
+  argStackAlloc?: boolean;
   throwAt?: "toArg" | "invoker" | "dtor" | "fromRet" | "this";
 }
 
@@ -55,6 +61,7 @@ async function transcript(factory: Factory, s: Scenario): Promise<unknown> {
     return {
       label,
       destructorFunction,
+      argStackAlloc: Boolean(s.argStackAlloc && slot === 2),
       toWireType: (stack: unknown[] | null, v: unknown) => {
         trace.push(`wire ${label} stack=${stack === null ? "null" : Array.isArray(stack) ? "array" : typeof stack} v=${String(v)}`);
         if (s.throwAt === "toArg" && label === `a${Math.min(1, s.arity - 1)}`) throw new Error(`boom-${label}`);
@@ -75,12 +82,17 @@ async function transcript(factory: Factory, s: Scenario): Promise<unknown> {
   };
   const argTypes: unknown[] = [retType, s.classMethod ? mkType("this", 1) : null];
   for (let i = 0; i < s.arity; i++) argTypes.push(mkType(`a${i}`, i + 2));
-  if (s.dtorMode === "stack" && s.arity === 0 && !s.classMethod) {
-    // No parameter to carry the undefined destructor: stack mode needs one.
+  if ((s.dtorMode === "stack" || s.argStackAlloc) && s.arity === 0 && !s.classMethod) {
+    // No parameter to carry the undefined destructor or argStackAlloc flag.
     return "skip";
   }
 
   const isClassMethodFunc = argTypes[1] !== null;
+  let needsStack = s.dtorMode === "stack";
+  const argsNeedStack = Boolean(s.argStackAlloc && s.arity > 0);
+  const useStackFrame = argsNeedStack && !s.isAsync && !needsStack;
+  if (argsNeedStack && !useStackFrame) needsStack = true;
+
   const closureArgs: unknown[] = [
     "humanName",
     () => trace.push("throwBindingError"),
@@ -103,8 +115,16 @@ async function transcript(factory: Factory, s: Scenario): Promise<unknown> {
     (retType.fromWireType as Function).bind(retType),
     isClassMethodFunc ? (argTypes[1] as { toWireType: Function }).toWireType : undefined,
   ];
+  if (useStackFrame) {
+    closureArgs.push(
+      () => {
+        trace.push("stackSave");
+        return "SP";
+      },
+      (sp: unknown) => trace.push(`stackRestore(${String(sp)})`)
+    );
+  }
   for (let i = 2; i < argTypes.length; i++) closureArgs.push((argTypes[i] as { toWireType: Function }).toWireType);
-  const needsStack = s.dtorMode === "stack";
   if (!needsStack) {
     for (let i = isClassMethodFunc ? 1 : 2; i < argTypes.length; i++) {
       const df = (argTypes[i] as { destructorFunction: unknown }).destructorFunction;
@@ -148,7 +168,8 @@ function* scenarios(allowAsync: boolean): Generator<Scenario> {
       for (const returns of [false, true])
         for (const isAsync of allowAsync ? [false, true] : [false])
           for (const dtorMode of ["stack", 0, 0b0110, 0b1111111] as Array<Scenario["dtorMode"]>)
-            for (const throwAt of throws) yield { arity, classMethod, returns, isAsync, dtorMode, throwAt };
+            for (const argStackAlloc of allowAsync ? [false, true] : [false])
+              for (const throwAt of throws) yield { arity, classMethod, returns, isAsync, dtorMode, argStackAlloc, throwAt };
 }
 
 test("createJsInvoker (sync build): replacement matches the generated invoker across the full matrix", async () => {
@@ -164,7 +185,7 @@ test("createJsInvoker (sync build): replacement matches the generated invoker ac
   assert.ok(compared > 500, `compared ${compared} scenarios`);
 });
 
-test("createJsInvoker (async/unified build): replacement matches, including isAsync promise chaining", async () => {
+test("createJsInvoker (async/unified build): replacement matches, including isAsync promise chaining and stackSave", async () => {
   const original = loadFactory(NEEDLE_CREATE_JS_INVOKER_ASYNC);
   const replacement = loadFactory(REPLACEMENT_CREATE_JS_INVOKER_ASYNC);
   let compared = 0;
@@ -174,7 +195,7 @@ test("createJsInvoker (async/unified build): replacement matches, including isAs
     assert.deepEqual(b, a, JSON.stringify(s));
     compared++;
   }
-  assert.ok(compared > 1000, `compared ${compared} scenarios`);
+  assert.ok(compared > 2000, `compared ${compared} scenarios`);
 });
 
 // --- emval method caller -------------------------------------------------------
@@ -248,12 +269,11 @@ function emvalRun(source: string, kind: number, arity: number, isVoid: boolean):
   };
   let caller: Function;
   try {
+    const body = source.startsWith("_emval_create_invoker:")
+      ? `return ({${source}})._emval_create_invoker;`
+      : `${source}\nreturn __emval_create_invoker;`;
     // eslint-disable-next-line no-new-func
-    caller = new Function(...Object.keys(scope), `${source}\nreturn __emval_create_invoker;`)(...Object.values(scope))(
-      arity + 1,
-      64,
-      kind
-    );
+    caller = new Function(...Object.keys(scope), body)(...Object.values(scope))(arity + 1, 64, kind);
   } catch (e) {
     return { trace, createError: (e as Error).constructor.name };
   }
@@ -268,30 +288,35 @@ function emvalRun(source: string, kind: number, arity: number, isVoid: boolean):
   return out;
 }
 
-test("__emval_create_invoker: replacement matches every kind, arity and return shape", () => {
-  let compared = 0;
-  for (const kind of [0, 1, 2, 3])
-    for (let arity = 0; arity <= 4; arity++)
-      for (const isVoid of [false, true]) {
-        const a = emvalRun(NEEDLE_EMVAL_CREATE_INVOKER, kind, arity, isVoid);
-        const b = emvalRun(REPLACEMENT_EMVAL_CREATE_INVOKER, kind, arity, isVoid);
-        if (kind === 3 && arity === 0) {
-          // The one documented deviation: upstream generates `()` and fails
-          // to parse; the replacement yields undefined. Unreachable upstream.
-          assert.equal(a.createError, "SyntaxError");
-          assert.equal(b.createError, undefined);
-          continue;
+test("__emval_create_invoker: replacement matches every kind, arity and return shape (var and prop forms)", () => {
+  for (const [needle, repl] of [
+    [NEEDLE_EMVAL_CREATE_INVOKER, REPLACEMENT_EMVAL_CREATE_INVOKER],
+    [NEEDLE_EMVAL_CREATE_INVOKER_PROP, REPLACEMENT_EMVAL_CREATE_INVOKER_PROP],
+  ]) {
+    let compared = 0;
+    for (const kind of [0, 1, 2, 3])
+      for (let arity = 0; arity <= 4; arity++)
+        for (const isVoid of [false, true]) {
+          const a = emvalRun(needle, kind, arity, isVoid);
+          const b = emvalRun(repl, kind, arity, isVoid);
+          if (kind === 3 && arity === 0) {
+            // The one documented deviation: upstream generates `()` and fails
+            // to parse; the replacement yields undefined. Unreachable upstream.
+            assert.equal(a.createError, "SyntaxError");
+            assert.equal(b.createError, undefined);
+            continue;
+          }
+          assert.deepEqual(b, a, JSON.stringify({ kind, arity, isVoid }));
+          compared++;
         }
-        assert.deepEqual(b, a, JSON.stringify({ kind, arity, isVoid }));
-        compared++;
-      }
-  assert.equal(compared, 38);
+    assert.equal(compared, 38);
+  }
 });
 
 // --- patch mechanics -------------------------------------------------------------
 
 const SYNTH_SYNC = `var a=1;${NEEDLE_CREATE_JS_INVOKER_SYNC}var b=2;${NEEDLE_EMVAL_CREATE_INVOKER}${NEEDLE_EXPORTS_ANCHOR}var c=3;`;
-const SYNTH_ASYNC = `var a=1;${NEEDLE_CREATE_JS_INVOKER_ASYNC}${NEEDLE_EMVAL_CREATE_INVOKER}Module["HEAPU8"]=HEAPU8=x;${NEEDLE_EXPORTS_ANCHOR}`;
+const SYNTH_ASYNC = `var a=1;${NEEDLE_CREATE_JS_INVOKER_ASYNC}var w={${NEEDLE_EMVAL_CREATE_INVOKER_PROP}};Module["HEAPU8"]=HEAPU8=x;${NEEDLE_EXPORTS_ANCHOR}`;
 
 test("patchGlue picks the variant, applies every patch once and is deterministic", () => {
   const r1 = patchGlue(SYNTH_SYNC);
@@ -306,7 +331,7 @@ test("patchGlue picks the variant, applies every patch once and is deterministic
   const r3 = patchGlue(SYNTH_ASYNC);
   assert.equal(r3.variant, "async");
   // A build that already exports HEAPU8 gets no heap patch.
-  assert.deepEqual(r3.applied, ["embind-createJsInvoker-async@1", "emval-create-invoker@1"]);
+  assert.deepEqual(r3.applied, ["embind-createJsInvoker-async@2", "emval-create-invoker@2"]);
 });
 
 test("patchGlue refuses a missing, drifted, duplicated or already-patched input", () => {
@@ -331,8 +356,14 @@ test("patchGlue refuses a missing, drifted, duplicated or already-patched input"
 
 test("scanDynamicCode: two sites in the upstream needles, none in any replacement", () => {
   assert.equal(scanDynamicCode(NEEDLE_CREATE_JS_INVOKER_SYNC + NEEDLE_EMVAL_CREATE_INVOKER).length, 2);
-  assert.equal(scanDynamicCode(NEEDLE_CREATE_JS_INVOKER_ASYNC).length, 1);
-  for (const r of [REPLACEMENT_CREATE_JS_INVOKER_SYNC, REPLACEMENT_CREATE_JS_INVOKER_ASYNC, REPLACEMENT_EMVAL_CREATE_INVOKER, REPLACEMENT_EXPORT_HEAP]) {
+  assert.equal(scanDynamicCode(NEEDLE_CREATE_JS_INVOKER_ASYNC + NEEDLE_EMVAL_CREATE_INVOKER_PROP).length, 2);
+  for (const r of [
+    REPLACEMENT_CREATE_JS_INVOKER_SYNC,
+    REPLACEMENT_CREATE_JS_INVOKER_ASYNC,
+    REPLACEMENT_EMVAL_CREATE_INVOKER,
+    REPLACEMENT_EMVAL_CREATE_INVOKER_PROP,
+    REPLACEMENT_EXPORT_HEAP,
+  ]) {
     assert.deepEqual(scanDynamicCode(r), []);
     assert.ok(r.includes(GLUE_PATCH_MARKER));
   }

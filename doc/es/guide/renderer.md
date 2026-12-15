@@ -1,22 +1,22 @@
-# Backend de renderizado (experimental)
+# Backend de renderizado
 
 > Esta página es una traducción al español de la [versión en inglés](/guide/renderer).
 
-La vista previa dibuja mallas con **vtk.js**. La versión 4.8.0 agrega un segundo renderizador **experimental**, **VTK-wasm**: el motor de renderizado C++ de VTK compilado a WebAssembly y distribuido dentro de la extensión. Dibuja la misma escena a través de los mismos paneles, y puede cambiar entre ambos con un solo ajuste.
+La vista previa dibuja mallas con **VTK-wasm** de forma predeterminada: el motor de renderizado C++ de VTK compilado a WebAssembly y distribuido dentro de la extensión. **vtk.js** se mantiene como renderizador heredado de respaldo. Ambos dibujan la misma escena a través de los mismos paneles, y puede cambiar entre los dos con un solo ajuste.
 
-vtk.js es y permanece el renderizador predeterminado. VTK-wasm es una alternativa **experimental, opt-in**: dibuja las mismas funciones, con las diferencias listadas abajo, y vuelve a vtk.js en cualquier host donde no puede iniciar.
+Si VTK-wasm no puede iniciar en un host (por ejemplo, un navegador sin WebAssembly JSPI), la vista previa vuelve automáticamente a vtk.js e informa por qué en la línea de estado.
 
-## Activarlo
+## Cambiar al renderizador heredado vtk.js
 
-Fije **`kratos.preview.renderer`** a `vtkwasm`, en Settings (busque *Kratos renderer*) o en `settings.json`:
+Fije **`kratos.preview.renderer`** a `vtkjs`, en Settings (busque *Kratos renderer*) o en `settings.json`:
 
 ```json
 {
-  "kratos.preview.renderer": "vtkwasm"
+  "kratos.preview.renderer": "vtkjs"
 }
 ```
 
-El ajuste se aplica a las vistas previas abiertas **después** del cambio. Cierre y reabra una vista previa para cambiar. Fíjelo de vuelta a `vtkjs` (el predeterminado) para volver a vtk.js.
+El ajuste se aplica a las vistas previas abiertas **después** del cambio. Cierre y reabra una vista previa para cambiar. Fíjelo de vuelta a `vtkwasm` (el predeterminado) para volver a VTK-wasm.
 
 ## Cuándo vuelve a vtk.js
 
@@ -34,7 +34,7 @@ Un fallback afecta solo a esa vista previa. Nada se escribe de vuelta al ajuste.
 
 ## Qué es diferente
 
-Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, opacidad, alámbrico y aristas, campos y sus superposiciones, glifos, recorte, vistas divididas, selección por clic, medición, selección, capturas y grabaciones. Las diferencias están en cómo se ven algunas cosas:
+Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, opacidad, alámbrico y aristas, campos y sus superposiciones, glifos, sombreado suave, modos de luz, etiquetas de nodo/celda en vistas divididas, recorte y su mango 3D, renderizado de volumen/cortes/isosuperficies para retículas regulares, selección por clic, medición, selección, capturas y grabaciones. Las diferencias están en cómo se ven algunas cosas:
 
 - **Orientation cube.** El cubo es el cubo anotado de VTK, con las etiquetas de sus caras dibujadas como texto 3D en lugar de texturas.
 - **Grid axes.** Los ejes del cubo de VTK etiquetan un conjunto de aristas sobre la silueta exterior, con texto dimensionado en unidades de pantalla.
@@ -42,17 +42,14 @@ Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, o
 - **Picking near edges.** VTK-wasm primero elige la celda exacta bajo el puntero y recurre a la tolerancia de vtk.js solo cuando eso falla. Un clic en plena superficie resuelve así siempre la celda que se ve, mientras un clic justo fuera de una arista o una línea sigue siendo tolerante.
 - **Translucency.** Ambos renderizadores usan translucencia independiente del orden. Bajo VTK-wasm un alámbrico translúcido que yace exactamente sobre una superficie opaca queda oculto por esa superficie, por ejemplo la malla atenuada bajo un contorno a opacidad reducida del modelo. El depth peeling, que lo dibujaría, no está disponible en WebGL2.
 
-## Lo que solo ofrece el renderizador vtk.js
+## Lo que solo ofrece el renderizador heredado vtk.js
 
-Esto necesita capacidades de vtk.js para las que la sesión VTK-wasm no está cableada, y simplemente falta (o vuelve) bajo VTK-wasm:
+Dos capacidades dependen de clases ascendentes aún no envueltas en VTK-wasm `9.7.20261206` y usan su alternativa automáticamente bajo VTK-wasm:
 
-- **Esferas y tubos por trazado de rayos** para capas de partículas y vigas (VTK-wasm dibuja glifos teselados y muestra el control Detail).
-- **Selección GPU por caja y lazo** que elige exactamente lo visible (VTK-wasm muestrea una retícula acotada), y el alternador X-ray del panel Selection.
-- **Sombreado suave**, **modos de luz** (luces de escena y puntuales) y el aspecto suave de la opción de relieve escalar en el panel Lighting.
-- **IDs de nodo en cada panel** con los nodos ocultos omitidos (VTK-wasm: 1 000 nodos, un solo panel).
-- **El mango del plano de recorte** y la **vista de volumen** para retículas regulares.
+- **Esferas y tubos por trazado de rayos** para capas de partículas y vigas (`vtkOpenGLStickMapper` no está envuelto; VTK-wasm dibuja glifos teselados y muestra el control Detail).
+- **Selección GPU por caja y lazo** desde un búfer de IDs OpenGL (`vtkHardwareSelector` no está envuelto; VTK-wasm muestrea una retícula acotada).
 
-Los motivos de cada indisponibilidad, y las mediciones detrás de ellos, están en `doc/vtk-js-evaluation.md` (en inglés).
+Los detalles y las mediciones están en `doc/vtk-js-evaluation.md` (en inglés).
 
 ## Seguridad y tamaño
 
