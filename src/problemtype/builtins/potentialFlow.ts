@@ -8,13 +8,26 @@ import { monitoredMainScript } from "../mainKratosTemplate";
  *
  * Differences from GiDInterface kept on purpose: the far field is written with
  * `apply_far_field_and_wake_process` (the process the installed Kratos ships;
- * GiD still names the older `apply_far_field_process`), and GiD's 3D wake / wing
- * tip / 3D body entries are not offered because GiD itself only writes a
- * `placeholder_process` for them — there is no 3D wake process to configure.
+ * GiD still names the older `apply_far_field_process`).
+ *
+ * The 3D wake (roadmap item *Finite wing lift against lifting-line theory*)
+ * is offered through assignments on the trailing-edge / upper / lower / root /
+ * tip parts; `postProcess` injects `define_wake` + `wake_parameters` into the
+ * far-field process (the operation the Python process instantiates). Two
+ * empirical requirements, verified against Kratos 10.4.3: the shed wake
+ * surface must sit an epsilon BELOW the trailing-edge plane
+ * (`wake_translation_direction: [0,0,-eps]`, z up) — otherwise the distance
+ * calculator marks the below-trailing-edge elements WAKE instead of KUTTA and
+ * no circulation forms — and the wing parts must be skin parts, which the
+ * generator does automatically for every non-domain assignment. Note the
+ * pinned solver's wake-condition fulfillment on non-conforming shed surfaces
+ * is imperfect (its own checker reports violations; upstream validates only
+ * element marking) — generation is correct-by-construction, lift accuracy on
+ * unstructured meshes remains upstream's gap.
  */
 
-import { defineProblemtype, asNum, asStr } from "../api";
-import { JsonObject } from "../types";
+import { defineProblemtype, asNum, asStr, dottedModelPart } from "../api";
+import { JsonObject, JsonValue } from "../types";
 import { linearSolverFields, linearSolverSettings } from "./common";
 
 export const potentialFlow = defineProblemtype(
@@ -115,6 +128,66 @@ export const potentialFlow = defineProblemtype(
         },
         help: "The body boundary whose trailing edge sheds the wake (2D cases).",
       },
+      {
+        id: "wake3d",
+        label: "Wake trailing edge (3D)",
+        list: "list_other_processes",
+        target: "any",
+        category: "other",
+        icon: "ptSolver",
+        fields: [
+          { id: "shedLength", label: "Shed wake length", type: "number", default: 5 },
+          { id: "shedElementSize", label: "Shed wake element size", type: "number", default: 0.25 },
+          { id: "shedGrowFactor", label: "Shed wake grow factor", type: "number", default: 1.05 },
+          { id: "wakeOffset", label: "Wake offset ε", type: "number", default: 0.0001, advanced: true },
+        ],
+        processTemplate: {},
+        help: "Trailing-edge line/points part shedding the 3D wake. Carries no process of its own: generation injects define_wake into the far-field process. The shed surface is offset eps below the trailing-edge plane (z up) so the elements below the trailing edge classify as Kutta, not wake.",
+      },
+      {
+        id: "wakeUpper",
+        label: "Wake upper surface",
+        list: "list_other_processes",
+        target: "surface",
+        category: "other",
+        icon: "ptSolver",
+        fields: [],
+        processTemplate: {},
+        help: "Wing upper surface part for the 3D wake operation (also a skin part).",
+      },
+      {
+        id: "wakeLower",
+        label: "Wake lower surface",
+        list: "list_other_processes",
+        target: "surface",
+        category: "other",
+        icon: "ptSolver",
+        fields: [],
+        processTemplate: {},
+        help: "Wing lower surface part for the 3D wake operation (also a skin part).",
+      },
+      {
+        id: "wakeRoot",
+        label: "Wake root points",
+        list: "list_other_processes",
+        target: "any",
+        category: "other",
+        icon: "ptSolver",
+        fields: [],
+        processTemplate: {},
+        help: "Root points/cap part for the 3D wake operation (optional).",
+      },
+      {
+        id: "wakeTip",
+        label: "Wake tip points",
+        list: "list_other_processes",
+        target: "any",
+        category: "other",
+        icon: "ptSolver",
+        fields: [],
+        processTemplate: {},
+        help: "Tip points/cap part for the 3D wake operation (optional).",
+      },
     ],
     materialLaws: [],
     output: { nodalDefaults: ["VELOCITY_POTENTIAL", "AUXILIARY_VELOCITY_POTENTIAL"] },
@@ -137,6 +210,56 @@ export const potentialFlow = defineProblemtype(
       const linear = linearSolverSettings(v);
       if (linear) settings.linear_solver_settings = linear;
       return settings;
+    },
+    postProcess: (pp, ctx) => {
+      const wakes = ctx.assignments.filter((a) => a.conditionId === "wake3d");
+      if (wakes.length === 0) return pp;
+      if (wakes.length > 1) {
+        throw new Error("Potential Flow: only one 3D wake (trailing-edge part) is supported per case.");
+      }
+      const wake = wakes[0];
+      if (!ctx.assignments.some((a) => a.conditionId === "farField")) {
+        throw new Error("Potential Flow: the 3D wake needs a Far field assignment — its process carries the wake operation.");
+      }
+      const processes = (pp.processes ?? {}) as JsonObject;
+      const constraints = (processes.constraints_process_list as JsonValue[] | undefined) ?? [];
+      const proc = constraints.find(
+        (p): p is JsonObject =>
+          typeof p === "object" && p !== null && !Array.isArray(p) && p["python_module"] === "apply_far_field_and_wake_process"
+      );
+      if (!proc) {
+        throw new Error("Potential Flow: far-field process not found in the generated document; cannot attach the 3D wake.");
+      }
+      const params = (proc["Parameters"] ?? {}) as JsonObject;
+      const partOf = (conditionId: string): string | undefined => {
+        const a = ctx.assignments.find((x) => x.conditionId === conditionId);
+        return a ? dottedModelPart(ctx.modelPartName, a.smpPath) : undefined;
+      };
+      const upper = partOf("wakeUpper");
+      const lower = partOf("wakeLower");
+      const root = partOf("wakeRoot");
+      const tip = partOf("wakeTip");
+      const offset = asNum(wake.values?.["wakeOffset"], 0.0001);
+      params["define_wake"] = true;
+      params["wake_type"] =
+        "Operations.KratosMultiphysics.CompressiblePotentialFlowApplication.Define3DWakeOperation";
+      params["wake_parameters"] = {
+        body_model_part_name: ctx.partsModelParts[0] ?? ctx.modelPartName,
+        trailing_edge_model_part_name: dottedModelPart(ctx.modelPartName, wake.smpPath),
+        ...(upper ? { upper_surface_model_part_name: upper } : {}),
+        ...(lower ? { lower_surface_model_part_name: lower } : {}),
+        ...(root ? { root_points_model_part_name: root } : {}),
+        ...(tip ? { tip_points_model_part_name: tip } : {}),
+        // Epsilon below the trailing-edge plane (z up): without it the
+        // below-trailing-edge elements classify as WAKE, never KUTTA, and
+        // no circulation (hence no lift) forms. See the header comment.
+        wake_translation_direction: [0, 0, -offset],
+        shed_wake_length: asNum(wake.values?.["shedLength"], 5),
+        shed_wake_element_size: asNum(wake.values?.["shedElementSize"], 0.25),
+        shed_wake_grow_factor: asNum(wake.values?.["shedGrowFactor"], 1.05),
+      };
+      proc["Parameters"] = params;
+      return pp;
     },
   }
 );
