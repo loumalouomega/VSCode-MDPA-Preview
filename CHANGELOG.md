@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.121.0] - 2026-12-15
+
+### Added
+
+- **All problemtype labels translated in the Spanish reference (roadmap item 15).** The remaining 591 unique built-in labels (607 total texts through the reference generator, 0 falling back to English) are mapped in `LABEL_ES`; the 22 es problemtype pages regenerate fully localized end to end, verified by the reference freshness tests and `npm run docs:build`.
+
 ## [5.120.0] - 2026-12-15
 
 ### Added
@@ -2139,7 +2145,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...HEAD
+[5.121.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...v5.121.0
 [5.120.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...v5.120.0
 [5.119.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.118.0...v5.119.0
 [5.118.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.117.0...v5.118.0
