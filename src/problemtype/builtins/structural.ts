@@ -491,6 +491,7 @@ export const structural = defineProblemtype(
             ],
             help: "All but the dense solver need LinearSolversApplication, which the driver then requires.",
           },
+          { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
           { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
           { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
           ...linearSolverFields("linear").map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
@@ -960,13 +961,30 @@ export const structural = defineProblemtype(
       if (form?.strain) settings.strain_dofs = true;
       if (form?.volumetricStrain) settings.volumetric_strain_dofs = true;
       if (eigen) {
-        settings.eigensolver_settings = {
-          solver_type: asStr(v.eigenSolver, "eigen_eigensystem"),
-          max_iteration: asNum(v.eigenMaxIteration, 1000),
-          tolerance: asNum(v.eigenTolerance, 1e-6),
-          number_of_eigenvalues: asNum(v.eigenCount, 5),
-          echo_level: 1,
-        };
+        // Per-solver keys: Kratos validates eigensolver_settings against each
+        // solver's defaults and rejects unknown keys outright. The dense
+        // solver accepts only solver_type/echo_level; the shift solver
+        // rejects tolerance but takes the shift; the iterative solvers take
+        // the full set. (Verified against LinearSolversApplication 10.4.3.)
+        const eigenSolver = asStr(v.eigenSolver, "eigen_eigensystem");
+        settings.eigensolver_settings =
+          eigenSolver === "dense_eigensolver"
+            ? { solver_type: eigenSolver, echo_level: 1 }
+            : eigenSolver === "spectra_sym_g_eigs_shift"
+              ? {
+                  solver_type: eigenSolver,
+                  max_iteration: asNum(v.eigenMaxIteration, 1000),
+                  number_of_eigenvalues: asNum(v.eigenCount, 5),
+                  echo_level: 1,
+                  shift: asNum(v.eigenShift, 1000000),
+                }
+              : {
+                  solver_type: eigenSolver,
+                  max_iteration: asNum(v.eigenMaxIteration, 1000),
+                  tolerance: asNum(v.eigenTolerance, 1e-6),
+                  number_of_eigenvalues: asNum(v.eigenCount, 5),
+                  echo_level: 1,
+                };
         settings.compute_modal_decomposition = asBool(v.eigenModalDecomposition, false);
         settings.normalize_eigenvectors_with_mass_matrix = asBool(v.eigenNormalizeEigenvectors, false);
         settings.builder_and_solver_settings = { use_block_builder: false };

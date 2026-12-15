@@ -85,6 +85,14 @@ test("the eigensolver, modal decomposition and mass normalization are configurab
   assert.equal(settings.solver_type, "eigen_value");
   assert.equal(settings.eigensolver_settings.solver_type, "spectra_sym_g_eigs_shift");
   assert.equal(settings.eigensolver_settings.number_of_eigenvalues, 3);
+  // The shift solver rejects a tolerance key (not in its defaults) and takes
+  // the shift instead; the dense solver accepts neither count nor tolerance.
+  assert.equal(settings.eigensolver_settings.shift, 1000000);
+  assert.ok(!("tolerance" in settings.eigensolver_settings));
+  const shifted = await generateCase(structural, parseMdpa(TET), stateFor({ ...eigen, eigenShift: 250000000 }), "m");
+  assert.equal(JSON.parse(shifted.projectParameters).solver_settings.eigensolver_settings.shift, 250000000);
+  const dense = await generateCase(structural, parseMdpa(TET), stateFor({ solverType: "eigen_value", eigenSolver: "dense_eigensolver", eigenCount: 3 }), "m");
+  assert.deepEqual(JSON.parse(dense.projectParameters).solver_settings.eigensolver_settings, { solver_type: "dense_eigensolver", echo_level: 1 });
   assert.equal(settings.compute_modal_decomposition, true);
   assert.equal(settings.normalize_eigenvectors_with_mass_matrix, true);
   assert.ok(out.applications.includes("LinearSolversApplication"));
