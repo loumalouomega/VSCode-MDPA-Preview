@@ -48,7 +48,13 @@ export default defineConfig({
                 { text: 'Vista de volumen', link: '/es/guide/volume-view' },
                 { text: 'Flujo recuperado', link: '/es/guide/recovered-flux' },
                 { text: 'Secciones de lámina y ejes locales', link: '/es/guide/shell-sections' },
-                { text: 'Referencia de ajustes', link: '/es/guide/settings' }
+                { text: 'Referencia de ajustes', link: '/es/guide/settings' },
+                { text: 'Editor de nodos Flowgraph', link: '/es/guide/flowgraph' },
+                { text: 'Animación de modos y resultados complejos', link: '/es/guide/mode-animation' },
+                { text: 'Tamaño de malla', link: '/es/guide/mesh-size' },
+                { text: 'Renderizado headless', link: '/es/guide/headless-rendering' },
+                { text: 'Contratos para embebedores', link: '/es/guide/embedder-contracts' },
+                { text: 'Análisis de malla y herramientas de regiones', link: '/es/guide/mesh-analysis' }
               ]
             }
           ]
