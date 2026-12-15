@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.115.0] - 2026-12-14
+
+### Added
+
+- **Six more guide pages in Spanish (roadmap item 15, docs increment 10).** MMG Remesh & Level-set, Beam / Line Elements, Structural Optimization, CAD / glTF / IGA, Selection Sets & Properties Authoring and Authoring Problemtypes in Python are translated under `/es/guide/` and registered in the es sidebar (56 es pages total), verified by `npm run docs:build` including its dead-link check.
+
 ## [5.114.0] - 2026-12-14
 
 ### Added
@@ -2103,7 +2109,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.114.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.115.0...HEAD
+[5.115.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.114.0...v5.115.0
 [5.114.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.113.0...v5.114.0
 [5.113.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.112.0...v5.113.0
 [5.112.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.111.0...v5.112.0
