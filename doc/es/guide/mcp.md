@@ -16,7 +16,7 @@ o en una config genérica de cliente:
 { "mcpServers": { "kratos-mdpa": { "command": "node", "args": ["/abs/path/to/dist/mcpServer.js"] } } }
 ```
 
-Véase también la [referencia de herramientas MCP](/reference/tools) (en inglés) generada para cada herramienta registrada y su descripción completa.
+Véase también la [referencia de herramientas MCP](/es/reference/tools) generada para cada herramienta registrada y su descripción completa.
 
 | Herramienta | Qué hace |
 |------|--------------|
