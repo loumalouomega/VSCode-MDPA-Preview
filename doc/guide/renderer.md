@@ -1,20 +1,20 @@
-# Rendering Backend (Experimental)
+# Rendering Backend
 
-The preview draws meshes with **vtk.js**. Version 4.8.0 adds an **experimental** second renderer, **VTK-wasm**: the VTK C++ rendering engine compiled to WebAssembly and shipped inside the extension. It draws the same scene through the same panels, and you can switch between the two with one setting.
+The preview draws meshes with **VTK-wasm** by default: the VTK C++ rendering engine compiled to WebAssembly and shipped inside the extension. **vtk.js** is retained as the legacy fallback renderer. Both draw the same scene through the same panels, and you can switch between the two with one setting.
 
-vtk.js is and remains the default renderer. VTK-wasm is an **experimental, opt-in** alternative: it draws the same features, with the differences listed below, and it falls back to vtk.js on any host where it cannot start.
+If VTK-wasm cannot start on a host (for example, a browser without WebAssembly JSPI), the preview falls back to vtk.js automatically and reports why in the status line.
 
-## Turning it on
+## Switching to the legacy vtk.js renderer
 
-Set **`kratos.preview.renderer`** to `vtkwasm`, in Settings (search for *Kratos renderer*) or in `settings.json`:
+Set **`kratos.preview.renderer`** to `vtkjs`, in Settings (search for *Kratos renderer*) or in `settings.json`:
 
 ```json
 {
-  "kratos.preview.renderer": "vtkwasm"
+  "kratos.preview.renderer": "vtkjs"
 }
 ```
 
-The setting applies to previews opened **after** the change. Close and reopen a preview to switch it. Set it back to `vtkjs` (the default) to return to vtk.js.
+The setting applies to previews opened **after** the change. Close and reopen a preview to switch it. Set it back to `vtkwasm` (the default) to return to VTK-wasm.
 
 ## When it falls back to vtk.js
 
@@ -32,7 +32,7 @@ A fallback affects that preview only. Nothing is written back to the setting.
 
 ## What is different
 
-Everything the preview offers works with either renderer: layers, opacity, wireframe and edges, fields and their overlays, glyphs, clipping, split views, picking, measuring, selection, screenshots and recordings. The differences are in how some things look:
+Everything the preview offers works with either renderer: layers, opacity, wireframe and edges, fields and their overlays, glyphs, smooth shading, light modes, node/cell labels across split views, clipping and its 3D plane handle, volume/slice/iso rendering for regular lattices, picking, measuring, selection, screenshots and recordings. The differences are in how some things look:
 
 - **Orientation cube.** The cube is VTK's annotated cube, with its face labels drawn as 3D text rather than textures.
 - **Grid axes.** VTK's cube axes label one set of edges on the outer silhouette, with text sized in screen units.
@@ -40,17 +40,14 @@ Everything the preview offers works with either renderer: layers, opacity, wiref
 - **Picking near edges.** VTK-wasm first picks the exact cell under the pointer and falls back to vtk.js's tolerance only when that misses. A click squarely on a surface therefore always resolves the cell you see, while a click just off an edge or a line is still forgiving.
 - **Translucency.** Both renderers use order-independent translucency. Under VTK-wasm a translucent wireframe lying exactly on an opaque surface is hidden by that surface, for example the dimmed mesh under a contour at reduced model opacity. Depth peeling, which would draw it, is not available in WebGL2.
 
-## What only the vtk.js renderer offers
+## What only the legacy vtk.js renderer offers
 
-These need vtk.js capabilities the VTK-wasm session is not wired for, and are simply absent (or fall back) under VTK-wasm:
+Two capabilities rely on upstream classes not yet wrapped in VTK-wasm `9.7.20261206` and fall back automatically under VTK-wasm:
 
-- **Ray-cast spheres and tubes** for particle and beam layers (VTK-wasm draws tessellated glyphs and shows the Detail control).
-- **GPU box and lasso selection** that picks exactly what is visible (VTK-wasm samples a capped grid), and the Selection panel's X-ray toggle.
-- **Smooth shading**, **light modes** (scene and point lights) and the scalar-relief option's smooth look in the Lighting panel.
-- **Node IDs on every pane** with hidden nodes left out (VTK-wasm: 1 000 nodes, single pane).
-- **The Clip plane handle** and the **Volume view** for regular lattices.
+- **Ray-cast spheres and tubes** for particle and beam layers (`vtkOpenGLStickMapper` is not wrapped; VTK-wasm draws tessellated glyphs and shows the Detail control).
+- **GPU box and lasso selection** that picks from an OpenGL ID buffer (`vtkHardwareSelector` is not wrapped; VTK-wasm samples a capped pick grid).
 
-The reasons each is unavailable, and the measurements behind them, are in `doc/vtk-js-evaluation.md`.
+The details and measurements are in `doc/vtk-js-evaluation.md`.
 
 ## Security and size
 

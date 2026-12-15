@@ -43,14 +43,16 @@ const asyncSrc = readFileSync(join(ROOT, "out", "vtk-wasm", candidate, "vtkWebAs
 const sync = grab(syncSrc, "function createJsInvoker(");
 const asyncV = grab(asyncSrc, "function createJsInvoker(");
 const emval = grab(syncSrc, "var __emval_create_invoker=function(");
+const emvalProp = asyncSrc.includes("_emval_create_invoker:function(")
+  ? grab(asyncSrc, "_emval_create_invoker:function(")
+  : grab(asyncSrc, "var __emval_create_invoker=function(");
 const anchor = 'Module["specialHTMLTargets"]=specialHTMLTargets;';
 
-if (grab(asyncSrc, "var __emval_create_invoker=function(") !== emval) throw new Error("emval invoker differs between builds");
 for (const [label, src, needle] of [
   ["sync createJsInvoker", syncSrc, sync],
   ["async createJsInvoker", asyncSrc, asyncV],
   ["emval (sync)", syncSrc, emval],
-  ["emval (async)", asyncSrc, emval],
+  ["emval (async)", asyncSrc, emvalProp],
   ["anchor (sync)", syncSrc, anchor],
   ["anchor (async)", asyncSrc, anchor],
 ]) {
@@ -72,8 +74,9 @@ writeFileSync(
   OUT,
   header +
     `/** \`createJsInvoker\` as emitted into the SYNC build (no onDone/isAsync tail). */\nexport const NEEDLE_CREATE_JS_INVOKER_SYNC =\n  ${JSON.stringify(sync)};\n\n` +
-    `/** \`createJsInvoker\` as emitted into the JSPI/async and unified builds. */\nexport const NEEDLE_CREATE_JS_INVOKER_ASYNC =\n  ${JSON.stringify(asyncV)};\n\n` +
-    `/** \`__emval_create_invoker\` (identical in every pinned build). */\nexport const NEEDLE_EMVAL_CREATE_INVOKER =\n  ${JSON.stringify(emval)};\n\n` +
+    `/** \`createJsInvoker\` as emitted into the JSPI/async and unified builds (Emscripten with argsUseStackAlloc / stackSave). */\nexport const NEEDLE_CREATE_JS_INVOKER_ASYNC =\n  ${JSON.stringify(asyncV)};\n\n` +
+    `/** \`__emval_create_invoker\` as a standalone var (rel-9.7.0 and earlier nightlies). */\nexport const NEEDLE_EMVAL_CREATE_INVOKER =\n  ${JSON.stringify(emval)};\n\n` +
+    `/** \`_emval_create_invoker\` inlined as a wasmImports property (9.7.20261206+). */\nexport const NEEDLE_EMVAL_CREATE_INVOKER_PROP =\n  ${JSON.stringify(emvalProp)};\n\n` +
     `/** Anchor after which the heap-export getters are inserted (builds that do not export HEAPU8). */\nexport const NEEDLE_EXPORTS_ANCHOR = ${JSON.stringify(anchor)};\n`
 );
 console.log(`wrote ${OUT}`);

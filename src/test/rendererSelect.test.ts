@@ -8,11 +8,11 @@ import {
   selectRendererAtHost,
 } from "../parser/render/rendererSelect";
 
-test("parseRendererSetting accepts the two values and defaults to vtk.js", () => {
-  assert.equal(DEFAULT_RENDERER, "vtkjs");
+test("parseRendererSetting accepts the two values and defaults to VTK-wasm", () => {
+  assert.equal(DEFAULT_RENDERER, "vtkwasm");
   assert.equal(parseRendererSetting("vtkwasm"), "vtkwasm");
   assert.equal(parseRendererSetting("vtkjs"), "vtkjs");
-  for (const junk of [undefined, null, "", "VTKWASM", 3, {}]) assert.equal(parseRendererSetting(junk), "vtkjs");
+  for (const junk of [undefined, null, "", "VTKWASM", 3, {}]) assert.equal(parseRendererSetting(junk), "vtkwasm");
 });
 
 test("the host picks VTK-wasm only when requested AND its runtime ships", () => {

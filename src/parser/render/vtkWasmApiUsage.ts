@@ -29,14 +29,18 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
     "ResetCamera", "ResetCameraClippingRange", "GetActiveCamera", "SetActiveCamera", "ComputeVisiblePropBounds",
     "SetUseDepthPeeling", "SetMaximumNumberOfPeels", "SetOcclusionRatio", "SetUseFXAA", "SetUseOIT",
     "SetWorldPoint", "WorldToDisplay", "GetDisplayPoint",
+    "SetAutomaticLightCreation", "RemoveAllLights", "AddLight", "RemoveLight", "CreateLight",
   ]),
+  ...group("vtkLight", ["SetLightTypeToSceneLight", "SetPositional", "SetPosition", "SetFocalPoint"]),
   // Camera.
   ...group("vtkCamera", [
     "SetPosition", "GetPosition", "SetFocalPoint", "GetFocalPoint", "SetViewUp", "GetViewUp",
     "SetViewAngle", "GetViewAngle", "SetParallelProjection", "GetParallelProjection",
     "SetParallelScale", "GetParallelScale", "SetClippingRange", "GetClippingRange",
     "Azimuth", "Elevation", "Dolly", "Zoom", "OrthogonalizeViewUp", "GetDistance", "GetDirectionOfProjection",
+    "GetCompositeProjectionTransformMatrix",
   ]),
+  ...group("vtkMatrix4x4", ["GetData"]),
   // Props.
   ...group("vtkActor", ["SetMapper", "GetMapper", "GetProperty", "SetProperty", "GetBounds"]),
   ...group("vtkProp", ["SetVisibility", "GetVisibility", "SetPickable", "GetPickable"]),
@@ -54,16 +58,27 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
     "SetRelativeCoincidentTopologyPolygonOffsetParameters", "SetRelativeCoincidentTopologyLineOffsetParameters", "SetRelativeCoincidentTopologyPointOffsetParameter",
   ]),
   ...group("vtkAbstractMapper", ["AddClippingPlane", "RemoveAllClippingPlanes", "RemoveClippingPlane"]),
-  ...group("vtkColorTransferFunction", ["AddRGBPoint", "RemoveAllPoints", "SetNanColor", "SetColorSpaceToRGB"]),
+  ...group("vtkColorTransferFunction", ["AddRGBPoint", "RemoveAllPoints", "SetNanColor", "SetColorSpaceToRGB", "GetColor"]),
   ...group("vtkPlane", ["SetOrigin", "GetOrigin", "SetNormal", "GetNormal"]),
-  // Geometry upload.
+  // Geometry upload and display filters.
   ...group("vtkPolyData", ["SetPoints", "SetVerts", "SetLines", "SetPolys", "GetPointData", "GetCellData", "GetNumberOfPoints", "GetNumberOfCells", "GetBounds"]),
   ...group("vtkPoints", ["SetData", "GetNumberOfPoints"]),
   ...group("vtkCellArray", ["SetData", "GetNumberOfCells", "GetOffsetsArray", "GetConnectivityArray", "ImportLegacyFormat"]),
-  ...group("vtkDataSetAttributes", ["SetScalars", "SetVectors", "AddArray", "SetActiveScalars", "SetActiveVectors"]),
+  ...group("vtkDataSetAttributes", ["SetScalars", "SetVectors", "SetNormals", "AddArray", "SetActiveScalars", "SetActiveVectors"]),
   ...group("vtkAbstractArray", ["SetNumberOfComponents", "SetName", "GetNumberOfValues", "GetDataType", "GetDataTypeSize"]),
   ...group("vtkFloatArray", ["SetArray", "GetPointer"]),
   ...group("vtkTypeInt32Array", ["SetArray", "GetPointer"]),
+  ...group("vtkPolyDataNormals", ["SetInputData", "SetFeatureAngle", "SetSplitting", "SetComputePointNormals", "Update", "GetOutput"]),
+  // Volume, orthogonal slices, and marching-cubes iso surfaces.
+  ...group("vtkImageData", ["SetDimensions", "SetSpacing", "SetOrigin", "GetPointData", "GetBounds"]),
+  ...group("vtkVolume", ["SetMapper", "SetProperty", "GetProperty", "GetBounds"]),
+  ...group("vtkVolumeProperty", ["SetRGBTransferFunction", "SetScalarOpacity", "SetInterpolationTypeToLinear", "SetShade"]),
+  ...group("vtkGPUVolumeRayCastMapper", ["SetInputData", "SetSampleDistance", "SetAutoAdjustSampleDistances"]),
+  ...group("vtkPiecewiseFunction", ["AddPoint", "RemoveAllPoints"]),
+  ...group("vtkImageSlice", ["SetMapper", "SetProperty", "GetProperty"]),
+  ...group("vtkImageSliceMapper", ["SetInputData", "SetOrientation", "SetSliceNumber"]),
+  ...group("vtkImageProperty", ["SetLookupTable", "SetUseLookupTableScalarRange", "SetInterpolationTypeToLinear"]),
+  ...group("vtkFlyingEdges3D", ["SetInputData", "SetValue", "SetComputeNormals", "Update", "GetOutput"]),
   // Glyphs (quiver, spheres, beams, normals).
   ...group("vtkGlyph3DMapper", [
     "SetInputData", "SetSourceData", "SetOrientationArray", "SetOrientationModeToDirection", "SetScaleArray",

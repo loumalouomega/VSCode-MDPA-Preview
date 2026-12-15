@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-15
+
+### Added
+
+- **VTK-wasm backend capability parity (`webview/render/vtkwasm/`):** implemented `displayFilters` (smooth shading and feature-angle normals via `vtkPolyDataNormals` and `computeFeatureNormals`), `lightModes` (scene/positional/headlight via `vtkLight`), `gpuLabels` (`viewTile` and `compositeMatrix` via `vtkCamera::GetCompositeProjectionTransformMatrix`), `volume` (image-data volume via `vtkGPUVolumeRayCastMapper`, three orthogonal `vtkImageSlice`s, `vtkFlyingEdges3D` iso surfaces and a bounding-box outline in `webview/render/vtkwasm/volume.ts`), and `widgets` (interactive 3D clip-plane handle in `webview/render/vtkwasm/widgets.ts` backed by pure ray/drag math in `src/parser/render/planeWidgetDrag.ts` with unit tests in `src/test/planeWidgetDrag.test.ts`). Verified in headless Chromium under the real preview CSP by `scripts/vtk-wasm/check-capabilities.mjs` (0 console errors, 0 VTK `ERR|` warnings). Two capabilities remain `false` due to upstream wrapping limits in `9.7.20261206`: `hardwareSelection` (no `vtkHardwareSelector`/`vtkOpenGLHardwareSelector`, grid `pick` fallback stays) and `impostors` (`vtkOpenGLSphereMapper` is wrapped but `vtkOpenGLStickMapper` is not, tessellated glyphs stay).
+
+### Changed
+
+- **VTK-wasm is now the default renderer (`kratos.preview.renderer: "vtkwasm"`), with `vtkjs` retained as the legacy fallback.** Removed the `experimental` tag from `kratos.preview.renderer`, updated `DEFAULT_RENDERER` in `src/parser/render/rendererSelect.ts`, `package.json`, all five `package.nls*.json` locales, and the English/Spanish renderer and settings guides. Previews on hosts without WebAssembly JSPI, WebGL2, or the shipped runtime continue to fall back automatically to `vtk.js` with a one-line status reason.
+- **VTK-wasm runtime re-pinned 9.7.20261018 → 9.7.20261206** (upstream dist `13565305`; issue #198). Updated the deterministic glue rewrite (`src/parser/render/vtkWasmGlue.ts`, `vtkWasmGlueNeedles.ts`) for Emscripten's `argsUseStackAlloc`/`stackSave` path (`embind-createJsInvoker-async@2`) and inlined `_emval_create_invoker` property (`emval-create-invoker@2`), verified across 2,000+ differential cases in `src/test/vtkWasmGlue.test.ts` with zero surviving dynamic-code sites. The 281-entry API usage audit resolves across 857 wrapped classes with zero problems; licence notices were re-collected (VTK nightly stamp `65603d17` on 2026-12-06, Emscripten `359d4472`; 46 VTK third-party + 6 Emscripten notices, no new third-party modules). All 9 Phase 0/1 browser gates pass under the strict CSP with zero violations, all 34 VTK-wasm render-parity scenes run with `errors=0 warnings=0 csp=0`, and `check-screenshot-export.mjs` and `check-recording-export.mjs` pass on both `vtkjs` and `vtkwasm`. Tarball grows `13,140,087` → `13,408,783` bytes (+262 KB compressed; `.wasm` `86,681,271` → `87,998,882` bytes unpacked; packaged `.vsix` 72,064,846 bytes / 68.73 MB, `verify-vsix.mjs` passes with 0 problems).
+
+### Fixed
+
+- **Quadratic mid-edge NaN parity (`linearToQuadratic`, roadmap item 87 Phase 3b).** A missing node id read `undefined` in the TypeScript oracle, and `undefined + number` carries a V8-specific NaN payload (`0xfff7ffff`) that `Float32Array.from` preserves, while the Rust `WasmQuadraticBuilder` emits canonical `0x7fc00000` — `quadraticWasmParity` failed its `deepStrictEqual` on the mid coords despite both sides being NaN. The TS kernel now normalizes a missing endpoint to `Number.NaN` so oracle and WASM agree bit-for-bit. Test-only degenerate input (a `99` reference with no defined node); no runtime behaviour change for well-formed meshes.
+
 ## [6.0.0] - 2026-12-15
 
 ### Fixed
@@ -2151,7 +2166,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.1.0...HEAD
+[6.1.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...v6.0.0
 [5.121.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...v5.121.0
 [5.120.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...v5.120.0

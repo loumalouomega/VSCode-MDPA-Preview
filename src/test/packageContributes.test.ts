@@ -141,13 +141,13 @@ test("the summary threshold's manifest default matches the code's", () => {
   assert.equal(prop.default, SUMMARY_THRESHOLD_MB_DEFAULT);
 });
 
-test("the renderer setting's manifest matches rendererSelect.ts (values, default, experimental)", () => {
+test("the renderer setting's manifest matches rendererSelect.ts (values, default)", () => {
   const prop = contributes.configuration.properties["kratos.preview.renderer"];
   assert.ok(prop, "the setting is declared");
   assert.deepEqual(prop.enum, [...RENDERER_SETTING_VALUES]);
   assert.equal(prop.default, DEFAULT_RENDERER);
   assert.equal(prop.enumDescriptions.length, prop.enum.length);
-  assert.ok(prop.tags.includes("experimental"), "VTK-wasm stays labelled experimental until the default switch");
+  assert.ok(!prop.tags?.includes("experimental"), "VTK-wasm is the default renderer, not experimental");
 });
 
 test("the ribbon setting's manifest default matches ribbonSpec.ts", () => {

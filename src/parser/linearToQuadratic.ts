@@ -132,9 +132,18 @@ function edgeKernelTs(model: MdpaModel, nextId: number): EdgeKernel {
     newIds.push(id);
     parents.push(lo, hi);
     // Midpoint of the two endpoints (linear/straight-edge placement).
-    const ia = idx.get(a)! * 3;
-    const ib = idx.get(b)! * 3;
-    for (let k = 0; k < 3; k++) mids.push((model.coords[ia + k] + model.coords[ib + k]) / 2);
+    // A missing node id (or a short coords array) reads `undefined` in JS,
+    // whose `undefined + number` NaN carries a V8-specific payload that
+    // `Float32Array.from` preserves (0xfff7ffff) instead of the canonical
+    // 0x7fc00000 the Rust kernel emits. Normalize to `Number.NaN` so the
+    // oracle and the WASM kernel agree bit-for-bit.
+    const ra = idx.get(a);
+    const rb = idx.get(b);
+    for (let k = 0; k < 3; k++) {
+      const va = ra === undefined ? undefined : model.coords[ra * 3 + k];
+      const vb = rb === undefined ? undefined : model.coords[rb * 3 + k];
+      mids.push(va === undefined || vb === undefined ? Number.NaN : (va + vb) / 2);
+    }
     return id;
   };
 
