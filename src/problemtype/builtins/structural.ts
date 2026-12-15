@@ -1039,21 +1039,42 @@ export const structural = defineProblemtype(
       if (linear) settings.linear_solver_settings = linear;
       return settings;
     },
+    materialProperties: (ctx, assignment, variables) => {
+      // The modal harmonic strategy reads its damping from the model part's
+      // Properties (SYSTEM_DAMPING_RATIO, RAYLEIGH_ALPHA/BETA), not from the
+      // solver settings — the problem's Rayleigh fields land here, and a
+      // per-material SYSTEM_DAMPING_RATIO value passes through for the
+      // effective-material-damping route.
+      const ra = asNum(ctx.values.rayleighAlpha, 0);
+      const rb = asNum(ctx.values.rayleighBeta, 0);
+      // Both keys together: the modal strategy reads the pair only when the
+      // properties object carries RAYLEIGH_ALPHA *and* RAYLEIGH_BETA.
+      if (ra > 0 || rb > 0) {
+        variables.RAYLEIGH_ALPHA = Number.isFinite(ra) && ra > 0 ? ra : 0;
+        variables.RAYLEIGH_BETA = Number.isFinite(rb) && rb > 0 ? rb : 0;
+      }
+      const sd = assignment.values.SYSTEM_DAMPING_RATIO;
+      if (typeof sd === "number" && Number.isFinite(sd)) variables.SYSTEM_DAMPING_RATIO = sd;
+    },
     postProcess: (pp, ctx) => {
-      // Base-excitation sweep (roadmap item 110): modal harmonic reads TIME as
-      // the excitation frequency, so the condition's frequency range becomes
-      // the time stepping (problem_data + solver time_stepping).
+      // Base-excitation sweep (roadmap item 110): the harmonic strategies read
+      // TIME as the excitation ANGULAR frequency (the modal factor is
+      // lambda - TIME^2 against eigenvalues lambda = omega^2), so the
+      // condition's frequency range in Hz becomes omega = 2*pi*f in the time
+      // stepping (problem_data + solver time_stepping).
       const baseEx = ctx.assignments.find((a) => a.conditionId === "baseExcitation");
       if (baseEx) {
         const fMin = asNum(baseEx.values.frequencyMin, 0);
         const fMax = asNum(baseEx.values.frequencyMax, 50);
         const points = Math.max(2, Math.round(asNum(baseEx.values.frequencyPoints, 51)));
+        const wMin = 2 * Math.PI * fMin;
+        const wMax = 2 * Math.PI * fMax;
         const problemData = (pp.problem_data ?? {}) as JsonObject;
         const solverSettings = (pp.solver_settings ?? {}) as JsonObject;
         return {
           ...pp,
-          problem_data: { ...problemData, start_time: fMin, end_time: fMax },
-          solver_settings: { ...solverSettings, time_stepping: { time_step: (fMax - fMin) / (points - 1) } },
+          problem_data: { ...problemData, start_time: wMin, end_time: wMax },
+          solver_settings: { ...solverSettings, time_stepping: { time_step: (wMax - wMin) / (points - 1) } },
         };
       }
       if (ctx.values.solverType !== "eigen_value") return pp;
@@ -1183,7 +1204,11 @@ export const structural = defineProblemtype(
           if (!(fMax > fMin) || !(points >= 2)) {
             problems.push(`Base excitation on "${a.smpPath}": give a frequency range with at least two points (max > min ≥ 0).`);
           }
-          if (asStr(ctx.values.solverType, "static") !== "harmonic_analysis") {
+          // A multi_stage case validates here at the base state; the harmonic
+          // requirement is then enforced per stage (the stage that activates
+          // this condition must be the harmonic one).
+          const solverType = asStr(ctx.values.solverType, "static");
+          if (solverType !== "harmonic_analysis" && solverType !== "multi_stage") {
             problems.push(`Base excitation on "${a.smpPath}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.`);
           }
           const tSlot = ctx.values.timeStepTable;

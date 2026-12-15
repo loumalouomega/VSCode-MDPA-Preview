@@ -46,7 +46,11 @@ export interface StageChoice {
 const LINEARITY: StageChoice = { key: "analysisType", field: "analysisType", options: ["linear", "non_linear"] };
 
 const STAGE_CHOICES: Record<string, readonly StageChoice[]> = {
-  structural: [{ key: "solverType", field: "solverType", options: ["static", "dynamic"] }, LINEARITY],
+  // Eigenvalue and harmonic stages compose on the shared model part: the
+  // modal harmonic strategy reads its eigenmodes from ProcessInfo/node
+  // values, which an eigen_value stage fills on the same model part (the
+  // shake-table workflow, roadmap item 110).
+  structural: [{ key: "solverType", field: "solverType", options: ["static", "dynamic", "eigen_value", "harmonic_analysis"] }, LINEARITY],
   fluid: [
     { key: "solverType", field: "strategy", options: ["monolithic", "fractional_step", "stokes"] },
     { key: "analysisType", field: "timeScheme", options: ["bdf2", "bossak"] },
@@ -56,6 +60,42 @@ const STAGE_CHOICES: Record<string, readonly StageChoice[]> = {
 
 export function stageChoices(problemtypeId: string): readonly StageChoice[] {
   return STAGE_CHOICES[problemtypeId.replace(/_py$/, "")] ?? [];
+}
+
+/**
+ * The eigen pre-stage a single-stage modal harmonic case is composed of
+ * (roadmap item 110 follow-up): Kratos's ModalHarmonicAnalysisStrategy never
+ * computes eigenmodes itself — it reads `EIGENVALUE_VECTOR` and the per-node
+ * `EIGENVECTOR_MATRIX` from the shared model part, so a modal harmonic run
+ * without a preceding eigenvalue run on the same part solves zero modes and
+ * returns an all-zero response. Returns the two stages (and the eigen count
+ * to run at least) when the case is structural modal harmonic without
+ * user-authored stages; undefined otherwise.
+ */
+export function synthesizedModalStages(
+  decl: { id: string; conditions: readonly { id: string; category?: string }[] },
+  state: CaseState
+): { stages: StageState[]; eigenCount: number } | undefined {
+  if (decl.id.replace(/_py$/, "") !== "structural") return undefined;
+  if ((state.stages?.length ?? 0) >= 2) return undefined;
+  const problem = state.values["problem"] ?? {};
+  const solverType = typeof problem["solverType"] === "string" ? problem["solverType"] : "static";
+  const harmonicType = typeof problem["harmonicType"] === "string" ? problem["harmonicType"] : "modal";
+  if (solverType !== "harmonic_analysis" || harmonicType !== "modal") return undefined;
+  const eigenCountRaw = typeof problem["eigenCount"] === "number" ? problem["eigenCount"] : 5;
+  // The eigen stage runs with constraints only: loads (base excitation,
+  // point loads) are the harmonic stage's business, and several of them
+  // refuse under a non-harmonic solver type at per-stage validation.
+  const eigenConditions = decl.conditions
+    .filter((c) => c.category === "constraints")
+    .map((c) => c.id);
+  return {
+    stages: [
+      { label: "eigen", solverType: "eigen_value", ...(eigenConditions.length ? { activeConditions: eigenConditions } : {}) },
+      { label: "harmonic", solverType: "harmonic_analysis" },
+    ],
+    eigenCount: Math.max(20, Math.round(eigenCountRaw)),
+  };
 }
 
 /** The module path stage `index` (0-based) names as its `analysis_stage`. */
