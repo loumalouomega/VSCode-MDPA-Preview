@@ -6,12 +6,13 @@ import path from "node:path";
 import test from "node:test";
 
 import { REFERENCE_PAGES, mcpToolsPage, readmeToolsPage, applyIsland, extractIsland } from "../parser/referenceDocs";
+import { esReferencePages } from "../parser/referenceDocsEs";
 import { extractMcpTools } from "../parser/mcpToolExtract";
 import { OP_LABELS } from "../parser/opLabels";
 
 const root = path.join(__dirname, "..", "..");
 const mcpTools = extractMcpTools(fs.readFileSync(path.join(root, "src", "mcp", "register.ts"), "utf8"));
-const ALL_PAGES = [...REFERENCE_PAGES, mcpToolsPage(mcpTools), readmeToolsPage(mcpTools)];
+const ALL_PAGES = [...REFERENCE_PAGES, mcpToolsPage(mcpTools), readmeToolsPage(mcpTools), ...esReferencePages(mcpTools)];
 
 for (const page of ALL_PAGES) {
   test(`${page.file} island is current (run npm run docs:reference)`, () => {

@@ -12,8 +12,8 @@ export default defineConfig({
   lang: 'en-US',
 
   // i18n (roadmap item 15): English remains the source of every page; the
-  // es locale carries the full guide translation (62/62 pages). The
-  // /reference/ pages have no es counterpart yet and stay English only.
+  // es locale carries the full guide translation (62/62 pages) plus the
+  // generated reference pages under /es/reference/.
   locales: {
     root: { label: 'English', lang: 'en-US' },
     es: {
@@ -96,6 +96,45 @@ export default defineConfig({
                 { text: 'Ejecutar simulaciones Kratos', link: '/es/guide/simulation' },
                 { text: 'Autorar tipos de problema (JavaScript)', link: '/es/guide/problemtype-authoring' },
                 { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
+              ]
+            }
+          ],
+          '/es/reference/': [
+            {
+              text: 'Referencia',
+              collapsed: false,
+              items: [
+                { text: 'Comandos', link: '/es/reference/commands' },
+                { text: 'Operaciones', link: '/es/reference/operations' },
+                { text: 'Herramientas MCP', link: '/es/reference/tools' }
+              ]
+            },
+            {
+              text: 'Tipos de problema',
+              collapsed: false,
+              items: [
+                { text: 'Structural', link: '/es/reference/problemtypes/structural' },
+                { text: 'Fluid', link: '/es/reference/problemtypes/fluid' },
+                { text: 'Compressible Fluid', link: '/es/reference/problemtypes/compressibleFluid' },
+                { text: 'Embedded Fluid', link: '/es/reference/problemtypes/embeddedFluid' },
+                { text: 'RANS', link: '/es/reference/problemtypes/rans' },
+                { text: 'Two Fluids', link: '/es/reference/problemtypes/twoFluids' },
+                { text: 'Free Surface', link: '/es/reference/problemtypes/freeSurface' },
+                { text: 'Potential Flow', link: '/es/reference/problemtypes/potentialFlow' },
+                { text: 'Shallow Water', link: '/es/reference/problemtypes/shallowWater' },
+                { text: 'Convection Diffusion', link: '/es/reference/problemtypes/convectionDiffusion' },
+                { text: 'Buoyancy', link: '/es/reference/problemtypes/buoyancy' },
+                { text: 'Conjugate Heat Transfer', link: '/es/reference/problemtypes/conjugateHeatTransfer' },
+                { text: 'FSI', link: '/es/reference/problemtypes/fsi' },
+                { text: 'CoSimulation', link: '/es/reference/problemtypes/cosim' },
+                { text: 'ROM Structural', link: '/es/reference/problemtypes/romStructural' },
+                { text: 'ROM Thermal', link: '/es/reference/problemtypes/romThermal' },
+                { text: 'ROM Fluid', link: '/es/reference/problemtypes/romFluid' },
+                { text: 'ROM Potential Flow', link: '/es/reference/problemtypes/romPotentialFlow' },
+                { text: 'Optimization', link: '/es/reference/problemtypes/optimization' },
+                { text: 'DEM', link: '/es/reference/problemtypes/dem' },
+                { text: 'MPM', link: '/es/reference/problemtypes/mpm' },
+                { text: 'Flowgraph', link: '/es/reference/problemtypes/flowgraph' }
               ]
             }
           ]

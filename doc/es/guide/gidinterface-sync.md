@@ -10,17 +10,17 @@ Los tipos de problema incorporados reflejan [KratosMultiphysics/GiDInterface](ht
 
 | App GiD | Incorporada | Notas |
 |---|---|---|
-| Structural | [`structural`](/reference/problemtypes/structural) (en inglés) | formulaciones (pequeño/grande desplazamiento, mixta, láminas, vigas, cerchas, cables), estrategias estática / dinámica / de autovalores, esquemas Newmark y Bossak, amortiguación de Rayleigh, criterios de convergencia no lineal, solver lineal, GDL de sólido y deformación, condiciones iniciales y cargas |
-| Fluid | [`fluid`](/reference/problemtypes/fluid) (en inglés) | QSVMS / DVMS / FIC / VMS monolítico con BDF2 o Bossak, paso fraccionario, ley de pared, restricciones personalizadas, gravedad,split de piel / sin piel |
-| CompressibleFluid | [`compressibleFluid`](/reference/problemtypes/compressibleFluid) (en inglés) | Navier-Stokes compresible explícito (2D) con captura de choques |
-| EmbeddedFluid | [`embeddedFluid`](/reference/problemtypes/embeddedFluid) (en inglés) | formulación embebida, lectura de distancia, arrastre, adaptatividad MMG; el asistente de caja envolvente no se reproduce |
-| FreeSurface | [`freeSurface`](/reference/problemtypes/freeSurface) (en inglés) | level set basado en aristas |
-| ConvectionDiffusion | [`convectionDiffusion`](/reference/problemtypes/convectionDiffusion) (en inglés) | estacionario / transitorio, criterios de convergencia, flujo de calor y cara térmica |
-| PotentialFluid | [`potentialFlow`](/reference/problemtypes/potentialFlow) (en inglés) | campo lejano, estela, cuerpo |
-| ShallowWater | [`shallowWater`](/reference/problemtypes/shallowWater) (en inglés) | los tres solvers y sus esquemas, paso temporal adaptativo, perturbación inicial, flujo impuesto |
-| Buoyancy | [`buoyancy`](/reference/problemtypes/buoyancy) (en inglés) | `ThermallyCoupled` con la fuerza de Boussinesq |
-| ConjugateHeatTransfer | [`conjugateHeatTransfer`](/reference/problemtypes/conjugateHeatTransfer) (en inglés) | dominios fluido y sólido, listas de interfaz, modelers |
-| FSI | [`fsi`](/reference/problemtypes/fsi) (en inglés) | Dirichlet-Neumann particionado, solver de malla ALE, mapeador de interfaz |
+| Structural | [`structural`](/es/reference/problemtypes/structural) | formulaciones (pequeño/grande desplazamiento, mixta, láminas, vigas, cerchas, cables), estrategias estática / dinámica / de autovalores, esquemas Newmark y Bossak, amortiguación de Rayleigh, criterios de convergencia no lineal, solver lineal, GDL de sólido y deformación, condiciones iniciales y cargas |
+| Fluid | [`fluid`](/es/reference/problemtypes/fluid) | QSVMS / DVMS / FIC / VMS monolítico con BDF2 o Bossak, paso fraccionario, ley de pared, restricciones personalizadas, gravedad,split de piel / sin piel |
+| CompressibleFluid | [`compressibleFluid`](/es/reference/problemtypes/compressibleFluid) | Navier-Stokes compresible explícito (2D) con captura de choques |
+| EmbeddedFluid | [`embeddedFluid`](/es/reference/problemtypes/embeddedFluid) | formulación embebida, lectura de distancia, arrastre, adaptatividad MMG; el asistente de caja envolvente no se reproduce |
+| FreeSurface | [`freeSurface`](/es/reference/problemtypes/freeSurface) | level set basado en aristas |
+| ConvectionDiffusion | [`convectionDiffusion`](/es/reference/problemtypes/convectionDiffusion) | estacionario / transitorio, criterios de convergencia, flujo de calor y cara térmica |
+| PotentialFluid | [`potentialFlow`](/es/reference/problemtypes/potentialFlow) | campo lejano, estela, cuerpo |
+| ShallowWater | [`shallowWater`](/es/reference/problemtypes/shallowWater) | los tres solvers y sus esquemas, paso temporal adaptativo, perturbación inicial, flujo impuesto |
+| Buoyancy | [`buoyancy`](/es/reference/problemtypes/buoyancy) | `ThermallyCoupled` con la fuerza de Boussinesq |
+| ConjugateHeatTransfer | [`conjugateHeatTransfer`](/es/reference/problemtypes/conjugateHeatTransfer) | dominios fluido y sólido, listas de interfaz, modelers |
+| FSI | [`fsi`](/es/reference/problemtypes/fsi) | Dirichlet-Neumann particionado, solver de malla ALE, mapeador de interfaz |
 
 Los casos guardados de versiones anteriores siguen funcionando: los ids de campo no cambian y la reagrupación es puramente visual.
 

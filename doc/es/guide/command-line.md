@@ -51,7 +51,7 @@ Mientras escribe aquí, los atajos de vista de una tecla (`1`–`6`, `i`) no se 
 
 ## Referencia de comandos
 
-Para las tablas completas generadas de parámetros y ejemplos, véanse [Referencia de comandos](/reference/commands) y [Referencia de operaciones](/reference/operations) (en inglés).
+Para las tablas completas generadas de parámetros y ejemplos, véanse [Referencia de comandos](/es/reference/commands) y [Referencia de operaciones](/es/reference/operations).
 
 ### Operaciones de malla
 
