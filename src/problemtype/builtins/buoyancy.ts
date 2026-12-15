@@ -124,6 +124,15 @@ export const buoyancy = defineProblemtype(decl, {
     return { solver_type: "ThermallyCoupled", domain_size: ctx.domainSize, echo_level: 0, fluid_solver_settings: fluidSettings, thermal_solver_settings: thermalSettings };
   },
   postProcess: (pp, ctx) => {
+    // Both nested solvers read the shared model part (use_input_model_part),
+    // so the mesh must be imported here — without a modeler nothing creates
+    // it and materials reading fails on the missing submodelparts.
+    pp.modelers = [
+      {
+        name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
+        parameters: { input_filename: ctx.mdpaStem, model_part_name: MODEL_PART },
+      },
+    ];
     const processes = pp.processes as JsonObject;
     const volume = ctx.partsModelParts[0] ?? ctx.modelPartName;
     // GiD lists every process — fluid and thermal initial conditions, boundary

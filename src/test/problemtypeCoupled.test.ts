@@ -178,6 +178,12 @@ test("buoyancy: thermally-coupled nested settings, Boussinesq process and two ma
   assert.deepEqual(pp.solver_settings.fluid_solver_settings.model_import_settings, { input_type: "use_input_model_part" });
   assert.equal(pp.solver_settings.thermal_solver_settings.material_import_settings.materials_filename, "BuoyancyMaterials.json");
   assert.deepEqual(pp.solver_settings.thermal_solver_settings.problem_domain_sub_model_part_list, ["ThermalModelPart.Fluid"]);
+  // Both nested solvers read the shared model part, so a modeler must import
+  // the mesh into it — without one the materials read fails at solve time.
+  assert.deepEqual(pp.modelers, [{
+    name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
+    parameters: { input_filename: "cavity", model_part_name: "ThermalModelPart" },
+  }]);
   const constraints = pp.processes.constraints_process_list.map((p: { process_name: string }) => p.process_name);
   assert.ok(constraints.includes("ApplyBoussinesqForceProcess"));
   assert.ok(constraints.includes("AssignScalarVariableProcess"));
