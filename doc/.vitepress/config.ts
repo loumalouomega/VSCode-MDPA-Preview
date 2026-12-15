@@ -60,7 +60,13 @@ export default defineConfig({
                 { text: 'Vistas previas vinculadas', link: '/es/guide/linked-previews' },
                 { text: 'Vistas de simetría', link: '/es/guide/symmetry-views' },
                 { text: 'Normales de cara', link: '/es/guide/face-normals' },
-                { text: 'Transformación por lote', link: '/es/guide/batch-transform' }
+                { text: 'Transformación por lote', link: '/es/guide/batch-transform' },
+                { text: 'Informe de exportación y procedencia', link: '/es/guide/export-report' },
+                { text: 'Grabar GIFs y videos', link: '/es/guide/video-recording' },
+                { text: 'Gráfico a lo largo del tiempo', link: '/es/guide/time-series-plot' },
+                { text: 'Túnel de viento virtual', link: '/es/guide/virtual-wind-tunnel' },
+                { text: 'Integrales de campo', link: '/es/guide/field-integrals' },
+                { text: 'Presets de gráficos', link: '/es/guide/plot-presets' }
               ]
             }
           ]
