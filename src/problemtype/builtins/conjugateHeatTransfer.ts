@@ -8,8 +8,9 @@
  * (the Buoyancy settings, thermally on `FluidThermalModelPart`) and a
  * `solid_domain_solver_settings.thermal_solver_settings`, plus
  * `coupling_settings` with the two interface lists, a modeler list importing
- * both meshes and copying the fluid connectivity into `FluidThermalModelPart`,
- * and one mesh plus one materials file per domain.
+ * both meshes (the fluid mesh twice: into `FluidModelPart` and, for its
+ * thermal solver, into `FluidThermalModelPart`), and one mesh plus one
+ * materials file per domain.
  *
  * Composed from the Buoyancy and Convection-Diffusion built-ins rather than
  * copied: the fluid side keeps Buoyancy's ids (fluid fields unprefixed, thermal
@@ -261,12 +262,18 @@ export const conjugateHeatTransfer = defineProblemtype(decl, {
       outputs.vtk_output = [fluidOut, solidOut];
     }
 
+    // The thermal copy is a second import of the fluid mesh, not a
+    // ConnectivityPreserveModeler copy: the preserve modeler copies elements
+    // but no conditions, and the coupling's mortar mappers require conditions
+    // on both interface model parts (verified against Kratos 10.4.3: the
+    // preserve copy leaves FluidThermalModelPart with zero conditions and
+    // SimpleMortarMapperProcess refuses to construct).
     pp.modelers = [
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: fluidCtx.mdpaStem, model_part_name: FLUID_MODEL_PART } },
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: ctx.domains!.solid.mdpaStem, model_part_name: SOLID_MODEL_PART } },
       {
-        name: "Modelers.KratosMultiphysics.ConnectivityPreserveModeler",
-        parameters: { origin_model_part_name: FLUID_MODEL_PART, destination_model_part_name: FLUID_THERMAL_MODEL_PART },
+        name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
+        parameters: { input_filename: fluidCtx.mdpaStem, model_part_name: FLUID_THERMAL_MODEL_PART },
       },
     ];
     return pp;
