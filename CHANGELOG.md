@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-15
+
+### Fixed
+
+- **The windows-latest CI leg is green again.** `companionProbe.test.ts` faked the Python executable with a `#!/bin/sh` script, which Windows cannot execute, so the `probeCompanion` spawn case and the `mesh_capabilities` report case failed on every push since the companion probe landed. The tests now put a fake `meshio` package first on `PYTHONPATH` and let a real interpreter import it, with a `meshioplusplus` shadow that refuses to import so a companion installed on the machine cannot leak its writers into the report; they skip, like `applications.test.ts`, when no Python is installed. Test-only: no runtime change.
+
 ## [5.121.0] - 2026-12-15
 
 ### Added
@@ -2145,7 +2151,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...HEAD
+[6.0.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...v6.0.0
 [5.121.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...v5.121.0
 [5.120.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.119.0...v5.120.0
 [5.119.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.118.0...v5.119.0
