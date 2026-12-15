@@ -66,7 +66,13 @@ export default defineConfig({
                 { text: 'Gráfico a lo largo del tiempo', link: '/es/guide/time-series-plot' },
                 { text: 'Túnel de viento virtual', link: '/es/guide/virtual-wind-tunnel' },
                 { text: 'Integrales de campo', link: '/es/guide/field-integrals' },
-                { text: 'Presets de gráficos', link: '/es/guide/plot-presets' }
+                { text: 'Presets de gráficos', link: '/es/guide/plot-presets' },
+                { text: 'Modelos de orden reducido', link: '/es/guide/reduced-order-models' },
+                { text: 'Capas de vista', link: '/es/guide/view-layers' },
+                { text: 'Análisis multi-etapa', link: '/es/guide/multi-stage' },
+                { text: 'Desarrollo', link: '/es/guide/development' },
+                { text: 'Streamlines', link: '/es/guide/streamlines' },
+                { text: 'Balance de flujo', link: '/es/guide/flow-balance' }
               ]
             }
           ]
