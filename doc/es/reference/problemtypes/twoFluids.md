@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-twoFluids -->
-**Two Fluids** (`twoFluids`) — Two immiscible incompressible fluids separated by a level-set interface (FluidDynamicsApplication)
+**Dos fluidos** (`twoFluids`) — Dos fluidos incompresibles inmiscibles separados por una interfaz level set (FluidDynamicsApplication)
 
 - Etapa de análisis: `KratosMultiphysics.FluidDynamicsApplication.fluid_dynamics_analysis`
 - Model part raíz: `FluidModelPart`
@@ -16,50 +16,50 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `considerPeriodic` | Periodic boundaries | bool | `false` |  |  |
+| `considerPeriodic` | Fronteras periódicas | bool | `false` |  |  |
 | `timeStepMode` | Paso temporal | enum | `"fixed"` |  | fixed, adaptive |
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `timeStep` | Paso temporal | number | `0.01` | s |  |
-| `courantTarget` | Target Courant number | number | `1` |  |  |
-| `minDeltaTime` | Min. time step | number | `0.0001` |  |  |
-| `maxDeltaTime` | Max. time step | number | `0.1` |  |  |
-| `refVelocity` | Reference velocity (estimate only) | number | `1` |  |  |
+| `courantTarget` | Número de Courant objetivo | number | `1` |  |  |
+| `minDeltaTime` | Paso temporal mín. | number | `0.0001` |  |  |
+| `maxDeltaTime` | Paso temporal máx. | number | `0.1` |  |  |
+| `refVelocity` | Velocidad de referencia (solo estimación) | number | `1` |  |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
-| `relVelTol` | Rel. velocity tol. | number | `0.001` |  |  |
-| `absVelTol` | Abs. velocity tol. | number | `0.00001` |  |  |
-| `relPresTol` | Rel. pressure tol. | number | `0.001` |  |  |
-| `absPresTol` | Abs. pressure tol. | number | `0.00001` |  |  |
+| `relVelTol` | Tol. rel. de velocidad | number | `0.001` |  |  |
+| `absVelTol` | Tol. abs. de velocidad | number | `0.00001` |  |  |
+| `relPresTol` | Tol. rel. de presión | number | `0.001` |  |  |
+| `absPresTol` | Tol. abs. de presión | number | `0.00001` |  |  |
 | `gravityValue` | Gravedad | number | `0` | m/s² |  |
-| `gravityDirection` | Direction | vector3 | `[0,-1,0]` |  |  |
+| `gravityDirection` | Dirección | vector3 | `[0,-1,0]` |  |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
-| `linearMaxIteration` | Max iterations | int | `200` |  |  |
-| `linearTolerance` | Tolerance | number | `1e-7` |  |  |
-| `preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
+| `linearMaxIteration` | Iter. máx. | int | `200` |  |  |
+| `linearTolerance` | Tolerancia | number | `1e-7` |  |  |
+| `preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
 | `echoLevel` | Nivel de eco | int | `0` |  |  |
-| `computeReactions` | Compute reactions | bool | `false` |  |  |
-| `maxIterations` | Maximum iterations | int | `7` |  |  |
-| `timeOrder` | Time order | int | `2` |  |  |
-| `dynamicTau` | Dynamic tau | number | `1` |  |  |
-| `surfaceTension` | Surface tension | bool | `false` |  |  |
-| `massSource` | Mass source | bool | `false` |  |  |
-| `momentumCorrection` | Momentum correction | bool | `false` |  |  |
-| `accelerationLimitation` | Acceleration limitation | bool | `true` |  |  |
-| `distanceMode` | Distance field | enum | `"from_mdpa"` |  | from_mdpa, from_GiD_file |
-| `distanceFile` | Distance file | string | `""` |  |  |
-| `levelsetMaxCfl` | Interface CFL | number | `1` |  |  |
-| `levelsetSubsteps` | Interface sub-steps | int | `0` |  |  |
-| `eulerianErrorCompensation` | Eulerian error compensation | bool | `false` |  |  |
-| `distanceReinitialization` | Re-initialization | enum | `"variational"` |  | none, variational, parallel |
-| `redistanceLayers` | Parallel re-distance layers | int | `25` |  |  |
-| `distanceSmoothing` | Distance smoothing | bool | `false` |  |  |
-| `distanceSmoothingCoefficient` | Smoothing coefficient | number | `1` |  |  |
-| `distanceThreshold` | Distance threshold | number | `0.00001` |  |  |
-| `avoidAlmostEmpty` | Avoid almost empty elements | bool | `false` |  |  |
-| `deactivateFullNegative` | Deactivate full negative elements | bool | `false` |  |  |
+| `computeReactions` | Calcular reacciones | bool | `false` |  |  |
+| `maxIterations` | Iteraciones máximas | int | `7` |  |  |
+| `timeOrder` | Orden temporal | int | `2` |  |  |
+| `dynamicTau` | Tau dinámico | number | `1` |  |  |
+| `surfaceTension` | Tensión superficial | bool | `false` |  |  |
+| `massSource` | Fuente de masa | bool | `false` |  |  |
+| `momentumCorrection` | Corrección de momento | bool | `false` |  |  |
+| `accelerationLimitation` | Limitación de aceleración | bool | `true` |  |  |
+| `distanceMode` | Campo de distancia | enum | `"from_mdpa"` |  | from_mdpa, from_GiD_file |
+| `distanceFile` | Archivo de distancia | string | `""` |  |  |
+| `levelsetMaxCfl` | CFL de interfaz | number | `1` |  |  |
+| `levelsetSubsteps` | Subpasos de interfaz | int | `0` |  |  |
+| `eulerianErrorCompensation` | Compensación de error euleriana | bool | `false` |  |  |
+| `distanceReinitialization` | Reinicialización | enum | `"variational"` |  | none, variational, parallel |
+| `redistanceLayers` | Capas paralelas de re-distancia | int | `25` |  |  |
+| `distanceSmoothing` | Suavizado de distancia | bool | `false` |  |  |
+| `distanceSmoothingCoefficient` | Coeficiente de suavizado | number | `1` |  |  |
+| `distanceThreshold` | Umbral de distancia | number | `0.00001` |  |  |
+| `avoidAlmostEmpty` | Evitar elementos casi vacíos | bool | `false` |  |  |
+| `deactivateFullNegative` | Desactivar elementos totalmente negativos | bool | `false` |  |  |
 
 ## Condiciones
 
-### Fluid body (`parts`)
+### Cuerpo fluido (`parts`)
 
 Lista: `list_other_processes`
 
@@ -69,65 +69,65 @@ Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [m/s] | vector3 | `[0,0,0]` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [m/s] | vector3 | `[0,0,0]` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
-### Initial pressure (`initialPressure`)
+### Presión inicial (`initialPressure`)
 
 Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [Pa] | number | `0` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [Pa] | number | `0` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
-### Inlet velocity (`inlet`)
+### Velocidad de entrada (`inlet`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `modulus` | \|v\| [m/s] | number | `1` |  |  |
-| `modulusExpression` | \|v\| expression | string | `""` |  |  |
-| `intervalStart` | Active from [s] | number | `0` |  |  |
-| `intervalEnd` | Active until [s] | string | `"End"` |  |  |
-| `direction` | Direction | enum | `"automatic_inwards_normal"` |  | automatic_inwards_normal, automatic_outwards_normal, x, y, z |
+| `modulusExpression` | Expresión \|v\| | string | `""` |  |  |
+| `intervalStart` | Activo desde [s] | number | `0` |  |  |
+| `intervalEnd` | Activo hasta [s] | string | `"End"` |  |  |
+| `direction` | Dirección | enum | `"automatic_inwards_normal"` |  | automatic_inwards_normal, automatic_outwards_normal, x, y, z |
 
-### Outlet pressure (`outlet`)
-
-Lista: `constraints_process_list`
-
-| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
-| --- | --- | --- | --- | --- | --- |
-| `value` | Pressure [Pa] | number | `0` |  |  |
-| `hydrostatic` | Add hydrostatic contribution | bool | `false` |  |  |
-| `hTop` | Top height [m] | number | `0` |  |  |
-
-### Slip wall (`slip`)
-
-Lista: `constraints_process_list`
-
-### No-slip wall (`noSlip`)
-
-Lista: `constraints_process_list`
-
-### Custom velocity constraints (`velocityConstraints`)
+### Presión de salida (`outlet`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [m/s] | vector3 | `[0,0,0]` |  |  |
-| `constrained` | Fixed | bool | `true` |  |  |
+| `value` | Presión [Pa] | number | `0` |  |  |
+| `hydrostatic` | Agregar contribución hidrostática | bool | `false` |  |  |
+| `hTop` | Altura superior [m] | number | `0` |  |  |
 
-### Custom pressure constraints (`pressureConstraints`)
+### Pared de deslizamiento (`slip`)
+
+Lista: `constraints_process_list`
+
+### Pared sin deslizamiento (`noSlip`)
+
+Lista: `constraints_process_list`
+
+### Restricciones de velocidad personalizadas (`velocityConstraints`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [Pa] | number | `0` |  |  |
-| `constrained` | Fixed | bool | `true` |  |  |
+| `value` | Valor [m/s] | vector3 | `[0,0,0]` |  |  |
+| `constrained` | Fijo | bool | `true` |  |  |
+
+### Restricciones de presión personalizadas (`pressureConstraints`)
+
+Lista: `constraints_process_list`
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Valor [Pa] | number | `0` |  |  |
+| `constrained` | Fijo | bool | `true` |  |  |
 
 ### Frontera periódica (`periodic`)
 
@@ -135,46 +135,46 @@ Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `master` | Master boundary | smp | `""` |  |  |
-| `translation` | Translation direction | vector3 | `[1,0,0]` |  |  |
-| `magnitude` | Translation distance [m] | number | `1` |  |  |
+| `master` | Frontera master | smp | `""` |  |  |
+| `translation` | Dirección de traslación | vector3 | `[1,0,0]` |  |  |
+| `magnitude` | Distancia de traslación [m] | number | `1` |  |  |
 
-### Forces and moments on a body (`flowForces`)
+### Fuerzas y momentos sobre un cuerpo (`flowForces`)
 
 Lista: `auxiliar_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `referencePoint` | Moment reference point | vector3 | `[0,0,0]` |  |  |
-| `writeMoments` | Write moments | bool | `true` |  |  |
-| `printToScreen` | Print to screen | bool | `false` |  |  |
+| `referencePoint` | Punto de referencia de momento | vector3 | `[0,0,0]` |  |  |
+| `writeMoments` | Escribir momentos | bool | `true` |  |  |
+| `printToScreen` | Imprimir en pantalla | bool | `false` |  |  |
 
-### Wall y+ (`yPlus`)
+### Y+ de pared (`yPlus`)
 
 Lista: `auxiliar_process_list`
 
-### Two-fluids inlet (`twoFluidsInlet`)
+### Entrada de dos fluidos (`twoFluidsInlet`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `interfaceNormal` | Interface normal | vector3 | `[0,0,1]` |  |  |
-| `pointOnInterface` | Point on the interface | vector3 | `[0,0,0]` |  |  |
-| `transitionRadius` | Transition radius [m] | number | `0.05` |  |  |
-| `modulus1` | Fluid 1 speed | string | `"1.0"` |  |  |
-| `modulus2` | Fluid 2 speed | string | `"0.0"` |  |  |
-| `direction` | Direction | vector3 | `[1,0,0]` |  |  |
+| `interfaceNormal` | Normal de interfaz | vector3 | `[0,0,1]` |  |  |
+| `pointOnInterface` | Punto en la interfaz | vector3 | `[0,0,0]` |  |  |
+| `transitionRadius` | Radio de transición [m] | number | `0.05` |  |  |
+| `modulus1` | Velocidad del fluido 1 | string | `"1.0"` |  |  |
+| `modulus2` | Velocidad del fluido 2 | string | `"0.0"` |  |  |
+| `direction` | Dirección | vector3 | `[1,0,0]` |  |  |
 
-### Mass conservation check (`massConservationCheck`)
+### Comprobación de conservación de masa (`massConservationCheck`)
 
 Lista: `auxiliar_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `perform` | Correct the interface | bool | `true` |  |  |
-| `frequency` | Correction every [steps] | int | `20` |  |  |
-| `log` | Write a log file | bool | `true` |  |  |
+| `perform` | Corregir la interfaz | bool | `true` |  |  |
+| `frequency` | Corrección cada [pasos] | int | `20` |  |  |
+| `log` | Escribir un archivo de log | bool | `true` |  |  |
 
 ## Leyes de material
 
@@ -184,9 +184,9 @@ Ley constitutiva: `Newtonian3DLaw`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `DENSITY` | Density [kg/m³] | number | `1000` | kg/m³ |  |
-| `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.001` | Pa·s |  |
-| `SURFACE_TENSION_COEFFICIENT` | Surface tension coefficient [N/m] | number | `0` | N/m |  |
+| `DENSITY` | Densidad [kg/m³] | number | `1000` | kg/m³ |  |
+| `DYNAMIC_VISCOSITY` | Viscosidad dinámica [Pa·s] | number | `0.001` | Pa·s |  |
+| `SURFACE_TENSION_COEFFICIENT` | Coeficiente de tensión superficial [N/m] | number | `0` | N/m |  |
 
 ### phase_1_2d
 
@@ -194,9 +194,9 @@ Ley constitutiva: `Newtonian2DLaw`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `DENSITY` | Density [kg/m³] | number | `1000` | kg/m³ |  |
-| `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.001` | Pa·s |  |
-| `SURFACE_TENSION_COEFFICIENT` | Surface tension coefficient [N/m] | number | `0` | N/m |  |
+| `DENSITY` | Densidad [kg/m³] | number | `1000` | kg/m³ |  |
+| `DYNAMIC_VISCOSITY` | Viscosidad dinámica [Pa·s] | number | `0.001` | Pa·s |  |
+| `SURFACE_TENSION_COEFFICIENT` | Coeficiente de tensión superficial [N/m] | number | `0` | N/m |  |
 
 ### phase_2_3d
 
@@ -204,9 +204,9 @@ Ley constitutiva: `Newtonian3DLaw`, 3D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `DENSITY` | Density [kg/m³] | number | `1` | kg/m³ |  |
-| `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.000018` | Pa·s |  |
-| `SURFACE_TENSION_COEFFICIENT` | Surface tension coefficient [N/m] | number | `0` | N/m |  |
+| `DENSITY` | Densidad [kg/m³] | number | `1` | kg/m³ |  |
+| `DYNAMIC_VISCOSITY` | Viscosidad dinámica [Pa·s] | number | `0.000018` | Pa·s |  |
+| `SURFACE_TENSION_COEFFICIENT` | Coeficiente de tensión superficial [N/m] | number | `0` | N/m |  |
 
 ### phase_2_2d
 
@@ -214,7 +214,7 @@ Ley constitutiva: `Newtonian2DLaw`, 2D solo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `DENSITY` | Density [kg/m³] | number | `1` | kg/m³ |  |
-| `DYNAMIC_VISCOSITY` | Dynamic viscosity [Pa·s] | number | `0.000018` | Pa·s |  |
-| `SURFACE_TENSION_COEFFICIENT` | Surface tension coefficient [N/m] | number | `0` | N/m |  |
+| `DENSITY` | Densidad [kg/m³] | number | `1` | kg/m³ |  |
+| `DYNAMIC_VISCOSITY` | Viscosidad dinámica [Pa·s] | number | `0.000018` | Pa·s |  |
+| `SURFACE_TENSION_COEFFICIENT` | Coeficiente de tensión superficial [N/m] | number | `0` | N/m |  |
 <!-- END GENERATED: problemtype-twoFluids -->

@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-shallowWater -->
-**Shallow Water** (`shallowWater`) — 2D free-surface shallow-water flows: stabilized, Boussinesq and linear waves (ShallowWaterApplication)
+**Aguas someras** (`shallowWater`) — Flujos 2D de aguas someras con superficie libre: estabilizado, Boussinesq y ondas lineales (ShallowWaterApplication)
 
 - Etapa de análisis: `KratosMultiphysics.ShallowWaterApplication.shallow_water_analysis`
 - Model part raíz: `main_model_part`
@@ -16,57 +16,57 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `solver` | Solution type | enum | `"stabilized_shallow_water_solver"` |  | stabilized_shallow_water_solver, boussinesq_solver, wave_solver |
-| `scheme` | Scheme | enum | `"bdf"` |  | bdf, Adams-Moulton, cn |
-| `timeIntegrationOrder` | Integration order | int | `2` |  |  |
+| `solver` | Tipo de solución | enum | `"stabilized_shallow_water_solver"` |  | stabilized_shallow_water_solver, boussinesq_solver, wave_solver |
+| `scheme` | Esquema | enum | `"bdf"` |  | bdf, Adams-Moulton, cn |
+| `timeIntegrationOrder` | Orden de integración | int | `2` |  |  |
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
-| `adaptiveStep` | Automatic time step (CFL) | bool | `false` |  |  |
+| `adaptiveStep` | Paso temporal automático (CFL) | bool | `false` |  |  |
 | `timeStep` | Paso temporal | number | `0.01` | s |  |
-| `cflNumber` | CFL number | number | `1` |  |  |
-| `minDeltaTime` | Min. time step | number | `0.0001` |  |  |
-| `maxDeltaTime` | Max. time step | number | `1` |  |  |
-| `maxIterations` | Max iterations | int | `10` |  |  |
-| `stabilizationFactor` | Stabilization factor | number | `0.01` |  |  |
-| `shockCapturing` | Shock capturing | enum | `"residual_viscosity"` |  | residual_viscosity, gradient_jump, flux_correction |
-| `shockCapturingFactor` | Shock capturing factor | number | `0.5` |  |  |
+| `cflNumber` | Número CFL | number | `1` |  |  |
+| `minDeltaTime` | Paso temporal mín. | number | `0.0001` |  |  |
+| `maxDeltaTime` | Paso temporal máx. | number | `1` |  |  |
+| `maxIterations` | Iter. máx. | int | `10` |  |  |
+| `stabilizationFactor` | Factor de estabilización | number | `0.01` |  |  |
+| `shockCapturing` | Captura de choques | enum | `"residual_viscosity"` |  | residual_viscosity, gradient_jump, flux_correction |
+| `shockCapturingFactor` | Factor de captura de choques | number | `0.5` |  |  |
 | `gravity` | Gravedad | number | `9.81` | m/s² |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
-| `linearMaxIteration` | Max iterations | int | `200` |  |  |
-| `linearTolerance` | Tolerance | number | `1e-7` |  |  |
-| `preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
+| `linearMaxIteration` | Iter. máx. | int | `200` |  |  |
+| `linearTolerance` | Tolerancia | number | `1e-7` |  |  |
+| `preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
 | `echoLevel` | Nivel de eco | int | `1` |  |  |
 
 ## Condiciones
 
-### Water domain (`parts`)
+### Dominio de agua (`parts`)
 
 Lista: `list_other_processes`
 
-### Initial water level (`initialWaterLevel`)
+### Nivel de agua inicial (`initialWaterLevel`)
 
 Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `variable` | Variable | enum | `"HEIGHT"` |  | HEIGHT, FREE_SURFACE_ELEVATION |
-| `value` | Value [m] | number | `1` |  |  |
-| `setMinimumHeight` | Set a minimum height | bool | `false` |  |  |
-| `minimumHeight` | Minimum height [m] | number | `0.001` |  |  |
+| `value` | Valor [m] | number | `1` |  |  |
+| `setMinimumHeight` | Fijar una altura mínima | bool | `false` |  |  |
+| `minimumHeight` | Altura mínima [m] | number | `0.001` |  |  |
 
-### Initial perturbation (`initialPerturbation`)
+### Perturbación inicial (`initialPerturbation`)
 
 Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `variable` | Variable | enum | `"HEIGHT"` |  | HEIGHT, FREE_SURFACE_ELEVATION |
-| `maximumPerturbation` | Maximum value [m] | number | `1` |  |  |
-| `distanceOfInfluence` | Distance of influence [m] | number | `1` |  |  |
-| `defaultValue` | Default value [m] | number | `0` |  |  |
-| `sourceCoordinates` | Source point | vector3 | `[0,0,0]` |  |  |
+| `maximumPerturbation` | Valor máximo [m] | number | `1` |  |  |
+| `distanceOfInfluence` | Distancia de influencia [m] | number | `1` |  |  |
+| `defaultValue` | Valor por defecto [m] | number | `0` |  |  |
+| `sourceCoordinates` | Punto fuente | vector3 | `[0,0,0]` |  |  |
 
-### Imposed flow rate (`imposedFlowRate`)
+### Caudal impuesto (`imposedFlowRate`)
 
 Lista: `boundary_conditions_process_list`
 
@@ -74,7 +74,7 @@ Lista: `boundary_conditions_process_list`
 | --- | --- | --- | --- | --- | --- |
 | `value` | q [m²/s] | vector3 | `[0,0,0]` |  |  |
 
-### Imposed velocity (`imposedVelocity`)
+### Velocidad impuesta (`imposedVelocity`)
 
 Lista: `boundary_conditions_process_list`
 
@@ -82,25 +82,25 @@ Lista: `boundary_conditions_process_list`
 | --- | --- | --- | --- | --- | --- |
 | `value` | v [m/s] | vector3 | `[0,0,0]` |  |  |
 
-### Imposed free surface (`imposedFreeSurface`)
+### Superficie libre impuesta (`imposedFreeSurface`)
 
 Lista: `boundary_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Elevation [m] | number | `0` |  |  |
+| `value` | Elevación [m] | number | `0` |  |  |
 
-### Slip wall (`slip`)
+### Pared de deslizamiento (`slip`)
 
 Lista: `boundary_conditions_process_list`
 
-### Topography (`topography`)
+### Topografía (`topography`)
 
 Lista: `topography_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | z(x,y) expression | string | `"0.0"` |  |  |
+| `value` | Expresión z(x,y) | string | `"0.0"` |  |  |
 
 ## Leyes de material
 
@@ -110,5 +110,5 @@ Ley constitutiva: —
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `MANNING` | Manning coefficient | number | `0.01` |  |  |
+| `MANNING` | Coeficiente de Manning | number | `0.01` |  |  |
 <!-- END GENERATED: problemtype-shallowWater -->

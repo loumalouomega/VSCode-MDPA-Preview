@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-romPotentialFlow -->
-**ROM · Potential Flow** (`romPotentialFlow`) — Reduced-order model (POD-Galerkin ROM and HROM) of Potential Flow, trained over sampled case values (RomApplication)
+**ROM · Flujo potencial** (`romPotentialFlow`) — Modelo de orden reducido (ROM POD-Galerkin y HROM) de Flujo potencial, entrenado sobre valores muestreados del caso (RomApplication)
 
 - Etapa de análisis: `KratosMultiphysics.CompressiblePotentialFlowApplication.potential_flow_analysis`
 - Model part raíz: `FluidModelPart`
@@ -17,81 +17,81 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `formulation` | Formulación | enum | `"incompressible"` |  | incompressible, compressible |
-| `maxIterations` | Max iterations | int | `10` |  |  |
+| `maxIterations` | Iter. máx. | int | `10` |  |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
-| `linearMaxIteration` | Max iterations | int | `200` |  |  |
-| `linearTolerance` | Tolerance | number | `1e-7` |  |  |
-| `preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
+| `linearMaxIteration` | Iter. máx. | int | `200` |  |  |
+| `linearTolerance` | Tolerancia | number | `1e-7` |  |  |
+| `preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
 | `echoLevel` | Nivel de eco | int | `0` |  |  |
 
-### Reduced-order model
+### Modelo de orden reducido
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `romTrainStages` | Train | enum | `"ROM_HROM"` |  | ROM, ROM_HROM |
-| `romTestStages` | Test | enum | `"none"` |  | none, ROM, ROM_HROM |
-| `romProjection` | Projection | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
-| `romAssembling` | Assembling | enum | `"global"` |  | global, elemental |
-| `typeOfDecoder` | Decoder | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
-| `decoderModesFrom` | Modes from | int | `3` |  |  |
-| `decoderModesTo` | Modes to | int | `10` |  |  |
-| `decoderRetrainIfExists` | Retrain if a network exists | bool | `false` |  |  |
-| `annLayersSize` | ANN layers size | stringList | `["50","50"]` |  |  |
-| `annBatchSize` | ANN batch size | int | `2` |  |  |
-| `annEpochs` | ANN epochs | int | `200` |  |  |
-| `annGradientRegularisation` | ANN gradient regularisation | number | `1` |  |  |
-| `romSvdTolerance` | SVD truncation tolerance | number | `0.00001` |  |  |
-| `romNodalUnknowns` | Nodal unknowns | stringList | `[]` |  |  |
-| `romSnapshotsControl` | Snapshots every | enum | `"step"` |  | step, time |
-| `romSnapshotsInterval` | Snapshot interval | number | `1` |  |  |
-| `romPrintSingularValues` | Write singular values | bool | `true` |  |  |
-| `romMonotonicity` | Monotonicity preserving | bool | `false` |  |  |
-| `lspgTrainPetrovGalerkin` | Train Petrov–Galerkin basis | bool | `false` |  |  |
-| `lspgBasisStrategy` | Basis strategy | enum | `"residuals"` |  | residuals, jacobian, reactions |
-| `lspgIncludePhi` | Include Φ | bool | `false` |  |  |
-| `lspgSvdTolerance` | SVD truncation tolerance | number | `1e-12` |  |  |
-| `lspgSolvingTechnique` | Solving technique | enum | `"normal_equations"` |  | normal_equations, qr_decomposition |
-| `hromSelectionTolerance` | Element selection tolerance | number | `0.000001` |  |  |
-| `hromConstraintSumWeights` | Constrain sum of weights | bool | `true` |  |  |
-| `hromVisualization` | Write HROM visualization model part | bool | `true` |  |  |
-| `hromIncludeElements` | Always include elements of | smpList |  |  |  |
-| `hromIncludeConditions` | Always include conditions of | smpList |  |  |  |
-| `hromMinimumCondition` | Keep one condition per part | bool | `false` |  |  |
-| `hromConditionParents` | Include condition parents | bool | `false` |  |  |
-| `romSaveVtk` | Write VTK output per run | bool | `true` |  |  |
+| `romTrainStages` | Entrenar | enum | `"ROM_HROM"` |  | ROM, ROM_HROM |
+| `romTestStages` | Prueba | enum | `"none"` |  | none, ROM, ROM_HROM |
+| `romProjection` | Proyección | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
+| `romAssembling` | Ensamblaje | enum | `"global"` |  | global, elemental |
+| `typeOfDecoder` | Decodificador | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
+| `decoderModesFrom` | Modos desde | int | `3` |  |  |
+| `decoderModesTo` | Modos hasta | int | `10` |  |  |
+| `decoderRetrainIfExists` | Reentrenar si existe una red | bool | `false` |  |  |
+| `annLayersSize` | Tamaño de capas ANN | stringList | `["50","50"]` |  |  |
+| `annBatchSize` | Tamaño de lote ANN | int | `2` |  |  |
+| `annEpochs` | Épocas ANN | int | `200` |  |  |
+| `annGradientRegularisation` | Regularización de gradiente ANN | number | `1` |  |  |
+| `romSvdTolerance` | Tolerancia de truncamiento SVD | number | `0.00001` |  |  |
+| `romNodalUnknowns` | Incógnitas nodales | stringList | `[]` |  |  |
+| `romSnapshotsControl` | Instantáneas cada | enum | `"step"` |  | step, time |
+| `romSnapshotsInterval` | Intervalo de instantáneas | number | `1` |  |  |
+| `romPrintSingularValues` | Escribir valores singulares | bool | `true` |  |  |
+| `romMonotonicity` | Preserva la monotonicidad | bool | `false` |  |  |
+| `lspgTrainPetrovGalerkin` | Entrenar la base Petrov–Galerkin | bool | `false` |  |  |
+| `lspgBasisStrategy` | Estrategia de base | enum | `"residuals"` |  | residuals, jacobian, reactions |
+| `lspgIncludePhi` | Incluir Φ | bool | `false` |  |  |
+| `lspgSvdTolerance` | Tolerancia de truncamiento SVD | number | `1e-12` |  |  |
+| `lspgSolvingTechnique` | Técnica de resolución | enum | `"normal_equations"` |  | normal_equations, qr_decomposition |
+| `hromSelectionTolerance` | Tolerancia de selección de elemento | number | `0.000001` |  |  |
+| `hromConstraintSumWeights` | Restringir la suma de pesos | bool | `true` |  |  |
+| `hromVisualization` | Escribir model part de visualización HROM | bool | `true` |  |  |
+| `hromIncludeElements` | Incluir siempre los elementos de | smpList |  |  |  |
+| `hromIncludeConditions` | Incluir siempre las condiciones de | smpList |  |  |  |
+| `hromMinimumCondition` | Conservar una condición por parte | bool | `false` |  |  |
+| `hromConditionParents` | Incluir padres de condiciones | bool | `false` |  |  |
+| `romSaveVtk` | Escribir salida VTK por corrida | bool | `true` |  |  |
 
-### Sampling
+### Muestreo
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `sampleMethod` | Method | enum | `"lhs"` |  | lhs, halton, random, grid |
-| `sampleTrain` | Training samples | int | `6` |  |  |
-| `sampleTest` | Test samples | int | `3` |  |  |
-| `sampleSeed` | Seed | int | `1` |  |  |
+| `sampleMethod` | Método | enum | `"lhs"` |  | lhs, halton, random, grid |
+| `sampleTrain` | Muestras de entrenamiento | int | `6` |  |  |
+| `sampleTest` | Muestras de prueba | int | `3` |  |  |
+| `sampleSeed` | Semilla | int | `1` |  |  |
 
 ## Condiciones
 
-### Fluid domain (`parts`)
+### Dominio fluido (`parts`)
 
 Lista: `list_other_processes`
 
-### Far field (`farField`)
+### Campo lejano (`farField`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `angleOfAttack` | Angle of attack [rad] | number | `0` |  |  |
+| `angleOfAttack` | Ángulo de ataque [rad] | number | `0` |  |  |
 | `machInfinity` | Mach ∞ | number | `0.03` |  |  |
-| `speedOfSound` | Speed of sound [m/s] | number | `340` |  |  |
+| `speedOfSound` | Velocidad del sonido [m/s] | number | `340` |  |  |
 
-### Body / wake (2D) (`body2d`)
+### Cuerpo / estela (2D) (`body2d`)
 
 Lista: `list_other_processes`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `epsilon` | Wake ε | number | `1e-9` |  |  |
+| `epsilon` | Estela ε | number | `1e-9` |  |  |
 
 ## Leyes de material
 
