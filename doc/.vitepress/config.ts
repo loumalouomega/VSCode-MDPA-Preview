@@ -40,7 +40,15 @@ export default defineConfig({
                 { text: 'Abrir una vista previa', link: '/es/guide/opening-a-preview' },
                 { text: 'El visor 3D y el esquema', link: '/es/guide/viewer-outline' },
                 { text: 'Calidad de malla', link: '/es/guide/mesh-quality' },
-                { text: 'Reproducción de series temporales', link: '/es/guide/timeline' }
+                { text: 'Reproducción de series temporales', link: '/es/guide/timeline' },
+                { text: 'Exportación de capturas', link: '/es/guide/screenshot-export' },
+                { text: 'La cinta', link: '/es/guide/ribbon' },
+                { text: 'Comparar en dividido', link: '/es/guide/compare-split' },
+                { text: 'Combinaciones de casos de carga y envolventes', link: '/es/guide/load-combinations' },
+                { text: 'Vista de volumen', link: '/es/guide/volume-view' },
+                { text: 'Flujo recuperado', link: '/es/guide/recovered-flux' },
+                { text: 'Secciones de lámina y ejes locales', link: '/es/guide/shell-sections' },
+                { text: 'Referencia de ajustes', link: '/es/guide/settings' }
               ]
             }
           ]
