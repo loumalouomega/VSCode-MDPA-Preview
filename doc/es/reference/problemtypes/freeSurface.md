@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-freeSurface -->
-**Free Surface** (`freeSurface`) — Edge-based level-set flow with a free surface (FreeSurfaceApplication)
+**Superficie libre** (`freeSurface`) — Flujo por level set basado en aristas con superficie libre (FreeSurfaceApplication)
 
 - Etapa de análisis: `KratosMultiphysics.FreeSurfaceApplication.free_surface_analysis`
 - Model part raíz: `FluidModelPart`
@@ -20,24 +20,24 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `viscosity` | Viscosidad | number | `0.000001` | m²/s |  |
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
-| `maxSafetyFactor` | Max. safety factor | number | `0.1` |  |  |
-| `maxTimeStepSize` | Max. time step size | number | `0.01` | s |  |
-| `initialSteps` | Initial time steps | int | `10` |  |  |
-| `initialTimeStepSize` | Initial time step size | number | `0.00001` | s |  |
-| `reductionOnFailure` | Reduction on failure | number | `0.3` |  |  |
-| `redistanceFrequency` | Redistance frequency | number | `5` |  |  |
-| `extrapolationLayers` | Extrapolation layers | number | `5` |  |  |
-| `useMassCorrection` | Mass correction | bool | `false` |  |  |
-| `wallLawY` | Wall law y | number | `0` |  |  |
-| `stabdtPressureFactor` | Pressure stabilization factor | number | `1` |  |  |
-| `stabdtConvectionFactor` | Convection stabilization factor | number | `0.01` |  |  |
-| `tau2Factor` | Tau2 factor | number | `1` |  |  |
-| `assumeConstantPressure` | Assume constant pressure | bool | `false` |  |  |
+| `maxSafetyFactor` | Factor de seguridad máx. | number | `0.1` |  |  |
+| `maxTimeStepSize` | Tamaño máx. de paso temporal | number | `0.01` | s |  |
+| `initialSteps` | Pasos temporales iniciales | int | `10` |  |  |
+| `initialTimeStepSize` | Tamaño del paso temporal inicial | number | `0.00001` | s |  |
+| `reductionOnFailure` | Reducción ante fallo | number | `0.3` |  |  |
+| `redistanceFrequency` | Frecuencia de re-distancia | number | `5` |  |  |
+| `extrapolationLayers` | Capas de extrapolación | number | `5` |  |  |
+| `useMassCorrection` | Corrección de masa | bool | `false` |  |  |
+| `wallLawY` | Y de la ley de pared | number | `0` |  |  |
+| `stabdtPressureFactor` | Factor de estabilización de presión | number | `1` |  |  |
+| `stabdtConvectionFactor` | Factor de estabilización de convección | number | `0.01` |  |  |
+| `tau2Factor` | Factor Tau2 | number | `1` |  |  |
+| `assumeConstantPressure` | Suponer presión constante | bool | `false` |  |  |
 | `echoLevel` | Nivel de eco | int | `0` |  |  |
 
 ## Condiciones
 
-### Fluid body (`parts`)
+### Cuerpo fluido (`parts`)
 
 Lista: `list_other_processes`
 
@@ -47,56 +47,56 @@ Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [m/s] | vector3 | `[0,0,0]` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [m/s] | vector3 | `[0,0,0]` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
-### Initial pressure (`initialPressure`)
+### Presión inicial (`initialPressure`)
 
 Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [Pa] | number | `0` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [Pa] | number | `0` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
-### Inlet velocity (`inlet`)
+### Velocidad de entrada (`inlet`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `modulus` | \|v\| [m/s] | number | `1` |  |  |
-| `modulusExpression` | \|v\| expression | string | `""` |  |  |
-| `intervalStart` | Active from [s] | number | `0` |  |  |
-| `intervalEnd` | Active until [s] | string | `"End"` |  |  |
-| `direction` | Direction | enum | `"automatic_inwards_normal"` |  | automatic_inwards_normal, automatic_outwards_normal, x, y, z |
+| `modulusExpression` | Expresión \|v\| | string | `""` |  |  |
+| `intervalStart` | Activo desde [s] | number | `0` |  |  |
+| `intervalEnd` | Activo hasta [s] | string | `"End"` |  |  |
+| `direction` | Dirección | enum | `"automatic_inwards_normal"` |  | automatic_inwards_normal, automatic_outwards_normal, x, y, z |
 
-### Outlet pressure (`outlet`)
+### Presión de salida (`outlet`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Pressure [Pa] | number | `0` |  |  |
-| `hydrostatic` | Add hydrostatic contribution | bool | `false` |  |  |
-| `hTop` | Top height [m] | number | `0` |  |  |
+| `value` | Presión [Pa] | number | `0` |  |  |
+| `hydrostatic` | Agregar contribución hidrostática | bool | `false` |  |  |
+| `hTop` | Altura superior [m] | number | `0` |  |  |
 
-### Slip wall (`slip`)
-
-Lista: `constraints_process_list`
-
-### No-slip wall (`noSlip`)
+### Pared de deslizamiento (`slip`)
 
 Lista: `constraints_process_list`
 
-### Initial distance (free surface) (`initialDistance`)
+### Pared sin deslizamiento (`noSlip`)
+
+Lista: `constraints_process_list`
+
+### Distancia inicial (superficie libre) (`initialDistance`)
 
 Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [m] | number | `0` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [m] | number | `0` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
 ## Leyes de material
 

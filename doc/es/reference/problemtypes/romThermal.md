@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-romThermal -->
-**ROM · Convection-diffusion** (`romThermal`) — Reduced-order model (POD-Galerkin ROM and HROM) of Convection-Diffusion (thermal), trained over sampled case values (RomApplication)
+**ROM · Convección-difusión** (`romThermal`) — Modelo de orden reducido (ROM POD-Galerkin y HROM) de Convección-Difusión (térmico), entrenado sobre valores muestreados del caso (RomApplication)
 
 - Etapa de análisis: `KratosMultiphysics.ConvectionDiffusionApplication.convection_diffusion_analysis`
 - Model part raíz: `ThermalModelPart`
@@ -16,85 +16,85 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `solverType` | Analysis | enum | `"transient"` |  | transient, stationary |
-| `analysisType` | Linearity | enum | `"linear"` |  | linear, non_linear |
+| `solverType` | Análisis | enum | `"transient"` |  | transient, stationary |
+| `analysisType` | Linealidad | enum | `"linear"` |  | linear, non_linear |
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `timeStep` | Paso temporal | number | `0.1` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
-| `convergenceCriterion` | Convergence criterion | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
-| `residualRelTol` | Residual rel. tol. | number | `0.00001` |  |  |
-| `residualAbsTol` | Residual abs. tol. | number | `1e-7` |  |  |
-| `temperatureRelTol` | Temperature rel. tol. | number | `0.00001` |  |  |
-| `temperatureAbsTol` | Temperature abs. tol. | number | `1e-7` |  |  |
-| `maxIteration` | Max iterations | int | `10` |  |  |
+| `convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
+| `residualRelTol` | Tol. rel. residual | number | `0.00001` |  |  |
+| `residualAbsTol` | Tol. abs. residual | number | `1e-7` |  |  |
+| `temperatureRelTol` | Tol. rel. de temperatura | number | `0.00001` |  |  |
+| `temperatureAbsTol` | Tol. abs. de temperatura | number | `1e-7` |  |  |
+| `maxIteration` | Iter. máx. | int | `10` |  |  |
 | `lineSearch` | Búsqueda lineal | bool | `false` |  |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
-| `linearMaxIteration` | Max iterations | int | `200` |  |  |
-| `linearTolerance` | Tolerance | number | `1e-7` |  |  |
-| `preconditioner` | Preconditioner | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
+| `linearMaxIteration` | Iter. máx. | int | `200` |  |  |
+| `linearTolerance` | Tolerancia | number | `1e-7` |  |  |
+| `preconditioner` | Precondicionador | enum | `"none"` |  | none, diagonal, ilu, ilu0 |
 | `echoLevel` | Nivel de eco | int | `1` |  |  |
-| `computeReactions` | Compute reactions | bool | `false` |  |  |
+| `computeReactions` | Calcular reacciones | bool | `false` |  |  |
 
-### Reduced-order model
-
-| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
-| --- | --- | --- | --- | --- | --- |
-| `romTrainStages` | Train | enum | `"ROM_HROM"` |  | ROM, ROM_HROM |
-| `romTestStages` | Test | enum | `"none"` |  | none, ROM, ROM_HROM |
-| `romProjection` | Projection | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
-| `romAssembling` | Assembling | enum | `"global"` |  | global, elemental |
-| `typeOfDecoder` | Decoder | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
-| `decoderModesFrom` | Modes from | int | `3` |  |  |
-| `decoderModesTo` | Modes to | int | `10` |  |  |
-| `decoderRetrainIfExists` | Retrain if a network exists | bool | `false` |  |  |
-| `annLayersSize` | ANN layers size | stringList | `["50","50"]` |  |  |
-| `annBatchSize` | ANN batch size | int | `2` |  |  |
-| `annEpochs` | ANN epochs | int | `200` |  |  |
-| `annGradientRegularisation` | ANN gradient regularisation | number | `1` |  |  |
-| `romSvdTolerance` | SVD truncation tolerance | number | `0.00001` |  |  |
-| `romNodalUnknowns` | Nodal unknowns | stringList | `[]` |  |  |
-| `romSnapshotsControl` | Snapshots every | enum | `"step"` |  | step, time |
-| `romSnapshotsInterval` | Snapshot interval | number | `1` |  |  |
-| `romPrintSingularValues` | Write singular values | bool | `true` |  |  |
-| `romMonotonicity` | Monotonicity preserving | bool | `false` |  |  |
-| `lspgTrainPetrovGalerkin` | Train Petrov–Galerkin basis | bool | `false` |  |  |
-| `lspgBasisStrategy` | Basis strategy | enum | `"residuals"` |  | residuals, jacobian, reactions |
-| `lspgIncludePhi` | Include Φ | bool | `false` |  |  |
-| `lspgSvdTolerance` | SVD truncation tolerance | number | `1e-12` |  |  |
-| `lspgSolvingTechnique` | Solving technique | enum | `"normal_equations"` |  | normal_equations, qr_decomposition |
-| `hromSelectionTolerance` | Element selection tolerance | number | `0.000001` |  |  |
-| `hromConstraintSumWeights` | Constrain sum of weights | bool | `true` |  |  |
-| `hromVisualization` | Write HROM visualization model part | bool | `true` |  |  |
-| `hromIncludeElements` | Always include elements of | smpList |  |  |  |
-| `hromIncludeConditions` | Always include conditions of | smpList |  |  |  |
-| `hromMinimumCondition` | Keep one condition per part | bool | `false` |  |  |
-| `hromConditionParents` | Include condition parents | bool | `false` |  |  |
-| `romSaveVtk` | Write VTK output per run | bool | `true` |  |  |
-
-### Sampling
+### Modelo de orden reducido
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `sampleMethod` | Method | enum | `"lhs"` |  | lhs, halton, random, grid |
-| `sampleTrain` | Training samples | int | `6` |  |  |
-| `sampleTest` | Test samples | int | `3` |  |  |
-| `sampleSeed` | Seed | int | `1` |  |  |
+| `romTrainStages` | Entrenar | enum | `"ROM_HROM"` |  | ROM, ROM_HROM |
+| `romTestStages` | Prueba | enum | `"none"` |  | none, ROM, ROM_HROM |
+| `romProjection` | Proyección | enum | `"galerkin"` |  | galerkin, lspg, petrov_galerkin |
+| `romAssembling` | Ensamblaje | enum | `"global"` |  | global, elemental |
+| `typeOfDecoder` | Decodificador | enum | `"linear"` |  | linear, ann_enhanced, rbf_enhanced |
+| `decoderModesFrom` | Modos desde | int | `3` |  |  |
+| `decoderModesTo` | Modos hasta | int | `10` |  |  |
+| `decoderRetrainIfExists` | Reentrenar si existe una red | bool | `false` |  |  |
+| `annLayersSize` | Tamaño de capas ANN | stringList | `["50","50"]` |  |  |
+| `annBatchSize` | Tamaño de lote ANN | int | `2` |  |  |
+| `annEpochs` | Épocas ANN | int | `200` |  |  |
+| `annGradientRegularisation` | Regularización de gradiente ANN | number | `1` |  |  |
+| `romSvdTolerance` | Tolerancia de truncamiento SVD | number | `0.00001` |  |  |
+| `romNodalUnknowns` | Incógnitas nodales | stringList | `[]` |  |  |
+| `romSnapshotsControl` | Instantáneas cada | enum | `"step"` |  | step, time |
+| `romSnapshotsInterval` | Intervalo de instantáneas | number | `1` |  |  |
+| `romPrintSingularValues` | Escribir valores singulares | bool | `true` |  |  |
+| `romMonotonicity` | Preserva la monotonicidad | bool | `false` |  |  |
+| `lspgTrainPetrovGalerkin` | Entrenar la base Petrov–Galerkin | bool | `false` |  |  |
+| `lspgBasisStrategy` | Estrategia de base | enum | `"residuals"` |  | residuals, jacobian, reactions |
+| `lspgIncludePhi` | Incluir Φ | bool | `false` |  |  |
+| `lspgSvdTolerance` | Tolerancia de truncamiento SVD | number | `1e-12` |  |  |
+| `lspgSolvingTechnique` | Técnica de resolución | enum | `"normal_equations"` |  | normal_equations, qr_decomposition |
+| `hromSelectionTolerance` | Tolerancia de selección de elemento | number | `0.000001` |  |  |
+| `hromConstraintSumWeights` | Restringir la suma de pesos | bool | `true` |  |  |
+| `hromVisualization` | Escribir model part de visualización HROM | bool | `true` |  |  |
+| `hromIncludeElements` | Incluir siempre los elementos de | smpList |  |  |  |
+| `hromIncludeConditions` | Incluir siempre las condiciones de | smpList |  |  |  |
+| `hromMinimumCondition` | Conservar una condición por parte | bool | `false` |  |  |
+| `hromConditionParents` | Incluir padres de condiciones | bool | `false` |  |  |
+| `romSaveVtk` | Escribir salida VTK por corrida | bool | `true` |  |  |
+
+### Muestreo
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `sampleMethod` | Método | enum | `"lhs"` |  | lhs, halton, random, grid |
+| `sampleTrain` | Muestras de entrenamiento | int | `6` |  |  |
+| `sampleTest` | Muestras de prueba | int | `3` |  |  |
+| `sampleSeed` | Semilla | int | `1` |  |  |
 
 ## Condiciones
 
-### Thermal body (`parts`)
+### Cuerpo térmico (`parts`)
 
 Lista: `list_other_processes`
 
-### Contact resistance (`contactResistance`)
+### Resistencia de contacto (`contactResistance`)
 
 Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `partnerPart` | Partner part | smp |  |  |  |
-| `thickness` | Layer thickness [m] | number | `0.001` | m |  |
-| `resistance` | Contact resistance [K·m²/W] | number | `0.0001` | K·m²/W |  |
+| `partnerPart` | Parte compañera | smp |  |  |  |
+| `thickness` | Grosor de capa [m] | number | `0.001` | m |  |
+| `resistance` | Resistencia de contacto [K·m²/W] | number | `0.0001` | K·m²/W |  |
 
 ### Temperatura inicial (`initialTemperature`)
 
@@ -102,46 +102,46 @@ Lista: `initial_conditions_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Value [K] | number | `293.15` |  |  |
-| `constrained` | Fixed | bool | `false` |  |  |
+| `value` | Valor [K] | number | `293.15` |  |  |
+| `constrained` | Fijo | bool | `false` |  |  |
 
-### Fixed temperature (`temperature`)
-
-Lista: `constraints_process_list`
-
-| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
-| --- | --- | --- | --- | --- | --- |
-| `value` | Temperature [K] | number | `293.15` |  |  |
-
-### Heat flux (volume) (`heatFlux`)
+### Temperatura fija (`temperature`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Heat flux [W/m³] | number | `0` |  |  |
+| `value` | Temperatura [K] | number | `293.15` |  |  |
 
-### Face heat flux (`faceHeatFlux`)
-
-Lista: `constraints_process_list`
-
-| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
-| --- | --- | --- | --- | --- | --- |
-| `value` | Value [W/m²] | number | `0` |  |  |
-
-### Thermal face (radiation / convection) (`thermalFace`)
+### Flujo de calor (volumen) (`heatFlux`)
 
 Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `ambientTemperature` | Ambient temperature [K] | number | `273.15` |  |  |
-| `addRadiation` | Add ambient radiation | bool | `false` |  |  |
-| `emissivity` | Emissivity | number | `0` |  |  |
-| `addConvection` | Add ambient convection | bool | `false` |  |  |
-| `convectionCoefficient` | Convection coefficient [W/(m²·K)] | number | `0` |  |  |
-| `stillAir` | Still-air correlations (update coefficient per step) | bool | `false` |  |  |
-| `gravity` | Gravity [m/s²] | vector3 | `[0,-9.81,0]` |  |  |
+| `value` | Flujo de calor [W/m³] | number | `0` |  |  |
+
+### Flujo de calor por cara (`faceHeatFlux`)
+
+Lista: `constraints_process_list`
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `value` | Valor [W/m²] | number | `0` |  |  |
+
+### Cara térmica (radiación / convección) (`thermalFace`)
+
+Lista: `constraints_process_list`
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `ambientTemperature` | Temperatura ambiente [K] | number | `273.15` |  |  |
+| `addRadiation` | Agregar radiación ambiente | bool | `false` |  |  |
+| `emissivity` | Emisividad | number | `0` |  |  |
+| `addConvection` | Agregar convección ambiente | bool | `false` |  |  |
+| `convectionCoefficient` | Coeficiente de convección [W/(m²·K)] | number | `0` |  |  |
+| `stillAir` | Correlaciones de aire quieto (actualizar el coeficiente por paso) | bool | `false` |  |  |
+| `gravity` | Gravedad [m/s²] | vector3 | `[0,-9.81,0]` |  |  |
 
 ## Leyes de material
 
@@ -151,7 +151,7 @@ Ley constitutiva: —
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `DENSITY` | Density [kg/m³] | number | `1000` | kg/m³ |  |
-| `CONDUCTIVITY` | Conductivity [W/(m·K)] | number | `0.6` | W/(m·K) |  |
-| `SPECIFIC_HEAT` | Specific heat [J/(kg·K)] | number | `4184` | J/(kg·K) |  |
+| `DENSITY` | Densidad [kg/m³] | number | `1000` | kg/m³ |  |
+| `CONDUCTIVITY` | Conductividad [W/(m·K)] | number | `0.6` | W/(m·K) |  |
+| `SPECIFIC_HEAT` | Calor específico [J/(kg·K)] | number | `4184` | J/(kg·K) |  |
 <!-- END GENERATED: problemtype-romThermal -->

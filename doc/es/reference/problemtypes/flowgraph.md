@@ -3,7 +3,7 @@
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-flowgraph -->
-**Flowgraph (node editor)** (`flowgraph`) — Configure the Kratos case visually with the embedded Flowgraph node editor.
+**Flowgraph (editor de nodos)** (`flowgraph`) — Configure el caso Kratos visualmente con el editor de nodos Flowgraph incrustado.
 
 - Etapa de análisis: `KratosMultiphysics.analysis_stage`
 - Model part raíz: `MainModelPart`
