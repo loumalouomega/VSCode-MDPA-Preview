@@ -137,31 +137,31 @@ CONDITIONS = [
               process_template={
 
               },
-              help="Trailing-edge line/points part shedding the 3D wake. Carries no process of its own: generation injects define_wake into the far-field process. The shed surface is offset eps below the trailing-edge plane (z up) so the elements below the trailing edge classify as Kutta, not wake.", category="other", icon="ptSolver"),
+              help="Trailing-edge line/points part shedding the 3D wake. Carries no process of its own: generation injects define_wake into the far-field process. The shed surface is offset eps below the trailing-edge plane (z up) so the elements below the trailing edge classify as Kutta, not wake.", category="other", icon="ptSolver", no_process=True),
     condition("wakeUpper", "Wake upper surface", list="list_other_processes", target="surface",
               fields=[],
               process_template={
 
               },
-              help="Wing upper surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver"),
+              help="Wing upper surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver", no_process=True),
     condition("wakeLower", "Wake lower surface", list="list_other_processes", target="surface",
               fields=[],
               process_template={
 
               },
-              help="Wing lower surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver"),
+              help="Wing lower surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver", no_process=True),
     condition("wakeRoot", "Wake root points", list="list_other_processes", target="any",
               fields=[],
               process_template={
 
               },
-              help="Root points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver"),
+              help="Root points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver", no_process=True),
     condition("wakeTip", "Wake tip points", list="list_other_processes", target="any",
               fields=[],
               process_template={
 
               },
-              help="Tip points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver"),
+              help="Tip points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver", no_process=True),
 ]
 
 MATERIAL_LAWS = [

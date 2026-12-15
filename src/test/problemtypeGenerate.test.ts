@@ -438,6 +438,8 @@ test("potential flow 3D wake: define_wake injected into the far-field process, w
   assert.equal(wp.shed_wake_element_size, 0.5);
   assert.equal(wp.shed_wake_grow_factor, 1.05);
   // Every non-domain assignment is a skin part (the wing needs wall conditions).
+  // Mark-only conditions emit no process entries (noProcess), never {} dicts.
+  assert.deepEqual(pp.processes.list_other_processes, []);
   assert.ok(pp.solver_settings.skin_parts.includes("FluidModelPart.Loaded"));
   assert.ok(pp.solver_settings.skin_parts.includes("FluidModelPart.Support"));
   // Without a far field there is no process to carry the wake operation.

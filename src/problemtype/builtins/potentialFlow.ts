@@ -142,6 +142,7 @@ export const potentialFlow = defineProblemtype(
           { id: "wakeOffset", label: "Wake offset ε", type: "number", default: 0.0001, advanced: true },
         ],
         processTemplate: {},
+        noProcess: true,
         help: "Trailing-edge line/points part shedding the 3D wake. Carries no process of its own: generation injects define_wake into the far-field process. The shed surface is offset eps below the trailing-edge plane (z up) so the elements below the trailing edge classify as Kutta, not wake.",
       },
       {
@@ -153,6 +154,7 @@ export const potentialFlow = defineProblemtype(
         icon: "ptSolver",
         fields: [],
         processTemplate: {},
+        noProcess: true,
         help: "Wing upper surface part for the 3D wake operation (also a skin part).",
       },
       {
@@ -164,6 +166,7 @@ export const potentialFlow = defineProblemtype(
         icon: "ptSolver",
         fields: [],
         processTemplate: {},
+        noProcess: true,
         help: "Wing lower surface part for the 3D wake operation (also a skin part).",
       },
       {
@@ -175,6 +178,7 @@ export const potentialFlow = defineProblemtype(
         icon: "ptSolver",
         fields: [],
         processTemplate: {},
+        noProcess: true,
         help: "Root points/cap part for the 3D wake operation (optional).",
       },
       {
@@ -186,6 +190,7 @@ export const potentialFlow = defineProblemtype(
         icon: "ptSolver",
         fields: [],
         processTemplate: {},
+        noProcess: true,
         help: "Tip points/cap part for the 3D wake operation (optional).",
       },
     ],
