@@ -274,10 +274,16 @@ export function broadcastConstrained(cond: ConditionSpec, a: Assignment, ctx: Ge
   const template = cond.processTemplate as { python_module?: string; Parameters?: JsonObject };
   if (template.python_module !== "assign_vector_variable_process") return undefined;
   const resolved = resolveProcessTemplate(cond, a, ctx) as { Parameters: JsonObject };
-  const fixed = asBool(a.values.constrained as JsonValue, true);
+  // A per-component array (symmetry planes fix one component only) passes
+  // through verbatim; the single checkbox broadcasts to all three.
+  const rawFixed = a.values.constrained;
+  const broadcast = asBool(rawFixed as JsonValue, true);
+  const fixed = Array.isArray(rawFixed) && rawFixed.length === 3 && rawFixed.every(v => typeof v === "boolean")
+    ? [...rawFixed]
+    : [broadcast, broadcast, broadcast];
   const value = Array.isArray(a.values.value) ? a.values.value : [0, 0, 0];
   resolved.Parameters.model_part_name = dottedModelPart(ctx.modelPartName, a.smpPath);
-  resolved.Parameters.constrained = [fixed, fixed, fixed];
+  resolved.Parameters.constrained = fixed;
   resolved.Parameters.value = value;
   return resolved as JsonObject;
 }

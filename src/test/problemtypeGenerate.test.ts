@@ -78,6 +78,17 @@ function structuralState(): CaseState {
   return state;
 }
 
+test("structural displacement: a per-component constrained array passes through (symmetry planes)", async () => {
+  const model = parseMdpa(MDPA_3D);
+  const state = structuralState();
+  state.assignments = state.assignments.map(a =>
+    a.conditionId === "displacement" ? { ...a, values: { value: [0, 0, 0], constrained: [true, false, false] } } : a);
+  const out = await generateCase(structural, model, state, "beam");
+  const pp = JSON.parse(out.projectParameters);
+  const proc = pp.processes.constraints_process_list.find((p: { Parameters?: { variable_name?: string } }) => p.Parameters?.variable_name === "DISPLACEMENT");
+  assert.deepEqual(proc.Parameters.constrained, [true, false, false]);
+});
+
 test("structural static: golden ProjectParameters document", async () => {
   const model = parseMdpa(MDPA_3D);
   const out = await generateCase(structural, model, structuralState(), "beam");
