@@ -54,7 +54,13 @@ export default defineConfig({
                 { text: 'Tamaño de malla', link: '/es/guide/mesh-size' },
                 { text: 'Renderizado headless', link: '/es/guide/headless-rendering' },
                 { text: 'Contratos para embebedores', link: '/es/guide/embedder-contracts' },
-                { text: 'Análisis de malla y herramientas de regiones', link: '/es/guide/mesh-analysis' }
+                { text: 'Análisis de malla y herramientas de regiones', link: '/es/guide/mesh-analysis' },
+                { text: 'Sincronización con GiDInterface', link: '/es/guide/gidinterface-sync' },
+                { text: 'Archivos de posproceso GiD', link: '/es/guide/gid-postprocess' },
+                { text: 'Vistas previas vinculadas', link: '/es/guide/linked-previews' },
+                { text: 'Vistas de simetría', link: '/es/guide/symmetry-views' },
+                { text: 'Normales de cara', link: '/es/guide/face-normals' },
+                { text: 'Transformación por lote', link: '/es/guide/batch-transform' }
               ]
             }
           ]
