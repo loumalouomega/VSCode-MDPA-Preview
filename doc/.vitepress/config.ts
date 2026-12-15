@@ -72,7 +72,13 @@ export default defineConfig({
                 { text: 'Análisis multi-etapa', link: '/es/guide/multi-stage' },
                 { text: 'Desarrollo', link: '/es/guide/development' },
                 { text: 'Streamlines', link: '/es/guide/streamlines' },
-                { text: 'Balance de flujo', link: '/es/guide/flow-balance' }
+                { text: 'Balance de flujo', link: '/es/guide/flow-balance' },
+                { text: 'Visualización de campos', link: '/es/guide/field-visualization' },
+                { text: 'Vista previa VTK / de malla', link: '/es/guide/vtk-preview' },
+                { text: 'Backend de renderizado (experimental)', link: '/es/guide/renderer' },
+                { text: 'Elementos esfera / partícula', link: '/es/guide/sphere-elements' },
+                { text: 'Tabla de datos y exportación CSV', link: '/es/guide/data-table' },
+                { text: 'Vista dividida', link: '/es/guide/split-view' }
               ]
             }
           ]
