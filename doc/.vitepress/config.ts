@@ -36,7 +36,11 @@ export default defineConfig({
               collapsed: false,
               items: [
                 { text: 'Primeros pasos', link: '/es/guide/getting-started' },
-                { text: 'Idiomas', link: '/es/guide/languages' }
+                { text: 'Idiomas', link: '/es/guide/languages' },
+                { text: 'Abrir una vista previa', link: '/es/guide/opening-a-preview' },
+                { text: 'El visor 3D y el esquema', link: '/es/guide/viewer-outline' },
+                { text: 'Calidad de malla', link: '/es/guide/mesh-quality' },
+                { text: 'Reproducción de series temporales', link: '/es/guide/timeline' }
               ]
             }
           ]
