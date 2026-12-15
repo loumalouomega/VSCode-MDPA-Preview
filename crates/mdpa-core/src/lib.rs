@@ -1265,3 +1265,212 @@ impl WasmDisplayBuilder {
         }
     }
 }
+
+/// Cell-layout builder (roadmap item 87, flat-layout phase): the
+/// `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
+/// typed arrays so TS consumers can group/fill connectivity without
+/// materializing per-cell objects. Meta JSON carries per-block kind
+/// (KIND_ORDER index), VTK type, stride, count and name; bulk node ids and
+/// per-block (entityIds, connectivity) stream in original block order;
+/// `finish()` runs the shared `build_layout`.
+#[wasm_bindgen]
+pub struct WasmLayoutBuilder {
+    names: Vec<String>,
+    blocks_meta: Vec<crate::vtk_writer::BlockMeta>,
+    node_ids: Vec<i32>,
+    blocks: Vec<crate::vtk_writer::BlockData>,
+    layout: Option<crate::vtk_writer::CellLayout>,
+    skipped: usize,
+    diagnostics: Vec<String>,
+}
+
+#[wasm_bindgen]
+impl WasmLayoutBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(meta_json: String) -> Result<WasmLayoutBuilder, JsValue> {
+        let meta: serde_json::Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let mut names = Vec::new();
+        let mut blocks_meta = Vec::new();
+        if let Some(arr) = meta["blocks"].as_array() {
+            for b in arr {
+                names.push(b["name"].as_str().unwrap_or("").to_string());
+                blocks_meta.push(crate::vtk_writer::BlockMeta {
+                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
+                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
+                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
+                    count: b["count"].as_u64().unwrap_or(0) as usize,
+                });
+            }
+        }
+        Ok(WasmLayoutBuilder {
+            names,
+            blocks_meta,
+            node_ids: Vec::new(),
+            blocks: Vec::new(),
+            layout: None,
+            skipped: 0,
+            diagnostics: Vec::new(),
+        })
+    }
+
+    #[wasm_bindgen(js_name = setNodes)]
+    pub fn set_nodes(&mut self, node_ids: &[i32]) {
+        self.node_ids = node_ids.to_vec();
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+        self.blocks.push(crate::vtk_writer::BlockData {
+            entity_ids: entity_ids.to_vec(),
+            connectivity: connectivity.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = finish)]
+    pub fn finish(&mut self) {
+        if self.layout.is_some() {
+            return;
+        }
+        let mut order: Vec<usize> = (0..self.blocks_meta.len()).collect();
+        order.sort_by_key(|&bi| self.blocks_meta[bi].kind);
+        let mut skipped = 0usize;
+        let mut attempted = 0usize;
+        for &bi in &order {
+            let meta = &self.blocks_meta[bi];
+            if meta.vtk_cell_type.is_none() {
+                skipped += meta.count;
+                self.diagnostics.push(format!(
+                    "Block \"{}\" has no VTK cell type; {} cell(s) skipped.",
+                    self.names[bi], meta.count
+                ));
+            } else {
+                attempted += meta.count;
+            }
+        }
+        let layout = crate::vtk_writer::build_layout(&self.node_ids, &self.blocks_meta, &self.blocks);
+        skipped += attempted - layout.cells.len();
+        self.skipped = skipped;
+        self.layout = Some(layout);
+    }
+
+    #[wasm_bindgen(js_name = metaJson)]
+    pub fn meta_json(&self) -> String {
+        let diags: Vec<serde_json::Value> = self
+            .diagnostics
+            .iter()
+            .map(|m| serde_json::json!({ "line": 0, "message": m }))
+            .collect();
+        serde_json::json!({ "skipped": self.skipped, "diagnostics": diags }).to_string()
+    }
+
+    #[wasm_bindgen(js_name = cellTypes)]
+    pub fn cell_types(&self) -> js_sys::Uint32Array {
+        match &self.layout {
+            Some(l) => js_sys::Uint32Array::from(l.cells.iter().map(|c| c.ty).collect::<Vec<_>>().as_slice()),
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = cellBlockIndex)]
+    pub fn cell_block_index(&self) -> js_sys::Int32Array {
+        match &self.layout {
+            Some(l) => js_sys::Int32Array::from(l.cells.iter().map(|c| c.block_index as i32).collect::<Vec<_>>().as_slice()),
+            None => js_sys::Int32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = cellOffsets)]
+    pub fn cell_offsets(&self) -> js_sys::Uint32Array {
+        match &self.layout {
+            Some(l) => {
+                let mut offs = Vec::with_capacity(l.cells.len() + 1);
+                let mut acc = 0u32;
+                offs.push(0);
+                for c in &l.cells {
+                    acc += c.nodes.len() as u32;
+                    offs.push(acc);
+                }
+                js_sys::Uint32Array::from(offs.as_slice())
+            }
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = cellNodes)]
+    pub fn cell_nodes(&self) -> js_sys::Uint32Array {
+        match &self.layout {
+            Some(l) => {
+                let total: usize = l.cells.iter().map(|c| c.nodes.len()).sum();
+                let mut out = Vec::with_capacity(total);
+                for c in &l.cells {
+                    out.extend(c.nodes.iter().map(|&n| n as u32));
+                }
+                js_sys::Uint32Array::from(out.as_slice())
+            }
+            None => js_sys::Uint32Array::new_with_length(0),
+        }
+    }
+
+    #[wasm_bindgen(js_name = elementMapIds)]
+    pub fn element_map_ids(&self) -> js_sys::Int32Array {
+        sorted_map_ids(&self.layout, 0)
+    }
+
+    #[wasm_bindgen(js_name = elementMapCells)]
+    pub fn element_map_cells(&self) -> js_sys::Int32Array {
+        sorted_map_cells(&self.layout, 0)
+    }
+
+    #[wasm_bindgen(js_name = conditionMapIds)]
+    pub fn condition_map_ids(&self) -> js_sys::Int32Array {
+        sorted_map_ids(&self.layout, 1)
+    }
+
+    #[wasm_bindgen(js_name = conditionMapCells)]
+    pub fn condition_map_cells(&self) -> js_sys::Int32Array {
+        sorted_map_cells(&self.layout, 1)
+    }
+
+    #[wasm_bindgen(js_name = geometryMapIds)]
+    pub fn geometry_map_ids(&self) -> js_sys::Int32Array {
+        sorted_map_ids(&self.layout, 2)
+    }
+
+    #[wasm_bindgen(js_name = geometryMapCells)]
+    pub fn geometry_map_cells(&self) -> js_sys::Int32Array {
+        sorted_map_cells(&self.layout, 2)
+    }
+}
+
+fn sorted_map_ids(layout: &Option<crate::vtk_writer::CellLayout>, which: u8) -> js_sys::Int32Array {
+    match layout {
+        Some(l) => {
+            let m = match which {
+                0 => &l.element_to_cell,
+                1 => &l.condition_to_cell,
+                _ => &l.geometry_to_cell,
+            };
+            let mut pairs: Vec<(&i32, &usize)> = m.iter().collect();
+            pairs.sort_by_key(|&(_, &c)| c);
+            js_sys::Int32Array::from(pairs.iter().map(|(id, _)| **id).collect::<Vec<_>>().as_slice())
+        }
+        None => js_sys::Int32Array::new_with_length(0),
+    }
+}
+
+fn sorted_map_cells(layout: &Option<crate::vtk_writer::CellLayout>, which: u8) -> js_sys::Int32Array {
+    match layout {
+        Some(l) => {
+            let m = match which {
+                0 => &l.element_to_cell,
+                1 => &l.condition_to_cell,
+                _ => &l.geometry_to_cell,
+            };
+            let mut pairs: Vec<(&i32, &usize)> = m.iter().collect();
+            pairs.sort_by_key(|&(_, &c)| c);
+            js_sys::Int32Array::from(pairs.iter().map(|(_, c)| **c as i32).collect::<Vec<_>>().as_slice())
+        }
+        None => js_sys::Int32Array::new_with_length(0),
+    }
+}

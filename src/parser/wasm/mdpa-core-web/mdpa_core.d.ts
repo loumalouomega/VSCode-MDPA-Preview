@@ -59,6 +59,35 @@ export class WasmIsoExtractor {
 }
 
 /**
+ * Cell-layout builder (roadmap item 87, flat-layout phase): the
+ * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
+ * typed arrays so TS consumers can group/fill connectivity without
+ * materializing per-cell objects. Meta JSON carries per-block kind
+ * (KIND_ORDER index), VTK type, stride, count and name; bulk node ids and
+ * per-block (entityIds, connectivity) stream in original block order;
+ * `finish()` runs the shared `build_layout`.
+ */
+export class WasmLayoutBuilder {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cellBlockIndex(): Int32Array;
+    cellNodes(): Uint32Array;
+    cellOffsets(): Uint32Array;
+    cellTypes(): Uint32Array;
+    conditionMapCells(): Int32Array;
+    conditionMapIds(): Int32Array;
+    elementMapCells(): Int32Array;
+    elementMapIds(): Int32Array;
+    finish(): void;
+    geometryMapCells(): Int32Array;
+    geometryMapIds(): Int32Array;
+    metaJson(): string;
+    constructor(meta_json: string);
+    setNodes(node_ids: Int32Array | number[]): void;
+}
+
+/**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
 export class WasmMdpaStreamParser {
@@ -346,6 +375,7 @@ export interface InitOutput {
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -397,6 +427,21 @@ export interface InitOutput {
     readonly wasmisoextractor_setField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmisoextractor_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmisoextractor_triangles: (a: number) => any;
+    readonly wasmlayoutbuilder_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmlayoutbuilder_cellBlockIndex: (a: number) => any;
+    readonly wasmlayoutbuilder_cellNodes: (a: number) => any;
+    readonly wasmlayoutbuilder_cellOffsets: (a: number) => any;
+    readonly wasmlayoutbuilder_cellTypes: (a: number) => any;
+    readonly wasmlayoutbuilder_conditionMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_conditionMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_elementMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_elementMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_finish: (a: number) => void;
+    readonly wasmlayoutbuilder_geometryMapCells: (a: number) => any;
+    readonly wasmlayoutbuilder_geometryMapIds: (a: number) => any;
+    readonly wasmlayoutbuilder_metaJson: (a: number) => [number, number];
+    readonly wasmlayoutbuilder_new: (a: number, b: number) => [number, number, number];
+    readonly wasmlayoutbuilder_setNodes: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
