@@ -323,6 +323,10 @@ test("conjugate heat transfer: fluid and solid domains, modelers and coupling in
   // Fluid thermal processes act on the thermal copy; solid ones stay in their own lists.
   const fluidIface = pp.processes.fluid_constraints_process_list.find((p: { python_module: string }) => p.python_module === "apply_thermal_face_process");
   assert.equal(fluidIface.Parameters.model_part_name, "FluidThermalModelPart.FluidWall");
+  // The interface ambient must serialise as a JSON double: 0.0 stringifies to
+  // the int literal 0, which ApplyThermalFaceProcess rejects (IsDouble check).
+  assert.equal(fluidIface.Parameters.ambient_temperature, 0.5);
+  assert.ok(out.projectParameters.includes('"ambient_temperature": 0.5'));
   assert.ok(pp.processes.fluid_constraints_process_list.some((p: { process_name: string }) => p.process_name === "ApplyBoussinesqForceProcess"));
   const solid = pp.processes.solid_constraints_process_list;
   assert.deepEqual(solid.map((p: { Parameters: { model_part_name: string } }) => p.Parameters.model_part_name), ["ThermalModelPart.SolidWall", "ThermalModelPart.SolidWall"]);

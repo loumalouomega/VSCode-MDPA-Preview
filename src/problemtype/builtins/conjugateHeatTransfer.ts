@@ -91,7 +91,11 @@ function thermalInterface(id: string, label: string, list: string, help: string)
       process_name: "ApplyThermalFaceProcess",
       Parameters: {
         model_part_name: "$path",
-        ambient_temperature: 0.0,
+        // Not 0.0: JSON.stringify(0.0) is "0", an int literal, and the
+        // process rejects it ("must be a constant value" = IsDouble check).
+        // The value is inert here (radiation and convection both off), so
+        // any non-integer double carries the intent without the trap.
+        ambient_temperature: 0.5,
         add_ambient_radiation: false,
         add_ambient_convection: false,
       },
