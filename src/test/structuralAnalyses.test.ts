@@ -108,13 +108,20 @@ test("harmonic modal superposes the eigenmodes for the regular loads", async () 
     stateFor({ solverType: "harmonic_analysis", harmonicType: "modal" }, [pointLoad]),
     "m"
   );
-  const settings = JSON.parse(out.projectParameters).solver_settings;
+  // A single-stage modal harmonic case composes an eigen_value pre-stage on
+  // the shared model part (the modal strategy reads its modes from there),
+  // so the document is multistage: eigen + harmonic, no top-level settings.
+  const doc = JSON.parse(out.projectParameters);
+  assert.deepEqual(Object.keys(doc.stages).sort(), ["eigen", "harmonic"]);
+  assert.equal(doc.stages.eigen.stage_settings.solver_settings.solver_type, "eigen_value");
+  assert.equal(doc.stages.eigen.stage_settings.solver_settings.normalize_eigenvectors_with_mass_matrix, true);
+  const settings = doc.stages.harmonic.stage_settings.solver_settings;
   assert.equal(settings.solver_type, "harmonic_analysis");
   assert.equal(settings.harmonic_analysis_type, "modal");
   assert.deepEqual(settings.modal_harmonic_analysis_settings, { use_effective_material_damping: false });
   assert.equal(settings.direct_harmonic_analysis_settings, undefined);
   // The point load still goes through its emitted sibling.
-  const loads = JSON.parse(out.projectParameters).processes.loads_process_list;
+  const loads = doc.stages.harmonic.stage_settings.processes.loads_process_list;
   assert.equal(loads[0].Parameters.model_part_name, "Structure.SupportPointLoad");
 });
 

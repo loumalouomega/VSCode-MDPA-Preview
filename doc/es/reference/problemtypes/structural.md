@@ -43,6 +43,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `eigenMaxIteration` | Iter. máx. | int | `1000` |  |  |
 | `eigenTolerance` | Tolerancia | number | `0.000001` |  |  |
 | `eigenSolver` | Solver de autovalores | enum | `"eigen_eigensystem"` |  | eigen_eigensystem, spectra_sym_g_eigs_shift, dense_eigensolver, power_iteration_eigenvalue_solver, power_iteration_highest_eigenvalue_solver |
+| `eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `eigenModalDecomposition` | Calcular descomposición modal | bool | `false` |  |  |
 | `eigenNormalizeEigenvectors` | Normalizar autovectores con la matriz de masa | bool | `false` |  |  |
 | `linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |
