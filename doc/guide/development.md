@@ -2,6 +2,14 @@
 
 The extension is written in TypeScript and bundled with [esbuild](https://esbuild.github.io/). It has two completely separate runtimes — the **extension host** (Node.js, `src/`) and the **webview** (browser IIFE, `webview/`) — that communicate only via `postMessage`.
 
+## Modal mass and integration-point probes
+
+The host loads two optional Rust kernels from `mdpa-core`. Modal analysis reuses the cell decomposition tables, builds the lumped mass vector once and projects each frame before loading the next. Base excitation preserves the order in which the mesh first encounters nodes. The TypeScript implementation supplies the same diagnostics if the core declines a mesh.
+
+For paths with at least 100 samples and 1,024 Gauss points, the host builds a balanced k-d tree for the field and looks up the nearest point in world coordinates. Equal distances keep the earliest field index. Out-of-bounds samples remain gaps. Smaller paths use a linear scan.
+
+After `npm run build:tests`, run `npm run bench:modal-probe-wasm` to compare complete results and timings. The default fixture has one million synthetic tetrahedra, five mode projections and 1,001 queries over one million Gauss points. It includes index construction and array transfers. Use `npm run bench:modal-probe-wasm -- 10000` for a smaller check.
+
 ## Build & test
 
 Clone the [repository](https://github.com/loumalouomega/VSCode-MDPA-Preview) and install dependencies with `npm install`, then:

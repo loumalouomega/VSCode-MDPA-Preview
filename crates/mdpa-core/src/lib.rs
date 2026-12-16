@@ -7,6 +7,7 @@ pub mod geom_kernel;
 pub mod iso;
 pub mod geometry_map;
 pub mod metrics;
+pub mod modal_probe;
 pub mod skin;
 pub mod surface_defects;
 pub mod surface_tris;
