@@ -90,7 +90,7 @@ import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombin
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
-import { buildConstraintLinks } from "../src/parser/constraintLinks";
+import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
 import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
@@ -955,6 +955,7 @@ function render(): void {
   (window as unknown as { __mdpaFramesDrawn?: number }).__mdpaFramesDrawn = captureSceneRevision;
   backend?.render();
   positionIsoLabels();
+  updateConstraintLinkAnchor();
   scheduleViewSave();
   scheduleLinkSync();
   scheduleEmbedderCameraChanged();
@@ -1678,7 +1679,11 @@ function beamConstant(): number {
 // one overlay layer, rebuilt from the model after every scene rebuild.
 const CONSTRAINT_LINKS_ID = "constraints:links";
 const CONSTRAINT_LINKS_COLOR: RGB = [0.95, 0.6, 0.1];
+/** Screen tolerance for clicking a constraint link line (roadmap item 23 remainder). */
+const CONSTRAINT_PICK_TOLERANCE_PX = 6;
 let constraintLinksOn = false;
+/** The links as drawn, retained so an Inspect click can resolve to a constraint. */
+let currentConstraintLinks: ConstraintLinks | undefined;
 
 function setConstraintLinks(on: boolean): void {
   constraintLinksOn = on;
@@ -1688,6 +1693,7 @@ function setConstraintLinks(on: boolean): void {
 
 function applyConstraintLinks(): void {
   removeLayer(CONSTRAINT_LINKS_ID);
+  currentConstraintLinks = undefined;
   if (!constraintLinksOn) {
     render();
     return;
@@ -1698,6 +1704,7 @@ function applyConstraintLinks(): void {
     render();
     return;
   }
+  currentConstraintLinks = links;
   const geometry = backend.createGeometry({ points: links.points, lines: links.lines });
   registerGlobalOverlay(
     CONSTRAINT_LINKS_ID,
@@ -1712,6 +1719,109 @@ function applyConstraintLinks(): void {
   );
   messageEl.textContent = `Constraint links: ${links.segments.toLocaleString()} slave→master segment(s)${links.missing ? `, ${links.missing} skipped (node not in the mesh)` : ""}.`;
   render();
+}
+
+/**
+ * Project link points into the focused pane's CSS pixels (top-origin), the
+ * batch label projection when the backend has it, per-point otherwise. The
+ * compare peer is excluded, exactly as `pickAt` excludes it.
+ */
+function projectLinkPoints(points: Float32Array): { xs: Float32Array; ys: Float32Array; inside?: Uint8Array } | undefined {
+  if (comparePaneIndex() === focusedPaneIndex()) return undefined;
+  const pane = focusedPane();
+  if (!pane) return undefined;
+  if (backend.caps.gpuLabels) {
+    const proj = projectPoints(pane.view.compositeMatrix(), points, backend.viewTile(pane.view));
+    return { xs: proj.x, ys: proj.y, inside: proj.inside };
+  }
+  const view = focusedView();
+  const n = Math.floor(points.length / 3);
+  const xs = new Float32Array(n);
+  const ys = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const [left, top] = backend.worldToDisplay(view, points[i * 3], points[i * 3 + 1], points[i * 3 + 2]);
+    xs[i] = left;
+    ys[i] = top;
+  }
+  return { xs, ys };
+}
+
+/** The constraint whose drawn link the click (bottom-origin display px) lands on, if any. */
+function pickConstraintLinkId(displayX: number, displayY: number): number | undefined {
+  const links = currentConstraintLinks;
+  if (!constraintLinksOn || !links || links.segments === 0) return undefined;
+  const proj = projectLinkPoints(links.points);
+  if (!proj) return undefined;
+  const yTop = renderRoot.clientHeight - displayY;
+  return nearestConstraintSegment(proj.xs, proj.ys, links.lines, links.constraintIds, displayX, yTop, CONSTRAINT_PICK_TOLERANCE_PX, proj.inside)?.constraintId;
+}
+
+/**
+ * Harness anchor (roadmap item 23): while links are on, the first segment's
+ * midpoint in top-origin px on `renderRoot.dataset`, refreshed per render so
+ * camera moves keep it honest — the same read-by-the-check pattern as the
+ * node labels' `dataset.shown`.
+ */
+function updateConstraintLinkAnchor(): void {
+  const links = currentConstraintLinks;
+  if (!constraintLinksOn || !links || links.segments === 0) {
+    delete renderRoot.dataset.constraintAnchor;
+    return;
+  }
+  const a = links.lines[1];
+  const b = links.lines[2];
+  if (a === undefined || b === undefined) return;
+  const pts = Float32Array.from([
+    links.points[a * 3], links.points[a * 3 + 1], links.points[a * 3 + 2],
+    links.points[b * 3], links.points[b * 3 + 1], links.points[b * 3 + 2],
+  ]);
+  const proj = projectLinkPoints(pts);
+  if (!proj || proj.inside?.[0] === 0 || proj.inside?.[1] === 0) {
+    delete renderRoot.dataset.constraintAnchor;
+    return;
+  }
+  renderRoot.dataset.constraintAnchor = `${links.constraintIds[0]},${(proj.xs[0] + proj.xs[1]) / 2},${(proj.ys[0] + proj.ys[1]) / 2}`;
+}
+
+/** Inspect a picked constraint link: fill Inspect, highlight its segments and every node it names. */
+function selectConstraintForInspect(id: number): void {
+  const described = model ? describeConstraint(model, id) : undefined;
+  if (!described) return;
+  inspectSelection = { constraint: { id, lines: described.lines } };
+  removeLayer(INSPECT_MARKER_ID);
+  removeLayer(INSPECT_CONSTRAINT_ID);
+  removeLayer(INSPECT_CONSTRAINT_SEGMENTS_ID);
+  const nodes = constraintNodeIdsOf(model, id);
+  if (nodes && nodes.length > 0) {
+    addLayer(INSPECT_CONSTRAINT_ID, [{ nodeIds: Int32Array.from(nodes) }], INSPECT_CONSTRAINT_COLOR, true);
+  }
+  if (currentConstraintLinks) {
+    const segLines = segmentsOfConstraint(currentConstraintLinks, id);
+    if (segLines) {
+      const geometry = backend.createGeometry({ points: currentConstraintLinks.points, lines: segLines });
+      registerGlobalOverlay(
+        INSPECT_CONSTRAINT_SEGMENTS_ID,
+        () => {
+          const prop = backend.createProp();
+          prop.setGeometry(geometry);
+          prop.setColoring({ kind: "none" });
+          prop.setStyle({ color: INSPECT_CONSTRAINT_COLOR, lineWidth: 3 });
+          return prop;
+        },
+        geometry
+      );
+    }
+  }
+  renderInspectUI();
+  render();
+}
+
+/** A plain-Inspect click on a link line selects its constraint instead of the entity beneath. */
+function tryPickConstraintLink(displayX: number, displayY: number): boolean {
+  const id = pickConstraintLinkId(displayX, displayY);
+  if (id === undefined) return false;
+  selectConstraintForInspect(id);
+  return true;
 }
 
 const LOD_LAYER_ID = "lod:surface";
@@ -2169,6 +2279,8 @@ const INSPECT_MARKER_ID = "inspect:marker";
 const INSPECT_MARKER_COLOR: RGB = [1.0, 0.85, 0.1];
 // The other nodes tied to a picked node by a multi-point constraint.
 const INSPECT_CONSTRAINT_ID = "inspect:constraint";
+/** The picked constraint's own link segments (roadmap item 23 remainder). */
+const INSPECT_CONSTRAINT_SEGMENTS_ID = "inspect:constraint-segments";
 const INSPECT_CONSTRAINT_COLOR: RGB = [0.95, 0.4, 0.1];
 const MEASURE_POINTS_ID = "inspect:measure-points";
 const MEASURE_LINE_ID = "inspect:measure-line";
@@ -7501,11 +7613,7 @@ function constraintLinesFor(node: number): string[] {
       const master = r.masterIds.includes(node);
       if (!slave && !master) continue;
       const v = [...new Set(b.variables)].join(" ");
-      out.push(
-        slave
-          ? `#${r.id} ${v}: slave of ${r.masterIds.map((m, i) => `${m}×${+r.weights[i].toPrecision(4)}`).join(" + ")}${r.constant ? ` + ${r.constant}` : ""}`
-          : `#${r.id} ${v}: master of ${r.slaveIds.join(", ")} (weight ${+r.weights[r.masterIds.indexOf(node)].toPrecision(4)})`
-      );
+      out.push(linearConstraintLine(v, r, node));
       if (out.length >= 8) return out;
     }
   }
@@ -10699,6 +10807,7 @@ function clearInspectSelection(): void {
   inspectSelection = undefined;
   removeLayer(INSPECT_MARKER_ID);
   removeLayer(INSPECT_CONSTRAINT_ID);
+  removeLayer(INSPECT_CONSTRAINT_SEGMENTS_ID);
   renderInspectUI();
   render();
 }
@@ -12705,6 +12814,9 @@ function handleInspectPick(displayX: number, displayY: number): void {
   // spelling, no drift between the two pick paths.
   const pick = pickAt(displayX, displayY);
   if (!pick) {
+    // A link line over empty space still picks its constraint — but never
+    // while a measure/probe/seed click is in flight.
+    if (!measuring && !probing && !streamlineState.picking && tryPickConstraintLink(displayX, displayY)) return;
     if (!measuring) clearInspectSelection();
     return;
   }
@@ -12728,6 +12840,10 @@ function handleInspectPick(displayX: number, displayY: number): void {
     if (result.nodeId !== undefined) handleProbeClick(result.nodeId);
     return;
   }
+
+  // Plain Inspect: a click on a drawn constraint link selects that
+  // constraint instead of the entity beneath it (roadmap item 23 remainder).
+  if (tryPickConstraintLink(displayX, displayY)) return;
 
   const entityKind: "Element" | "Condition" | "Geometry" =
     pick.kind === "Elements" ? "Element" : pick.kind === "Conditions" ? "Condition" : "Geometry";
@@ -12802,6 +12918,7 @@ function handleInspectPick(displayX: number, displayY: number): void {
 
   // A node in a multi-point constraint also lights up the nodes it is tied to.
   removeLayer(INSPECT_CONSTRAINT_ID);
+  removeLayer(INSPECT_CONSTRAINT_SEGMENTS_ID);
   const partners = result.nodeId !== undefined ? constraintPartnersOf(result.nodeId) : [];
   if (partners.length > 0) {
     addLayer(INSPECT_CONSTRAINT_ID, [{ nodeIds: Int32Array.from(partners) }], INSPECT_CONSTRAINT_COLOR, true);

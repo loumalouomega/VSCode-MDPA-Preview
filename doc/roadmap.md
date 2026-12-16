@@ -61,7 +61,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 17 | Solver-live monitors and solver-captured convergence fixtures | Blocked — Kratos run |
 | 18 | Verify the ROM and Structural Optimization problemtypes against a Kratos run | Blocked — Kratos run |
 | 19 | Plotting: unmet budgets and packaged acceptance | Blocked — browser/host |
-| 23 | Hexahedral octree hanging nodes and MPC support — remainder | Ready |
 | 32 | MPI/Trilinos and CoSimIO generator variants | Blocked — Kratos run |
 | 63 | Quality metrics a solver cares about | Blocked — CAD-Preview/KKSS |
 | 68 | Thermo-mechanical problemtype | Needs probe (two-way solver) |
@@ -163,14 +162,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 **What remains:** the Node-level budgets met on 2026-10-16 (`npm run bench:plot`, 1M-row table) are not yet measured inside VS Code, Remote-SSH or the webview — reproducible end-to-end memory, latency, responsiveness and cancellation measurements for million-row tables and large mesh/history inputs, including filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not extension-host or remote-filesystem budgets; no real desktop VS Code, Remote-SSH or KKSS session was available); caching for run-bound and table sources (deliberately uncached today), a cheaper validity check than the stat shortcut for companions, resampling, and large-data measurements (retained fixed snapshots used by profile following must never silently change or reread disk); a user-supplied legacy-evidence import format for importing legacy runs (never infer past ownership by hashing current bytes or matching paths, frame indices or entity IDs); and native polyhedral faces for exterior-boundary extraction, with item 10.
 
 **Done when:** the budgets pass in a real and a Remote-SSH-style session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
-
-### 23. Hexahedral octree meshes with hanging-node constraints, and MPC support — remainder
-
-**State:** Ready · **MCP:** the `addHangingNodeConstraints` op and the `octreeMesh` option are mirrored; the overlay and panels are UI-only.
-
-**What remains:** picking a constraint by clicking its link line in the Constraint links overlay (the overlay, Inspect's constraint lines, the Data table Constraints kind and the preflight findings all shipped 2026-10-27 and were Chromium-verified the same day). VS Code-hosted behaviour and a Kratos structural run on a constrained octree result are in the Verification queue.
-
-**Done when:** clicking a constraint link highlights that constraint and fills Inspect with its master/slave rows, and the overlay stays unpickable for entity selection elsewhere.
 
 ## Tier 3 — Case authoring and result evaluation
 
