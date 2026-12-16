@@ -8,7 +8,7 @@
 
 import { PolyhedraCollector } from "./polyhedraTopology";
 import { VTK_POLYHEDRON } from "./polyhedraTopology";
-import { foldPolyhedra } from "./writers/polyhedralLayout";
+import { agreePolyhedronCellFields, foldPolyhedra, polyhedronFieldDisagreementMessage } from "./writers/polyhedralLayout";
 import { buildBlocksFromOffsets, expandCellField, fieldFromTuples, finalizeModel } from "./modelBuilder";
 import {
   EXODUS_ATTRIBUTE_PREFIX,
@@ -905,11 +905,21 @@ export function modelToMeshio(
      * fidelity-adoption walk assumes one meshio block per source block).
      * Points are kept whole (apex nodes included, unused), so point field
      * alignment is untouched; a folded cell takes its representative
-     * child's cell-data value, as the native `.vtu` writer does.
+     * child's cell-data value, as the native `.vtu` writer does. Children an
+     * edit left disagreeing are first agreed to their volume-weighted mean
+     * (`agreePolyhedronCellFields`), diagnosed — never silently reduced to
+     * the representative's value alone.
      */
     polyhedra?: boolean;
   } = {}
 ): MeshioMesh {
+  if (opts.polyhedra && !opts.carriers && model.polyhedra && model.polyhedra.count > 0) {
+    const agreed = agreePolyhedronCellFields(model);
+    for (const d of agreed.disagreements) {
+      diagnostics.push({ line: 0, message: polyhedronFieldDisagreementMessage(d) });
+    }
+    model = agreed.model;
+  }
   let layout = buildCellLayout(model, diagnostics);
   let foldedFaces: Map<number, number[][]> | undefined;
   if (opts.polyhedra && !opts.carriers && model.polyhedra && model.polyhedra.count > 0) {

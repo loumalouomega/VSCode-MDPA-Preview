@@ -5,9 +5,13 @@
  * For a format that can hold the real cell (the native `.vtu` writer), the first
  * child of each polyhedron becomes the polyhedron itself and its siblings
  * disappear, so an Elemental field written against the Element ids still lands
- * on the right cell (the polyhedron takes its representative child's value; the
- * children carry the parent's value by construction, and differ only if an edit
- * touched one of them — which drops the side channel anyway).
+ * on the right cell (the polyhedron takes its representative child's value).
+ * The children carry the parent's value by construction and differ only after
+ * a field-only op the side channel survives (`averageField`, per-element
+ * `fieldCalc`, …) set per-tetrahedron values; the write entry points call
+ * `agreePolyhedronCellFields` first so the folded value is then defined —
+ * the volume-weighted mean of the children, diagnosed — instead of silently
+ * erasing all but the representative's edit.
  *
  * A polyhedron is folded only if EVERY child is still a tetrahedron Element of
  * the layout and every face node resolves; otherwise it is left as its
@@ -21,6 +25,118 @@ import { VTK_POLYHEDRON } from "../polyhedraTopology";
 import { CellLayout, LaidOutCell, nodeIndexMap } from "./writerCommon";
 
 const VTK_TETRA = 10;
+
+/** What `agreePolyhedronCellFields` changed: per field, how many polyhedra disagreed. */
+export interface PolyhedronFieldDisagreement {
+  variable: string;
+  polyhedra: number;
+}
+
+/** The diagnostic wording both fold entry points share. */
+export function polyhedronFieldDisagreementMessage(d: PolyhedronFieldDisagreement): string {
+  return `"${d.variable}": the decomposed children of ${d.polyhedra} folded polyhedron cell(s) disagreed (an edit set per-tetrahedron values); each polyhedron carries their volume-weighted mean.`;
+}
+
+/**
+ * Make every decomposed polyhedron's children agree on each Elemental field,
+ * so folding writes a defined value (roadmap item 10). Children are Elements
+ * by construction, so only Elemental fields are touched (Conditional ids are
+ * a separate space and never child ids). A polyhedron whose present children
+ * disagree — or whose representative child carries no row while a sibling
+ * does — has all its children set to the volume-weighted mean per component
+ * (arithmetic mean when the children's total volume is 0 or unknown; rounded
+ * for integer-typed fields), and is counted in the result. The input model
+ * is not mutated; with nothing to agree the same model is returned.
+ */
+export function agreePolyhedronCellFields(model: MdpaModel): { model: MdpaModel; disagreements: PolyhedronFieldDisagreement[] } {
+  const poly = model.polyhedra;
+  if (!poly || poly.count === 0) return { model, disagreements: [] };
+  const idToIndex = nodeIndexMap(model);
+  const tetNodes = new Map<number, ArrayLike<number>>();
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements") continue;
+    for (let i = 0; i < block.count; i++) {
+      tetNodes.set(block.entityIds[i], block.connectivity.subarray(i * block.stride, i * block.stride + 4));
+    }
+  }
+  const volumeOf = (elementId: number): number => {
+    const nodes = tetNodes.get(elementId);
+    if (!nodes || nodes.length < 4) return 0;
+    const p: number[][] = [];
+    for (let i = 0; i < 4; i++) {
+      const at = idToIndex.get(nodes[i]);
+      if (at === undefined) return 0;
+      p.push([model.coords[at * 3], model.coords[at * 3 + 1], model.coords[at * 3 + 2]]);
+    }
+    const [a, b, c, d] = p;
+    const ux = b[0] - a[0];
+    const uy = b[1] - a[1];
+    const uz = b[2] - a[2];
+    const vx = c[0] - a[0];
+    const vy = c[1] - a[1];
+    const vz = c[2] - a[2];
+    const wx = d[0] - a[0];
+    const wy = d[1] - a[1];
+    const wz = d[2] - a[2];
+    return Math.abs(ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx)) / 6;
+  };
+
+  const disagreements: PolyhedronFieldDisagreement[] = [];
+  let changedModel: MdpaModel | undefined;
+  const fields = model.fields.map((field) => {
+    if (field.kind !== "Elemental") return field;
+    const comp = field.components;
+    const rowOf = new Map<number, number>();
+    for (let i = 0; i < field.ids.length; i++) rowOf.set(field.ids[i], i);
+    const decisions: { poly: number; repRow: number; present: { id: number; row: number; weight: number }[] }[] = [];
+    for (let p = 0; p < poly.count; p++) {
+      const present: { id: number; row: number; weight: number }[] = [];
+      let repRow = -1;
+      for (let k = poly.childOffsets[p]; k < poly.childOffsets[p + 1]; k++) {
+        const id = poly.childIds[k];
+        const row = rowOf.get(id);
+        if (k === poly.childOffsets[p]) repRow = row ?? -1;
+        if (row !== undefined) present.push({ id, row, weight: volumeOf(id) });
+      }
+      if (present.length === 0) continue;
+      const first = present[0].row;
+      const disagree = present.some(({ row }) => {
+        for (let c = 0; c < comp; c++) if (field.values[row * comp + c] !== field.values[first * comp + c]) return true;
+        return false;
+      });
+      if (disagree || repRow < 0) decisions.push({ poly: p, repRow, present });
+    }
+    if (decisions.length === 0) return field;
+    disagreements.push({ variable: field.variable, polyhedra: decisions.length });
+    const ids = Array.from(field.ids);
+    const values = Array.from(field.values);
+    const integer = field.numericType === "integer";
+    for (const { poly: p, repRow, present } of decisions) {
+      const total = present.reduce((s, e) => s + e.weight, 0);
+      const denom = total > 0 ? total : present.length;
+      const mean: number[] = [];
+      for (let c = 0; c < comp; c++) {
+        let sum = 0;
+        for (const e of present) sum += (total > 0 ? e.weight : 1) * field.values[e.row * comp + c];
+        const m = sum / denom;
+        mean.push(integer ? Math.round(m) : m);
+      }
+      for (const e of present) {
+        for (let c = 0; c < comp; c++) values[e.row * comp + c] = mean[c];
+      }
+      // The representative (first child) must carry a row, or the folded cell
+      // would write the layout's zero-fill instead of the agreed value.
+      if (repRow < 0) {
+        ids.push(poly.childIds[poly.childOffsets[p]]);
+        values.push(...mean);
+      }
+    }
+    changedModel = changedModel ?? { ...model };
+    return { ...field, ids: Int32Array.from(ids), values: Float64Array.from(values) };
+  });
+  if (!changedModel) return { model, disagreements };
+  return { model: { ...changedModel, fields }, disagreements };
+}
 
 export interface FoldedLayout {
   layout: CellLayout;

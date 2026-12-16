@@ -5,7 +5,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { parseMdpa } from "../parser/mdpaParser";
 import { parseMeshFile } from "../parser/meshFileParser";
+import { parseVtkXml } from "../parser/vtkXmlParser";
 import { writeMeshioBytes } from "../parser/meshio";
+import { agreePolyhedronCellFields } from "../parser/writers/polyhedralLayout";
 import type { MdpaModel } from "../parser/types";
 
 // Polyhedral export through meshio++ writers (roadmap item 10, polyhedral-
@@ -144,4 +146,136 @@ test("VTU export keeps a folded polyhedron in place among ordinary cells of its 
   const xml = writeVtu(mixed);
   const typesLine = xml.match(/Name="types"[\s\S]*?\n\s*([0-9 ]+)\n/)?.[1];
   assert.equal(typesLine?.trim(), "10 42 10");
+});
+
+// --- Edited-child field transfer (roadmap item 10 remainder) -----------------
+
+/** Independent tet volumes from the model's own blocks/coords (the expected-mean oracle). */
+function tetVolumes(model: MdpaModel): Map<number, number> {
+  const at = new Map<number, number>();
+  model.nodeIds.forEach((id, i) => at.set(id, i));
+  const out = new Map<number, number>();
+  for (const block of model.blocks) {
+    for (let i = 0; i < block.count; i++) {
+      const p = [0, 1, 2, 3].map((k) => {
+        const row = at.get(block.connectivity[i * block.stride + k])!;
+        return [model.coords[row * 3], model.coords[row * 3 + 1], model.coords[row * 3 + 2]];
+      });
+      const [a, b, c, d] = p;
+      const det =
+        (b[0] - a[0]) * ((c[1] - a[1]) * (d[2] - a[2]) - (c[2] - a[2]) * (d[1] - a[1])) -
+        (b[1] - a[1]) * ((c[0] - a[0]) * (d[2] - a[2]) - (c[2] - a[2]) * (d[0] - a[0])) +
+        (b[2] - a[2]) * ((c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]));
+      out.set(block.entityIds[i], Math.abs(det) / 6);
+    }
+  }
+  return out;
+}
+
+function expectedMean(model: MdpaModel, values: readonly number[]): number {
+  const vols = tetVolumes(model);
+  let num = 0;
+  let den = 0;
+  values.forEach((v, i) => {
+    const w = vols.get(i + 1) ?? 0;
+    num += w * v;
+    den += w;
+  });
+  return num / den;
+}
+
+/** The cube model with per-child P values [0, 12, 2, 2, 2, 2] (children disagree). */
+function editedModel(): MdpaModel {
+  const m = polyhedronModel();
+  const f = m.fields.find((x) => x.variable === "P")!;
+  return {
+    ...m,
+    fields: m.fields.map((x) => (x === f ? { ...x, values: Float64Array.from([0, 12, 2, 2, 2, 2]) } : x)),
+  } as MdpaModel;
+}
+
+test("agreeing children are left untouched (same model, no disagreement)", () => {
+  const m = polyhedronModel();
+  const r = agreePolyhedronCellFields(m);
+  assert.equal(r.model, m);
+  assert.deepEqual(r.disagreements, []);
+});
+
+test("disagreeing children agree to the volume-weighted mean; the input is not mutated", () => {
+  const m = editedModel();
+  const expected = expectedMean(m, [0, 12, 2, 2, 2, 2]);
+  const r = agreePolyhedronCellFields(m);
+  assert.notEqual(r.model, m);
+  assert.deepEqual(r.disagreements, [{ variable: "P", polyhedra: 1 }]);
+  const f = r.model.fields.find((x) => x.variable === "P")!;
+  assert.ok(f.values.every((v) => Math.abs(v - expected) < 1e-12), `values ${[...f.values]} want ${expected}`);
+  const orig = m.fields.find((x) => x.variable === "P")!;
+  assert.deepEqual([...orig.values], [0, 12, 2, 2, 2, 2]);
+  // Idempotent: agreeing an agreed model changes nothing.
+  assert.equal(agreePolyhedronCellFields(r.model).model, r.model);
+});
+
+test("a sparse field gains the representative child's row at the agreed value", () => {
+  const m0 = polyhedronModel();
+  const f0 = m0.fields.find((x) => x.variable === "P")!;
+  const sparse: MdpaModel = {
+    ...m0,
+    fields: m0.fields.map((x) =>
+      x === f0 ? { ...x, ids: Int32Array.from([2, 3, 4, 5, 6]), values: Float64Array.from([12, 0, 0, 0, 0]) } : x
+    ),
+  } as MdpaModel;
+  const r = agreePolyhedronCellFields(sparse);
+  const f = r.model.fields.find((x) => x.variable === "P")!;
+  assert.equal(f.ids.length, 6);
+  const vols = tetVolumes(sparse);
+  const present = [2, 3, 4, 5, 6];
+  const vals = [12, 0, 0, 0, 0];
+  const mean = present.reduce((s, id, i) => s + (vols.get(id) ?? 0) * vals[i], 0) / present.reduce((s, id) => s + (vols.get(id) ?? 0), 0);
+  const repAt = f.ids.indexOf(1);
+  assert.ok(repAt >= 0, "representative row appended");
+  assert.ok(Math.abs(f.values[repAt] - mean) < 1e-12);
+  assert.ok([...f.values].every((v) => Math.abs(v - mean) < 1e-12));
+});
+
+test("edited children fold to the agreed mean in .vtu (diagnosed, TS == entry point)", async () => {
+  const { writeVtu, writeVtuTs } = await import("../parser/writers/vtkXmlWriter");
+  const m = editedModel();
+  const expected = expectedMean(m, [0, 12, 2, 2, 2, 2]);
+  const diagnostics: { line: number; message: string }[] = [];
+  const xml = writeVtu(m, diagnostics);
+  assert.equal(xml, writeVtuTs(m), "entry point and TS oracle agree (WASM sees the same agreed model)");
+  assert.ok(diagnostics.some((d) => /"P".*volume-weighted mean/.test(d.message)), JSON.stringify(diagnostics));
+  const back = parseVtkXml(Buffer.from(xml));
+  assert.ok(back.polyhedra && back.polyhedra.count === 1, "still one folded polyhedron");
+  const p = back.fields.find((f) => f.variable === "P");
+  // The native writer prints ASCII at fixed precision, hence the looser bound.
+  assert.ok(p && p.values.every((v) => Math.abs(v - expected) < 1e-5), `folded P ${p ? [...p.values] : "missing"} want ${expected}`);
+});
+
+test("the committed polyhedron_cube.vtu fixture parses back to the same polyhedron", () => {
+  const buf = fs.readFileSync(path.join(__dirname, "..", "..", "src", "test", "fixtures", "vtk", "polyhedron_cube.vtu"));
+  const back = parseVtkXml(buf);
+  assert.ok(back.polyhedra && back.polyhedra.count === 1, "side channel restored from the fixture");
+  assert.equal(canonFaces(back.polyhedra), canonFaces(polyhedronModel().polyhedra!));
+  const p = back.fields.find((f) => f.variable === "P");
+  assert.ok(p && p.values.every((v) => Math.abs(v - 2) < 1e-9), "cell field intact");
+});
+
+test("edited children fold to the agreed mean through meshio++ (CGNS), diagnosed", async () => {
+  const m = editedModel();
+  const expected = expectedMean(m, [0, 12, 2, 2, 2, 2]);
+  const diagnostics: { line: number; message: string }[] = [];
+  const result = await writeMeshioBytes(m, ".cgns", { diagnostics, stem: "cube" });
+  assert.ok(diagnostics.some((d) => /volume-weighted mean/.test(d.message)), JSON.stringify(diagnostics));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-edit-"));
+  try {
+    const file = path.join(dir, "cube.cgns");
+    fs.writeFileSync(file, result.data);
+    const back = await parseMeshFile(file);
+    assert.ok(back.polyhedra && back.polyhedra.count === 1);
+    const p = back.fields.find((f) => f.variable === "P");
+    assert.ok(p && p.values.every((v) => Math.abs(v - expected) < 1e-9), `folded P want ${expected}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

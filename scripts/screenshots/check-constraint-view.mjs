@@ -1,5 +1,6 @@
 // Harness check for the multi-point-constraint views (roadmap item 23): View > Constraint
-// links, the Data table "Constraints" kind, and Inspect's constraint lines on a node.
+// links, the Data table "Constraints" kind, Inspect's constraint lines on a node, and
+// clicking a drawn link segment to inspect that constraint.
 //   npm run compile && HARNESS_MESH=src/test/fixtures/mdpa/hanging_two_level.mdpa node scripts/screenshots/build-harness.mjs
 //   NODE_PATH=<dir with playwright-core> node scripts/screenshots/check-constraint-view.mjs
 import path from "node:path";
@@ -31,6 +32,30 @@ try {
   const active = await page.$eval('[data-action="constraintLinks"]', (e) => e.classList.contains("active"));
   if (!active) fail("Constraint links menu item is not checked");
 
+  // 1b. Clicking a link segment in Inspect mode selects that constraint (item 23 remainder):
+  // the webview publishes the first segment's midpoint as `data-constraint-anchor`
+  // ("id,x,y", top-origin px in #render-root) for this check.
+  await page.waitForTimeout(600);
+  const anchor = await page.$eval("#render-root", (e) => e.dataset.constraintAnchor ?? "");
+  const [anchorId, ax, ay] = anchor.split(",").map(Number);
+  if (!anchor || !Number.isFinite(ax) || !Number.isFinite(ay)) fail("no constraint link anchor published: " + anchor);
+  else {
+    await page.click('#toolbar button[data-action="inspect"]');
+    const box = await page.$eval("#render-root", (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    await page.mouse.click(box.x + ax, box.y + ay);
+    await page.waitForTimeout(400);
+    const panel = await page.$eval("#inspect-panel", (e) => e.textContent ?? "");
+    if (!new RegExp(`Constraint #${anchorId}(?![\\d])`).test(panel)) fail(`link click did not inspect constraint ${anchorId}: ` + panel.slice(0, 300));
+    else if (!/slave of/.test(panel)) fail("constraint section has no slave line: " + panel.slice(0, 300));
+    else console.log(`ok: link click inspects constraint #${anchorId}`);
+    // A click away from every link captures nothing: the constraint selection clears.
+    await page.mouse.click(box.x + 30, box.y + box.h - 30);
+    await page.waitForTimeout(400);
+    const cleared = await page.$eval("#inspect-panel", (e) => e.textContent ?? "");
+    if (/Constraint #\d+/.test(cleared)) fail("away click kept the constraint selection (overlay captured it)");
+    else console.log("ok: away click leaves link picking untriggered");
+  }
+
   // 2. Data table Constraints kind: one row per linear constraint, row click selects.
   await page.click('#toolbar button[data-action="advanced"]');
   await page.click('#advanced-popup button[data-action="dataTable"]');
@@ -55,7 +80,9 @@ try {
   }
 
   // 3. Inspect: a click that lands on a node of a constrained edge shows constraint lines.
-  await page.click('#toolbar button[data-action="inspect"]');
+  // (Inspect may already be on from 1b — the toolbar button toggles.)
+  const inspectOn = await page.$eval('#toolbar button[data-action="inspect"]', (e) => e.classList.contains("active"));
+  if (!inspectOn) await page.click('#toolbar button[data-action="inspect"]');
   const box = await page.$eval("#render-root", (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   let found = false;
   for (let i = 0; i < 12 && !found; i++) {

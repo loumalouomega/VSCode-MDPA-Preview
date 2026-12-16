@@ -242,7 +242,7 @@ export function writeVtm(
       model.subModelParts.length === 0 && datasets.length === 0
         ? claimFile(`${base}.vtu`)
         : claimFile(`${base}_${sanitizeStem(unique)}.vtu`);
-    datasets.push({ path: unique, file, data: encoder.encode(writeVtu(sub)) });
+    datasets.push({ path: unique, file, data: encoder.encode(writeVtu(sub, diagnostics)) });
   };
 
   for (const part of model.subModelParts) {

@@ -61,13 +61,11 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 17 | Solver-live monitors and solver-captured convergence fixtures | Blocked — Kratos run |
 | 18 | Verify the ROM and Structural Optimization problemtypes against a Kratos run | Blocked — Kratos run |
 | 19 | Plotting: unmet budgets and packaged acceptance | Blocked — browser/host |
-| 23 | Hexahedral octree hanging nodes and MPC support — remainder | Ready |
 | 32 | MPI/Trilinos and CoSimIO generator variants | Blocked — Kratos run |
 | 63 | Quality metrics a solver cares about | Blocked — CAD-Preview/KKSS |
-| 68 | Thermo-mechanical problemtype | Needs probe (two-way solver) |
+| 68 | Thermo-mechanical problemtype | Ready (two-way authoring) |
 | 69 | Particle-method problemtypes: DEM and MPM | Blocked — Kratos run |
 | 77 | Optimization and ROM options left out “until asked” | Blocked upstream (thermal primal) |
-| 83 | Shape history of a boundary over a run — remainder | Ready |
 
 Retired items whose remaining acceptance checks are still open are listed once in the [Verification queue](#verification-queue), grouped by blocker; items with an active section above carry their acceptance runs in the section.
 
@@ -87,7 +85,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **State:** Ready (implementation) · Blocked — browser/host (acceptance) · **MCP:** the shared execution layer where applicable, with progress/cancellation through the MCP request lifecycle and nothing written to the stdio transport.
 
-**What remains:** latency and memory budgets for very large meshes in Remote-SSH and desktop-GUI sessions (baselines: `npm run bench:large-mesh`, the 2026-10-27 real-host load of a 1,000,000-hexahedron `.mdpa` at about 35 s with all fields staged as metadata; timeline frame-cache and LOD auto-on were not driven in the host); a true level-of-detail surface sent before the full model, so something is on screen while the parse continues (a new host path, not verifiable without a real host); a block-wise read path for meshes past `kratos.preview.summaryThresholdMb` that never holds every block and every frame in memory at once, measured on a fixture of at least 10 M cells with peak memory recorded on desktop and under Remote-SSH; the staged-artifact checks for the MDPA and VTK providers and KKSS's Electron assertions against the same fixtures (the MCP half is `npm run check:staged`); a maintained packaged-extension harness covering save/revert/hot-exit, timelines, cancellation and sidebar/palette parity; transferable buffers where ownership permits; and end-to-end memory including filesystem staging and webview delivery.
+**What remains:** latency and memory budgets for very large meshes in Remote-SSH and desktop-GUI sessions (baselines: `npm run bench:large-mesh`, the 2026-10-27 real-host load of a 1,000,000-hexahedron `.mdpa` at about 35 s with all fields staged as metadata; timeline frame-cache and LOD auto-on were not driven in the host); a true level-of-detail surface sent before the full model, so something is on screen while the parse continues (a new host path, not verifiable without a real host); a block-wise read path for meshes past `kratos.preview.summaryThresholdMb` that never holds every block and every frame in memory at once, measured on a fixture of at least 10 M cells with peak memory recorded on desktop and under Remote-SSH; the staged-artifact checks for the MDPA and VTK providers and KKSS's Electron assertions against the same fixtures (the MCP half is `npm run check:staged`); a maintained packaged-extension harness covering save/revert/hot-exit, timelines, cancellation and sidebar/palette parity; and end-to-end memory including filesystem staging and webview delivery. (Transferable buffers were audited 2026-12-16 and **not adopted**: at 1M cells the measured saving is ~18–21 ms per one-way leg against multi-second operations, below the pre-committed 50 ms gate — `scripts/bench/transfer-bench.mjs`, decision in `AGENTS.md`; revisit if reply models routinely exceed ~200 MB.)
 
 **Evidence:** every wasm-backed or long synchronous analysis, meshio++ read/write and adopting op already runs in a cancellable worker with latest-request-wins semantics (detail in `AGENTS.md`; `npm run bench:heartbeat` measures e.g. slice 462 ms → 10 ms of host stall), bounded probe replies ship (≤ 4,000 displayed rows, full resolution over MCP), and the real-host responsiveness check passed in code-server/VS Code 1.143.1 on 2026-10-27. `runPipeline` batching was evaluated 2026-12-14 and **not adopted** for history-carrying batches (single-shot, no intermediate meshes or cancel handle — see [Roadmap notes](./roadmap-notes.md)); cheaper adoption conversion is the item 87 pattern, whose flat-layout port was likewise measured and closed without adoption.
 
@@ -109,9 +107,9 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **State:** Ready · **MCP:** faithful read/write and explicit tessellation/export (`mesh_derive` `tessellate`, `mesh_info` `polyhedra`); viewport tessellation alone is UI-only.
 
-**What remains:** OpenFOAM polyhedral output (the extension's own decomposed polyMesh writer owns that path today; meshio++'s reader reorders volume types before polyhedron buckets, which needs a per-cell source index from upstream before nonuniform fields on mixed meshes can be transferred); field transfer back from tetrahedra to a polyhedron when a child was edited (today the representative child's value is written, and any edit drops the side channel anyway); a browser-verified Inspect line naming the polyhedron a picked tetrahedron came from; and evaluating `subdivide`/`agglomerate` as adopting operations only after native polyhedral rendering and export are complete — they stay deliberately unoffered until then.
+**What remains:** OpenFOAM polyhedral output (the extension's own decomposed polyMesh writer owns that path today; meshio++'s reader reorders volume types before polyhedron buckets, which needs a per-cell source index from upstream before nonuniform fields on mixed meshes can be transferred); and evaluating `subdivide`/`agglomerate` as adopting operations only after native polyhedral rendering and export are complete — they stay deliberately unoffered until then.
 
-**Evidence:** curved display subdivision, explicit tessellation export with `SOURCE_ENTITY_ID`, the polyhedral side channel (`.vtu` fold-back, Inspect naming, `mesh_info` counts) and meshio++ polyhedral export to MED/CGNS/Exodus/EnSight all delivered by 2026-12-14 (`curvedDisplay.test.ts`, `polyhedralExport.test.ts`); display subdivision never reaches a writer, pinned by test.
+**Evidence:** curved display subdivision, explicit tessellation export with `SOURCE_ENTITY_ID`, the polyhedral side channel (`.vtu` fold-back, Inspect naming, `mesh_info` counts) and meshio++ polyhedral export to MED/CGNS/Exodus/EnSight all delivered by 2026-12-14 (`curvedDisplay.test.ts`, `polyhedralExport.test.ts`); display subdivision never reaches a writer, pinned by test. Edited-child field transfer (volume-weighted mean, diagnosed, identical on the TS and Rust/WASM VTU writers) and the browser-verified Inspect polyhedron line (`check-polyhedron-inspect.mjs` over `fixtures/vtk/polyhedron_cube.vtu`) delivered 2026-12-16.
 
 **Done when:** curved shared faces remain watertight, high-order node ordering is checked per format, display subdivision never silently replaces original cells on save, and a polyhedron round-trips through one meshio++ writer with its faces and cell field intact.
 
@@ -165,14 +163,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **Done when:** the budgets pass in a real and a Remote-SSH-style session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
-### 23. Hexahedral octree meshes with hanging-node constraints, and MPC support — remainder
-
-**State:** Ready · **MCP:** the `addHangingNodeConstraints` op and the `octreeMesh` option are mirrored; the overlay and panels are UI-only.
-
-**What remains:** picking a constraint by clicking its link line in the Constraint links overlay (the overlay, Inspect's constraint lines, the Data table Constraints kind and the preflight findings all shipped 2026-10-27 and were Chromium-verified the same day). VS Code-hosted behaviour and a Kratos structural run on a constrained octree result are in the Verification queue.
-
-**Done when:** clicking a constraint link highlights that constraint and fills Inspect with its master/slave rows, and the overlay stays unpickable for entity selection elsewhere.
-
 ## Tier 3 — Case authoring and result evaluation
 
 Admission criterion: workflows that build on Tier 1/2 infrastructure — authoring richer cases and evaluating their results.
@@ -195,9 +185,9 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 ### 68. Thermo-mechanical problemtype — M
 
-**State:** Needs probe · **MCP:** `problemtype_list`/`problemtype_describe` list it; `case_generate` and `case_validate` as for every built-in.
+**State:** Ready · **MCP:** `problemtype_list`/`problemtype_describe` list it; `case_generate` and `case_validate` as for every built-in.
 
-**What remains:** the two-way staggered thermo-mechanical solver Kratos ships, behind the same coupled-problemtype checks FSI uses — probe the pinned solver's process/document shape first, then author it. The one-way increment delivered 2026-12-14 (thermal material laws, Temperature initial condition including item 92's from-field route, refusals by name; Node-tested via `thermoMechanical.test.ts`); its closed-form acceptance runs are in the Verification queue.
+**What remains:** author the two-way problemtype behind the same coupled-problemtype checks FSI uses, composing the structural and convection-diffusion built-ins (one mesh, two materials files, model parts `Structure`/`ThermalModelPart`, `solver_type: "ThermoMechanicallyCoupled"` under `convection_diffusion_analysis`). The probe passed 2026-12-16 (Kratos `a6c9f51d`, files identical on master): coupling is shared-node cloning (`ConnectivityPreserveModeler`), the structural solver owns the clock with thermal solving first each step, and the upstream test JSONs — not the solver defaults — give the generation shape; full findings in `AGENTS.md`. The one-way increment delivered 2026-12-14 (thermal material laws, Temperature initial condition including item 92's from-field route, refusals by name; Node-tested via `thermoMechanical.test.ts`); its closed-form acceptance runs are in the Verification queue.
 
 **Done when:** a bar heated uniformly by ΔT and free to expand reads strain αΔT and zero stress, the same bar clamped at both ends reads stress −EαΔT within 1 %, a material without an expansion coefficient is refused by name, and the two-way staggered case generates and preflights clean.
 
@@ -216,14 +206,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 **What remains:** a thermal primal for the optimization problemtype is blocked upstream — the probe recorded under item 33 (2026-12-14) found the pinned OptimizationApplication's analysis-based responses are structural-only (`strain_energy`, `stress`, `partition_interface_stress`), so there is no thermal objective response to optimize against; revisit when upstream adds a thermal response type. Coupled-solver ANN modes remain from slice 3's list. Delivered in this item: the shape control's `mesh_moving_analysis` (slice 1, 2026-12-14) and the ANN/RBF-enhanced ROM decoders with dependency probing (slice 3, 2026-12-14); their solver acceptance runs are in the Verification queue. The older ShapeOptimizationApplication stays out permanently — Kratos' own optimization application supersedes it (see Non-goals).
 
 **Done when:** a shape optimization case with mesh motion enabled reports no inverted element through item 46's series where the run without it does, each added option is refused by name when its application is missing, and a thermal primal either generates against a real upstream thermal response or stays recorded as blocked.
-
-### 83. Shape history of a boundary over a run — S–M — remainder
-
-**State:** Ready · **MCP:** UI-only.
-
-**What remains:** the isovalue form — the part form shipped 2026-12-14 (`parser/shapeHistory.ts`, the `shapeHistory` series-scan kind, the Advanced ▸ Shape history panel with time-coloured overlays, legend and CSV export; Node-tested via `shapeHistory.test.ts`, no browser harness run yet, which is in the Verification queue). The remainder draws one isovalue's outline (2D) or feature edges/silhouette (3D) at a chosen set of frames the same way, on top of the current frame.
-
-**Done when:** on a synthetic moving-boundary series the isovalue outline at five frames matches the per-frame view to round-off, cancelling keeps the frames already read, and a part or level missing from a frame is skipped and named.
 
 ## Tier 4 — Long-term platform bets
 
@@ -273,7 +255,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **72** — The handoff-suggestions banner in a browser run, and the end-to-end acceptance against a real CAD-Preview export (Parts carrying inlet/outlet/wall and a fluid material preflight clean after one Apply; an unmappable role is listed, not dropped).
 - **75** — A packaged open of an MMG `.mesh` + `.sol` pair as one mesh with the metric as a field (the `mesh_convert` write round trip is Node-tested; no browser check ran).
 - **82** — Time-extrude browser harness run (wiring delivered 2026-12-14, Node-tested only).
-- **83** (remainder) — Shape-history browser harness run for the shipped part form.
 - **87** — The Rust/WASM core driven inside a real VS Code webview (verified in Chromium under the real CSP by `check-webview-wasm.mjs`; no integration harness drove it in VS Code).
 - **97** — The Field panel Coord frame picker in a browser harness (core, op and MCP delivered Node-tested 2026-12-14; the Lamé thick-cylinder acceptance is analytic).
 - **100** — Condition glyphs and load preview in a browser harness run (delivered Node-tested 2026-12-14).

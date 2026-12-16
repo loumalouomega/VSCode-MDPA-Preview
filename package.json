@@ -1512,6 +1512,7 @@
     "docs:reference": "npm run build:tests && node scripts/gen-docs-reference.mjs",
     "mcp": "node dist/mcpServer.js",
     "bench:heartbeat": "node scripts/bench/host-heartbeat.mjs",
+    "bench:transfer": "node scripts/bench/transfer-bench.mjs",
     "bench:plot": "node scripts/bench/plot-budget.mjs",
     "bench:large-mesh": "node scripts/bench/large-mesh.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",

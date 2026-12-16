@@ -11,8 +11,16 @@ import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import { fmtPrecise as fmt } from "./panelWidgets";
 
 export interface ShapeHistoryPanelState {
+  /** "part" outlines a SubModelPart; "isovalue" contours one nodal field level. */
+  mode: "part" | "isovalue";
   parts: string[];
   part: string;
+  /** Nodal fields offered by the isovalue form (name + component count). */
+  fields: { name: string; components: number }[];
+  isoField: string;
+  /** "mag" or a component index as text; only offered for vector fields. */
+  isoComponent: string;
+  isoValue: string;
   /** Displacement variable; blank = the frames' own coordinates. */
   variable: string;
   scale: string;
@@ -33,6 +41,8 @@ export interface ShapeHistoryHandlers {
   onRun(): void;
   onCancel(): void;
   onExport(): void;
+  /** The form/mode changed in a way that rebuilds the rows (mode, iso field). */
+  onFormChange(): void;
 }
 
 /** Time ramp: early (blue) to late (red). `t01` is the frame's share of the drawn span. */
@@ -88,10 +98,11 @@ export function renderShapeHistoryPanel(
     container.appendChild(el);
   };
 
-  if (state.parts.length === 0) {
-    note(t("This mesh has no SubModelPart to outline."));
+  if (state.parts.length === 0 && state.fields.length === 0) {
+    note(t("This mesh has no SubModelPart to outline and no nodal field to contour."));
     return;
   }
+  const mode: "part" | "isovalue" = state.mode === "isovalue" && state.fields.length > 0 ? "isovalue" : "part";
 
   const row = (label: string, control: HTMLElement): void => {
     const r = document.createElement("div");
@@ -103,17 +114,79 @@ export function renderShapeHistoryPanel(
     container.appendChild(r);
   };
 
-  const partSel = document.createElement("select");
-  partSel.className = "field-select";
-  for (const p of state.parts) {
-    const o = document.createElement("option");
-    o.value = p;
-    o.textContent = p;
-    if (p === state.part) o.selected = true;
-    partSel.appendChild(o);
+  const segs = document.createElement("div");
+  segs.className = "ui-segments";
+  for (const [m, label] of [
+    ["part", t("Part")],
+    ["isovalue", t("Isovalue")],
+  ] as const) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ui-seg" + (mode === m ? " active" : "");
+    btn.textContent = label;
+    btn.disabled = m === "part" ? state.parts.length === 0 : state.fields.length === 0;
+    btn.addEventListener("click", () => {
+      if (state.mode !== m) {
+        state.mode = m;
+        h.onFormChange();
+      }
+    });
+    segs.appendChild(btn);
   }
-  partSel.addEventListener("change", () => (state.part = partSel.value));
-  row(t("Part"), partSel);
+  container.appendChild(segs);
+
+  if (mode === "part") {
+    const partSel = document.createElement("select");
+    partSel.className = "field-select";
+    for (const p of state.parts) {
+      const o = document.createElement("option");
+      o.value = p;
+      o.textContent = p;
+      if (p === state.part) o.selected = true;
+      partSel.appendChild(o);
+    }
+    partSel.addEventListener("change", () => (state.part = partSel.value));
+    row(t("Part"), partSel);
+  } else {
+    const fieldSel = document.createElement("select");
+    fieldSel.className = "field-select";
+    for (const f of state.fields) {
+      const o = document.createElement("option");
+      o.value = f.name;
+      o.textContent = f.name;
+      if (f.name === state.isoField) o.selected = true;
+      fieldSel.appendChild(o);
+    }
+    fieldSel.addEventListener("change", () => {
+      state.isoField = fieldSel.value;
+      state.isoComponent = "mag";
+      h.onFormChange();
+    });
+    row(t("Field"), fieldSel);
+    const chosen = state.fields.find((f) => f.name === state.isoField);
+    if (chosen && chosen.components > 1) {
+      const compSel = document.createElement("select");
+      compSel.className = "field-select";
+      const compLabel = (c: string): string => (c === "mag" ? t("Magnitude") : c === "0" ? "X" : c === "1" ? "Y" : c === "2" ? "Z" : `-${c}-`);
+      for (const c of ["mag", ...Array.from({ length: chosen.components }, (_, i) => String(i))]) {
+        const o = document.createElement("option");
+        o.value = c;
+        o.textContent = compLabel(c);
+        if (c === state.isoComponent) o.selected = true;
+        compSel.appendChild(o);
+      }
+      compSel.addEventListener("change", () => (state.isoComponent = compSel.value));
+      row(t("Component"), compSel);
+    }
+    const isoInput = document.createElement("input");
+    isoInput.type = "text";
+    isoInput.className = "edit-num";
+    isoInput.value = state.isoValue;
+    isoInput.title = t("The level drawn at every frame");
+    isoInput.setAttribute("aria-label", t("Isovalue"));
+    isoInput.addEventListener("input", () => (state.isoValue = isoInput.value.trim()));
+    row(t("Isovalue"), isoInput);
+  }
 
   const varInput = document.createElement("input");
   varInput.type = "text";
@@ -171,7 +244,11 @@ export function renderShapeHistoryPanel(
   const s = state.series;
   if (!s) {
     if (!state.progress && !state.message) {
-      note(t("The part's outline at several frames, coloured by time, over the current frame. Needs a time series."));
+      note(
+        mode === "isovalue"
+          ? t("One level of a nodal field at several frames, coloured by time, over the current frame. Needs a time series.")
+          : t("The part's outline at several frames, coloured by time, over the current frame. Needs a time series.")
+      );
     }
     return;
   }
@@ -180,8 +257,11 @@ export function renderShapeHistoryPanel(
   if (s.frames.length === 0) {
     note(t("No frame could be outlined."), true);
   } else {
+    const subject = s.iso
+      ? `${s.iso.field}${s.iso.component === undefined ? "" : s.iso.component === "mag" ? ` (${t("magnitude")})` : `[${s.iso.component}]`} = ${fmt(s.iso.value)}`
+      : s.part;
     note(
-      `${s.frames.length} ${t("frame(s)")} · ${s.part}` +
+      `${s.frames.length} ${t("frame(s)")} · ${subject}` +
         (s.variable ? ` · ${s.variable} × ${fmt(s.scale)}` : "") +
         ` · ${fmt(s.totalSegments)} ${t("segments")}`
     );
