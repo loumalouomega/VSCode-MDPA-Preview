@@ -67,7 +67,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 68 | Thermo-mechanical problemtype | Needs probe (two-way solver) |
 | 69 | Particle-method problemtypes: DEM and MPM | Blocked — Kratos run |
 | 77 | Optimization and ROM options left out “until asked” | Blocked upstream (thermal primal) |
-| 83 | Shape history of a boundary over a run — remainder | Ready |
 
 Retired items whose remaining acceptance checks are still open are listed once in the [Verification queue](#verification-queue), grouped by blocker; items with an active section above carry their acceptance runs in the section.
 
@@ -217,14 +216,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **Done when:** a shape optimization case with mesh motion enabled reports no inverted element through item 46's series where the run without it does, each added option is refused by name when its application is missing, and a thermal primal either generates against a real upstream thermal response or stays recorded as blocked.
 
-### 83. Shape history of a boundary over a run — S–M — remainder
-
-**State:** Ready · **MCP:** UI-only.
-
-**What remains:** the isovalue form — the part form shipped 2026-12-14 (`parser/shapeHistory.ts`, the `shapeHistory` series-scan kind, the Advanced ▸ Shape history panel with time-coloured overlays, legend and CSV export; Node-tested via `shapeHistory.test.ts`, no browser harness run yet, which is in the Verification queue). The remainder draws one isovalue's outline (2D) or feature edges/silhouette (3D) at a chosen set of frames the same way, on top of the current frame.
-
-**Done when:** on a synthetic moving-boundary series the isovalue outline at five frames matches the per-frame view to round-off, cancelling keeps the frames already read, and a part or level missing from a frame is skipped and named.
-
 ## Tier 4 — Long-term platform bets
 
 Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. No active items: the Rust/WASM core (former item 87) delivered Phases 1–4 and closed with its probed-and-skipped set recorded in [Roadmap notes](./roadmap-notes.md); its remaining webview-in-VS-Code check is in the Verification queue.
@@ -273,7 +264,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **72** — The handoff-suggestions banner in a browser run, and the end-to-end acceptance against a real CAD-Preview export (Parts carrying inlet/outlet/wall and a fluid material preflight clean after one Apply; an unmappable role is listed, not dropped).
 - **75** — A packaged open of an MMG `.mesh` + `.sol` pair as one mesh with the metric as a field (the `mesh_convert` write round trip is Node-tested; no browser check ran).
 - **82** — Time-extrude browser harness run (wiring delivered 2026-12-14, Node-tested only).
-- **83** (remainder) — Shape-history browser harness run for the shipped part form.
 - **87** — The Rust/WASM core driven inside a real VS Code webview (verified in Chromium under the real CSP by `check-webview-wasm.mjs`; no integration harness drove it in VS Code).
 - **97** — The Field panel Coord frame picker in a browser harness (core, op and MCP delivered Node-tested 2026-12-14; the Lamé thick-cylinder acceptance is analytic).
 - **100** — Condition glyphs and load preview in a browser harness run (delivered Node-tested 2026-12-14).

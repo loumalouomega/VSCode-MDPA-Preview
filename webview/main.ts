@@ -1256,8 +1256,13 @@ let aleState: AlePanelState = { variable: "", vectors: [] };
 // Shape history (roadmap item 83): per-frame outline overlays, one pane prop per drawn frame.
 let shapeHistoryVisible = false;
 let shapeHistoryState: ShapeHistoryPanelState = {
+  mode: "part",
   parts: [],
   part: "",
+  fields: [],
+  isoField: "",
+  isoComponent: "mag",
+  isoValue: "",
   variable: "",
   scale: "1",
   stride: "1",
@@ -7147,13 +7152,17 @@ function showShapeHistoryPanel(): void {
   shapeHistoryVisible = true;
   document.querySelector('[data-action="shapeHistory"]')?.classList.add("active");
   const parts = allSubModelPartPaths(model);
+  const fields = model.fields.filter((f) => f.kind === "Nodal").map((f) => ({ name: f.variable, components: f.components }));
   shapeHistoryState = {
     ...shapeHistoryState,
     parts,
     part: parts.includes(shapeHistoryState.part) ? shapeHistoryState.part : parts[0] ?? "",
+    fields,
+    isoField: fields.some((f) => f.name === shapeHistoryState.isoField) ? shapeHistoryState.isoField : fields[0]?.name ?? "",
     vectors: model.fields.filter((f) => f.kind === "Nodal" && f.components >= 2).map((f) => f.variable),
     frameCount: timelineFrameCount,
   };
+  if (shapeHistoryState.mode === "isovalue" && fields.length === 0) shapeHistoryState.mode = "part";
   applyShapeHistoryOverlays();
   renderShapeHistory();
 }
@@ -7185,9 +7194,16 @@ function renderShapeHistory(): void {
       shapeHistoryState = { ...shapeHistoryState, series: undefined, message: undefined, historyNote: undefined, progress: { done: 0, total: 0, label: "" } };
       renderShapeHistory();
       const scale = Number(shapeHistoryState.scale);
+      const isoMode = shapeHistoryState.mode === "isovalue";
+      const chosenField = shapeHistoryState.fields.find((f) => f.name === shapeHistoryState.isoField);
+      const isoNum = Number(shapeHistoryState.isoValue);
       vscode.postMessage({
         type: "shapeHistorySeries",
-        part: shapeHistoryState.part,
+        mode: isoMode ? "isovalue" : "part",
+        part: isoMode ? undefined : shapeHistoryState.part,
+        field: isoMode ? shapeHistoryState.isoField : undefined,
+        component: isoMode && chosenField && chosenField.components > 1 ? shapeHistoryState.isoComponent : undefined,
+        isoValue: isoMode ? (Number.isFinite(isoNum) ? isoNum : NaN) : undefined,
         variable: shapeHistoryState.variable || undefined,
         scale: Number.isFinite(scale) ? scale : 1,
         stride: optInt(shapeHistoryState.stride) ?? 1,
@@ -7195,6 +7211,7 @@ function renderShapeHistory(): void {
         to: optInt(shapeHistoryState.to),
       });
     },
+    onFormChange: () => renderShapeHistory(),
     onCancel: () => vscode.postMessage({ type: "shapeHistorySeriesCancel" }),
     onExport: () => {
       if (shapeHistoryState.series) postAnalysisCsv(shapeHistoryToCsv(shapeHistoryState.series), "shape-history");

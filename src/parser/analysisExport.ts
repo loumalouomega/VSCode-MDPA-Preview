@@ -174,13 +174,17 @@ export function aleSeriesToCsv(series: { frames: { label: string; elements?: num
 
 /** Shape history as CSV: one row per drawn frame, plus the skipped ones (roadmap item 83). */
 export function shapeHistoryToCsv(series: {
-  part: string;
+  part?: string;
+  iso?: { field: string; component?: number | "mag"; value: number };
   variable?: string;
   scale: number;
   frames: { label: string; frameIndex: number; time: number; segments: number }[];
   skipped: { label: string; frameIndex: number; reason: string }[];
 }): string {
-  const lines = [`part,${csvField(series.part)},variable,${csvField(series.variable ?? "")},scale,${series.scale}`, "frame,frame_index,time,segments,status,reason"];
+  const head = series.iso
+    ? `mode,isovalue,field,${csvField(series.iso.field)},component,${csvField(series.iso.component === undefined ? "mag" : String(series.iso.component))},iso,${series.iso.value},variable,${csvField(series.variable ?? "")},scale,${series.scale}`
+    : `mode,part,part,${csvField(series.part ?? "")},variable,${csvField(series.variable ?? "")},scale,${series.scale}`;
+  const lines = [head, "frame,frame_index,time,segments,status,reason"];
   for (const f of series.frames) lines.push([csvField(f.label), String(f.frameIndex), String(f.time), String(f.segments), "drawn", ""].join(","));
   for (const f of series.skipped) lines.push([csvField(f.label), String(f.frameIndex), "", "", "skipped", csvField(f.reason)].join(","));
   return lines.join("\n") + "\n";

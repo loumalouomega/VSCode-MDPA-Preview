@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Shape history gains the isovalue form (roadmap item 83, closed).** Advanced ▸ Shape history… now opens with a Part/Isovalue picker: the isovalue form draws one level of a nodal field (component or magnitude) at a chosen set of frames over the current frame, time-coloured like the part form — iso-lines in 2D, boundary and feature edges of the contour triangles in 3D. A frame whose field is missing, is a cell field, or never reaches the level is skipped and named; cancelling keeps the frames drawn, and the CSV export names the form on its header row. The scan (`shapeHistory.ts`, the `shapeHistory` series-scan kind) is unchanged in shape: displacement warping happens before contouring, and the segment budget still caps the total. Tests: `shapeHistory.test.ts`, controller cases in `seriesScanWorker.test.ts`, and the new Chromium harness `check-shape-history.mjs` (both forms over `fixtures/mdpa/shape_history.mdpa`).
+
+### Fixed
+
+- **The Shape history panel had no CSS.** `#shape-history-panel` was missing from every panel rule list, so it rendered unpositioned beneath the canvas (the part form shipped Node-tested only and was never browser-driven). It now sits in the shared left-dock card/position lists beside `#ale-panel`; the harness above is the regression check.
+
 ## [6.1.0] - 2026-12-15
 
 ### Added

@@ -1378,4 +1378,10 @@ export const fr: Catalogue = {
   "Regions": "Régions",
   "Turbulence model": "Modèle de turbulence",
   "Unit": "Unité",
+  "Isovalue": "Isovaleur",
+  "Component": "Composante",
+  "Magnitude": "Magnitude",
+  "The level drawn at every frame": "Le niveau tracé à chaque image",
+  "This mesh has no SubModelPart to outline and no nodal field to contour.": "Ce maillage n'a ni SubModelPart à contourer ni champ nodal à représenter.",
+  "One level of a nodal field at several frames, coloured by time, over the current frame. Needs a time series.": "Un niveau d'un champ nodal à plusieurs images, coloré par le temps, sur l'image courante. Nécessite une série temporelle.",
 };

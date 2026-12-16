@@ -194,3 +194,27 @@ test("controller: the ALE scan validates its variable, runs in the worker and po
   assert.equal(result!.series.frames.length, 3);
   assert.ok(posted.some((m) => m.type === "aleSeriesProgress"));
 });
+
+test("controller: the shape-history isovalue form validates its field/level and builds an iso spec", async () => {
+  const { source } = makeSeries(3);
+  const posted: Record<string, unknown>[] = [];
+  let seen: SeriesScan | undefined;
+  const c = createSeriesScanController({
+    post: (m) => posted.push(m),
+    appliedCount: () => 0,
+    runInWorker: async (_source, scan) => {
+      seen = scan;
+      return { kind: "shapeHistory", series: { part: undefined, iso: { field: "PRESSURE", value: 12 }, scale: 1, frames: [], skipped: [], cancelled: false, totalSegments: 0, truncated: false } } as never;
+    },
+  });
+  await c.shapeHistory({ mode: "isovalue", isoValue: 12 }, () => ({ source }));
+  assert.match(String(posted.pop()!.message), /needs a field name/);
+  await c.shapeHistory({ mode: "isovalue", field: "PRESSURE", isoValue: "hot" }, () => ({ source }));
+  assert.match(String(posted.pop()!.message), /finite number/);
+  await c.shapeHistory({ mode: "bogus" }, () => ({ source }));
+  assert.match(String(posted.pop()!.message), /mode must be/);
+  await c.shapeHistory({ mode: "isovalue", field: "PRESSURE", component: "1", isoValue: 12 }, () => ({ source }));
+  assert.deepEqual(seen, { kind: "shapeHistory", spec: { iso: { field: "PRESSURE", value: 12, component: 1 }, scale: 1, stride: 1 } });
+  assert.ok(posted.some((m) => m.type === "shapeHistorySeriesResult" && m.series));
+  c.dispose();
+});
