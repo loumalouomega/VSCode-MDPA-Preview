@@ -25,6 +25,16 @@ import { prefixFields, unprefixValues } from "./common";
 import { monitoredMainScript } from "../mainKratosTemplate";
 
 const MODEL_PART = "ThermalModelPart";
+/**
+ * The thermal solver's own model part. ThermallyCoupledSolver clones the
+ * fluid model part into the thermal one (ConnectivityPreserveModeler) during
+ * ImportModelPart — with both names equal that clone resets the destination
+ * (the same object) and empties the volume submodelpart, so the fluid
+ * solver then finds no elements. The thermal part must be a distinct name
+ * (GiD's Fluid/Thermal split); the clone shares nodes, so Boussinesq still
+ * reads the thermal solver's temperatures on the fluid side.
+ */
+const THERMAL_MODEL_PART = "ThermalModelPartThermal";
 const T = "t_";
 
 const FLUID = fluid.decl.sections[0];
@@ -118,12 +128,25 @@ export const buoyancy = defineProblemtype(decl, {
     fluidSettings.model_import_settings = { input_type: "use_input_model_part" };
     thermalSettings.model_import_settings = { input_type: "use_input_model_part" };
     thermalSettings.material_import_settings = { materials_filename: "BuoyancyMaterials.json" };
-    thermalSettings.problem_domain_sub_model_part_list = [fluidSettings.volume_model_part_name as JsonValue];
+    thermalSettings.model_part_name = THERMAL_MODEL_PART;
+    const volume = fluidSettings.volume_model_part_name as string;
+    const dot = volume.indexOf(".");
+    thermalSettings.problem_domain_sub_model_part_list = [
+      dot < 0 ? THERMAL_MODEL_PART : `${THERMAL_MODEL_PART}.${volume.slice(dot + 1)}`,
+    ];
     delete thermalSettings.processes_sub_model_part_list;
-    delete thermalSettings.element_replace_settings;
     return { solver_type: "ThermallyCoupled", domain_size: ctx.domainSize, echo_level: 0, fluid_solver_settings: fluidSettings, thermal_solver_settings: thermalSettings };
   },
   postProcess: (pp, ctx) => {
+    // Both nested solvers read the shared model part (use_input_model_part),
+    // so the mesh must be imported here — without a modeler nothing creates
+    // it and materials reading fails on the missing submodelparts.
+    pp.modelers = [
+      {
+        name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
+        parameters: { input_filename: ctx.mdpaStem, model_part_name: MODEL_PART },
+      },
+    ];
     const processes = pp.processes as JsonObject;
     const volume = ctx.partsModelParts[0] ?? ctx.modelPartName;
     // GiD lists every process — fluid and thermal initial conditions, boundary
@@ -146,6 +169,17 @@ export const buoyancy = defineProblemtype(decl, {
         ambient_temperature: asNum(ctx.values.ambientTemperature, 293.15),
       },
     });
+    // Thermal processes act on the thermal copy (the clone target), like
+    // GiD's TransformFluidProcess does for its thermal copy.
+    for (const proc of constraints) {
+      if (typeof proc !== "object" || proc === null || Array.isArray(proc)) continue;
+      const p = proc as JsonObject;
+      const params = p.Parameters as JsonObject | undefined;
+      const thermal = p.python_module === "apply_thermal_face_process" || params?.variable_name === "TEMPERATURE";
+      if (!thermal || typeof params?.model_part_name !== "string") continue;
+      const dot = params.model_part_name.indexOf(".");
+      params.model_part_name = dot < 0 ? THERMAL_MODEL_PART : `${THERMAL_MODEL_PART}.${params.model_part_name.slice(dot + 1)}`;
+    }
     processes.constraints_process_list = constraints;
     // Heat source: GiD applies it as a HEAT_FLUX on the fluid part.
     const heat = asNum(ctx.values.t_bodyHeat, 0);
@@ -162,7 +196,7 @@ export const buoyancy = defineProblemtype(decl, {
   extraFiles: (ctx, materials) => {
     // BuoyancyMaterials.json: the first fluid material, applied to the whole thermal model part.
     const first = (materials.properties as JsonObject[] | undefined)?.[0];
-    const doc: JsonObject = { properties: first ? [{ ...first, model_part_name: ctx.modelPartName }] : [] };
+    const doc: JsonObject = { properties: first ? [{ ...first, model_part_name: THERMAL_MODEL_PART }] : [] };
     return [{ name: "BuoyancyMaterials.json", content: materialJson(doc, buoyancy) }];
   },
 });

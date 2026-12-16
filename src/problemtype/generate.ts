@@ -1,4 +1,4 @@
-import { materialJson } from "./materialJson";
+import { materialJson, parametersJson } from "./materialJson";
 /**
  * The case generator: assembles the GiD-shaped ProjectParameters.json,
  * the materials file and MainKratos.py from a ProblemtypeRuntime, the parsed
@@ -18,6 +18,7 @@ import {
   stageOutputFolder, stageModule,
   stageState,
   supportsStages,
+  synthesizedModalStages,
 } from "./multistage";
 import { multistageMainKratosPy, multistageWrapperPy, stageClassOf, CONVERGENCE_ADAPTERS } from "./mainKratosTemplate";
 import { MdpaModel, SubModelPart } from "../parser/types";
@@ -272,6 +273,7 @@ export function buildMaterials(
       if (tableFields.has(v.id)) continue;
       variables[v.id] = m.values[v.id] !== undefined ? m.values[v.id] : fieldDefault(v);
     }
+    runtime.materialProperties?.(ctx, m, variables);
     const tables: JsonObject = {};
     for (const t of law.tables ?? []) {
       try {
@@ -462,7 +464,26 @@ export async function generateCase(
   if (stageIssues.length > 0) {
     throw new Error(`The stage options cannot be applied, so no case files were written:\n- ${stageIssues.join("\n- ")}`);
   }
-  const isMultistage = (state.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
+  // A single-stage modal harmonic case is composed into eigen + harmonic
+  // stages on the shared model part (see synthesizedModalStages): without a
+  // preceding eigenvalue run the modal strategy has no modes to superpose.
+  const synthesized = synthesizedModalStages(decl, state);
+  const effectiveState = synthesized
+    ? {
+        ...state,
+        stages: synthesized.stages,
+        values: {
+          ...state.values,
+          // The modal strategy's weights assume mass-normalized modes
+          // (modal mass 1); the eigen stage must emit them that way.
+          problem: { ...(state.values["problem"] ?? {}), eigenCount: synthesized.eigenCount, eigenNormalizeEigenvectors: true },
+        },
+      }
+    : state;
+  if (synthesized) {
+    warnings.push(`Modal harmonic analysis composes an eigen_value pre-stage ("eigen", ${synthesized.eigenCount} mass-normalized eigenvalues) on the shared model part, so the modal strategy receives its eigenmodes.`);
+  }
+  const isMultistage = (effectiveState.stages?.length ?? 0) >= 2 && supportsStages(decl.id);
   const processes = await buildProcesses(runtime, ctx, state, warnings, loadMeasures);
   // Collection problems come first and gate the hook: a validate hook may then
   // assume every ref resolves and every entry has a known type.
@@ -531,7 +552,7 @@ export async function generateCase(
   // per-stage analysis classes come from joins the extra files below.
   const multistageFiles: { name: string; content: string }[] = [];
   if (isMultistage) {
-    projectParameters = await buildMultistagePrimary(runtime, model, state, ctx, mdpaStem, warnings, loadMeasures, multistageFiles);
+    projectParameters = await buildMultistagePrimary(runtime, model, effectiveState, ctx, mdpaStem, warnings, loadMeasures, multistageFiles);
   }
 
   // One materials document per domain (a coupled case) or the single one.
@@ -617,7 +638,7 @@ export async function generateCase(
   }
 
   return {
-    projectParameters: JSON.stringify(finalParameters, null, 4) + "\n",
+    projectParameters: parametersJson(finalParameters),
     materials: materialsText,
     materialsFileName,
     mainScript,

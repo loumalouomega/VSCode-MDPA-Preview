@@ -179,6 +179,48 @@ function stagingToSubModelPart(s: StagingSubModelPart): SubModelPart {
   };
 }
 
+/**
+ * Fold per-component nodal blocks (`VAR_X`, `VAR_Y`, `VAR_Z` — the spelling
+ * Kratos's own MDPA writer emits, and the only one its 10.4.x reader accepts
+ * for nodal vectors) back into one vector field. A group folds only when the
+ * unsuffixed variable is absent, every component is present, and all share
+ * kind, ids and length; anything else is left untouched.
+ */
+function foldComponentFields(fields: FieldData[]): FieldData[] {
+  const byVariable = new Map(fields.map((f, i) => [f.variable, i]));
+  const consumed = new Set<number>();
+  const out: FieldData[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    if (consumed.has(i)) continue;
+    const first = fields[i];
+    const base = /^(.*)_X$/.exec(first.variable)?.[1];
+    let folded = false;
+    if (base !== undefined && first.kind === "Nodal" && first.components === 1 && !byVariable.has(base)) {
+      const idxY = byVariable.get(`${base}_Y`);
+      const idxZ = byVariable.get(`${base}_Z`);
+      const group = idxZ !== undefined ? [i, idxY, idxZ] : idxY !== undefined ? [i, idxY] : undefined;
+      if (group?.every((g) => g !== undefined)) {
+        const parts = group.map((g) => fields[g!]);
+        const sameIds = parts.every((p) => p.kind === "Nodal" && p.components === 1 && p.ids.length === first.ids.length && p.ids.every((v, k) => v === first.ids[k]));
+        if (sameIds) {
+          const components = parts.length;
+          const values = new Float64Array(first.ids.length * components);
+          parts.forEach((p, ci) => { for (let r = 0; r < p.ids.length; r++) values[r * components + ci] = p.values[r]; });
+          out.push({
+            kind: "Nodal", variable: base, components,
+            ids: first.ids, values,
+            ...(first.fixed ? { fixed: first.fixed } : {}),
+          });
+          for (const g of group) consumed.add(g!);
+          folded = true;
+        }
+      }
+    }
+    if (!folded) out.push(first);
+  }
+  return out;
+}
+
 export class MdpaParserCore {
   private lineNo = 0;
   private stagingNodeIds: number[] = [];
@@ -597,7 +639,7 @@ export class MdpaParserCore {
 
     const subModelParts = this.stagingSubModelParts.map(stagingToSubModelPart);
 
-    const fields: FieldData[] = this.stagingFields.map((f) => {
+    const fields: FieldData[] = foldComponentFields(this.stagingFields.map((f) => {
       let components = 1;
       for (const row of f.rows) {
         if (row.length > components) components = row.length;
@@ -621,7 +663,7 @@ export class MdpaParserCore {
         field.fixed = Uint8Array.from(f.fixed, (x) => (x ? 1 : 0));
       }
       return field;
-    });
+    }));
 
     // Bounds + dimensionality
     let is3D = false;

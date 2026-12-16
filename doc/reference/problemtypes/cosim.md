@@ -108,6 +108,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `s_eigenMaxIteration` | Max iterations | int | `1000` |  |  |
 | `s_eigenTolerance` | Tolerance | number | `0.000001` |  |  |
 | `s_eigenSolver` | Eigensolver | enum | `"eigen_eigensystem"` |  | eigen_eigensystem, spectra_sym_g_eigs_shift, dense_eigensolver, power_iteration_eigenvalue_solver, power_iteration_highest_eigenvalue_solver |
+| `s_eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `s_eigenModalDecomposition` | Compute modal decomposition | bool | `false` |  |  |
 | `s_eigenNormalizeEigenvectors` | Normalize eigenvectors with mass matrix | bool | `false` |  |  |
 | `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |

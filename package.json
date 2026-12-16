@@ -1528,6 +1528,7 @@
     "bench:pipeline-eval": "node scripts/bench/pipeline-eval-bench.mjs",
     "check:ui-drift": "node scripts/ui-drift-check.mjs",
     "bench:metrics-wasm": "node scripts/bench/metrics-wasm-bench.mjs",
+    "bench:modal-probe-wasm": "node scripts/bench/modal-probe-wasm-bench.mjs",
     "bench:skin-wasm": "node scripts/bench/skin-wasm-bench.mjs",
     "bench:stl-wasm": "node scripts/bench/stl-wasm-bench.mjs",
     "bench:quadratic-wasm": "node scripts/bench/quadratic-wasm-bench.mjs",

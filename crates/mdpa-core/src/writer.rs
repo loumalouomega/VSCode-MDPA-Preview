@@ -267,49 +267,67 @@ fn write_field(fm: &WriteFieldMeta, fd: &WriteFieldData, out: &mut Vec<u8>) {
     let is_nodal = fm.kind == "Nodal";
     let mut ibuf = itoa::Buffer::new();
 
-    out.extend_from_slice(b"Begin ");
-    out.extend_from_slice(block_tag);
-    out.push(b' ');
-    out.extend_from_slice(fm.variable.as_bytes());
-    out.push(b'\n');
+    // Kratos's own MDPA writer spells nodal vectors as per-component scalar
+    // blocks (DISPLACEMENT_X/Y/Z, POINT_LOAD_X/Y/Z, …) and its 10.4.x reader
+    // segfaults in ReadNodalVectorialVariableData on the tuple form
+    // `(x,y,z)` — verified live against the pinned build. Emit the component
+    // form for nodal 2/3-component fields (mirrors mdpaWriter.ts exactly).
+    let split: &[&[u8]] = if is_nodal && fm.components == 2 {
+        &[b"_X", b"_Y"]
+    } else if is_nodal && fm.components == 3 {
+        &[b"_X", b"_Y", b"_Z"]
+    } else {
+        &[b""]
+    };
 
     let comps = fm.components;
-    for i in 0..fd.ids.len() {
-        out.extend_from_slice(b"  ");
-        out.extend_from_slice(ibuf.format(fd.ids[i]).as_bytes());
-        if is_nodal {
-            let fixed = fd.fixed.as_ref().and_then(|f| f.get(i).copied()).unwrap_or(0);
-            out.push(b' ');
-            out.extend_from_slice(ibuf.format(fixed).as_bytes());
-        }
+    for (ci, suffix) in split.iter().enumerate() {
+        out.extend_from_slice(b"Begin ");
+        out.extend_from_slice(block_tag);
         out.push(b' ');
-        if comps == 1 {
-            push_num(out, fd.values[i]);
-        } else {
-            // Widths past a vector carry their size, as the pinned files spell
-            // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
-            if comps > 3 {
-                out.push(b'[');
-                out.extend_from_slice(ibuf.format(comps).as_bytes());
-                out.extend_from_slice(b"] (");
-            } else {
-                out.push(b'(');
-            }
-            let base = i * comps;
-            for k in 0..comps {
-                if k > 0 {
-                    out.push(b',');
-                }
-                push_num(out, fd.values[base + k]);
-            }
-            out.push(b')');
-        }
+        out.extend_from_slice(fm.variable.as_bytes());
+        out.extend_from_slice(suffix);
         out.push(b'\n');
-    }
 
-    out.extend_from_slice(b"End ");
-    out.extend_from_slice(block_tag);
-    out.extend_from_slice(b"\n\n");
+        for i in 0..fd.ids.len() {
+            out.extend_from_slice(b"  ");
+            out.extend_from_slice(ibuf.format(fd.ids[i]).as_bytes());
+            if is_nodal {
+                let fixed = fd.fixed.as_ref().and_then(|f| f.get(i).copied()).unwrap_or(0);
+                out.push(b' ');
+                out.extend_from_slice(ibuf.format(fixed).as_bytes());
+            }
+            out.push(b' ');
+            if split.len() > 1 {
+                push_num(out, fd.values[i * comps + ci]);
+            } else if comps == 1 {
+                push_num(out, fd.values[i]);
+            } else {
+                // Widths past a vector carry their size, as the pinned files spell
+                // ORIENTATION ([4] (w, x, y, z), roadmap item 69 increment 4).
+                if comps > 3 {
+                    out.push(b'[');
+                    out.extend_from_slice(ibuf.format(comps).as_bytes());
+                    out.extend_from_slice(b"] (");
+                } else {
+                    out.push(b'(');
+                }
+                let base = i * comps;
+                for k in 0..comps {
+                    if k > 0 {
+                        out.push(b',');
+                    }
+                    push_num(out, fd.values[base + k]);
+                }
+                out.push(b')');
+            }
+            out.push(b'\n');
+        }
+
+        out.extend_from_slice(b"End ");
+        out.extend_from_slice(block_tag);
+        out.extend_from_slice(b"\n\n");
+    }
 }
 
 fn write_subpart_list(tag: &[u8], ids: &[i32], indent: &str, out: &mut Vec<u8>) {

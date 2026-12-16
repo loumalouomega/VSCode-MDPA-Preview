@@ -678,15 +678,17 @@ export function registerAllTools(server: McpServer): void {
     "mesh_frequency_response",
     {
       description:
-        "Peak response of a harmonic sweep (roadmap item 110): for every frame of a complex (real/imaginary) result series, the peak displacement amplitude and acceleration amplitude (ω²·|u|) over the whole mesh or a SubModelPart, at the frequency its label states (f=/freq= Hz, omega=, EIGENVALUE λ→√λ/2π). With stressVariable + an explicit tensor layout, also the peak von Mises amplitude sqrt(vm(re)²+vm(im)²) (stated derived quantity). eigenFrequencies annotates the nearest mode per row and flags sweep past the highest known mode. Read-only; .csv outputPath writes the peak table.",
+        "Peak response of a harmonic sweep (roadmap item 110): for every frame of a complex (real/imaginary) result series — or a modal amplitude/phase series (single DISPLACEMENT magnitudes with phase packed in REACTION, bare numeric frame labels read as angular frequency omega) — the peak displacement amplitude and acceleration amplitude (ω²·|u|) over the whole mesh or a SubModelPart, at the frequency its label states (f=/freq= Hz, omega=, EIGENVALUE λ→√λ/2π). Modal rows also carry phasePeakRad (phase of the largest component at the peak node). With stressVariable + an explicit tensor layout, also the peak von Mises amplitude sqrt(vm(re)²+vm(im)²) (stated derived quantity). eigenFrequencies annotates the nearest mode per row and flags sweep past the highest known mode. Read-only; .csv outputPath writes the peak table.",
       inputSchema: {
         path: meshPath,
-        variable: z.string().optional().describe("Complex-pair base Nodal field (auto-discovered from _REAL/_IMAG-style pairs when absent)"),
+        variable: z.string().optional().describe("Complex-pair base Nodal field (auto-discovered from _REAL/_IMAG-style pairs when absent; unpaired single field with a phase field reads as a modal amplitude/phase series)"),
+        phaseVariable: z.string().optional().describe("Phase field for a modal amplitude/phase series (default: REACTION for DISPLACEMENT)"),
         stressVariable: z.string().optional().describe("Stress tensor base field for von Mises peaks (requires layout)"),
         regions: z.array(z.string()).optional().describe("SubModelPart paths to peak over (default: whole mesh)"),
         layout: z.union([z.literal("full3x3"), z.literal("full2x2"), z.record(z.string(), z.number())]).optional().describe("Tensor layout for von Mises (never inferred)"),
         shear: z.enum(["tensor", "engineering"]).optional(),
         eigenFrequencies: z.array(z.number()).optional().describe("Known eigenfrequencies [Hz] for nearest-mode annotation"),
+        frequencies: z.array(z.number()).optional().describe("Explicit sweep frequencies [Hz], one per frame in order (VTK series labels are step numbers, not times)"),
         outputPath: z.string().optional().describe("Write the peak table as .csv"),
       },
     },

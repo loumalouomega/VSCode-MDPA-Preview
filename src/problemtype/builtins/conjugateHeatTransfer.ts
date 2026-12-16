@@ -8,8 +8,9 @@
  * (the Buoyancy settings, thermally on `FluidThermalModelPart`) and a
  * `solid_domain_solver_settings.thermal_solver_settings`, plus
  * `coupling_settings` with the two interface lists, a modeler list importing
- * both meshes and copying the fluid connectivity into `FluidThermalModelPart`,
- * and one mesh plus one materials file per domain.
+ * both meshes (the fluid mesh twice: into `FluidModelPart` and, for its
+ * thermal solver, into `FluidThermalModelPart`), and one mesh plus one
+ * materials file per domain.
  *
  * Composed from the Buoyancy and Convection-Diffusion built-ins rather than
  * copied: the fluid side keeps Buoyancy's ids (fluid fields unprefixed, thermal
@@ -203,6 +204,15 @@ export const conjugateHeatTransfer = defineProblemtype(decl, {
     const solidCtx = ctx.domains!.solid;
     const fluidSettings = (await buoyancy.solverSettings(v, fluidCtx)) as JsonObject;
     (fluidSettings.thermal_solver_settings as JsonObject).model_part_name = FLUID_THERMAL_MODEL_PART;
+    // Buoyancy rooted the thermal problem domain at its own thermal part
+    // name; re-root it at the fluid-thermal copy this solverSettings uses.
+    const thermalDomain = (fluidSettings.thermal_solver_settings as JsonObject).problem_domain_sub_model_part_list as string[] | undefined;
+    if (thermalDomain) {
+      (fluidSettings.thermal_solver_settings as JsonObject).problem_domain_sub_model_part_list = thermalDomain.map((p) => {
+        const dot = p.indexOf(".");
+        return dot < 0 ? FLUID_THERMAL_MODEL_PART : `${FLUID_THERMAL_MODEL_PART}.${p.slice(dot + 1)}`;
+      });
+    }
     const solidValues: Record<string, JsonValue> = {
       ...unprefixValues(v, S),
       timeStep: v.timeStep,
@@ -257,12 +267,29 @@ export const conjugateHeatTransfer = defineProblemtype(decl, {
       outputs.vtk_output = [fluidOut, solidOut];
     }
 
+    // The thermal copy is a ConnectivityPreserveModeler clone of the fluid
+    // mesh, with reference element/condition names so entities (and their
+    // SubModelPart membership, which the mortar mappers need on the
+    // interface) are duplicated. The clone is load-bearing twice over: it
+    // shares NODES (velocity/temperature) and it shares the ProcessInfo
+    // pointer — ConjugateHeatTransferSolver.AdvanceInTime advances only the
+    // fluid part and assumes the thermal part sees the same TIME/DELTA_TIME.
+    // A direct second import leaves DELTA_TIME = 0 on the thermal part and
+    // the transient solve NaNs every free DOF (verified live on Kratos
+    // 10.4.3). Reference names assume simplicial elements (the CAD meshers'
+    // output); a quad/hex fluid mesh needs its own node counts here.
+    const dim = ctx.domainSize;
     pp.modelers = [
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: fluidCtx.mdpaStem, model_part_name: FLUID_MODEL_PART } },
       { name: "Modelers.KratosMultiphysics.ImportMDPAModeler", parameters: { input_filename: ctx.domains!.solid.mdpaStem, model_part_name: SOLID_MODEL_PART } },
       {
         name: "Modelers.KratosMultiphysics.ConnectivityPreserveModeler",
-        parameters: { origin_model_part_name: FLUID_MODEL_PART, destination_model_part_name: FLUID_THERMAL_MODEL_PART },
+        parameters: {
+          origin_model_part_name: FLUID_MODEL_PART,
+          destination_model_part_name: FLUID_THERMAL_MODEL_PART,
+          reference_element: `Element${dim}D${dim + 1}N`,
+          reference_condition: dim === 3 ? "SurfaceCondition3D3N" : "LineCondition2D2N",
+        },
       },
     ];
     return pp;

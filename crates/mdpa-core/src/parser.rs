@@ -69,6 +69,80 @@ pub struct ParsedField {
     pub fixed: Option<Vec<u8>>,
 }
 
+/// Fold per-component nodal blocks (`VAR_X`, `VAR_Y`, `VAR_Z` — the spelling
+/// Kratos's own MDPA writer emits, and the only one its 10.4.x reader accepts
+/// for nodal vectors) back into one vector field. Mirrors the TS parser's
+/// `foldComponentFields` exactly: a group folds only when the unsuffixed
+/// variable is absent, every component is present, and all share kind, ids
+/// and length; anything else is left untouched.
+fn fold_component_fields(fields: Vec<ParsedField>) -> Vec<ParsedField> {
+    use std::collections::HashMap;
+    let by_variable: HashMap<&str, usize> = fields
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.variable.as_str(), i))
+        .collect();
+    let mut consumed = vec![false; fields.len()];
+    let mut out: Vec<ParsedField> = Vec::with_capacity(fields.len());
+    for i in 0..fields.len() {
+        if consumed[i] {
+            continue;
+        }
+        let first = &fields[i];
+        let base = first.variable.strip_suffix("_X");
+        let mut folded = false;
+        if let Some(base_name) = base {
+            if first.kind == "Nodal" && first.components == 1 && !by_variable.contains_key(base_name) {
+                let idx_y = by_variable.get(format!("{base_name}_Y").as_str()).copied();
+                let idx_z = by_variable.get(format!("{base_name}_Z").as_str()).copied();
+                let group: Option<Vec<usize>> = match (idx_y, idx_z) {
+                    (Some(y), Some(z)) => Some(vec![i, y, z]),
+                    (Some(y), None) => Some(vec![i, y]),
+                    _ => None,
+                };
+                if let Some(group) = group {
+                    let same = group.iter().all(|&g| {
+                        let p = &fields[g];
+                        p.kind == "Nodal" && p.components == 1 && p.ids == first.ids
+                    });
+                    if same {
+                        let comps = group.len();
+                        let mut values = vec![0.0_f64; first.ids.len() * comps];
+                        for (ci, &g) in group.iter().enumerate() {
+                            for r in 0..first.ids.len() {
+                                values[r * comps + ci] = fields[g].values[r];
+                            }
+                        }
+                        out.push(ParsedField {
+                            kind: "Nodal",
+                            variable: base_name.to_string(),
+                            components: comps,
+                            ids: first.ids.clone(),
+                            values,
+                            fixed: first.fixed.clone(),
+                        });
+                        for &g in &group {
+                            consumed[g] = true;
+                        }
+                        folded = true;
+                    }
+                }
+            }
+        }
+        if !folded {
+            out.push(ParsedField {
+                kind: fields[i].kind,
+                variable: fields[i].variable.clone(),
+                components: fields[i].components,
+                ids: fields[i].ids.clone(),
+                values: fields[i].values.clone(),
+                fixed: fields[i].fixed.clone(),
+            });
+        }
+    }
+    out
+}
+
 struct StagingSubModelPart {
     name: String,
     path: String,
@@ -1017,6 +1091,16 @@ impl MdpaParser {
                 fixed: if f.is_nodal { Some(f.fixed) } else { None },
             });
         }
+        let fields = fold_component_fields(fields);
+        let field_metas: Vec<FieldMeta> = fields
+            .iter()
+            .map(|f| FieldMeta {
+                kind: f.kind.to_string(),
+                variable: f.variable.clone(),
+                components: f.components,
+                has_fixed: f.fixed.is_some(),
+            })
+            .collect();
 
         // Bounds + dimensionality (computed from f32 coords, matching TS Float32Array)
         let mut is_3d = false;

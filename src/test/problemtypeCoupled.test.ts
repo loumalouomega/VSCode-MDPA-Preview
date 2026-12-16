@@ -177,7 +177,14 @@ test("buoyancy: thermally-coupled nested settings, Boussinesq process and two ma
   assert.equal(pp.solver_settings.fluid_solver_settings.solver_type, "Monolithic");
   assert.deepEqual(pp.solver_settings.fluid_solver_settings.model_import_settings, { input_type: "use_input_model_part" });
   assert.equal(pp.solver_settings.thermal_solver_settings.material_import_settings.materials_filename, "BuoyancyMaterials.json");
-  assert.deepEqual(pp.solver_settings.thermal_solver_settings.problem_domain_sub_model_part_list, ["ThermalModelPart.Fluid"]);
+  assert.deepEqual(pp.solver_settings.thermal_solver_settings.problem_domain_sub_model_part_list, ["ThermalModelPartThermal.Fluid"]);
+  assert.equal(pp.solver_settings.thermal_solver_settings.model_part_name, "ThermalModelPartThermal");
+  // Both nested solvers read the shared model part, so a modeler must import
+  // the mesh into it — without one the materials read fails at solve time.
+  assert.deepEqual(pp.modelers, [{
+    name: "Modelers.KratosMultiphysics.ImportMDPAModeler",
+    parameters: { input_filename: "cavity", model_part_name: "ThermalModelPart" },
+  }]);
   const constraints = pp.processes.constraints_process_list.map((p: { process_name: string }) => p.process_name);
   assert.ok(constraints.includes("ApplyBoussinesqForceProcess"));
   assert.ok(constraints.includes("AssignScalarVariableProcess"));
@@ -186,7 +193,10 @@ test("buoyancy: thermally-coupled nested settings, Boussinesq process and two ma
   assert.ok(extra, "the second materials file is written");
   const doc = JSON.parse(extra!.content);
   assert.equal(doc.properties.length, 1);
-  assert.equal(doc.properties[0].model_part_name, "ThermalModelPart");
+  assert.equal(doc.properties[0].model_part_name, "ThermalModelPartThermal");
+  // Thermal processes act on the thermal copy, fluid ones on the fluid part.
+  const tempProc = pp.processes.constraints_process_list.find((p: { Parameters?: { variable_name?: string } }) => p.Parameters?.variable_name === "TEMPERATURE");
+  assert.equal(tempProc.Parameters.model_part_name, "ThermalModelPartThermal.FluidWall");
   assert.equal(doc.properties[0].Material.Variables.CONDUCTIVITY, 0.024);
 });
 
@@ -318,11 +328,23 @@ test("conjugate heat transfer: fluid and solid domains, modelers and coupling in
   assert.equal(ss.coupling_settings.max_iteration, 10);
   // GiD imports both meshes through modelers and copies the fluid connectivity for its thermal solver.
   assert.deepEqual(pp.modelers.map((m: { name: string }) => m.name.split(".").pop()), ["ImportMDPAModeler", "ImportMDPAModeler", "ConnectivityPreserveModeler"]);
+  // The thermal copy is a connectivity-preserving clone (shared nodes and
+  // ProcessInfo — a second import leaves DELTA_TIME at 0 and NaNs) with
+  // reference entities so conditions land on the interface submodelpart.
+  assert.equal(pp.modelers[2].parameters.origin_model_part_name, "FluidModelPart");
+  assert.equal(pp.modelers[2].parameters.destination_model_part_name, "FluidThermalModelPart");
+  assert.equal(pp.modelers[2].parameters.reference_element, "Element3D4N");
+  assert.equal(pp.modelers[2].parameters.reference_condition, "SurfaceCondition3D3N");
   assert.equal(pp.modelers[0].parameters.input_filename, "plate_Fluid");
   assert.equal(pp.modelers[1].parameters.input_filename, "plate_Solid");
   // Fluid thermal processes act on the thermal copy; solid ones stay in their own lists.
   const fluidIface = pp.processes.fluid_constraints_process_list.find((p: { python_module: string }) => p.python_module === "apply_thermal_face_process");
   assert.equal(fluidIface.Parameters.model_part_name, "FluidThermalModelPart.FluidWall");
+  // The interface ambient must serialise as a JSON double: plain
+  // JSON.stringify(0.0) is the int literal 0, which ApplyThermalFaceProcess
+  // rejects (IsDouble check); parametersJson forces the .0 suffix.
+  assert.equal(fluidIface.Parameters.ambient_temperature, 0);
+  assert.ok(out.projectParameters.includes('"ambient_temperature": 0.0'));
   assert.ok(pp.processes.fluid_constraints_process_list.some((p: { process_name: string }) => p.process_name === "ApplyBoussinesqForceProcess"));
   const solid = pp.processes.solid_constraints_process_list;
   assert.deepEqual(solid.map((p: { Parameters: { model_part_name: string } }) => p.Parameters.model_part_name), ["ThermalModelPart.SolidWall", "ThermalModelPart.SolidWall"]);

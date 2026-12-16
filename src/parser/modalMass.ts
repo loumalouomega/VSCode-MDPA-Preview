@@ -18,6 +18,8 @@
  * Pure module: no vscode / DOM imports.
  */
 
+import { decompositionFor } from "./cellDecomposition";
+import { freeQuietly, loadMdpaWasm, wasmOrFallback, type WasmModalMassHandle } from "./mdpaWasm";
 import { elementMeasures } from "./selectCells";
 import type { FieldData, MdpaModel } from "./types";
 import type { SeriesStep } from "./fieldSeries";
@@ -81,8 +83,18 @@ export function modeFrequencyHz(label: string | undefined): number | undefined {
   return v;
 }
 
+function densityLookup(model: MdpaModel, densityOverride?: number) {
+  return (propertyId: number | undefined): number | undefined => {
+    if (propertyId === undefined) return densityOverride;
+    const set = (model.properties ?? []).find((p) => p.id === propertyId);
+    const v = set?.variables.DENSITY;
+    if (v?.kind === "number" && v.value > 0) return v.value;
+    return densityOverride;
+  };
+}
+
 /** Lumped nodal masses (nodeId → mass) from element measures × per-element density. */
-export function lumpedNodalMasses(
+export function lumpedNodalMassesTs(
   model: MdpaModel,
   densityOverride?: number
 ): { masses: Map<number, number>; total: number; source: string } {
@@ -92,13 +104,7 @@ export function lumpedNodalMasses(
       `Effective modal mass needs a 3D mesh (element measures are ${dimension === 2 ? "areas" : dimension === 1 ? "lengths" : "nothing"} here, not volumes).`
     );
   }
-  const densityOf = (propertyId: number | undefined): number | undefined => {
-    if (propertyId === undefined) return densityOverride;
-    const set = (model.properties ?? []).find((p) => p.id === propertyId);
-    const v = set?.variables.DENSITY;
-    if (v?.kind === "number" && v.value > 0) return v.value;
-    return densityOverride;
-  };
+  const densityOf = densityLookup(model, densityOverride);
   const masses = new Map<number, number>();
   let total = 0;
   let fromProps = false;
@@ -126,31 +132,86 @@ export function lumpedNodalMasses(
   return { masses, total, source: fromProps ? "Properties DENSITY" : "supplied density" };
 }
 
-/** The effective-mass table for a set of mode shapes on one mesh. */
-export function modalMassTable(
-  model: MdpaModel,
-  modes: ModeFrameInput[],
-  opts: ModalMassOptions = {}
-): { totalMass: number; densitySource: string; rows: ModeMassRow[]; warnings: string[] } {
-  const { masses, total, source } = lumpedNodalMasses(model, opts.density);
+function prepareWasm(model: MdpaModel, density?: number, recordOrder = false) {
+  const Ctor = loadMdpaWasm()?.WasmModalMass;
+  if (!Ctor) return undefined;
+  const blocks = model.blocks.filter(b => b.kind === "Elements");
+  const handle = new Ctor(model.nodeIds, model.coords, blocks.reduce((n, b) => n + b.count, 0), recordOrder);
+  let ready = false;
+  try {
+    const densityOf = densityLookup(model, density);
+    for (const b of blocks) {
+      const { corners, tets } = decompositionFor(b.vtkCellType);
+      if (!tets) continue;
+      const densities = new Float64Array(b.count);
+      for (let i = 0; i < b.count; i++) densities[i] = densityOf(b.propertyIds?.[i]) ?? NaN;
+      if (!handle.block(b.entityIds, b.connectivity, b.stride, corners, Uint32Array.from(tets.flat()), densities)) return undefined;
+    }
+    const total = handle.finish();
+    if (!(total > 0)) return undefined;
+    ready = true;
+    return { handle, total, source: density === undefined ? "Properties DENSITY" : "supplied density" };
+  } finally {
+    if (!ready) freeQuietly(handle);
+  }
+}
+
+export function lumpedNodalMasses(model: MdpaModel, density?: number) {
+  const fallback = () => lumpedNodalMassesTs(model, density);
+  return wasmOrFallback(() => {
+    const prepared = prepareWasm(model, density, true);
+    if (!prepared) return fallback();
+    const { handle, total, source } = prepared;
+    try {
+      const entries = handle.entries();
+      const masses = new Map<number, number>();
+      for (let i = 0; i < entries.length; i += 2) masses.set(entries[i], entries[i + 1]);
+      return { masses, total, source };
+    } finally { freeQuietly(handle); }
+  }, fallback);
+}
+
+function projectTs(masses: Map<number, number>, f: FieldData) {
+  const w = f.components;
+  let q = 0;
+  const gamma: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < f.ids.length; i++) {
+    const m = masses.get(f.ids[i]) ?? 0;
+    if (m === 0) continue;
+    const phi = [f.values[i * w] ?? 0, w > 1 ? f.values[i * w + 1] : 0, w > 2 ? f.values[i * w + 2] : 0];
+    q += m * (phi[0] * phi[0] + phi[1] * phi[1] + phi[2] * phi[2]);
+    gamma[0] += m * phi[0];
+    gamma[1] += m * phi[1];
+    gamma[2] += m * phi[2];
+  }
+  return [q, ...gamma];
+}
+
+// Keep one mass vector and reduce each mode before loading the next frame.
+function accumulator(model: MdpaModel, opts: ModalMassOptions, accelerate: boolean) {
+  const prepared = accelerate ? wasmOrFallback(() => prepareWasm(model, opts.density), () => undefined) : undefined;
+  let handle: WasmModalMassHandle | undefined = prepared?.handle;
+  let fallback: ReturnType<typeof lumpedNodalMasses> | undefined;
+  const reference = () => fallback ??= lumpedNodalMassesTs(model, opts.density);
+  const { total, source } = prepared ?? reference();
+  const close = () => { freeQuietly(handle); handle = undefined; };
+  function project(field: FieldData) {
+    if (handle) {
+      const active = handle;
+      const values = wasmOrFallback(() => active.project(field.ids, field.values, field.components), () => undefined);
+      if (values?.length === 4) return values;
+      close();
+    }
+    return projectTs(reference().masses, field);
+  }
   const tol = opts.normalisationTolerance ?? 0.25;
   const threshold = opts.threshold ?? 0.9;
   const margin = opts.bandMargin ?? 0.1;
   const loaded = opts.loadedDirections ?? (["x", "y", "z"] as const);
-  const rows: ModeMassRow[] = modes.map((mode) => {
-    const f = mode.field;
-    const w = f.components;
-    let q = 0;
-    const gamma: [number, number, number] = [0, 0, 0];
-    for (let i = 0; i < f.ids.length; i++) {
-      const m = masses.get(f.ids[i]) ?? 0;
-      if (m === 0) continue;
-      const phi = [f.values[i * w] ?? 0, w > 1 ? f.values[i * w + 1] : 0, w > 2 ? f.values[i * w + 2] : 0];
-      q += m * (phi[0] * phi[0] + phi[1] * phi[1] + phi[2] * phi[2]);
-      gamma[0] += m * phi[0];
-      gamma[1] += m * phi[1];
-      gamma[2] += m * phi[2];
-    }
+  const rows: ModeMassRow[] = [];
+  function row(mode: ModeFrameInput): ModeMassRow {
+    const [q, x, y, z] = project(mode.field);
+    const gamma = [x, y, z];
     const frequencyHz = modeFrequencyHz(mode.label);
     const inBand =
       opts.band !== undefined && frequencyHz !== undefined
@@ -178,7 +239,15 @@ export function modalMassTable(
       fraction: [eff[0] / total, eff[1] / total, eff[2] / total],
       inBand,
     };
-  });
+  }
+  return {
+    add(mode: ModeFrameInput) { rows.push(row(mode)); },
+    finish: () => summarize(rows, total, source, loaded, threshold),
+    close,
+  };
+}
+
+function summarize(rows: ModeMassRow[], total: number, source: string, loaded: readonly ("x" | "y" | "z")[], threshold: number) {
   const cumulative: [number, number, number] = [0, 0, 0];
   for (const r of rows) {
     if (r.fraction) {
@@ -199,6 +268,22 @@ export function modalMassTable(
     }
   }
   return { totalMass: total, densitySource: source, rows, warnings };
+}
+
+function evaluate(model: MdpaModel, modes: ModeFrameInput[], opts: ModalMassOptions, accelerate: boolean) {
+  const scan = accumulator(model, opts, accelerate);
+  try {
+    for (const mode of modes) scan.add(mode);
+    return scan.finish();
+  } finally { scan.close(); }
+}
+
+export function modalMassTableTs(model: MdpaModel, modes: ModeFrameInput[], opts: ModalMassOptions = {}) {
+  return evaluate(model, modes, opts, false);
+}
+
+export function modalMassTable(model: MdpaModel, modes: ModeFrameInput[], opts: ModalMassOptions = {}) {
+  return evaluate(model, modes, opts, true);
 }
 
 export interface ModalMassSpec {
@@ -232,41 +317,36 @@ export async function collectModalMass(
   opts: ModalMassScanOptions = {}
 ): Promise<ModalMassResult & { variable?: string }> {
   if (steps.length === 0) throw new Error("No frames to evaluate as modes.");
-  let base: MdpaModel | undefined;
-  const inputs: ModeFrameInput[] = [];
-  let variable: string | undefined;
-  for (let i = 0; i < steps.length; i++) {
-    if (opts.signal?.aborted) {
-      return { densitySource: "", modes: [], warnings: [], cancelled: true, ...(variable ? { variable } : {}) };
+  let scan: ReturnType<typeof accumulator> | undefined;
+  try {
+    let variable: string | undefined;
+    for (let i = 0; i < steps.length; i++) {
+      if (opts.signal?.aborted) {
+        return { densitySource: "", modes: [], warnings: [], cancelled: true, ...(variable ? { variable } : {}) };
+      }
+      const st = steps[i];
+      opts.onProgress?.(i, steps.length, st.label);
+      const model = await st.load(opts.signal);
+      const field = pickModeField(model, spec.variable);
+      if (!field) {
+        throw new Error(
+          spec.variable
+            ? `Frame "${st.label}" has no Nodal vector field "${spec.variable}".`
+            : `Frame "${st.label}" carries no Nodal vector field to read as a mode shape.`
+        );
+      }
+      variable = field.variable;
+      scan ??= accumulator(model, spec, true);
+      scan.add({ label: st.label, frameIndex: st.frameIndex, field });
     }
-    const st = steps[i];
-    opts.onProgress?.(i, steps.length, st.label);
-    const model = await st.load(opts.signal);
-    base = base ?? model;
-    const field = pickModeField(model, spec.variable);
-    if (!field) {
-      throw new Error(
-        spec.variable
-          ? `Frame "${st.label}" has no Nodal vector field "${spec.variable}".`
-          : `Frame "${st.label}" carries no Nodal vector field to read as a mode shape.`
-      );
-    }
-    variable = field.variable;
-    inputs.push({ label: st.label, frameIndex: st.frameIndex, field });
-  }
-  const table = modalMassTable(base!, inputs, {
-    ...(spec.density !== undefined ? { density: spec.density } : {}),
-    ...(spec.band ? { band: spec.band } : {}),
-    ...(spec.bandMargin !== undefined ? { bandMargin: spec.bandMargin } : {}),
-    ...(spec.threshold !== undefined ? { threshold: spec.threshold } : {}),
-    ...(spec.loadedDirections ? { loadedDirections: spec.loadedDirections } : {}),
-  });
-  return {
-    totalMass: table.totalMass,
-    densitySource: table.densitySource,
-    modes: table.rows,
-    warnings: table.warnings,
-    cancelled: false,
-    ...(variable ? { variable } : {}),
-  };
+    const table = scan!.finish();
+    return {
+      totalMass: table.totalMass,
+      densitySource: table.densitySource,
+      modes: table.rows,
+      warnings: table.warnings,
+      cancelled: false,
+      ...(variable ? { variable } : {}),
+    };
+  } finally { scan?.close(); }
 }

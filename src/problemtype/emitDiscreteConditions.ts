@@ -442,6 +442,12 @@ export function emitDiscreteConditions(
       // emitted point-load conditions (roadmap item 110). No process rewrites
       // it: the values live in the case mesh. Lumped masses need a density
       // (Properties or the condition's override) — lumpedNodalMasses refuses.
+      // The load covers EVERY node's lumped mass, not only the assigned
+      // part's: in the relative frame the whole body accelerates, and loads
+      // placed only on the (fixed) support nodes are invisible to a modal
+      // superposition (their eigenvector rows are zero) and carry only the
+      // support layer's tributary mass. The assigned part authors the
+      // axis/amplitude; the sibling still hangs under it.
       const axisName = asStr(req.values.axis) ?? "z";
       const axisIdx = axisName === "x" ? 0 : axisName === "y" ? 1 : axisName === "z" ? 2 : -1;
       if (axisIdx < 0) throw new Error(`Base excitation on "${req.smpPath}": axis must be x, y or z, not "${axisName}".`);
@@ -460,7 +466,8 @@ export function emitDiscreteConditions(
       let maxCond = 0;
       for (const b of output.blocks) if (b.kind === "Conditions") for (const e of b.entityIds) maxCond = Math.max(maxCond, e);
       nextId = Math.max(nextId, maxCond + 1);
-      const ids = nodes.map(() => nextId++);
+      const allNodes = Array.from(output.nodeIds);
+      const ids = allNodes.map(() => nextId++);
       const block: EntityBlock = {
         kind: "Conditions",
         name: `PointLoadCondition${opts.domainSize}D1N`,
@@ -468,16 +475,17 @@ export function emitDiscreteConditions(
         stride: 1,
         entityIds: Int32Array.from(ids),
         propertyIds: Int32Array.from(ids.map(() => 0)),
-        connectivity: Int32Array.from(nodes),
+        connectivity: Int32Array.from(allNodes),
       };
-      // Merge POINT_LOAD rows (existing rows keep their values off these ids).
+      // Merge POINT_LOAD rows: the inertial load ADDS to any existing row on
+      // the node (an authored point load there still applies).
       const prev = output.fields.find((f) => f.kind === "Nodal" && f.variable === "POINT_LOAD");
       const byId = new Map<number, number[]>();
       if (prev) for (let i = 0; i < prev.ids.length; i++) byId.set(prev.ids[i], [...prev.values.subarray(i * prev.components, (i + 1) * prev.components)]);
-      for (const id of nodes) {
+      for (const id of allNodes) {
         const m = masses.get(id) ?? 0;
-        const v = [0, 0, 0];
-        v[axisIdx] = -m * accel;
+        const v = byId.get(id) ?? [0, 0, 0];
+        v[axisIdx] += -m * accel;
         byId.set(id, v);
       }
       const mergedIds = Int32Array.from([...byId.keys()].sort((a, b) => a - b));
@@ -488,7 +496,7 @@ export function emitDiscreteConditions(
         : [...output.fields, { kind: "Nodal" as const, variable: "POINT_LOAD", components: 3, ids: mergedIds, values: mergedVals }];
       const parts = insertUnder(output.subModelParts, parentPathOf(req.smpPath), {
         name: `${part.name}BaseExcitation`,
-        nodeIds: Int32Array.from(nodes),
+        nodeIds: Int32Array.from(allNodes),
         elementIds: new Int32Array(0),
         conditionIds: Int32Array.from(ids),
         geometryIds: new Int32Array(0),

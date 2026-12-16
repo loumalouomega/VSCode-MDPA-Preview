@@ -236,7 +236,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 ### Blocked — Kratos run
 
 - **24** — Symmetry expansion against a full solve: a quarter-plate result mirrored twice matches a full-plate solve at shared nodes (displacement sign rule checked component by component); a revolved axisymmetric pipe shows hoop-constant fields; a pick on any copy names the source node.
-- **29** — Restart: a structural case continued from a stopped run reaches the same final displacement as an uninterrupted run within solver tolerance, the `.rest` layout and key names match the pinned Kratos, and the receipt records `restartedFrom`.
 - **46** — ALE quality: on the Mok FSI tutorial result the analysis reports no inverted element and a worst relative quality above zero.
 - **55** — Contact: two blocks with non-matching interface meshes tied together reproduce the single-block displacement under tension within 2 %, and a Hertz contact matches its closed form.
 - **56** — Time-dependent values: a point load ramped linearly from 0 to P over the case produces a tip displacement history linear in time for a linear static sequence, and a table-driven case runs through the generated documents.
@@ -265,7 +264,7 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **23** — VS Code-hosted behaviour of the hanging-node overlay, Data table Constraints kind and Inspect constraint lines (Chromium-verified 2026-10-27; no integration harness drove them in VS Code).
 - **25** — VS Code-hosted verification of Quantity Across Runs (tree and QuickPick flow not driven under VS Code) and of the Evaluation table's timeline-scrub behaviour.
 - **27** — Sidebar expressions/parameters forms driven in VS Code (Chromium `check-case-expressions.mjs` delivered; the recorded cost is the loss of the number spinner) and the documented sidebar polish.
-- **29** (remainder) — The Restart card's Choose run… QuickPick driven under VS Code.
+- **29** (remainder) — The Restart card's Choose run… QuickPick driven under VS Code (the solver-run half verified 2026-12-10 — see [Roadmap notes](./roadmap-notes.md)).
 - **48** — Mode animation and complex-result views in a packaged VS Code session on the eigen tutorial (browser-verified on a simulated model; the GiD binary reader fix is pinned against a committed solver-written fixture).
 - **60** — Element/condition labels in VS Code (delivered 2026-11-10, Chromium only): on a 1 M-element mesh the label pass stays within one frame budget at every zoom.
 - **62** (remainder) — MP4 encoder probing in KKSS's Electron host (desktop and code-server browsers browser-verified 2026-12-11 on both renderers; where H.264 is unavailable the option must be hidden with the reason).

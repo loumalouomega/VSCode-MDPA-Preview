@@ -102,6 +102,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `s_eigenMaxIteration` | Iter. máx. | int | `1000` |  |  |
 | `s_eigenTolerance` | Tolerancia | number | `0.000001` |  |  |
 | `s_eigenSolver` | Solver de autovalores | enum | `"eigen_eigensystem"` |  | eigen_eigensystem, spectra_sym_g_eigs_shift, dense_eigensolver, power_iteration_eigenvalue_solver, power_iteration_highest_eigenvalue_solver |
+| `s_eigenShift` | Shift σ (ω² units) | number | `1000000` |  |  |
 | `s_eigenModalDecomposition` | Calcular descomposición modal | bool | `false` |  |  |
 | `s_eigenNormalizeEigenvectors` | Normalizar autovectores con la matriz de masa | bool | `false` |  |  |
 | `s_linearSolver` | Solver | enum | `"automatic"` |  | automatic, LinearSolversApplication.sparse_lu, cg, bicgstab |

@@ -15,6 +15,7 @@
 import { FieldData, MdpaModel } from "./types";
 import { sampleNodalFieldAt } from "./meshCompare";
 import { componentColumnNames } from "./dataTable";
+import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 import { fieldUnitLabel } from "./fieldDimensions";
 
 export type Vec3 = [number, number, number];
@@ -291,6 +292,14 @@ export function probeIntegrationPointsAlongPath(
   model: MdpaModel,
   params: ProbeParams
 ): ProbeResult & { reduction: "nearestGaussPoint" } {
+  return integrationProbe(model, params, true);
+}
+
+export function probeIntegrationPointsAlongPathTs(model: MdpaModel, params: ProbeParams) {
+  return integrationProbe(model, params, false);
+}
+
+function integrationProbe(model: MdpaModel, params: ProbeParams, accelerate: boolean): ProbeResult & { reduction: "nearestGaussPoint" } {
   const gp = model.integrationFields?.find((f) => f.variable === params.variable);
   if (!gp) {
     throw new Error(`No integration-point field named "${params.variable}".`);
@@ -299,7 +308,11 @@ export function probeIntegrationPointsAlongPath(
     throw new Error(`Integration-point field "${params.variable}" has no world coordinates.`);
   }
   const { positions, distances, length } = samplePolyline(params.points, params.samples ?? 101);
-  const nGp = Math.floor(gp.coords.length / 3);
+  const coords = gp.coords;
+  const nGp = Math.floor(coords.length / 3);
+  // Amortize building the index over enough queries.
+  const nearest = accelerate && distances.length >= 100 && nGp >= 1024 ? loadMdpaWasm()?.nearestGauss : undefined;
+  const indices = nearest ? wasmOrFallback(() => nearest(coords, positions), () => undefined) : undefined;
   const c = Math.max(1, gp.components);
   const b = model.bounds;
   const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
@@ -323,9 +336,9 @@ export function probeIntegrationPointsAlongPath(
       });
       continue;
     }
-    let bestIdx = -1;
+    let bestIdx = indices?.[i] ?? -1;
     let bestDist2 = Infinity;
-    for (let g = 0; g < nGp; g++) {
+    if (!indices) for (let g = 0; g < nGp; g++) {
       const dx = gp.coords[g * 3] - px;
       const dy = gp.coords[g * 3 + 1] - py;
       const dz = gp.coords[g * 3 + 2] - pz;

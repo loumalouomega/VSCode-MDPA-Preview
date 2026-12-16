@@ -139,6 +139,16 @@ export class WasmMetricsMesh {
     constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
 }
 
+export class WasmModalMass {
+    free(): void;
+    [Symbol.dispose](): void;
+    block(ids: Int32Array | number[], conn: Int32Array | number[], stride: number, corners: number, tets: Uint32Array | number[], densities: Float64Array | number[]): boolean;
+    entries(): Float64Array;
+    finish(): number;
+    constructor(ids: Int32Array | number[], coords: Float32Array | number[], count: number, record_order: boolean);
+    project(ids: Int32Array | number[], values: Float64Array | number[], width: number): Float64Array;
+}
+
 /**
  * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
  * in the constructor (blocks pre-classified by TS, PLY scalar field names),
@@ -342,6 +352,8 @@ export class WasmVtkXmlWriter {
  * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
  */
 export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
+
+export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
 
 /**
  * Parse an entire UTF-8 MDPA buffer in one shot.

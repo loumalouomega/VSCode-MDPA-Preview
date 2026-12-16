@@ -129,10 +129,98 @@ CONDITIONS = [
                   },
               },
               help="The body boundary whose trailing edge sheds the wake (2D cases).", category="other", icon="ptSolver"),
+    condition("wake3d", "Wake trailing edge (3D)", list="list_other_processes", target="any",
+              fields=[field("shedLength", "Shed wake length", "number", default=5),
+                      field("shedElementSize", "Shed wake element size", "number", default=0.25),
+                      field("shedGrowFactor", "Shed wake grow factor", "number", default=1.05),
+                      field("wakeOffset", "Wake offset ε", "number", default=0.0001, advanced=True)],
+              process_template={
+
+              },
+              help="Trailing-edge line/points part shedding the 3D wake. Carries no process of its own: generation injects define_wake into the far-field process. The shed surface is offset eps below the trailing-edge plane (z up) so the elements below the trailing edge classify as Kutta, not wake.", category="other", icon="ptSolver", no_process=True),
+    condition("wakeUpper", "Wake upper surface", list="list_other_processes", target="surface",
+              fields=[],
+              process_template={
+
+              },
+              help="Wing upper surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver", no_process=True),
+    condition("wakeLower", "Wake lower surface", list="list_other_processes", target="surface",
+              fields=[],
+              process_template={
+
+              },
+              help="Wing lower surface part for the 3D wake operation (also a skin part).", category="other", icon="ptSolver", no_process=True),
+    condition("wakeRoot", "Wake root points", list="list_other_processes", target="any",
+              fields=[],
+              process_template={
+
+              },
+              help="Root points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver", no_process=True),
+    condition("wakeTip", "Wake tip points", list="list_other_processes", target="any",
+              fields=[],
+              process_template={
+
+              },
+              help="Tip points/cap part for the 3D wake operation (optional).", category="other", icon="ptSolver", no_process=True),
 ]
 
 MATERIAL_LAWS = [
 ]
+
+def _dotted(ctx, smp_path):
+    return ctx["model_part_name"] + "." + smp_path.replace("/", ".")
+
+
+def post_process(pp, ctx):
+    """Injects define_wake into the far-field process when a 3D wake trailing
+    edge is assigned (mirrors the TypeScript builtin)."""
+    assignments = ctx.get("assignments") or []
+    wakes = [a for a in assignments if a.get("conditionId") == "wake3d"]
+    if not wakes:
+        return pp
+    if len(wakes) > 1:
+        raise ValueError("Potential Flow: only one 3D wake (trailing-edge part) is supported per case.")
+    wake = wakes[0]
+    if not any(a.get("conditionId") == "farField" for a in assignments):
+        raise ValueError("Potential Flow: the 3D wake needs a Far field assignment \u2014 its process carries the wake operation.")
+    constraints = (pp.get("processes") or {}).get("constraints_process_list") or []
+    proc = next((p for p in constraints
+                 if isinstance(p, dict) and p.get("python_module") == "apply_far_field_and_wake_process"), None)
+    if proc is None:
+        raise ValueError("Potential Flow: far-field process not found in the generated document; cannot attach the 3D wake.")
+    params = proc.setdefault("Parameters", {})
+
+    def part_of(cid):
+        a = next((x for x in assignments if x.get("conditionId") == cid), None)
+        return _dotted(ctx, a["smpPath"]) if a else None
+
+    values = wake.get("values") or {}
+
+    def num(key, default):
+        v = values.get(key)
+        return default if v is None else v
+
+    wp = {
+        "body_model_part_name": (ctx["parts_model_parts"][0]
+                                 if ctx.get("parts_model_parts") else ctx["model_part_name"]),
+        "trailing_edge_model_part_name": _dotted(ctx, wake["smpPath"]),
+    }
+    for key, cid in (("upper_surface_model_part_name", "wakeUpper"),
+                     ("lower_surface_model_part_name", "wakeLower"),
+                     ("root_points_model_part_name", "wakeRoot"),
+                     ("tip_points_model_part_name", "wakeTip")):
+        part = part_of(cid)
+        if part:
+            wp[key] = part
+    wp["wake_translation_direction"] = [0, 0, -num("wakeOffset", 0.0001)]
+    wp["shed_wake_length"] = num("shedLength", 5)
+    wp["shed_wake_element_size"] = num("shedElementSize", 0.25)
+    wp["shed_wake_grow_factor"] = num("shedGrowFactor", 1.05)
+    params["define_wake"] = True
+    params["wake_type"] = "Operations.KratosMultiphysics.CompressiblePotentialFlowApplication.Define3DWakeOperation"
+    params["wake_parameters"] = wp
+    return pp
+
 
 # define_problemtype(...) arguments:
 #   description="Incompressible / compressible potential flow around bodies (CompressiblePotentialFlowApplication)",
@@ -153,6 +241,7 @@ MATERIAL_LAWS = [
 #   output={
 #       "nodal_defaults": ["VELOCITY_POTENTIAL", "AUXILIARY_VELOCITY_POTENTIAL"],
 #   },
+
 define_problemtype(
     id="potentialFlow_py",
     name=NAME,
@@ -160,6 +249,7 @@ define_problemtype(
     conditions=CONDITIONS,
     material_laws=MATERIAL_LAWS,
     solver_settings=solver_settings,
+    post_process=post_process,
     description="Incompressible / compressible potential flow around bodies (CompressiblePotentialFlowApplication)",
     icon="ptPotentialFlow",
     family="fluid",

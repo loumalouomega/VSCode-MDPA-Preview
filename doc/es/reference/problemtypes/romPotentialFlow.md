@@ -93,6 +93,33 @@ Lista: `list_other_processes`
 | --- | --- | --- | --- | --- | --- |
 | `epsilon` | Estela ε | number | `1e-9` |  |  |
 
+### Wake trailing edge (3D) (`wake3d`)
+
+Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `shedLength` | Shed wake length | number | `5` |  |  |
+| `shedElementSize` | Shed wake element size | number | `0.25` |  |  |
+| `shedGrowFactor` | Shed wake grow factor | number | `1.05` |  |  |
+| `wakeOffset` | Wake offset ε | number | `0.0001` |  |  |
+
+### Wake upper surface (`wakeUpper`)
+
+Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
+
+### Wake lower surface (`wakeLower`)
+
+Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
+
+### Wake root points (`wakeRoot`)
+
+Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
+
+### Wake tip points (`wakeTip`)
+
+Lista: `list_other_processes` — marca un SubModelPart, no emite ningún proceso
+
 ## Leyes de material
 
 Ninguno.

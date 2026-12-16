@@ -378,6 +378,7 @@ SECTION_0 = section("problem", "Problem data",
     field("eigenMaxIteration", "Max iterations", "int", default=1000, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen", min=1),
     field("eigenTolerance", "Tolerance", "number", default=0.000001, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen", min=0),
     field("eigenSolver", "Eigensolver", "enum", default="eigen_eigensystem", options=[{"value": "eigen_eigensystem", "label": "Eigensystem (Spectra shift-invert)"}, {"value": "spectra_sym_g_eigs_shift", "label": "Spectra shift-invert"}, {"value": "dense_eigensolver", "label": "Dense"}, {"value": "power_iteration_eigenvalue_solver", "label": "Power iteration"}, {"value": "power_iteration_highest_eigenvalue_solver", "label": "Power iteration (highest)"}], visible_when={"field": "solverType", "equals": "eigen_value"}, help="All but the dense solver need LinearSolversApplication, which the driver then requires.", group="eigen"),
+    field("eigenShift", "Shift σ (ω² units)", "number", default=1000000, visible_when={"field": "eigenSolver", "equals": "spectra_sym_g_eigs_shift"}, help="Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0.", group="eigen", min=0),
     field("eigenModalDecomposition", "Compute modal decomposition", "bool", default=False, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen"),
     field("eigenNormalizeEigenvectors", "Normalize eigenvectors with mass matrix", "bool", default=False, visible_when={"field": "solverType", "equals": "eigen_value"}, group="eigen"),
     field("linearSolver", "Solver", "enum", default="automatic", options=[{"value": "automatic", "label": "Automatic"}, {"value": "LinearSolversApplication.sparse_lu", "label": "Sparse LU"}, {"value": "cg", "label": "Conjugate gradients"}, {"value": "bicgstab", "label": "BiCGStab"}], visible_when={"field": "solverType", "one_of": ["static", "dynamic"]}, help="Automatic lets Kratos pick the default solver of the selected strategy.", group="linear"),
@@ -840,8 +841,10 @@ MATERIAL_LAWS = [
                             field("plies", "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", "string", default="0.001,0,135000000000,10000000000,0.3,5000000000")],
                  application="ConstitutiveLawsApplication",
                  group="Composite",
-                 laminate={"pliesField": "plies"},
-                 when={"field": "elementBase", "one_of": ["ShellThinElementCorotational", "ShellThickElementCorotational", "ShellThinElement", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]}),
+                 when={"field": "elementBase", "one_of": ["ShellThinElementCorotational", "ShellThickElementCorotational", "ShellThinElement", "MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]},
+                 laminate={
+                     "pliesField": "plies",
+                 }),
     material_law("hyperelastic_3d", "HyperElastic3DLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
                             field("YOUNG_MODULUS", "Young modulus [Pa]", "number", default=210000000000, unit="Pa"),
@@ -1543,6 +1546,7 @@ MATERIAL_LAWS = [
 #       "nodal_defaults": ["DISPLACEMENT", "REACTION"],
 #       "gauss_defaults": ["VON_MISES_STRESS"],
 #   },
+
 define_problemtype(
     id="structural_py",
     name=NAME,

@@ -491,6 +491,7 @@ export const structural = defineProblemtype(
             ],
             help: "All but the dense solver need LinearSolversApplication, which the driver then requires.",
           },
+          { id: "eigenShift", label: "Shift σ (ω² units)", type: "number", default: 1000000, min: 0, group: "eigen", visibleWhen: { field: "eigenSolver", equals: "spectra_sym_g_eigs_shift" }, help: "Shift-invert shift for the Spectra shift solver, in eigenvalue (ω²) units. Keep it well below the first elastic eigenvalue; a free-free body needs σ > 0 because its stiffness is singular at σ = 0." },
           { id: "eigenModalDecomposition", label: "Compute modal decomposition", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
           { id: "eigenNormalizeEigenvectors", label: "Normalize eigenvectors with mass matrix", type: "bool", default: false, group: "eigen", visibleWhen: EIGEN },
           ...linearSolverFields("linear").map((f) => ({ ...f, visibleWhen: f.visibleWhen ? [NOT_EIGEN, f.visibleWhen as never] : NOT_EIGEN })),
@@ -960,13 +961,30 @@ export const structural = defineProblemtype(
       if (form?.strain) settings.strain_dofs = true;
       if (form?.volumetricStrain) settings.volumetric_strain_dofs = true;
       if (eigen) {
-        settings.eigensolver_settings = {
-          solver_type: asStr(v.eigenSolver, "eigen_eigensystem"),
-          max_iteration: asNum(v.eigenMaxIteration, 1000),
-          tolerance: asNum(v.eigenTolerance, 1e-6),
-          number_of_eigenvalues: asNum(v.eigenCount, 5),
-          echo_level: 1,
-        };
+        // Per-solver keys: Kratos validates eigensolver_settings against each
+        // solver's defaults and rejects unknown keys outright. The dense
+        // solver accepts only solver_type/echo_level; the shift solver
+        // rejects tolerance but takes the shift; the iterative solvers take
+        // the full set. (Verified against LinearSolversApplication 10.4.3.)
+        const eigenSolver = asStr(v.eigenSolver, "eigen_eigensystem");
+        settings.eigensolver_settings =
+          eigenSolver === "dense_eigensolver"
+            ? { solver_type: eigenSolver, echo_level: 1 }
+            : eigenSolver === "spectra_sym_g_eigs_shift"
+              ? {
+                  solver_type: eigenSolver,
+                  max_iteration: asNum(v.eigenMaxIteration, 1000),
+                  number_of_eigenvalues: asNum(v.eigenCount, 5),
+                  echo_level: 1,
+                  shift: asNum(v.eigenShift, 1000000),
+                }
+              : {
+                  solver_type: eigenSolver,
+                  max_iteration: asNum(v.eigenMaxIteration, 1000),
+                  tolerance: asNum(v.eigenTolerance, 1e-6),
+                  number_of_eigenvalues: asNum(v.eigenCount, 5),
+                  echo_level: 1,
+                };
         settings.compute_modal_decomposition = asBool(v.eigenModalDecomposition, false);
         settings.normalize_eigenvectors_with_mass_matrix = asBool(v.eigenNormalizeEigenvectors, false);
         settings.builder_and_solver_settings = { use_block_builder: false };
@@ -1021,21 +1039,42 @@ export const structural = defineProblemtype(
       if (linear) settings.linear_solver_settings = linear;
       return settings;
     },
+    materialProperties: (ctx, assignment, variables) => {
+      // The modal harmonic strategy reads its damping from the model part's
+      // Properties (SYSTEM_DAMPING_RATIO, RAYLEIGH_ALPHA/BETA), not from the
+      // solver settings — the problem's Rayleigh fields land here, and a
+      // per-material SYSTEM_DAMPING_RATIO value passes through for the
+      // effective-material-damping route.
+      const ra = asNum(ctx.values.rayleighAlpha, 0);
+      const rb = asNum(ctx.values.rayleighBeta, 0);
+      // Both keys together: the modal strategy reads the pair only when the
+      // properties object carries RAYLEIGH_ALPHA *and* RAYLEIGH_BETA.
+      if (ra > 0 || rb > 0) {
+        variables.RAYLEIGH_ALPHA = Number.isFinite(ra) && ra > 0 ? ra : 0;
+        variables.RAYLEIGH_BETA = Number.isFinite(rb) && rb > 0 ? rb : 0;
+      }
+      const sd = assignment.values.SYSTEM_DAMPING_RATIO;
+      if (typeof sd === "number" && Number.isFinite(sd)) variables.SYSTEM_DAMPING_RATIO = sd;
+    },
     postProcess: (pp, ctx) => {
-      // Base-excitation sweep (roadmap item 110): modal harmonic reads TIME as
-      // the excitation frequency, so the condition's frequency range becomes
-      // the time stepping (problem_data + solver time_stepping).
+      // Base-excitation sweep (roadmap item 110): the harmonic strategies read
+      // TIME as the excitation ANGULAR frequency (the modal factor is
+      // lambda - TIME^2 against eigenvalues lambda = omega^2), so the
+      // condition's frequency range in Hz becomes omega = 2*pi*f in the time
+      // stepping (problem_data + solver time_stepping).
       const baseEx = ctx.assignments.find((a) => a.conditionId === "baseExcitation");
       if (baseEx) {
         const fMin = asNum(baseEx.values.frequencyMin, 0);
         const fMax = asNum(baseEx.values.frequencyMax, 50);
         const points = Math.max(2, Math.round(asNum(baseEx.values.frequencyPoints, 51)));
+        const wMin = 2 * Math.PI * fMin;
+        const wMax = 2 * Math.PI * fMax;
         const problemData = (pp.problem_data ?? {}) as JsonObject;
         const solverSettings = (pp.solver_settings ?? {}) as JsonObject;
         return {
           ...pp,
-          problem_data: { ...problemData, start_time: fMin, end_time: fMax },
-          solver_settings: { ...solverSettings, time_stepping: { time_step: (fMax - fMin) / (points - 1) } },
+          problem_data: { ...problemData, start_time: wMin, end_time: wMax },
+          solver_settings: { ...solverSettings, time_stepping: { time_step: (wMax - wMin) / (points - 1) } },
         };
       }
       if (ctx.values.solverType !== "eigen_value") return pp;
@@ -1165,7 +1204,11 @@ export const structural = defineProblemtype(
           if (!(fMax > fMin) || !(points >= 2)) {
             problems.push(`Base excitation on "${a.smpPath}": give a frequency range with at least two points (max > min ≥ 0).`);
           }
-          if (asStr(ctx.values.solverType, "static") !== "harmonic_analysis") {
+          // A multi_stage case validates here at the base state; the harmonic
+          // requirement is then enforced per stage (the stage that activates
+          // this condition must be the harmonic one).
+          const solverType = asStr(ctx.values.solverType, "static");
+          if (solverType !== "harmonic_analysis" && solverType !== "multi_stage") {
             problems.push(`Base excitation on "${a.smpPath}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.`);
           }
           const tSlot = ctx.values.timeStepTable;

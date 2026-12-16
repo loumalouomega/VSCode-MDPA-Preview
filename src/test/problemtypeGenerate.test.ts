@@ -78,6 +78,17 @@ function structuralState(): CaseState {
   return state;
 }
 
+test("structural displacement: a per-component constrained array passes through (symmetry planes)", async () => {
+  const model = parseMdpa(MDPA_3D);
+  const state = structuralState();
+  state.assignments = state.assignments.map(a =>
+    a.conditionId === "displacement" ? { ...a, values: { value: [0, 0, 0], constrained: [true, false, false] } } : a);
+  const out = await generateCase(structural, model, state, "beam");
+  const pp = JSON.parse(out.projectParameters);
+  const proc = pp.processes.constraints_process_list.find((p: { Parameters?: { variable_name?: string } }) => p.Parameters?.variable_name === "DISPLACEMENT");
+  assert.deepEqual(proc.Parameters.constrained, [true, false, false]);
+});
+
 test("structural static: golden ProjectParameters document", async () => {
   const model = parseMdpa(MDPA_3D);
   const out = await generateCase(structural, model, structuralState(), "beam");
@@ -396,6 +407,48 @@ test("potential flow: fluid-shaped solver without time stepping, no materials wa
   assert.equal(farField.Parameters.mach_infinity, 0.1);
   assert.equal(farField.Parameters.speed_of_sound, 340);
   assert.deepEqual(JSON.parse(out.materials), { properties: [] });
+});
+
+test("potential flow 3D wake: define_wake injected into the far-field process, wing parts become skin", async () => {
+  const model = parseMdpa(MDPA_3D);
+  const state = defaultCaseState(potentialFlow.decl);
+  state.assignments = [
+    { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+    { conditionId: "farField", smpPath: "Loaded", values: { angleOfAttack: 0.1 } },
+    { conditionId: "wakeUpper", smpPath: "Loaded", values: {} },
+    { conditionId: "wakeLower", smpPath: "Support", values: {} },
+    { conditionId: "wake3d", smpPath: "Support", values: { shedLength: 7, shedElementSize: 0.5, wakeOffset: 0.002 } },
+  ];
+  const out = await generateCase(potentialFlow, model, state, "wing");
+  const pp = JSON.parse(out.projectParameters);
+  const farField = pp.processes.constraints_process_list[0];
+  assert.equal(farField.Parameters.define_wake, true);
+  assert.equal(
+    farField.Parameters.wake_type,
+    "Operations.KratosMultiphysics.CompressiblePotentialFlowApplication.Define3DWakeOperation"
+  );
+  const wp = farField.Parameters.wake_parameters;
+  assert.equal(wp.body_model_part_name, "FluidModelPart.Parts.Solid");
+  assert.equal(wp.trailing_edge_model_part_name, "FluidModelPart.Support");
+  assert.equal(wp.upper_surface_model_part_name, "FluidModelPart.Loaded");
+  assert.equal(wp.lower_surface_model_part_name, "FluidModelPart.Support");
+  assert.equal(wp.root_points_model_part_name, undefined);
+  assert.deepEqual(wp.wake_translation_direction, [0, 0, -0.002]);
+  assert.equal(wp.shed_wake_length, 7);
+  assert.equal(wp.shed_wake_element_size, 0.5);
+  assert.equal(wp.shed_wake_grow_factor, 1.05);
+  // Every non-domain assignment is a skin part (the wing needs wall conditions).
+  // Mark-only conditions emit no process entries (noProcess), never {} dicts.
+  assert.deepEqual(pp.processes.list_other_processes, []);
+  assert.ok(pp.solver_settings.skin_parts.includes("FluidModelPart.Loaded"));
+  assert.ok(pp.solver_settings.skin_parts.includes("FluidModelPart.Support"));
+  // Without a far field there is no process to carry the wake operation.
+  const orphan = defaultCaseState(potentialFlow.decl);
+  orphan.assignments = [
+    { conditionId: "parts", smpPath: "Parts/Solid", values: {} },
+    { conditionId: "wake3d", smpPath: "Support", values: {} },
+  ];
+  await assert.rejects(() => generateCase(potentialFlow, model, orphan, "wing"), /Far field/);
 });
 
 test("shallow water: custom process lists + Manning materials + gravity", async () => {

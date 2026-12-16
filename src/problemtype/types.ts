@@ -885,6 +885,13 @@ export interface ProblemtypeHooks {
   /** Last-chance mutation of the assembled ProjectParameters document. */
   postProcess?(projectParameters: JsonObject, ctx: GenContext): JsonObject | Promise<JsonObject>;
   /**
+   * Augments one assignment's material `Variables` object with properties the
+   * law schema does not declare (solver-read properties such as the modal
+   * harmonic strategy's RAYLEIGH_ALPHA/BETA and SYSTEM_DAMPING_RATIO, which
+   * it reads from the model part's Properties, not the solver settings).
+   */
+  materialProperties?(ctx: GenContext | DomainContext, assignment: MaterialAssignment, variables: Record<string, JsonValue>): void;
+  /**
    * Replaces the materials document `buildMaterials` would write (roadmap
    * item 69: the DEM materials schema — deduplicated materials, pair
    * relations and an assignation table — is not the per-SubModelPart
@@ -920,6 +927,7 @@ export interface ProblemtypeRuntime {
   solverSettings(values: Record<string, JsonValue>, ctx: GenContext): Promise<JsonObject>;
   buildProcess(cond: ConditionSpec, a: Assignment, ctx: GenContext): Promise<JsonObject>;
   postProcess(projectParameters: JsonObject, ctx: GenContext): Promise<JsonObject>;
+  materialProperties?(ctx: GenContext | DomainContext, assignment: MaterialAssignment, variables: Record<string, JsonValue>): void;
   mainScript(ctx: GenContext): Promise<string>;
   extraFiles(ctx: GenContext, materials: JsonObject): Promise<{ name: string; content: string }[]>;
   validate(ctx: GenContext): Promise<string[]>;
