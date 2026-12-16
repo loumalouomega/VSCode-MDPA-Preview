@@ -150,8 +150,12 @@ function writeNativeMeshFile(model: MdpaModel, ext: string, opts: MeshWriteOptio
       return writeMdpa(model, opts);
     case ".vtk":
       return writeVtkLegacy(model);
-    case ".vtu":
-      return writeVtu(model);
+    case ".vtu": {
+      const vtuDiagnostics: MdpaDiagnostic[] = [];
+      const text = writeVtu(model, vtuDiagnostics);
+      for (const d of vtuDiagnostics) opts.onWarning?.(d.message);
+      return text;
+    }
     case ".vtp":
       return writeVtp(model);
     case ".vtm":
