@@ -139,6 +139,16 @@ export class WasmMetricsMesh {
     constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
 }
 
+export class WasmModalMass {
+    free(): void;
+    [Symbol.dispose](): void;
+    block(ids: Int32Array | number[], conn: Int32Array | number[], stride: number, corners: number, tets: Uint32Array | number[], densities: Float64Array | number[]): boolean;
+    entries(): Float64Array;
+    finish(): number;
+    constructor(ids: Int32Array | number[], coords: Float32Array | number[], count: number, record_order: boolean);
+    project(ids: Int32Array | number[], values: Float64Array | number[], width: number): Float64Array;
+}
+
 /**
  * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
  * in the constructor (blocks pre-classified by TS, PLY scalar field names),
@@ -343,6 +353,8 @@ export class WasmVtkXmlWriter {
  */
 export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
 
+export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
+
 /**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
@@ -380,6 +392,7 @@ export interface InitOutput {
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmodalmass_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjplywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
@@ -393,6 +406,7 @@ export interface InitOutput {
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
     readonly buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly nearestGauss: (a: number, b: number, c: number, d: number) => [number, number];
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
     readonly parsePlyBytes: (a: number, b: number) => number;
@@ -458,6 +472,11 @@ export interface InitOutput {
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmetricsmesh_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
     readonly wasmmetricsmesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmmodalmass_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly wasmmodalmass_entries: (a: number) => [number, number];
+    readonly wasmmodalmass_finish: (a: number) => number;
+    readonly wasmmodalmass_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmmodalmass_project: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly wasmobjplywriter_addBlock: (a: number, b: number, c: number) => void;
     readonly wasmobjplywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmobjplywriter_buildObj: (a: number) => [number, number];

@@ -217,7 +217,17 @@ interface WasmSurfaceDefectsHandle {
   free(): void;
 }
 
+export interface WasmModalMassHandle {
+  entries(): Float64Array;
+  block(ids: Int32Array, conn: Int32Array, stride: number, corners: number, tets: Uint32Array, densities: Float64Array): boolean;
+  finish(): number;
+  project(ids: Int32Array, values: Float64Array, width: number): Float64Array;
+  free(): void;
+}
+
 export interface MdpaWasmModule {
+  WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
+  nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
   /** Surface-defect walk (roadmap item 87, Phase 3d); absent in older builds. */
   WasmSurfaceDefects?: new (nodeIds: Int32Array, coords: Float32Array) => WasmSurfaceDefectsHandle;
   /** Boundary triangles for the STL/OBJ/PLY writers (roadmap item 87, Phase 3d); absent in older builds. */
