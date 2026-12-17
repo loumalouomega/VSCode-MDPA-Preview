@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Documentation build tooling security update (Dependabot alert #71).** Bumped the `doc/` Vite override and lockfile from 6.4.5 to 6.4.6 (GHSA-p4f5-76q4-ffq7, critical: network-exposed development server permitted remote code execution). Both the root and `doc/` workspaces report 0 audit vulnerabilities, and `cd doc && npm ci && npm run docs:build` passes with Vite 6.4.6.
 - **The Shape history panel had no CSS.** `#shape-history-panel` was missing from every panel rule list, so it rendered unpositioned beneath the canvas (the part form shipped Node-tested only and was never browser-driven). It now sits in the shared left-dock card/position lists beside `#ale-panel`; the harness above is the regression check.
 
 ## [6.1.0] - 2026-12-15
