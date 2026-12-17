@@ -52,6 +52,18 @@
  * changed region rewritten from its wrapper part) or `planDecomposedTopology`
  * (re-partitioned natively).
  *
+ * Polyhedral cells (roadmap item 10): a single-region case keeps its
+ * polyhedra when the model's side channel survives (geometry, field and
+ * patch-only edits) — the ordinary writer folds them back, field rows are
+ * one per polyhedron, and the baseline cell count is the folded count. When
+ * a connectivity edit dropped the side channel, the rewrite writes the
+ * decomposed tetrahedra and says so. A decomposed re-partition treats a
+ * polyhedron as one indivisible cell and refuses when its tetrahedra would
+ * be split across processors. A multi-region geometry save still refuses
+ * (apex nodes cannot be mapped region by region), and a mixed
+ * polyhedron/ordinary-cell case keeps its field files in geometry mode: the
+ * reader reorders volume types there, so no row order can be trusted.
+ *
  * Node-only (it reads the case), but free of `vscode`, so the extension and
  * the MCP server share one rulebook and cannot disagree about a refusal.
  */
@@ -74,7 +86,7 @@ import {
   parseOpenFoamBoundary,
   wouldOverwriteOpenFoamCase,
 } from "./openfoamCase";
-import { extractSubModelPart } from "./subModelPartExtract";
+import { collectIds, extractSubModelPart, findSubModelPart, type IdSets } from "./subModelPartExtract";
 import { patchBoundaryEntry, qualifyingVolumeFields, replaceInternalField, volumeCellIdsInWriteOrder } from "./openfoamFieldWrite";
 import { writeDecomposedProcessors, processorPatchName } from "./openfoamDecomposedWrite";
 import { appendZeroFacePatches, leafPatchParts } from "./openfoamWrite";
@@ -82,6 +94,7 @@ import { partitionParts } from "./partitionExport";
 import { isSafeEntryName } from "./problemZip";
 import type { MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
 import { cellCategory } from "./writers/writerCommon";
+import { hasMixedFoldedPolyhedra, polyhedronRepresentativeOf } from "./writers/polyhedralLayout";
 import { writeMeshFileAsync } from "./writers/meshWriter";
 
 export interface InPlaceRefusal {
@@ -347,6 +360,14 @@ async function planProcessorFields(
     diagnostics.push({ line: 0, message: `${label}: field files are kept as they are; only coordinates are written for this case shape.` });
     return;
   }
+  if (hasMixedFoldedPolyhedra(baseline)) {
+    // The reader reorders volume types before polyhedron buckets on a mixed
+    // mesh, so the reconstructed order need not be the global cell order the
+    // addressing lists index into; slicing rows through it could permute
+    // values silently. Keep the files, as the read-side refusal does.
+    diagnostics.push({ line: 0, message: `${label}: the mesh mixes polyhedral cells with ordinary volume cells, whose order the reader does not preserve, so field values cannot be matched to processor files safely; field files are kept as they are.` });
+    return;
+  }
   // Global cell position -> entity id, in writer order: the order the
   // cellProcAddressing lists index into, the same positional contract the
   // points path relies on (and verifies per point) for nodes.
@@ -600,6 +621,15 @@ export function renderFreshFoamField(v: string, cls: string, kind: string, rows:
 }
 
 async function planScopeFields(o: ScopeFieldOptions): Promise<void> {
+  if (o.mode === "geometry" && hasMixedFoldedPolyhedra(o.baseline)) {
+    // Same reader-ordering hazard as the decomposed slicing: on a mixed
+    // polyhedron/ordinary-cell mesh the reconstructed order need not be the
+    // on-disk polyMesh order, so rewritten rows could land on the wrong
+    // cells. Topology mode is exempt — it rewrites the mesh in the model's
+    // own order, rows included.
+    o.diagnostics.push({ line: 0, message: `${o.scopeLabel}: the mesh mixes polyhedral cells with ordinary volume cells, whose order the reader does not preserve, so field rows cannot be matched to the cells on disk safely; field files are kept as they are.` });
+    return;
+  }
   const enc = new TextEncoder();
   for (const q of qualifyingVolumeFields(o.model, o.fieldDiagnostics, true)) {
     const v = q.field.variable;
@@ -722,6 +752,21 @@ async function planRegionTopology(
 
     if (meshChanged) {
       rewroteMesh = true;
+      // The per-region rewrite goes through an extracted sub-model, which
+      // carries no polyhedra side channel: say so when this region had any.
+      const regionPart = findSubModelPart(baseline, region);
+      if (regionPart && baseline.polyhedra && baseline.polyhedra.count > 0) {
+        const sets: IdSets = { elements: new Set(), conditions: new Set(), geometries: new Set(), nodes: new Set() };
+        collectIds(regionPart, sets);
+        let polyChildren = 0;
+        for (const id of baseline.polyhedra.childIds) if (sets.elements.has(id)) polyChildren++;
+        if (polyChildren > 0) {
+          diagnostics.push({
+            line: 0,
+            message: `${label}: polyhedral cells in this region are rewritten as their decomposed tetrahedra (a multi-region save cannot preserve a polyhedron's side channel).`,
+          });
+        }
+      }
       // The count before this region's scan: a region that fails reports
       // alongside the others instead of cutting the scan short, so one
       // message names every stranded file.
@@ -896,18 +941,41 @@ async function planDecomposedTopology(
     );
     const volumeIds = volumeCellIdsInWriteOrder(opts.model);
     const globalOf = new Map(volumeIds.map((id, g) => [id, g]));
-    owned = result.parts.map((p) => {
+    // The partition ran over the decomposed tetrahedra; a folded polyhedron
+    // is one global cell, so its children must land on ONE processor — a
+    // split refuses by name rather than tearing the cell apart.
+    const repOf = polyhedronRepresentativeOf(opts.model);
+    const ownerByRep = new Map<number, number>();
+    owned = result.parts.map((p, pi) => {
       const ids: number[] = [];
+      const seenFolded = new Set<number>();
       for (const b of p.model.blocks) {
         if (b.kind !== "Elements") continue;
         if (cellCategory(b.vtkCellType) !== "volume") {
           throw new Error(`Surface element block "${b.name}" cannot be decomposed.`);
         }
         for (const id of b.entityIds) {
-          const g = globalOf.get(id);
+          const rep = repOf.get(id) ?? id;
+          const g = globalOf.get(rep);
           if (g === undefined) throw new Error(`Partition part "${p.partId}" names unknown element ${id}.`);
-          ids.push(g);
+          const prev = ownerByRep.get(rep);
+          if (prev !== undefined && prev !== pi) {
+            throw new Error(
+              `the re-partition splits a polyhedron (representative element ${rep}) across processors ` +
+                `${sorted[prev]} and ${sorted[pi]}; a polyhedron is one polyMesh cell and cannot be divided`
+            );
+          }
+          ownerByRep.set(rep, pi);
+          if (!seenFolded.has(g)) {
+            seenFolded.add(g);
+            ids.push(g);
+          }
         }
+      }
+      if (ids.length === 0) {
+        throw new Error(
+          `partition part "${p.partId}" owns no whole polyMesh cell (every cell it was given belongs to a polyhedron owned by another processor)`
+        );
       }
       return ids;
     });
@@ -1127,6 +1195,8 @@ export async function planOpenFoamInPlaceSave(opts: PlanOptions): Promise<InPlac
   } else {
     // ---- topology: what the rewrite would leave dangling ------------------------
     const cells = await declaredCellCount(polyMesh);
+    // Folded count (roadmap item 10): a polyhedral case reads back with as
+    // many volume cells as it declares, so the counts must simply agree.
     const baselineVolume = volumeCellIdsInWriteOrder(baseline).length;
     if (cells === undefined || cells !== baselineVolume) {
       refusals.push({
@@ -1134,7 +1204,7 @@ export async function planOpenFoamInPlaceSave(opts: PlanOptions): Promise<InPlac
         reason:
           cells === undefined
             ? "not an ASCII label list this check can read, so the cell count cannot be verified"
-            : `the case has ${cells} cell(s) but ${baselineVolume} were read: polyhedral cells are decomposed on read, so the rewrite could not reproduce them`,
+            : `the case has ${cells} cell(s) but ${baselineVolume} volume cell(s) were read back, so the rewrite could not reproduce them`,
       });
     }
     for (const f of tree) {
@@ -1182,6 +1252,14 @@ export async function planOpenFoamInPlaceSave(opts: PlanOptions): Promise<InPlac
           openfoam: mergePatchMeta(asRead, own),
         },
       };
+      if (baseline.polyhedra && baseline.polyhedra.count > 0 && !opts.model.polyhedra) {
+        diagnostics.push({
+          line: 0,
+          message:
+            `OpenFOAM in-place save: the case's ${baseline.polyhedra.count} polyhedral cell(s) lost their side channel ` +
+            "to the edit, so they are rewritten as their decomposed tetrahedra.",
+        });
+      }
       const result = await writeMeshFileAsync(model2, ".foam", {
         name: stem,
         onWarning: (w: string) => diagnostics.push({ line: 0, message: w }),
@@ -1225,8 +1303,17 @@ export async function planOpenFoamInPlaceSave(opts: PlanOptions): Promise<InPlac
   if (refusals.length > 0) return { ok: false, refusals };
 
   // ---- fields in the displayed time directory ----------------------------------
+  // A geometry edit that dropped the side channel (a scoped transform, say)
+  // kept the mesh itself: graft the baseline's polyhedra back for the field
+  // rows, so they stay one row per polyhedral cell as written on disk. In
+  // topology mode the mesh was rewritten (folded or decomposed with the
+  // model as it stands), and the rows follow the model.
+  const fieldModel: MdpaModel =
+    mode === "geometry" && !opts.model.polyhedra && baseline.polyhedra && baseline.polyhedra.count > 0
+      ? { ...opts.model, polyhedra: baseline.polyhedra }
+      : opts.model;
   await planScopeFields({
-    model: opts.model,
+    model: fieldModel,
     baseline,
     caseDir,
     scopeDir: timeName,

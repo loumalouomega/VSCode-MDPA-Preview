@@ -22,7 +22,7 @@
 
 import { MdpaModel } from "../types";
 import { VTK_POLYHEDRON } from "../polyhedraTopology";
-import { CellLayout, LaidOutCell, nodeIndexMap } from "./writerCommon";
+import { CellLayout, LaidOutCell, cellCategory, nodeIndexMap } from "./writerCommon";
 
 const VTK_TETRA = 10;
 
@@ -136,6 +136,90 @@ export function agreePolyhedronCellFields(model: MdpaModel): { model: MdpaModel;
   });
   if (!changedModel) return { model, disagreements };
   return { model: { ...changedModel, fields }, disagreements };
+}
+
+/**
+ * The polyhedra of `model` that a writer can fold back into real cells,
+ * judged at model level (no layout): every decomposed child still exists as
+ * a linear tetrahedron Element with resolvable nodes, and every face node
+ * still exists. This mirrors `foldPolyhedra`'s layout criteria closely
+ * enough for a caller that has no layout (the OpenFOAM field rows, whose
+ * cell order must agree with what the meshio++ writer folds) to decide
+ * which polyhedra become one cell and which stay decomposed tetrahedra.
+ */
+export function foldablePolyhedra(
+  model: MdpaModel
+): { index: number; representativeId: number; childIds: number[] }[] {
+  const poly = model.polyhedra;
+  if (!poly || poly.count === 0) return [];
+  const nodeIds = new Set<number>();
+  for (let i = 0; i < model.nodeCount; i++) nodeIds.add(model.nodeIds[i]);
+  const tet = new Map<number, Int32Array>();
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements" || block.vtkCellType !== VTK_TETRA) continue;
+    for (let i = 0; i < block.count; i++) {
+      tet.set(block.entityIds[i], block.connectivity.subarray(i * block.stride, i * block.stride + 4));
+    }
+  }
+  const out: { index: number; representativeId: number; childIds: number[] }[] = [];
+  for (let p = 0; p < poly.count; p++) {
+    const childIds: number[] = [];
+    let ok = poly.childOffsets[p + 1] > poly.childOffsets[p] && poly.cellOffsets[p + 1] - poly.cellOffsets[p] >= 4;
+    for (let k = poly.childOffsets[p]; ok && k < poly.childOffsets[p + 1]; k++) {
+      const id = poly.childIds[k];
+      const conn = tet.get(id);
+      if (!conn || conn.length < 4) {
+        ok = false;
+        break;
+      }
+      for (let j = 0; j < 4; j++) {
+        if (!nodeIds.has(conn[j])) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) break;
+      childIds.push(id);
+    }
+    for (let f = poly.cellOffsets[p]; ok && f < poly.cellOffsets[p + 1]; f++) {
+      for (let k = poly.faceOffsets[f]; k < poly.faceOffsets[f + 1]; k++) {
+        if (!nodeIds.has(poly.nodes[k])) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (ok) out.push({ index: p, representativeId: childIds[0], childIds });
+  }
+  return out;
+}
+
+/**
+ * Child element id -> representative element id, for every foldable
+ * polyhedron (the representative itself maps to itself). A volume cell is
+ * written as ONE polyMesh cell exactly when its id is a key of this map's
+ * values; its decomposed siblings are keys mapping to that representative.
+ */
+export function polyhedronRepresentativeOf(model: MdpaModel): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const { representativeId, childIds } of foldablePolyhedra(model)) {
+    for (const id of childIds) out.set(id, representativeId);
+  }
+  return out;
+}
+
+/** True when `model` carries a foldable polyhedron beside ordinary volume cells. */
+export function hasMixedFoldedPolyhedra(model: MdpaModel): boolean {
+  const repOf = polyhedronRepresentativeOf(model);
+  if (repOf.size === 0) return false;
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements" || cellCategory(block.vtkCellType) !== "volume") continue;
+    // A block of linear tetrahedra may hold only polyhedron children.
+    for (let i = 0; i < block.count; i++) {
+      if (!repOf.has(block.entityIds[i])) return true;
+    }
+  }
+  return false;
 }
 
 export interface FoldedLayout {

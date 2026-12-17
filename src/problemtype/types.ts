@@ -376,10 +376,12 @@ export interface ConditionEmitSpec {
 
 /**
  * One physics domain of a coupled problemtype (GiD's FSI / CHT apps write one
- * mesh and one materials file per physics, plus ONE ProjectParameters). Each
- * domain owns some conditions and some material laws; Generate slices the
- * source mesh by the SubModelParts assigned in the domain and writes
- * `<stem>_<mdpaSuffix>.mdpa` for it.
+ * mesh and one materials file per physics, plus ONE ProjectParameters; a
+ * `sharedMesh` problemtype — roadmap item 68 — writes one mesh for all
+ * domains instead). Each domain owns some conditions and some material laws;
+ * Generate slices the source mesh by the SubModelParts assigned in the domain
+ * and writes `<stem>_<mdpaSuffix>.mdpa` for it (the shared case mesh when
+ * `sharedMesh` is set, where the suffix names no file).
  */
 export interface DomainSpec {
   id: string;
@@ -545,12 +547,23 @@ export interface ProblemtypeDeclaration {
   partsCondition?: string;
   /**
    * Physics domains of a coupled problemtype. When present, every domain has its
-   * own parts condition, mesh file and materials file, and the generator builds
-   * each condition's process against its domain's model part (`$path` resolves
-   * to the domain's `modelPartName`). `partsCondition` is then only the first
-   * domain's, kept for callers that know one domain.
+   * own parts condition, mesh file and materials file (unless `sharedMesh`
+   * below), and the generator builds each condition's process against its
+   * domain's model part (`$path` resolves to the domain's `modelPartName`).
+   * `partsCondition` is then only the first domain's, kept for callers that
+   * know one domain.
    */
   domains?: DomainSpec[];
+  /**
+   * The domains share ONE mesh file instead of sliced per-domain files
+   * (roadmap item 68: the thermo-mechanical solver imports one mdpa into the
+   * structural model part and clones it into the thermal one on shared
+   * nodes). Each domain keeps its own model part, conditions and materials
+   * file, and both domains' contexts carry the same `mdpaStem`; the single
+   * mesh is adapted/emitted once under the top-level `meshNaming`. Requires
+   * at least two domains.
+   */
+  sharedMesh?: boolean;
   /**
    * Coupling interfaces of a coupled problemtype: pairs of `noProcess`
    * conditions, one per domain (fluid side, structure side). Generate pairs

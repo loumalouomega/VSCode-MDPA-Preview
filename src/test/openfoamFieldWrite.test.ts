@@ -312,3 +312,144 @@ test("patchBoundaryEntry writes fixedValue for a uniform Conditional value, else
   assert.match(patchBoundaryEntry(cond([1, 0, 0, 2, 0, 0]), field, part), /zeroGradient/);
   assert.match(patchBoundaryEntry({ fields: [] } as never, field, part), /zeroGradient/);
 });
+
+// --- folded polyhedra (roadmap item 10) -------------------------------------
+
+import { parseMdpa } from "../parser/mdpaParser";
+import { decomposedVolumeCellIds } from "../parser/openfoamFieldWrite";
+
+const CUBE_SRC = `Begin Nodes
+1 0 0 0
+2 1 0 0
+3 1 1 0
+4 0 1 0
+5 0 0 1
+6 1 0 1
+7 1 1 1
+8 0 1 1
+9 0.5 0.5 0.5
+10 2 0 0
+11 2 1 0
+12 2 0 1
+End Nodes
+Begin Elements Element3D4N
+1 1 9 1 2 6
+2 1 9 2 7 6
+3 1 9 7 3 2
+4 1 9 3 4 8
+5 1 9 4 1 5
+6 1 9 5 8 4
+End Elements
+`;
+
+function cubeModel(): MdpaModel {
+  const m = parseMdpa(CUBE_SRC) as unknown as MdpaModel;
+  const faces = [[1, 4, 3, 2], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]];
+  const nodes: number[] = [];
+  const faceOffsets = [0];
+  for (const f of faces) {
+    nodes.push(...f);
+    faceOffsets.push(nodes.length);
+  }
+  return {
+    ...m,
+    fields: [
+      {
+        kind: "Elemental",
+        variable: "P",
+        components: 1,
+        ids: new Int32Array([1, 2, 3, 4, 5, 6]),
+        values: new Float64Array([10, 10, 10, 10, 10, 10]),
+      } as FieldData,
+    ],
+    polyhedra: {
+      count: 1,
+      nodes: Int32Array.from(nodes),
+      faceOffsets: Int32Array.from(faceOffsets),
+      cellOffsets: Int32Array.from([0, 6]),
+      childOffsets: Int32Array.from([0, 6]),
+      childIds: Int32Array.from([1, 2, 3, 4, 5, 6]),
+      apexNodeIds: Int32Array.from([9]),
+    },
+  } as MdpaModel;
+}
+
+test("a folded polyhedron is one write-order cell; coverage is judged on its children", () => {
+  const model = cubeModel();
+  assert.deepEqual(volumeCellIdsInWriteOrder(model), [1], "representative carries the folded cell");
+  assert.deepEqual(decomposedVolumeCellIds(model), [1, 2, 3, 4, 5, 6]);
+  const { companions, diagnostics } = writeOpenFoamFields(baseCompanions(), model, []);
+  assert.deepEqual(diagnostics, []);
+  const text = Buffer.from(companions.find((c) => c.name === "0/P")!.data).toString("utf8");
+  assert.match(text, /nonuniform List<scalar>\n1\n\(\n10\n\)/, "one row for the one polyMesh cell");
+
+  // A field missing one decomposed child cannot agree the polyhedron: skipped by name.
+  const partial: MdpaModel = {
+    ...model,
+    fields: [{ kind: "Elemental", variable: "P", components: 1, ids: new Int32Array([1, 2, 3, 4, 5]), values: new Float64Array([10, 10, 10, 10, 10]) } as FieldData],
+  };
+  const skipped = writeOpenFoamFields(baseCompanions(), partial, []);
+  assert.ok(!skipped.companions.some((c) => c.name === "0/P"));
+  assert.ok(skipped.diagnostics.some((d) => /"P" does not cover every volume cell \(5 of 6\)/.test(d.message)), JSON.stringify(skipped.diagnostics));
+});
+
+test("mixed folded order follows the emitted block grouping (own cell first vs polyhedron first)", () => {
+  const withOwnTet = (ownFirst: boolean): MdpaModel => {
+    const base = cubeModel();
+    const block = base.blocks[0];
+    // One block of seven tetrahedra: the cube's six decomposed children
+    // (ids shift by one when the own tetrahedron leads) and one own tet.
+    const ownConn = [10, 11, 12, 2];
+    const childTets = Array.from({ length: 6 }, (_, i) => Array.from(block.connectivity.subarray(i * 4, i * 4 + 4)));
+    const childIds = ownFirst ? [2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
+    const tets = ownFirst ? [ownConn, ...childTets] : [...childTets, ownConn];
+    return {
+      ...base,
+      blocks: [
+        {
+          ...block,
+          count: 7,
+          entityIds: Int32Array.from([1, 2, 3, 4, 5, 6, 7]),
+          connectivity: Int32Array.from(tets.flat()),
+        },
+      ],
+      fields: [
+        {
+          kind: "Elemental",
+          variable: "P",
+          components: 1,
+          ids: Int32Array.from([1, 2, 3, 4, 5, 6, 7]),
+          values: new Float64Array(ownFirst ? [99, 10, 10, 10, 10, 10, 10] : [10, 10, 10, 10, 10, 10, 99]),
+        } as FieldData,
+      ],
+      polyhedra: { ...base.polyhedra!, childIds: Int32Array.from(childIds) },
+    } as MdpaModel;
+  };
+
+  const polyFirst = withOwnTet(false);
+  assert.deepEqual(volumeCellIdsInWriteOrder(polyFirst), [1, 7], "polyhedron block emitted at its first cell");
+  const ownFirst = withOwnTet(true);
+  assert.deepEqual(volumeCellIdsInWriteOrder(ownFirst), [1, 2], "rectangular block emitted at the own tetrahedron");
+  for (const [model, rows] of [
+    [polyFirst, "10\n99"],
+    [ownFirst, "99\n10"],
+  ] as const) {
+    const { companions } = writeOpenFoamFields(baseCompanions(), model, []);
+    const text = Buffer.from(companions.find((c) => c.name === "0/P")!.data).toString("utf8");
+    assert.match(text, new RegExp(`nonuniform List<scalar>\\n2\\n\\(\\n${rows.replace("\n", "\\n")}\\n\\)`));
+  }
+});
+
+test("a polyhedron that no longer folds stays decomposed, row for row", () => {
+  const model = cubeModel();
+  // Drop a face node: the fold cannot be reconstructed, so the writer's
+  // decomposed tetrahedra keep their own rows.
+  const broken: MdpaModel = {
+    ...model,
+    polyhedra: { ...model.polyhedra!, nodes: Int32Array.from(Array.from(model.polyhedra!.nodes, (n, i) => (i === 0 ? 999 : n))) },
+  };
+  assert.deepEqual(volumeCellIdsInWriteOrder(broken), [1, 2, 3, 4, 5, 6]);
+  const { companions } = writeOpenFoamFields(baseCompanions(), broken, []);
+  const text = Buffer.from(companions.find((c) => c.name === "0/P")!.data).toString("utf8");
+  assert.match(text, /nonuniform List<scalar>\n6\n\(\n10\n10\n10\n10\n10\n10\n\)/);
+});

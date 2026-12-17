@@ -3565,13 +3565,15 @@ test("problemtype_list reports family and domains for the GiD-aligned and couple
     problemtypes: { id?: string; family?: string; domains?: { id: string; mdpaSuffix: string }[] }[];
   };
   const byId = new Map(result.problemtypes.map((p) => [p.id, p]));
-  for (const id of ["compressibleFluid", "embeddedFluid", "freeSurface", "buoyancy", "conjugateHeatTransfer", "fsi"]) {
+  for (const id of ["compressibleFluid", "embeddedFluid", "freeSurface", "buoyancy", "conjugateHeatTransfer", "thermoMechanical", "fsi"]) {
     assert.ok(byId.has(id), `${id} is listed`);
   }
   assert.equal(byId.get("structural")?.family, "solid");
   assert.equal(byId.get("fsi")?.family, "coupled");
+  assert.equal(byId.get("thermoMechanical")?.family, "coupled");
   assert.deepEqual(byId.get("fsi")?.domains?.map((d) => d.mdpaSuffix), ["Fluid", "Structural"]);
   assert.deepEqual(byId.get("conjugateHeatTransfer")?.domains?.map((d) => d.mdpaSuffix), ["Fluid", "Solid"]);
+  assert.deepEqual(byId.get("thermoMechanical")?.domains?.map((d) => d.mdpaSuffix), ["Structural", "Thermal"]);
   const described = (await problemtypeDescribe({ problemtype: "fsi" })) as {
     declaration: { domains: { id: string }[]; conditions: { id: string }[] };
   };

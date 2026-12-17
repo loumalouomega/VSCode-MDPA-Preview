@@ -92,6 +92,7 @@ import { cellCategory, closedTriangleSkin } from "./writers/writerCommon";
 import { isSafeEntryName } from "./problemZip";
 import { rewriteOpenFoamPatches } from "./openfoamWrite";
 import { writeOpenFoamFields } from "./openfoamFieldWrite";
+import { agreePolyhedronCellFields } from "./writers/polyhedralLayout";
 import { augmentMeshioWithFoamFields } from "./openfoamCase";
 import type { OpenFoamParsedField } from "./openfoamFields";
 import { MdpaDiagnostic, MdpaModel, SourceMetadata, SubModelPart } from "./types";
@@ -2771,9 +2772,9 @@ export async function writeMeshioBytes(
     exodusAttributes: fmt === "exodus",
     lengthUnit: fmt === "med" || fmt === "unv" || fmt === "cgns",
     // Polyhedron blocks probed accepted in meshio++ 21.1.0 (roadmap item 10):
-    // MED POE, CGNS NFACE, Exodus and EnSight round-trip them; OpenFOAM keeps
-    // the decomposed writer below (its own polyMesh path).
-    polyhedra: fmt === "med" || fmt === "cgns" || fmt === "exodus" || fmt === "ensight",
+    // MED POE, CGNS NFACE, Exodus, EnSight and OpenFOAM round-trip them (the
+    // OpenFOAM writer emits a real polyhedral polyMesh cell, faces included).
+    polyhedra: fmt === "med" || fmt === "cgns" || fmt === "exodus" || fmt === "ensight" || fmt === "openfoam",
     dim: fmt === "triangle" ? 2 : 3,
     // Zone files come from the parts: no per-block cell region (a block is
     // not a zone) and face zones as side regions (former roadmap item 13, delivered 2026-10-19).
@@ -2809,8 +2810,11 @@ export async function writeMeshioBytes(
     for (const d of rewritten.diagnostics) opts.onWarning?.(d.message);
     // Field export (roadmap item 3, Step 5): AFTER the patch rewrite, so a
     // written field's boundaryField block lists the model's own patch names
-    // rather than the writer's synthesized `defaultFaces`.
-    const fieldsOut = writeOpenFoamFields(out.companions, model, []);
+    // rather than the writer's synthesized `defaultFaces`. The agreed model
+    // is the one `modelToMeshio` folded from above: its disagreement was
+    // already diagnosed there, and the field rows must carry the same
+    // volume-weighted mean the folded cell took (agreeing again is a no-op).
+    const fieldsOut = writeOpenFoamFields(out.companions, agreePolyhedronCellFields(model).model, []);
     out.companions = fieldsOut.companions;
     opts.diagnostics?.push(...fieldsOut.diagnostics);
     for (const d of fieldsOut.diagnostics) opts.onWarning?.(d.message);
