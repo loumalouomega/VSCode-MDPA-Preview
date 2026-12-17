@@ -63,9 +63,15 @@ const copyMdpaCorePlugin = {
     build.onEnd(() => {
       const src = path.join(__dirname, "src", "parser", "wasm", "mdpa-core");
       const out = path.join(__dirname, "dist", "mdpa-core");
-      if (!fs.existsSync(path.join(src, "mdpa_core_bg.wasm"))) return;
+      const files = ["mdpa_core.js", "mdpa_core_bg.wasm"];
+      const missing = files.filter((file) => !fs.existsSync(path.join(src, file)));
+      if (missing.length) {
+        throw new Error(
+          `[esbuild] missing Rust/WASM core build (${missing.join(", ")}); run \`npm run build:mdpa-wasm\`.`,
+        );
+      }
       fs.mkdirSync(out, { recursive: true });
-      for (const file of ["mdpa_core.js", "mdpa_core_bg.wasm"]) {
+      for (const file of files) {
         fs.copyFileSync(path.join(src, file), path.join(out, file));
       }
     });
@@ -353,6 +359,11 @@ const copyMdpaCoreWebPlugin = {
     build.onEnd(() => {
       const src = path.join(__dirname, "src", "parser", "wasm", "mdpa-core-web", "mdpa_core_bg.wasm");
       const out = path.join(__dirname, "media", "mdpa-core");
+      if (!fs.existsSync(src)) {
+        throw new Error(
+          "[esbuild] missing webview Rust/WASM core build (mdpa_core_bg.wasm); run `npm run build:mdpa-wasm`.",
+        );
+      }
       fs.mkdirSync(out, { recursive: true });
       fs.copyFileSync(src, path.join(out, "mdpa_core_bg.wasm"));
     });

@@ -2,7 +2,7 @@
 
 Open work for Kratos MDPA Preview: full meshio++ integration, a unified UI shared with CAD-Preview, and practical mesh-preparation and results-analysis workflows. Delivered features are recorded in `CHANGELOG.md`; implementation architecture is in `AGENTS.md`; historical research and source-review evidence is archived in [Roadmap notes](./roadmap-notes.md).
 
-This page is aspirational, not a release commitment. The current meshio++ baseline is `^21.1.0` (Tier 0); every tier below is scoped against that pin.
+This page is aspirational, not a release commitment. The current meshio++ baseline is `^21.2.0` (Tier 0); every tier below is scoped against that pin.
 
 ## How to read this roadmap
 
@@ -26,9 +26,9 @@ Admission criterion: upkeep that every other tier depends on, because each tier 
 
 ### 0. Track upstream meshio++ releases — S per release, recurring
 
-**State:** Standing · **Last bumped:** 2026-12-12, 21.0.1 → 21.1.0 (`^21.1.0`) · **MCP:** no new tool by itself; any newly routed format or operation must appear through `mesh_capabilities` and the existing info/convert tools in the same change.
+**State:** Standing · **Last bumped:** 2026-12-17, 21.1.0 → 21.2.0 (`^21.2.0`) · **MCP:** no new tool by itself; any newly routed format or operation must appear through `mesh_capabilities` and the existing info/convert tools in the same change.
 
-The 21.1.0 binding adds one read-only CAD key `openscad` (live probe: lean 98 readers/98 writers, full 100/98; typings byte-identical, no new exports). `.csg` routes through the full artifact (OpenCASCADE) as a static read with a committed `cube.csg` fixture and `meshio.test.ts` round trip; a `.scad` script stays unclaimed because evaluating one needs an external `openscad` process the WASM build cannot run, recorded in `meshCapabilities`' `operations.unavailable` and the `MESHIO_READ_CANDIDATES` comment. `readerSupportsOptions("openscad")` is false on the full artifact, so no timeline classification changes. The 21.0.1 release was bugfix-only and the 21.0.0 release added fourteen format keys plus six gradient operators, all routed. Per-bump findings, measured behaviour and decisions (16.14.0 through 21.1.0: audits, routing, licence statement, performance) live in `AGENTS.md` and `CHANGELOG.md`; the full research baseline is in [Roadmap notes](./roadmap-notes.md).
+The 21.2.0 release leaves the API and live format inventory unchanged (lean 98 readers/98 writers, full 100/98; `index.d.ts` and `src/index.mjs` byte-identical to 21.1.0): upstream's changelog is performance/memory work with unchanged results plus a separate desktop GUI package, so no routing or timeline classification changes. The 21.1.0 binding added one read-only CAD key `openscad` (`.csg` routes through the full artifact as a static read with a committed `cube.csg` fixture; `.scad` stays unclaimed because evaluating one needs an external `openscad` process the WASM build cannot run, recorded in `meshCapabilities`' `operations.unavailable` and the `MESHIO_READ_CANDIDATES` comment). The 21.0.1 release was bugfix-only and the 21.0.0 release added fourteen format keys plus six gradient operators, all routed. Per-bump findings, measured behaviour and decisions (16.14.0 through 21.2.0: audits, routing, licence statement, performance) live in `AGENTS.md` and `CHANGELOG.md`; the full research baseline is in [Roadmap notes](./roadmap-notes.md).
 
 **Procedure per release:**
 

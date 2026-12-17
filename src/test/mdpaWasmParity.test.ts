@@ -61,6 +61,27 @@ test("mdpa-core WASM module is loaded and available", () => {
   assert.equal(isMdpaWasmAvailable(), true, "mdpa-core WASM must be built and loadable");
 });
 
+test("the release workflow compiles and verifies the Rust/WASM core", () => {
+  const workflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/package.yml"), "utf8");
+  const cargoToml = fs.readFileSync(path.join(REPO_ROOT, "crates/mdpa-core/Cargo.toml"), "utf8");
+  const pin = cargoToml.match(/^wasm-bindgen = "=([^"]+)"/m)?.[1];
+  assert.ok(pin, "Cargo.toml pins the wasm-bindgen version");
+  assert.ok(workflow.includes("wasm32-unknown-unknown"), "release installs the wasm32 target");
+  assert.ok(
+    workflow.includes(`wasm-bindgen-cli --version ${pin}`),
+    "release installs the wasm-bindgen CLI matching Cargo.toml"
+  );
+  const build = workflow.indexOf("npm run build:mdpa-wasm");
+  const test = workflow.indexOf("npm test");
+  assert.ok(build >= 0 && test >= 0 && build < test, "release compiles the core before running tests");
+  assert.ok(
+    workflow.includes("scripts/verify-mdpa-core-vsix.mjs"),
+    "release verifies the packaged core artifacts"
+  );
+  const esbuild = fs.readFileSync(path.join(REPO_ROOT, "esbuild.js"), "utf8");
+  assert.ok(!esbuild.includes("mdpa_core_bg.wasm\"))) return"), "missing core fails the build");
+});
+
 test("parseMdpa & writeMdpa parity across every committed .mdpa fixture", () => {
   const fixtures = collectMdpaFixtures();
   assert.ok(fixtures.length >= 15, `expected >= 15 fixtures, found ${fixtures.length}`);
