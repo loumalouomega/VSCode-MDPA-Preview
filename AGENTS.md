@@ -20,6 +20,8 @@ npm run mcp            # run the standalone MCP server (node dist/mcpServer.js; 
 npm run bench:heartbeat # host event-loop stall, in-process vs worker (scripts/bench/host-heartbeat.mjs; needs compile + build:tests; --check gates it; deliberately NOT in npm test — timing is flaky on shared CI; Node-level only, not VS Code)
 npm run check:staged   # run the SHIPPED MCP server from a staged copy of dist/ outside the checkout (scripts/staged/; needs compile + build:tests; Node only; PASS/FAIL/UNVERIFIED per step, out/staged/staged.json; STAGED_WITHOUT=meshio,mmg-worker removes artifacts to show the checks can fail; own CI job, deliberately NOT in npm test)
 npm run build:mdpa-wasm  # rebuild crates/mdpa-core into src/parser/wasm/mdpa-core/ (needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130, the version pinned in Cargo.toml); the built files are committed
+# KKSS uses Rust 1.100.1, the official wasm-bindgen 0.2.130 Linux x64 CLI and
+# RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo" for reproducible output.
 npm run bench:{mdpa,metrics,skin,stl,quadratic,geom,surface-tris,surface-defects}-wasm  # TS vs Rust/WASM probes (needs build:tests); not part of npm test
 node scripts/gen-export-fidelity.js  # regenerate src/parser/exportFidelityTable.ts from four reference meshes through every writer (needs build:tests); optional compiled-tree argument supports isolated kernel validation
 ```
