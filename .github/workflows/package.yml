@@ -21,6 +21,22 @@ jobs:
 
       - run: npm ci
 
+      # The core Rust/WASM modules (crates/mdpa-core) ship in the .vsix as
+      # dist/mdpa-core/ (extension host + MCP/workers) and media/mdpa-core/
+      # (webview). Compile them from source before the tests so the wasm
+      # parity tests exercise this checkout's Rust code rather than only the
+      # last committed artifacts. `npm run build:mdpa-wasm` needs the wasm32
+      # target and the wasm-bindgen CLI matching Cargo.toml's exact pin.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-bindgen-cli
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+      - name: Build the Rust/WASM core
+        run: npm run build:mdpa-wasm
+
       - name: Run tests
         run: npm test
 
@@ -37,6 +53,9 @@ jobs:
 
       - name: Verify the packaged VTK-wasm runtime
         run: node scripts/vtk-wasm/verify-vsix.mjs *.vsix
+
+      - name: Verify the packaged Rust/WASM core
+        run: node scripts/verify-mdpa-core-vsix.mjs *.vsix
 
       # GitHub's Releases API intermittently answers 500 on a tag push, and
       # action-gh-release's own retry is not a resilience mechanism: run

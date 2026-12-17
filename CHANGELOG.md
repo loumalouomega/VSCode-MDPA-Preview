@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Transferable buffers audited and not adopted (roadmap item 2).** Every worker boundary was inventoried for ownership (single-use workers' replies are disposable; host→worker payloads are the live document, and the persistent plot worker's snapshots are retention-guarded) and measured with `npm run bench:transfer`: at 1M cells (72 MB) transfer saves ~18–21 ms per one-way leg against multi-second operations, below the pre-committed 50 ms gate. No behaviour change; the decision, numbers and revisit trigger (>200 MB reply models) are recorded in `AGENTS.md`.
 
+### Changed
+
+- **Dependency refresh (meshio++ 21.1.0 → 21.2.0).** `@meshioplusplus/wasm` `^21.1.0` → `^21.2.0`; `index.d.ts` and `src/index.mjs` are byte-identical to 21.1.0 and the live `availableFormats()` inventory, export keys and `readerSupportsOptions` answers are unchanged (lean 98 readers / 98 writers, full 100 / 98), so no routing or capability classification changes. Upstream 21.2.0 is performance and memory work with unchanged results across the volume, interpolation and mesh kernels plus the separate desktop GUI package; `mesh_capabilities` reports `21.2.0`. Packaged `.vsix` 69.65 MB (73,030,129 bytes; 68.45 MB at 21.1.0).
+- **Releases compile the Rust/WASM core from source.** `.github/workflows/package.yml` installs the `wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.130 matching `Cargo.toml`, runs `npm run build:mdpa-wasm` before `npm test` so the parity tests exercise this checkout's Rust code, and packages the freshly built host (`dist/mdpa-core/`) and webview (`media/mdpa-core/`) modules. After packaging, `scripts/verify-mdpa-core-vsix.mjs` requires all three files in the `.vsix` and compares them byte-for-byte with the build outputs; `esbuild.js` now fails if either core output is missing instead of silently omitting the host module.
+
 ### Fixed
 
 - **The Shape history panel had no CSS.** `#shape-history-panel` was missing from every panel rule list, so it rendered unpositioned beneath the canvas (the part form shipped Node-tested only and was never browser-driven). It now sits in the shared left-dock card/position lists beside `#ale-panel`; the harness above is the regression check.
