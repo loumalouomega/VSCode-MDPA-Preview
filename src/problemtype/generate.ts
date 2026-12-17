@@ -168,7 +168,9 @@ export function buildGenContext(
     for (const d of decl.domains) {
       const own = state.assignments.filter((a) => d.conditionIds.includes(a.conditionId));
       domains[d.id] = {
-        mdpaStem: `${mdpaStem}_${d.mdpaSuffix}`,
+        // A shared-mesh problemtype (roadmap item 68) reads the one case mesh
+        // in every domain; the per-domain stems name files only when sliced.
+        mdpaStem: decl.sharedMesh ? mdpaStem : `${mdpaStem}_${d.mdpaSuffix}`,
         domainSize,
         modelPartName: d.modelPartName,
         materialsFileName: d.materialsFileName ?? decl.materialsFileName,

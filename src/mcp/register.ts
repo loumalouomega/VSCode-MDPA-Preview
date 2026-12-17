@@ -1426,7 +1426,7 @@ export function registerAllTools(server: McpServer): void {
     "problemtype_list",
     {
       description:
-        "List available Kratos problemtypes: the built-ins (single-physics solids, fluids and thermal; coupled FSI/CHT/buoyancy/CoSimulation; the four ROM problemtypes that train reduced-order models with RomApplication; the Structural Optimization problemtype for OptimizationApplication; Flowgraph) plus workspace-authored .js/.py problemtypes, each with its family and domains; load failures are reported per entry.",
+        "List available Kratos problemtypes: the built-ins (single-physics solids, fluids and thermal; coupled FSI/CHT/buoyancy/thermo-mechanical/CoSimulation; the four ROM problemtypes that train reduced-order models with RomApplication; the Structural Optimization problemtype for OptimizationApplication; Flowgraph) plus workspace-authored .js/.py problemtypes, each with its family and domains; load failures are reported per entry.",
       inputSchema: { workspaceDirs: WORKSPACE_DIRS },
     },
     run(problemtypeList)

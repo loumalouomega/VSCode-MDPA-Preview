@@ -63,7 +63,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 19 | Plotting: unmet budgets and packaged acceptance | Blocked — browser/host |
 | 32 | MPI/Trilinos and CoSimIO generator variants | Blocked — Kratos run |
 | 63 | Quality metrics a solver cares about | Blocked — CAD-Preview/KKSS |
-| 68 | Thermo-mechanical problemtype | Ready (two-way authoring) |
+| 68 | Thermo-mechanical problemtype | Blocked — Kratos run |
 | 69 | Particle-method problemtypes: DEM and MPM | Blocked — Kratos run |
 | 77 | Optimization and ROM options left out “until asked” | Blocked upstream (thermal primal) |
 
@@ -185,9 +185,9 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 ### 68. Thermo-mechanical problemtype — M
 
-**State:** Ready · **MCP:** `problemtype_list`/`problemtype_describe` list it; `case_generate` and `case_validate` as for every built-in.
+**State:** Blocked — Kratos run · **MCP:** `problemtype_list`/`problemtype_describe` list it; `case_generate` and `case_validate` as for every built-in.
 
-**What remains:** author the two-way problemtype behind the same coupled-problemtype checks FSI uses, composing the structural and convection-diffusion built-ins (one mesh, two materials files, model parts `Structure`/`ThermalModelPart`, `solver_type: "ThermoMechanicallyCoupled"` under `convection_diffusion_analysis`). The probe passed 2026-12-16 (Kratos `a6c9f51d`, files identical on master): coupling is shared-node cloning (`ConnectivityPreserveModeler`), the structural solver owns the clock with thermal solving first each step, and the upstream test JSONs — not the solver defaults — give the generation shape; full findings in `AGENTS.md`. The one-way increment delivered 2026-12-14 (thermal material laws, Temperature initial condition including item 92's from-field route, refusals by name; Node-tested via `thermoMechanical.test.ts`); its closed-form acceptance runs are in the Verification queue.
+**What remains:** the solver acceptance runs only. The two-way authoring slice delivered 2026-12-17 (`builtins/thermoMechanical.ts`, composed from the structural and convection-diffusion built-ins on the new `sharedMesh` declaration: one shared case mesh, model parts `Structure`/`ThermalModelPart`, `solver_type: "ThermoMechanicallyCoupled"` under `convection_diffusion_analysis`, upstream test shape, refusals by name for a non-thermal structural law / non-positive thermal property / eigen-harmonic analysis; Node-tested in `thermoMechanical.test.ts`). The probe passed 2026-12-16 (Kratos `a6c9f51d`, files identical on master): coupling is shared-node cloning (`ConnectivityPreserveModeler`), the structural solver owns the clock with thermal solving first each step, and the upstream test JSONs — not the solver defaults — give the generation shape; full findings in `AGENTS.md`. The one-way increment delivered 2026-12-14 (thermal material laws, Temperature initial condition including item 92's from-field route, refusals by name; Node-tested via `thermoMechanical.test.ts`); its closed-form acceptance runs are in the Verification queue.
 
 **Done when:** a bar heated uniformly by ΔT and free to expand reads strain αΔT and zero stress, the same bar clamped at both ends reads stress −EαΔT within 1 %, a material without an expansion coefficient is refused by name, and the two-way staggered case generates and preflights clean.
 
@@ -224,7 +224,7 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **57** — Multi-stage: structural and convection-diffusion stage sequences run through the orchestrator (the fluid stages already ran against a local Kratos build); a SubModelPart removed from the mesh is refused by the ordinary assignment check.
 - **58** — Initial field: a thermal case started from a linear field reports that field at step 0 through a real solve.
 - **67** — Adaptive recipe: on an L-shaped domain the adapted mesh concentrates elements at the re-entrant corner, the next solve's indicator total falls, every boundary SubModelPart of the source exists and is non-empty in the result, and a target count is met within 20 %.
-- **68** — Thermo-mechanical one-way: the free-bar (αΔT, zero stress) and clamped-bar (−EαΔT within 1 %) closed forms through a real solve (the two-way solver is item 68 above).
+- **68** — Thermo-mechanical: the one-way free-bar (αΔT, zero stress) and clamped-bar (−EαΔT within 1 %) closed forms, and the two-way staggered case through a real solve (item 68 above carries the runs).
 - **69** — DEM/MPM solver runs per application (item 69 above).
 - **70** — Terminal-launched runs: a case started with `python MainKratos.py` in any terminal appears in Kratos Runs within one watcher tick, shows its convergence row, stops through the sentinel only, ends `finished`/`failed` from its own exit record, and reads `orphaned` — never `running` — when the terminal is killed (stub-driver end-to-end delivered 2026-12-11; no solver run yet).
 - **77** — Optimization/ROM acceptance: mesh-motion and ANN/RBF-decoder cases run where their applications are installed, and each option is refused by name when its application or TensorFlow is missing.

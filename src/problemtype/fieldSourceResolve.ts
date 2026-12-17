@@ -117,7 +117,7 @@ export async function resolveFieldSources(
 ): Promise<FieldSourceResolution> {
   const uses = collectFieldSources(decl, state);
   if (uses.length === 0) return { model: target, stats: [], files: [], warnings: [] };
-  if (decl.domains && decl.domains.length > 0) {
+  if (decl.domains && decl.domains.length > 0 && !decl.sharedMesh) {
     throw new Error("Conditions from a field are not yet supported for coupled problemtypes (one mesh per domain has no single case model to write into).");
   }
   const cache = new Map<string, { model: MdpaModel; revision: string }>();

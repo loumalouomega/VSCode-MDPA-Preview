@@ -125,6 +125,7 @@ export default defineConfig({
                 { text: 'Convection Diffusion', link: '/es/reference/problemtypes/convectionDiffusion' },
                 { text: 'Buoyancy', link: '/es/reference/problemtypes/buoyancy' },
                 { text: 'Conjugate Heat Transfer', link: '/es/reference/problemtypes/conjugateHeatTransfer' },
+                { text: 'Thermo-Mechanical', link: '/es/reference/problemtypes/thermoMechanical' },
                 { text: 'FSI', link: '/es/reference/problemtypes/fsi' },
                 { text: 'CoSimulation', link: '/es/reference/problemtypes/cosim' },
                 { text: 'ROM Structural', link: '/es/reference/problemtypes/romStructural' },

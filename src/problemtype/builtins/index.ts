@@ -15,6 +15,7 @@ import { buoyancy } from "./buoyancy";
 import { fsi } from "./fsi";
 import { cosim } from "./cosim";
 import { conjugateHeatTransfer } from "./conjugateHeatTransfer";
+import { thermoMechanical } from "./thermoMechanical";
 import { flowgraph } from "./flowgraph";
 import { optimization } from "./optimization";
 import { romFluid, romPotentialFlow, romStructural, romThermal } from "./rom";
@@ -39,6 +40,7 @@ export const BUILTIN_PROBLEMTYPES: ProblemtypeRuntime[] = [
   convectionDiffusion,
   buoyancy,
   conjugateHeatTransfer,
+  thermoMechanical,
   fsi,
   cosim,
   romStructural,

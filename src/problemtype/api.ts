@@ -345,7 +345,14 @@ export function validateDeclaration(decl: ProblemtypeDeclaration): string[] {
       for (const l of decl.materialLaws) {
         if (l.domain !== undefined && !domainIds.has(l.domain)) errors.push(`material law "${l.id}": unknown domain "${l.domain}"`);
       }
+      if (decl.sharedMesh !== undefined && typeof decl.sharedMesh !== "boolean") {
+        errors.push("sharedMesh must be a boolean");
+      } else if (decl.sharedMesh && decl.domains.length < 2) {
+        errors.push("sharedMesh needs at least two domains to share one mesh");
+      }
     }
+  } else if (decl.sharedMesh) {
+    errors.push("sharedMesh needs domains to share one mesh");
   }
   if (decl.splitMeshFiles !== undefined) {
     if (!Array.isArray(decl.splitMeshFiles) || decl.splitMeshFiles.length === 0) {
