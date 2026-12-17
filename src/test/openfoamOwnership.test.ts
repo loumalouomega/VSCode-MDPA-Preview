@@ -676,3 +676,351 @@ test("decomposed: fields with nowhere to go are diagnosed and coordinates still 
     ["processor0/constant/polyMesh/points", "processor1/constant/polyMesh/points"]
   );
 });
+
+// ---- polyhedral cells (roadmap item 10, foam increment) --------------------
+//
+// A cut-corner cube case: the one shape class meshio++'s OpenFOAM reader
+// buckets as a polyhedron (a cube-shaped cell reads back as a hexahedron),
+// so the side channel — and with it folded saves — is exercised end to end.
+
+import { parseMdpa } from "../parser/mdpaParser";
+import { decomposePolyhedronBlock } from "../parser/polyhedronDecompose";
+import { writeMeshioBytes } from "../parser/meshio";
+import { simplexifyModel } from "../parser/simplexify";
+import { writeDecomposedProcessors } from "../parser/openfoamDecomposedWrite";
+
+function cutCubeModel(): MdpaModel {
+  const pts: [number, number, number][] = [
+    [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1],
+    [1, 0, 1], [1, 1, 0.5], [1, 0.5, 1], [0.5, 1, 1], [0, 1, 1],
+  ];
+  const faces = [
+    [1, 2, 3, 4], [5, 6, 8, 9, 10], [1, 2, 6, 5], [2, 3, 7, 8, 6],
+    [1, 4, 10, 5], [4, 3, 7, 9, 10], [7, 8, 9],
+  ];
+  const data: number[] = [];
+  const faceOffsets = [0];
+  for (const f of faces) {
+    for (const n of f) data.push(n - 1);
+    faceOffsets.push(data.length);
+  }
+  const dec = decomposePolyhedronBlock(
+    { type: "polyhedron", data: Int32Array.from(data), faceOffsets: Int32Array.from(faceOffsets), cellOffsets: Int32Array.from([0, faces.length]) },
+    new Float64Array(pts.flat()),
+    3,
+    pts.length
+  );
+  const allPts = [...pts];
+  for (let i = 0; i < dec.addedPoints.length; i += 3) allPts.push([dec.addedPoints[i], dec.addedPoints[i + 1], dec.addedPoints[i + 2]]);
+  const ntets = dec.tets.length / 4;
+  let src = "Begin Nodes\n";
+  allPts.forEach((p, i) => {
+    src += `${i + 1} ${p[0]} ${p[1]} ${p[2]}\n`;
+  });
+  src += "End Nodes\nBegin Elements Element3D4N\n";
+  for (let t = 0; t < ntets; t++) {
+    src += `${t + 1} 1 ${dec.tets[t * 4] + 1} ${dec.tets[t * 4 + 1] + 1} ${dec.tets[t * 4 + 2] + 1} ${dec.tets[t * 4 + 3] + 1}\n`;
+  }
+  src += "End Elements\nBegin ElementalData P\n";
+  for (let t = 0; t < ntets; t++) src += `${t + 1} 42\n`;
+  src += "End ElementalData\n";
+  const m = parseMdpa(src) as unknown as MdpaModel;
+  const fnodes: number[] = [];
+  const foff = [0];
+  for (const f of faces) {
+    fnodes.push(...f);
+    foff.push(fnodes.length);
+  }
+  return {
+    ...m,
+    polyhedra: {
+      count: 1,
+      nodes: Int32Array.from(fnodes),
+      faceOffsets: Int32Array.from(foff),
+      cellOffsets: Int32Array.from([0, faces.length]),
+      childOffsets: Int32Array.from([0, ntets]),
+      childIds: Int32Array.from(Array.from({ length: ntets }, (_, i) => i + 1)),
+      apexNodeIds: Int32Array.from(dec.addedParents.map((_, i) => pts.length + i + 1)),
+    },
+  } as MdpaModel;
+}
+
+async function polyhedralCase(): Promise<{ dir: string; caseDir: string; marker: string }> {
+  const result = await writeMeshioBytes(cutCubeModel(), ".foam", { stem: "case" });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-inplace-"));
+  const caseDir = path.join(dir, "case");
+  fs.mkdirSync(caseDir, { recursive: true });
+  for (const c of result.companions ?? []) {
+    const p = path.join(caseDir, ...c.name.split("/"));
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, c.data);
+  }
+  const marker = path.join(caseDir, "case.foam");
+  fs.writeFileSync(marker, result.data);
+  return { dir, caseDir, marker };
+}
+
+test("polyhedral geometry save: translate rewrites points only, field edit writes one folded row", async () => {
+  const { dir, caseDir, marker } = await polyhedralCase();
+  try {
+    const read = await parseMeshFile(marker);
+    assert.ok(read.polyhedra && read.polyhedra.count === 1, "the case reads back with its side channel");
+    const moved = translateCoords(read, 0, 0, 5);
+    const planMove = await planOpenFoamInPlaceSave({ markerPath: marker, model: moved });
+    assert.ok(planMove.ok, planMove.ok ? "" : describeInPlaceRefusals(planMove.refusals));
+    assert.deepEqual(planMove.writes.map((w) => w.name), ["constant/polyMesh/points"], "geometry only");
+
+    const edited: MdpaModel = {
+      ...read,
+      fields: read.fields.map((f) => (f.variable === "P" ? { ...f, values: Float64Array.from(f.values, (v) => v * 2) } : f)),
+    };
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker, model: edited });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "geometry");
+    assert.deepEqual(plan.writes.map((w) => w.name), ["0/P"]);
+    const text = Buffer.from(plan.writes[0].data).toString("utf8");
+    assert.match(text, /internalField\s+nonuniform List<scalar>\n1\n\(\n84\n\)/, "one row for the one polyhedral cell");
+    await applyInPlacePlan(marker, plan);
+    const reread = await parseMeshFile(marker);
+    assert.ok(reread.polyhedra && reread.polyhedra.count === 1, "still one folded polyhedron on disk");
+    const p = reread.fields.find((f) => f.variable === "P")!;
+    assert.ok(p.values.length > 1 && p.values.every((v) => v === 84), "every decomposed child carries the folded value");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("polyhedral topology save with the side channel dropped rewrites tetrahedra and says so", async () => {
+  const { dir, caseDir, marker } = await polyhedralCase();
+  try {
+    const read = await parseMeshFile(marker);
+    assert.ok(read.polyhedra && read.polyhedra.count === 1);
+    // The nonuniform field file would otherwise block a topology save.
+    fs.rmSync(path.join(caseDir, "0/P"));
+    const model: MdpaModel = { ...refineModel(read, 1).model, polyhedra: undefined, source: undefined };
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker, model });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "topology", "the folded baseline count (1) matches the case, so no count refusal");
+    assert.ok(
+      plan.diagnostics.some((d) => /lost their side channel.*decomposed tetrahedra/.test(d.message)),
+      JSON.stringify(plan.diagnostics)
+    );
+    await applyInPlacePlan(marker, plan);
+    const reread = await parseMeshFile(marker);
+    assert.equal(reread.polyhedra, undefined, "written as tetrahedra now");
+    const cells = reread.blocks.filter((b) => b.kind === "Elements").reduce((n, b) => n + b.count, 0);
+    assert.ok(cells > 28, `refined tetrahedra on disk: ${cells}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("polyhedral patch-only topology save keeps the folded cell (side channel survives)", async () => {
+  const { dir, caseDir, marker } = await polyhedralCase();
+  try {
+    const read = await parseMeshFile(marker);
+    assert.ok(read.polyhedra && read.polyhedra.count === 1);
+    assert.deepEqual(read.subModelParts.map((p) => p.path), ["defaultFaces"]);
+    fs.rmSync(path.join(caseDir, "0/P"));
+    const model: MdpaModel = {
+      ...read,
+      subModelParts: read.subModelParts.map((p) => ({ ...p, name: "defaultFacesX", path: "defaultFacesX" })),
+    };
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker, model });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "topology");
+    assert.ok(plan.diagnostics.some((d) => /polyhedron cell\(s\) written as polyhedron blocks/.test(d.message)), "folded on rewrite");
+    await applyInPlacePlan(marker, plan);
+    const reread = await parseMeshFile(marker);
+    assert.ok(reread.polyhedra && reread.polyhedra.count === 1, "the polyhedron is still one cell on disk");
+    const faces = fs.readFileSync(path.join(caseDir, "constant/polyMesh/faces"), "utf8");
+    assert.match(faces, /\n7\n\(/, "seven faces, not a tetrahedron fan");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the native decomposed writer builds a polyhedron's own faces as one global cell", () => {
+  const model = cutCubeModel();
+  const diagnostics: { line: number; message: string }[] = [];
+  const written = writeDecomposedProcessors(
+    model,
+    { processors: [0], owned: [[0]], patchTypes: {}, patchDictionaries: {} },
+    diagnostics
+  );
+  const textOf = (base: string): string => {
+    const f = written.files.find((x) => x.name === `processor0/constant/polyMesh/${base}`);
+    assert.ok(f, base);
+    return Buffer.from(f!.data).toString("utf8");
+  };
+  const faces = [...textOf("faces").matchAll(/(\d+)\(([^()]*)\)/g)].map((m) => Number(m[1]));
+  assert.deepEqual(faces, [4, 5, 4, 5, 4, 5, 3], "the polyhedron's seven faces, in order");
+  assert.match(textOf("cellProcAddressing"), /\n1\n\(\n0\n\)/, "one global cell");
+  assert.match(textOf("boundary"), /nFaces\s+7;/);
+});
+
+/** The decomposed fixture simplexified, with one hex grouped as a polyhedron
+ * side channel over its tetrahedra (faces = the hex's own faces). */
+async function simplexifiedWithPolyhedron(children: "oneHex" | "spanning"): Promise<MdpaModel> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dc-poly-"));
+  fs.cpSync(DECOMP, dir, { recursive: true });
+  try {
+    const read = await parseMeshFile(path.join(dir, "case.foam"));
+    const hex = read.blocks[0];
+    const c1 = Array.from(hex.connectivity.subarray(0, 8));
+    const c2 = Array.from(hex.connectivity.subarray(8, 16));
+    const sx = simplexifyModel(read).model;
+    const tet = sx.blocks[0];
+    const inHex = (corners: number[]): number[] => {
+      const ids: number[] = [];
+      for (let i = 0; i < tet.count; i++) {
+        const conn = Array.from(tet.connectivity.subarray(i * tet.stride, i * tet.stride + 4));
+        if (conn.every((n) => corners.includes(n))) ids.push(tet.entityIds[i]);
+      }
+      return ids;
+    };
+    const tets1 = inHex(c1);
+    const tets2 = inHex(c2);
+    assert.ok(tets1.length > 0 && tets2.length > 0, "simplexified tets per hex");
+    const faces = [
+      [c1[0], c1[1], c1[2], c1[3]], [c1[4], c1[5], c1[6], c1[7]], [c1[0], c1[1], c1[5], c1[4]],
+      [c1[1], c1[2], c1[6], c1[5]], [c1[2], c1[3], c1[7], c1[6]], [c1[3], c1[0], c1[4], c1[7]],
+    ];
+    const nodes: number[] = [];
+    const faceOffsets = [0];
+    for (const f of faces) {
+      nodes.push(...f);
+      faceOffsets.push(nodes.length);
+    }
+    const childIds = children === "oneHex" ? tets1 : [...tets1, tets2[0]];
+    return {
+      ...sx,
+      polyhedra: {
+        count: 1,
+        nodes: Int32Array.from(nodes),
+        faceOffsets: Int32Array.from(faceOffsets),
+        cellOffsets: Int32Array.from([0, 6]),
+        childOffsets: Int32Array.from([0, childIds.length]),
+        childIds: Int32Array.from(childIds),
+        apexNodeIds: new Int32Array(0),
+      },
+    };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("decomposed topology: a re-partition that would split a polyhedron is refused by name", async () => {
+  const dir = copyOf(DECOMP);
+  try {
+    for (const n of [0, 1]) fs.rmSync(path.join(dir, `processor${n}/constant/polyMesh/faceZones`), { force: true });
+    const model = await simplexifiedWithPolyhedron("spanning");
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker(dir), model });
+    assert.equal(plan.ok, false);
+    if (plan.ok) return;
+    assert.match(describeInPlaceRefusals(plan.refusals), /splits a polyhedron \(representative element \d+\) across processors/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("decomposed topology: a whole polyhedron re-partitions as one cell", async () => {
+  const dir = copyOf(DECOMP);
+  try {
+    for (const n of [0, 1]) fs.rmSync(path.join(dir, `processor${n}/constant/polyMesh/faceZones`), { force: true });
+    const model = await simplexifiedWithPolyhedron("oneHex");
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker(dir), model });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "topology");
+    await applyInPlacePlan(marker(dir), plan);
+    const faces0 = fs.readFileSync(path.join(dir, "processor0/constant/polyMesh/faces"), "utf8");
+    const faces1 = fs.readFileSync(path.join(dir, "processor1/constant/polyMesh/faces"), "utf8");
+    assert.match(faces0 + faces1, /\n4\(/, "the polyhedron's quad faces are written");
+    const cells = [...faces0.matchAll(/^\d+\(/gm)].length + [...faces1.matchAll(/^\d+\(/gm)].length;
+    assert.ok(cells > 0, "faces written on both processors");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("polyhedral geometry save with the side channel dropped still writes folded field rows", async () => {
+  const { dir, marker } = await polyhedralCase();
+  try {
+    const read = await parseMeshFile(marker);
+    assert.ok(read.polyhedra && read.polyhedra.count === 1);
+    // A scoped transform drops the channel at the ops layer; at this level
+    // the same state is a model whose mesh is unchanged but whose polyhedra
+    // slot is gone. The baseline's channel is grafted for the field rows.
+    const model: MdpaModel = {
+      ...read,
+      polyhedra: undefined,
+      fields: read.fields.map((f) => (f.variable === "P" ? { ...f, values: Float64Array.from(f.values, (v) => v * 2) } : f)),
+    };
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker, model });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "geometry");
+    assert.deepEqual(plan.writes.map((w) => w.name), ["0/P"]);
+    assert.match(Buffer.from(plan.writes[0].data).toString("utf8"), /nonuniform List<scalar>\n1\n\(\n84\n\)/, "still one folded row, not one per tetrahedron");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a mixed polyhedral case keeps its field files in geometry mode (reader order cannot be trusted)", async () => {
+  const base = cutCubeModel();
+  const ntets = base.blocks[0].count;
+  const mixed: MdpaModel = {
+    ...base,
+    nodeCount: base.nodeCount + 3,
+    nodeIds: Int32Array.from([...base.nodeIds, base.nodeCount + 1, base.nodeCount + 2, base.nodeCount + 3]),
+    coords: new Float32Array([...base.coords, 2, 0, 0, 2, 1, 0, 2, 0, 1]),
+    blocks: [
+      {
+        ...base.blocks[0],
+        count: ntets + 1,
+        entityIds: Int32Array.from([...base.blocks[0].entityIds, ntets + 1]),
+        connectivity: Int32Array.from([...base.blocks[0].connectivity, base.nodeCount + 1, base.nodeCount + 2, base.nodeCount + 3, 2]),
+      },
+    ],
+    fields: [
+      {
+        kind: "Elemental",
+        variable: "P",
+        components: 1,
+        ids: Int32Array.from([...base.blocks[0].entityIds, ntets + 1]),
+        values: new Float64Array([...Array.from({ length: ntets }, () => 42), 99]),
+      } as MdpaModel["fields"][number],
+    ],
+  };
+  const result = await writeMeshioBytes(mixed, ".foam", { stem: "case" });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poly-mixed-"));
+  const caseDir = path.join(dir, "case");
+  fs.mkdirSync(caseDir, { recursive: true });
+  try {
+    for (const c of result.companions ?? []) {
+      const p = path.join(caseDir, ...c.name.split("/"));
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, c.data);
+    }
+    const marker = path.join(caseDir, "case.foam");
+    fs.writeFileSync(marker, result.data);
+    const read = await parseMeshFile(marker);
+    assert.ok(read.polyhedra && read.polyhedra.count === 1, "mixed case still reads its polyhedron");
+    const elements = read.blocks.filter((b) => b.kind === "Elements");
+    const ids = elements.flatMap((b) => Array.from(b.entityIds));
+    const model: MdpaModel = {
+      ...read,
+      fields: [
+        ...read.fields,
+        { kind: "Elemental", variable: "Q", components: 1, ids: Int32Array.from(ids), values: new Float64Array(ids.map(() => 7)) } as MdpaModel["fields"][number],
+      ],
+    };
+    const plan = await planOpenFoamInPlaceSave({ markerPath: marker, model });
+    assert.ok(plan.ok, plan.ok ? "" : describeInPlaceRefusals(plan.refusals));
+    assert.equal(plan.mode, "unchanged", "no field row is written through an untrusted order");
+    assert.equal(plan.writes.length, 0);
+    assert.ok(plan.diagnostics.some((d) => /mixes polyhedral cells with ordinary volume cells/.test(d.message)), JSON.stringify(plan.diagnostics));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

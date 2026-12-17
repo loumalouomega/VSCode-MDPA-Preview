@@ -216,8 +216,9 @@ export interface MdpaModel {
   /**
    * The ORIGINAL polyhedral cells of a file whose polyhedra were decomposed into
    * tetrahedra on read (VTU `VTK_POLYHEDRON`, a meshio++ polyhedron block), so a
-   * writer that can hold a polyhedron (today the native `.vtu` writer) may emit
-   * the real cell instead of its fan. The model itself still holds only the
+   * writer that can hold a polyhedron (the native `.vtu` writer and the
+   * meshio++ MED/CGNS/Exodus/EnSight/OpenFOAM writers) may emit the real cell
+   * instead of its fan. The model itself still holds only the
    * tetrahedra — everything else sees an ordinary tetrahedral mesh.
    *
    * LIVE DATA with the same sharp rule as `nurbs`: a mesh an operation changed

@@ -14,6 +14,7 @@
 
 import { EntityBlock, FieldData, MdpaDiagnostic, MdpaModel } from "../types";
 import { VtkCellType as C } from "../geometryMap";
+import { VTK_POLYHEDRON } from "../polyhedraTopology";
 
 // --- boundary-face tables (corner-index based; mirror meshQuality.ts) --------
 
@@ -71,6 +72,9 @@ export function cellCategory(type: number | undefined): CellCategory {
     case C.QUADRATIC_WEDGE:
     case C.PYRAMID:
     case C.QUADRATIC_PYRAMID:
+    // A folded polyhedron layout cell (polyhedralLayout.ts): a volume cell
+    // whose faces live in the fold, never in a block of the model itself.
+    case VTK_POLYHEDRON:
       return "volume";
     default:
       return "unknown";

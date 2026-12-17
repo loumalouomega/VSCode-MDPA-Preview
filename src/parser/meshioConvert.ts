@@ -559,8 +559,8 @@ export function meshioToModel(
           `Polyhedral "${cb.type}" cell block: ${rows} cell(s) decomposed into ` +
           `${d.tetRow.length} tetrahedra (${d.addedParents.length} apex node(s) added)` +
           (d.skippedRows > 0 ? `; ${d.skippedRows} cell(s) skipped as not closed` : "") +
-          `. The original polyhedra are kept as a side channel (the .vtu writer emits them; ` +
-          `other formats write the tetrahedra, and any edit that changes the mesh drops them).`,
+          `. The original polyhedra are kept as a side channel (the .vtu writer and the meshio++ ` +
+          `polyhedron formats emit them; other formats write the tetrahedra, and any edit that changes the mesh drops them).`,
       });
       continue;
     }
@@ -900,8 +900,9 @@ export function modelToMeshio(
      * Fold read polyhedra (`model.polyhedra`) back into polyhedron cell
      * blocks instead of their decomposed tetrahedra (roadmap item 10,
      * polyhedral-export increment). Only the formats probed to accept them
-     * in meshio++ 21.1.0 (MED `POE`, CGNS `NFACE_n`, Exodus, EnSight) are
-     * passed this by `writeMeshioBytes`; ignored when `carriers` is set (the
+     * in meshio++ 21.1.0 (MED `POE`, CGNS `NFACE_n`, Exodus, EnSight and
+     * OpenFOAM) are passed this by `writeMeshioBytes`; ignored when
+     * `carriers` is set (the
      * fidelity-adoption walk assumes one meshio block per source block).
      * Points are kept whole (apex nodes included, unused), so point field
      * alignment is untouched; a folded cell takes its representative
@@ -1145,7 +1146,7 @@ export function modelToMeshio(
     point_data_components,
     cell_data,
     cell_data_components,
-    regions: buildRegions(model, layout, blockCellIdx, blockNames, diagnostics, opts.carriers, opts.openfoamZones),
+    regions: buildRegions(model, layout, blockCellIdx, blockNames, diagnostics, opts.carriers, opts.openfoamZones, foldedFaces),
   };
   if (opts.carriers && model.properties && model.properties.length > 0) {
     mesh.propertySets = toUpstreamPropertySets(model.properties);
@@ -1287,7 +1288,12 @@ export function buildFoamVolumeIndex(layout: CellLayout): FoamVolumeIndex {
 export function matchFoamFace(
   condNodes: readonly number[],
   index: FoamVolumeIndex,
-  layout: CellLayout
+  layout: CellLayout,
+  /** Folded polyhedron faces by flat cell index (roadmap item 10): a folded
+   * VTK_POLYHEDRON cell has no FACETS table, so its faces come from here —
+   * the facet index is the face's position in the polyMesh cell's face list,
+   * which is the order the emitted polyhedron block carries. */
+  foldedFaces?: Map<number, number[][]>
 ): { flat: number; facet: number; owners: number } | undefined {
   let candidates: number[] | undefined;
   for (const n of condNodes) {
@@ -1301,6 +1307,19 @@ export function matchFoamFace(
   for (let pass = 0; pass < 2; pass++) {
     for (const flat of candidates) {
       const cell = layout.cells[flat];
+      const polyFaces = cell.type === VTK_POLYHEDRON ? foldedFaces?.get(flat) : undefined;
+      if (polyFaces) {
+        for (let fi = 0; fi < polyFaces.length; fi++) {
+          const vtkNodes = polyFaces[fi];
+          // A polyhedron face is a corner polygon: an exact node-set match is
+          // the only meaningful equality (there is no higher-order face here
+          // for a linear condition to be a corner subset of).
+          if (pass === 0 && vtkNodes.length === condNodes.length && vtkNodes.every((n) => condSet.has(n))) {
+            return { flat, facet: fi, owners: candidates.length };
+          }
+        }
+        continue;
+      }
       const meshioType = VTK_TO_MESHIO_TYPE[cell.type];
       const table = meshioType ? FACETS[meshioType] : undefined;
       if (!table) continue;
@@ -1337,7 +1356,8 @@ function buildRegions(
   blockNames: string[],
   diagnostics: MdpaDiagnostic[],
   carriers?: boolean,
-  openfoamZones = false
+  openfoamZones = false,
+  foldedFaces?: Map<number, number[][]>
 ): MeshioRegion[] {
   // flat cell index -> global block-major index in the emitted blocks.
   const globalOf = new Map<number, number>();
@@ -1465,7 +1485,7 @@ function buildRegions(
           dropped++;
           continue;
         }
-        const m = matchFoamFace(layout.cells[ci].nodes, foam, layout);
+        const m = matchFoamFace(layout.cells[ci].nodes, foam, layout, foldedFaces);
         if (!m || !globalOf.has(m.flat)) {
           dropped++;
           continue;

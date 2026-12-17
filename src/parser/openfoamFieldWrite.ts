@@ -21,6 +21,15 @@
  * SET, not merely a count) to be written — a scan proven correct is worth
  * nothing against a field that only partly covers it.
  *
+ * A read polyhedron the side channel still folds (roadmap item 10) is one
+ * polyMesh cell, so its field row is the one value its decomposed children
+ * agree to (the volume-weighted mean `agreePolyhedronCellFields` defines,
+ * diagnosed here) — never the representative child's value alone, and never
+ * one row per tetrahedron. `volumeCellIdsInWriteOrder` carries one id per
+ * polyMesh cell (the representative for a folded polyhedron);
+ * `decomposedVolumeCellIds` is the every-tetrahedron walk a field's coverage
+ * is judged against.
+ *
  * What is NOT written. A Nodal field is point-centred and meshio++ writes it
  * itself (a `pointScalarField`), which this writer leaves alone. A Conditional
  * field has no `volField` home here (writing a genuine `boundaryField` per-patch
@@ -47,20 +56,64 @@ import type { MeshioCompanionFile } from "./meshio";
 import { cellCategory } from "./writers/writerCommon";
 import { parseOpenFoamBoundary } from "./openfoamCase";
 import { leafPatchParts } from "./openfoamWrite";
+import {
+  agreePolyhedronCellFields,
+  polyhedronFieldDisagreementMessage,
+  polyhedronRepresentativeOf,
+} from "./writers/polyhedralLayout";
 
 /**
- * The polyMesh cell index order: `model.blocks` walked in array order,
- * keeping only cells whose type is a volume shape (tetra/pyramid/wedge/
- * hexahedron/polyhedron) — see this module's own doc comment for how that
- * was measured against the live writer.
+ * Every volume cell of the model, decomposed: `model.blocks` walked in array
+ * order, keeping only cells whose type is a volume shape. A read polyhedron
+ * contributes each of its decomposed tetrahedra here — this is the coverage
+ * oracle a field must satisfy (every child needs a value before the children
+ * can be agreed to the one value the folded cell carries).
  */
-export function volumeCellIdsInWriteOrder(model: MdpaModel): number[] {
+export function decomposedVolumeCellIds(model: MdpaModel): number[] {
   const ids: number[] = [];
   for (const b of model.blocks) {
     if (cellCategory(b.vtkCellType) !== "volume") continue;
     for (let i = 0; i < b.entityIds.length; i++) ids.push(b.entityIds[i]);
   }
   return ids;
+}
+
+/**
+ * The polyMesh cell index order: `model.blocks` walked in array order,
+ * keeping only cells whose type is a volume shape (tetra/pyramid/wedge/
+ * hexahedron/polyhedron) — see this module's own doc comment for how that
+ * was measured against the live writer.
+ *
+ * A foldable read polyhedron (roadmap item 10) is ONE polyMesh cell, carried
+ * by its representative (first) decomposed tetrahedron, and the emitted
+ * order follows meshio++'s block grouping (probed): a source block's folded
+ * polyhedra form their own block, emitted where the block's first polyhedron
+ * cell appears, ahead of or behind the block's ordinary cells accordingly.
+ * A polyhedron that no longer folds (a child or face node is gone) stays
+ * decomposed, cell for cell.
+ */
+export function volumeCellIdsInWriteOrder(model: MdpaModel): number[] {
+  const repOf = polyhedronRepresentativeOf(model);
+  if (repOf.size === 0) return decomposedVolumeCellIds(model);
+  const order: string[] = [];
+  const byCategory = new Map<string, number[]>();
+  model.blocks.forEach((b, bi) => {
+    if (cellCategory(b.vtkCellType) !== "volume") return;
+    for (let i = 0; i < b.entityIds.length; i++) {
+      const id = b.entityIds[i];
+      const rep = repOf.get(id);
+      if (rep !== undefined && rep !== id) continue; // folded away into its representative
+      const key = rep !== undefined ? `${bi}#polyhedron` : `${bi}`;
+      let list = byCategory.get(key);
+      if (!list) {
+        list = [];
+        byCategory.set(key, list);
+        order.push(key);
+      }
+      list.push(id);
+    }
+  });
+  return order.flatMap((key) => byCategory.get(key)!);
 }
 
 const CLASS_BY_COMPONENTS: Record<number, { cls: string; kind: string }> = {
@@ -144,10 +197,22 @@ export function qualifyingVolumeFields(
 ): QualifyingVolumeField[] {
   const volumeIds = volumeCellIdsInWriteOrder(model);
   if (volumeIds.length === 0) return [];
-  const volumeSet = new Set(volumeIds);
+  // Coverage is judged on the decomposed cells (every tetrahedron of a
+  // folded polyhedron needs a value before the children can agree), while
+  // rows are written per polyMesh cell (one per folded polyhedron).
+  const decomposedIds = decomposedVolumeCellIds(model);
+  const volumeSet = new Set(decomposedIds);
+  // Agreeing is idempotent, so a caller that already folded the model (the
+  // export path) sees no second diagnostic; a direct caller (an in-place
+  // save) gets the disagreement named here.
+  const agreed = agreePolyhedronCellFields(model);
+  for (const d of agreed.disagreements) {
+    diagnostics.push({ line: 0, message: polyhedronFieldDisagreementMessage(d) });
+  }
+  const effective = agreed.model;
   const written = new Set<string>();
   const out: QualifyingVolumeField[] = [];
-  for (const f of model.fields) {
+  for (const f of effective.fields) {
     if (f.kind !== "Elemental") continue;
     const shape = CLASS_BY_COMPONENTS[f.components];
     if (!shape) {
@@ -166,12 +231,12 @@ export function qualifyingVolumeFields(
       });
       continue;
     }
-    if (f.ids.length !== volumeIds.length || !f.ids.every((id) => volumeSet.has(id))) {
+    if (f.ids.length !== decomposedIds.length || !f.ids.every((id) => volumeSet.has(id))) {
       diagnostics.push({
         line: 0,
         message:
           `OpenFOAM field export: "${f.variable}" does not cover every volume cell (${f.ids.length} of ` +
-          `${volumeIds.length}); a partial or boundary-only Elemental field cannot be written as a ` +
+          `${decomposedIds.length}); a partial or boundary-only Elemental field cannot be written as a ` +
           "volField — skipped.",
       });
       continue;
