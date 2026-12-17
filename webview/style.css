@@ -2179,6 +2179,7 @@ input.outline-label-input {
 #combine-panel,
 #mode-panel,
   #ale-panel,
+  #shape-history-panel,
   #link-panel,
   #optimization-panel,
   #wind-tunnel-panel,
@@ -2217,7 +2218,7 @@ input.outline-label-input {
 :is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
 #section-resultant-panel,
 #combine-panel,
-#mode-panel, #ale-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
+#mode-panel, #ale-panel, #shape-history-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
   bottom: calc(var(--nav-rest, 8px) + var(--nav-height, 0px) + var(--ui-s-3));
 }
 
@@ -3036,6 +3037,7 @@ Previous / Next buttons, not a button itself. */
 #combine-panel,
 #mode-panel,
 #ale-panel,
+#shape-history-panel,
 #link-panel,
 #optimization-panel,
 #wind-tunnel-panel {

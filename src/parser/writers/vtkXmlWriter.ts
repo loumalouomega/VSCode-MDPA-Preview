@@ -7,7 +7,7 @@
  */
 
 import { FieldData, MdpaDiagnostic, MdpaModel } from "../types";
-import { foldPolyhedra } from "./polyhedralLayout";
+import { agreePolyhedronCellFields, foldPolyhedra, polyhedronFieldDisagreementMessage } from "./polyhedralLayout";
 import {
   buildCellLayout,
   CellLayout,
@@ -134,11 +134,19 @@ function cellDataBlock(fields: FieldData[], layout: CellLayout, indent: string):
 
 // ---- .vtu (UnstructuredGrid) -------------------------------------------------
 
-export function writeVtu(model: MdpaModel): string {
-  return writeVtkXmlWasm(model, "vtu") ?? writeVtuTs(model);
+export function writeVtu(model: MdpaModel, diagnostics?: MdpaDiagnostic[]): string {
+  // Agree edited children before either writer folds (roadmap item 10), so
+  // the TS oracle and the Rust/WASM writer fold the same defined value.
+  const agreed = agreePolyhedronCellFields(model);
+  if (diagnostics) {
+    for (const d of agreed.disagreements) diagnostics.push({ line: 0, message: polyhedronFieldDisagreementMessage(d) });
+  }
+  return writeVtkXmlWasm(agreed.model, "vtu") ?? writeVtuTs(agreed.model);
 }
 
 export function writeVtuTs(model: MdpaModel): string {
+  // Idempotent after `writeVtu`'s agreement; direct callers get it too.
+  model = agreePolyhedronCellFields(model).model;
   const diagnostics: MdpaDiagnostic[] = [];
   // A model that kept its original polyhedra (MdpaModel.polyhedra) writes them as
   // VTK_POLYHEDRON cells instead of the tetrahedra they were decomposed into, and

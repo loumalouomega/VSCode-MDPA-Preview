@@ -443,8 +443,10 @@ export function planCaseMesh(
   const emitted = emitLoads(adapted.model, decl, values, state.assignments, domainSize);
   warnings.push(...emitted.warnings);
   // Springs, point masses and rigid links synthesize their elements/constraints
-  // the same way (roadmap item 95); standalone problemtypes only for now.
-  const discreteRequests = decl.domains && decl.domains.length > 0 ? [] : discreteEmitRequests(decl.conditions, state.assignments);
+  // the same way (roadmap item 95); standalone problemtypes and shared-mesh
+  // coupled ones (one case mesh — roadmap item 68), not sliced domains.
+  const discreteRequests =
+    decl.domains && decl.domains.length > 0 && !decl.sharedMesh ? [] : discreteEmitRequests(decl.conditions, state.assignments);
   const discrete = discreteRequests.length
     ? emitDiscreteConditions(emitted.model, discreteRequests, {
         domainSize,
@@ -486,7 +488,7 @@ export function planCaseMesh(
         "nothing to attach to — the solver will see an unloaded model."
     );
   }
-  if (decl.domains && decl.domains.length > 0) {
+  if (decl.domains && decl.domains.length > 0 && !decl.sharedMesh) {
     // Slice the source into one mesh per domain by the SubModelParts assigned
     // there (its conditions' and its materials'), keeping the original paths so
     // a path assigned in the source still addresses the same part in the slice.

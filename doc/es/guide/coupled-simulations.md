@@ -66,6 +66,12 @@ Ambos drivers escriben un registro por paso acoplado a `kkss-convergence-v2.json
 
 La fila del árbol lee, por ejemplo, *Convergence — step 12 · res 2.1e-6 · 4 coupling iterations · converged*. Las unidades del residual no se declaran.
 
+## Termo-mecánico (bidireccional, una malla compartida)
+
+El tipo de problema **Thermo-Mechanical** (`thermoMechanical`, roadmap item 68) acopla la conducción y la mecánica estructural de otro modo: no hay interfaz que marcar ni corte de malla. Ambos dominios leen la **única malla del caso compartida** —Generate escribe un solo `.mdpa` adaptado (más `StructuralMaterials.json` y `ConvectionDiffusionMaterials.json`)— y el `ThermoMechanicallyCoupled` del solver (`convection_diffusion_analysis`) la importa en `Structure` y la clona en `ThermalModelPart` con nodos compartidos, así que `TEMPERATURE` vive en los nodos estructurales. El time stepping estructural manda el reloj; cada paso resuelve primero lo térmico y luego lo estructural. El `vtk_output` estándar corre sobre `Structure` e incluye `TEMPERATURE` junto a `DISPLACEMENT`.
+
+Configúrelo como los tipos de problema de una sola física: asigne el cuerpo como *Structure body* y *Thermal body* (normalmente el mismo SubModelPart), dé a la estructura una ley **Thermal** (`ThermalElasticIsotropic3D` / `ThermalLinearPlaneStrain` / `ThermalLinearPlaneStress`, con el coeficiente de expansión y la temperatura de referencia), al lado térmico su conductividad/densidad/calor específico, y condiciones de temperatura/flujo de calor en el lado térmico. Generate rechaza por nombre: una ley estructural no térmica (desacoplaría silenciosamente la deformación térmica), una propiedad térmica no positiva y los análisis estructurales de autovalores/armónicos. Necesita StructuralMechanicsApplication y ConvectionDiffusionApplication (más ConstitutiveLawsApplication para la ley térmica). La forma sigue los JSON de prueba termo-mecánicos upstream y no se ha ejecutado contra un solver aquí: las corridas de aceptación de forma cerrada (barra libre/empotrada) están pendientes (véase [el roadmap](/roadmap#verification-queue)).
+
 ## Puertos Python
 
 `example/problemtypes/coupled.py` define ambos tipos de problema en Python (`fsi_py`, `cosim_py`) y está probado en paridad contra los incorporados, incluidos los documentos de participante de CoSimulation. Muestra `domains`, `coupling_interfaces`, `driver_template` y un hook `extra_files` que devuelve documentos JSON; véase [Authoring Problemtypes (Python)](/guide/problemtype-python) (en inglés).

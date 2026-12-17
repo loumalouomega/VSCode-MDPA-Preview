@@ -170,8 +170,28 @@ export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScan
         if (!disposed) deps.post({ type: "shapeHistorySeriesResult", message });
       };
       if (aborts.shapeHistory) return refuse("A shape-history scan is already running.");
+      const mode = msg.mode === undefined ? "part" : String(msg.mode);
+      if (mode !== "part" && mode !== "isovalue") return refuse("shapeHistory mode must be \"part\" or \"isovalue\".");
       const part = typeof msg.part === "string" ? msg.part.trim() : "";
-      if (!part) return refuse("shapeHistory needs a SubModelPart path.");
+      let iso: { field: string; component?: number | "mag"; value: number } | undefined;
+      if (mode === "isovalue") {
+        const field = typeof msg.field === "string" ? msg.field.trim() : "";
+        if (!field) return refuse("shapeHistory isovalue needs a field name.");
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) return refuse("Invalid isovalue field name.");
+        const value = Number(msg.isoValue);
+        if (!Number.isFinite(value)) return refuse("shapeHistory isovalue must be a finite number.");
+        let component: number | "mag" | undefined;
+        if (msg.component !== undefined && msg.component !== "" && msg.component !== "mag") {
+          const c = Number(msg.component);
+          if (!Number.isInteger(c) || c < 0) return refuse("shapeHistory component must be \"mag\" or a non-negative integer.");
+          component = c;
+        } else if (msg.component === "mag") {
+          component = "mag";
+        }
+        iso = { field, value, ...(component !== undefined ? { component } : {}) };
+      } else if (!part) {
+        return refuse("shapeHistory needs a SubModelPart path.");
+      }
       const variable = msg.variable === undefined || msg.variable === "" ? undefined : String(msg.variable);
       if (variable !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) return refuse("Invalid displacement variable name.");
       const scale = msg.scale === undefined ? 1 : Number(msg.scale);
@@ -188,7 +208,7 @@ export function createSeriesScanController(deps: SeriesScanHostDeps): SeriesScan
       if (!input || ("steps" in input && input.steps.length === 0)) return refuse("This file has no time series for a shape history.");
       await run(
         "shapeHistory",
-        { kind: "shapeHistory", spec: { part, ...(variable ? { variable } : {}), scale, stride, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) } },
+        { kind: "shapeHistory", spec: { ...(iso ? { iso } : { part }), ...(variable ? { variable } : {}), scale, stride, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) } },
         input,
         { progress: "shapeHistorySeriesProgress", result: "shapeHistorySeriesResult" }
       );

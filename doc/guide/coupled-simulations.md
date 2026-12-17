@@ -64,6 +64,12 @@ Both drivers write one record per coupled step to `kkss-convergence-v2.jsonl`, w
 
 The tree row reads, for example, *Convergence — step 12 · res 2.1e-6 · 4 coupling iterations · converged*. Residual units are undeclared.
 
+## Thermo-Mechanical (two-way, one shared mesh)
+
+The **Thermo-Mechanical** problemtype (`thermoMechanical`, roadmap item 68) couples conduction and structural mechanics differently from everything above: there is no interface to mark and no mesh slicing. Both domains read the **one shared case mesh** — Generate writes a single adapted `.mdpa` (plus `StructuralMaterials.json` and `ConvectionDiffusionMaterials.json`) — and the solver's `ThermoMechanicallyCoupled` (`convection_diffusion_analysis`) imports it into `Structure` and clones it into `ThermalModelPart` on shared nodes, so `TEMPERATURE` lives on the structural nodes. The structural time stepping owns the clock; each step solves thermal first, then structural. The standard `vtk_output` runs on `Structure` and includes `TEMPERATURE` alongside `DISPLACEMENT`.
+
+Set it up like the single-physics problemtypes: assign the body as *Structure body* and *Thermal body* (usually the same SubModelPart), give the structure a **Thermal** law (`ThermalElasticIsotropic3D` / `ThermalLinearPlaneStrain` / `ThermalLinearPlaneStress`, with the expansion coefficient and reference temperature), the thermal side its conductivity/density/specific heat, and temperature/heat-flux conditions on the thermal side. Generate refuses by name: a non-thermal structural law (it would silently decouple the thermal strain), a non-positive thermal property, and eigenvalue/harmonic structural analyses. It needs StructuralMechanicsApplication and ConvectionDiffusionApplication (plus ConstitutiveLawsApplication for the thermal law). The shape follows the upstream thermo-mechanical test JSONs and has not been run against a solver here — the closed-form free-bar/clamped-bar acceptance runs are pending (see [the roadmap](../roadmap#verification-queue)).
+
 ## Python ports
 
 `example/problemtypes/coupled.py` defines both problemtypes in Python (`fsi_py`, `cosim_py`) and is parity-tested against the built-ins, including the CoSimulation participant documents. It shows `domains`, `coupling_interfaces`, `driver_template` and an `extra_files` hook returning JSON documents; see [Authoring Problemtypes (Python)](./problemtype-python).

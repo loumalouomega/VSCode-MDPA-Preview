@@ -40,9 +40,17 @@ export interface InspectNodeInfo {
   deform?: { base: [number, number, number]; deformed: [number, number, number]; displacement: [number, number, number] };
 }
 
+/** A picked constraint link (View ▸ Constraint links): the constraint read whole. */
+export interface InspectConstraintInfo {
+  id: number;
+  /** One master/slave line per linear row (see `linearConstraintLine`). */
+  lines: string[];
+}
+
 export interface InspectSelection {
   entity?: InspectEntityInfo;
   node?: InspectNodeInfo;
+  constraint?: InspectConstraintInfo;
 }
 
 export interface MeasureResult {
@@ -296,7 +304,7 @@ export function renderInspectPanel(
   }
 
   const sel = state.selection;
-  if (!sel || (!sel.entity && !sel.node)) {
+  if (!sel || (!sel.entity && !sel.node && !sel.constraint)) {
     const hint = document.createElement("div");
     hint.className = "inspect-summary";
     hint.textContent = t("Click a node, element, or condition on the mesh to inspect it.");
@@ -364,6 +372,12 @@ export function renderInspectPanel(
       gaugeBtn.addEventListener("click", () => handlers.onSaveStrainGauge?.());
       container.appendChild(gaugeBtn);
     }
+  }
+
+  if (sel.constraint) {
+    const c = sel.constraint;
+    container.appendChild(section(`Constraint #${c.id}`));
+    for (const line of c.lines) container.appendChild(row(t("Constraint"), line));
   }
 
   const frameBtn = document.createElement("button");

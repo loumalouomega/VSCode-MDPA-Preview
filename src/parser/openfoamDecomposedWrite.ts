@@ -37,6 +37,8 @@ import { volumeCellIdsInWriteOrder } from "./openfoamFieldWrite";
 import { leafPatchParts } from "./openfoamWrite";
 import type { MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
 import { buildCellLayout, cellCategory, type CellLayout } from "./writers/writerCommon";
+import { foldPolyhedra } from "./writers/polyhedralLayout";
+import { VTK_POLYHEDRON } from "./polyhedraTopology";
 
 /** One global face with its adjacency and owner-oriented ring. */
 export interface DecomposedFace {
@@ -141,6 +143,13 @@ const zoneText = (
  * every face is keyed by sorted global point indices with its owner-oriented
  * ring. A face claimed by three or more cells is reported and owned by the
  * first two (OpenFOAM cannot represent it).
+ *
+ * A foldable read polyhedron (roadmap item 10) is ONE global cell — its
+ * representative tetrahedron carrying the polyhedron's own faces — so the
+ * returned `cells` index into the FOLDED layout (`foldPolyhedra` applied to
+ * `layout`), and the global order is the folded writer order
+ * (`volumeCellIdsInWriteOrder`, the same helper the field rows use). A
+ * non-foldable polyhedron stays as its tetrahedra, face for face.
  */
 export function decomposeGlobalFaces(
   model: MdpaModel,
@@ -151,11 +160,13 @@ export function decomposeGlobalFaces(
   // the same helper and model, so rows and cells align by construction.
   // Layout-skipped cells (unknown type, dangling nodes) cannot be addressed
   // and would corrupt the decomposition, so they refuse loudly here.
+  const folded = foldPolyhedra(model, layout);
+  const foldedLayout = folded.layout;
   const order = volumeCellIdsInWriteOrder(model);
   const cells: number[] = [];
   const globalOfEntity = new Map<number, number>();
   order.forEach((id, g) => {
-    const ci = layout.elementIdToCell.get(id);
+    const ci = foldedLayout.elementIdToCell.get(id);
     if (ci === undefined) throw new Error(`Cannot decompose element ${id}: it has no writable cell, so addressing would corrupt the case.`);
     globalOfEntity.set(id, g);
     cells.push(ci);
@@ -163,8 +174,30 @@ export function decomposeGlobalFaces(
   const faces: DecomposedFace[] = [];
   const serialOfKey = new Map<string, number>();
   const seenBy = new Map<string, number[]>();
+  const addRing = (ring: number[], g: number): void => {
+    const key = keyOf(ring);
+    const serial = serialOfKey.get(key);
+    if (serial === undefined) {
+      serialOfKey.set(key, faces.length);
+      faces.push({ owner: g, ring });
+      seenBy.set(key, [g]);
+    } else {
+      const owners = seenBy.get(key)!;
+      if (owners.length === 1) {
+        owners.push(g);
+        faces[serial].neighbour = g;
+      } else {
+        diagnostics.push({ line: 0, message: "A face is shared by more than two cells; only the first two own it in the decomposed rewrite." });
+      }
+    }
+  };
   cells.forEach((ci, g) => {
-    const cell = layout.cells[ci];
+    const cell = foldedLayout.cells[ci];
+    const polyFaces = cell.type === VTK_POLYHEDRON ? folded.faces.get(ci) : undefined;
+    if (polyFaces) {
+      for (const ring of polyFaces) addRing(ring, g);
+      return;
+    }
     const meshioType = VTK_TO_MESHIO_TYPE[cell.type];
     const table = meshioType ? FACETS[meshioType] : undefined;
     if (!table) throw new Error(`Cannot decompose cells of VTK type ${cell.type}: no facet table, so their faces are unwritable.`);
@@ -172,21 +205,7 @@ export function decomposeGlobalFaces(
     for (const def of table) {
       const ring = def.nodes.map((p) => cell.nodes[perm ? perm[p] : p]);
       if (ring.some((n) => n === undefined)) throw new Error(`Cannot decompose cells of VTK type ${cell.type}: dangling node in a face.`);
-      const key = keyOf(ring);
-      const serial = serialOfKey.get(key);
-      if (serial === undefined) {
-        serialOfKey.set(key, faces.length);
-        faces.push({ owner: g, ring });
-        seenBy.set(key, [g]);
-      } else {
-        const owners = seenBy.get(key)!;
-        if (owners.length === 1) {
-          owners.push(g);
-          faces[serial].neighbour = g;
-        } else {
-          diagnostics.push({ line: 0, message: "A face is shared by more than two cells; only the first two own it in the decomposed rewrite." });
-        }
-      }
+      addRing(ring, g);
     }
   });
   return { cells, globalOfEntity, faces, serialOfKey };
@@ -195,7 +214,7 @@ export function decomposeGlobalFaces(
 export interface DecomposedWriteOptions {
   /** Processor numbers, ascending; owned[i] belongs to processors[i]. */
   processors: number[];
-  /** Owned global volume-cell indices per processor, any order. */
+  /** Owned global volume-cell indices per processor (folded writer order), any order. A folded polyhedron is one global cell here, so it can never be split across processors. */
   owned: number[][];
   patchTypes: Record<string, string>;
   patchDictionaries: Record<string, string>;

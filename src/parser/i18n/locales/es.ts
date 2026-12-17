@@ -1378,4 +1378,10 @@ export const es: Catalogue = {
   "Regions": "Regiones",
   "Turbulence model": "Modelo de turbulencia",
   "Unit": "Unidad",
+  "Isovalue": "Isovalor",
+  "Component": "Componente",
+  "Magnitude": "Magnitud",
+  "The level drawn at every frame": "El nivel dibujado en cada fotograma",
+  "This mesh has no SubModelPart to outline and no nodal field to contour.": "Esta malla no tiene SubModelPart que contornear ni campo nodal que contar.",
+  "One level of a nodal field at several frames, coloured by time, over the current frame. Needs a time series.": "Un nivel de un campo nodal en varios fotogramas, coloreado por tiempo, sobre el fotograma actual. Necesita una serie temporal.",
 };

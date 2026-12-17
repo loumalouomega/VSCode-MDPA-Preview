@@ -1378,4 +1378,10 @@ export const de: Catalogue = {
   "Turbulence model": "Turbulenzmodell",
   "Unit": "Einheit",
   "Name": "Name",
+  "Isovalue": "Isowert",
+  "Component": "Komponente",
+  "Magnitude": "Betrag",
+  "The level drawn at every frame": "Der in jedem Zeitschritt gezeichnete Wert",
+  "This mesh has no SubModelPart to outline and no nodal field to contour.": "Dieses Netz hat weder einen SubModelPart zum Umreißen noch ein Feld für die Isolinie.",
+  "One level of a nodal field at several frames, coloured by time, over the current frame. Needs a time series.": "Ein Wert eines nodalen Feldes in mehreren Zeitschritten, zeitfarbig über dem aktuellen Zeitschritt. Erfordert eine Zeitreihe.",
 };
