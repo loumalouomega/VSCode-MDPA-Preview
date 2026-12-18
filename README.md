@@ -4,7 +4,7 @@
 
 📖 **[Read the full documentation »](https://loumalouomega.github.io/VSCode-MDPA-Preview/)**
 
-![The MDPA preview inside a VS Code editor tab: the layers outline and edit history on the left, the toolbar and 3D viewport on the right](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/preview-overview.png)
+[![Open an MDPA mesh in VS Code, isolate contact nodes in Layers, and inspect element quality on a finer mesh.](images/workflow.gif)](https://loumalouomega.github.io/VSCode-MDPA-Preview/guide/getting-started)
 
 Preview, organize, edit, and remesh Kratos Multiphysics `.mdpa` model-part files directly in VS Code: a 3D mesh viewer with a navigable **ModelPart / SubModelPart outline** whose entries are **toggleable layers**.
 
@@ -12,6 +12,8 @@ It is fully self-contained — a pure-TypeScript parser feeds a [VTK.js](https:/
 
 <details>
 <summary>More screenshots</summary>
+
+![The MDPA preview inside a VS Code editor tab: the layers outline and edit history on the left, the toolbar and 3D viewport on the right](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/preview-overview.png)
 
 | Mesh quality | Field contour |
 |---|---|
