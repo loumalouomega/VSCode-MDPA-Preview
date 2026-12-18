@@ -22,6 +22,10 @@ Repite la malla `copies` veces alrededor de un eje, cada `angle` grados. Los nod
 
 **View ▾ ▸ Explode by SubModelPart** aleja cada SubModelPart de nivel superior del centro del modelo a lo largo de la línea hacia su propio centro. Una celda pertenece a la primera parte superior que la lista; las celdas en ninguna parte se quedan donde están. Los nodos compartidos entre partes se duplican solo en el dibujo, así que la malla, su conteo de nodos y cualquier archivo guardado quedan intactos. Con factor 1 las cajas envolventes de las partes justo dejan de solaparse; el comando `explode factor=1.5 axis=z` cambia el factor o restringe el movimiento a un eje, y `explode off` restaura la vista. Dos partes con el mismo centro no pueden separarse y se informan. Measure se rechaza mientras la vista está explotada, porque las distancias entre partes ya no son reales. La vista es exclusiva con Mirror, Revolve y Sector repeat y se guarda en el sidecar de vista como ellas.
 
+## Extrusión temporal
+
+Para una serie temporal planar xy, **View ▾ ▸ Time extrude** apila los fotogramas seleccionados a lo largo de +z, espaciando cada capa por su tiempo físico multiplicado por la escala (1 por defecto; la línea de comandos acepta `timeExtrude scale=2 stride=1`, y `timeExtrude off` restaura el fotograma original de la línea temporal). Las celdas se convierten en prismas, hexaedros o quads entre capas, y los campos Nodales se trasladan a cada capa —un campo lineal en tiempo y espacio se lee correctamente a lo largo del bloque—. Elegir una copia informa de su fotograma fuente, la expansión se guarda en el sidecar de vista como `view.timeExtrude` y es excluyente con las demás vistas de expansión. El número de fotogramas y el presupuesto de celdas se comprueban antes de dibujar; nada se escribe y Save/Export siguen usando la malla original y el fotograma actual.
+
 ## Lo que no está en la vista
 
 La soldadura de nodos de costura aún no se hace, y los SubModelParts reflejados existen solo para la vista Mirror (cada parte gana una copia `_mirror`). Para una malla escrita y expandida use `mesh_derive` con el kind `mirror` o `revolve`.
