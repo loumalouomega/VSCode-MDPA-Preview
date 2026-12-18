@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-18
+
 ### Added
 
 - **OpenFOAM polyhedral output (roadmap item 10).** The meshio++ OpenFOAM writer accepts polyhedron blocks (probed on 21.1.0), so a read polyhedron now exports to a `.foam` case as one real polyhedral cell — its own faces, one owner — instead of its decomposed tetrahedra. Patch recovery and `cellZones`/`faceZones`/`pointZones` match the folded polyhedron's faces, and `0/<VAR>` field files carry one row per polyhedron: the volume-weighted mean its children agree to (diagnosed once), in the writer's emitted block order. In-place Save on a single-region case preserves the polyhedron when the side channel survives (geometry, field and patch-only edits; field rows are grafted from the baseline when a scoped edit dropped the channel), and a topology edit that dropped it rewrites the decomposed tetrahedra with a diagnostic instead of refusing the case. The native decomposed writer builds a polyhedron's faces as one indivisible global cell, and a re-partition that would split one across processors is refused by name. Still upstream-blocked: meshio++'s OpenFOAM reader reorders volume types before polyhedron buckets, so nonuniform fields on mixed polyhedron/ordinary-cell meshes are skipped on read (diagnosed) and kept rather than rewritten in place. Tests: `polyhedralExport.test.ts`, `openfoamFieldWrite.test.ts`, `openfoamOwnership.test.ts`.
@@ -2192,7 +2194,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.1.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.2.0...HEAD
+[6.2.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.1.0...v6.2.0
 [6.1.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.121.0...v6.0.0
 [5.121.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v5.120.0...v5.121.0
