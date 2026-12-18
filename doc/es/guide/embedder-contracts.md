@@ -2,7 +2,7 @@
 
 > Esta página es una traducción al español de la [versión en inglés](/guide/embedder-contracts).
 
-Kratos MDPA Preview expone cinco grupos de mensajes del protocolo webview/host aditivos y versionados (`version: 1`) para que un host embebedor (como KKSS) pueda integrar comandos, deshacer/rehacer, selección, ayuda contextual y vinculación de cámaras sin alterar la experiencia predeterminada de VS Code. Los embebedores que ignoran estos mensajes ven el comportamiento estándar.
+Kratos MDPA Preview expone seis grupos de mensajes del protocolo webview/host aditivos y versionados (`version: 1`) para que un host embebedor (como KKSS) pueda integrar comandos, deshacer/rehacer, selección, ayuda contextual y vinculación de cámaras sin alterar la experiencia predeterminada de VS Code. Los embebedores que ignoran estos mensajes ven el comportamiento estándar.
 
 ## 1. Catálogo de comandos (`getCommandCatalogue` / `commandCatalogue` / `invokeCommand`)
 
@@ -33,3 +33,7 @@ Kratos MDPA Preview expone cinco grupos de mensajes del protocolo webview/host a
 - **Host -> webview:** `{ type: "setCamera", camera: CameraState }` aplica la pose de cámara en unidades del modelo e inmediatamente emite `cameraChanged`.
 - **Evento (`webview -> host`):** `{ type: "cameraChanged", version: 1, camera: CameraState }`, emitido (con debounce de 80 ms) en el render cuando cambia la cámara.
 - **Host -> webview:** `{ type: "setNavPreset", preset: "default" | "fusion" | "touchpad" }` cambia las vinculaciones de ratón/trackpad en ambos backends vtk.js y VTK-wasm.
+
+## 6. Contornos de resultados revisados
+
+El anfitrión envía `{ type: "reviewContour", version: 1, requestId, frame, time, field, kind, component }` tras seleccionar un fotograma. El índice (desde cero) y el tiempo registrado deben coincidir con el modelo activo. El visor espera los datos del campo y selecciona su nombre, ubicación (Nodal, Elemental o Conditional) y componente (scalar, magnitude, x, y o z) en modo Contorno. La respuesta `{ type: "reviewContourResult", version: 1, requestId, ok, error? }` conserva el identificador numérico. Un componente incompatible, un campo ambiguo, el panel de comparación, una grabación o un cambio de fotograma producen un error. La operación conserva el documento y su historial de edición.
