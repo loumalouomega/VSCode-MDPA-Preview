@@ -1,5 +1,5 @@
 /** Renderer options only: all aggregation/statistics remain in the shared host core. */
-import type { PlotDataset, PlotSeriesData, PlotSeriesSpec } from "./types";
+import type { PlotDataset, PlotPoint, PlotSeriesData, PlotSeriesSpec } from "./types";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const label = (c: { label: string; unit?: string }) => escape(`${c.label} [${c.unit ?? "unknown"}]`);
@@ -16,7 +16,16 @@ function sliceInk(fill: string, fg: string, bg: string): string {
   const contrast = (ink: number) => (Math.max(fillL, ink) + .05) / (Math.min(fillL, ink) + .05);
   return contrast(bgL) > contrast(fgL) ? bg : fg;
 }
-export function plotFigure(dataset: PlotDataset, theme: { fg: string; bg: string; font: string; palette: string[] }) {
+export interface PlotFigureOptions {
+  /** The current linked sample: a distinct marker trace, never a new data series. */
+  marker?: { seriesId: string; point: PlotPoint };
+  /** Render the legend as an external HTML block outside the plot bounds. */
+  externalLegend?: boolean;
+}
+export function linkedMarkerSymbol(seriesMarker: string | undefined): string {
+  return seriesMarker === "diamond" ? "cross" : "diamond";
+}
+export function plotFigure(dataset: PlotDataset, theme: { fg: string; bg: string; font: string; palette: string[]; accent?: string }, options: PlotFigureOptions = {}) {
   const p = dataset.recipe.presentation, family = p.family, polar = family === "polar", circular = family === "pie" || family === "doughnut";
   const specFor = (s: PlotSeriesData) => dataset.recipe.series.find(r => r.id === s.id || s.id.startsWith(`${r.id}:`)) as PlotSeriesSpec | undefined;
   const panelFor = (s: PlotSeriesData) => specFor(s)?.panel ?? 0;
@@ -59,7 +68,31 @@ export function plotFigure(dataset: PlotDataset, theme: { fg: string; bg: string
       if (first) traces.push(trace);
     } else traces.push(trace);
   }
-  const layout: any = { title: { text: escape(p.title) }, paper_bgcolor: theme.bg, plot_bgcolor: theme.bg, font: { color: theme.fg, family: theme.font, size: 12 }, colorway: theme.palette, margin: { l: circular ? 25 : 65, r: 30, t: 55, b: circular ? 60 : 100 }, showlegend: true, legend: { orientation: "h", y: circular ? -.08 : -.3, yanchor: "top", x: 0, ...(circular ? { itemclick: false, itemdoubleclick: false } : {}) }, barmode: p.barMode === "stack" ? "relative" : "group", hovermode: "closest", annotations: circular ? [] : (p.annotations ?? []).map(a => ({ ...a, text: escape(a.text), showarrow: true })), ...(circular ? {} : { grid: { rows: (p.panels ?? 1) > 1 ? 2 : 1, columns: p.panels === 4 ? 2 : 1, pattern: "independent" } }), uirevision: JSON.stringify([family, p.xScale, p.yScale, p.panels, p.barOrientation, p.barMode]) };
+  if (options.marker?.point && !circular && !polar) {
+    const { seriesId, point } = options.marker;
+    const markerSeries = dataset.series.find(s => s.id === seriesId || s.id.startsWith(`${seriesId}:`)) ?? dataset.series.find(s => specFor(s)?.id === seriesId) ?? dataset.series[0];
+    const markerSpec = markerSeries ? specFor(markerSeries) : undefined;
+    const markerPanel = markerSeries ? panelFor(markerSeries) : 0;
+    const markerAxis = markerPanel ? String(markerPanel + 1) : "";
+    const markerY = point.y;
+    if (typeof markerY === "number" && Number.isFinite(markerY) && markerY !== null && (typeof point.x === "number" || typeof point.x === "string" || point.x === null)) {
+      const markerColor = markerSpec?.color ?? (markerSeries ? theme.palette[Math.max(0, dataset.series.indexOf(markerSeries)) % theme.palette.length] : theme.palette[0]);
+      traces.push({
+        name: "Current frame",
+        type: "scatter",
+        mode: "markers",
+        x: [point.x],
+        y: [markerY],
+        xaxis: `x${markerAxis}`,
+        yaxis: `y${markerAxis}`,
+        marker: { color: markerColor, symbol: linkedMarkerSymbol(markerSpec?.marker), size: 13, line: { color: theme.bg, width: 1.5 } },
+        customdata: [point],
+        showlegend: false,
+        hoverinfo: "skip",
+      });
+    }
+  }
+  const layout: any = { title: { text: escape(p.title) }, paper_bgcolor: theme.bg, plot_bgcolor: theme.bg, font: { color: theme.fg, family: theme.font, size: 12 }, colorway: theme.palette, margin: { l: circular ? 25 : 65, r: 30, t: 55, b: circular ? 60 : options.externalLegend ? 65 : 100 }, showlegend: !options.externalLegend, legend: { orientation: "h", y: circular ? -.08 : -.3, yanchor: "top", x: 0, ...(circular ? { itemclick: false, itemdoubleclick: false } : {}) }, barmode: p.barMode === "stack" ? "relative" : "group", hovermode: "closest", annotations: circular ? [] : (p.annotations ?? []).map(a => ({ ...a, text: escape(a.text), showarrow: true })), ...(circular ? {} : { grid: { rows: (p.panels ?? 1) > 1 ? 2 : 1, columns: p.panels === 4 ? 2 : 1, pattern: "independent" } }), uirevision: JSON.stringify([family, p.xScale, p.yScale, p.panels, p.barOrientation, p.barMode]) };
   if (polar) {
     for (const k of ["xaxis", "yaxis", "grid"]) delete layout[k];
     layout.polar = { bgcolor: theme.bg, angularaxis: { thetaunit: p.angleUnit === "rad" ? "radians" : "degrees", color: theme.fg }, radialaxis: { color: theme.fg, type: p.yScale ?? "linear", ...(p.yRange ? { range: p.yRange } : {}) } };

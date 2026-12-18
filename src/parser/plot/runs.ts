@@ -6,6 +6,7 @@ import { EXECUTION_FILE, parseExecutionReceipt, terminalExecution, type Executio
 import { parseRunJson } from "../../problemtype/runFile";
 import { runFilePath } from "../../problemtype/caseFile";
 import { plotFileRevision, plotHash, plotSourceIdentity, type PlotSourceIdentity } from "./revision";
+import { matchPlotTime } from "./timeCursor";
 import type { PlotRunBinding } from "./types";
 
 export interface PlotRunSummary {
@@ -222,14 +223,10 @@ export async function resolvePlotTimeCursor(request: PlotTimeCursorRequest, sign
     const model=await identity.steps[0].load(),unit=model.source?.units?.time;
     if(!unit||unit!==request.timeUnit)throw new Error("In-file time unit is unknown or differs from the cursor unit; supply an explicit time mapping in the chosen unit.");
   }
-  const candidates=times.map((time,i)=>({time,index:i,distance:Math.abs(time-request.time)})).filter(c=>request.method==="exact"?c.distance===0:c.distance<=request.tolerance).sort((a,b)=>a.distance-b.distance);
   const base={path:path.resolve(request.path),runId:request.run.runId,sourceRevision:identity.revision,timeUnit:request.timeUnit};
-  if(!candidates.length)return {...base,matched:false,diagnostics:["No physical time matched within the chosen rule/tolerance; no frame was selected."]};
-  if(candidates.length>1) {
-    const [a,b]=candidates,roundoff=4*Number.EPSILON*Math.max(Math.abs(request.time),Math.abs(a.time),Math.abs(b.time),a.distance,b.distance);
-    if(Math.abs(a.distance-b.distance)<=roundoff)return {...base,matched:false,diagnostics:["Nearest physical-time match is ambiguous (equal distance within floating-point roundoff); no frame was selected."]};
-  }
-  const selected=candidates[0];
+  const match=matchPlotTime(times,request.time,request.method,request.tolerance);
+  if(!match.matched)return {...base,matched:false,diagnostics:[match.diagnostic??"No physical time matched; no frame was selected."]};
+  const selected={index:match.index!,time:times[match.index!]};
   // A metadata/parser read must not reopen an ownership window.
   await verifyPlotRun(request.run,request.path,signal);
   return {...base,matched:true,frameIndex:identity.steps[selected.index].frameIndex,time:selected.time,diagnostics:["Verified owning run; cursor selects a frame only, not cross-mesh entity correspondence."]};

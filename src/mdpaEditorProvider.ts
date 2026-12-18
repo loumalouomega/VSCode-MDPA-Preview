@@ -816,7 +816,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       } else if (msg?.type === "plotOpen") {
         plots ??= createPlotController(this.context,webviewPanel.webview,undefined,()=>{
           const timeline=JSON.stringify([session.currentGroup?.steps,session.currentRank]);
-          return {path:fsPath,model:session.lastModel,frameIndex:session.lastFrame.frameIndex,hasTimeline:(session.currentGroup?.steps.length??0)>1,timelineId:timeline,pick:origin=>{
+          return {path:fsPath,model:session.lastModel,frameIndex:session.lastFrame.frameIndex,hasTimeline:(session.currentGroup?.steps.length??0)>1,timelineId:timeline,stepLabel:session.lastFrame.stepLabel,timeUnit:session.lastModel?.source?.units?.time,pick:origin=>{
             if(timeline!==JSON.stringify([session.currentGroup?.steps,session.currentRank])){void webviewPanel.webview.postMessage({type:"plotNotice",message:"Timeline changed; refresh the plot before locating samples."});return;}
             if(!session.disposed)void webviewPanel.webview.postMessage({type:"plotPick",origin});
           }};

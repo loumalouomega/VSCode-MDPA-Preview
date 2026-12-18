@@ -152,9 +152,14 @@ function renderOpacityEditor(
     o.textContent = p.label;
     presets.appendChild(o);
   }
+  let drag = -1;
+  let working = normalizeOpacityPoints(state.opacity);
   presets.addEventListener("change", () => {
     const p = OPACITY_PRESETS.find((x) => x.id === presets.value);
-    if (p) handlers.onOpacity(p.points.map((q) => ({ ...q })));
+    if (!p) return;
+    working = p.points.map((q) => ({ ...q }));
+    draw(working);
+    handlers.onOpacity(working);
   });
   container.appendChild(presets);
 
@@ -163,7 +168,6 @@ function renderOpacityEditor(
   canvas.style.width = `${CURVE_W}px`;
   canvas.title = t("Click to add a point, drag to move it, double-click a point to remove it");
   container.appendChild(canvas);
-  const pts = normalizeOpacityPoints(state.opacity);
   const toPx = (p: OpacityPoint): [number, number] => [p.x * (CURVE_W - 12) + 6, (1 - p.a) * (CURVE_H - 12) + 6];
   const fromPx = (x: number, y: number): OpacityPoint => ({
     x: Math.min(1, Math.max(0, (x - 6) / (CURVE_W - 12))),
@@ -193,7 +197,7 @@ function renderOpacityEditor(
       ctx.fill();
     }
   };
-  draw(pts);
+  draw(working);
   const hit = (x: number, y: number, current: OpacityPoint[]): number => {
     let best = -1;
     let bd = GRAB * GRAB;
@@ -207,8 +211,6 @@ function renderOpacityEditor(
     });
     return best;
   };
-  let drag = -1;
-  let working = pts;
   const local = (e: MouseEvent): [number, number] => {
     const r = canvas.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];

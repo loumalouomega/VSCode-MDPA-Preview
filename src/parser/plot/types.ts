@@ -18,6 +18,8 @@ export interface PlotOrigin {
   entityId?: number;
   frameIndex?: number;
   time?: number;
+  /** Supplied/in-file physical-time unit for `time`; absent means unknown. */
+  timeUnit?: string;
   runId?: string;
   /** Disk source and companion identity at extraction, not merely a filename. */
   sourceRevision?: string;

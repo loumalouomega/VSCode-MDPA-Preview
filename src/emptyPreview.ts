@@ -871,6 +871,9 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         frameIndex: session.lastFrame.frameIndex,
         hasTimeline: (session.currentGroup?.steps.length ?? session.inFileTimeValues?.length ?? 1) > 1,
         timelineId: JSON.stringify([session.currentGroup?.steps, session.currentRank]),
+        stepLabel: session.lastFrame.stepLabel,
+        stepLabelKind: (session.lastFrame as { stepLabelKind?: "time" | "step" }).stepLabelKind,
+        timeUnit: session.lastModel?.source?.units?.time,
         pick: (origin) => {
           if (!session.disposed) void panel.webview.postMessage({ type: "plotPick", origin });
         },
