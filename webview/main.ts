@@ -192,6 +192,7 @@ import {
   shellCells,
 } from "../src/parser/render/sections";
 import { buildShellSlab } from "../src/parser/render/shellSlab";
+import { reviewComponent, type ReviewContour } from "../src/parser/reviewContour";
 import { buildFieldInfo, FieldInfo, isDeformable, rangeForComponent, scalarAt, vectorAt } from "./fieldData";
 import { deformOutlineLines, measureBothWays, warpReliefPoint, warpVectorPoint } from "../src/parser/render/deformOutline";
 import {
@@ -2432,6 +2433,9 @@ function handleHostMessage(event: MessageEvent): void {
         fieldInfos[idx] = fresh;
       }
       onFieldValuesLoaded(loaded);
+      if (pendingReview && pendingReview.kind === loaded.kind && pendingReview.field === loaded.variable) {
+        showReviewContour(pendingReview);
+      }
       break;
     }
     case "meshSummary": {
@@ -2470,6 +2474,7 @@ function handleHostMessage(event: MessageEvent): void {
     case "vtkFrame": {
       if (msg.requestId !== undefined && msg.requestId !== pendingFrame?.requestId) break;
       if (recordingActive && msg.requestId === undefined) { recordMessage = "Scene changed during capture."; cancelRecording(); break; }
+      if (pendingReview) finishReview(pendingReview, "Frame changed while loading the reviewed field.");
       try {
       if(msg.plotNavigation && pendingFrame){const previous=pendingFrame;pendingFrame=undefined;clearTimeout(previous.timer);previous.reject(new Error("Frame navigation superseded by an owning-run plot selection."));}
       // Preserve layer visibility across frame switches (outline stays in sync
@@ -2900,6 +2905,9 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     case "setNavPreset":
       if (isNavPreset(msg.preset)) backend?.setNavPreset?.(msg.preset);
+      break;
+    case "reviewContour":
+      showReviewContour(msg);
       break;
     case "embedderInvoke":
       if (msg.action) void runCommandAction(msg.action as Parameters<typeof runCommandAction>[0]);
@@ -8532,6 +8540,46 @@ function resetFieldStateForSelection(pane: Pane): void {
   if (fs.modes.size === 0) {
     fs.modes.add(info.isVector && !info.isTensor ? "quiver" : "contour");
   }
+}
+
+// A requested field can arrive after the frame geometry. Apply the component
+// after onFieldValuesLoaded resets the default component, never before it.
+let pendingReview: ReviewContour | undefined;
+
+function finishReview(request: ReviewContour, error?: string): void {
+  pendingReview = undefined;
+  if (error) toast(error);
+  vscode.postMessage({ type: "reviewContourResult", version: 1, requestId: request.requestId, ok: !error, error });
+}
+
+function showReviewContour(request: ReviewContour): void {
+  if (pendingReview && pendingReview !== request) finishReview(pendingReview, "Review selection superseded.");
+  const pane = focusedPane();
+  if (!model || recordingActive || isComparePane(pane) || currentFrameIndex !== request.frame ||
+      currentStepKind !== "time" || currentStepLabel !== String(request.time)) {
+    return finishReview(request, "The reviewed frame is not active in the primary viewer.");
+  }
+  const matches = fieldInfos.filter(i => i.field.kind === request.kind && i.field.variable === request.field && !i.recovered);
+  const info = matches[0];
+  const component = info && reviewComponent(request.component, info.field.components);
+  if (matches.length !== 1 || component === undefined) {
+    return finishReview(request, "The reviewed field or component is unavailable or ambiguous on this frame.");
+  }
+  if (!ensureFieldValues([info.key])) {
+    pendingReview = request;
+    return;
+  }
+  const state = pane.field;
+  state.selectedKey = info.key;
+  state.modes.clear();
+  state.modes.add("contour");
+  resetFieldStateForSelection(pane);
+  state.gaussDisplayMode = "elementMean";
+  if (info.isTensor) state.tensorInvariant = "raw";
+  state.component = component;
+  fieldPanelCollapsed = false;
+  showFieldPanel();
+  finishReview(request);
 }
 
 function toggleFieldPanel(): void {

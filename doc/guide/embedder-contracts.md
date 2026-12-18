@@ -1,6 +1,6 @@
 # Embedder Contracts
 
-Kratos MDPA Preview exposes five additive, versioned (`version: 1`) webview/host protocol message groups so an embedding host (such as KKSS) can integrate commands, undo/redo, selection, contextual help, and camera linking without altering the default VS Code experience. Embedders that ignore these messages see standard behaviour.
+Kratos MDPA Preview exposes six additive, versioned (`version: 1`) webview/host protocol message groups so an embedding host (such as KKSS) can integrate commands, undo/redo, selection, contextual help, and camera linking without altering the default VS Code experience. Embedders that ignore these messages see standard behaviour.
 
 ## 1. Command catalogue (`getCommandCatalogue` / `commandCatalogue` / `invokeCommand`)
 
@@ -31,3 +31,7 @@ Kratos MDPA Preview exposes five additive, versioned (`version: 1`) webview/host
 - **Host -> webview:** `{ type: "setCamera", camera: CameraState }` applies the camera pose in model units and immediately emits `cameraChanged`.
 - **Event (`webview -> host`):** `{ type: "cameraChanged", version: 1, camera: CameraState }`, emitted (debounced at 80 ms) on render when the camera changes.
 - **Host -> webview:** `{ type: "setNavPreset", preset: "default" | "fusion" | "touchpad" }` switches mouse/trackpad bindings on both the vtk.js and VTK-wasm backends.
+
+## 6. Reviewed result contours
+
+The host sends `{ type: "reviewContour", version: 1, requestId, frame, time, field, kind, component }` after selecting a frame. The numeric request ID correlates the reply. The zero-based frame and recorded time must match the active model. The viewer selects one exact field name and location (Nodal, Elemental or Conditional) and applies scalar, magnitude, x, y or z in Contour mode. It waits for staged field rows before selecting the component. The response is `{ type: "reviewContourResult", version: 1, requestId, ok, error? }`. An incompatible component, ambiguous field, peer pane, recording or superseded frame produces an error. This display action leaves the document and its edit history unchanged.
