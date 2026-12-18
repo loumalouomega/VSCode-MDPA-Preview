@@ -48,6 +48,10 @@ Dos preparaciones comunes:
 
 El panel sigue el orden del árbol de datos de GiD, con un separador y un icono por etapa: encabezado (tipo de problema, descripción, chips de resumen), **Parts**, **Materials**, **Initial conditions**, **Boundary conditions**, **Loads**, las tarjetas de solución, **Additional settings** (último de la etapa de solución), **Output (VTK)** y las acciones **Generate / Run / Results**. Las condiciones se listan bajo su rama con un conteo, y el selector de condiciones las ofrece agrupadas del mismo modo.
 
+## Parámetros y expresiones del caso
+
+La tarjeta **Parameters** guarda valores nombrados en filas `name = expression` (por ejemplo `L = 2[m]`) con una vista previa en vivo del valor resuelto y su dimensión, y los persiste en la tabla `parameters` del archivo del caso. Cualquier campo numérico acepta una expresión sobre esos nombres (`L/2`) o un valor con unidad (`10[mm]`, `20[degC]`), incluido cada componente de un campo vectorial; un número simple sigue guardándose y restaurándose como número, y un nombre o dimensión incorrectos se informan en el campo. Los campos numéricos son entradas de texto sin flechas de incremento (se pide un teclado decimal en dispositivos táctiles), para que unidades, parámetros y expresiones quepan en el mismo control.
+
 ## Tipos de problema incorporados
 
 Los incorporados siguen a [GiDInterface](https://github.com/KratosMultiphysics/GiDInterface) (base `36c552f`, véase [Sincronización con GiDInterface](./gidinterface-sync)).

@@ -46,6 +46,10 @@ Two common setups:
 
 The panel follows the order of GiD's data tree, with a separator and an icon for each stage: header (problemtype, description, summary chips), **Parts**, **Materials**, **Initial conditions**, **Boundary conditions**, **Loads**, the solution cards, **Additional settings** (last of the solution stage), **Output (VTK)** and the **Generate / Run / Results** actions. Conditions are listed under their branch with a count, and the condition picker offers them grouped the same way.
 
+## Case parameters and expressions
+
+The **Parameters** card holds named values as `name = expression` rows (for example `L = 2[m]`) with a live preview of the resolved value and its dimension, and saves them in the case file's `parameters` table. Any numeric field accepts an expression over those names (`L/2`) or a value with a unit (`10[mm]`, `20[degC]`), including each component of a vector field; a plain number is still stored and restored as a number, and a bad name or dimension is reported in the field. Numeric fields are text inputs with no spinner arrows (a decimal keypad is requested on touch devices), so units, parameters and expressions fit in the same control.
+
 ## Built-in problemtypes
 
 The built-ins track [GiDInterface](https://github.com/KratosMultiphysics/GiDInterface) (baseline `36c552f`, see [Syncing with GiDInterface](./gidinterface-sync)).

@@ -143,7 +143,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **State:** Blocked — Kratos run · **Depends on:** item 16's acceptance run for the coupling records · **MCP:** `case_monitors` and `case_convergence` read the live tables through the same adapters; the server never owns a run and reports `orphaned`/`detached` rather than inventing an exit code or a verdict.
 
-**What remains:** solver-written live monitors (point and surface monitors written by the solver itself at their own interval, independent of the VTK output cadence, through a supported Kratos output process or a generated hook in the `MainKratos.py` template, read back through the same `case_monitors` contract — never inferred from a log line); at least one converged, one divergent and one killed run captured from a real solver to replace or complement the hand-written files in `src/test/fixtures/convergence/`; and adapters beyond the built-ins (user-defined problemtypes and the Buoyancy and Conjugate Heat Transfer coupled problemtypes write nothing until they gain one; the Structural Optimization and ROM problemtypes gain none until item 18's runs are checked). The post-run half shipped earlier (convergence history read side, saved monitors evaluated over saved frames, authoring from Inspect and MCP; host flow verified 2026-10-27, with the region/coordinate variants not each driven — see the Verification queue).
+**What remains:** solver-written live monitors (point and surface monitors written by the solver itself at their own interval, independent of the VTK output cadence, through a supported Kratos output process or a generated hook in the `MainKratos.py` template, read back through the same `case_monitors` contract — never inferred from a log line); at least one converged, one divergent and one killed run captured from a real solver to replace or complement the hand-written files in `src/test/fixtures/convergence/`; and adapters beyond the built-ins (user-defined problemtypes and the Buoyancy and Conjugate Heat Transfer coupled problemtypes write nothing until they gain one; the Structural Optimization and ROM problemtypes gain none until item 18's runs are checked). The post-run half shipped earlier (convergence history read side, saved monitors evaluated over saved frames, authoring from Inspect and MCP; host flow verified 2026-10-27, and the per-field, coordinate, region and strain-gauge authoring variants verified under packaged VS Code on 2026-12-18).
 
 **Done when:** a live monitor of a running case matches the same quantity evaluated from its saved frames at the frames both have, the captured fixtures reproduce the documented verdicts, and an unsupported adapter reports unavailable with the reason, never a value.
 
@@ -209,7 +209,7 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 ## Tier 4 — Long-term platform bets
 
-Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. No active items: the Rust/WASM core (former item 87) delivered Phases 1–4 and closed with its probed-and-skipped set recorded in [Roadmap notes](./roadmap-notes.md); its remaining webview-in-VS-Code check is in the Verification queue.
+Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. No active items: the Rust/WASM core (former item 87) delivered Phases 1–4 and closed with its probed-and-skipped set recorded in [Roadmap notes](./roadmap-notes.md), and its packaged VS Code webview check passed (`scripts/vscode-host/webview-wasm.mjs`).
 
 ## Verification queue
 
@@ -242,16 +242,11 @@ Acceptance checks for items whose code has shipped but whose final verification 
 
 ### Blocked — browser/host
 
-- **25** — VS Code-hosted verification of Quantity Across Runs (tree and QuickPick flow not driven under VS Code) and of the Evaluation table's timeline-scrub behaviour.
-- **27** — Sidebar expressions/parameters forms driven in VS Code (Chromium `check-case-expressions.mjs` delivered; the recorded cost is the loss of the number spinner) and the documented sidebar polish.
-- **29** (remainder) — The Restart card's Choose run… QuickPick driven under VS Code (the solver-run half verified 2026-12-10 — see [Roadmap notes](./roadmap-notes.md)).
 - **48** — Mode animation and complex-result views in a packaged VS Code session on the eigen tutorial (browser-verified on a simulated model; the GiD binary reader fix is pinned against a committed solver-written fixture).
 - **60** — Element/condition labels in VS Code (delivered 2026-11-10, Chromium only): on a 1 M-element mesh the label pass stays within one frame budget at every zoom.
 - **62** (remainder) — MP4 encoder probing in KKSS's Electron host (desktop and code-server browsers browser-verified 2026-12-11 on both renderers; where H.264 is unavailable the option must be hidden with the reason).
 - **70** (remainder) — The terminal-launch paths driven from VS Code's own terminal, not only an external one.
 - **72** — The handoff-suggestions banner in a browser run, and the end-to-end acceptance against a real CAD-Preview export (Parts carrying inlet/outlet/wall and a fluid material preflight clean after one Apply; an unmappable role is listed, not dropped).
-- **87** — The Rust/WASM core driven inside a real VS Code webview (verified in Chromium under the real CSP by `check-webview-wasm.mjs`; no integration harness drove it in VS Code).
-- **102** — The Plot Monitors Against Each Other QuickPick flow driven in VS Code (delivered Node-tested 2026-12-11).
 - **104** — The run-guards viewer wiring in a VS Code harness (the pure rules and a stub-driver end-to-end are Node-tested; the viewer half is compile-checked only).
 
 ### Blocked — CAD-Preview/KKSS
