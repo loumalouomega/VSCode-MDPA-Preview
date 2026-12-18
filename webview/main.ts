@@ -4986,7 +4986,7 @@ function highlightPlotRegion(path:string):void {
   if(!cells.length)for(const id of nodes)cells.push({nodeIds:[id]});
   if(cells.length){addLayer("plot:region",cells,[1,.75,.1],true);render();}
 }
-const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
+const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
 
 // --- Toolbar ------------------------------------------------------------
 // --- View + Advanced toolbar menus --------------------------------------

@@ -27,6 +27,11 @@ export interface PlotOwner {
   frameIndex?: number;
   hasTimeline?: boolean;
   timelineId?: string;
+  /** Owning preview's physical time when known; filename step labels are not physical time. */
+  time?: number;
+  timeUnit?: string;
+  stepLabel?: string;
+  stepLabelKind?: "time" | "step";
   pick?(origin:PlotOrigin):void;
 }
 /** `initialRecipe` (already built by the caller, validated here) opens the workspace on that plot and draws it. */
@@ -75,7 +80,12 @@ export function createPlotController(context:vscode.ExtensionContext,webview:vsc
     return snapshots;
   };
   const post=(message:unknown)=>{if(!disposed)void webview.postMessage(message);};
-  const sendContext=()=>{const current=getOwner?.()??owner;if(current)post({type:"plotContext",context:{...femPlotContext(current.path,current.model,current.frameIndex,current.hasTimeline),timelineId:current.timelineId}});};
+  const sendContext=()=>{
+    const current=getOwner?.()??owner;if(!current)return;
+    let time=current.time;
+    if(time===undefined&&current.stepLabelKind==="time"&&current.stepLabel!==undefined&&current.stepLabel.trim()!==""&&Number.isFinite(Number(current.stepLabel)))time=Number(current.stepLabel);
+    post({type:"plotContext",context:{...femPlotContext(current.path,current.model,current.frameIndex,current.hasTimeline,undefined,{time,timeUnit:current.timeUnit,stepLabel:current.stepLabel,stepLabelKind:current.stepLabelKind}),timelineId:current.timelineId}});
+  };
   const error=(e:unknown,requestId?:number)=>post({type:"plotError",requestId,message:e instanceof Error?e.message:String(e)});
   const runCurrent=(action:number)=>!disposed&&action===runAction;
   const sameRunSource=(source:PlotSource)=>samePlotSource(recipe.sources.find(s=>s.id===source.id),source);

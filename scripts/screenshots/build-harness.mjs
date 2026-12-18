@@ -479,6 +479,7 @@ async function main() {
     nonceAttr: nonceAttr || undefined,
     cspMeta: cspMeta || undefined,
     bodyAttrs: bodyAttrs || undefined,
+    plots: true,
     localize: process.env.HARNESS_LOCALE
       ? (body) => localizeHtml(body, pickCatalogue(process.env.HARNESS_LOCALE))
       : undefined,

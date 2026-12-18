@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Linked contour/curve review — results layout (roadmap item 1).** A bound saved-run source in its owning embedded preview now shows one labelled strip with **Field**, **Component**, **Physical time** and **Current value** with supplied units (or explicit unknown), updates the curve with a distinct diamond/cross marker trace, and highlights the active curve control with the single primary accent. The title and series units move into an external HTML legend with its own quiet background outside the plot bounds; its accessible name stays the full title. Missing data is shown as `Gap`, and the existing Plotly legend is suppressed only in the UI while legacy recipe/figure defaults stay unchanged. Tests: `plotLinkedReview.test.ts` (strip/legend/marker options), Chromium `check-linked-review.mjs`.
+
+- **Linked contour/curve review — physical-time interaction (roadmap item 1).** The linked marker resolves the recorded sample by the owning run's physical time (supplied `times` mapping or an explicit in-file time/unit context), never by matching a repeated plotted X value, so scrubbing a load–unload cycle that crosses the same displacement twice selects the correct reaction on each branch. Time matching now shares one tie-safe exact/nearest helper (`plot/timeCursor.ts`) with the existing `plot_time_cursor` contract; mismatched units, missing mappings or ambiguous matches leave the marker unresolved and disable **Jump to frame** with the reason, and selecting a recorded sample still posts its original `plotPick` origin to return to the matching frame. Unrelated previews and non-run series stay untouched. Tests: `plotLinkedReview.test.ts`; Chromium `check-linked-review.mjs` (load frame 2 → 10 N, unload frame 4 with the same displacement → 8 N, gap, unresolved jump disabled, sample jump to frame 2).
+
+- **Compact narrow linked review (roadmap item 1).** At ≤600 CSS pixels the embedded Plots pane automatically docks the curve below the model and restores the user's previous beside/below placement when the view widens. The legend title shortens visibly (`Engine mount…`) while its units and full accessible name remain; the strip and controls reflow without horizontal overflow. The Chromium check opens Selection alongside the plots at 600 px and asserts the Selection **Box** control, legend and timeline playback buttons are inside the viewport and topmost/reachable, then restores the wide beside layout. Harness rendering now mirrors the provider's `#vtk-sub` container and loads the plots stylesheet/library for embedded checks. Tests: Chromium `check-linked-review.mjs`.
+
+- **Shift+drag clip-plane browser check (roadmap item 71a).** New Chromium `scripts/screenshots/check-clip-shift-drag.mjs` drives a real vertical Shift+drag (and a reversing drag) on the default harness: `clip.t` and `#cut-slider` follow the drag, the 3D widget interaction counter does not start, the camera emits no change, and a plain drag leaves the clip position alone. Removed (a) from verification-queue item 71. No runtime behaviour change.
+
 ## [6.2.0] - 2026-12-18
 
 ### Added

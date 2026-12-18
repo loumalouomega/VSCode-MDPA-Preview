@@ -1048,7 +1048,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       } else if (msg?.type === "plotOpen") {
         plots ??= createPlotController(this.context,webviewPanel.webview,undefined,()=>{
           const timeline=JSON.stringify([session.currentGroup?.steps,session.inFileTimeValues,session.currentRank,resampler?.times,resampler?.options]);
-          return {path:fsPath,model:session.lastModel,frameIndex:session.lastFrame.frameIndex,hasTimeline:(resampler?.times.length??session.currentGroup?.steps.length??session.inFileTimeValues?.length??0)>1,timelineId:timeline,pick:origin=>{
+          return {path:fsPath,model:session.lastModel,frameIndex:session.lastFrame.frameIndex,hasTimeline:(resampler?.times.length??session.currentGroup?.steps.length??session.inFileTimeValues?.length??0)>1,timelineId:timeline,stepLabel:session.lastFrame.stepLabel,stepLabelKind:session.lastFrame.stepLabelKind,timeUnit:session.lastModel?.source?.units?.time,pick:origin=>{
             if(timeline!==JSON.stringify([session.currentGroup?.steps,session.inFileTimeValues,session.currentRank,resampler?.times,resampler?.options])){void webviewPanel.webview.postMessage({type:"plotNotice",message:"Timeline changed; refresh the plot before locating samples."});return;}
             if(resampler&&origin.frameIndex!==undefined){void webviewPanel.webview.postMessage({type:"plotNotice",message:"Disk histories cannot navigate a resampled timeline. Restore the original timeline first."});return;}
             if(!session.disposed)void webviewPanel.webview.postMessage({type:"plotPick",origin});

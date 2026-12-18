@@ -73,10 +73,10 @@ export async function collectPlotHistorySteps(sources: HistorySource[],steps:Ser
     for(const source of sources) {
       const table=tables[source.id], physical=!!source.times||inFile;
       let time:number|string|null=source.times?.[i]??(physical?Number(step.label):step.label);
-      let values:(number|null)[]|undefined, columns:PlotColumn[]|undefined, origin:NonNullable<PlotTable["origins"]>[number]={source:source.id,frameIndex:step.frameIndex,...(physical?{time:Number(time)}:{}),...(source.runId?{runId:source.runId}:{})};
+      let values:(number|null)[]|undefined, columns:PlotColumn[]|undefined, rowTimeUnit:string|undefined, origin:NonNullable<PlotTable["origins"]>[number]={source:source.id,frameIndex:step.frameIndex,...(physical?{time:Number(time)}:{}),...(source.runId?{runId:source.runId}:{})};
       try {
         if(!model)throw new Error(error);
-        const timeUnit=source.timeUnit??(physical?model.source?.units?.time:undefined);
+        const timeUnit=source.timeUnit??(physical?model.source?.units?.time:undefined);rowTimeUnit=timeUnit;
         if(timeUnits.has(source.id)&&timeUnits.get(source.id)!==timeUnit){time=null;throw new Error("Time units changed; supply a consistent explicit physical-time mapping.");}
         if(changed)table.diagnostics.push(`${step.label}: topology size changed; point identity is not a remeshing correspondence.`);
         if(source.type==="region") {
@@ -91,6 +91,7 @@ export async function collectPlotHistorySteps(sources: HistorySource[],steps:Ser
         if(!widths.has(source.id)) {widths.set(source.id,values.length);timeUnits.set(source.id,timeUnit);if(physical&&timeUnit){table.columns[0].unit=timeUnit;table.columns[0].dimensions=exponentsForUnitName(timeUnit);}table.columns.push(...columns);for(const r of table.rows)r.push(...new Array(values.length).fill(null));}
         else if(JSON.stringify(table.columns.slice(2))!==JSON.stringify(columns))throw new Error("Field width, units or dimensions changed; sample retained as a gap.");
       }catch(e){values=undefined;table.diagnostics.push(`${step.label}: ${e instanceof Error?e.message:String(e)}`);}
+      if(physical&&Number.isFinite(origin.time)&&rowTimeUnit)origin.timeUnit=rowTimeUnit;
       table.rows.push([time,step.frameIndex,...(values??new Array(widths.get(source.id)??0).fill(null))]);table.origins!.push(origin);
     }
     if(publish&&(Date.now()-previousPublish>200||i===steps.length-1)){publish(tables);previousPublish=Date.now();}
