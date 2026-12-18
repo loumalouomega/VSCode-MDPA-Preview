@@ -9,11 +9,11 @@ Un resultado de autovalores o armónico da una forma o un par amplitud/fase en l
 1. Abra **Advanced ▸ Mode animation…** (o ejecute `modeAnimation` / `mode on` en la línea de comandos).
 2. Elija el campo vectorial **Mode shape** y marque **Show as mode shape**.
 3. Ajuste **Frames per period** (predeterminado 24) y arrastre **Phase φ** (`0°` a `360°`), o pulse **Play** para repetir continuamente. La forma mostrada vuelve a la geometría sin deformar en `φ = 0` y `φ = π`.
-4. Cuando la etiqueta del fotograma activo indica una frecuencia o un autovalor, el panel lo muestra; en caso contrario nota que no se indicó ninguno.
+4. Cuando la etiqueta del fotograma activo indica una frecuencia o un autovalor, el panel lo muestra; el nombre de campo `<mode>_EigenFrequency_[Hz]_<f>_<VAR>` de un resultado de autovalores de Kratos suministra la frecuencia cuando la etiqueta no la tiene; en caso contrario nota que no se indicó ninguno.
 
 La animación de modos es solo visualización: nada entra en el historial de operaciones, y las exportaciones y mallas guardadas siempre ven el modelo sin escalar. El sidecar de vista (`view.mode`) recuerda una forma modal activa entre reaperturas.
 
-Las corridas de autovalores escriben sus modos como archivos GiD post binarios (`EigenResults/*.post.bin`). Los lee un lector nativo de esta extensión (roadmap item 48a): el lector `gid` de meshio++ devuelve la malla de un `.post.bin` pero ninguno de sus campos de resultados, así que los resultados de autovectores nunca llegarían a este panel. Los registros vectoriales llevan un cuarto float de magnitud en el archivo, que el lector descarta.
+Las corridas de autovalores escriben sus modos como archivos GiD post binarios (`EigenResults/*.post.bin`). Los lee un lector nativo de esta extensión (roadmap item 48a): el lector `gid` de meshio++ devuelve la malla de un `.post.bin` pero ninguno de sus campos de resultados, así que los resultados de autovectores nunca llegarían a este panel. El lector conserva la sección de malla primaria con nodos y elementos cuando el archivo también lleva mallas de piel y de puntos, y conserva una copia de cada nombre de resultado repetido —su paso 0 sin escalar— en lugar de listar cada paso de animación del archivo como otro modo. Los registros vectoriales llevan un cuarto float de magnitud en el archivo, que el lector descarta.
 
 Para guardar un bucle como video o PNGs, abra **Recorder** con **Show as mode shape** activado y elija **Mode animation** como fuente. Captura un período completo a pasos de `Frames per period` sin repetir el fotograma inicial.
 

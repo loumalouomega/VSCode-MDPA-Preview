@@ -81,7 +81,12 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
   private syncTicker(): void {
     const live = this.runs.list().some(isLive);
     if (live && !this.ticker) {
-      this.ticker = setInterval(() => this.emitter.fire(undefined), 1000);
+      this.ticker = setInterval(() => {
+        // A killed terminal writes no terminal record; reconcile the live
+        // driver-maintained runs against their pids before repainting.
+        this.runs.reconcileLiveTerminals();
+        this.emitter.fire(undefined);
+      }, 1000);
     } else if (!live && this.ticker) {
       clearInterval(this.ticker);
       this.ticker = undefined;

@@ -88,5 +88,9 @@ export function complexComponents(re: ArrayLike<number>, im: ArrayLike<number>, 
 export function modeFrequencyLabel(label: string | undefined): string | undefined {
   if (!label) return undefined;
   const m = /(?:freq(?:uency)?|f|eigen[ _]?(?:value|freq(?:uency)?)|omega)\s*[=:]\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*([A-Za-z]*)/i.exec(label);
-  return m ? `${m[1]}${m[2] ? " " + m[2] : ""}` : undefined;
+  if (m) return `${m[1]}${m[2] ? " " + m[2] : ""}`;
+  // Kratos eigen results name each vector result "<mode>_EigenFrequency_[Hz]_<f>_<VAR>"
+  // and carry no step label in a static read; surface the frequency in that name.
+  const named = /eigen(?:frequency|freq)[_\s]*\[hz\][_\s]+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/i.exec(label);
+  return named ? `${named[1]} Hz` : undefined;
 }

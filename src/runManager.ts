@@ -1017,6 +1017,24 @@ export class RunManager implements vscode.Disposable {
     if (this.records.length > 0) this.changed();
   }
 
+  /**
+   * Re-reads the driver-maintained terminal runs' sidecars while their view is
+   * live. The driver writes a final record on a normal exit or sentinel stop,
+   * but a terminal killed from outside writes nothing; without this tick the
+   * row would stay `running` until a reload even though the recorded pid is
+   * gone. Reconciling through adoptSidecar turns that claim into `orphaned`.
+   */
+  reconcileLiveTerminals(): void {
+    for (const record of [...this.records]) {
+      if (!isLive(record) || record.launchMode !== "terminal") continue;
+      try {
+        this.adoptSidecar(runFilePath(record.meshFsPath));
+      } catch {
+        /* a half-written sidecar reads as absent on the next tick */
+      }
+    }
+  }
+
   /** Folders a tracked terminal run could write a sidecar into. */
   private sidecarDirs(): string[] {
     const dirs = new Set<string>();

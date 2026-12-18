@@ -58,6 +58,33 @@ export class WasmIsoExtractor {
     triangles(): Uint32Array;
 }
 
+export class WasmLabelPickResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    indices(): Uint32Array;
+    occluded(): number;
+    xs(): Float32Array;
+    ys(): Float32Array;
+}
+
+/**
+ * Screen-space label picker (roadmap item 60): holds the point coordinates
+ * once and projects/occludes/declutters them in one bulk call.
+ */
+export class WasmLabelPicker {
+    free(): void;
+    [Symbol.dispose](): void;
+    appendPoints(values: Float32Array | number[]): void;
+    constructor(points: Float32Array | number[]);
+    pick(matrix: Float64Array | number[], left: number, top: number, width: number, height: number, max_labels: number, cell: number, nearest_first: boolean, texels: Uint8Array | number[], depth_width: number, depth_height: number, depth_scale: number, depth_css_height: number, eps: number): WasmLabelPickResult;
+    /**
+     * Allocates the point buffer upfront so chunks can be appended during the
+     * incremental centroid build, avoiding one large copy in a label pass.
+     */
+    static withCapacity(capacity: number): WasmLabelPicker;
+}
+
 /**
  * Cell-layout builder (roadmap item 87, flat-layout phase): the
  * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat

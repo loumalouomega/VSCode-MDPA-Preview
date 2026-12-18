@@ -212,25 +212,63 @@ function defaultLawValues(law: MaterialLawSpec): Record<string, JsonValue> {
   return out;
 }
 
+/** CAD-Preview stores PartMaterial density in g/cm³ (mass arithmetic in the CAD); case presets are kg/m³. */
+function densityKgM3(density: number | undefined): number | undefined {
+  if (density === undefined || !Number.isFinite(density) || density <= 0) return undefined;
+  // A hand-written manifest may already use kg/m³ (>= 50); CAD-Preview's table is 1–9 g/cm³.
+  return density < 50 ? density * 1000 : density;
+}
+
+/** The leading material word, so CAD's "water" or "Water (20 °C)" finds the catalogue's "Water (liquid, 20 °C)". */
+function materialBase(name: string): string {
+  return name.trim().toLowerCase().replace(/\(.*$/, "").replace(/[\s_-]+/g, " ").trim();
+}
+
+function presetDensity(p: MaterialPreset): number | undefined {
+  const v = p.values.DENSITY;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
 function matchMaterialPreset(
   mat: HandoffMaterial,
   laws: MaterialLawSpec[],
   presets: MaterialPreset[]
 ): { preset: MaterialPreset; law: MaterialLawSpec } | undefined {
   const valid = presets.filter((p) => !p.error && laws.some((l) => presetFitsLaw(p, l.id)));
+  const kgM3 = densityKgM3(mat.density);
   if (mat.name) {
     const target = mat.name.trim().toLowerCase();
-    const byName = valid.find(
-      (p) => p.name.trim().toLowerCase() === target || p.id.trim().toLowerCase() === target
+    const base = materialBase(mat.name);
+    const candidates = valid.filter(
+      (p) =>
+        p.name.trim().toLowerCase() === target ||
+        p.id.trim().toLowerCase() === target ||
+        materialBase(p.name) === base ||
+        materialBase(p.id) === base
     );
-    if (byName) {
-      const law = laws.find((l) => presetFitsLaw(byName, l.id))!;
-      return { preset: byName, law };
+    if (candidates.length > 0) {
+      // Several catalogue rows share a base name (water at 20/40/60/80 °C plus
+      // the GiD default); pick the closest density when the manifest states one.
+      let pick = candidates[0];
+      if (kgM3 !== undefined) {
+        let bestRel = Infinity;
+        for (const p of candidates) {
+          const pd = presetDensity(p);
+          if (pd === undefined) continue;
+          const rel = Math.abs(pd - kgM3) / Math.max(pd, kgM3);
+          if (rel < bestRel) {
+            bestRel = rel;
+            pick = p;
+          }
+        }
+      }
+      const law = laws.find((l) => presetFitsLaw(pick, l.id));
+      if (law) return { preset: pick, law };
     }
   }
   // Match by values second (within 5% relative tolerance on provided properties)
   const checks: Array<{ key: string; val: number | undefined }> = [
-    { key: "DENSITY", val: mat.density },
+    { key: "DENSITY", val: kgM3 },
     { key: "YOUNG_MODULUS", val: mat.youngModulus },
     { key: "VISCOSITY", val: mat.kinematicViscosity },
     { key: "DYNAMIC_VISCOSITY", val: mat.viscosity },
@@ -259,16 +297,88 @@ function matchMaterialPreset(
   return best ? { preset: best.preset, law: best.law } : undefined;
 }
 
-function findComputingPartName(manifest: HandoffManifest, model: MdpaModel): string | undefined {
+/** All SubModelPart paths in a model, for matching a manifest Part to the sanitized MDPA name. */
+function allSubModelPartPaths(model: MdpaModel): Set<string> {
+  const out = new Set<string>();
+  const walk = (p: MdpaModel["subModelParts"][number]): void => {
+    out.add(p.path);
+    p.children.forEach(walk);
+  };
+  model.subModelParts.forEach(walk);
+  return out;
+}
+
+/** The sanitized name CAD-Preview's MDPA writer emits for a Part ("Far field" -> "Far_field"). */
+function sanitizePartName(name: string): string {
+  let base = name.replace(/[^A-Za-z0-9_]/g, "_");
+  if (base === "" || !/^[A-Za-z_]/.test(base)) base = `Part_${base}`;
+  return base;
+}
+
+/** Maps each manifest Part name to the SubModelPart path that actually exists in the mesh. */
+function resolveHandoffPaths(manifest: HandoffManifest, model: MdpaModel): Map<string, string> {
+  const paths = allSubModelPartPaths(model);
+  const used = new Set<string>();
+  const resolved = new Map<string, string>();
+  for (const part of manifest.parts) {
+    if (paths.has(part.name)) {
+      resolved.set(part.name, part.name);
+      used.add(part.name);
+      continue;
+    }
+    const base = sanitizePartName(part.name);
+    let candidate = base;
+    if (!paths.has(candidate) || used.has(candidate)) {
+      for (let suffix = 2; suffix <= manifest.parts.length + 1; suffix++) {
+        const next = `${base}_${suffix}`;
+        if (paths.has(next) && !used.has(next)) {
+          candidate = next;
+          break;
+        }
+      }
+    }
+    resolved.set(part.name, candidate);
+    used.add(candidate);
+  }
+  return resolved;
+}
+
+function modelPartByPath(model: MdpaModel, path: string): MdpaModel["subModelParts"][number] | undefined {
+  const walk = (p: MdpaModel["subModelParts"][number]): MdpaModel["subModelParts"][number] | undefined => {
+    if (p.path === path) return p;
+    for (const child of p.children) {
+      const found = walk(child);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  for (const p of model.subModelParts) {
+    const found = walk(p);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function findComputingPartName(
+  manifest: HandoffManifest,
+  model: MdpaModel,
+  pathOf: (name: string) => string
+): string | undefined {
   const domainPart = manifest.parts.find((p) => {
     if (!p.role) return false;
     const r = normalizeRole(p.role);
     return r === "domain" || r === "fluid" || r === "solid" || r === "body";
   });
-  if (domainPart) return domainPart.name;
+  if (domainPart) return pathOf(domainPart.name);
+  const volumePart = manifest.parts.find((p) => {
+    if (p.subModelPart && p.subModelPart.volumeCellCount > 0) return true;
+    const smp = modelPartByPath(model, pathOf(p.name));
+    return !!smp && smp.elementIds.length > 0;
+  });
+  if (volumePart) return pathOf(volumePart.name);
   const volSmp = model.subModelParts.find((s) => s.elementIds.length > 0);
   if (volSmp) return volSmp.path;
-  return manifest.parts[0]?.name;
+  return manifest.parts[0] ? pathOf(manifest.parts[0].name) : undefined;
 }
 
 export function suggestHandoffAssignments(
@@ -285,12 +395,16 @@ export function suggestHandoffAssignments(
   const unusedRoles: UnusedHandoffRole[] = [];
   const roleTable = ROLE_TABLE_BY_PT[decl.id] ?? {};
   const condById = new Map(decl.conditions.map((c) => [c.id, c]));
+  const resolvedPaths = resolveHandoffPaths(manifest, model);
+  const pathOf = (name: string): string => resolvedPaths.get(name) ?? name;
 
   const dim: 2 | 3 = model.is3D ? 3 : 2;
   const dimLaws = decl.materialLaws.filter((l) => l.domainSize === undefined || l.domainSize === dim);
   const lawsForMatch = dimLaws.length > 0 ? dimLaws : decl.materialLaws;
+  const computingPart = findComputingPartName(manifest, model, pathOf);
 
   for (const part of manifest.parts) {
+    const partPath = resolvedPaths.get(part.name) ?? part.name;
     if (part.role) {
       const norm = normalizeRole(part.role);
       const compact = norm.replace(/_/g, "");
@@ -304,31 +418,69 @@ export function suggestHandoffAssignments(
         });
       } else {
         const already = state.assignments.some(
-          (a) => a.smpPath === part.name && a.conditionId === cond.id
+          (a) => (a.smpPath === partPath || a.smpPath === part.name) && a.conditionId === cond.id
         );
         if (!already) {
           suggestions.push({
             kind: "condition",
-            part: part.name,
+            part: partPath,
             role: part.role,
             conditionId: cond.id,
             values: { ...defaultConditionValues(cond), ...(mapping.values ?? {}) },
-            description: `Assign ${cond.label || cond.id} to "${part.name}" (from CAD role "${part.role}").`,
+            description: `Assign ${cond.label || cond.id} to "${partPath}" (from CAD role "${part.role}").`,
           });
         }
       }
     }
     if (part.material && lawsForMatch.length > 0) {
-      const alreadyMat = state.materials.some((m) => m.smpPath === part.name);
-      if (!alreadyMat) {
-        const s = buildMaterialSuggestion(part.name, part.material, lawsForMatch, presets);
-        if (s) suggestions.push(s);
+      // A boundary Part's material hint is not a volume material; only assign
+      // it when the Part is the computing volume (or carries no surface-only role).
+      const smp = modelPartByPath(model, partPath);
+      const surfaceOnly = !!smp && smp.elementIds.length === 0 && smp.conditionIds.length > 0;
+      const targetPart = surfaceOnly ? computingPart : partPath;
+      if (targetPart) {
+        const alreadyMat = state.materials.some(
+          (m) => m.smpPath === targetPart || (targetPart === partPath && m.smpPath === part.name)
+        );
+        if (!alreadyMat && !suggestions.some((s) => s.kind === "material" && s.part === targetPart)) {
+          const s = buildMaterialSuggestion(targetPart, part.material, lawsForMatch, presets);
+          if (s) suggestions.push(s);
+        }
+      }
+    }
+  }
+
+  // A volume Part with no role (the common CAD export: the body is just a
+  // Part) still has to become the problemtype's computing part. Suggest the
+  // single parts condition when the role table did not already map one.
+  const singlePartsCondition = decl.domains && decl.domains.length > 0 ? undefined : decl.partsCondition;
+  if (singlePartsCondition && computingPart) {
+    const cond = condById.get(singlePartsCondition);
+    const hasParts = state.assignments.some(
+      (a) => a.conditionId === singlePartsCondition && (a.smpPath === computingPart || a.smpPath === manifest.parts.find((p) => resolvedPaths.get(p.name) === computingPart)?.name)
+    ) || suggestions.some((s) => s.kind === "condition" && s.conditionId === singlePartsCondition && s.part === computingPart);
+    if (cond && !hasParts) {
+      const source = manifest.parts.find((p) => (resolvedPaths.get(p.name) ?? p.name) === computingPart);
+      // Keep legacy manifests (no roles/materials/subModelPart sizes) silent:
+      // only a Part the manifest itself describes as carrying volume becomes
+      // the computing part suggestion.
+      const smp = source ? modelPartByPath(model, computingPart) : undefined;
+      const hasVolume = !!smp && smp.elementIds.length > 0;
+      if (source && (hasVolume || (source.subModelPart?.volumeCellCount ?? 0) > 0)) {
+        suggestions.push({
+          kind: "condition",
+          part: computingPart,
+          role: source?.role ?? "volume",
+          conditionId: singlePartsCondition,
+          values: defaultConditionValues(cond),
+          description: `Assign ${cond.label || cond.id} to "${computingPart}" (the exported volume).`,
+        });
       }
     }
   }
 
   if (manifest.material && lawsForMatch.length > 0) {
-    const targetPart = findComputingPartName(manifest, model);
+    const targetPart = computingPart;
     if (targetPart && !state.materials.some((m) => m.smpPath === targetPart) && !suggestions.some((s) => s.kind === "material" && s.part === targetPart)) {
       const s = buildMaterialSuggestion(targetPart, manifest.material, lawsForMatch, presets);
       if (s) suggestions.push(s);
@@ -352,15 +504,16 @@ function buildMaterialSuggestion(
   if (matched) {
     const resolved = resolvePresetValues(matched.law, matched.preset);
     let densityMismatch: HandoffMaterialSuggestion["densityMismatch"];
-    if (mat.density !== undefined && mat.density > 0) {
+    const manifestDensity = densityKgM3(mat.density);
+    if (manifestDensity !== undefined) {
       const presetDensity = typeof resolved.values.DENSITY === "number" ? resolved.values.DENSITY : undefined;
       if (presetDensity !== undefined && presetDensity > 0) {
-        const rel = Math.abs(mat.density - presetDensity) / presetDensity;
+        const rel = Math.abs(manifestDensity - presetDensity) / presetDensity;
         if (rel > 0.01) {
           densityMismatch = {
-            manifest: mat.density,
+            manifest: manifestDensity,
             preset: presetDensity,
-            message: `CAD material density (${mat.density} kg/m³) differs from preset "${matched.preset.name}" (${presetDensity} kg/m³).`,
+            message: `CAD material density (${manifestDensity} kg/m³) differs from preset "${matched.preset.name}" (${presetDensity} kg/m³).`,
           };
         }
       }
@@ -381,7 +534,8 @@ function buildMaterialSuggestion(
   const law = laws[0];
   if (!law) return undefined;
   const values = defaultLawValues(law);
-  if (mat.density !== undefined && "DENSITY" in values) values.DENSITY = mat.density;
+  const fallbackDensity = densityKgM3(mat.density);
+  if (fallbackDensity !== undefined && "DENSITY" in values) values.DENSITY = fallbackDensity;
   if (mat.youngModulus !== undefined && "YOUNG_MODULUS" in values) values.YOUNG_MODULUS = mat.youngModulus;
   if (mat.poissonRatio !== undefined && "POISSON_RATIO" in values) values.POISSON_RATIO = mat.poissonRatio;
   if (mat.viscosity !== undefined && "DYNAMIC_VISCOSITY" in values) values.DYNAMIC_VISCOSITY = mat.viscosity;

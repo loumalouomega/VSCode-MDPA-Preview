@@ -500,13 +500,10 @@ class VtkJsView implements RView {
       const width = c?.width ?? 0;
       const height = c?.height ?? 0;
       if (probe.texels.length !== width * height * 4) return undefined;
-      const depth = new Float32Array(width * height);
-      const t = probe.texels;
-      for (let i = 0; i < depth.length; i++) {
-        // The same RG decode vtk.js applies in PixelSpaceCallbackMapper.
-        depth[i] = ((t[i * 4] / 255) * 256 + t[i * 4 + 1] / 255) / 257 * 2 - 1;
-      }
-      probe.snapshot = { depth, width, height };
+      // Keep the RGBA depth texels raw: converting every pixel to a Float32Array
+      // each rendered frame was a multi-millisecond cost inside the label pass.
+      // Label occlusion compares the two RG bytes directly (labelLayout.ts).
+      probe.snapshot = { texels: probe.texels, width, height };
     }
     return probe.snapshot;
   }
