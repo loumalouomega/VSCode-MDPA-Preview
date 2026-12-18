@@ -4,7 +4,7 @@
 
 📖 **[Read the full documentation »](https://loumalouomega.github.io/VSCode-MDPA-Preview/)**
 
-[![Open an MDPA mesh in VS Code, isolate contact nodes in Layers, and inspect element quality on a finer mesh.](images/workflow.gif)](https://loumalouomega.github.io/VSCode-MDPA-Preview/guide/getting-started)
+[![MDPA Preview walkthrough showing layer isolation, mesh transforms, quadratic conversion, MMG remeshing settings, quality checks, face normals, refinement, partitioning, material assignment, and pressure contours and isosurfaces.](images/workflow.gif)](https://loumalouomega.github.io/VSCode-MDPA-Preview/guide/getting-started)
 
 Preview, organize, edit, and remesh Kratos Multiphysics `.mdpa` model-part files directly in VS Code: a 3D mesh viewer with a navigable **ModelPart / SubModelPart outline** whose entries are **toggleable layers**.
 
