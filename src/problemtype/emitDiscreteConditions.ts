@@ -398,7 +398,8 @@ export function emitDiscreteConditions(
       const [i1, i2] = axisIdx === 0 ? [1, 2] : axisIdx === 1 ? [2, 0] : [0, 1];
       R[i1][i1] = cos; R[i1][i2] = -sin; R[i2][i1] = sin; R[i2][i2] = cos;
       const rot = (p: [number, number, number], s: number): [number, number, number] => {
-        const c = s * cos, sn = s * sin;
+        // s = +1 applies R(axis, +theta); s = -1 applies its inverse.
+        const c = Math.cos(s * th), sn = Math.sin(s * th);
         const out: [number, number, number] = [p[0], p[1], p[2]];
         out[i1] = c * p[i1] - sn * p[i2];
         out[i2] = sn * p[i1] + c * p[i2];

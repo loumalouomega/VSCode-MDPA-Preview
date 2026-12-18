@@ -121,5 +121,7 @@ test("frequency labels: eigenvalue converts, omega converts, plain f passes", ()
   assert.ok(Math.abs(modeFrequencyHz("EIGENVALUE = 246.74")! - 2.5) < 1e-6);
   assert.ok(Math.abs(modeFrequencyHz("omega=15.708")! - 2.5) < 1e-3);
   assert.equal(modeFrequencyHz("Mode 3 f=7.25 Hz"), 7.25);
+  // Kratos' eigen post labels: <mode>_EigenFrequency_[Hz]_<f>_<VAR>.
+  assert.equal(modeFrequencyHz("1_EigenFrequency_[Hz]_10.8096_DISPLACEMENT"), 10.8096);
   assert.equal(modeFrequencyHz("no number here"), undefined);
 });

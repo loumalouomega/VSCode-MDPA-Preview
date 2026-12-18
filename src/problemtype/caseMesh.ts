@@ -431,9 +431,9 @@ export function planCaseMesh(
   isMdpaSource: boolean
 ): CaseMeshPlan {
   const scratch: string[] = []; // generateCase re-reports these warnings
-  const domainSize = resolveDomainSize(runtime, model, scratch);
   const decl = runtime.decl;
   const values = flattenValues(decl, state);
+  const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);
   const adapted = adaptMeshNames(model, naming, domainSize);
   refuseMesh(adapted.problems);

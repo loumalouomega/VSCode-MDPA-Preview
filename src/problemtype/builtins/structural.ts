@@ -101,6 +101,11 @@ export const STRUCTURAL_ROTATION_FORMULATIONS: ReadonlySet<string> = new Set(
   FORMULATIONS.filter((f) => f.rotation === true).map((f) => f.value)
 );
 
+/** Shell formulations: always a 3D element family, even on a flat z = 0 sheet. */
+export const STRUCTURAL_SHELL_FORMULATIONS: ReadonlySet<string> = new Set(
+  FORMULATIONS.filter((f) => f.kind === "shell").map((f) => f.value)
+);
+
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
 
@@ -1110,12 +1115,18 @@ export const structural = defineProblemtype(
         const points = Math.max(2, Math.round(asNum(baseEx.values.frequencyPoints, 51)));
         const wMin = 2 * Math.PI * fMin;
         const wMax = 2 * Math.PI * fMax;
+        const dt = (wMax - wMin) / (points - 1);
         const problemData = (pp.problem_data ?? {}) as JsonObject;
         const solverSettings = (pp.solver_settings ?? {}) as JsonObject;
         return {
           ...pp,
-          problem_data: { ...problemData, start_time: wMin, end_time: wMax },
-          solver_settings: { ...solverSettings, time_stepping: { time_step: (wMax - wMin) / (points - 1) } },
+          // Kratos advances the stage clock before solving each step: with
+          // start_time = wMin the first solved frequency would be wMin + dt
+          // and the sweep would drop its lowest point (and the static end).
+          // Starting one step early lands the first solved step on wMin and
+          // the last on wMax, giving exactly `points` frames.
+          problem_data: { ...problemData, start_time: wMin - dt, end_time: wMax },
+          solver_settings: { ...solverSettings, time_stepping: { time_step: dt } },
         };
       }
       if (ctx.values.solverType !== "eigen_value") return pp;
