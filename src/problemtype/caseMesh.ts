@@ -447,10 +447,14 @@ export function planCaseMesh(
   // coupled ones (one case mesh — roadmap item 68), not sliced domains.
   const discreteRequests =
     decl.domains && decl.domains.length > 0 && !decl.sharedMesh ? [] : discreteEmitRequests(decl.conditions, state.assignments);
+  const hasSpring = discreteRequests.some((r) => r.conditionId === "spring");
   const discrete = discreteRequests.length
     ? emitDiscreteConditions(emitted.model, discreteRequests, {
         domainSize,
-        rotationDofs: STRUCTURAL_ROTATION_FORMULATIONS.has(String(values.elementBase ?? "")),
+        // SpringDamperElement checks ROTATION DOFs on its nodes even when only
+        // translation is configured, so the case must carry them too.
+        rotationDofs: STRUCTURAL_ROTATION_FORMULATIONS.has(String(values.elementBase ?? "")) || hasSpring,
+        reservedPropertyIds: state.materials.length,
       })
     : { model: emitted.model, warnings: [] as string[] };
   warnings.push(...discrete.warnings);

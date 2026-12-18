@@ -956,7 +956,9 @@ export const structural = defineProblemtype(
         model_import_settings: { input_type: "mdpa", input_filename: ctx.mdpaStem },
         material_import_settings: { materials_filename: ctx.materialsFileName },
         time_stepping: stepTableTimeStepping(v.timeStepTable, asNum(v.timeStep, 0.1)),
-        rotation_dofs: form?.rotation === true,
+        // SpringDamperElement checks ROTATION DOFs on every node it touches,
+        // even when only translational stiffness is set.
+        rotation_dofs: form?.rotation === true || ctx.assignments.some((a) => a.conditionId === "spring"),
       };
       if (form?.strain) settings.strain_dofs = true;
       if (form?.volumetricStrain) settings.volumetric_strain_dofs = true;
@@ -1057,6 +1059,45 @@ export const structural = defineProblemtype(
       if (typeof sd === "number" && Number.isFinite(sd)) variables.SYSTEM_DAMPING_RATIO = sd;
     },
     postProcess: (pp, ctx) => {
+      // Discrete element constants (roadmap item 95): Kratos reads
+      // NODAL_DISPLACEMENT_STIFFNESS / NODAL_MASS off each element's data, not
+      // its Properties, so assign them to the emitted siblings through the
+      // element processes the solver runs before assembly.
+      const processLists = pp.processes as JsonObject | undefined;
+      const other = processLists && Array.isArray(processLists.list_other_processes)
+        ? (processLists.list_other_processes as JsonValue[])
+        : undefined;
+      const assignElements = (smpPath: string, variable: string, value: JsonValue, vector: boolean): void => {
+        if (!other || !ctx.subModelParts.includes(smpPath)) return;
+        other.push({
+          python_module: vector ? "assign_vector_variable_to_elements_process" : "assign_scalar_variable_to_elements_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: vector ? "AssignVectorVariableToElementProcess" : "AssignScalarVariableToElementsProcess",
+          Parameters: {
+            model_part_name: dottedModelPart(ctx.modelPartName, smpPath),
+            variable_name: variable,
+            value,
+            interval: [0, "End"],
+          },
+        });
+      };
+      for (const a of ctx.assignments) {
+        if (a.conditionId === "spring") {
+          const sibling = siblingPathFor(a.smpPath, "Spring");
+          const stiffness = asVec3(a.values.stiffness);
+          if (stiffness.some((v) => v !== 0)) assignElements(sibling, "NODAL_DISPLACEMENT_STIFFNESS", stiffness, true);
+          const damping = asVec3(a.values.damping);
+          if (damping.some((v) => v !== 0)) assignElements(sibling, "NODAL_DAMPING_RATIO", damping, true);
+          const rotational = asVec3(a.values.rotationalStiffness);
+          if (rotational.some((v) => v !== 0)) assignElements(sibling, "NODAL_ROTATIONAL_STIFFNESS", rotational, true);
+          const rotationalDamping = asVec3(a.values.rotationalDamping);
+          if (rotationalDamping.some((v) => v !== 0)) assignElements(sibling, "NODAL_ROTATIONAL_DAMPING_RATIO", rotationalDamping, true);
+        } else if (a.conditionId === "pointMass") {
+          const sibling = siblingPathFor(a.smpPath, "PointMass");
+          const mass = asNum(a.values.mass, 0);
+          if (mass !== undefined && mass > 0) assignElements(sibling, "NODAL_MASS", mass, false);
+        }
+      }
       // Base-excitation sweep (roadmap item 110): the harmonic strategies read
       // TIME as the excitation ANGULAR frequency (the modal factor is
       // lambda - TIME^2 against eigenvalues lambda = omega^2), so the
