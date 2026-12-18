@@ -95,7 +95,7 @@ def solver_settings(values, ctx):
         "model_import_settings": {"input_type": "mdpa", "input_filename": ctx["mdpa_stem"]},
         "material_import_settings": {"materials_filename": ctx["materials_file_name"]},
         "time_stepping": _time_stepping(values),
-        "rotation_dofs": flags.get("rotation", False),
+        "rotation_dofs": flags.get("rotation", False) or any(a.get("conditionId") == "spring" for a in ctx["assignments"]),
     }
     if flags.get("strain"):
         settings["strain_dofs"] = True
@@ -321,7 +321,50 @@ def validate(ctx):
     return problems
 
 
+def _assign_element_values(project_parameters, ctx):
+    """Assigns discrete element constants (spring stiffness, point mass) to the emitted siblings."""
+    other = project_parameters.get("processes", {}).get("list_other_processes")
+    if not isinstance(other, list):
+        return
+
+    def add(smp_path, variable, value, vector):
+        if smp_path not in ctx["sub_model_parts"]:
+            return
+        other.append({
+            "python_module": "assign_vector_variable_to_elements_process" if vector else "assign_scalar_variable_to_elements_process",
+            "kratos_module": "KratosMultiphysics",
+            "process_name": "AssignVectorVariableToElementProcess" if vector else "AssignScalarVariableToElementsProcess",
+            "Parameters": {
+                "model_part_name": ctx["model_part_name"] + "." + smp_path.replace("/", "."),
+                "variable_name": variable,
+                "value": value,
+                "interval": [0, "End"],
+            },
+        })
+
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "spring":
+            sibling = _sibling({"smpPath": a["smpPath"]}, {"sibling": "Spring"})
+            values = a["values"]
+            for key, variable in (
+                ("stiffness", "NODAL_DISPLACEMENT_STIFFNESS"),
+                ("damping", "NODAL_DAMPING_RATIO"),
+                ("rotationalStiffness", "NODAL_ROTATIONAL_STIFFNESS"),
+                ("rotationalDamping", "NODAL_ROTATIONAL_DAMPING_RATIO"),
+            ):
+                v = values.get(key)
+                if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v) and any(x != 0 for x in v):
+                    add(sibling, variable, v, True)
+        elif a["conditionId"] == "pointMass":
+            sibling = _sibling({"smpPath": a["smpPath"]}, {"sibling": "PointMass"})
+            values = a["values"]
+            mass = values.get("mass")
+            if isinstance(mass, (int, float)) and math.isfinite(mass) and mass > 0:
+                add(sibling, "NODAL_MASS", mass, False)
+
+
 def post_process(project_parameters, ctx):
+    _assign_element_values(project_parameters, ctx)
     for a in ctx["assignments"]:
         if a["conditionId"] == "baseExcitation":
             f_min = a["values"].get("frequencyMin", 0)
