@@ -38,6 +38,10 @@ Two parts with the same centre cannot be separated and are reported.
 Measure is refused while the view is exploded, because distances between parts are no longer real.
 The view is exclusive with Mirror, Revolve and Sector repeat and is stored in the view sidecar like them.
 
+## Time extrude
+
+For a planar xy time series, View ▾ ▸ **Time extrude** stacks the selected frames along +z, spacing each layer by its physical time multiplied by the scale (1 by default; the command line takes `timeExtrude scale=2 stride=1`, and `timeExtrude off` restores the original timeline frame). Cells become prisms, hexahedra or quads between layers, and Nodal fields carry onto every layer — a field linear in time and space reads correctly through the block. Picking a copy reports its source frame, the expansion is saved in the view sidecar as `view.timeExtrude`, and it is exclusive with the other expansion views. The frame count and cell budget are checked before drawing; nothing is written and Save/Export still use the original mesh and current frame.
+
 ## Not in the view
 
 Welding of seam nodes is not done yet, and mirrored SubModelParts exist only for the Mirror view (each part gains a `_mirror` copy).

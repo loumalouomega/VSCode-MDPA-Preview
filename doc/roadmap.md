@@ -242,8 +242,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 
 ### Blocked — browser/host
 
-- **17** (remainder) — Drive the region/coordinate monitor authoring variants in VS Code (the entity-monitor flow was host-verified 2026-10-27; the variants share the code but were not each driven).
-- **23** — VS Code-hosted behaviour of the hanging-node overlay, Data table Constraints kind and Inspect constraint lines (Chromium-verified 2026-10-27; no integration harness drove them in VS Code).
 - **25** — VS Code-hosted verification of Quantity Across Runs (tree and QuickPick flow not driven under VS Code) and of the Evaluation table's timeline-scrub behaviour.
 - **27** — Sidebar expressions/parameters forms driven in VS Code (Chromium `check-case-expressions.mjs` delivered; the recorded cost is the loss of the number spinner) and the documented sidebar polish.
 - **29** (remainder) — The Restart card's Choose run… QuickPick driven under VS Code (the solver-run half verified 2026-12-10 — see [Roadmap notes](./roadmap-notes.md)).
@@ -252,10 +250,7 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **62** (remainder) — MP4 encoder probing in KKSS's Electron host (desktop and code-server browsers browser-verified 2026-12-11 on both renderers; where H.264 is unavailable the option must be hidden with the reason).
 - **70** (remainder) — The terminal-launch paths driven from VS Code's own terminal, not only an external one.
 - **72** — The handoff-suggestions banner in a browser run, and the end-to-end acceptance against a real CAD-Preview export (Parts carrying inlet/outlet/wall and a fluid material preflight clean after one Apply; an unmappable role is listed, not dropped).
-- **75** — A packaged open of an MMG `.mesh` + `.sol` pair as one mesh with the metric as a field (the `mesh_convert` write round trip is Node-tested; no browser check ran).
-- **82** — Time-extrude browser harness run (wiring delivered 2026-12-14, Node-tested only).
 - **87** — The Rust/WASM core driven inside a real VS Code webview (verified in Chromium under the real CSP by `check-webview-wasm.mjs`; no integration harness drove it in VS Code).
-- **101** — The strain-gauge save flow (Inspect button, displacement-field QuickPick) driven in VS Code (viewer half compile-checked only).
 - **102** — The Plot Monitors Against Each Other QuickPick flow driven in VS Code (delivered Node-tested 2026-12-11).
 - **104** — The run-guards viewer wiring in a VS Code harness (the pure rules and a stub-driver end-to-end are Node-tested; the viewer half is compile-checked only).
 
