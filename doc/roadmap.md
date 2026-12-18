@@ -227,14 +227,8 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **69** — DEM/MPM solver runs per application (item 69 above).
 - **70** — Terminal-launched runs: a case started with `python MainKratos.py` in any terminal appears in Kratos Runs within one watcher tick, shows its convergence row, stops through the sentinel only, ends `finished`/`failed` from its own exit record, and reads `orphaned` — never `running` — when the terminal is killed (stub-driver end-to-end delivered 2026-12-11; VS Code integrated-terminal paths passed the packaged stub-driver check 2026-12-18; no solver run yet).
 - **77** — Optimization/ROM acceptance: mesh-motion and ANN/RBF-decoder cases run where their applications are installed, and each option is refused by name when its application or TensorFlow is missing.
-- **92** — From-field boundary values: a pressure field mapped from the fluid tutorial onto a structural case reproduces the fluid's resultant force on the interface within the sampling error, and a non-covering source is refused with the uncovered count.
-- **96** — Laminate: a symmetric [0/90]s plate under pressure matches classical lamination theory's mid-plane strain within the mesh error, and a ply loaded to its supplied strength reads failure index 1.
-- **98** — Centrifugal load: a rotating disc's radial stress at the bore matches the closed form within the mesh error (the dedicated Bolt pretension condition is deferred — see Non-goals).
-- **99** — Cyclic symmetry: a 1/8 sector of a pressurised ring gives the same hoop stress as the full ring within the mesh error.
-- **107** — Stress error: zero (to round-off) on a constant-stress patch test; on the plate-with-hole quarter model the percentage falls monotonically over three refinements with the largest contribution at the hole; a two-material bar under uniform tension shows no error spike at the interface.
 - **108** — Still air: the 100 × 100 × 2 mm vertical plate at 5 W reads the same mean h and plate temperature as a hand calculation of the same correlations within 0.1 K, with and without radiation, and tilting it 90° switches to the horizontal correlations, through a steady solve.
 - **109** — Thermal contact layer: two blocks in series between two fixed temperatures carry the heat flow ΔT / (L₁/k₁A + R/A + L₂/k₂A) within 1 %, and R = 0 reproduces the perfect-contact result to round-off.
-- **110** — Shake table: on the eigen tutorial's cantilever with 2 % damping, the response peaks at the first eigenfrequency within one sweep step, the dynamic amplification at the peak is 1/(2ζ) = 25 within the stated tolerance, and the response at the lowest frequency approaches the static deflection under the same acceleration.
 
 ### Blocked — browser/host
 

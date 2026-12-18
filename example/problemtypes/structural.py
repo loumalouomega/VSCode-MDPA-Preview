@@ -312,7 +312,7 @@ def validate(ctx):
             points = a["values"].get("frequencyPoints", 0)
             if not isinstance(f_max, (int, float)) or not isinstance(f_min, (int, float)) or not f_max > f_min or not isinstance(points, (int, float)) or points < 2:
                 problems.append(f'Base excitation on "{a["smpPath"]}": give a frequency range with at least two points (max > min ≥ 0).')
-            if ctx["values"].get("solverType", "static") != "harmonic_analysis":
+            if ctx["values"].get("solverType", "static") not in ("harmonic_analysis", "multi_stage"):
                 problems.append(f'Base excitation on "{a["smpPath"]}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.')
             ra = ctx["values"].get("rayleighAlpha", 0)
             rb = ctx["values"].get("rayleighBeta", 0)
@@ -370,9 +370,12 @@ def post_process(project_parameters, ctx):
             f_min = a["values"].get("frequencyMin", 0)
             f_max = a["values"].get("frequencyMax", 50)
             points = max(2, round(a["values"].get("frequencyPoints", 51)))
-            project_parameters["problem_data"]["start_time"] = f_min
-            project_parameters["problem_data"]["end_time"] = f_max
-            project_parameters["solver_settings"]["time_stepping"] = {"time_step": (f_max - f_min) / (points - 1)}
+            w_min = 2 * math.pi * f_min
+            w_max = 2 * math.pi * f_max
+            dt = (w_max - w_min) / (points - 1)
+            project_parameters["problem_data"]["start_time"] = w_min - dt
+            project_parameters["problem_data"]["end_time"] = w_max
+            project_parameters["solver_settings"]["time_stepping"] = {"time_step": dt}
             return project_parameters
     if ctx["values"]["solverType"] != "eigen_value":
         return project_parameters

@@ -877,6 +877,8 @@ export interface GenContext {
    * when an assignment asks for a total force (roadmap item 42).
    */
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
+  /** Mixed-variable LinearMasterSlaveConstraint rows to recreate at runtime (Kratos MDPA reader quirk). */
+  constraintRepair?: import("./constraintsDriver").ConstraintRepairBlock[];
 }
 
 /** A `GenContext` narrowed to one physics domain (no nesting). */

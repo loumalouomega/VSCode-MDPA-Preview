@@ -69,10 +69,16 @@ export interface ModalMassResult {
 }
 
 const FREQ_RE = /(freq(?:uency)?|f|eigen[ _]?(?:value|freq(?:uency)?)|omega)\s*[=:]\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*([A-Za-z]*)/i;
+const KRATOS_EIGENFREQ_RE = /EigenFrequency_\[Hz\]_([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/i;
 
 /** Frequency in Hz from a step label: EIGENVALUE is λ (f = √λ/2π), omega is ω, f/freq is Hz. */
 export function modeFrequencyHz(label: string | undefined): number | undefined {
   if (!label) return undefined;
+  const k = KRATOS_EIGENFREQ_RE.exec(label);
+  if (k) {
+    const hz = Number(k[1]);
+    return Number.isFinite(hz) ? hz : undefined;
+  }
   const m = FREQ_RE.exec(label);
   if (!m) return undefined;
   const word = m[1].toLowerCase();

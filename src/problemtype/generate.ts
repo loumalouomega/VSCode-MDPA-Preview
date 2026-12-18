@@ -40,6 +40,7 @@ import { parseTableText as parseTableData } from "./materialTables";
 import { validateFluidTimeStepping } from "./timeStepEstimate";
 import { adviseElementSize } from "./sizeAdvice";
 import { DEM_CLUSTER_CUSTOM, DEM_CLUSTER_LAW, demClusterBaseName } from "./builtins/demClusters";
+import { STRUCTURAL_SHELL_FORMULATIONS } from "./builtins/structural";
 import { stepTableProblems } from "./stepTable";
 import { collectionProblems, resolveCollections } from "./collections";
 import { applicationCheckPy, declaredPythonModules, requiredApplications } from "./applications";
@@ -54,6 +55,12 @@ import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
 import { applyAdditionalSettings } from "./additionalSettings";
+import {
+  CONSTRAINT_REPAIR_MODULE,
+  constraintRepairBlocks,
+  constraintRepairProcessEntry,
+  constraintRepairProcessPy,
+} from "./constraintsDriver";
 
 /** Flattens the SubModelPart tree into slash-separated paths (depth-first). */
 export function subModelPartPaths(parts: SubModelPart[]): string[] {
@@ -70,9 +77,15 @@ export function subModelPartPaths(parts: SubModelPart[]): string[] {
 export function resolveDomainSize(
   runtime: ProblemtypeRuntime,
   model: MdpaModel,
-  warnings: string[]
+  warnings: string[],
+  formulation?: JsonValue
 ): 2 | 3 {
-  const meshSize: 2 | 3 = model.is3D ? 3 : 2;
+  // A flat z = 0 sheet is two-dimensional by coordinates, but a shell
+  // formulation still lives in three dimensions: its elements carry u, v, w
+  // and rotations about all axes.
+  const shell = runtime.decl.id.replace(/_py$/, "") === "structural" &&
+    typeof formulation === "string" && STRUCTURAL_SHELL_FORMULATIONS.has(formulation);
+  const meshSize: 2 | 3 = model.is3D || shell ? 3 : 2;
   if (runtime.decl.domainSizes.includes(meshSize)) return meshSize;
   const fallback = runtime.decl.domainSizes[0];
   warnings.push(
@@ -138,13 +151,14 @@ export function buildGenContext(
       warnings.push(`SubModelPart "${a.smpPath}" is not in the mesh.`);
     }
   }
-  const domainSize = resolveDomainSize(runtime, model, warnings);
   const values = flattenValues(decl, state);
+  const domainSize = resolveDomainSize(runtime, model, warnings, values.elementBase);
   const partIds = new Set(partsConditionIds(decl));
   const modelPartOf = (conditionId: string): string => domainOfCondition(decl, conditionId)?.modelPartName ?? decl.modelPartName;
   const dotted = (a: Assignment): string => dottedModelPart(modelPartOf(a.conditionId), a.smpPath);
   const partsModelParts = state.assignments.filter((a) => partIds.has(a.conditionId)).map(dotted);
   const skinModelParts = state.assignments.filter((a) => !partIds.has(a.conditionId)).map(dotted);
+  const repair = constraintRepairBlocks(model.constraints);
   const ctx: GenContext = {
     mdpaStem,
     domainSize,
@@ -157,6 +171,7 @@ export function buildGenContext(
     skinModelParts,
     subModelParts: paths,
     output: state.output,
+    ...(repair ? { constraintRepair: repair } : {}),
   };
   if (decl.collections && decl.collections.length > 0) {
     ctx.collections = resolveCollections(decl, state, decl.modelPartName);
@@ -190,6 +205,11 @@ export function buildGenContext(
 
 /** The GiD-style vtk_output_process entry (output_path is always "vtk_output"). */
 export function vtkOutputProcess(ctx: GenContext, state: CaseState, gauss: string[]): JsonObject {
+  // The pinned Kratos composite shell law segfaults when the VTK output
+  // extrapolates VON_MISES_STRESS through its generalized CalculateValue; keep
+  // the nodal solution fields and omit that default for laminate cases.
+  const laminate = ctx.materials.some((m) => m.lawId === "laminate");
+  const extrapolated = laminate ? gauss.filter((v) => v !== "VON_MISES_STRESS") : gauss;
   return {
     python_module: "vtk_output_process",
     kratos_module: "KratosMultiphysics",
@@ -208,9 +228,13 @@ export function vtkOutputProcess(ctx: GenContext, state: CaseState, gauss: strin
       nodal_data_value_variables: [],
       element_data_value_variables: [],
       condition_data_value_variables: [],
-      gauss_point_variables_extrapolated_to_nodes: [...gauss],
+      gauss_point_variables_extrapolated_to_nodes: [...extrapolated],
       ...(state.output.gaussInElements?.length
-        ? { gauss_point_variables_in_elements: [...state.output.gaussInElements] }
+        ? {
+            gauss_point_variables_in_elements: state.output.gaussInElements.filter(
+              (v) => !(laminate && v === "VON_MISES_STRESS")
+            ),
+          }
         : {}),
     },
   };
@@ -293,6 +317,7 @@ export function buildMaterials(
       material.constitutive_law = { name: law.name, ...(law.parameters ?? {}) };
     }
     // Laminate (roadmap item 96): layer vectors + one sub-property per ply.
+    let laminateSubProperties: JsonValue[] | undefined;
     if (law.laminate) {
       const raw = m.values[law.laminate.pliesField];
       try {
@@ -304,7 +329,11 @@ export function buildMaterials(
         cl.Euler_angle_layer_vector = plies.map((p) => p.angleDeg);
         cl.thickness_layer_vector = plies.map((p) => p.thickness);
         material.constitutive_law = cl;
-        material.sub_properties = plies.map((p, k) => ({
+        const density = typeof variables.DENSITY === "number" && variables.DENSITY > 0 ? variables.DENSITY : 7850;
+        // CSDSG3ThickShellElement reads POISSON_RATIO off the top-level
+        // property for its shear reduction factor; the plies carry their own.
+        if (typeof variables.POISSON_RATIO !== "number") variables.POISSON_RATIO = plies[0].nu12;
+        laminateSubProperties = plies.map((p, k) => ({
           properties_id: (i + 1) * 100 + (k + 1),
           Material: {
             constitutive_law: { name: "GenericAnisotropicPlaneStress2DLaw" },
@@ -313,9 +342,28 @@ export function buildMaterials(
               SHEAR_MODULUS_XY: p.G12,
               SHEAR_MODULUS_YZ: p.G23,
               SHEAR_MODULUS_XZ: p.G13,
+              EULER_ANGLES: [0, 0, 0],
+              ISOTROPIC_ANISOTROPIC_YIELD_RATIO: [1, 1, 1, 1, 1, 1],
             },
             Tables: {},
           },
+          // GenericAnisotropicPlaneStress2DLaw delegates to the isotropic law
+          // in its first sub-property (the mapper cancels its elastic constants,
+          // so they only need to be a valid plane-stress material).
+          sub_properties: [
+            {
+              properties_id: (i + 1) * 10000 + (k + 1) * 100 + 1,
+              Material: {
+                constitutive_law: { name: "LinearElasticPlaneStress2DLaw" },
+                Variables: {
+                  DENSITY: density,
+                  YOUNG_MODULUS: p.E1,
+                  POISSON_RATIO: p.nu12,
+                },
+                Tables: {},
+              },
+            },
+          ],
         }));
       } catch (err) {
         problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
@@ -325,6 +373,7 @@ export function buildMaterials(
       model_part_name: dottedModelPart(ctx.modelPartName, m.smpPath),
       properties_id: i + 1,
       Material: material,
+      ...(laminateSubProperties ? { sub_properties: laminateSubProperties } : {}),
     });
   });
   if (problems.length > 0) {
@@ -411,6 +460,17 @@ export async function buildSolverDocument(
 ): Promise<JsonObject> {
   const decl = runtime.decl;
   const values = ctx.values;
+  const structural = decl.id.replace(/_py$/, "") === "structural";
+  const docProcesses: Record<string, JsonValue[]> =
+    structural && ctx.constraintRepair
+      ? {
+          ...processes,
+          list_other_processes: [
+            ...(processes.list_other_processes ?? []),
+            constraintRepairProcessEntry(ctx.modelPartName, ctx.constraintRepair),
+          ],
+        }
+      : processes;
   const document: JsonObject = {
     analysis_stage: decl.analysisStage,
     problem_data: {
@@ -421,7 +481,7 @@ export async function buildSolverDocument(
       end_time: asNum(values.endTime, 1),
     },
     solver_settings: await runtime.solverSettings(values, ctx),
-    processes,
+    processes: docProcesses,
     output_processes: state.outputProcesses ?? {
       gid_output: [],
       vtk_output: [vtkOutputProcess(ctx, state, decl.output.gaussDefaults ?? [])],
@@ -580,6 +640,9 @@ export async function generateCase(
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));
+  if (decl.id.replace(/_py$/, "") === "structural" && ctx.constraintRepair) {
+    extraFiles.push({ name: `${CONSTRAINT_REPAIR_MODULE}.py`, content: constraintRepairProcessPy() });
+  }
   // The table CSVs are ordinary case inputs beside the documents (item 56):
   // written, hashed into the preparation record, and regenerated inside an
   // isolated run's own workspace.
