@@ -5,7 +5,7 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
 import { displayKernel, isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
 import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
@@ -15,6 +15,7 @@ import { QualityReport, computeMeshQuality } from "../src/parser/meshQuality";
 import { MeshSizeResult, computeMeshSize } from "../src/parser/meshSize";
 import { SurfaceDefects, surfaceDefects } from "../src/parser/surfaceDefects";
 import { IsoSurfaceResult, computeIsoSurface } from "../src/parser/isoSurface";
+import { PickScreenLabelsOptions, ScreenLabelPick, TileRect, pickScreenLabels } from "../src/parser/render/labelLayout";
 
 void initWasm; // default export is the async initializer we deliberately do not use
 
@@ -108,4 +109,144 @@ export function surfaceDefectsW(model: MdpaModel): SurfaceDefects {
     () => surfaceDefectsWith(WasmSurfaceDefects as unknown as DefectsWalkerCtor, model),
     () => surfaceDefects(model)
   );
+}
+
+
+/** Wasm-backed projection/occlusion/declutter for one fixed point array (roadmap item 60). */
+export interface ScreenLabelPickerW {
+  pick(matrix: ArrayLike<number>, tile: TileRect, o: PickScreenLabelsOptions): { picked: ScreenLabelPick[]; occluded: number };
+  free(): void;
+}
+
+/** Feeds point chunks into a Rust label picker while the centroid build runs. */
+export interface ScreenLabelPickerStreamW {
+  /** Appends points [startPoint, endPoint) of `xyz`; false when the WASM handle failed and was freed. */
+  append(xyz: Float32Array, startPoint: number, endPoint: number): boolean;
+  finish(points: Float32Array): ScreenLabelPickerW;
+  cancel(): void;
+}
+
+type WasmLabelPickerInstance = InstanceType<typeof WasmLabelPicker>;
+
+function wrapScreenLabelPicker(handle: WasmLabelPickerInstance, points: Float32Array, release: () => void): ScreenLabelPickerW {
+  let freed = false;
+  return {
+    pick(matrix, tile, o) {
+      const d = o.depth;
+      // The Rust kernel compares raw RGBA texels; if a backend ever supplies
+      // only a decoded Float32Array depth map, keep the TypeScript oracle.
+      if (freed || retired || (d?.depth && !d.texels)) return pickScreenLabels(matrix, points, tile, o);
+      try {
+        const mat = matrix instanceof Float64Array ? matrix : Array.from(matrix as ArrayLike<number>);
+        const res = handle.pick(
+          mat,
+          tile.left,
+          tile.top,
+          tile.width,
+          tile.height,
+          o.maxLabels,
+          o.cell,
+          !!o.nearestFirst,
+          d?.texels ?? new Uint8Array(0),
+          d?.width ?? 0,
+          d?.height ?? 0,
+          d?.scale ?? 1,
+          d?.canvasCssHeight ?? 0,
+          d?.eps ?? 0
+        );
+        try {
+          const indices = res.indices();
+          const xs = res.xs();
+          const ys = res.ys();
+          const picked: ScreenLabelPick[] = new Array(indices.length);
+          for (let i = 0; i < indices.length; i++) picked[i] = { index: indices[i], x: xs[i], y: ys[i] };
+          return { picked, occluded: res.occluded() };
+        } finally {
+          res.free();
+        }
+      } catch (err) {
+        retired = true;
+        release();
+        freed = true;
+        console.warn("[mdpa-core] label picker fault, using TypeScript from now on:", err instanceof Error ? err.message : err);
+        return pickScreenLabels(matrix, points, tile, o);
+      }
+    },
+    free() {
+      if (freed) return;
+      freed = true;
+      release();
+    },
+  };
+}
+
+/**
+ * Creates a Rust picker that holds the xyz triples once, so a camera move
+ * over a million cells scans them in one bulk call with no per-point JS work.
+ * Returns null when the WASM core is unavailable or lacks the picker.
+ */
+export function createScreenLabelPickerW(points: Float32Array): ScreenLabelPickerW | null {
+  if (!wasmCoreActive() || !WasmLabelPicker) return null;
+  try {
+    const handle = new WasmLabelPicker(points);
+    let released = false;
+    return wrapScreenLabelPicker(handle, points, () => {
+      if (released) return;
+      released = true;
+      try { handle.free(); } catch { /* already released with the instance */ }
+    });
+  } catch (err) {
+    console.warn("[mdpa-core] label picker unavailable, using TypeScript:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * Reserves the WASM point buffer and appends chunks as centroids are built, so
+ * no single label frame copies the whole million-cell coordinate array.
+ */
+export function createScreenLabelPickerStreamW(totalValues: number): ScreenLabelPickerStreamW | null {
+  if (!wasmCoreActive() || typeof WasmLabelPicker?.withCapacity !== "function") return null;
+  try {
+    const handle = WasmLabelPicker.withCapacity(totalValues);
+    let closed = false;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      try { handle.free(); } catch { /* already released with the instance */ }
+    };
+    return {
+      append(xyz, startPoint, endPoint) {
+        if (closed || retired) return false;
+        try {
+          if (endPoint > startPoint) handle.appendPoints(xyz.subarray(startPoint * 3, endPoint * 3));
+          return true;
+        } catch (err) {
+          retired = true;
+          closed = true;
+          release();
+          console.warn("[mdpa-core] label picker append fault, using TypeScript from now on:", err instanceof Error ? err.message : err);
+          return false;
+        }
+      },
+      finish(points) {
+        if (closed) {
+          // Should not happen; the caller only finishes an open stream. Return a
+          // safe wrapper whose first pick falls back to the TypeScript oracle.
+          return wrapScreenLabelPicker(handle, points, () => {});
+        }
+        closed = true;
+        return wrapScreenLabelPicker(handle, points, release);
+      },
+      cancel() {
+        if (closed) return;
+        closed = true;
+        release();
+      },
+    };
+  } catch (err) {
+    console.warn("[mdpa-core] label picker stream unavailable, using TypeScript:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }

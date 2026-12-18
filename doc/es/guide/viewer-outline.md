@@ -38,9 +38,9 @@ Las filas de SubModelPart también llevan dos botones extra:
 - un **botón de exportación**: escribir solo esa parte (y su subárbol) en cualquier formato compatible (véase [menú File](./opening-a-preview)),
 - un **botón ✕ de borrado**: eliminar la parte y sus entidades de la malla como una edición deshacible (véase [Mesh Editing & History](/guide/mesh-editing) (en inglés)).
 
-## Etiquetas de ID de nodo
+## Etiquetas de ID de nodo y celda
 
-El botón **Node IDs** de la barra de herramientas superpone el ID de cada nodo en la escena. Para mantener la vista legible (y rápida), las etiquetas solo se muestran cuando la malla tiene **1 000 nodos o menos**.
+El botón **Node IDs** de la barra de herramientas superpone el ID de cada nodo en la escena, y la línea de comandos `elementIds`, `conditionIds` y `labels target=… source=…` muestra IDs de elemento o condición, IDs de Properties, rutas de SubModelPart o el valor del campo activo en los centroides de las celdas. Con el renderizador vtk.js cada panel se etiqueta hasta 6 000 etiquetas visibles por panel: los nodos ocultos tras una superficie se descartan contra el búfer de profundidad, las etiquetas concurridas se adelgazan en una rejilla de espacio de pantalla, y la construcción de centroides y la proyección se reparten entre fotogramas de animación para que una malla de 1 000 000 de elementos se mantenga dentro del presupuesto de 60 Hz en cada zoom. El renderizador VTK-wasm conserva el límite más simple de 1 000 nodos y un solo panel para las etiquetas de nodo.
 
 ## El panel de estadísticas
 

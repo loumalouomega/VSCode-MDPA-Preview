@@ -40,12 +40,12 @@ import { integrationFieldMeanPerElement, integrationValuesForElement } from "../
 import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
-import type { RPlaneWidget, RVolume } from "./render/backend";
+import type { DepthSnapshot, RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
 import { angleAt, clipFromPlane, planeFromClip, polylineLength } from "../src/parser/render/widgetMath";
 import { lightPlacement } from "../src/parser/render/lightMode";
-import { layoutLabels, occludedPoints, projectPoints } from "../src/parser/render/labelLayout";
-import { cellLabelPoints, cellLabelText, CellLabelPoints, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
+import { createScreenLabelPickSession, pickScreenLabels, projectPoints, projectSinglePoint, type ScreenLabelPick, type ScreenLabelPickSession } from "../src/parser/render/labelLayout";
+import { cellLabelText, createCellLabelPointBuilder, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
 import type { ScalarColoring } from "../src/parser/render/types";
 import { renderStreamlinePanel, StreamlinePanelState } from "./streamlinePanel";
 import {
@@ -92,7 +92,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
+import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, initWasmCore, surfaceDefectsW, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -4570,6 +4570,7 @@ function requestLabelUpdate(): void {
 
 function setNodeIds(on: boolean): void {
   showNodeIds = on;
+  resetLabelPassStats();
   if (!on) pinnedLabel = undefined;
   const btn = document.querySelector('[data-action="nodeIds"]');
   btn?.classList.toggle("active", on && labelTarget === "node");
@@ -4642,9 +4643,52 @@ function stopLabelLoop(): void {
 // The grid cell, not this number, bounds what is on screen; this is only a
 // safety ceiling per pane (roadmap item 60).
 const GPU_LABEL_MAX = 6000;
+const LABEL_BUILD_BUDGET_MS = 4;
+// Above this many points a projection pass is split across animation frames
+// (roadmap item 60): each frame scans at most LABEL_CHUNK_POINTS, keeping the
+// million-element pass at a fraction of the 16.67 ms frame budget.
+const LABEL_CHUNK_THRESHOLD = 200000;
+const LABEL_CHUNK_POINTS = 200000;
 let labelTarget: LabelTarget = "node";
 let labelSource: LabelSource = "id";
-let cellLabelCache: { model: MdpaModel; prep: PreparedNodes; kind: "Elements" | "Conditions"; pts: CellLabelPoints } | undefined;
+let cellLabelCache: {
+  model: MdpaModel;
+  prep: PreparedNodes;
+  kind: "Elements" | "Conditions";
+  builder: ReturnType<typeof createCellLabelPointBuilder>;
+  /** Stream receiving centroid chunks; null once finished/cancelled or without WASM. */
+  stream: ScreenLabelPickerStreamW | null;
+  /** Centroid points already appended to the stream. */
+  sent: number;
+  /** Ready picker; undefined while the centroid build runs, null without WASM. */
+  picker?: ScreenLabelPickerW | null;
+} | undefined;
+let nodeLabelPicker: { model: MdpaModel; picker: ScreenLabelPickerW | null } | undefined;
+function releaseNodeLabelPicker(): void {
+  nodeLabelPicker?.picker?.free();
+  nodeLabelPicker = undefined;
+}
+function releaseCellLabelCache(): void {
+  cellLabelCache?.picker?.free();
+  cellLabelCache?.stream?.cancel();
+  cellLabelCache = undefined;
+}
+
+function resetLabelPassStats(): void {
+  chunkedLabelJob = undefined;
+  labelsEl.dataset.maxPassMs = "0";
+  labelsEl.dataset.passes = "0";
+  delete labelsEl.dataset.building;
+  delete labelsEl.dataset.passMs;
+}
+
+/** Records one real label pass (including a centroid-build chunk) and its worst time since the labels were turned on/changed. */
+function recordLabelPass(start: number): void {
+  const ms = performance.now() - start;
+  labelsEl.dataset.passMs = ms.toFixed(2);
+  labelsEl.dataset.maxPassMs = Math.max(Number(labelsEl.dataset.maxPassMs ?? 0), ms).toFixed(2);
+  labelsEl.dataset.passes = String(Number(labelsEl.dataset.passes ?? 0) + 1);
+}
 
 /** An entity the Find bar's Label action pinned: drawn whatever the declutter says. */
 let pinnedLabel: { target: LabelTarget; id: number } | undefined;
@@ -4664,10 +4708,12 @@ function syncLabelBar(): void {
 function setLabelMode(target: LabelTarget, source: LabelSource): void {
   labelTarget = target;
   labelSource = source;
-  cellLabelCache = undefined;
+  releaseCellLabelCache();
+  releaseNodeLabelPicker();
   pinnedLabelIndex = undefined;
   if (pinnedLabel && pinnedLabel.target !== target) pinnedLabel = undefined;
   gpuLabelKey = "";
+  resetLabelPassStats();
   if (!showNodeIds) setNodeIds(true);
   else requestLabelUpdate();
   syncLabelBar();
@@ -4676,10 +4722,39 @@ function setLabelMode(target: LabelTarget, source: LabelSource): void {
 const GPU_LABEL_CELL = 38;
 let gpuLabelKey = "";
 let gpuProbeRequested = false;
+let chunkedLabelJob: {
+  key: string;
+  frameIndex: number;
+  session?: ScreenLabelPickSession;
+  pickedByFrame: ScreenLabelPick[][];
+  occluded: number;
+} | undefined;
 const labelPool: HTMLElement[] = [];
+
+function labelPickOptions(cellKind: "Elements" | "Conditions" | undefined, snap: DepthSnapshot | undefined, dpr: number, canvasHeight: number) {
+  return {
+    maxLabels: GPU_LABEL_MAX,
+    cell: GPU_LABEL_CELL,
+    nearestFirst: !!cellKind,
+    ...(snap
+      ? {
+          depth: {
+            ...(snap.depth ? { depth: snap.depth } : {}),
+            ...(snap.texels ? { texels: snap.texels } : {}),
+            width: snap.width,
+            height: snap.height,
+            scale: dpr,
+            canvasCssHeight: canvasHeight,
+            eps: 2e-3,
+          },
+        }
+      : {}),
+  };
+}
 
 function updateGpuNodeLabels(): void {
   if (!model) return;
+  const passStart = performance.now();
   const canvasRect = renderRoot.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   const keyParts: string[] = [String(captureSceneRevision), String(canvasRect.width), String(canvasRect.height)];
@@ -4690,8 +4765,6 @@ function updateGpuNodeLabels(): void {
   });
   keyParts.push(labelTarget, labelSource, String(pinnedLabel?.id ?? ""), selectedFieldInfo(focusedPane())?.key ?? "");
   const key = keyParts.join("|");
-  if (key === gpuLabelKey) return;
-  gpuLabelKey = key;
   const cellKind = labelTarget === "element" ? "Elements" : labelTarget === "condition" ? "Conditions" : undefined;
   let pts = model.coords as Float32Array;
   let textOf: (i: number) => string = (i) => String(model!.nodeIds[i]);
@@ -4699,9 +4772,49 @@ function updateGpuNodeLabels(): void {
     const prep = prepared;
     if (!prep) return;
     if (!cellLabelCache || cellLabelCache.model !== model || cellLabelCache.prep !== prep || cellLabelCache.kind !== cellKind) {
-      cellLabelCache = { model, prep, kind: cellKind, pts: cellLabelPoints(model.blocks, cellKind, prep) };
+      releaseCellLabelCache();
+      const builder = createCellLabelPointBuilder(model.blocks, cellKind, prep);
+      const stream = builder.total > 0 && builder.total <= LABEL_CHUNK_THRESHOLD ? createScreenLabelPickerStreamW(builder.total * 3) : null;
+      cellLabelCache = {
+        model,
+        prep,
+        kind: cellKind,
+        builder,
+        stream,
+        sent: 0,
+        picker: stream ? undefined : null,
+      };
     }
-    const cp = cellLabelCache.pts;
+    const cache = cellLabelCache;
+    if (!cache.builder.done) {
+      const complete = cache.builder.advance(LABEL_BUILD_BUDGET_MS, () => performance.now());
+      if (cache.stream && cache.builder.filled > cache.sent) {
+        const end = cache.builder.filled;
+        const ok = cache.stream.append(cache.builder.pts.xyz, cache.sent, end);
+        cache.sent = end;
+        if (!ok) {
+          cache.stream = null;
+          cache.picker = null;
+        }
+      }
+      if (!complete) {
+        labelsEl.dataset.building = "1";
+        gpuLabelKey = "";
+        recordLabelPass(passStart);
+        return;
+      }
+      if (cache.stream) {
+        cache.picker = cache.stream.finish(cache.builder.pts.xyz);
+        cache.stream = null;
+      }
+      // Finish the last centroid chunk on its own frame; the projection pass
+      // runs on the next rAF tick instead of adding both to one frame.
+      labelsEl.dataset.building = "1";
+      gpuLabelKey = "";
+      recordLabelPass(passStart);
+      return;
+    }
+    const cp = cache.builder.pts;
     pts = cp.xyz;
     const info = labelSource === "field" ? selectedFieldInfo(focusedPane()) : undefined;
     const ctx = {
@@ -4720,60 +4833,122 @@ function updateGpuNodeLabels(): void {
   } else if (labelSource !== "id") {
     labelSource = "id";
   }
+  if (key === gpuLabelKey) return;
   const kept: { x: number; y: number; text: string }[] = [];
   let pinnedIdx = -1;
   if (pinnedLabel && cellKind && cellLabelCache && pinnedLabel.target === labelTarget) {
-    const pkey = `${pinnedLabel.id}|${labelTarget}|${cellLabelCache.pts.cell.length}`;
+    const pkey = `${pinnedLabel.id}|${labelTarget}|${cellLabelCache.builder.pts.cell.length}`;
     if (pinnedLabelIndex?.key !== pkey) {
-      const cp = cellLabelCache.pts;
+      const cp = cellLabelCache.builder.pts;
       let found = -1;
       for (let i = 0; i < cp.cell.length && found < 0; i++) if (model.blocks[cp.block[i]].entityIds[cp.cell[i]] === pinnedLabel.id) found = i;
       pinnedLabelIndex = { key: pkey, index: found };
     }
     pinnedIdx = pinnedLabelIndex.index;
   }
+  const finalizeLabels = (pickedByFrame: ScreenLabelPick[][], occludedCount: number): void => {
+    for (let fi = 0; fi < frames.length; fi++) {
+      const f = frames[fi];
+      const picked = pickedByFrame[fi] ?? [];
+      for (const pick of picked) {
+        if (pick.index === pinnedIdx) continue;
+        const text = textOf(pick.index);
+        if (text) kept.push({ x: pick.x, y: pick.y, text });
+      }
+      if (pinnedIdx >= 0) {
+        const p = projectSinglePoint(f.matrix, pts, pinnedIdx, f.tile);
+        if (p.inside) kept.push({ x: p.x, y: p.y, text: textOf(pinnedIdx) || String(pinnedLabel!.id) });
+      }
+    }
+    for (let i = 0; i < kept.length; i++) {
+      let el = labelPool[i];
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "node-label";
+        labelPool[i] = el;
+        labelsEl.appendChild(el);
+      }
+      if (el.textContent !== kept[i].text) el.textContent = kept[i].text;
+      el.style.left = `${kept[i].x}px`;
+      el.style.top = `${kept[i].y}px`;
+      el.style.display = "";
+    }
+    for (let i = kept.length; i < labelPool.length; i++) labelPool[i].style.display = "none";
+    // Read by the Chromium/VS Code checks; also handy when a label looks wrong.
+    labelsEl.dataset.shown = String(kept.length);
+    labelsEl.dataset.occluded = String(occludedCount);
+    delete labelsEl.dataset.building;
+    recordLabelPass(passStart);
+  };
+  if (pts.length / 3 > LABEL_CHUNK_THRESHOLD) {
+    labelsEl.dataset.building = "1";
+    let job = chunkedLabelJob;
+    if (!job || job.key !== key) {
+      job = { key, frameIndex: 0, pickedByFrame: [], occluded: 0 };
+      chunkedLabelJob = job;
+    }
+    const f = frames[job.frameIndex];
+    if (!job.session) {
+      // Occlusion needs the pane's own depth texels; ask for the probe here so
+      // it is in place for this pane's projection pass.
+      const snap = f.pane.view.depthSnapshot(true);
+      if (!snap && !gpuProbeRequested) {
+        // The probe only receives depth during a render, so draw once; the
+        // rendered-frame counter then changes the key and the next tick lays out.
+        gpuProbeRequested = true;
+        requestAnimationFrame(() => render());
+      }
+      job.session = createScreenLabelPickSession(
+        f.matrix,
+        pts,
+        f.tile,
+        labelPickOptions(cellKind, snap, dpr, canvasRect.height)
+      );
+    }
+    const done = job.session.step(LABEL_CHUNK_POINTS);
+    if (!done) {
+      recordLabelPass(passStart);
+      return;
+    }
+    const result = job.session.result();
+    job.pickedByFrame.push(result.picked);
+    job.occluded += result.occluded;
+    job.session = undefined;
+    job.frameIndex++;
+    if (job.frameIndex < frames.length) {
+      recordLabelPass(passStart);
+      return;
+    }
+    chunkedLabelJob = undefined;
+    gpuLabelKey = key;
+    finalizeLabels(job.pickedByFrame, job.occluded);
+    return;
+  }
+  gpuLabelKey = key;
+  let labelPicker: ScreenLabelPickerW | null | undefined = cellKind ? cellLabelCache?.picker : undefined;
+  if (!cellKind) {
+    if (!nodeLabelPicker || nodeLabelPicker.model !== model) {
+      releaseNodeLabelPicker();
+      nodeLabelPicker = { model, picker: createScreenLabelPickerW(pts) };
+    }
+    labelPicker = nodeLabelPicker.picker;
+  }
   let occludedCount = 0;
+  const pickedByFrame: ScreenLabelPick[][] = [];
   for (const f of frames) {
-    const proj = projectPoints(f.matrix, pts, f.tile);
-    let hidden: Uint8Array | undefined;
-    // Occlusion needs the pane's own depth texels; ask every pane so the probe
-    // is in place for the next frame, and use the snapshot once it exists.
     const snap = f.pane.view.depthSnapshot(true);
     if (!snap && !gpuProbeRequested) {
-      // The probe only receives depth during a render, so draw once; the
-      // rendered-frame counter then changes the key and the next tick lays out.
       gpuProbeRequested = true;
       requestAnimationFrame(() => render());
     }
-    if (snap) {
-      hidden = occludedPoints(proj, snap.depth, snap.width, snap.height, dpr, canvasRect.height, 2e-3);
-    }
-    const picked = layoutLabels(proj, f.tile, { maxLabels: GPU_LABEL_MAX, cell: GPU_LABEL_CELL, hidden, nearestFirst: !!cellKind });
-    if (hidden) for (let i = 0; i < hidden.length; i++) occludedCount += hidden[i];
-    for (const i of picked) {
-      if (i === pinnedIdx) continue;
-      const text = textOf(i);
-      if (text) kept.push({ x: proj.x[i], y: proj.y[i], text });
-    }
-    if (pinnedIdx >= 0 && proj.inside[pinnedIdx]) kept.push({ x: proj.x[pinnedIdx], y: proj.y[pinnedIdx], text: textOf(pinnedIdx) || String(pinnedLabel!.id) });
+    const pickOpts = labelPickOptions(cellKind, snap, dpr, canvasRect.height);
+    const { picked, occluded } = labelPicker
+      ? labelPicker.pick(f.matrix, f.tile, pickOpts)
+      : pickScreenLabels(f.matrix, pts, f.tile, pickOpts);
+    occludedCount += occluded;
+    pickedByFrame.push(picked);
   }
-  for (let i = 0; i < kept.length; i++) {
-    let el = labelPool[i];
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "node-label";
-      labelPool[i] = el;
-      labelsEl.appendChild(el);
-    }
-    el.textContent = kept[i].text;
-    el.style.left = `${kept[i].x}px`;
-    el.style.top = `${kept[i].y}px`;
-    el.style.display = "";
-  }
-  for (let i = kept.length; i < labelPool.length; i++) labelPool[i].style.display = "none";
-  // Read by the Chromium check; also handy when a label looks wrong.
-  labelsEl.dataset.shown = String(kept.length);
-  labelsEl.dataset.occluded = String(occludedCount);
+  finalizeLabels(pickedByFrame, occludedCount);
 }
 
 function updateNodeLabels(): void {
@@ -7016,7 +7191,7 @@ function refreshModeChoices(render = true): void {
   let { vector, pair, view } = modeState;
   if (!vectors.includes(vector)) vector = vectors.find((v) => /DISPLACEMENT|MODE|EIGEN/i.test(v)) ?? vectors[0] ?? "";
   if (!pairs.some((p) => p.base === pair)) { pair = pairs[0]?.base ?? ""; view = ""; }
-  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) };
+  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(vector) };
   if (!vector) stopModePlayback();
   if (render && modeVisible) renderMode();
 }
@@ -7053,7 +7228,7 @@ function renderMode(): void {
   renderModeAnimationPanel(modePanelEl, modeState, {
     onClose: hideModePanel,
     onToggle: setModeOn,
-    onVector: (name) => { modeState = { ...modeState, vector: name }; if (modeState.on) setModeOn(true); else renderMode(); },
+    onVector: (name) => { modeState = { ...modeState, vector: name, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(name) }; if (modeState.on) setModeOn(true); else renderMode(); },
     onPlay: (playing) => (playing ? startModePlayback() : stopModePlayback()),
     onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
     onPhase: (phase) => setModePhase(phase),

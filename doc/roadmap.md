@@ -226,7 +226,7 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **67** — Adaptive recipe: on an L-shaped domain the adapted mesh concentrates elements at the re-entrant corner, the next solve's indicator total falls, every boundary SubModelPart of the source exists and is non-empty in the result, and a target count is met within 20 %.
 - **68** — Thermo-mechanical: the one-way free-bar (αΔT, zero stress) and clamped-bar (−EαΔT within 1 %) closed forms, and the two-way staggered case through a real solve (item 68 above carries the runs).
 - **69** — DEM/MPM solver runs per application (item 69 above).
-- **70** — Terminal-launched runs: a case started with `python MainKratos.py` in any terminal appears in Kratos Runs within one watcher tick, shows its convergence row, stops through the sentinel only, ends `finished`/`failed` from its own exit record, and reads `orphaned` — never `running` — when the terminal is killed (stub-driver end-to-end delivered 2026-12-11; no solver run yet).
+- **70** — Terminal-launched runs: a case started with `python MainKratos.py` in any terminal appears in Kratos Runs within one watcher tick, shows its convergence row, stops through the sentinel only, ends `finished`/`failed` from its own exit record, and reads `orphaned` — never `running` — when the terminal is killed (stub-driver end-to-end delivered 2026-12-11; VS Code integrated-terminal paths passed the packaged stub-driver check 2026-12-18; no solver run yet).
 - **77** — Optimization/ROM acceptance: mesh-motion and ANN/RBF-decoder cases run where their applications are installed, and each option is refused by name when its application or TensorFlow is missing.
 - **89** — Modal mass: on the eigen tutorial, confirm the solver's eigenvectors are mass-normalised (φᵀMφ = 1) as `modalMass.ts` assumes; a cantilever's first bending mode effective mass fraction reads within a few per cent of the closed-form 61 %.
 - **92** — From-field boundary values: a pressure field mapped from the fluid tutorial onto a structural case reproduces the fluid's resultant force on the interface within the sampling error, and a non-covering source is refused with the uncovered count.
@@ -241,13 +241,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **110** — Shake table: on the eigen tutorial's cantilever with 2 % damping, the response peaks at the first eigenfrequency within one sweep step, the dynamic amplification at the peak is 1/(2ζ) = 25 within the stated tolerance, and the response at the lowest frequency approaches the static deflection under the same acceleration.
 
 ### Blocked — browser/host
-
-- **48** — Mode animation and complex-result views in a packaged VS Code session on the eigen tutorial (browser-verified on a simulated model; the GiD binary reader fix is pinned against a committed solver-written fixture).
-- **60** — Element/condition labels in VS Code (delivered 2026-11-10, Chromium only): on a 1 M-element mesh the label pass stays within one frame budget at every zoom.
-- **62** (remainder) — MP4 encoder probing in KKSS's Electron host (desktop and code-server browsers browser-verified 2026-12-11 on both renderers; where H.264 is unavailable the option must be hidden with the reason).
-- **70** (remainder) — The terminal-launch paths driven from VS Code's own terminal, not only an external one.
-- **72** — The handoff-suggestions banner in a browser run, and the end-to-end acceptance against a real CAD-Preview export (Parts carrying inlet/outlet/wall and a fluid material preflight clean after one Apply; an unmappable role is listed, not dropped).
-- **104** — The run-guards viewer wiring in a VS Code harness (the pure rules and a stub-driver end-to-end are Node-tested; the viewer half is compile-checked only).
 
 ### Blocked — CAD-Preview/KKSS
 

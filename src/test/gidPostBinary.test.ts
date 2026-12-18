@@ -56,3 +56,46 @@ test("native .post.bin reader surfaces mesh, nodal results and Gauss-point tenso
   assert.deepEqual([...stress.elementIds], [1, 2, 3, 4]);
   assert.equal(stress.values.length, 4 * 3 * 6);
 });
+
+// The real KKSS eigen tutorial result (Kratos 10.4.2, StructuralMechanicsApplication):
+// an eigen run writes one .post.bin containing three MESH sections (volume
+// tetrahedra, boundary skin, point mesh) and 20 EigenVector_Animation steps per
+// mode. Static reads must use the primary volume mesh and keep each mode's
+// unscaled step 0 once — the bug this pins was 2858 concatenated nodes and 60
+// duplicate fields, so the tutorial's modes never reached Mode animation.
+const EIGEN_TUTORIAL = path.join(__dirname, "..", "..", "src", "test", "fixtures", "gid-post", "eigen_tutorial.post.bin");
+
+test("native .post.bin reader keeps the primary mesh and one field per repeated eigen step (item 48)", async () => {
+  const model = await parseMeshFile(EIGEN_TUTORIAL);
+  assert.equal(model.nodeCount, 1048);
+  assert.equal(model.blocks.length, 1);
+  assert.equal(model.blocks[0].kind, "Elements");
+  assert.equal(model.blocks[0].stride, 4);
+  assert.equal(model.blocks[0].count, 3896, "the volume tetrahedra block, not the skin or point mesh");
+  const names = model.fields.map((f) => f.variable);
+  assert.deepEqual(names, [
+    "1_EigenFrequency_[Hz]_10699.4_DISPLACEMENT",
+    "2_EigenFrequency_[Hz]_12831.1_DISPLACEMENT",
+    "3_EigenFrequency_[Hz]_44923.7_DISPLACEMENT",
+  ]);
+  for (const f of model.fields) {
+    assert.equal(f.kind, "Nodal");
+    assert.equal(f.components, 3);
+    assert.equal(f.ids.length, 1048);
+  }
+  // Node 1, step 0 (cos 0 = 1): independently decoded from the chunk stream.
+  const expected: [number, number, number][] = [
+    [0.008569822646677494, 0.057970792055130005, -0.00004528492718236521],
+    [0.010374035686254501, -0.000017275851860176772, -0.05739717558026314],
+    [0.00020392859005369246, 0.048238061368465424, 0.03854156658053398],
+  ];
+  for (let m = 0; m < 3; m++) {
+    const field = model.fields[m];
+    const row = [...field.ids].indexOf(1);
+    assert.ok(row >= 0);
+    for (let k = 0; k < 3; k++) {
+      assert.ok(close(field.values[row * 3 + k], expected[m][k]), `mode ${m + 1} node 1 comp ${k}: ${field.values[row * 3 + k]}`);
+    }
+  }
+  assert.equal(model.integrationFields?.length ?? 0, 0, "the repeated eigen steps do not add integration fields");
+});

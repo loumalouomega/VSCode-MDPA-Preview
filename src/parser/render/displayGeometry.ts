@@ -30,14 +30,34 @@ import {
 export interface PreparedNodes {
   index: Map<number, number>;
   coords: Float32Array;
+  /**
+   * Optional dense id -> (index + 1) table when the node ids sit in a small
+   * integer range (the usual 1..N MDPA). Cell-centroid kernels use it instead
+   * of a Map lookup per corner; 0 means the id is absent.
+   */
+  lookup?: { min: number; table: Uint32Array };
 }
 
 export function prepareNodes(model: MdpaModel): PreparedNodes {
   const index = new Map<number, number>();
+  let min = Infinity;
+  let max = -Infinity;
   for (let i = 0; i < model.nodeCount; i++) {
-    index.set(model.nodeIds[i], i);
+    const id = model.nodeIds[i];
+    index.set(id, i);
+    if (id < min) min = id;
+    if (id > max) max = id;
   }
-  return { index, coords: model.coords };
+  let lookup: PreparedNodes["lookup"];
+  if (model.nodeCount > 0) {
+    const range = max - min + 1;
+    if (Number.isSafeInteger(range) && range > 0 && range <= Math.max(1_000_000, Math.min(16_000_000, model.nodeCount * 4))) {
+      const table = new Uint32Array(range);
+      for (let i = 0; i < model.nodeCount; i++) table[model.nodeIds[i] - min] = i + 1;
+      lookup = { min, table };
+    }
+  }
+  return { index, coords: model.coords, ...(lookup ? { lookup } : {}) };
 }
 
 export interface Cell {

@@ -61,6 +61,8 @@ export interface HandoffPart {
   localAxes?: string;
   /** Optional recommended element size from CAD-Preview. */
   recommendedElementSize?: number;
+  /** SubModelPart sizes CAD-Preview recorded for this Part (the MDPA path may sanitize its name). */
+  subModelPart?: { nodeCount: number; volumeCellCount: number; surfaceCellCount: number };
 }
 
 /** The fields this consumer uses; everything else in the file is ignored. */
@@ -186,6 +188,14 @@ export function parseHandoff(text: string): HandoffManifest | null {
       if (typeof p.recommendedElementSize === "number" && Number.isFinite(p.recommendedElementSize) && p.recommendedElementSize > 0) {
         part.recommendedElementSize = p.recommendedElementSize;
       }
+      if (isObject(p.subModelPart)) {
+        const smp = p.subModelPart;
+        part.subModelPart = {
+          nodeCount: number(smp.nodeCount),
+          volumeCellCount: number(smp.volumeCellCount),
+          surfaceCellCount: number(smp.surfaceCellCount),
+        };
+      }
       return part;
     });
   const coverage = isObject(raw.coverage) ? raw.coverage : {};
@@ -300,7 +310,10 @@ export function handoffFindings(
   const name = path.basename(read.path);
 
   // --- Is this mesh the export the manifest describes? ---
-  const counts = { nodes: model.nodeCount, elements: model.blocks.reduce((n, b) => n + b.count, 0) };
+  // CAD-Preview's manifest records the top-dimension elements (the mesh's
+  // `Elements` block); boundary `Conditions` are exported alongside them and
+  // are not part of that count.
+  const counts = { nodes: model.nodeCount, elements: model.blocks.filter((b) => b.kind === "Elements").reduce((n, b) => n + b.count, 0) };
   const output = handoffOutput(manifest, read.path.slice(0, -HANDOFF_SUFFIX.length));
   const countMismatch = (manifest.mesh.nodeCount > 0 && manifest.mesh.nodeCount !== counts.nodes) ||
     (manifest.mesh.elementCount > 0 && manifest.mesh.elementCount !== counts.elements);

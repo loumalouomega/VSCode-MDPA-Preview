@@ -128,3 +128,239 @@ export function occludedPoints(
   }
   return hidden;
 }
+
+
+export interface ScreenLabelPick {
+  index: number;
+  x: number;
+  y: number;
+}
+
+export interface PickScreenLabelsOptions {
+  maxLabels: number;
+  cell: number;
+  nearestFirst?: boolean;
+  /** Depth buffer of the rendered frame (CSS pixels scaled by `scale`), matching occludedPoints. */
+  depth?: {
+    /** Decoded NDC depth per device pixel, OR raw vtk.js RGBA depth texels. */
+    depth?: Float32Array;
+    texels?: Uint8Array;
+    width: number;
+    height: number;
+    scale: number;
+    canvasCssHeight: number;
+    eps: number;
+  };
+}
+
+/**
+ * Stateful projection / occlusion / declutter pass for large label sets
+ * (roadmap item 60). `step(maxPoints)` scans the next slice of points within
+ * the caller's frame budget and `result()` returns the same picks as the
+ * one-shot `pickScreenLabels`: projects each point, tests the depth buffer and
+ * declutters on the grid without allocating per-point x/y/z/inside arrays.
+ */
+export interface ScreenLabelPickSession {
+  /** Scans at most `maxPoints` more points; true once nothing is left to scan. */
+  step(maxPoints: number): boolean;
+  /** Picks (capped by maxLabels, in grid order for nearestFirst) and occlusion count. */
+  result(): { picked: ScreenLabelPick[]; occluded: number };
+}
+
+export function createScreenLabelPickSession(
+  matrix: ArrayLike<number>,
+  points: Float32Array,
+  tile: TileRect,
+  o: PickScreenLabelsOptions
+): ScreenLabelPickSession {
+  const n = Math.floor(points.length / 3);
+  const cell = Math.max(1, o.cell);
+  const cols = Math.max(1, Math.ceil(tile.width / cell));
+  const rows = Math.max(1, Math.ceil(tile.height / cell));
+  const m = matrix;
+  const m0 = m[0], m1 = m[1], m2 = m[2], m3 = m[3];
+  const m4 = m[4], m5 = m[5], m6 = m[6], m7 = m[7];
+  const m8 = m[8], m9 = m[9], m10 = m[10], m11 = m[11];
+  const m12 = m[12], m13 = m[13], m14 = m[14], m15 = m[15];
+  const depth = o.depth;
+  const depthData = depth?.depth;
+  const texels = depth?.texels;
+  const dw = depth?.width ?? 0;
+  const dh = depth?.height ?? 0;
+  const dscale = depth?.scale ?? 1;
+  const dheight = depth?.canvasCssHeight ?? 0;
+  const deps = depth?.eps ?? 0;
+  const hasDepth = !!(depthData || texels);
+  const maxLabels = o.maxLabels;
+  const left = tile.left, top = tile.top;
+  const halfW = tile.width * 0.5, halfH = tile.height * 0.5;
+  const invCell = 1 / cell;
+  let occluded = 0;
+  let cursor = 0;
+  let done = n === 0;
+  const nextEnd = (maxPoints: number): number => {
+    if (!(maxPoints > 0)) return cursor;
+    if (maxPoints === Infinity) return n;
+    const limit = cursor + Math.floor(maxPoints);
+    return limit > n ? n : limit;
+  };
+  if (!o.nearestFirst) {
+    const taken = new Uint8Array(cols * rows);
+    const picked: ScreenLabelPick[] = [];
+    const scan = (end: number): void => {
+      for (let i = cursor, pi = cursor * 3; i < end && picked.length < maxLabels; i++, pi += 3) {
+        const px = points[pi], py = points[pi + 1], pz = points[pi + 2];
+        const w = m12 * px + m13 * py + m14 * pz + m15;
+        if (!(w > 0)) continue;
+        const cx = m0 * px + m1 * py + m2 * pz + m3;
+        if (!(cx >= -w && cx <= w)) continue;
+        const cy = m4 * px + m5 * py + m6 * pz + m7;
+        if (!(cy >= -w && cy <= w)) continue;
+        const cz = m8 * px + m9 * py + m10 * pz + m11;
+        if (!(cz >= -w && cz <= w)) continue;
+        const invW = 1 / w;
+        const x = left + (cx * invW + 1) * halfW;
+        const y = top + (1 - cy * invW) * halfH;
+        const c = ((x - left) * invCell) | 0;
+        const r = ((y - top) * invCell) | 0;
+        if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+        const k = r * cols + c;
+        if (taken[k]) continue;
+        if (hasDepth) {
+          const dx = (x * dscale) | 0;
+          const dy = ((dheight - y) * dscale) | 0;
+          if (dx >= 0 && dx < dw && dy >= 0 && dy < dh) {
+            const nz = cz * invW;
+            const oi = (dy * dw + dx) * 4;
+            const hidden = texels
+              ? (nz - deps + 1) * 32767.5 > texels[oi] * 256 + texels[oi + 1]
+              : nz > depthData![dy * dw + dx] + deps;
+            if (hidden) {
+              occluded++;
+              continue;
+            }
+          }
+        }
+        taken[k] = 1;
+        picked.push({ index: i, x, y });
+      }
+    };
+    return {
+      step(maxPoints) {
+        if (done) return true;
+        const end = nextEnd(maxPoints);
+        if (end > cursor) {
+          scan(end);
+          cursor = end;
+        }
+        if (cursor >= n || picked.length >= maxLabels) done = true;
+        return done;
+      },
+      result() {
+        return { picked, occluded };
+      },
+    };
+  }
+  const best = new Int32Array(cols * rows).fill(-1);
+  const bestZ = new Float32Array(cols * rows);
+  const bestX = new Float32Array(cols * rows);
+  const bestY = new Float32Array(cols * rows);
+  const scan = (end: number): void => {
+    for (let i = cursor, pi = cursor * 3; i < end; i++, pi += 3) {
+      const px = points[pi], py = points[pi + 1], pz = points[pi + 2];
+      const w = m12 * px + m13 * py + m14 * pz + m15;
+      if (!(w > 0)) continue;
+      const cx = m0 * px + m1 * py + m2 * pz + m3;
+      if (!(cx >= -w && cx <= w)) continue;
+      const cy = m4 * px + m5 * py + m6 * pz + m7;
+      if (!(cy >= -w && cy <= w)) continue;
+      const cz = m8 * px + m9 * py + m10 * pz + m11;
+      if (!(cz >= -w && cz <= w)) continue;
+      const invW = 1 / w;
+      const x = left + (cx * invW + 1) * halfW;
+      const y = top + (1 - cy * invW) * halfH;
+      const c = ((x - left) * invCell) | 0;
+      const r = ((y - top) * invCell) | 0;
+      if (c < 0 || c >= cols || r < 0 || r >= rows) continue;
+      const k = r * cols + c;
+      const nz = cz * invW;
+      // The nearest candidate seen so far already wins this square, so a farther
+      // point cannot change the result and skips the depth-buffer texel lookup.
+      if (best[k] >= 0 && nz >= bestZ[k]) continue;
+      if (hasDepth) {
+        const dx = (x * dscale) | 0;
+        const dy = ((dheight - y) * dscale) | 0;
+        if (dx >= 0 && dx < dw && dy >= 0 && dy < dh) {
+          const oi = (dy * dw + dx) * 4;
+          const hidden = texels
+            ? (nz - deps + 1) * 32767.5 > texels[oi] * 256 + texels[oi + 1]
+            : nz > depthData![dy * dw + dx] + deps;
+          if (hidden) {
+            occluded++;
+            continue;
+          }
+        }
+      }
+      best[k] = i;
+      bestZ[k] = nz;
+      bestX[k] = x;
+      bestY[k] = y;
+    }
+  };
+  return {
+    step(maxPoints) {
+      if (done) return true;
+      const end = nextEnd(maxPoints);
+      if (end > cursor) {
+        scan(end);
+        cursor = end;
+      }
+      if (cursor >= n) done = true;
+      return done;
+    },
+    result() {
+      const picked: ScreenLabelPick[] = [];
+      for (let k = 0; k < best.length && picked.length < maxLabels; k++) {
+        if (best[k] >= 0) picked.push({ index: best[k], x: bestX[k], y: bestY[k] });
+      }
+      return { picked, occluded };
+    },
+  };
+}
+
+/**
+ * One pass for large label sets: projects each point, tests the depth buffer
+ * and declutters on the grid without allocating per-point x/y/z/inside arrays.
+ * The kept labels carry their screen position; the result is identical to
+ * projectPoints -> occludedPoints -> layoutLabels (tested in labelLayout.test).
+ */
+export function pickScreenLabels(
+  matrix: ArrayLike<number>,
+  points: Float32Array,
+  tile: TileRect,
+  o: PickScreenLabelsOptions
+): { picked: ScreenLabelPick[]; occluded: number } {
+  const session = createScreenLabelPickSession(matrix, points, tile, o);
+  session.step(Infinity);
+  return session.result();
+}
+
+/** Project one point to a tile, matching projectPoints for reused (pinned) labels. */
+export function projectSinglePoint(
+  matrix: ArrayLike<number>,
+  points: Float32Array,
+  index: number,
+  tile: TileRect
+): { x: number; y: number; inside: boolean } {
+  const px = points[index * 3], py = points[index * 3 + 1], pz = points[index * 3 + 2];
+  const w = matrix[12] * px + matrix[13] * py + matrix[14] * pz + matrix[15];
+  if (!(w > 0)) return { x: 0, y: 0, inside: false };
+  const nx = (matrix[0] * px + matrix[1] * py + matrix[2] * pz + matrix[3]) / w;
+  const ny = (matrix[4] * px + matrix[5] * py + matrix[6] * pz + matrix[7]) / w;
+  const nz = (matrix[8] * px + matrix[9] * py + matrix[10] * pz + matrix[11]) / w;
+  return {
+    x: tile.left + (nx * 0.5 + 0.5) * tile.width,
+    y: tile.top + (1 - (ny * 0.5 + 0.5)) * tile.height,
+    inside: nx >= -1 && nx <= 1 && ny >= -1 && ny <= 1 && nz >= -1 && nz <= 1,
+  };
+}

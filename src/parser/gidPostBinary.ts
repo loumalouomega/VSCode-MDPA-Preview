@@ -116,33 +116,43 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
   const header = r.chunk();
   if (!header.startsWith("GiDPostEx")) fail(`unexpected header "${header.slice(0, 40)}"`);
   let dim = 3;
-  let elemType = "";
-  let nodesPerElem = 0;
-  const nodeIds: number[] = [];
-  const coords: number[] = [];
-  let elements: { ids: number[]; conn: number[]; props: number[] } | undefined;
+  interface ParsedMesh {
+    dim: number;
+    elemType: string;
+    nodesPerElem: number;
+    nodeIds: number[];
+    coords: number[];
+    elements?: { ids: number[]; conn: number[]; props: number[] };
+  }
+  const meshes: ParsedMesh[] = [];
+  let currentMesh: ParsedMesh | undefined;
   const fields: FieldData[] = [];
   const integrationFields: IntegrationPointField[] = [];
   const rules = new Map<string, GaussPointRule>();
+  // Kratos repeats the same Result name once per EigenVector_Animation step
+  // (0..animation_steps-1). A static read keeps the first step — step 0 is the
+  // unscaled mode shape; the rest are its cos-scaled animation frames.
+  const seenResultNames = new Set<string>();
 
-  let meshSeen = false;
   while (!r.done) {
     const peeked = r.peekChunk();
     if (peeked === null) throw new Error("GiD binary post: unrecognised section");
     const head: string = peeked;
     if (head.startsWith("MESH")) {
       r.chunk();
-      meshSeen = true;
       const dm = /dimension\s+(\d+)/.exec(head);
       if (dm) dim = Number(dm[1]);
-      const em = /ElemType\s+(\S+)/.exec(head);
-      if (em) elemType = em[1];
+      const elemType = /ElemType\s+(\S+)/.exec(head)?.[1] ?? "";
       const nm = /Nnode\s+(\d+)/.exec(head);
-      nodesPerElem = ELEM_NODES[elemType.toLowerCase()] ?? (nm ? Number(nm[1]) : 0);
+      const nodesPerElem = ELEM_NODES[elemType.toLowerCase()] ?? (nm ? Number(nm[1]) : 0);
       if (!(nodesPerElem > 0)) fail(`unknown element type "${elemType}"`);
+      currentMesh = { dim, elemType, nodesPerElem, nodeIds: [], coords: [] };
+      meshes.push(currentMesh);
       continue;
     }
     if (head.startsWith("Coordinates")) {
+      if (!currentMesh) fail("coordinates before any MESH section");
+      const mesh = currentMesh!;
       const indexed = head.includes("Indexed");
       r.chunk();
       let nextId = 1;
@@ -156,12 +166,14 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
         const x = r.f32();
         const y = r.f32();
         const z = r.f32();
-        nodeIds.push(id);
-        coords.push(x, y, z);
+        mesh.nodeIds.push(id);
+        mesh.coords.push(x, y, z);
       }
       continue;
     }
     if (head.startsWith("Elements")) {
+      if (!currentMesh) fail("elements before any MESH section");
+      const mesh = currentMesh!;
       const indexed = head.includes("Indexed");
       r.chunk();
       const ids: number[] = [];
@@ -175,11 +187,11 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
           break;
         }
         const id = indexed ? r.i32() : nextId++;
-        for (let k = 0; k < nodesPerElem; k++) conn.push(r.i32());
+        for (let k = 0; k < mesh.nodesPerElem; k++) conn.push(r.i32());
         props.push(r.i32());
         ids.push(id);
       }
-      elements = { ids, conn, props };
+      mesh.elements = { ids, conn, props };
       continue;
     }
     if (head.startsWith("GaussPoints")) {
@@ -206,7 +218,7 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
       }
       rules.set(name, {
         name,
-        elemType: etMatch ? etMatch[1] : elemType,
+        elemType: etMatch ? etMatch[1] : currentMesh?.elemType ?? "",
         pointsPerElement: ngp,
         naturalDim: dim,
         ...(natural.length > 0 ? { naturalCoords: natural } : {}),
@@ -217,6 +229,8 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
       r.chunk();
       const nameMatch = /^Result\s+"([^"]*)"/.exec(head);
       const variable = nameMatch ? nameMatch[1] : "result";
+      const duplicateStep = seenResultNames.has(variable);
+      seenResultNames.add(variable);
       const isMatrix = head.includes(" Matrix ");
       const isVector = head.includes(" Vector ");
       const onGauss = head.includes("OnGaussPoints");
@@ -250,7 +264,7 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
       }
       const end = r.chunk();
       if (!end.startsWith("End Values")) fail(`result "${variable}" is not terminated by End Values`);
-      if (!onGauss) {
+      if (!duplicateStep && !onGauss) {
         const packed: number[] = [];
         if (isVector) {
           // Records carry a 4th magnitude float; the model keeps xyz only.
@@ -268,7 +282,7 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
           ids: Int32Array.from(ids),
           values: Float64Array.from(packed),
         });
-      } else if (rule) {
+      } else if (!duplicateStep && rule) {
         integrationFields.push({
           variable,
           components,
@@ -281,26 +295,33 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
     }
     fail(`unsupported section "${head.slice(0, 60)}"`);
   }
-  if (!meshSeen) fail("no MESH section");
-  if (nodeIds.length === 0) fail("no coordinates");
+  if (meshes.length === 0) fail("no MESH section");
+  // GiD binary post files can carry several MESH sections (Kratos writes its
+  // volume mesh, boundary skin and point mesh into the eigen result). The
+  // model is built from the primary mesh — the first with elements and nodes.
+  const primary: ParsedMesh =
+    meshes.find((m) => m.nodeIds.length > 0 && m.elements !== undefined && m.elements.ids.length > 0) ??
+    meshes.find((m) => m.nodeIds.length > 0) ??
+    meshes[0];
+  if (primary.nodeIds.length === 0) fail("no coordinates");
 
   const blocks: EntityBlock[] = [];
-  if (elements && elements.ids.length > 0) {
-    const vtk = ELEM_VTK[`${elemType.toLowerCase()}:${dim}`] ?? ELEM_VTK[`${elemType.toLowerCase()}:3`];
+  if (primary.elements && primary.elements.ids.length > 0) {
+    const vtk = ELEM_VTK[`${primary.elemType.toLowerCase()}:${primary.dim}`] ?? ELEM_VTK[`${primary.elemType.toLowerCase()}:3`];
     blocks.push({
       kind: "Elements",
-      name: `Element${dim}D${nodesPerElem}N`,
+      name: `Element${primary.dim}D${primary.nodesPerElem}N`,
       ...(vtk !== undefined ? { vtkCellType: vtk } : {}),
-      count: elements.ids.length,
-      stride: nodesPerElem,
-      entityIds: Int32Array.from(elements.ids),
-      propertyIds: Int32Array.from(elements.props),
-      connectivity: Int32Array.from(elements.conn),
+      count: primary.elements.ids.length,
+      stride: primary.nodesPerElem,
+      entityIds: Int32Array.from(primary.elements.ids),
+      propertyIds: Int32Array.from(primary.elements.props),
+      connectivity: Int32Array.from(primary.elements.conn),
     });
   }
   return {
-    nodeIds: Int32Array.from(nodeIds),
-    coords: Float32Array.from(coords),
+    nodeIds: Int32Array.from(primary.nodeIds),
+    coords: Float32Array.from(primary.coords),
     blocks,
     fields,
     integrationFields,

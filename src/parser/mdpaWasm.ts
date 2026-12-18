@@ -201,6 +201,35 @@ interface WasmGeomMeshHandle {
   free(): void;
 }
 
+export interface WasmLabelPickResultHandle {
+  indices(): Uint32Array;
+  xs(): Float32Array;
+  ys(): Float32Array;
+  occluded(): number;
+  free(): void;
+}
+
+export interface WasmLabelPickerHandle {
+  appendPoints(values: Float32Array | number[]): void;
+  pick(
+    matrix: Float64Array | number[],
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    max_labels: number,
+    cell: number,
+    nearest_first: boolean,
+    texels: Uint8Array | number[],
+    depth_width: number,
+    depth_height: number,
+    depth_scale: number,
+    depth_css_height: number,
+    eps: number
+  ): WasmLabelPickResultHandle;
+  free(): void;
+}
+
 interface WasmSurfaceTrisHandle {
   addBlock(volume: boolean, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): void;
   finish(volumeOnly: boolean): Uint32Array;
@@ -225,6 +254,11 @@ export interface WasmModalMassHandle {
   free(): void;
 }
 
+export interface WasmLabelPickerCtor {
+  new (points: Float32Array): WasmLabelPickerHandle;
+  withCapacity(capacity: number): WasmLabelPickerHandle;
+}
+
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
@@ -234,6 +268,8 @@ export interface MdpaWasmModule {
   WasmSurfaceTris?: new (nodeIds: Int32Array) => WasmSurfaceTrisHandle;
   /** Per-cell quality / size kernels (roadmap item 87, Phase 3c); absent in older builds. */
   WasmGeomMesh?: new (nodeIds: Int32Array, coords: Float32Array) => WasmGeomMeshHandle;
+  /** Screen-space label picker (roadmap item 60); absent in older builds. */
+  WasmLabelPicker?: WasmLabelPickerCtor;
   /** Mid-edge insertion for linear -> quadratic (roadmap item 87, Phase 3b); absent in older builds. */
   WasmQuadraticBuilder?: new (nodeIds: Int32Array, nodeCount: number, coords: Float32Array, nextId: number) => WasmQuadraticBuilderHandle;
   /** STL parser (roadmap item 87, Phase 3a); `undefined` result = use the TS parser. Absent in older builds. */

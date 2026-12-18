@@ -7,11 +7,11 @@ An eigenvalue or harmonic result gives a shape or amplitude/phase pair rather th
 1. Open **Advanced ▸ Mode animation…** (or run `modeAnimation` / `mode on` in the command line).
 2. Choose the **Mode shape** vector field and tick **Show as mode shape**.
 3. Adjust **Frames per period** (default 24) and drag **Phase φ** (`0°` to `360°`), or press **Play** to loop continuously. The displayed shape returns to the undeformed geometry at `φ = 0` and `φ = π`.
-4. When the active frame's label states a frequency or eigenvalue, the panel displays it; otherwise it notes that none was stated.
+4. When the active frame's label states a frequency or eigenvalue, the panel displays it; a Kratos eigen result's `<mode>_EigenFrequency_[Hz]_<f>_<VAR>` field name supplies the frequency when the label has none; otherwise it notes that none was stated.
 
 Mode animation is display-only: nothing enters the operation history, and exports and saved meshes always see the unscaled model. The view sidecar (`view.mode`) remembers an active mode shape across reopens.
 
-Eigenvalue runs write their modes as binary GiD post files (`EigenResults/*.post.bin`). Those are read by a native reader in this extension (roadmap item 48a): the meshio++ `gid` reader returns the mesh from a `.post.bin` but none of its result fields, so eigenvector results would never reach this panel. Vector records carry a fourth magnitude float in the file, which the reader drops.
+Eigenvalue runs write their modes as binary GiD post files (`EigenResults/*.post.bin`). Those are read by a native reader in this extension (roadmap item 48a): the meshio++ `gid` reader returns the mesh from a `.post.bin` but none of its result fields, so eigenvector results would never reach this panel. The reader keeps the primary mesh section with nodes and elements when the file also carries skin and point meshes, and keeps one copy of each repeated result name — its unscaled step 0 — instead of listing every file animation step as another mode. Vector records carry a fourth magnitude float in the file, which the reader drops.
 
 To save a loop as video or PNGs, open **Recorder** while **Show as mode shape** is on and pick **Mode animation** as the source. It captures one full period at `Frames per period` steps without repeating the starting frame.
 

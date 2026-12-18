@@ -83,20 +83,37 @@ export function decodeRegionCells(
 export function blockCentroids(block: EntityBlock, prep: PreparedNodes): Float64Array {
   const { stride, count, connectivity } = block;
   const out = new Float64Array(count * 3);
+  const coords = prep.coords;
+  const table = prep.lookup?.table;
+  const minId = prep.lookup?.min ?? 0;
+  const tableLen = table?.length ?? 0;
   for (let c = 0; c < count; c++) {
     let x = 0;
     let y = 0;
     let z = 0;
     let ok = stride > 0;
+    const base = c * stride;
     for (let j = 0; j < stride && ok; j++) {
-      const idx = prep.index.get(connectivity[c * stride + j]);
-      if (idx === undefined) {
-        ok = false;
-        break;
+      let idx: number;
+      if (table) {
+        const id = connectivity[base + j] - minId;
+        const v = id >= 0 && id < tableLen ? table[id] : 0;
+        if (v === 0) {
+          ok = false;
+          break;
+        }
+        idx = v - 1;
+      } else {
+        const found = prep.index.get(connectivity[base + j]);
+        if (found === undefined) {
+          ok = false;
+          break;
+        }
+        idx = found;
       }
-      x += prep.coords[idx * 3];
-      y += prep.coords[idx * 3 + 1];
-      z += prep.coords[idx * 3 + 2];
+      x += coords[idx * 3];
+      y += coords[idx * 3 + 1];
+      z += coords[idx * 3 + 2];
     }
     const o = c * 3;
     if (ok) {

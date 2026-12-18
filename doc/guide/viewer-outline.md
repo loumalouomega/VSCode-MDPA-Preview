@@ -36,9 +36,9 @@ SubModelPart rows also carry two extra buttons:
 - an **export button** — write just that part (and its subtree) to any supported format (see [File menu](./opening-a-preview#the-file-menu)),
 - a **✕ delete button** — remove the part and its entities from the mesh as an undoable edit (see [Mesh Editing & History](./mesh-editing)).
 
-## Node-id labels
+## Node and cell-id labels
 
-The **Node IDs** toolbar button overlays each node's id in the scene. To keep the view legible (and fast) the labels are shown only when the mesh has **1 000 nodes or fewer**.
+The **Node IDs** toolbar button overlays each node's id in the scene, and the command line's `elementIds`, `conditionIds` and `labels target=… source=…` show element or condition IDs, Property IDs, SubModelPart paths or the active field value at cell centroids. With the vtk.js renderer every pane is labelled up to 6 000 visible labels per pane: nodes hidden behind a surface are culled against the depth buffer, crowded labels thin out on a screen-space grid, and the centroid build and projection are spread across animation frames so a 1 000 000-element mesh stays inside the 60 Hz frame budget at every zoom. The VTK-wasm renderer keeps the simpler 1 000-node, single-pane cap for node labels.
 
 ## The stats panel
 
