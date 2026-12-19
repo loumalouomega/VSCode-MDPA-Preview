@@ -474,6 +474,21 @@ export class WasmStlResult {
     solidEntityIds(idx: number): Int32Array;
 }
 
+export class WasmStreamlineTracer {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    lastTermination(): number;
+    lineArclength(): Float64Array;
+    linePoints(): Float64Array;
+    lineSpeed(): Float64Array;
+    lineVelocity(): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    traceSeed(sign: number, sx: number, sy: number, sz: number): number;
+}
+
 export class WasmStressError {
     free(): void;
     [Symbol.dispose](): void;
@@ -651,6 +666,7 @@ export interface InitOutput {
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmstreamlinetracer_free: (a: number, b: number) => void;
     readonly __wbg_wasmstresserror_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
@@ -885,6 +901,16 @@ export interface InitOutput {
     readonly wasmstlresult_metaJson: (a: number) => [number, number];
     readonly wasmstlresult_solidConnectivity: (a: number, b: number) => any;
     readonly wasmstlresult_solidEntityIds: (a: number, b: number) => any;
+    readonly wasmstreamlinetracer_addBlock: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstreamlinetracer_errorMessage: (a: number) => [number, number];
+    readonly wasmstreamlinetracer_finish: (a: number) => void;
+    readonly wasmstreamlinetracer_lastTermination: (a: number) => number;
+    readonly wasmstreamlinetracer_lineArclength: (a: number) => any;
+    readonly wasmstreamlinetracer_linePoints: (a: number) => any;
+    readonly wasmstreamlinetracer_lineSpeed: (a: number) => any;
+    readonly wasmstreamlinetracer_lineVelocity: (a: number) => any;
+    readonly wasmstreamlinetracer_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly wasmstreamlinetracer_traceSeed: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmstresserror_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly wasmstresserror_addPart: (a: number, b: number, c: number, d: number) => void;
     readonly wasmstresserror_elementIds: (a: number) => any;

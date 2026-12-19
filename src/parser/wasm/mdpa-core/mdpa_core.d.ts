@@ -474,6 +474,21 @@ export class WasmStlResult {
     solidEntityIds(idx: number): Int32Array;
 }
 
+export class WasmStreamlineTracer {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    lastTermination(): number;
+    lineArclength(): Float64Array;
+    linePoints(): Float64Array;
+    lineSpeed(): Float64Array;
+    lineVelocity(): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    traceSeed(sign: number, sx: number, sy: number, sz: number): number;
+}
+
 export class WasmStressError {
     free(): void;
     [Symbol.dispose](): void;

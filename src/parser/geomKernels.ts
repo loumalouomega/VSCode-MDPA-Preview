@@ -66,6 +66,12 @@ import type {
   RecoverFluxKernelInput,
   RecoverFluxKernelOutput,
 } from "./boundaryFlux";
+import type {
+  StreamlineKernel,
+  StreamlineKernelInput,
+  StreamlineTracer,
+  StreamTermination,
+} from "./streamlines";
 import {
   layoutIndices,
   resolveTensorInvariantsParams,
@@ -97,6 +103,7 @@ export type SolidSectionResultantCtor = NonNullable<MdpaWasmModule["WasmSolidSec
 export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 export type BoundaryFluxCtor = NonNullable<MdpaWasmModule["WasmBoundaryFlux"]>;
+export type StreamlineTracerCtor = NonNullable<MdpaWasmModule["WasmStreamlineTracer"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -1410,6 +1417,73 @@ export function boundaryFluxKernel(Ctor: BoundaryFluxCtor): RecoverBoundaryFluxK
         } catch {
           /* a trapped handle stays borrowed */
         }
+      }
+    },
+  };
+}
+
+/** The streamline cell locator + RK4 arc-length tracer on a `WasmStreamlineTracer` handle (roadmap item 87 follow-up). */
+export function streamlineKernel(Ctor: StreamlineTracerCtor): StreamlineKernel {
+  return {
+    createTracer(model: MdpaModel, input: StreamlineKernelInput): StreamlineTracer {
+      const meta = {
+        fieldComponents: input.field.components,
+        maxSteps: input.maxSteps,
+        maxLength: input.maxLength,
+        stepFraction: input.stepFraction,
+        speedTolerance: input.speedTolerance,
+        blocks: model.blocks.map((b) => ({
+          vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+          count: b.count,
+          stride: b.stride,
+        })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        input.field.ids,
+        input.field.values
+      );
+      try {
+        model.blocks.forEach((b, i) => {
+          handle.addBlock(i, b.connectivity);
+        });
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        return {
+          traceSeed(sign, seed) {
+            const isLine = handle.traceSeed(sign, seed[0], seed[1], seed[2]);
+            const termination = handle.lastTermination() as StreamTermination;
+            if (isLine) {
+              return {
+                line: {
+                  points: handle.linePoints(),
+                  speed: handle.lineSpeed(),
+                  velocity: handle.lineVelocity(),
+                  arclength: handle.lineArclength(),
+                },
+                termination,
+              };
+            }
+            return { line: null, termination };
+          },
+          free() {
+            try {
+              handle.free();
+            } catch {
+              /* a trapped handle stays borrowed */
+            }
+          },
+        };
+      } catch (err) {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+        throw err;
       }
     },
   };

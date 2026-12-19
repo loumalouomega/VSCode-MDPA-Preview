@@ -19,6 +19,7 @@ pub mod skin;
 pub mod solid_section_resultant;
 pub mod surface_defects;
 pub mod simplexify;
+pub mod streamlines;
 pub mod surface_tris;
 pub mod tensor_invariants;
 pub mod obj;

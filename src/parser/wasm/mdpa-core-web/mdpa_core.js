@@ -3362,6 +3362,130 @@ export class WasmStlResult {
 }
 if (Symbol.dispose) WasmStlResult.prototype[Symbol.dispose] = WasmStlResult.prototype.free;
 
+export class WasmStreamlineTracer {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmStreamlineTracerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmstreamlinetracer_free(ptr, 0);
+    }
+    /**
+     * @param {number} index
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(index, connectivity) {
+        const val2 = +index;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmstreamlinetracer_addBlock(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    /**
+     * @returns {string}
+     */
+    errorMessage() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmstreamlinetracer_errorMessage(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    finish() {
+        wasm.wasmstreamlinetracer_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    lastTermination() {
+        const ret = wasm.wasmstreamlinetracer_lastTermination(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    lineArclength() {
+        const ret = wasm.wasmstreamlinetracer_lineArclength(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    linePoints() {
+        const ret = wasm.wasmstreamlinetracer_linePoints(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    lineSpeed() {
+        const ret = wasm.wasmstreamlinetracer_lineSpeed(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    lineVelocity() {
+        const ret = wasm.wasmstreamlinetracer_lineVelocity(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, node_ids, coords, field_ids, field_values) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmstreamlinetracer_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmStreamlineTracerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} sign
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} sz
+     * @returns {number}
+     */
+    traceSeed(sign, sx, sy, sz) {
+        const ret = wasm.wasmstreamlinetracer_traceSeed(this.__wbg_ptr, sign, sx, sy, sz);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) WasmStreamlineTracer.prototype[Symbol.dispose] = WasmStreamlineTracer.prototype.free;
+
 export class WasmStressError {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -4396,6 +4520,9 @@ const WasmSolidSectionResultantFinalization = (typeof FinalizationRegistry === '
 const WasmStlResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstlresult_free(ptr, 1));
+const WasmStreamlineTracerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmstreamlinetracer_free(ptr, 1));
 const WasmStressErrorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstresserror_free(ptr, 1));

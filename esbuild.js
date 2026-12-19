@@ -207,7 +207,8 @@ const extensionConfig = {
   // mmgWorker.js is the worker-thread entry the extension spawns per MMG run
   // (src/mmgWorkerClient.ts); it must sit next to extension.js + the wasm.
   // streamlineWorker.js is the same pattern for streamline traces
-  // (src/streamlineWorkerClient.ts): pure JS, no wasm.
+  // (src/streamlineWorkerClient.ts): uses the host dispatcher so the
+  // Rust/WASM streamline tracer runs when present, with the TS fallback.
   // analysisWorker.js runs the webview analyses' synchronous wasm calls (line
   // probe, watertight, field integrals, level of detail) off the host thread
   // (src/analysisWorkerClient.ts); it loads dist/meshio/ like plotWorker.

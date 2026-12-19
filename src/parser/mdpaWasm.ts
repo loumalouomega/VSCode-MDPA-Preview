@@ -254,6 +254,19 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmStreamlineTracerHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  traceSeed(sign: number, sx: number, sy: number, sz: number): number;
+  lastTermination(): number;
+  linePoints(): Float64Array;
+  lineSpeed(): Float64Array;
+  lineVelocity(): Float64Array;
+  lineArclength(): Float64Array;
+  free(): void;
+}
+
 interface WasmPredictionCompareHandle {
   resultJson(): string;
   free(): void;
@@ -471,6 +484,14 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Stable streamline cell-locator + RK4 tracer (roadmap item 87 follow-up); absent in older builds. */
+  WasmStreamlineTracer?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmStreamlineTracerHandle;
   /** Prediction-field comparison kernel (roadmap item 87 follow-up); absent in older builds. */
   WasmPredictionCompare?: new (
     components: number,

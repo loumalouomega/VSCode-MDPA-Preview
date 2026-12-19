@@ -29,7 +29,7 @@ import { tessellateModel, withTessellateSourceFields, TessellateParams, Tessella
 import { sampleGrid, GridSampleSpec } from "./gridSample";
 import { kernelOpModel, KernelOpSpec } from "./kernelOps";
 import { generateMesh, octreeMeshModel, octreeModel, cadSurfaceModel, GenerateSpec, OctreeMeshSpec, OctreeSpec, CadSurfaceSpec, CadSurfaceReport } from "./kernelMeshes";
-import { describeStreamlines, streamlinesToModel, traceStreamlines, StreamlineParams, StreamlineResult } from "./streamlines";
+import { describeStreamlines, streamlinesToModel, traceStreamlines, StreamlineParams, StreamlineResult } from "./streamlinesHost";
 import { computeFlowQuantities, FlowQuantitiesParams, FlowQuantitiesResult } from "./flowQuantities";
 import { computeTensorInvariants } from "./tensorInvariantsHost";
 import { TensorInvariantsParams } from "./tensorInvariants";
