@@ -1,5 +1,7 @@
 # Referencia de operaciones
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/operations). El texto en inglés es la fuente de registro.
+
 Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `COMMANDS`; ejecute `npm run docs:reference` tras cambiar cualquiera de los dos.
 
 <!-- BEGIN GENERATED: operations -->

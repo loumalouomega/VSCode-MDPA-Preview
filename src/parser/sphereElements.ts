@@ -45,16 +45,19 @@ export function sphereCellCount(model: MdpaModel): number {
 /**
  * The scalar RADIUS field, if the model has one.
  *
- * Elemental first, then Conditional: an Exodus attribute is per-element, but a
- * .mdpa may legitimately carry point *conditions*. A vector field named RADIUS
- * is not a radius and is ignored rather than half-interpreted.
+ * Elemental first, then Conditional, then Nodal: an Exodus attribute or a DEM
+ * `.post.bin` Sphere element record is per-element, a .mdpa may carry point
+ * *conditions*, and a result file (Kratos DEM's PostRadius, or a NodalData
+ * RADIUS block) writes per-node values keyed by the particle node. A vector
+ * field named RADIUS is not a radius and is ignored rather than half-interpreted.
  */
 export function radiusField(model: MdpaModel): FieldData | undefined {
   const scalar = (f: FieldData): boolean =>
     f.variable === RADIUS_VARIABLE && f.components === 1;
   return (
     model.fields.find((f) => f.kind === "Elemental" && scalar(f)) ??
-    model.fields.find((f) => f.kind === "Conditional" && scalar(f))
+    model.fields.find((f) => f.kind === "Conditional" && scalar(f)) ??
+    model.fields.find((f) => f.kind === "Nodal" && scalar(f))
   );
 }
 
@@ -88,10 +91,12 @@ export interface SphereStats {
 export function sphereStats(model: MdpaModel): SphereStats {
   const blocks = sphereBlocks(model);
   const ids = new Set<number>();
+  const nodeIds = new Set<number>();
   let cells = 0;
   for (const b of blocks) {
     cells += b.count;
     for (const id of b.entityIds) ids.add(id);
+    for (const id of b.connectivity) nodeIds.add(id);
   }
 
   const field = radiusField(model);
@@ -99,8 +104,11 @@ export function sphereStats(model: MdpaModel): SphereStats {
   let radiusMin = Infinity;
   let radiusMax = -Infinity;
   if (field) {
+    // A Nodal radius (Kratos DEM PostRadius) is keyed by the particle's node,
+    // an Elemental/Conditional one by the entity id.
+    const keyed = field.kind === "Nodal" ? nodeIds : ids;
     for (let i = 0; i < field.ids.length; i++) {
-      if (!ids.has(field.ids[i])) continue;
+      if (!keyed.has(field.ids[i])) continue;
       withRadius++;
       const v = field.values[i];
       if (v < radiusMin) radiusMin = v;

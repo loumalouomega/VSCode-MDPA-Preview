@@ -117,7 +117,7 @@ test("generated documents match the pinned MPM shape", async () => {
   const pp = JSON.parse(out.projectParameters) as {
     analysis_stage: string;
     solver_settings: Record<string, unknown>;
-    processes: Record<string, { Parameters?: Record<string, unknown> }[]>;
+    processes: Record<string, { python_module?: string; Parameters?: Record<string, unknown> }[]>;
   };
   assert.equal(pp.analysis_stage, "KratosMultiphysics.MPMApplication.mpm_analysis");
   assert.deepEqual(pp.solver_settings.model_import_settings, { input_type: "mdpa", input_filename: "case_Body" });
@@ -185,8 +185,8 @@ test("coupling conditions emit grid-root processes and slice into the grid file"
   state.assignments = [
     ...state.assignments,
     { conditionId: "body", smpPath: "Body/Contact", values: {} },
-    { conditionId: "couplingDirichlet", smpPath: "Grid/Contact", values: { value: [0, 0, 0], impositionType: "penalty", penaltyCoefficient: 1e9 } },
-    { conditionId: "couplingNeumann", smpPath: "Grid/Contact", values: { modulus: 500, direction: [0, -1, 0] } },
+    { conditionId: "couplingDirichlet", smpPath: "Grid/Contact", values: { impositionType: "penalty", penaltyCoefficient: 1e9 } },
+    { conditionId: "couplingNeumann", smpPath: "Grid/Contact", values: {} },
   ];
   state.materials = [
     ...state.materials,
@@ -209,21 +209,26 @@ test("coupling conditions emit grid-root processes and slice into the grid file"
   assert.equal(dirichlet.Parameters?.imposition_type, "penalty");
   assert.equal(dirichlet.Parameters?.penalty_coefficient, 1e9);
   assert.equal(dirichlet.Parameters?.constrained, "fixed");
+  // The coupling process rejects value/interval keys (its defaults own them).
+  assert.equal("value" in (dirichlet.Parameters ?? {}), false);
+  assert.equal("interval" in (dirichlet.Parameters ?? {}), false);
 
   const neumann = (pp.processes.loads_process_list ?? []).find(
     (p) => p.python_module === "apply_mpm_coupling_interface_neumann_condition_process"
   ) as { Parameters?: Record<string, unknown> } | undefined;
   assert.ok(neumann, "coupling neumann emitted");
   assert.equal(neumann.Parameters?.model_part_name, "Background_Grid.Grid.Contact");
-  assert.equal(neumann.Parameters?.modulus, 500);
+  assert.equal("modulus" in (neumann.Parameters ?? {}), false);
+  assert.equal("direction" in (neumann.Parameters ?? {}), false);
 
-  // Unpaired leaf and missing penalty are refused by name.
+  // A coupling interface part needs no same-named Body part: the solver
+  // generates its material point conditions from the grid part.
   const unpaired = mpmState();
   unpaired.assignments = [
     ...unpaired.assignments,
     { conditionId: "couplingDirichlet", smpPath: "Support", values: { penaltyCoefficient: 1 } },
   ];
-  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), unpaired, "case"), /no Body part named "Support"/);
+  await assert.doesNotReject(generateCase(mpm, parseMdpa(MDPA), unpaired, "case"));
 
   const noPenalty = mpmState();
   noPenalty.assignments = [
@@ -344,6 +349,60 @@ test("Mohr-Coulomb plastic laws generate with the Sand defaults; softening adds 
   const plain = mpmState();
   plain.materials = [{ smpPath: "Body", lawId: "henckyMcUpPlaneStrain2D", values: {} }];
   await assert.rejects(generateCase(mpm, parseMdpa(MDPA), plain, "case"), /not available for the current setup/);
+});
+
+
+test("Borja Cam-Clay laws generate with GiD defaults; invalid parameters refuse by name", async () => {
+  const clay = mpmState();
+  clay.materials = [{ smpPath: "Body", lawId: "henckyBorjaCamClayPlaneStrain2D", values: {} }];
+  const out = await generateCase(mpm, parseMdpa(MDPA), clay, "case");
+  const mats = JSON.parse(out.materials) as { properties: { Material: { constitutive_law: { name: string }; Variables: Record<string, unknown> } }[] };
+  assert.equal(mats.properties[0].Material.constitutive_law.name, "HenckyBorjaCamClayPlasticPlaneStrain2DLaw");
+  assert.equal(mats.properties[0].Material.Variables.PRE_CONSOLIDATION_STRESS, -90000);
+  assert.equal(mats.properties[0].Material.Variables.OVER_CONSOLIDATION_RATIO, 1);
+  assert.equal(mats.properties[0].Material.Variables.SWELLING_SLOPE, 0.018);
+  assert.equal(mats.properties[0].Material.Variables.NORMAL_COMPRESSION_SLOPE, 0.13);
+  assert.equal(mats.properties[0].Material.Variables.CRITICAL_STATE_LINE, 1.05);
+  assert.equal(mats.properties[0].Material.Variables.INITIAL_SHEAR_MODULUS, 5.4e6);
+  assert.equal(mats.properties[0].Material.Variables.ALPHA_SHEAR, 0);
+
+  const axisym = mpmState();
+  axisym.values.problem = { ...axisym.values.problem, axisymmetric: true };
+  axisym.materials = [{ smpPath: "Body", lawId: "henckyBorjaCamClayAxisym2D", values: {} }];
+  const outA = await generateCase(mpm, parseMdpa(MDPA), axisym, "case");
+  const matsA = JSON.parse(outA.materials) as { properties: { Material: { constitutive_law: { name: string } } }[] };
+  assert.equal(matsA.properties[0].Material.constitutive_law.name, "HenckyBorjaCamClayPlasticAxisym2DLaw");
+
+  const badPre = mpmState();
+  badPre.materials = [{ smpPath: "Body", lawId: "henckyBorjaCamClayPlaneStrain2D", values: { PRE_CONSOLIDATION_STRESS: 100 } }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), badPre, "case"), /PRE_CONSOLIDATION_STRESS must be negative/);
+  const badSlope = mpmState();
+  badSlope.materials = [{ smpPath: "Body", lawId: "henckyBorjaCamClayPlaneStrain2D", values: { SWELLING_SLOPE: 0 } }];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), badSlope, "case"), /SWELLING_SLOPE must be greater than zero/);
+});
+
+test("particle/coupling boundary processes default to one material point per condition and carry NODAL_AREA", async () => {
+  const state = mpmState();
+  state.assignments = [
+    ...state.assignments,
+    { conditionId: "particleDirichlet", smpPath: "Support", values: { impositionType: "penalty", penaltyCoefficient: 1e9, constrained: "slip" } },
+  ];
+  const out = await generateCase(mpm, parseMdpa(MDPA), state, "case");
+  const pp = JSON.parse(out.projectParameters) as {
+    solver_settings: { auxiliary_variables_list: string[] };
+    processes: Record<string, { python_module?: string; Parameters?: Record<string, unknown> }[]>;
+  };
+  const proc = (pp.processes.constraints_process_list ?? []).find(
+    (p) => p.python_module === "apply_mpm_particle_dirichlet_condition_process"
+  );
+  assert.equal(proc?.Parameters?.material_points_per_condition, 1);
+  assert.ok(pp.solver_settings.auxiliary_variables_list.includes("NODAL_AREA"));
+  const zero = mpmState();
+  zero.assignments = [
+    ...zero.assignments,
+    { conditionId: "particleDirichlet", smpPath: "Support", values: { impositionType: "penalty", penaltyCoefficient: 1e9, materialPointsPerCondition: 0 } },
+  ];
+  await assert.rejects(generateCase(mpm, parseMdpa(MDPA), zero, "case"), /material points per condition must be at least 1/);
 });
 
 test("refusals name the problem", async () => {

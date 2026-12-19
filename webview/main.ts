@@ -32,6 +32,7 @@ import {
   quiverColoring,
   quiverGlyphSet,
   radiusColoring,
+  sphereFieldColoring,
   sphereGlyphSet,
   sphereImpostorSet,
   stickImpostorSet,
@@ -8297,6 +8298,21 @@ function suggestedAxesSize(): number {
   return 0.02 * (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1);
 }
 
+/**
+ * The active field to colour particle glyphs by: the focused pane's selected
+ * field while its Contour mode is on, with the same component and display
+ * unit as the contour surface (so a DEM .post.bin's VELOCITY magnitude/component
+ * paints the spheres and the legend describes exactly what is drawn).
+ */
+function activeSphereFieldColor(pane: Pane): { info: FieldInfo; component: FieldComponent; scale: number } | undefined {
+  // Like the mesh contour, field colouring is only active while the Field
+  // panel is open; particles stay their neutral colour otherwise.
+  if (!fieldVisible || !pane.field.modes.has("contour")) return undefined;
+  const info = resolvedFieldInfo(pane);
+  if (!info) return undefined;
+  return { info, component: currentComponent(pane), scale: paneDisplayScale(pane, info) };
+}
+
 /** Rebuilds (or removes) the glyph layer from the current state. */
 function applySphereLayer(): void {
   removeLayer(SPHERE_LAYER_ID);
@@ -8305,26 +8321,37 @@ function applySphereLayer(): void {
     // glyphs are a global overlay drawn identically in every pane, so they
     // follow the FOCUSED pane's warp — the same pane the panel edits — and,
     // as before this was per-pane, only pick it up when they are rebuilt.
-    const warp = computeWarpedGeometry(focusedPane());
+    const pane = focusedPane();
+    const warp = computeWarpedGeometry(pane);
     const prep = warp?.prepared ?? prepared;
     const info = spheres();
-    const data = buildSphereData(prep);
+    const fieldColor = sphereState.colorByRadius ? undefined : activeSphereFieldColor(pane);
+    const data = buildSphereData(prep, fieldColor);
     if (data && data.points.length > 0) {
       const geometry = backend.createGlyphGeometry(
         backend.caps.impostors
           ? sphereImpostorSet(data, sphereState.scale)
           : sphereGlyphSet(data, sphereState.scale, sphereState.resolution)
       );
-      const coloring = radiusColoring(
-        SPHERE_COLOR,
-        sphereState.colorByRadius && info.withRadius > 0
-          ? {
-              stops: getColormap(sphereState.colormap).stops,
-              min: info.radiusMin,
-              max: info.radiusMax > info.radiusMin ? info.radiusMax : info.radiusMin + 1e-12,
-            }
-          : undefined
-      );
+      let coloring: ScalarColoring;
+      if (sphereState.colorByRadius && info.withRadius > 0) {
+        coloring = radiusColoring(SPHERE_COLOR, {
+          stops: getColormap(sphereState.colormap).stops,
+          min: info.radiusMin,
+          max: info.radiusMax > info.radiusMin ? info.radiusMax : info.radiusMin + 1e-12,
+        });
+      } else if (fieldColor && data.colorValues) {
+        const style = currentScalarStyle(pane, fieldColor.info);
+        const stops = transformStops(getColormap(style.colormap).stops, {
+          log: style.log,
+          bands: style.bands,
+          min: style.min,
+          max: style.max,
+        });
+        coloring = sphereFieldColoring(stops, style.min, style.max);
+      } else {
+        coloring = radiusColoring(SPHERE_COLOR, undefined);
+      }
       registerGlobalOverlay(SPHERE_LAYER_ID, () => glyphProp(geometry, coloring), geometry);
     }
   }
@@ -8621,9 +8648,17 @@ function applyAxesLayer(): void {
   render();
 }
 
-/** One anchor + radius per one-node cell. */
-function buildSphereData(prep: PreparedNodes):
-  | { points: Float32Array; radii: Float32Array }
+/**
+ * One anchor + radius per one-node cell, plus the active field component per
+ * particle when colouring by a field. Nodal fields (DEM PostVelocity,
+ * PostRadius, a NodalData block) key by the particle's node; Elemental and
+ * Conditional fields key by the element/condition id.
+ */
+function buildSphereData(
+  prep: PreparedNodes,
+  fieldColor?: { info: FieldInfo; component: FieldComponent; scale: number }
+):
+  | { points: Float32Array; radii: Float32Array; colorValues?: Float32Array; colorName?: string }
   | undefined {
   if (!model) return undefined;
   const field = radiusField(model);
@@ -8631,30 +8666,42 @@ function buildSphereData(prep: PreparedNodes):
   if (field) {
     for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i]);
   }
+  const nodalRadius = field?.kind === "Nodal";
+  const colorInfo = fieldColor?.info;
+  const nodalColor = colorInfo?.field.kind === "Nodal";
   // Sized up front rather than grown as number[]: a DEM file has a million
   // particles, and the boxed intermediate would be ~24 MB of pure churn.
   const total = spheres().cells;
   const points = new Float32Array(total * 3);
   const radii = new Float32Array(total);
+  const colorValues = colorInfo ? new Float32Array(total) : undefined;
   const fallback = sphereConstant();
   let w = 0;
   for (const block of sphereBlocks(model)) {
     for (let c = 0; c < block.count; c++) {
       const anchor = coordOfPrep(prep, block.connectivity[c]);
       if (!anchor) continue;
-      const r = byId.get(block.entityIds[c]);
+      const r = byId.get(nodalRadius ? block.connectivity[c] : block.entityIds[c]);
       points[w * 3] = anchor[0];
       points[w * 3 + 1] = anchor[1];
       points[w * 3 + 2] = anchor[2];
       // A cell the field does not cover falls back to the panel constant —
       // that is the whole reason a radius-less particle file renders at all.
       radii[w] = r !== undefined && r > 0 ? r : fallback;
+      if (colorInfo && colorValues && fieldColor) {
+        const key = nodalColor ? block.connectivity[c] : block.entityIds[c];
+        const v = scalarAt(colorInfo, key, fieldColor.component);
+        colorValues[w] = v === undefined ? NaN : v / fieldColor.scale;
+      }
       w++;
     }
   }
-  return w === total
-    ? { points, radii }
-    : { points: points.subarray(0, w * 3), radii: radii.subarray(0, w) };
+  const sliced = w !== total;
+  return {
+    points: sliced ? points.subarray(0, w * 3) : points,
+    radii: sliced ? radii.subarray(0, w) : radii,
+    ...(colorValues ? { colorValues: sliced ? colorValues.subarray(0, w) : colorValues } : {}),
+  };
 }
 
 /**
@@ -9858,6 +9905,9 @@ function applyFieldMode(pane: Pane): void {
 
   syncPaneDimming();
   applyScalarBar(pane, info);
+  // Particle glyphs are a global overlay that follows the focused pane's
+  // field, so a Contour/component/colormap change on it must rebuild them.
+  if (sphereState.enabled && pane === focusedPane()) applySphereLayer();
   // Re-color the cut cap to match the (possibly changed) field/colormap.
   if (pane.clip.active) buildCutCap(pane);
   // A new warp scale changes the reported deformed coordinates and distances.

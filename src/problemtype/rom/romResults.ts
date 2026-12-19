@@ -29,6 +29,7 @@ export interface RomResults {
   hromElements?: number[];
   hromConditions?: number[];
   hromElementWeights?: number[];
+  hromConditionWeights?: number[];
   progress: RomProgressRecord[];
   malformedProgress: number;
   summary?: { stopped?: boolean; runs?: number; train?: number; test?: number; error?: string };

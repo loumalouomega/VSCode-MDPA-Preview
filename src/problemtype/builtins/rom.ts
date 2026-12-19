@@ -332,7 +332,9 @@ export function romManagerParameters(v: Record<string, JsonValue>, ctx: GenConte
     save_vtk_output: asBool(v.romSaveVtk, true),
     output_name: "id",
     store_nonconverged_fom_solutions: false,
-    coupled_solvers: [],
+    // `coupled_solvers` is deliberately omitted: it is a master-only key that
+    // 10.4.4's RomManager rejects as an unknown parameter, and these four
+    // single-physics problemtypes never set it (the manager's default is []).
     ROM: {
       svd_truncation_tolerance: asNum(v.romSvdTolerance, 1e-5),
       model_part_name: root,

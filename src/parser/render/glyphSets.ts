@@ -6,7 +6,7 @@
 
 import type { ColorStop } from "../fieldScalars";
 import { glyphColoring } from "./scalarColoring";
-import type { GlyphSet, RGB, ScalarColoring } from "./types";
+import type { GlyphArray, GlyphSet, RGB, ScalarColoring } from "./types";
 
 export interface QuiverData {
   points: Float32Array; // x,y,z anchors
@@ -49,17 +49,36 @@ export interface SphereGlyphData {
   points: Float32Array;
   /** One radius per particle, already resolved (field value or the fallback). */
   radii: Float32Array;
+  /**
+   * Optional per-particle scalar to colour by — a picked field component
+   * (for DEM/MPM: VELOCITY magnitude, pressure, …) already divided by the
+   * display unit scale so it shares the contour legend's numbers.
+   */
+  colorValues?: Float32Array;
+  /** Name of the colour array; defaults to `fieldValue`. */
+  colorName?: string;
+}
+
+/** The radius array (always the scale array) plus an optional colour array. */
+function sphereArrays(data: SphereGlyphData): GlyphArray[] {
+  const arrays: GlyphArray[] = [{ name: "radius", values: data.radii, components: 1, role: "scalars" }];
+  if (data.colorValues && data.colorValues.length === data.radii.length) {
+    arrays.push({ name: data.colorName ?? "fieldValue", values: data.colorValues, components: 1, role: "array" });
+  }
+  return arrays;
 }
 
 /**
  * Unit spheres scaled by each particle's radius: SCALE_BY_MAGNITUDE of a
  * 1-component array is the value itself, so the drawn radius is exactly
- * `scaleFactor * radii[i]`. No orientation — a sphere has none.
+ * `scaleFactor * radii[i]`. No orientation — a sphere has none. A colour
+ * array, when supplied, rides along as an ordinary point array selected by
+ * the mapper's colouring (`sphereColoring`).
  */
 export function sphereGlyphSet(data: SphereGlyphData, scaleFactor: number, resolution: number): GlyphSet {
   return {
     anchors: data.points,
-    arrays: [{ name: "radius", values: data.radii, components: 1, role: "scalars" }],
+    arrays: sphereArrays(data),
     source: { kind: "sphere", resolution },
     scaleArray: "radius",
     scaleMode: "magnitude",
@@ -75,7 +94,7 @@ export function sphereGlyphSet(data: SphereGlyphData, scaleFactor: number, resol
 export function sphereImpostorSet(data: SphereGlyphData, scaleFactor: number): GlyphSet {
   return {
     anchors: data.points,
-    arrays: [{ name: "radius", values: data.radii, components: 1, role: "scalars" }],
+    arrays: sphereArrays(data),
     source: { kind: "impostorSphere" },
     scaleArray: "radius",
     scaleMode: "magnitude",
@@ -97,6 +116,16 @@ export interface GlyphRangeColor {
 export function radiusColoring(color: RGB, byRadius?: GlyphRangeColor): ScalarColoring {
   if (!byRadius) return { kind: "flat", rgb: color };
   return glyphColoring(byRadius.stops, byRadius.min, byRadius.max, "radius");
+}
+
+/**
+ * Sphere colouring: by a picked field array when one is supplied, otherwise
+ * by radius when asked, otherwise the layer's flat colour. The explicit
+ * precedence keeps a user's By-radius toggle from silently losing to an
+ * unrelated contour setting; callers pick which branch to pass.
+ */
+export function sphereFieldColoring(stops: ColorStop[], min: number, max: number, arrayName = "fieldValue"): ScalarColoring {
+  return glyphColoring(stops, min, max, arrayName);
 }
 
 /**

@@ -99,3 +99,63 @@ test("native .post.bin reader keeps the primary mesh and one field per repeated 
   }
   assert.equal(model.integrationFields?.length ?? 0, 0, "the repeated eigen steps do not add integration fields");
 });
+
+// Kratos 10.4.4 DEMApplication `WriteSphereMesh` output (roadmap item 69):
+// Sphere elements carry the radius in the element record and results are Nodal
+// VELOCITY/RADIUS; the reader builds one-node VTK vertex cells and keeps the
+// Nodal RADIUS that sphere rendering reads.
+const DEM_SPHERES = path.join(__dirname, "..", "..", "src", "test", "fixtures", "gid-post", "dem_spheres.post.bin");
+
+test("native .post.bin reader reads GiD Sphere particles with Nodal VELOCITY and RADIUS", async () => {
+  const model = await parseMeshFile(DEM_SPHERES);
+  assert.equal(model.nodeCount, 4);
+  assert.equal(model.blocks.length, 1);
+  assert.equal(model.blocks[0].vtkCellType, 1, "one-node Sphere elements become VTK vertex cells");
+  assert.equal(model.blocks[0].stride, 1);
+  assert.equal(model.blocks[0].count, 4);
+  assert.deepEqual([...model.blocks[0].entityIds], [1, 2, 3, 4]);
+  assert.deepEqual([...model.blocks[0].connectivity], [1, 2, 3, 4]);
+
+  const names = model.fields.map((f) => `${f.kind}:${f.variable}`);
+  assert.deepEqual(names, ["Nodal:DISPLACEMENT", "Nodal:VELOCITY", "Nodal:RADIUS"]);
+  const velocity = model.fields.find((f) => f.variable === "VELOCITY")!;
+  assert.equal(velocity.components, 3);
+  const zAt = (id: number): number => {
+    const row = [...velocity.ids].indexOf(id);
+    assert.ok(row >= 0, `VELOCITY row for node ${id}`);
+    return velocity.values[row * 3 + 2];
+  };
+  assert.ok(close(zAt(3), 0.5097465515136719));
+  assert.ok(close(zAt(1), -0.49050000309944153));
+  const radius = model.fields.find((f) => f.variable === "RADIUS")!;
+  assert.equal(radius.kind, "Nodal");
+  assert.equal(radius.components, 1);
+  assert.equal(radius.ids.length, 4);
+  for (let i = 0; i < radius.ids.length; i++) assert.ok(close(radius.values[i], 0.08));
+});
+
+// Kratos 10.4.4 DEMApplication 2D `WriteCircleMesh` output: a Circle element
+// record carries [id][node][radius][normal xyz][material], one node per
+// particle; the primary mesh becomes one-node cells with Nodal VELOCITY/RADIUS.
+const DEM_CIRCLES = path.join(__dirname, "..", "..", "src", "test", "fixtures", "gid-post", "dem_circles.post.bin");
+
+test("native .post.bin reader reads GiD Circle particles with Nodal VELOCITY and RADIUS", async () => {
+  const model = await parseMeshFile(DEM_CIRCLES);
+  assert.equal(model.nodeCount, 2);
+  assert.equal(model.blocks.length, 1);
+  assert.equal(model.blocks[0].vtkCellType, 1);
+  assert.equal(model.blocks[0].stride, 1);
+  assert.equal(model.blocks[0].count, 2);
+  assert.deepEqual([...model.blocks[0].entityIds], [1, 2]);
+  assert.deepEqual([...model.blocks[0].connectivity], [1, 2]);
+  const names = model.fields.map((f) => `${f.kind}:${f.variable}`);
+  assert.deepEqual(names, ["Nodal:VELOCITY", "Nodal:RADIUS"]);
+  const radius = model.fields.find((f) => f.variable === "RADIUS")!;
+  assert.equal(radius.kind, "Nodal");
+  for (let i = 0; i < radius.ids.length; i++) assert.ok(close(radius.values[i], 0.15));
+  const velocity = model.fields.find((f) => f.variable === "VELOCITY")!;
+  assert.equal(velocity.components, 3);
+  const row = [...velocity.ids].indexOf(1);
+  assert.ok(row >= 0);
+  assert.ok(close(velocity.values[row * 3 + 2], -0.019619999453425407));
+});

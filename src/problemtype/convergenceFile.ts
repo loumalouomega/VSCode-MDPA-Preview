@@ -68,3 +68,86 @@ export function readConvergenceSummary(caseDir: string, runStatus?: string): Con
   const read = readConvergence(caseDir);
   return read.parsed ? summarizeConvergence(read.parsed, runStatus) : undefined;
 }
+
+export interface ConvergenceSupport {
+  /** True when the generated driver (or the case) has a convergence adapter. */
+  supported: boolean;
+  adapter?: string;
+  driver?: string;
+  problemtype?: string;
+  /** Always a reason, for a missing file or an unsupported adapter. */
+  reason: string;
+}
+
+function caseProblemtype(caseDir: string): string | undefined {
+  try {
+    const prep = JSON.parse(fs.readFileSync(path.join(caseDir, "kkss-preparation-v1.json"), "utf8")) as { problemtype?: unknown };
+    if (typeof prep.problemtype === "string" && prep.problemtype) return prep.problemtype;
+  } catch {
+    /* no preparation record */
+  }
+  try {
+    const names = fs.readdirSync(caseDir).filter((n) => n.endsWith(".kratoscase.json"));
+    if (names.length === 1) {
+      const state = JSON.parse(fs.readFileSync(path.join(caseDir, names[0]), "utf8")) as { problemtypeId?: unknown };
+      if (typeof state.problemtypeId === "string" && state.problemtypeId) return state.problemtypeId;
+    }
+  } catch {
+    /* no case state */
+  }
+  return undefined;
+}
+
+function driverName(caseDir: string): string {
+  try {
+    const prep = JSON.parse(fs.readFileSync(path.join(caseDir, "kkss-preparation-v1.json"), "utf8")) as { driverScript?: unknown };
+    if (typeof prep.driverScript === "string" && prep.driverScript) return prep.driverScript;
+  } catch {
+    /* fall back to the default name */
+  }
+  return "MainKratos.py";
+}
+
+/**
+ * Says whether the case's generated driver can write convergence records and,
+ * when it cannot, why — so an unsupported adapter reads unavailable with a
+ * reason instead of a fabricated verdict.
+ */
+export function convergenceSupportForCase(caseDir: string): ConvergenceSupport {
+  const driver = driverName(caseDir);
+  const problemtype = caseProblemtype(caseDir);
+  const scriptPath = path.join(caseDir, driver);
+  let script = "";
+  try {
+    script = fs.readFileSync(scriptPath, "utf8");
+  } catch {
+    return {
+      supported: false,
+      driver,
+      ...(problemtype ? { problemtype } : {}),
+      reason: "No convergence file has been written (the case may predate the monitor, use a problemtype without an adapter, or not have started).",
+    };
+  }
+  const match = /kkss\.[a-z-]+-convergence/.exec(script);
+  if (match) {
+    return {
+      supported: true,
+      adapter: match[0],
+      driver,
+      ...(problemtype ? { problemtype } : {}),
+      reason: `No convergence records have been written yet; ${driver} writes ${CONVERGENCE_FILE} when the solver runs.`,
+    };
+  }
+  const detail =
+    problemtype === "optimization"
+      ? "Structural Optimization writes optimization_parameters.json/summary.csv (read it with case_optimization) and has no convergence adapter."
+      : problemtype === "rom" || (problemtype ?? "").startsWith("rom")
+        ? "ROM cases write kkss-rom-progress.jsonl and rom_data/ (read them with case_rom) and have no convergence adapter."
+        : `The generated driver ${driver} has no convergence adapter and writes no ${CONVERGENCE_FILE} records.`;
+  return {
+    supported: false,
+    driver,
+    ...(problemtype ? { problemtype } : {}),
+    reason: `No convergence file: unsupported convergence adapter — ${detail}`,
+  };
+}

@@ -1,18 +1,20 @@
 #!/usr/bin/env node
-// Verification harness for the optimization and ROM acceptance slice (former
-// roadmap item 77):
-//   - a shape optimization case with MeshMovingApplication's structural-
-//     similarity mesh motion runs through caseRun, lowers the mass objective,
-//     and its design-field frames report no inverted element through item 46's
-//     aleQualitySeries; the same step with design-surface-only motion inverts
-//     elements, showing the mesh-motion path prevented it;
-//   - an RBF-enhanced Galerkin ROM case trains and runs with the current
-//     Kratos master RomApplication: `kkss-rom-summary-v1.json` records
-//     galerkin_rbf, the log carries the RBF-PROM training line, singular values
-//     and the RBF basis are written, and ROM frames are produced;
-//   - mesh motion is refused by name when MeshMovingApplication cannot be
-//     imported, and ANN ROM training is refused by name when TensorFlow
-//     cannot be imported.
+// Verification harness for the optimization and ROM acceptance slices
+// (former roadmap items 77 and 18):
+//   - item 77: a shape optimization case with MeshMovingApplication's
+//     structural-similarity mesh motion runs through caseRun, lowers the mass
+//     objective, and its design-field frames report no inverted element
+//     through item 46's aleQualitySeries; the same step with design-surface-
+//     only motion inverts elements; an RBF-enhanced Galerkin ROM case trains
+//     and runs with the current Kratos master RomApplication; and missing
+//     MeshMovingApplication/TensorFlow imports are refused by name.
+//   - item 18: one optimization run per control (material, thickness, shape,
+//     SIMP) through caseRun with their projection/filter/damping keys, design-
+//     field naming and case_optimization reader; one ROM run per physics
+//     (structural with HROM, thermal, fluid, potential flow) checking
+//     singular values, HROM ids/weights, restored materials/assignments and
+//     rom_data under the expected folder; and a cooperative stop of a long
+//     optimization and ROM run that finalizes cleanly and reads stopped/partial.
 //
 // Usage:
 //   node scripts/verify-optimization-rom/run.mjs --python /path/to/opt-python \
@@ -51,6 +53,7 @@ function args(argv) {
     romEnv: {},
     timeout: 240,
     outDir: "",
+    item: "all",
     list: false,
     help: false,
   };
@@ -66,6 +69,7 @@ function args(argv) {
       o.romEnv[pair.slice(0, eq)] = pair.slice(eq + 1);
     } else if (a === "--timeout") o.timeout = Number(argv[++i]);
     else if (a === "--out") o.outDir = argv[++i];
+    else if (a === "--item") o.item = argv[++i];
     else if (a === "--list") o.list = true;
     else if (a === "--help" || a === "-h") o.help = true;
     else throw new Error(`unknown flag "${a}"`);
@@ -214,6 +218,332 @@ function romState(decoder) {
   };
   rs.values.sampling = { ...rs.values.sampling, sampleMethod: "lhs", sampleTrain: 6, sampleTest: 0, sampleSeed: 1 };
   return rs;
+}
+
+// ---- Item 18 meshes and states ----
+
+// 4x2 shell quad strip [0,1] x [0,0.5]; all quads are loaded by surface
+// pressure and the left edge is supported. Shell thickness is the control.
+function shellQuadMesh() {
+  const nx = 4, ny = 2, w = 1, h = 0.5;
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const lines = ["Begin Properties 0", "End Properties", "Begin Nodes"];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) lines.push(`${id(i, j)} ${(w * i) / nx} ${(h * j) / ny} 0`);
+  lines.push("End Nodes", "Begin Elements Element2D4N");
+  let eid = 1;
+  const elems = [];
+  const quads = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    lines.push(`${eid} 0 ${id(i, j)} ${id(i + 1, j)} ${id(i + 1, j + 1)} ${id(i, j + 1)}`);
+    elems.push(eid++);
+    quads.push([id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]);
+  }
+  lines.push("End Elements", "Begin Conditions SurfaceLoadCondition3D4N");
+  let cid = 1;
+  const conds = [];
+  for (const q of quads) {
+    lines.push(`${cid} 0 ${q.join(" ")}`);
+    conds.push(cid++);
+  }
+  lines.push("End Conditions");
+  const all = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) all.push(id(i, j));
+  const support = Array.from({ length: ny + 1 }, (_, j) => id(0, j));
+  const part = (name, nodes, elemIds, condIds) => {
+    const a = [`Begin SubModelPart ${name}`];
+    if (nodes?.length) a.push("  Begin SubModelPartNodes", ...nodes.map((x) => `  ${x}`), "  End SubModelPartNodes");
+    if (elemIds?.length) a.push("  Begin SubModelPartElements", ...elemIds.map((x) => `  ${x}`), "  End SubModelPartElements");
+    if (condIds?.length) a.push("  Begin SubModelPartConditions", ...condIds.map((x) => `  ${x}`), "  End SubModelPartConditions");
+    a.push("End SubModelPart");
+    return a.join("\n");
+  };
+  lines.push(part("Solid", all, elems), part("Support", support), part("Load", all, null, conds));
+  return lines.join("\n");
+}
+
+// 4x1x1 box of 8-node hexahedra [0,1] x [0,0.2] x [0,0.2].
+function boxHexMesh() {
+  const nx = 4, ny = 1, nz = 1, lx = 1, ly = 0.2, lz = 0.2;
+  const id = (i, j, k) => 1 + i + (nx + 1) * (j + (ny + 1) * k);
+  const lines = ["Begin Properties 0", "End Properties", "Begin Nodes"];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) lines.push(`${id(i, j, k)} ${(lx * i) / nx} ${(ly * j) / ny} ${(lz * k) / nz}`);
+  lines.push("End Nodes", "Begin Elements Element3D8N");
+  let eid = 1;
+  const elems = [];
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    lines.push(`${eid} 0 ${id(i, j, k)} ${id(i + 1, j, k)} ${id(i + 1, j + 1, k)} ${id(i, j + 1, k)} ${id(i, j, k + 1)} ${id(i + 1, j, k + 1)} ${id(i + 1, j + 1, k + 1)} ${id(i, j + 1, k + 1)}`);
+    elems.push(eid++);
+  }
+  lines.push("End Elements", "Begin Conditions SurfaceLoadCondition3D4N");
+  const conds = { Support: [], Load: [] };
+  let cid = 1;
+  const addCond = (part, a, b, c, d) => {
+    lines.push(`${cid} 0 ${a} ${b} ${c} ${d}`);
+    conds[part].push(cid++);
+  };
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+    addCond("Support", id(0, j, k), id(0, j + 1, k), id(0, j + 1, k + 1), id(0, j, k + 1));
+    addCond("Load", id(nx, j, k), id(nx, j + 1, k), id(nx, j + 1, k + 1), id(nx, j, k + 1));
+  }
+  lines.push("End Conditions");
+  const all = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) all.push(id(i, j, k));
+  const support = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) support.push(id(0, j, k));
+  const load = [];
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) load.push(id(nx, j, k));
+  const part = (name, nodes, elemIds, condIds) => {
+    const a = [`Begin SubModelPart ${name}`];
+    if (nodes.length) a.push("  Begin SubModelPartNodes", ...nodes.map((x) => `  ${x}`), "  End SubModelPartNodes");
+    if (elemIds?.length) a.push("  Begin SubModelPartElements", ...elemIds.map((x) => `  ${x}`), "  End SubModelPartElements");
+    if (condIds?.length) a.push("  Begin SubModelPartConditions", ...condIds.map((x) => `  ${x}`), "  End SubModelPartConditions");
+    a.push("End SubModelPart");
+    return a.join("\n");
+  };
+  lines.push(part("Solid", all, elems), part("Support", support, null, conds.Support), part("Load", load, null, conds.Load));
+  return lines.join("\n");
+}
+
+// One 3D tetrahedron used by the thermal and fluid ROM physics.
+const TET_MDPA = `Begin Properties 0
+End Properties
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 0.0 1.0 0.0
+4 0.0 0.0 1.0
+End Nodes
+Begin Elements Element3D4N
+1 0 1 2 3 4
+End Elements
+Begin Conditions SurfaceCondition3D3N
+1 0 2 3 4
+End Conditions
+Begin SubModelPart Solid
+  Begin SubModelPartNodes
+  1
+  2
+  3
+  4
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  1
+  End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Support
+  Begin SubModelPartNodes
+  1
+  End SubModelPartNodes
+End SubModelPart
+Begin SubModelPart Load
+  Begin SubModelPartNodes
+  2
+  3
+  4
+  End SubModelPartNodes
+  Begin SubModelPartConditions
+  1
+  End SubModelPartConditions
+End SubModelPart
+`;
+
+// 2D triangular square [0,2] x [0,2] with the whole boundary as Far. The
+// potential-flow far-field process needs a closed boundary, unlike a single
+// loaded face (which made the incompressible skyline factorization singular).
+function triangleSquareMesh() {
+  const nx = 4, ny = 4, w = 2, h = 2;
+  const id = (i, j) => 1 + i + (nx + 1) * j;
+  const lines = ["Begin Properties 0", "End Properties", "Begin Nodes"];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) lines.push(`${id(i, j)} ${(w * i) / nx} ${(h * j) / ny} 0`);
+  lines.push("End Nodes", "Begin Elements Element2D3N");
+  let eid = 1;
+  const elems = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    lines.push(`${eid++} 0 ${id(i, j)} ${id(i + 1, j)} ${id(i, j + 1)}`);
+    lines.push(`${eid++} 0 ${id(i + 1, j)} ${id(i + 1, j + 1)} ${id(i, j + 1)}`);
+  }
+  elems.push(...Array.from({ length: eid - 1 }, (_, i) => i + 1));
+  lines.push("End Elements", "Begin Conditions LineCondition2D2N");
+  let cid = 1;
+  const conds = [];
+  const addEdge = (p, q) => {
+    lines.push(`${cid} 0 ${p} ${q}`);
+    conds.push(cid++);
+  };
+  for (let i = 0; i < nx; i++) addEdge(id(i, 0), id(i + 1, 0));
+  for (let i = 0; i < nx; i++) addEdge(id(i + 1, ny), id(i, ny));
+  for (let j = 0; j < ny; j++) addEdge(id(0, j), id(0, j + 1));
+  for (let j = 0; j < ny; j++) addEdge(id(nx, j + 1), id(nx, j));
+  lines.push("End Conditions");
+  const all = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) all.push(id(i, j));
+  const boundary = new Set();
+  for (let i = 0; i <= nx; i++) { boundary.add(id(i, 0)); boundary.add(id(i, ny)); }
+  for (let j = 0; j <= ny; j++) { boundary.add(id(0, j)); boundary.add(id(nx, j)); }
+  const part = (name, nodes, elemIds, condIds) => {
+    const a = [`Begin SubModelPart ${name}`];
+    if (nodes?.length) a.push("  Begin SubModelPartNodes", ...nodes.map((x) => `  ${x}`), "  End SubModelPartNodes");
+    if (elemIds?.length) a.push("  Begin SubModelPartElements", ...elemIds.map((x) => `  ${x}`), "  End SubModelPartElements");
+    if (condIds?.length) a.push("  Begin SubModelPartConditions", ...condIds.map((x) => `  ${x}`), "  End SubModelPartConditions");
+    a.push("End SubModelPart");
+    return a.join("\n");
+  };
+  lines.push(part("Solid", all, elems), part("Far", [...boundary], null, conds));
+  return lines.join("\n");
+}
+
+function optControlState(type, name, parts, values, algorithm, base, material) {
+  const { optimization, OPTIMIZATION_COLLECTIONS } = out("problemtype/builtins/optimization.js");
+  const { newEntry } = out("problemtype/collections.js");
+  const s = baseStructural(optimization.decl);
+  if (base?.problem) s.values.problem = { ...s.values.problem, ...base.problem };
+  if (base?.assignments) s.assignments = base.assignments;
+  if (material) s.materials = [material];
+  const entry = newEntry(OPTIMIZATION_COLLECTIONS.find((c) => c.id === "controls"), type, name);
+  entry.parts = parts;
+  Object.assign(entry.values, values);
+  s.collections = { ...s.collections, controls: [entry] };
+  s.values.algorithm = {
+    ...s.values.algorithm,
+    algorithmType: "algorithm_steepest_descent",
+    objectiveType: "minimization",
+    lsType: "const_step",
+    gradientScaling: "inf_norm",
+    writeDesignFields: true,
+    designFieldsFormat: "ascii",
+    optimizationEchoLevel: 0,
+    ...algorithm,
+  };
+  return s;
+}
+
+function materialControlState() {
+  return optControlState(
+    "material",
+    "material_control",
+    ["Solid"],
+    { variable: "YOUNG_MODULUS" },
+    { objectiveResponse: "strain_energy", maxIter: 3, initStep: 1e4 },
+    { problem: { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", echoLevel: 0 } },
+    { smpPath: "Solid", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e6, POISSON_RATIO: 0.3 } }
+  );
+}
+
+function thicknessControlState() {
+  return optControlState(
+    "thickness",
+    "thickness_control",
+    ["Solid"],
+    { physicalThicknesses: [0.005, 0.011] },
+    { objectiveResponse: "mass", maxIter: 3, initStep: 0.005 },
+    { problem: { solverType: "static", analysisType: "linear", elementBase: "MITCThickShellElement", echoLevel: 0 } },
+    { smpPath: "Solid", lawId: "shell", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3, THICKNESS: 0.01 } }
+  );
+}
+
+function shapeControlState() {
+  const s = optimizationState("none");
+  s.values.algorithm = {
+    ...s.values.algorithm,
+    objectiveResponse: "mass",
+    objectiveType: "minimization",
+    maxIter: 3,
+    initStep: 0.25,
+    writeDesignFields: true,
+    designFieldsFormat: "ascii",
+    optimizationEchoLevel: 0,
+  };
+  return s;
+}
+
+function simpControlState() {
+  return optControlState(
+    "simp",
+    "topology",
+    ["Solid"],
+    {},
+    { objectiveResponse: "strain_energy", maxIter: 3, initStep: 0.01 },
+    { problem: { solverType: "static", analysisType: "linear", elementBase: "SmallDisplacementElement", echoLevel: 0 } },
+    { smpPath: "Solid", lawId: "linear_elastic_3d", values: { DENSITY: 7850, YOUNG_MODULUS: 2.1e11, POISSON_RATIO: 0.3 } }
+  );
+}
+
+function romWithParameter(state, name, target, min, max, romOverrides = {}, sampling = {}) {
+  const { ROM_PARAMETERS } = out("problemtype/builtins/rom.js");
+  const { newEntry } = out("problemtype/collections.js");
+  const parameter = newEntry(ROM_PARAMETERS, "range", name);
+  Object.assign(parameter.values, { target, min, max });
+  state.collections = { ...state.collections, parameters: [parameter] };
+  state.values.rom = {
+    ...state.values.rom,
+    romTrainStages: "ROM",
+    romTestStages: "none",
+    romProjection: "galerkin",
+    typeOfDecoder: "linear",
+    romSvdTolerance: 1e-6,
+    romPrintSingularValues: true,
+    romSaveVtk: true,
+    ...romOverrides,
+  };
+  state.values.sampling = {
+    ...state.values.sampling,
+    sampleMethod: "lhs",
+    sampleTest: 0,
+    sampleSeed: 1,
+    ...sampling,
+  };
+  return state;
+}
+
+function romStructuralState() {
+  const { romStructural } = out("problemtype/builtins/rom.js");
+  const s = baseStructural(romStructural.decl);
+  s.output = { ...s.output, controlType: "step", interval: 1, nodalVariables: ["DISPLACEMENT"] };
+  return romWithParameter(
+    s,
+    "young",
+    "material:Solid/YOUNG_MODULUS",
+    1e11,
+    3e11,
+    { romTrainStages: "ROM_HROM" },
+    { sampleTrain: 4 }
+  );
+}
+
+function romThermalState() {
+  const { romThermal } = out("problemtype/builtins/rom.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const s = defaultCaseState(romThermal.decl);
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Solid", values: {} },
+    { conditionId: "temperature", smpPath: "Support", values: { value: 300 } },
+  ];
+  s.materials = [{ smpPath: "Solid", lawId: "thermal", values: {} }];
+  return romWithParameter(s, "temp", "assignment:temperature@Support/value", 280, 320, {}, { sampleTrain: 3 });
+}
+
+function romFluidState() {
+  const { romFluid } = out("problemtype/builtins/rom.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const s = defaultCaseState(romFluid.decl);
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Solid", values: {} },
+    { conditionId: "inlet", smpPath: "Load", values: { modulus: 2 } },
+  ];
+  s.materials = [{ smpPath: "Solid", lawId: "newtonian_3d", values: {} }];
+  return romWithParameter(s, "speed", "assignment:inlet@Load/modulus", 1, 3, {}, { sampleTrain: 3 });
+}
+
+function romPotentialFlowState() {
+  const { romPotentialFlow } = out("problemtype/builtins/rom.js");
+  const { defaultCaseState } = out("problemtype/api.js");
+  const s = defaultCaseState(romPotentialFlow.decl);
+  s.values.problem = { ...s.values.problem, formulation: "incompressible" };
+  s.assignments = [
+    { conditionId: "parts", smpPath: "Solid", values: {} },
+    { conditionId: "farField", smpPath: "Far", values: { machInfinity: 0.1 } },
+  ];
+  return romWithParameter(s, "mach", "assignment:farField@Far/machInfinity", 0.05, 0.2, {}, { sampleTrain: 3 });
 }
 
 function prepareCaseDir(root, name, mesh, state) {
@@ -509,6 +839,478 @@ async function verify77(run, refusal) {
   return checks;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitTerminalStatus(caseStatus, meshPath, timeoutMs = 30000) {
+  const started = Date.now();
+  let status = await caseStatus({ meshPath });
+  while ((status.status === "running" || status.status === "detached") && Date.now() - started < timeoutMs) {
+    await sleep(50);
+    status = await caseStatus({ meshPath });
+  }
+  return status;
+}
+
+async function verify18(run, ctx) {
+  const { checks, add } = passChecks();
+  const { caseRun, caseStop, caseStatus, caseOptimization, caseRom } = out("mcp/tools.js");
+  const { parseOptimizationSummary } = out("problemtype/optimization/summaryLog.js");
+  const { readRomResults } = out("problemtype/rom/romResultsFile.js");
+  const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+
+  // ---- One optimization run per control (material, thickness, shape, SIMP) ----
+  const optCases = [
+    {
+      key: "material",
+      stdoutName: "material_control",
+      mesh: boxHexMesh(),
+      state: materialControlState(),
+      part: "Solid",
+      objective: "strain_energy",
+      check: (params, control) =>
+        control?.type === "material.material_properties_control" &&
+        control?.settings?.control_variable_name === "YOUNG_MODULUS" &&
+        Array.isArray(params.algorithm_settings?.controls) &&
+        params.algorithm_settings.controls[0] === "material_control",
+      controlDetail: (control) => control?.settings?.control_variable_name,
+    },
+    {
+      key: "thickness",
+      stdoutName: "thickness_control",
+      mesh: shellQuadMesh(),
+      state: thicknessControlState(),
+      part: "Solid",
+      objective: "mass",
+      check: (params, control) => {
+        const s = control?.settings;
+        return (
+          control?.type === "thickness.shell_thickness_control" &&
+          Array.isArray(s?.physical_thicknesses) &&
+          s.physical_thicknesses.length === 2 &&
+          s.filter_settings?.filter_type === "implicit_filter" &&
+          s.thickness_projection_settings?.type === "adaptive_sigmoidal_projection" &&
+          s.thickness_projection_settings?.penalty_factor === 1 &&
+          typeof s.thickness_projection_settings?.initial_value === "number" &&
+          typeof s.thickness_projection_settings?.max_value === "number" &&
+          typeof s.thickness_projection_settings?.increase_fac === "number" &&
+          typeof s.thickness_projection_settings?.update_period === "number" &&
+          Array.isArray(params.algorithm_settings?.controls) &&
+          params.algorithm_settings.controls[0] === "thickness_control"
+        );
+      },
+      controlDetail: (control) => ({
+        filter: control?.settings?.filter_settings?.filter_type,
+        projection: control?.settings?.thickness_projection_settings?.type,
+        penalty: control?.settings?.thickness_projection_settings?.penalty_factor,
+        thicknesses: control?.settings?.physical_thicknesses,
+      }),
+    },
+    {
+      key: "shape",
+      stdoutName: "shape_control",
+      mesh: rectQuadMesh(),
+      state: shapeControlState(),
+      part: "Design",
+      objective: "mass",
+      check: (params, control) => {
+        const s = control?.settings;
+        const f = s?.filter_settings;
+        return (
+          control?.type === "shape.vertex_morphing_shape_control" &&
+          f?.filter_type === "explicit_filter" &&
+          f?.filter_function_type === "linear" &&
+          f?.filter_radius_settings?.filter_radius === 0.4 &&
+          f?.filtering_boundary_conditions?.damping_type === "nearest_entity" &&
+          f?.filtering_boundary_conditions?.damping_function_type === "cosine" &&
+          JSON.stringify(f?.filtering_boundary_conditions?.damped_model_part_settings?.["Structure.Support"]) === "[true,true,true]" &&
+          s?.mesh_motion_solver_type === "none" &&
+          Array.isArray(params.algorithm_settings?.controls) &&
+          params.algorithm_settings.controls[0] === "shape_control"
+        );
+      },
+      controlDetail: (control) => ({
+        filter: control?.settings?.filter_settings?.filter_type,
+        radius: control?.settings?.filter_settings?.filter_radius_settings?.filter_radius,
+        damping: control?.settings?.filter_settings?.filtering_boundary_conditions?.damping_type,
+      }),
+    },
+    {
+      key: "simp",
+      stdoutName: "topology",
+      mesh: boxHexMesh(),
+      state: simpControlState(),
+      part: "Solid",
+      objective: "strain_energy",
+      check: (params, control) => {
+        const s = control?.settings;
+        return (
+          control?.type === "material.simp_control" &&
+          s?.filter_settings?.filter_type === "implicit_filter" &&
+          s?.density_projection_settings?.type === "adaptive_sigmoidal_projection" &&
+          s?.density_projection_settings?.penalty_factor === 1 &&
+          s?.young_modulus_projection_settings?.type === "adaptive_sigmoidal_projection" &&
+          s?.young_modulus_projection_settings?.penalty_factor === 3 &&
+          Array.isArray(s?.list_of_materials) &&
+          s.list_of_materials.length === 2 &&
+          Array.isArray(params.algorithm_settings?.controls) &&
+          params.algorithm_settings.controls[0] === "topology"
+        );
+      },
+      controlDetail: (control) => ({
+        type: control?.type,
+        densityPenalty: control?.settings?.density_projection_settings?.penalty_factor,
+        youngPenalty: control?.settings?.young_modulus_projection_settings?.penalty_factor,
+        materials: control?.settings?.list_of_materials?.length,
+      }),
+    },
+  ];
+
+  for (const c of optCases) {
+    const res = await run(`opt-${c.key}`, c.mesh, c.state, "optimization", ctx.main.python, ctx.main.extra);
+    const params = readJson(path.join(res.dir, "optimization_parameters.json"));
+    const control = params.controls?.[0];
+    const summaryFile = path.join(res.dir, "summary.csv");
+    const summaryText = fs.existsSync(summaryFile) ? fs.readFileSync(summaryFile, "utf8") : "";
+    const parsed = parseOptimizationSummary(summaryText);
+    const objectiveCol = parsed.columns.indexOf(`${c.objective}:value`);
+    const first = parsed.rows.length > 0 && objectiveCol >= 0 ? Number(parsed.rows[0].cells[objectiveCol]) : NaN;
+    const last = parsed.rows.length > 0 && objectiveCol >= 0 ? Number(parsed.rows[parsed.rows.length - 1].cells[objectiveCol]) : NaN;
+    const vtuProcess = (params.processes?.optimization_data_processes?.output_processes ?? []).find((p) => p?.type === "optimization_problem_vtu_output_process");
+    const vtuSettings = vtuProcess?.settings ?? {};
+    const resultFolder = path.join(res.dir, "Optimization_Results");
+    const files = fs.existsSync(resultFolder) ? fs.readdirSync(resultFolder) : [];
+    const expectedVtm = new RegExp(`^Structure\\.${c.part}_0_\\d+\\.vtm$`);
+    const frames = files.filter((f) => expectedVtm.test(f));
+    const seriesFile = path.join(resultFolder, `Structure.${c.part}_0.vtm.series`);
+    const framesFolder = path.join(resultFolder, `Structure.${c.part}_0`);
+    const caseOpt = await caseOptimization({ meshPath: res.meshPath });
+    const expectedSteps = parsed.rows[parsed.rows.length - 1]?.step ?? -1;
+    add(
+      `${c.key} control optimization runs to completion through the generated Output processes`,
+      c.check(params, control) &&
+        vtuSettings.file_name === "<model_part_full_name>_0" &&
+        vtuSettings.output_path === "Optimization_Results" &&
+        parsed.ended &&
+        parsed.rows.length >= 4 &&
+        expectedSteps >= 3 &&
+        Number.isFinite(first) &&
+        Number.isFinite(last) &&
+        last < first &&
+        frames.length >= 4 &&
+        frames.some((f) => f.endsWith(`_${expectedSteps}.vtm`)) &&
+        fs.existsSync(seriesFile) &&
+        fs.existsSync(framesFolder) &&
+        fs.statSync(seriesFile).size > 0 &&
+        caseOpt.available === true &&
+        caseOpt.summary?.verdict === "finished" &&
+        caseOpt.summary?.lastStep === expectedSteps &&
+        Array.isArray(caseOpt.rows) &&
+        caseOpt.rowsTotal === parsed.rows.length,
+      {
+        control: c.controlDetail(control),
+        summaryRows: parsed.rows.length,
+        lastStep: expectedSteps,
+        initial: first,
+        final: last,
+        collapsePercent: ((last - first) / Math.abs(first)) * 100,
+        designFieldsFolder: vtuSettings.output_path,
+        designField: vtuSettings.file_name,
+        frames: frames.length,
+        frameName: frames[0],
+        seriesFile: path.basename(seriesFile),
+        caseOptimizationVerdict: caseOpt.summary?.verdict,
+        summaryChecksum: summaryText.length,
+        seconds: res.seconds,
+      }
+    );
+  }
+
+  // ---- One ROM case per physics: structural (ROM+HROM), thermal, fluid, potential flow ----
+  const romCases = [
+    {
+      key: "structural",
+      problemtype: "romStructural",
+      mesh: rectQuadMesh(),
+      state: romStructuralState(),
+      train: 4,
+      startValue: "material:Solid/YOUNG_MODULUS",
+      restored: (dir) => {
+        const mats = readJson(path.join(dir, "StructuralMaterials.json"));
+        return mats.properties?.[0]?.Material?.Variables?.YOUNG_MODULUS === 2.1e11;
+      },
+      restoredDetail: "StructuralMaterials.json YOUNG_MODULUS = 2.1e11",
+      hrom: true,
+    },
+    {
+      key: "thermal",
+      problemtype: "romThermal",
+      mesh: TET_MDPA,
+      state: romThermalState(),
+      train: 3,
+      startValue: "assignment:temperature@Support/value",
+      restored: (dir) => {
+        const params = readJson(path.join(dir, "ProjectParameters.json"));
+        return params.processes?.constraints_process_list?.[0]?.Parameters?.value === 300;
+      },
+      restoredDetail: "ProjectParameters.json temperature value = 300",
+      hrom: false,
+    },
+    {
+      key: "fluid",
+      problemtype: "romFluid",
+      mesh: TET_MDPA,
+      state: romFluidState(),
+      train: 3,
+      startValue: "assignment:inlet@Load/modulus",
+      restored: (dir) => {
+        const params = readJson(path.join(dir, "ProjectParameters.json"));
+        return params.processes?.constraints_process_list?.[0]?.Parameters?.modulus === 2;
+      },
+      restoredDetail: "ProjectParameters.json inlet modulus = 2",
+      hrom: false,
+    },
+    {
+      key: "potential-flow",
+      problemtype: "romPotentialFlow",
+      mesh: triangleSquareMesh(),
+      state: romPotentialFlowState(),
+      train: 3,
+      startValue: "assignment:farField@Far/machInfinity",
+      restored: (dir) => {
+        const params = readJson(path.join(dir, "ProjectParameters.json"));
+        return params.processes?.constraints_process_list?.[0]?.Parameters?.mach_infinity === 0.1;
+      },
+      restoredDetail: "ProjectParameters.json far-field mach_infinity = 0.1",
+      hrom: false,
+    },
+  ];
+
+  for (const c of romCases) {
+    const res = await run(`rom-${c.key}`, c.mesh, c.state, c.problemtype, ctx.rom.python, ctx.rom.extra);
+    const summaryPath = path.join(res.dir, "kkss-rom-summary-v1.json");
+    const summary = fs.existsSync(summaryPath) ? readJson(summaryPath) : null;
+    const results = readRomResults(res.dir);
+    const mcp = await caseRom({ meshPath: res.meshPath });
+    const dataDir = path.join(res.dir, "rom_data");
+    const dataFiles = fs.existsSync(dataDir) ? fs.readdirSync(dataDir) : [];
+    const required = ["NodeIds.npy", "RightBasisMatrix.npy", "SingularValuesVector.npy", "RomParameters.json"];
+    if (c.hrom) required.push("HROM_ElementIds.npy", "HROM_ConditionIds.npy", "HROM_ElementWeights.npy", "HROM_ConditionWeights.npy");
+    const filesPresent = required.every((f) => fs.existsSync(path.join(dataDir, f)) && fs.statSync(path.join(dataDir, f)).size > 0);
+    const romParams = fs.existsSync(path.join(dataDir, "RomParameters.json")) ? readJson(path.join(dataDir, "RomParameters.json")) : null;
+    const outputDir = path.join(res.dir, "Results", "vtk_output_ROM_Fit0");
+    const outputFiles = fs.existsSync(outputDir) ? fs.readdirSync(outputDir) : [];
+    const samples = readJson(path.join(res.dir, "RomSamples.json"));
+    const hromOk = c.hrom
+      ? summary?.hromElements > 0 &&
+        summary?.hromConditions > 0 &&
+        Array.isArray(results.hromElements) &&
+        results.hromElements.length > 0 &&
+        Array.isArray(results.hromConditions) &&
+        results.hromConditions.length > 0 &&
+        Array.isArray(results.hromElementWeights) &&
+        results.hromElementWeights.length === results.hromElements.length &&
+        Array.isArray(results.hromConditionWeights) &&
+        results.hromConditionWeights.length === results.hromConditions.length &&
+        Array.isArray(mcp.hromElementIds) &&
+        mcp.hromElementIds.length > 0 &&
+        Array.isArray(mcp.hromElementWeights) &&
+        mcp.hromElementWeights.length > 0 &&
+        Array.isArray(mcp.hromConditionIds) &&
+        mcp.hromConditionIds.length > 0 &&
+        Array.isArray(mcp.hromConditionWeights) &&
+        mcp.hromConditionWeights.length > 0
+      : true;
+    const materialsRestored = c.restored(res.dir);
+    add(
+      `${c.key} ROM physics runs to completion with ${c.hrom ? "ROM and HROM" : "the Galerkin ROM"} and writes the expected files`,
+      summary?.stopped === false &&
+        Number(summary?.runs) > 0 &&
+        summary?.projectionStrategy === "galerkin" &&
+        summary?.singularValues === true &&
+        Array.isArray(summary?.stagesToTrain) &&
+        summary.stagesToTrain.includes("ROM") &&
+        (!c.hrom || summary.stagesToTrain.includes("HROM")) &&
+        romParams?.projection_strategy === "galerkin" &&
+        Number(romParams?.rom_settings?.number_of_rom_dofs) > 0 &&
+        filesPresent &&
+        typeof results.projectionStrategy === "string" &&
+        Number(results.modes) > 0 &&
+        Array.isArray(results.singularValues) &&
+        results.singularValues.length > 0 &&
+        results.malformedProgress === 0 &&
+        results.progress.length > 0 &&
+        Array.isArray(results.warnings) &&
+        results.warnings.length === 0 &&
+        results.samples?.train === c.train &&
+        Array.isArray(samples?.mu_train) &&
+        samples.mu_train.length === c.train &&
+        samples?.parameters?.[0]?.address === c.startValue &&
+        outputFiles.length > 0 &&
+        mcp.available === true &&
+        mcp.rom?.stopped === false &&
+        mcp.rom?.done === true &&
+        mcp.rom?.modes === results.modes &&
+        Array.isArray(mcp.singularValues) &&
+        mcp.singularValues.length === results.singularValues.length &&
+        hromOk &&
+        materialsRestored,
+      {
+        runs: summary?.runs,
+        train: summary?.train,
+        stagesToTrain: summary?.stagesToTrain,
+        projectionStrategy: summary?.projectionStrategy,
+        modes: results.modes,
+        singularValues: results.singularValues?.length,
+        hromElements: results.hromElements?.length,
+        hromConditions: results.hromConditions?.length,
+        hromWeights: {
+          elements: results.hromElementWeights?.length,
+          conditions: results.hromConditionWeights?.length,
+        },
+        romDataFiles: dataFiles.filter((f) => fs.statSync(path.join(dataDir, f)).isFile()).sort(),
+        outputFiles: outputFiles.length,
+        sampleParameter: samples?.parameters?.[0]?.address,
+        restored: materialsRestored,
+        restoredDetail: c.restoredDetail,
+        seconds: res.seconds,
+      }
+    );
+  }
+
+  // ---- Cooperative stop: optimization and ROM finalize cleanly and read stopped/partial ----
+  {
+    const state = shapeControlState();
+    state.values.algorithm = { ...state.values.algorithm, maxIter: 500, writeDesignFields: false };
+    const meshPath = prepareCaseDir(ctx.root, "stop-optimization", rectQuadMesh(), state);
+    const dir = path.dirname(meshPath);
+    await caseRun({
+      meshPath,
+      python: ctx.main.python,
+      ...(ctx.main.extra.installPath ? { installPath: ctx.main.extra.installPath } : {}),
+      ...(ctx.main.extra.extraEnv ? { extraEnv: ctx.main.extra.extraEnv } : {}),
+      waitSeconds: 0,
+      generate: true,
+      force: true,
+      problemtype: "optimization",
+    });
+    const summaryPath = path.join(dir, "summary.csv");
+    let rowsBeforeStop = 0;
+    const started = Date.now();
+    while (Date.now() - started < 30000) {
+      const text = fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, "utf8") : "";
+      rowsBeforeStop = text.split(/\r?\n/).filter((line) => /^\s*\d+\s*,/.test(line)).length;
+      if (rowsBeforeStop >= 1) break;
+      await sleep(5);
+    }
+    const stop = await caseStop({ meshPath });
+    const status = await waitTerminalStatus(caseStatus, meshPath);
+    const text = fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, "utf8") : "";
+    const parsed = parseOptimizationSummary(text);
+    const log = fs.existsSync(path.join(dir, "case.kratosrun.log")) ? fs.readFileSync(path.join(dir, "case.kratosrun.log"), "utf8") : "";
+    const caseOpt = await caseOptimization({ meshPath });
+    add(
+      "cooperative stop of optimization finalizes cleanly and reads stopped with a well-formed summary",
+      stop.outcome === "sentinel" &&
+        stop.stopRung === "sentinel" &&
+        stop.status === "cancelled" &&
+        status.status === "cancelled" &&
+        status.exitCode === 0 &&
+        log.includes("[stop requested - finalizing]") &&
+        parsed.ended &&
+        parsed.rows.length >= 1 &&
+        parsed.warnings.every((w) => !/cut short/i.test(w)) &&
+        caseOpt.available === true &&
+        caseOpt.summary?.verdict === "stopped" &&
+        Number(caseOpt.summary?.lastStep) < 500 &&
+        rowsBeforeStop >= 1,
+      {
+        rowsBeforeStop,
+        rowsWritten: parsed.rows.length,
+        lastStep: caseOpt.summary?.lastStep,
+        maxIter: caseOpt.summary?.maxIter,
+        verdict: caseOpt.summary?.verdict,
+        status: status.status,
+        exitCode: status.exitCode,
+        stopRung: stop.stopRung,
+        cleanFinalizeInLog: log.includes("[stop requested - finalizing]"),
+        warnings: parsed.warnings,
+      }
+    );
+  }
+
+  {
+    const state = romStructuralState();
+    state.values.rom = { ...state.values.rom, romTrainStages: "ROM", romSaveVtk: false };
+    state.values.sampling = { ...state.values.sampling, sampleTrain: 300 };
+    const meshPath = prepareCaseDir(ctx.root, "stop-rom", rectQuadMesh(), state);
+    const dir = path.dirname(meshPath);
+    await caseRun({
+      meshPath,
+      python: ctx.rom.python,
+      ...(ctx.rom.extra.installPath ? { installPath: ctx.rom.extra.installPath } : {}),
+      ...(ctx.rom.extra.extraEnv ? { extraEnv: ctx.rom.extra.extraEnv } : {}),
+      waitSeconds: 0,
+      generate: true,
+      force: true,
+      problemtype: "romStructural",
+    });
+    const progressPath = path.join(dir, "kkss-rom-progress.jsonl");
+    let linesBeforeStop = 0;
+    const started = Date.now();
+    while (Date.now() - started < 30000) {
+      const text = fs.existsSync(progressPath) ? fs.readFileSync(progressPath, "utf8") : "";
+      linesBeforeStop = text.trim() ? text.trim().split(/\r?\n/).length : 0;
+      if (linesBeforeStop >= 2) break;
+      await sleep(5);
+    }
+    const stop = await caseStop({ meshPath });
+    const status = await waitTerminalStatus(caseStatus, meshPath);
+    const summaryPath = path.join(dir, "kkss-rom-summary-v1.json");
+    const summary = fs.existsSync(summaryPath) ? readJson(summaryPath) : null;
+    const log = fs.existsSync(path.join(dir, "case.kratosrun.log")) ? fs.readFileSync(path.join(dir, "case.kratosrun.log"), "utf8") : "";
+    const results = readRomResults(dir);
+    const mcp = await caseRom({ meshPath });
+    const mats = readJson(path.join(dir, "StructuralMaterials.json"));
+    const restored = mats.properties?.[0]?.Material?.Variables?.YOUNG_MODULUS === 2.1e11;
+    add(
+      "cooperative stop of ROM finalizes cleanly and reads stopped with a partial database summary",
+      stop.outcome === "sentinel" &&
+        stop.stopRung === "sentinel" &&
+        stop.status === "cancelled" &&
+        status.status === "cancelled" &&
+        status.exitCode === 0 &&
+        log.includes("[stop requested - the ROM database is partial]") &&
+        summary?.stopped === true &&
+        Number(summary?.runs) >= 1 &&
+        Number(summary?.train) === 300 &&
+        summary?.singularValues === false &&
+        results.malformedProgress === 0 &&
+        results.progress.length >= 1 &&
+        results.summary?.stopped === true &&
+        results.modes === undefined &&
+        mcp.available === true &&
+        mcp.rom?.stopped === true &&
+        mcp.rom?.done === true &&
+        linesBeforeStop >= 1 &&
+        restored,
+      {
+        linesBeforeStop,
+        progressRecords: results.progress.length,
+        summaryStopped: summary?.stopped,
+        runs: summary?.runs,
+        train: summary?.train,
+        singularValues: summary?.singularValues,
+        status: status.status,
+        exitCode: status.exitCode,
+        stopRung: stop.stopRung,
+        restored,
+      }
+    );
+  }
+
+  return checks;
+}
+
 async function main() {
   let opts;
   try {
@@ -518,15 +1320,23 @@ async function main() {
     process.exitCode = 2;
     return;
   }
+  if (!["all", "18", "77"].includes(opts.item)) {
+    console.error(`unknown --item "${opts.item}" (expected 18, 77 or all)`);
+    process.exitCode = 2;
+    return;
+  }
   if (opts.help) {
     console.log(
-      "verify-optimization-rom: run the shape mesh-motion and RBF ROM acceptance cases (roadmap item 77) through caseRun."
+      "verify-optimization-rom: run the optimization and ROM acceptance cases (former roadmap items 77 and 18) through caseRun; --item 18|77 runs one slice."
     );
     return;
   }
   if (opts.list) {
     console.log(
       "77\toptimization/ROM: mesh-motion shape run prevents inversion, RBF ROM trains/runs, MeshMoving/TensorFlow refusals name the dependency"
+    );
+    console.log(
+      "18\toptimization/ROM: 4 controls and 4 ROM physics through caseRun, stop/finalize checks, design fields, restored materials, HROM and singular values"
     );
     return;
   }
@@ -554,8 +1364,20 @@ async function main() {
     }),
     ...opts.romEnv,
   };
-  const requiredOptApps = ["OptimizationApplication", "MeshMovingApplication", "StructuralMechanicsApplication"];
-  const requiredRomApps = ["RomApplication", "StructuralMechanicsApplication"];
+  const requiredOptApps =
+    opts.item === "18"
+      ? ["OptimizationApplication", "StructuralMechanicsApplication"]
+      : ["OptimizationApplication", "MeshMovingApplication", "StructuralMechanicsApplication"];
+  const requiredRomApps =
+    opts.item === "77"
+      ? ["RomApplication", "StructuralMechanicsApplication"]
+      : [
+          "RomApplication",
+          "StructuralMechanicsApplication",
+          "ConvectionDiffusionApplication",
+          "FluidDynamicsApplication",
+          "CompressiblePotentialFlowApplication",
+        ];
   let optProbe = { missing: [], unavailable: undefined };
   let romProbe = { missing: [], unavailable: undefined };
   try {
@@ -618,15 +1440,37 @@ async function main() {
   };
   const { caseRun } = out("mcp/tools.js");
   const refusalCtx = { ...refusal, caseRun };
-  let result;
-  try {
-    const checks = await verify77(run, refusalCtx);
-    const passed = checks.every((c) => c.pass);
-    result = { item: "77", status: passed ? "pass" : "fail", checks };
-    console.log(`77: ${passed ? "PASS" : "FAIL"} (${checks.filter((c) => c.pass).length}/${checks.length} checks)`);
-  } catch (e) {
-    result = { item: "77", status: "fail", error: e instanceof Error ? e.message : String(e), checks: [] };
-    console.log(`77: FAIL — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+  const ctx18 = {
+    root,
+    main: { python, extra: { installPath: opts.install, extraEnv: {} } },
+    rom: { python: romPython, extra: { installPath: romUsesMainInstall ? opts.install : "", extraEnv: opts.romEnv } },
+  };
+  const results = [];
+  if (opts.item === "all" || opts.item === "77") {
+    let result;
+    try {
+      const checks = await verify77(run, refusalCtx);
+      const passed = checks.every((c) => c.pass);
+      result = { item: "77", status: passed ? "pass" : "fail", checks };
+      console.log(`77: ${passed ? "PASS" : "FAIL"} (${checks.filter((c) => c.pass).length}/${checks.length} checks)`);
+    } catch (e) {
+      result = { item: "77", status: "fail", error: e instanceof Error ? e.message : String(e), checks: [] };
+      console.log(`77: FAIL — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+    results.push(result);
+  }
+  if (opts.item === "all" || opts.item === "18") {
+    let result;
+    try {
+      const checks = await verify18(run, ctx18);
+      const passed = checks.every((c) => c.pass);
+      result = { item: "18", status: passed ? "pass" : "fail", checks };
+      console.log(`18: ${passed ? "PASS" : "FAIL"} (${checks.filter((c) => c.pass).length}/${checks.length} checks)`);
+    } catch (e) {
+      result = { item: "18", status: "fail", error: e instanceof Error ? e.message : String(e), checks: [] };
+      console.log(`18: FAIL — ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+    results.push(result);
   }
   writeFile(
     path.join(root, "verify-optimization-rom.json"),
@@ -637,14 +1481,14 @@ async function main() {
         romPython,
         romEnvKeys: Object.keys(opts.romEnv).sort(),
         probes: { optimization: optProbe, rom: romProbe },
-        results: [result],
+        results,
       },
       null,
       2
     ) + "\n"
   );
   console.log(`report: ${path.join(root, "verify-optimization-rom.json")}`);
-  process.exitCode = result.status === "fail" ? 1 : 0;
+  process.exitCode = results.some((r) => r.status === "fail") ? 1 : 0;
 }
 
 await main();

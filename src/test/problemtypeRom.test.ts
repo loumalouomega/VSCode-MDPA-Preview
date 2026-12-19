@@ -195,8 +195,9 @@ test("RomManagerParameters: every key of the manager's defaults, written from th
   const { manager } = await generate(romStructural, withParameter(CASES[0].state(), "p", CASES[0].address, 0, 1));
   assert.deepEqual(Object.keys(manager), [
     "rom_stages_to_train", "rom_stages_to_test", "paralellism", "projection_strategy", "type_of_decoder", "assembling_strategy",
-    "save_gid_output", "save_vtk_output", "output_name", "store_nonconverged_fom_solutions", "coupled_solvers", "ROM", "HROM",
+    "save_gid_output", "save_vtk_output", "output_name", "store_nonconverged_fom_solutions", "ROM", "HROM",
   ]);
+  assert.equal("coupled_solvers" in manager, false, "master-only coupled_solvers is omitted so 10.4.4 validates the document");
   assert.deepEqual(Object.keys(manager.ROM as JsonObject), [
     "svd_truncation_tolerance", "model_part_name", "nodal_unknowns", "rom_basis_output_format", "rom_basis_output_name",
     "rom_basis_output_folder", "snapshots_control_type", "snapshots_interval", "print_singular_values", "use_non_converged_sols",

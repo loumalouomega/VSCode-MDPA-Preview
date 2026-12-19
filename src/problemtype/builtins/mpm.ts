@@ -115,6 +115,35 @@ const mohrCoulombVars = (withThickness: boolean, points: number, softening: bool
     : []),
 ];
 
+const borjaCamClayVars = (withThickness: boolean, points: number): MaterialLawSpec["variables"] => [
+  ...(withThickness
+    ? [{ id: "THICKNESS", label: "Thickness [m]", type: "number" as const, default: 1, unit: "m" }]
+    : []),
+  {
+    id: "MATERIAL_POINTS_PER_ELEMENT",
+    label: "Material points per element",
+    type: "int" as const,
+    default: points,
+    min: 1,
+    help: "Material points the solver generates inside each body element (must be a perfect square in 2D, a perfect cube in 3D).",
+  },
+  { id: "DENSITY", label: "Density [kg/m³]", type: "number" as const, default: 7850, unit: "kg/m³" },
+  {
+    id: "PRE_CONSOLIDATION_STRESS",
+    label: "Preconsolidation pressure [Pa]",
+    type: "number" as const,
+    default: -90000,
+    unit: "Pa",
+    help: "Historically maximum effective overburden stress; must be negative (compression).",
+  },
+  { id: "OVER_CONSOLIDATION_RATIO", label: "Over-consolidation ratio (OCR)", type: "number" as const, default: 1, min: 0 },
+  { id: "SWELLING_SLOPE", label: "Slope of swelling line", type: "number" as const, default: 0.018, min: 0 },
+  { id: "NORMAL_COMPRESSION_SLOPE", label: "Slope of normal consolidation line", type: "number" as const, default: 0.13, min: 0 },
+  { id: "CRITICAL_STATE_LINE", label: "Slope of critical state line", type: "number" as const, default: 1.05, min: 0 },
+  { id: "INITIAL_SHEAR_MODULUS", label: "Initial shear modulus [Pa]", type: "number" as const, default: 5.4e6, unit: "Pa", min: 0 },
+  { id: "ALPHA_SHEAR", label: "Volumetric-deviatoric coupling constant", type: "number" as const, default: 0 },
+];
+
 const MPM_LAWS: MaterialLawSpec[] = [
   {
     id: "linearElasticPlaneStrain2D",
@@ -205,6 +234,33 @@ const MPM_LAWS: MaterialLawSpec[] = [
     group: "Hyperelastic",
     when: [{ field: "pressureDofs", equals: false }],
     variables: elasticVars(false, 8),
+  },
+  {
+    id: "henckyBorjaCamClayPlaneStrain2D",
+    name: "HenckyBorjaCamClayPlasticPlaneStrain2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Modified Cam-Clay",
+    when: [...NOT_AXISYM_NOT_UP],
+    variables: borjaCamClayVars(true, 4),
+  },
+  {
+    id: "henckyBorjaCamClayAxisym2D",
+    name: "HenckyBorjaCamClayPlasticAxisym2DLaw",
+    domainSize: 2,
+    application: "MPMApplication",
+    group: "Modified Cam-Clay",
+    when: [...AXISYM_NOT_UP],
+    variables: borjaCamClayVars(true, 4),
+  },
+  {
+    id: "henckyBorjaCamClay3D",
+    name: "HenckyBorjaCamClayPlastic3DLaw",
+    domainSize: 3,
+    application: "MPMApplication",
+    group: "Modified Cam-Clay",
+    when: [{ field: "pressureDofs", equals: false }],
+    variables: borjaCamClayVars(false, 8),
   },
   {
     id: "dispNewtonianFluidPlaneStrain2D",
@@ -506,6 +562,7 @@ export const mpm = defineProblemtype(
         processTemplate: {
           python_module: "apply_mpm_slip_boundary_process",
           kratos_module: "KratosMultiphysics.MPMApplication",
+          process_name: "ApplyMPMSlipBoundaryProcess",
           Parameters: {
             model_part_name: "$path",
             friction_coefficient: "$field:frictionCoefficient",
@@ -546,7 +603,6 @@ export const mpm = defineProblemtype(
         category: "constraints",
         icon: "ptConstraint",
         fields: [
-          { id: "value", label: "Value [m]", type: "vector3", default: [0, 0, 0], unit: "m" },
           {
             id: "impositionType",
             label: "Imposition",
@@ -562,7 +618,7 @@ export const mpm = defineProblemtype(
             default: "fixed",
             options: [{ value: "fixed" }, { value: "contact" }, { value: "slip" }, { value: "contact_slip" }],
           },
-          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 1, min: 1, help: "1-5 for line conditions, 1/3/6/12 for triangles, 1/4/9/16 for quadrilaterals." },
           { id: "isEqualDistributed", label: "Equal distribution (2D)", type: "bool", default: false, advanced: true },
         ],
         processTemplate: {
@@ -574,12 +630,10 @@ export const mpm = defineProblemtype(
             imposition_type: "$field:impositionType",
             penalty_coefficient: "$field:penaltyCoefficient",
             constrained: "$field:constrained",
-            value: "$field:value",
-            interval: [0.0, "End"],
             is_equal_distributed: "$field:isEqualDistributed",
           },
         },
-        help: "Imposes a displacement on the material points of the same-named body part (the process resolves MPM_Material.<part>), coupling grid nodes to material points at the interface.",
+        help: "Couples a grid interface part to a body's material points: the solver generates material point conditions from the grid part's conditions and resolves them as MPM_Material.<part>, exchanging displacement through the coupling interface.",
       },
       {
         id: COUPLING_NEUMANN_CONDITION,
@@ -589,9 +643,7 @@ export const mpm = defineProblemtype(
         category: "loads",
         icon: "ptLoad",
         fields: [
-          { id: "modulus", label: "Modulus", type: "number", default: 800, min: 0 },
-          { id: "direction", label: "Direction", type: "vector3", default: [0, -1, 0] },
-          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 1, min: 1, help: "1-5 for line conditions, 1/3/6/12 for triangles, 1/4/9/16 for quadrilaterals." },
         ],
         processTemplate: {
           python_module: "apply_mpm_coupling_interface_neumann_condition_process",
@@ -600,11 +652,9 @@ export const mpm = defineProblemtype(
             model_part_name: "$path",
             material_points_per_condition: "$field:materialPointsPerCondition",
             variable_name: "POINT_LOAD",
-            modulus: "$field:modulus",
-            direction: "$field:direction",
           },
         },
-        help: "Applies a force to the material points of the same-named body part at the interface.",
+        help: "Couples a grid interface part to a body's material points through a force (contact force) applied at the interface.",
       },
       {
         id: PARTICLE_DIRICHLET_CONDITION,
@@ -630,7 +680,7 @@ export const mpm = defineProblemtype(
             default: "fixed",
             options: [{ value: "fixed" }, { value: "contact" }, { value: "slip" }, { value: "contact_slip" }],
           },
-          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 0, min: 0, help: "0 lets the solver choose." },
+          { id: "materialPointsPerCondition", label: "Material points per condition", type: "int", default: 1, min: 1, help: "1-5 for line conditions, 1/3/6/12 for triangles, 1/4/9/16 for quadrilaterals." },
           { id: "isEqualDistributed", label: "Equal distribution (2D)", type: "bool", default: false, advanced: true },
         ],
         processTemplate: {
@@ -675,7 +725,7 @@ export const mpm = defineProblemtype(
         max_iteration: asNum(v.maxIteration, 20),
         pressure_dofs: asBool(v.pressureDofs, false),
         axis_symmetric_flag: asBool(v.axisymmetric, false),
-        auxiliary_variables_list: ["NORMAL"],
+        auxiliary_variables_list: ["NORMAL", "NODAL_AREA"],
       };
       if (asBool(v.pressureDofs, false)) {
         settings.stabilization = asStr(v.stabilization, "ppp");
@@ -710,23 +760,71 @@ export const mpm = defineProblemtype(
     },
     postProcess: (doc, ctx) => {
       const v = ctx.values;
-      if (!asBool(v.gravityEnabled, true)) return doc;
-      const direction = (v.gravityDirection as JsonValue[] | undefined) ?? [0, -1, 0];
-      const processes = { ...((doc.processes as JsonObject | undefined) ?? {}) };
-      processes.gravity = [
-        {
-          python_module: "assign_gravity_to_material_point_process",
-          kratos_module: "KratosMultiphysics.MPMApplication",
-          process_name: "AssignGravityToMaterialPointProcess",
-          Parameters: {
-            model_part_name: "MPM_Material",
-            variable_name: "MP_VOLUME_ACCELERATION",
-            modulus: asNum(v.gravityModulus, 9.81),
-            direction: [asNum(direction[0], 0), asNum(direction[1], -1), asNum(direction[2], 0)],
+      let next: JsonObject = doc;
+      if (asBool(v.gravityEnabled, true)) {
+        const direction = (v.gravityDirection as JsonValue[] | undefined) ?? [0, -1, 0];
+        const processes = { ...((doc.processes as JsonObject | undefined) ?? {}) };
+        processes.gravity = [
+          {
+            python_module: "assign_gravity_to_material_point_process",
+            kratos_module: "KratosMultiphysics.MPMApplication",
+            process_name: "AssignGravityToMaterialPointProcess",
+            Parameters: {
+              model_part_name: "MPM_Material",
+              variable_name: "MP_VOLUME_ACCELERATION",
+              modulus: asNum(v.gravityModulus, 9.81),
+              direction: [asNum(direction[0], 0), asNum(direction[1], -1), asNum(direction[2], 0)],
+            },
           },
-        },
-      ];
-      return { ...doc, processes };
+        ];
+        next = { ...doc, processes };
+      }
+      // The generic VTK output writes the model part's element primitive and
+      // rejects MPM's material-point element (cell type 42 on Kratos 10.4.4).
+      // MPMApplication ships mpm_vtk_output_process for material-point geometry,
+      // writing the background grid once and the material points per step under
+      // the same output path.
+      const outputs = next.output_processes as JsonObject | undefined;
+      const vtkList = outputs && Array.isArray(outputs.vtk_output) ? (outputs.vtk_output as JsonObject[]) : undefined;
+      if (outputs && vtkList) {
+        const allowed = [
+          "model_part_name",
+          "output_control_type",
+          "output_interval",
+          "file_format",
+          "output_precision",
+          "output_sub_model_parts",
+          "output_path",
+          "save_output_files_in_folder",
+          "write_ids",
+          "entity_type",
+          "custom_name_prefix",
+          "custom_name_postfix",
+          "element_flags",
+          "condition_flags",
+          "gauss_point_variables_in_elements",
+        ];
+        next = {
+          ...next,
+          output_processes: {
+            ...outputs,
+            vtk_output: vtkList.map((entry) => {
+              if (!entry || entry.python_module !== "vtk_output_process") return entry;
+              const old = (entry.Parameters as JsonObject | undefined) ?? {};
+              const parameters: JsonObject = {};
+              for (const key of allowed) if (old[key] !== undefined) parameters[key] = old[key];
+              parameters.model_part_name = "MPM_Material";
+              return {
+                python_module: "mpm_vtk_output_process",
+                kratos_module: "KratosMultiphysics.MPMApplication",
+                process_name: "MPMVtkOutputProcess",
+                Parameters: parameters,
+              };
+            }),
+          },
+        };
+      }
+      return next;
     },
     // The body file is read into Initial_MPM_Material (mpm_solver.py), so the
     // materials' model-part names carry that root; buildMaterials writes
@@ -775,20 +873,28 @@ export const mpm = defineProblemtype(
         if (!ctx.assignments.some((a) => a.conditionId === BODY_CONDITION && a.smpPath === m.smpPath)) {
           problems.push(`"${m.smpPath}": a material is assigned but the part is not assigned as Body.`);
         }
+        if (m.lawId.startsWith("henckyBorjaCamClay")) {
+          const pre = asNum(m.values.PRE_CONSOLIDATION_STRESS ?? -90000, -90000);
+          if (!(pre < 0)) problems.push(`"${m.smpPath}": PRE_CONSOLIDATION_STRESS must be negative (the solver requires compression).`);
+          for (const [id, label, dflt] of [
+            ["OVER_CONSOLIDATION_RATIO", "OVER_CONSOLIDATION_RATIO", 1],
+            ["SWELLING_SLOPE", "SWELLING_SLOPE", 0.018],
+            ["NORMAL_COMPRESSION_SLOPE", "NORMAL_COMPRESSION_SLOPE", 0.13],
+            ["CRITICAL_STATE_LINE", "CRITICAL_STATE_LINE", 1.05],
+            ["INITIAL_SHEAR_MODULUS", "INITIAL_SHEAR_MODULUS", 5.4e6],
+          ] as const) {
+            if (!(asNum(m.values[id] ?? dflt, dflt) > 0)) problems.push(`"${m.smpPath}": ${label} must be greater than zero.`);
+          }
+        }
       }
       for (const a of ctx.assignments.filter((x) => x.conditionId === BODY_CONDITION)) {
         if (!ctx.materials.some((m) => m.smpPath === a.smpPath)) {
           problems.push(`"${a.smpPath}": assigned as Body but has no material.`);
         }
       }
-      // Coupling processes resolve the material-point side as
-      // MPM_Material.<relative path>, whose submodelparts are named after the
-      // body parts' leaf names (material_point_generator_utility.cpp).
-      const bodyLeaves = new Set(
-        ctx.assignments
-          .filter((a) => a.conditionId === BODY_CONDITION)
-          .map((a) => a.smpPath.split("/").pop() ?? a.smpPath)
-      );
+      // Coupling and particle-boundary processes attach to conditions on the
+      // grid part; the solver generates material point conditions under the
+      // same submodelpart name in MPM_Material at initialization.
       const dirichlet = mpm.decl.conditions.find((c) => c.id === COUPLING_DIRICHLET_CONDITION);
       const dflt = (id: string): JsonValue | undefined => {
         const f = dirichlet?.fields.find((x) => x.id === id);
@@ -798,20 +904,21 @@ export const mpm = defineProblemtype(
         const isCoupling = a.conditionId === COUPLING_DIRICHLET_CONDITION || a.conditionId === COUPLING_NEUMANN_CONDITION;
         const isDirichlet = a.conditionId === COUPLING_DIRICHLET_CONDITION || a.conditionId === PARTICLE_DIRICHLET_CONDITION;
         if (!isCoupling && !isDirichlet) continue;
-        const leaf = a.smpPath.split("/").pop() ?? a.smpPath;
         if (!ctx.subModelParts.includes(a.smpPath)) {
           problems.push(`${isCoupling ? "Coupling" : "Particle Dirichlet"} part "${a.smpPath}" is not in this mesh.`);
-        } else if (isCoupling && !bodyLeaves.has(leaf)) {
-          problems.push(
-            `Coupling part "${a.smpPath}" has no Body part named "${leaf}": the coupling process resolves the material points as MPM_Material.${leaf}, so assign a Body part with the same leaf name.`
-          );
         }
         if (isDirichlet) {
           const imposition = asStr(a.values.impositionType ?? dflt("impositionType"), "penalty");
           const penalty = asNum(a.values.penaltyCoefficient ?? dflt("penaltyCoefficient"), 0);
+          const perCondition = asNum(a.values.materialPointsPerCondition ?? dflt("materialPointsPerCondition"), 1);
           if (imposition !== "lagrange" && !(penalty > 0)) {
             problems.push(
               `${isCoupling ? "Coupling Dirichlet" : "Particle Dirichlet"} on "${a.smpPath}": imposition "${imposition}" needs a penalty coefficient greater than zero (lagrange imposes without one).`
+            );
+          }
+          if (!(perCondition >= 1)) {
+            problems.push(
+              `${isCoupling ? "Coupling Dirichlet" : "Particle Dirichlet"} on "${a.smpPath}": material points per condition must be at least 1 (the solver has no automatic choice for line/surface conditions).`
             );
           }
         }

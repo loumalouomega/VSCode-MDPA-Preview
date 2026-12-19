@@ -22,7 +22,8 @@ import { strainFromDisplacement } from "../parser/strainGauge";
 import { verifyPlotRun } from "../parser/plot/runs";
 import type { PlotColumn, PlotExecution, PlotRunBinding, PlotTable } from "../parser/plot/types";
 import { exponentsForUnitName, fieldUnitLabel } from "../parser/fieldDimensions";
-import { monitorsFilePath, runFilePath } from "./caseFile";
+import { liveMonitorsFilePath, monitorsFilePath, runFilePath } from "./caseFile";
+import { evaluateLiveMonitors, parseLiveMonitorJsonl, type LiveMonitorsEvaluation } from "./liveMonitors";
 import {
   MonitorDefinition,
   MonitorResult,
@@ -37,6 +38,7 @@ import {
   summarizeMonitor,
 } from "./monitors";
 import { discoverOutputs } from "./outputDiscovery";
+import { parseMdpa } from "../parser/mdpaParser";
 import { parseRunJson, reconcileStatus } from "./runFile";
 import { isPidAlive, processStartTicks } from "./runProcess";
 
@@ -363,6 +365,32 @@ export async function evaluateMonitors(
     notes.push("Values come from the case's current saved outputs; this is not a verified binding to one run.");
   }
 
+  // A solver's VTK result series carries geometry and fields but no SubModelParts.
+  // For a regional monitor over a named boundary, borrow the case mesh's parts
+  // when the frame shares the mesh's node ids; otherwise the region stays a gap.
+  if (selected.some((d) => d.source.type === "region") && steps.length > 0) {
+    let caseModel: ReturnType<typeof parseMdpa> | undefined;
+    try {
+      caseModel = parseMdpa(fs.readFileSync(abs, "utf8"));
+    } catch {
+      /* unreadable or non-MDPA source: the frames keep their own parts */
+    }
+    if (caseModel && caseModel.subModelParts.length > 0) {
+      steps = steps.map((step) => ({
+        ...step,
+        load: async () => {
+          const model = await step.load();
+          const sameNodes =
+            model.nodeIds.length === caseModel!.nodeIds.length &&
+            model.nodeIds.every((id, i) => id === caseModel!.nodeIds[i]);
+          if (model.subModelParts.length !== 0 || !sameNodes) return model;
+          const hasConditions = model.blocks.some((b) => b.kind === "Conditions");
+          const blocks = hasConditions ? model.blocks : [...model.blocks, ...caseModel!.blocks.filter((b) => b.kind === "Conditions")];
+          return { ...model, subModelParts: caseModel!.subModelParts, blocks };
+        },
+      }));
+    }
+  }
   const results = await monitorTables(selected, steps, source === "inFile", resultFile, opts);
   if (opts.run) await verifyPlotRun(opts.run, resultFile, opts.signal);
   return {
@@ -420,4 +448,41 @@ export function findMonitorCases(resultPath: string): MonitorCase[] {
     dir = parent;
   }
   return [...found.values()];
+}
+
+/**
+ * Reads the solver-written live monitor stream (roadmap item 17). Only the
+ * driver's own JSONL file is read; frames' saved values are never substituted
+ * and stdout is never parsed. A missing file or unsupported source is reported
+ * as unavailable with the reason.
+ */
+export function readLiveMonitors(meshPath: string, defs: readonly MonitorDefinition[]): LiveMonitorsEvaluation {
+  const file = liveMonitorsFilePath(meshPath);
+  const supported = defs.some((def) => {
+    const source = def.source;
+    if (source.type === "history") return true;
+    return source.type === "region" && ["boundaryMean", "boundaryIntegral", "mean", "min", "max", "sum"].includes(source.operation);
+  });
+  if (!supported) {
+    return evaluateLiveMonitors(defs, undefined, {
+      file,
+      available: false,
+      reason: "No saved monitor in this case is supported by the solver-live hook.",
+    });
+  }
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return evaluateLiveMonitors(defs, undefined, {
+      file,
+      available: false,
+      reason:
+        code === "ENOENT"
+          ? "No solver-live monitor file has been written for this case (generate and run the case with the current driver to enable it)."
+          : `The solver-live monitor file could not be read: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+  return evaluateLiveMonitors(defs, parseLiveMonitorJsonl(text), { file, available: true });
 }
