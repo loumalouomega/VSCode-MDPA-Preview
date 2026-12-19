@@ -27,7 +27,7 @@ import { MdpaDiagnostic, MdpaModel } from "./types";
 import { modelToMeshio, meshioToModel, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
 import { extractSkinModel } from "./extractSkin";
-import { simplexifyModel } from "./simplexify";
+import { simplexifyModel } from "./simplexifyHost";
 import { cellCategory } from "./writers/writerCommon";
 
 export type Vec3 = [number, number, number];

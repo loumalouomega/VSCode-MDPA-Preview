@@ -1,7 +1,8 @@
 import { fieldExtremes } from "../parser/fieldScalars";
 import { preparedRestart } from "../problemtype/preparation";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
-import { computePartMeasures, measureName, PartMeasures } from "../parser/partMeasures";
+import { computePartMeasures } from "../parser/partMeasuresHost";
+import { measureName, PartMeasures } from "../parser/partMeasures";
 import { discoverOutputs } from '../problemtype/outputDiscovery';
 import { exportCaseResults, normalizeExportFormats } from "../problemtype/resultExport";
 import { boundSteps, convergenceToCsv, summarizeConvergence, type ConvergenceStep } from '../problemtype/convergence';
@@ -71,7 +72,8 @@ import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
 import { recoverBoundaryFlux } from "../parser/boundaryFlux";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
-import { compareMeshes, compareFieldModel } from "../parser/meshCompare";
+import { compareMeshes } from "../parser/meshCompareHost";
+import { compareFieldModel } from "../parser/meshCompare";
 import { fieldUnitLabel } from "../parser/fieldDimensions";
 import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParameters } from "../parser/deriveMesh";
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
@@ -104,7 +106,7 @@ import {
   linearizeStressAlongPath,
   sectionResultantToCsv,
   stressLinearizationToCsv,
-} from "../parser/sectionResultant";
+} from "../parser/sectionResultantHost";
 import {
   combineLoadCases,
   computeLoadEnvelope,
@@ -114,8 +116,8 @@ import { loadCaseFromFile } from "../loadCaseHost";
 import { integrationFieldMeanPerElement } from "../parser/gaussPoints";
 import { partitionManifest } from "../parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedRunner";
-import { splitModel } from "../parser/splitComponents";
-import { resolveDerivedTensorForProbe } from "../parser/tensorInvariants";
+import { splitModel } from "../parser/splitComponentsHost";
+import { resolveDerivedTensorForProbe } from "../parser/tensorInvariantsHost";
 import type { CylindricalFrame, TensorInvariant, TensorLayout, TensorShear } from "../parser/tensorInvariants";
 import { temporalStatisticsSeries } from "../parser/fieldSeriesStats";
 import {

@@ -17,10 +17,8 @@ import {
   VTK_TO_MESHIO_TYPE,
 } from "./meshioFormats";
 import { FACETS, MeshioRegion, regionsToParts, type FacetDef } from "./meshioRegions";
-import {
-  decomposePolyhedronBlock,
-  PolyhedronDecomposition,
-} from "./polyhedronDecompose";
+import { decomposePolyhedronBlock } from "./polyhedronDecomposeHost";
+import { PolyhedronDecomposition } from "./polyhedronDecompose";
 import { sliceFieldRows } from "./subModelPartExtract";
 import { FieldData, MdpaDiagnostic, MdpaModel, SubModelPart, EntityBlock, EntityKind } from "./types";
 import { exponentsForUnitName } from "./fieldDimensions";

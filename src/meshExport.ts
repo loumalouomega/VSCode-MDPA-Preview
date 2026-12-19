@@ -47,7 +47,8 @@ import { t } from "./parser/i18n/runtime";
 import { writeRawMeshioBytes, meshioFullInstalled } from "./parser/meshio";
 import { partitionParts, partitionManifest } from "./parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "./parser/derivedRunner";
-import { splitModel, SplitSpec } from "./parser/splitComponents";
+import { splitModel } from "./parser/splitComponentsHost";
+import { SplitSpec } from "./parser/splitComponents";
 import {
   TABLE_KINDS,
   TableOptions,

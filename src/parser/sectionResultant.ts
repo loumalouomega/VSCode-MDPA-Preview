@@ -133,7 +133,55 @@ function finalizeBucket(
  * section force and moment about `referencePoint` (cut centroid by default),
  * or sums beam/shell section forces directly when `sectionForceField` is used.
  */
+/** Resolved section-force inputs shared by the kernel and the TS oracle. */
+export interface ResolvedSectionForces {
+  nrm: Vec3;
+  origin: Vec3;
+  fField: FieldData;
+  mField?: FieldData;
+  wantedParts?: string[];
+  referencePoint?: Vec3;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface SectionResultantKernel {
+  computeSectionForces(model: MdpaModel, resolved: ResolvedSectionForces): SectionResultantReport | undefined;
+}
+
 export function computeSectionResultant(
+  model: MdpaModel,
+  opts: SectionResultantOptions,
+  kernel?: SectionResultantKernel
+): SectionResultantReport {
+  if (!opts.sectionForceField || !kernel) return computeSectionResultantTs(model, opts);
+  const nrm = normalize3(opts.normal, "Section normal");
+  const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
+  const fField = model.fields.find(
+    (f) => f.variable === opts.sectionForceField && (f.kind === "Elemental" || f.kind === "Nodal")
+  );
+  if (!fField) throw new Error(`No section force field named "${opts.sectionForceField}".`);
+  const mField = opts.sectionMomentField
+    ? model.fields.find(
+        (f) => f.variable === opts.sectionMomentField && (f.kind === "Elemental" || f.kind === "Nodal")
+      )
+    : undefined;
+  const report = kernel.computeSectionForces(model, {
+    nrm,
+    origin,
+    fField,
+    mField,
+    ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
+    ...(opts.referencePoint
+      ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
+      : {}),
+  });
+  if (!report) {
+    throw new Error("The section plane does not intersect any structural elements carrying section forces.");
+  }
+  return report;
+}
+
+export function computeSectionResultantTs(
   model: MdpaModel,
   opts: SectionResultantOptions
 ): SectionResultantReport {

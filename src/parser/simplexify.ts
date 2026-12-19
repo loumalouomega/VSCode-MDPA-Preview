@@ -50,7 +50,16 @@ export interface SimplexifyResult {
   skippedBlocks: string[];
 }
 
-export function simplexifyModel(model: MdpaModel): SimplexifyResult {
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface SimplexifyKernel {
+  simplexify(model: MdpaModel): SimplexifyResult;
+}
+
+export function simplexifyModel(model: MdpaModel, kernel?: SimplexifyKernel): SimplexifyResult {
+  return kernel ? kernel.simplexify(model) : simplexifyModelTs(model);
+}
+
+export function simplexifyModelTs(model: MdpaModel): SimplexifyResult {
   let splitCells = 0;
   let producedSimplices = 0;
   const skippedBlocks: string[] = [];

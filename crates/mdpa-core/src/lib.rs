@@ -1,5 +1,7 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
+pub mod compare_field;
+pub mod components;
 pub mod constraints;
 pub mod display;
 pub mod fxhash;
@@ -8,21 +10,30 @@ pub mod iso;
 pub mod labels;
 pub mod geometry_map;
 pub mod metrics;
+pub mod mesh_compare;
+pub mod mesh_normals;
 pub mod modal_probe;
 pub mod skin;
 pub mod surface_defects;
+pub mod simplexify;
 pub mod surface_tris;
+pub mod tensor_invariants;
 pub mod obj;
 pub mod objply_writer;
 pub mod ply;
 pub mod stl;
 pub mod stl_writer;
+pub mod stress_error;
 pub mod vtk;
 pub mod vtk_writer;
 pub mod vtk_xml_writer;
 pub mod num_fmt;
 pub mod parser;
+pub mod polyhedron_decompose;
+pub mod part_measures;
 pub mod properties;
+pub mod revolved_integrate;
+pub mod section_resultant;
 pub mod quadratic;
 pub mod types;
 pub mod writer;

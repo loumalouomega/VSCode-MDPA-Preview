@@ -25,10 +25,9 @@ import { flowBalance } from "./parser/flowBalance";
 import type { FlowBalanceSpec } from "./parser/flowBalance";
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams } from "./parser/boundaryFlux";
-import { computeTensorInvariants } from "./parser/tensorInvariants";
+import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
 import type { TensorInvariantsParams } from "./parser/tensorInvariants";
-import { computeSectionResultant, linearizeStressAlongPath } from "./parser/sectionResultant";
-import type { SectionResultantOptions, StressLinearizationParams } from "./parser/sectionResultant";
+import { computeSectionResultant, linearizeStressAlongPath, type SectionResultantOptions, type StressLinearizationParams } from "./parser/sectionResultantHost";
 import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombine";
 import type {
   CombinationTerm,

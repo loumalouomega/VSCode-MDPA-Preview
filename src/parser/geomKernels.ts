@@ -19,6 +19,42 @@ import { BuiltDisplayGeometry } from "./render/types";
 import { QualityKernel, Topo } from "./meshQuality";
 import { SizeKernel } from "./meshSize";
 import { SurfaceDefects } from "./surfaceDefects";
+import type { MeshNormals, MeshNormalsKernel } from "./meshNormals";
+import type { MeasureOptions, PartMeasures, PartMeasuresKernel } from "./partMeasures";
+import type { ComponentInfo, ComponentsResult, ConnectedComponentsKernel } from "./splitComponents";
+import type { EntityBlock, FieldData, SubModelPart } from "./types";
+import type { SimplexifyKernel, SimplexifyResult } from "./simplexify";
+import type {
+  PolyhedronDecomposition,
+  PolyhedronDecomposeKernel,
+  RaggedPolyhedronBlock,
+} from "./polyhedronDecompose";
+import type {
+  ResolvedStressErrorParams,
+  StressErrorKernel,
+  StressErrorKernelOutput,
+} from "./stressError";
+import type {
+  FieldCompareKernel,
+  FieldCompareStats,
+  MeshCompareKernel,
+  MeshStructuralResult,
+} from "./meshCompare";
+import type { RevolvedIntegrateKernel, RevolveAxis } from "./revolvedIntegrate";
+import type { FieldIntegral, IntegralTotals } from "./fieldIntegrate";
+import type {
+  ResolvedSectionForces,
+  SectionResultantKernel,
+} from "./sectionResultant";
+import type { SectionPartResultant, SectionResultantReport } from "./sectionResultantTypes";
+import {
+  layoutIndices,
+  resolveTensorInvariantsParams,
+  type TensorInvariant,
+  type TensorInvariantsKernel,
+  type TensorInvariantsKernelOutput,
+  type TensorInvariantsParams,
+} from "./tensorInvariants";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -26,6 +62,17 @@ export type GeomMeshCtor = NonNullable<MdpaWasmModule["WasmGeomMesh"]>;
 export type DefectsWalkerCtor = NonNullable<MdpaWasmModule["WasmSurfaceDefects"]>;
 export type IsoExtractorCtor = NonNullable<MdpaWasmModule["WasmIsoExtractor"]>;
 export type DisplayBuilderCtor = NonNullable<MdpaWasmModule["WasmDisplayBuilder"]>;
+export type MeshNormalsCtor = NonNullable<MdpaWasmModule["WasmMeshNormals"]>;
+export type PartMeasuresCtor = NonNullable<MdpaWasmModule["WasmPartMeasures"]>;
+export type ConnectedComponentsCtor = NonNullable<MdpaWasmModule["WasmConnectedComponents"]>;
+export type TensorInvariantsCtor = NonNullable<MdpaWasmModule["WasmTensorInvariants"]>;
+export type SimplexifyCtor = NonNullable<MdpaWasmModule["WasmSimplexify"]>;
+export type PolyhedronDecomposeCtor = NonNullable<MdpaWasmModule["WasmPolyhedronDecompose"]>;
+export type StressErrorCtor = NonNullable<MdpaWasmModule["WasmStressError"]>;
+export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
+export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
+export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
+export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -206,6 +253,774 @@ export function displayKernel(Builder: DisplayBuilderCtor): DisplayKernel {
       } finally {
         try {
           builder.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The whole face-normal/winding pass on a `WasmMeshNormals` handle (roadmap item 87 follow-up). */
+export function meshNormalsKernel(Ctor: MeshNormalsCtor): MeshNormalsKernel {
+  return {
+    compute(model) {
+      const handle = new Ctor(
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3)
+      );
+      try {
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const stats = JSON.parse(handle.statsJson()) as { count: number; inconsistent: number; degenerate: number };
+        return {
+          centroids: handle.centroids(),
+          normals: handle.normals(),
+          count: stats.count,
+          inconsistent: stats.inconsistent,
+          inconsistentIds: Array.from(handle.inconsistentIds()),
+          degenerate: stats.degenerate,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The whole cell/part measurement pass on a `WasmPartMeasures` builder (roadmap item 87 follow-up). */
+export function partMeasuresKernel(Ctor: PartMeasuresCtor): PartMeasuresKernel {
+  return {
+    compute(model, options: MeasureOptions) {
+      interface FlatPart { path: string; children: number[]; elements: Int32Array; conditions: Int32Array; geometries: Int32Array }
+      const flat: FlatPart[] = [];
+      const add = (p: MdpaModel["subModelParts"][number]): number => {
+        const idx = flat.length;
+        const entry: FlatPart = {
+          path: p.path,
+          children: [],
+          elements: p.elementIds,
+          conditions: p.conditionIds,
+          geometries: p.geometryIds,
+        };
+        flat.push(entry);
+        for (const child of p.children) entry.children.push(add(child));
+        return idx;
+      };
+      for (const p of model.subModelParts) add(p);
+      const axis = options.revolveAbout === "x" ? 1 : options.revolveAbout === "y" ? 2 : 0;
+      const meta = {
+        axis,
+        parts: flat.map((p) => ({ path: p.path, children: p.children })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3)
+      );
+      try {
+        for (const b of model.blocks) {
+          const kind = b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+          handle.addBlock(
+            kind,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        flat.forEach((p, i) => handle.addPart(i, p.elements, p.conditions, p.geometries));
+        handle.finish();
+        const raw = JSON.parse(handle.resultJson()) as {
+          total: { value: number; dimension: 1 | 2 | 3 } | null;
+          boundary: { value: number; dimension: 1 | 2 | 3 } | null;
+          parts: { path: string; measure: { value: number; dimension: 1 | 2 | 3 } | null }[];
+          revolvedAbout?: "x" | "y";
+        };
+        const measure = (m: { value: number; dimension: 1 | 2 | 3 } | null) =>
+          m ? { value: m.value, dimension: m.dimension } : null;
+        const total = measure(raw.total);
+        const boundary = measure(raw.boundary);
+        const parts: Record<string, { value: number; dimension: 1 | 2 | 3 } | null> = {};
+        for (const p of raw.parts) parts[p.path] = measure(p.measure);
+        const out: PartMeasures = boundary
+          ? { total, boundary, parts }
+          : { total, parts };
+        if (raw.revolvedAbout) out.revolvedAbout = raw.revolvedAbout;
+        return out;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The union-find component pass on a `WasmConnectedComponents` handle (roadmap item 87 follow-up). */
+export function connectedComponentsKernel(Ctor: ConnectedComponentsCtor): ConnectedComponentsKernel {
+  return {
+    compute(model, fragmentFraction) {
+      const handle = new Ctor(model.nodeIds.subarray(0, model.nodeCount));
+      try {
+        for (const b of model.blocks) {
+          if (b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish(fragmentFraction);
+        const metas = JSON.parse(handle.componentsJson()) as {
+          elements: number;
+          nodes: number;
+          firstNodeId: number;
+          isolated: boolean;
+          offset: number;
+        }[];
+        const flat = handle.elementIds();
+        const components: ComponentInfo[] = metas.map((m, index) => ({
+          index,
+          elements: m.elements,
+          nodes: m.nodes,
+          elementIds: Array.from(flat.subarray(m.offset, m.offset + m.elements)),
+          isolated: m.isolated,
+        }));
+        return { components, looseNodes: handle.looseNodes() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+const TENSOR_INVARIANT_CODE: Record<TensorInvariant, number> = {
+  trace: 0,
+  hydrostatic: 1,
+  vonMises: 2,
+  signedVonMises: 3,
+  tresca: 4,
+  j2: 5,
+  deviatoricNorm: 6,
+  principalMax: 7,
+  principalMid: 8,
+  principalMin: 9,
+  maxShear: 10,
+};
+
+/** The invariant/cylindrical/glyph pass on a `WasmTensorInvariants` handle (roadmap item 87 follow-up). */
+export function tensorInvariantsKernel(Ctor: TensorInvariantsCtor): TensorInvariantsKernel {
+  return {
+    compute(model, params: TensorInvariantsParams): TensorInvariantsKernelOutput {
+      const resolved = resolveTensorInvariantsParams(model, params);
+      const idx = layoutIndices(resolved.layout);
+      const needPositions = Boolean(params.cylindrical || params.includePrincipalGlyphs);
+      const meta = {
+        components: resolved.src.components,
+        indices: [idx.xx ?? -1, idx.yy ?? -1, idx.zz ?? -1, idx.xy ?? -1, idx.yz ?? -1, idx.xz ?? -1],
+        shear: resolved.shear === "engineering" ? 0.5 : 1.0,
+        invariants: resolved.invariants.map((inv) => TENSOR_INVARIANT_CODE[inv]),
+        cylindrical: params.cylindrical
+          ? {
+              axis: params.cylindrical.axis ?? [0, 0, 1],
+              origin: params.cylindrical.origin ?? [0, 0, 0],
+              reference: params.cylindrical.reference ?? null,
+            }
+          : null,
+        includePrincipalGlyphs: Boolean(params.includePrincipalGlyphs),
+        kind: resolved.kind === "Nodal" ? 0 : resolved.kind === "Elemental" ? 1 : 2,
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3)
+      );
+      try {
+        handle.setField(resolved.src.ids, resolved.src.values);
+        if (resolved.kind !== "Nodal" && needPositions) {
+          for (const b of model.blocks) {
+            const blockKind = b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+            handle.addBlock(
+              blockKind,
+              b.count,
+              b.stride,
+              b.entityIds.subarray(0, b.count),
+              b.connectivity
+            );
+          }
+        }
+        handle.finish();
+        const invariantValues = resolved.invariants.map((_, i) => handle.invariantBuffer(i));
+        const out: TensorInvariantsKernelOutput = { invariantValues };
+        if (params.cylindrical) out.cylindricalValues = handle.cylindricalBuffer();
+        if (params.includePrincipalGlyphs) {
+          out.principalGlyphs = {
+            points: handle.glyphPoints(),
+            axes: handle.glyphAxes(),
+            values: handle.glyphValues(),
+            count: handle.glyphCount(),
+          };
+        }
+        return out;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The cell-splitting and id/field/part replication pass on a `WasmSimplexify` handle (roadmap item 87 follow-up). */
+export function simplexifyKernel(Ctor: SimplexifyCtor): SimplexifyKernel {
+  return {
+    simplexify(model: MdpaModel): SimplexifyResult {
+      let maxId = 0;
+      for (const b of model.blocks) for (const id of b.entityIds) if (id > maxId) maxId = id;
+      const kindCode = (kind: string): number => (kind === "Elements" ? 0 : kind === "Conditions" ? 1 : 2);
+      const meta = {
+        nextIdStart: maxId + 1,
+        blocks: model.blocks.map((b) => ({
+          kind: kindCode(b.kind),
+          name: b.name,
+          vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+          count: b.count,
+          stride: b.stride,
+          hasProperties: Boolean(b.propertyIds),
+        })),
+      };
+      const handle = new Ctor(JSON.stringify(meta));
+      try {
+        model.blocks.forEach((b, i) => {
+          handle.addBlock(
+            i,
+            b.entityIds.subarray(0, b.count),
+            b.propertyIds ? b.propertyIds.subarray(0, b.count) : new Int32Array(0),
+            b.connectivity
+          );
+        });
+        const splitCells = handle.splitCells();
+        const producedSimplices = handle.producedSimplices();
+        const skippedBlocks = JSON.parse(handle.skippedJson()) as string[];
+        if (splitCells === 0) return { model, splitCells: 0, producedSimplices, skippedBlocks };
+        const metas = JSON.parse(handle.blockMetaJson()) as {
+          skipped: boolean;
+          kind: number;
+          name: string;
+          vtkCellType: number | null;
+          count: number;
+          stride: number;
+          hasProperties: boolean;
+        }[];
+        const blocks: EntityBlock[] = model.blocks.map((b, i) => {
+          const m = metas[i];
+          if (m.skipped) return b;
+          return {
+            kind: b.kind,
+            name: m.name,
+            vtkCellType: m.vtkCellType === null ? undefined : m.vtkCellType,
+            count: m.count,
+            stride: m.stride,
+            entityIds: handle.blockEntityIds(i),
+            propertyIds: m.hasProperties ? handle.blockPropertyIds(i) : undefined,
+            connectivity: handle.blockConnectivity(i),
+          };
+        });
+        const fields = model.fields.map((f): FieldData => {
+          if (f.kind === "Nodal") return f;
+          const kind = f.kind === "Elemental" ? 0 : 1;
+          const index = handle.replicateField(kind, f.components, f.ids, f.values);
+          const out: FieldData = {
+            kind: f.kind,
+            variable: f.variable,
+            components: f.components,
+            ids: handle.fieldIds(index),
+            values: handle.fieldValues(index),
+          };
+          if (f.dimensions) out.dimensions = f.dimensions;
+          return out;
+        });
+        const replicatePart = (part: SubModelPart): SubModelPart => ({
+          ...part,
+          elementIds: handle.replicateIds(0, part.elementIds),
+          conditionIds: handle.replicateIds(1, part.conditionIds),
+          geometryIds: handle.replicateIds(2, part.geometryIds),
+          children: part.children.map(replicatePart),
+        });
+        const subModelParts = model.subModelParts.map(replicatePart);
+        return {
+          model: { ...model, blocks, fields, subModelParts },
+          splitCells,
+          producedSimplices,
+          skippedBlocks,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The tetrahedral fan decomposition on a `WasmPolyhedronDecompose` handle (roadmap item 87 follow-up). */
+export function polyhedronDecomposeKernel(Ctor: PolyhedronDecomposeCtor): PolyhedronDecomposeKernel {
+  return {
+    decompose(
+      block: RaggedPolyhedronBlock,
+      points: Float64Array,
+      dim: number,
+      firstNewIndex: number
+    ): PolyhedronDecomposition {
+      const handle = new Ctor(
+        block.data,
+        block.faceOffsets,
+        block.cellOffsets,
+        points,
+        dim,
+        firstNewIndex
+      );
+      try {
+        const parentOffsets = handle.addedParentOffsets();
+        const parentFlat = handle.addedParentsFlat();
+        const apexCount = Math.max(0, parentOffsets.length - 1);
+        const addedParents: number[][] = new Array(apexCount);
+        for (let i = 0; i < apexCount; i++) {
+          const start = parentOffsets[i];
+          const end = parentOffsets[i + 1];
+          const row = new Array<number>(Math.max(0, end - start));
+          for (let k = 0; k < row.length; k++) row[k] = parentFlat[start + k];
+          addedParents[i] = row;
+        }
+        const rawPoints = handle.addedPoints();
+        const addedPoints = new Array<number>(rawPoints.length);
+        for (let i = 0; i < rawPoints.length; i++) addedPoints[i] = rawPoints[i];
+        return {
+          tets: handle.tets(),
+          tetRow: handle.tetRow(),
+          addedPoints,
+          addedParents,
+          skippedRows: handle.skippedRows(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The stress-recovery/energy-norm pass on a `WasmStressError` handle (roadmap item 87 follow-up). */
+export function stressErrorKernel(Ctor: StressErrorCtor): StressErrorKernel {
+  return {
+    compute(model, resolved: ResolvedStressErrorParams): StressErrorKernelOutput {
+      const meta = {
+        planeStrain: resolved.planeStrain,
+        cornerShareThreshold: resolved.cornerShareThreshold,
+        materials: [...resolved.materials.entries()].map(([id, m]) => ({
+          id,
+          E: m.youngModulus,
+          nu: m.poissonRatio,
+        })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        resolved.disp.ids,
+        resolved.disp.values,
+        resolved.disp.components
+      );
+      try {
+        const groupIds = new Map<string, number>();
+        const addPart = (part: SubModelPart): void => {
+          for (const child of part.children) addPart(child);
+          let gid = groupIds.get(part.path);
+          if (gid === undefined) {
+            gid = groupIds.size;
+            groupIds.set(part.path, gid);
+          }
+          handle.addPart(gid, part.elementIds);
+        };
+        for (const part of model.subModelParts) addPart(part);
+        for (const b of model.blocks) {
+          if (b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.name,
+            b.stride,
+            b.count,
+            b.entityIds.subarray(0, b.count),
+            b.propertyIds ? b.propertyIds.subarray(0, b.count) : new Int32Array(0),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const flaggedRaw = handle.flaggedIds();
+        const flaggedCornerCells = new Array<number>(flaggedRaw.length);
+        for (let i = 0; i < flaggedRaw.length; i++) flaggedCornerCells[i] = flaggedRaw[i];
+        return {
+          ids: handle.elementIds(),
+          values: handle.values(),
+          relativeErrorPercent: handle.relativeErrorPercent(),
+          energyError: handle.energyError(),
+          strainEnergyNorm: handle.strainEnergyNorm(),
+          numEvaluated: handle.numEvaluated(),
+          numSkipped: handle.numSkipped(),
+          flaggedCornerCells,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The structural mesh comparison on a `WasmMeshCompare` handle (roadmap item 87 follow-up). */
+export function meshCompareKernel(Ctor: MeshCompareCtor, FieldCtor: FieldCompareCtor): MeshCompareKernel {
+  const fieldKernel = fieldCompareKernel(FieldCtor);
+  return {
+    compareFields: fieldKernel.compareFields,
+    compareMesh(a: MdpaModel, b: MdpaModel, atol: number, rtol: number): MeshStructuralResult {
+      const kindCode = (kind: string): number => (kind === "Elements" ? 0 : kind === "Conditions" ? 1 : 2);
+      const blocksMeta = (m: MdpaModel) => m.blocks.map((bl) => ({
+        kind: kindCode(bl.kind),
+        name: bl.name,
+        vtkCellType: bl.vtkCellType === undefined ? null : bl.vtkCellType,
+        count: bl.count,
+        stride: bl.stride,
+      }));
+      const uniqueParts = (m: MdpaModel): { path: string; part: SubModelPart }[] => {
+        const map = new Map<string, SubModelPart>();
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            map.set(p.path, p);
+            walk(p.children);
+          }
+        };
+        walk(m.subModelParts);
+        return [...map.entries()].map(([path, part]) => ({ path, part }));
+      };
+      const partsA = uniqueParts(a);
+      const partsB = uniqueParts(b);
+      const meta = {
+        blocksA: blocksMeta(a),
+        blocksB: blocksMeta(b),
+        partsA: partsA.map((p) => p.path),
+        partsB: partsB.map((p) => p.path),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        a.nodeIds.subarray(0, a.nodeCount),
+        a.coords.subarray(0, a.nodeCount * 3),
+        b.nodeIds.subarray(0, b.nodeCount),
+        b.coords.subarray(0, b.nodeCount * 3),
+        atol,
+        rtol
+      );
+      try {
+        const addBlocks = (side: number, m: MdpaModel): void => {
+          m.blocks.forEach((bl, i) => {
+            handle.addBlock(side, i, bl.entityIds.subarray(0, bl.count), bl.connectivity);
+          });
+        };
+        addBlocks(0, a);
+        addBlocks(1, b);
+        const addParts = (side: number, parts: { path: string; part: SubModelPart }[]): void => {
+          parts.forEach(({ part }, i) => {
+            handle.addPart(
+              side,
+              i,
+              part.nodeIds,
+              part.elementIds,
+              part.conditionIds,
+              part.geometryIds,
+              part.constraintIds
+            );
+          });
+        };
+        addParts(0, partsA);
+        addParts(1, partsB);
+        handle.finish();
+        const raw = JSON.parse(handle.resultJson()) as {
+          nodes: {
+            countA: number;
+            countB: number;
+            common: number;
+            onlyInA: number;
+            onlyInB: number;
+            moved: number;
+            maxCoordDiff: number;
+            worstId: number | null;
+          };
+          entities: MeshStructuralResult["entities"];
+          blocks: MeshStructuralResult["blocks"];
+          subModelParts: MeshStructuralResult["subModelParts"];
+          structureExact: boolean;
+          structureWithin: boolean;
+        };
+        const nodes: MeshStructuralResult["nodes"] = {
+          countA: raw.nodes.countA,
+          countB: raw.nodes.countB,
+          common: raw.nodes.common,
+          onlyInA: raw.nodes.onlyInA,
+          onlyInB: raw.nodes.onlyInB,
+          moved: raw.nodes.moved,
+          maxCoordDiff: raw.nodes.maxCoordDiff,
+          worstId: raw.nodes.worstId ?? undefined,
+        };
+        return {
+          nodes,
+          entities: raw.entities,
+          blocks: raw.blocks,
+          subModelParts: raw.subModelParts,
+          structureExact: raw.structureExact,
+          structureWithin: raw.structureWithin,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The shared-id field comparison on a `WasmCompareField` handle (roadmap item 87 follow-up). */
+export function fieldCompareKernel(Ctor: FieldCompareCtor): FieldCompareKernel {
+  return {
+    compareFields(a: FieldData, b: FieldData, atol: number, rtol: number): FieldCompareStats {
+      const handle = new Ctor(
+        Math.max(1, a.components),
+        atol,
+        rtol,
+        a.ids,
+        a.values,
+        b.ids,
+        b.values
+      );
+      try {
+        const raw = JSON.parse(handle.resultJson()) as {
+          compared: number;
+          onlyInAIds: number;
+          onlyInBIds: number;
+          maxAbs: number;
+          worstId: number | null;
+          meanAbs: number;
+          rms: number;
+          maxRel: number;
+          exceeding: number;
+          exact: boolean;
+        };
+        const stats: FieldCompareStats = {
+          compared: raw.compared,
+          onlyInAIds: raw.onlyInAIds,
+          onlyInBIds: raw.onlyInBIds,
+          maxAbs: raw.maxAbs,
+          meanAbs: raw.meanAbs,
+          rms: raw.rms,
+          maxRel: raw.maxRel,
+          exceeding: raw.exceeding,
+          exact: raw.exact,
+        };
+        if (raw.worstId !== null && raw.worstId !== undefined) stats.worstId = raw.worstId;
+        return stats;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The axisymmetric field integration on a `WasmRevolvedIntegrate` handle (roadmap item 87 follow-up). */
+export function revolvedIntegrateKernel(Ctor: RevolvedIntegrateCtor): RevolvedIntegrateKernel {
+  return {
+    integrate(model: MdpaModel, variables: string[], axis: RevolveAxis): FieldIntegral[] {
+      const wanted = variables.map((v) => v.trim()).filter((v) => v.length > 0);
+      const flatParts: { path: string; parent: number; part: SubModelPart }[] = [];
+      const walkParts = (ps: SubModelPart[], parent: number): void => {
+        for (const p of ps) {
+          const idx = flatParts.length;
+          flatParts.push({ path: p.path, parent, part: p });
+          walkParts(p.children, idx);
+        }
+      };
+      walkParts(model.subModelParts, -1);
+      const meta = {
+        axis,
+        blocks: model.blocks.map((b) => ({
+          kind: b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2,
+          name: b.name,
+          vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+          count: b.count,
+          stride: b.stride,
+        })),
+        parts: flatParts.map((p) => ({ path: p.path, parent: p.parent })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3)
+      );
+      try {
+        model.blocks.forEach((b, i) => handle.addBlock(i, b.entityIds, b.connectivity));
+        flatParts.forEach((p, i) => handle.addPart(i, p.part.elementIds, p.part.conditionIds));
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal" && f.kind !== "Elemental" && f.kind !== "Conditional") continue;
+          if (wanted.length > 0 && !wanted.includes(f.variable)) continue;
+          handle.addField(
+            f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2,
+            f.variable,
+            f.components,
+            f.ids,
+            f.values
+          );
+        }
+        handle.finish();
+        type RawTotals = {
+          numCells: number;
+          numSkipped: number;
+          total: (number | null)[];
+          mean: (number | null)[];
+          measure: (number | null)[];
+        };
+        const raw = JSON.parse(handle.resultJson()) as {
+          variable: string;
+          components: number;
+          domain: RawTotals;
+          regions: (RawTotals & { name: string })[];
+          revolvedAbout?: "x" | "y";
+        }[];
+        const restore = (arr: (number | null)[]): number[] => {
+          const out = new Array<number>(arr.length);
+          for (let i = 0; i < arr.length; i++) out[i] = arr[i] === null ? NaN : arr[i]!;
+          return out;
+        };
+        const fixTotals = (t: RawTotals): IntegralTotals => ({
+          numCells: t.numCells,
+          numSkipped: t.numSkipped,
+          total: restore(t.total),
+          mean: restore(t.mean),
+          measure: restore(t.measure),
+        });
+        return raw.map((fi): FieldIntegral => ({
+          variable: fi.variable,
+          components: fi.components,
+          domain: fixTotals(fi.domain),
+          regions: fi.regions.map((r) => ({ ...fixTotals(r), name: r.name })),
+          ...(fi.revolvedAbout ? { revolvedAbout: fi.revolvedAbout } : {}),
+        }));
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The section-force/moment branch on a `WasmSectionResultant` handle (roadmap item 87 follow-up). */
+export function sectionResultantKernel(Ctor: SectionResultantCtor): SectionResultantKernel {
+  return {
+    computeSectionForces(
+      model: MdpaModel,
+      resolved: ResolvedSectionForces
+    ): SectionResultantReport | undefined {
+      const pathIds = new Map<string, number>();
+      const paths: string[] = [];
+      const partEntries: { id: number; elements: Int32Array }[] = [];
+      const walk = (parts: SubModelPart[]): void => {
+        for (const p of parts) {
+          let id = pathIds.get(p.path);
+          if (id === undefined) {
+            id = paths.length;
+            pathIds.set(p.path, id);
+            paths.push(p.path);
+          }
+          partEntries.push({ id, elements: p.elementIds });
+          walk(p.children);
+        }
+      };
+      walk(model.subModelParts);
+      const meta = {
+        variable: resolved.fField.variable,
+        origin: resolved.origin,
+        normal: resolved.nrm,
+        referencePoint: resolved.referencePoint ?? null,
+        fComponents: resolved.fField.components,
+        hasMoment: Boolean(resolved.mField),
+        mComponents: resolved.mField?.components ?? 1,
+        parts: paths,
+        wanted: resolved.wantedParts ?? null,
+      };
+      const f = resolved.fField;
+      const m = resolved.mField;
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        f.ids,
+        f.values,
+        m ? m.ids : new Int32Array(0),
+        m ? m.values : new Float64Array(0)
+      );
+      try {
+        for (const pe of partEntries) handle.addPart(pe.id, pe.elements);
+        for (const b of model.blocks) {
+          if (b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const raw = JSON.parse(handle.resultJson()) as SectionResultantReport | null;
+        if (!raw) return undefined;
+        return raw;
+      } finally {
+        try {
+          handle.free();
         } catch {
           /* a trapped handle stays borrowed */
         }

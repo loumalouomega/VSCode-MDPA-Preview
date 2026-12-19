@@ -59,7 +59,7 @@ import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, ref
 import { linearize } from "./linearize";
 import { refineModel } from "./refineMesh";
 import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
-import { simplexifyModel } from "./simplexify";
+import { simplexifyModel } from "./simplexifyHost";
 import { cropModel, CropParams } from "./cropMesh";
 import {
   fieldCalcModel,
@@ -93,7 +93,8 @@ import { curvatureModel, gaussBonnetResidual, CurvatureParams, CURVATURE_DUAL_AR
 import { projectToCadModel, describeProjectToCad, ProjectToCadParams } from "./projectCad";
 import { shrinkwrapModel, sobolevDeformModel, describeInverted, ShrinkwrapParams, SobolevParams } from "./deform";
 import { compareFieldModel, CompareFieldParams, CORRESPONDENCES, Correspondence } from "./meshCompare";
-import { markComponentsModel, MarkComponentsParams } from "./splitComponents";
+import { markComponentsModel } from "./splitComponentsHost";
+import { MarkComponentsParams } from "./splitComponents";
 import {
   surfaceRemeshModel,
   volumeMeshModel,

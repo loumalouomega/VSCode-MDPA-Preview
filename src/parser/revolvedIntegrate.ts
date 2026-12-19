@@ -46,13 +46,12 @@ export function nodalRevolvedWeights(radii: number[], size: number): number[] {
 
 const KIND_OF_FIELD: Record<string, EntityKind> = { Elemental: "Elements", Conditional: "Conditions" };
 
-export async function integrateRevolved(
-  model: MdpaModel,
-  variables: string[],
-  axisIn: unknown
-): Promise<FieldIntegral[]> {
-  const axis = parseRevolveAxis(axisIn);
-  // Axis "y": r = x (coordinate 0); axis "x": r = y (coordinate 1).
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface RevolvedIntegrateKernel {
+  integrate(model: MdpaModel, variables: string[], axis: RevolveAxis): FieldIntegral[];
+}
+
+function validateRevolvedModel(model: MdpaModel, axis: RevolveAxis): void {
   const rOff = axis === "y" ? 0 : 1;
   let maxAbs = 1;
   for (let i = 0; i < model.coords.length; i++) maxAbs = Math.max(maxAbs, Math.abs(model.coords[i]));
@@ -72,6 +71,29 @@ export async function integrateRevolved(
       throw new Error("revolveAbout needs a planar xy mesh; this mesh has volume cells, so a revolved integral is not defined.");
     }
   }
+}
+
+export function integrateRevolved(
+  model: MdpaModel,
+  variables: string[],
+  axisIn: unknown,
+  kernel?: RevolvedIntegrateKernel
+): Promise<FieldIntegral[]> {
+  if (!kernel) return integrateRevolvedTs(model, variables, axisIn);
+  const axis = parseRevolveAxis(axisIn);
+  validateRevolvedModel(model, axis);
+  return Promise.resolve(kernel.integrate(model, variables, axis));
+}
+
+export async function integrateRevolvedTs(
+  model: MdpaModel,
+  variables: string[],
+  axisIn: unknown
+): Promise<FieldIntegral[]> {
+  const axis = parseRevolveAxis(axisIn);
+  validateRevolvedModel(model, axis);
+  // Axis "y": r = x (coordinate 0); axis "x": r = y (coordinate 1).
+  const rOff = axis === "y" ? 0 : 1;
 
   const wanted = variables.map((v) => v.trim()).filter((v) => v.length > 0);
   const fields: FieldData[] = model.fields.filter(

@@ -36,15 +36,16 @@ import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds
 import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlines";
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
-import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
+import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
+import { TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
-  SectionResultantOptions,
-  SectionResultantReport,
-  StressLinearizationParams,
-  StressLinearizationReport,
-} from "./parser/sectionResultant";
+  type SectionResultantOptions,
+  type SectionResultantReport,
+  type StressLinearizationParams,
+  type StressLinearizationReport,
+} from "./parser/sectionResultantHost";
 import {
   combineLoadCases,
   computeLoadEnvelope,

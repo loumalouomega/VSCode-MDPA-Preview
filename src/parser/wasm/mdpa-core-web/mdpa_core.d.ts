@@ -1,6 +1,24 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmCompareField {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(components: number, atol: number, rtol: number, a_ids: Int32Array | number[], a_values: Float64Array | number[], b_ids: Int32Array | number[], b_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmConnectedComponents {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    componentsJson(): string;
+    elementIds(): Int32Array;
+    finish(fragment_fraction: number): void;
+    looseNodes(): number;
+    constructor(node_ids: Int32Array | number[]);
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -157,6 +175,28 @@ export class WasmMdpaWriter {
     setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
 }
 
+export class WasmMeshCompare {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(side: number, index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(side: number, index: number, node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, a_node_ids: Int32Array | number[], a_coords: Float32Array | number[], b_node_ids: Int32Array | number[], b_coords: Float32Array | number[], atol: number, rtol: number);
+    resultJson(): string;
+}
+
+export class WasmMeshNormals {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    centroids(): Float64Array;
+    finish(): void;
+    inconsistentIds(): Int32Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    normals(): Float64Array;
+    statsJson(): string;
+}
+
 /**
  * Solver element-quality kernels (Phase 2). One node table, many blocks.
  */
@@ -235,6 +275,16 @@ export class WasmParsedMdpa {
     subpartIds(flat_idx: number): Int32Array;
 }
 
+export class WasmPartMeasures {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -252,6 +302,18 @@ export class WasmPlyResult {
     metaJson(): string;
 }
 
+export class WasmPolyhedronDecompose {
+    free(): void;
+    [Symbol.dispose](): void;
+    addedParentOffsets(): Int32Array;
+    addedParentsFlat(): Int32Array;
+    addedPoints(): Float64Array;
+    constructor(data: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], points: Float64Array | number[], dim: number, first_new_index: number);
+    skippedRows(): number;
+    tetRow(): Int32Array;
+    tets(): Int32Array;
+}
+
 /**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
@@ -267,6 +329,45 @@ export class WasmQuadraticBuilder {
     newIds(): Int32Array;
     constructor(node_ids: Int32Array | number[], node_count: number, coords: Float32Array | number[], next_id: number);
     parents(): Int32Array;
+}
+
+export class WasmRevolvedIntegrate {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(kind: number, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmSectionResultant {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path_id: number, element_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], f_ids: Int32Array | number[], f_values: Float64Array | number[], m_ids: Int32Array | number[], m_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmSimplexify {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], property_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockMetaJson(): string;
+    blockPropertyIds(index: number): Int32Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    constructor(meta_json: string);
+    producedSimplices(): number;
+    replicateField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[]): number;
+    replicateIds(kind: number, ids: Int32Array | number[]): Int32Array;
+    skippedJson(): string;
+    splitCells(): number;
 }
 
 /**
@@ -303,6 +404,23 @@ export class WasmStlResult {
     solidEntityIds(idx: number): Int32Array;
 }
 
+export class WasmStressError {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(name: string, stride: number, count: number, entity_ids: Int32Array | number[], property_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(group_id: number, element_ids: Int32Array | number[]): void;
+    elementIds(): Int32Array;
+    energyError(): number;
+    finish(): void;
+    flaggedIds(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], disp_ids: Int32Array | number[], disp_values: Float64Array | number[], disp_components: number);
+    numEvaluated(): number;
+    numSkipped(): number;
+    relativeErrorPercent(): number;
+    strainEnergyNorm(): number;
+    values(): Float64Array;
+}
+
 /**
  * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
  */
@@ -327,6 +445,21 @@ export class WasmSurfaceTris {
     addBlock(volume: boolean, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): void;
     finish(volume_only: boolean): Uint32Array;
     constructor(node_ids: Int32Array | number[]);
+}
+
+export class WasmTensorInvariants {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cylindricalBuffer(): Float64Array;
+    finish(): void;
+    glyphAxes(): Float32Array;
+    glyphCount(): number;
+    glyphPoints(): Float32Array;
+    glyphValues(): Float32Array;
+    invariantBuffer(k: number): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
 /**
@@ -416,6 +549,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
+    readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
@@ -425,17 +560,26 @@ export interface InitOutput {
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmeshcompare_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmeshnormals_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmmodalmass_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjplywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpartmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
+    readonly __wbg_wasmstresserror_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
@@ -446,6 +590,14 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly wasmcomparefield_resultJson: (a: number) => [number, number];
+    readonly wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmconnectedcomponents_componentsJson: (a: number) => [number, number];
+    readonly wasmconnectedcomponents_elementIds: (a: number) => any;
+    readonly wasmconnectedcomponents_finish: (a: number, b: number) => void;
+    readonly wasmconnectedcomponents_looseNodes: (a: number) => number;
+    readonly wasmconnectedcomponents_new: (a: number, b: number) => number;
     readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
     readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
     readonly wasmdisplaybuilder_finish: (a: number) => void;
@@ -513,6 +665,18 @@ export interface InitOutput {
     readonly wasmmdpawriter_buildBytes: (a: number) => any;
     readonly wasmmdpawriter_new: (a: number, b: number) => [number, number, number];
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmeshcompare_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmmeshcompare_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
+    readonly wasmmeshcompare_finish: (a: number) => void;
+    readonly wasmmeshcompare_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+    readonly wasmmeshcompare_resultJson: (a: number) => [number, number];
+    readonly wasmmeshnormals_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmmeshnormals_centroids: (a: number) => any;
+    readonly wasmmeshnormals_finish: (a: number) => void;
+    readonly wasmmeshnormals_inconsistentIds: (a: number) => any;
+    readonly wasmmeshnormals_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmmeshnormals_normals: (a: number) => any;
+    readonly wasmmeshnormals_statsJson: (a: number) => [number, number];
     readonly wasmmetricsmesh_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
     readonly wasmmetricsmesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmmodalmass_block: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
@@ -541,16 +705,52 @@ export interface InitOutput {
     readonly wasmparsedmdpa_metaJson: (a: number) => [number, number, number, number];
     readonly wasmparsedmdpa_nodeIds: (a: number) => any;
     readonly wasmparsedmdpa_subpartIds: (a: number, b: number) => any;
+    readonly wasmpartmeasures_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmpartmeasures_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmpartmeasures_finish: (a: number) => void;
+    readonly wasmpartmeasures_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmpartmeasures_resultJson: (a: number) => [number, number];
     readonly wasmplyresult_blockConnectivity: (a: number, b: number) => any;
     readonly wasmplyresult_blockEntityIds: (a: number, b: number) => any;
     readonly wasmplyresult_coords: (a: number) => any;
     readonly wasmplyresult_fieldValues: (a: number, b: number) => any;
     readonly wasmplyresult_metaJson: (a: number) => [number, number];
+    readonly wasmpolyhedrondecompose_addedParentOffsets: (a: number) => any;
+    readonly wasmpolyhedrondecompose_addedParentsFlat: (a: number) => any;
+    readonly wasmpolyhedrondecompose_addedPoints: (a: number) => any;
+    readonly wasmpolyhedrondecompose_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly wasmpolyhedrondecompose_skippedRows: (a: number) => number;
+    readonly wasmpolyhedrondecompose_tetRow: (a: number) => any;
+    readonly wasmpolyhedrondecompose_tets: (a: number) => any;
     readonly wasmquadraticbuilder_convertBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly wasmquadraticbuilder_midCoords: (a: number) => any;
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmquadraticbuilder_newIds: (a: number) => any;
     readonly wasmquadraticbuilder_parents: (a: number) => any;
+    readonly wasmrevolvedintegrate_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmrevolvedintegrate_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmrevolvedintegrate_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmrevolvedintegrate_finish: (a: number) => void;
+    readonly wasmrevolvedintegrate_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmrevolvedintegrate_resultJson: (a: number) => [number, number];
+    readonly wasmsectionresultant_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmsectionresultant_addPart: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsectionresultant_finish: (a: number) => void;
+    readonly wasmsectionresultant_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
+    readonly wasmsectionresultant_resultJson: (a: number) => [number, number];
+    readonly wasmsimplexify_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmsimplexify_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmsimplexify_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmsimplexify_blockMetaJson: (a: number) => [number, number];
+    readonly wasmsimplexify_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmsimplexify_fieldIds: (a: number, b: number) => any;
+    readonly wasmsimplexify_fieldValues: (a: number, b: number) => any;
+    readonly wasmsimplexify_new: (a: number, b: number) => [number, number, number];
+    readonly wasmsimplexify_producedSimplices: (a: number) => number;
+    readonly wasmsimplexify_replicateField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly wasmsimplexify_replicateIds: (a: number, b: number, c: number, d: number) => any;
+    readonly wasmsimplexify_skippedJson: (a: number) => [number, number];
+    readonly wasmsimplexify_splitCells: (a: number) => number;
     readonly wasmskinextractor_addSurfaceBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmskinextractor_addVolumeBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmskinextractor_finish: (a: number) => number;
@@ -565,6 +765,18 @@ export interface InitOutput {
     readonly wasmstlresult_metaJson: (a: number) => [number, number];
     readonly wasmstlresult_solidConnectivity: (a: number, b: number) => any;
     readonly wasmstlresult_solidEntityIds: (a: number, b: number) => any;
+    readonly wasmstresserror_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmstresserror_addPart: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstresserror_elementIds: (a: number) => any;
+    readonly wasmstresserror_energyError: (a: number) => number;
+    readonly wasmstresserror_finish: (a: number) => void;
+    readonly wasmstresserror_flaggedIds: (a: number) => any;
+    readonly wasmstresserror_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+    readonly wasmstresserror_numEvaluated: (a: number) => number;
+    readonly wasmstresserror_numSkipped: (a: number) => number;
+    readonly wasmstresserror_relativeErrorPercent: (a: number) => number;
+    readonly wasmstresserror_strainEnergyNorm: (a: number) => number;
+    readonly wasmstresserror_values: (a: number) => any;
     readonly wasmsurfacedefects_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmsurfacedefects_boundaryEdges: (a: number) => any;
     readonly wasmsurfacedefects_degenerateFaces: (a: number) => any;
@@ -575,6 +787,16 @@ export interface InitOutput {
     readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmsurfacetris_finish: (a: number, b: number) => any;
     readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly wasmtensorinvariants_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmtensorinvariants_cylindricalBuffer: (a: number) => any;
+    readonly wasmtensorinvariants_finish: (a: number) => [number, number];
+    readonly wasmtensorinvariants_glyphAxes: (a: number) => any;
+    readonly wasmtensorinvariants_glyphCount: (a: number) => number;
+    readonly wasmtensorinvariants_glyphPoints: (a: number) => any;
+    readonly wasmtensorinvariants_glyphValues: (a: number) => any;
+    readonly wasmtensorinvariants_invariantBuffer: (a: number, b: number) => any;
+    readonly wasmtensorinvariants_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmtensorinvariants_setField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_build: (a: number) => [number, number];

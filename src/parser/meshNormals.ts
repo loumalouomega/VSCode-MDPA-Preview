@@ -50,6 +50,11 @@ export interface MeshNormals {
   degenerate: number;
 }
 
+/** Runtime-agnostic kernel seam (roadmap item 87): the Rust/WASM builder implements this. */
+export interface MeshNormalsKernel {
+  compute(model: MdpaModel): MeshNormals;
+}
+
 /** Newell's method: robust for non-planar quads, and gives area-weighted length. */
 function newellNormal(coords: Float32Array, poly: number[]): [number, number, number] {
   let nx = 0;
@@ -78,7 +83,11 @@ function newellNormal(coords: Float32Array, poly: number[]): [number, number, nu
  * what remains is the skin — the same rule `surfaceTriangles` uses, which is
  * what makes the arrows readable instead of a solid block of them.
  */
-export function computeMeshNormals(model: MdpaModel): MeshNormals {
+export function computeMeshNormals(model: MdpaModel, kernel?: MeshNormalsKernel): MeshNormals {
+  return kernel ? kernel.compute(model) : computeMeshNormalsTs(model);
+}
+
+export function computeMeshNormalsTs(model: MdpaModel): MeshNormals {
   const idToIndex = nodeIndexMap(model);
   /** Polygons to emit, with the cell they came from. */
   const polys: { poly: number[]; entityId: number }[] = [];

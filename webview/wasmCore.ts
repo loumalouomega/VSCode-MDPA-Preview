@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { displayKernel, isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { displayKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
+import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -16,6 +16,8 @@ import { MeshSizeResult, computeMeshSize } from "../src/parser/meshSize";
 import { SurfaceDefects, surfaceDefects } from "../src/parser/surfaceDefects";
 import { IsoSurfaceResult, computeIsoSurface } from "../src/parser/isoSurface";
 import { PickScreenLabelsOptions, ScreenLabelPick, TileRect, pickScreenLabels } from "../src/parser/render/labelLayout";
+import { computeMeshNormals, type MeshNormals } from "../src/parser/meshNormals";
+import { computePartMeasures, type MeasureOptions, type PartMeasures } from "../src/parser/partMeasures";
 
 void initWasm; // default export is the async initializer we deliberately do not use
 
@@ -249,4 +251,18 @@ export function createScreenLabelPickerStreamW(totalValues: number): ScreenLabel
     console.warn("[mdpa-core] label picker stream unavailable, using TypeScript:", err instanceof Error ? err.message : err);
     return null;
   }
+}
+
+export function computeMeshNormalsW(model: MdpaModel): MeshNormals {
+  return guarded(
+    () => computeMeshNormals(model, meshNormalsKernel(WasmMeshNormals as unknown as MeshNormalsCtor)),
+    () => computeMeshNormals(model)
+  );
+}
+
+export function computePartMeasuresW(model: MdpaModel, options: MeasureOptions = {}): PartMeasures {
+  return guarded(
+    () => computePartMeasures(model, options, partMeasuresKernel(WasmPartMeasures as unknown as PartMeasuresCtor)),
+    () => computePartMeasures(model, options)
+  );
 }

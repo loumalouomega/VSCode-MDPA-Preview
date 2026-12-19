@@ -36,8 +36,21 @@ export interface ComponentsResult {
   looseNodes: number;
 }
 
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface ConnectedComponentsKernel {
+  compute(model: MdpaModel, fragmentFraction: number): ComponentsResult;
+}
+
 /** Connected components of the mesh's Elements (cells sharing a node are connected). */
-export function connectedComponents(model: MdpaModel, fragmentFraction = 0.01): ComponentsResult {
+export function connectedComponents(
+  model: MdpaModel,
+  fragmentFraction = 0.01,
+  kernel?: ConnectedComponentsKernel
+): ComponentsResult {
+  return kernel ? kernel.compute(model, fragmentFraction) : connectedComponentsTs(model, fragmentFraction);
+}
+
+export function connectedComponentsTs(model: MdpaModel, fragmentFraction = 0.01): ComponentsResult {
   const index = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) index.set(model.nodeIds[i], i);
   const parent = new Int32Array(model.nodeCount);
@@ -127,8 +140,8 @@ export interface MarkComponentsResult {
 }
 
 /** Writes each Element's component index (0 = the largest) as an Elemental field. */
-export function markComponentsModel(model: MdpaModel, params: MarkComponentsParams = {}): MarkComponentsResult {
-  const r = connectedComponents(model, params.fragmentFraction ?? 0.01);
+export function markComponentsModel(model: MdpaModel, params: MarkComponentsParams = {}, kernel?: ConnectedComponentsKernel): MarkComponentsResult {
+  const r = connectedComponents(model, params.fragmentFraction ?? 0.01, kernel);
   const sizes = r.components.map((c) => c.elements);
   if (r.components.length <= 1) return { model, components: r.components.length, isolated: 0, looseNodes: r.looseNodes, sizes };
   const variable = params.output ?? COMPONENT_VARIABLE;
@@ -177,12 +190,12 @@ const MAX_FIELD_GROUPS = 1000;
 
 const safe = (s: string): string => s.replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^_+|_+$/g, "") || "group";
 
-export function splitModel(model: MdpaModel, spec: SplitSpec): SplitResult {
+export function splitModel(model: MdpaModel, spec: SplitSpec, kernel?: ConnectedComponentsKernel): SplitResult {
   const warnings: string[] = [];
   let looseNodes = 0;
   const raw: { key: string; ids: number[]; isolated?: boolean }[] = [];
   if (spec.by === "component") {
-    const r = connectedComponents(model, spec.fragmentFraction ?? 0.01);
+    const r = connectedComponents(model, spec.fragmentFraction ?? 0.01, kernel);
     looseNodes = r.looseNodes;
     for (const c of r.components) raw.push({ key: `component_${c.index}`, ids: c.elementIds, isolated: c.isolated });
   } else if (spec.by === "type") {

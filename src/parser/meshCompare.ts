@@ -164,8 +164,57 @@ const PART_LISTS: [string, (p: SubModelPart) => ArrayLike<number>][] = [
   ["constraints", (p) => p.constraintIds],
 ];
 
+/** Numeric statistics from a field comparison kernel (the dimension/shape checks stay in TS). */
+export interface FieldCompareStats {
+  compared: number;
+  onlyInAIds: number;
+  onlyInBIds: number;
+  maxAbs: number;
+  worstId?: number;
+  meanAbs: number;
+  rms: number;
+  maxRel: number;
+  exceeding: number;
+  exact: boolean;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface FieldCompareKernel {
+  compareFields(a: FieldData, b: FieldData, atol: number, rtol: number): FieldCompareStats;
+}
+
 /** Row difference statistics between two fields' shared ids; a vector row's difference is its Euclidean norm. */
-export function compareFieldData(a: FieldData, b: FieldData, atol: number, rtol: number): FieldComparison {
+export function compareFieldData(
+  a: FieldData,
+  b: FieldData,
+  atol: number,
+  rtol: number,
+  kernel?: FieldCompareKernel
+): FieldComparison {
+  if (!kernel) return compareFieldDataTs(a, b, atol, rtol);
+  const base: FieldComparison = {
+    kind: a.kind,
+    variable: a.variable,
+    components: a.components,
+    compared: 0,
+    onlyInAIds: 0,
+    onlyInBIds: 0,
+    maxAbs: 0,
+    meanAbs: 0,
+    rms: 0,
+    maxRel: 0,
+    exceeding: 0,
+    exact: true,
+  };
+  if (a.components !== b.components) return { ...base, shapeMismatch: { a: a.components, b: b.components } };
+  const dimCheck = checkCompatible(a, b);
+  if (dimCheck.status === "mismatch") return { ...base, dimensionMismatch: { a: dimCheck.a, b: dimCheck.b } };
+  if (dimCheck.status === "unverified") base.dimensionNote = dimCheck.note;
+  const stats = kernel.compareFields(a, b, atol, rtol);
+  return { ...base, ...stats };
+}
+
+export function compareFieldDataTs(a: FieldData, b: FieldData, atol: number, rtol: number): FieldComparison {
   const base: FieldComparison = {
     kind: a.kind,
     variable: a.variable,
@@ -243,7 +292,7 @@ export function compareFieldData(a: FieldData, b: FieldData, atol: number, rtol:
   return base;
 }
 
-export function compareMeshes(a: MdpaModel, b: MdpaModel, opts: CompareOptions = {}): MeshComparison {
+export function compareMeshesTs(a: MdpaModel, b: MdpaModel, opts: CompareOptions = {}): MeshComparison {
   const atol = opts.atol ?? 0;
   const rtol = opts.rtol ?? 0;
   const messages: string[] = [];
@@ -386,6 +435,74 @@ export function compareMeshes(a: MdpaModel, b: MdpaModel, opts: CompareOptions =
     fieldsWithin = false;
   }
 
+  if (nodes.onlyInA || nodes.onlyInB) {
+    messages.push(`${nodes.onlyInA} node id(s) only in A and ${nodes.onlyInB} only in B — the two meshes do not share an id space there.`);
+  }
+  const verdict: MeshComparison["verdict"] =
+    structureExact && fieldsExact ? "identical" : structureWithin && fieldsWithin ? "equal within tolerance" : "different";
+  return { verdict, nodes, entities, blocks, subModelParts, fields, messages };
+}
+
+/** The structural half of a mesh comparison, produced by either kernel. */
+export interface MeshStructuralResult {
+  nodes: MeshComparison["nodes"];
+  entities: Record<EntityKind, EntityComparison>;
+  blocks: MeshComparison["blocks"];
+  subModelParts: MeshComparison["subModelParts"];
+  structureExact: boolean;
+  structureWithin: boolean;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface MeshCompareKernel extends FieldCompareKernel {
+  compareMesh(a: MdpaModel, b: MdpaModel, atol: number, rtol: number): MeshStructuralResult;
+}
+
+export function compareMeshes(
+  a: MdpaModel,
+  b: MdpaModel,
+  opts: CompareOptions = {},
+  kernel?: MeshCompareKernel
+): MeshComparison {
+  if (!kernel) return compareMeshesTs(a, b, opts);
+  const atol = opts.atol ?? 0;
+  const rtol = opts.rtol ?? 0;
+  const messages: string[] = [];
+  const structural = kernel.compareMesh(a, b, atol, rtol);
+  const { nodes, entities, blocks, subModelParts } = structural;
+  let structureExact = structural.structureExact;
+  let structureWithin = structural.structureWithin;
+
+  const fields: FieldComparison[] = [];
+  const keyOf = (f: FieldData): string => `${f.kind}:${f.variable}`;
+  const fa = new Map(a.fields.map((f) => [keyOf(f), f]));
+  const fb = new Map(b.fields.map((f) => [keyOf(f), f]));
+  let fieldsExact = true;
+  let fieldsWithin = true;
+  for (const [key, f] of fa) {
+    const g = fb.get(key);
+    if (!g) {
+      fields.push({ kind: f.kind, variable: f.variable, onlyIn: "A", components: f.components, compared: 0, onlyInAIds: f.ids.length, onlyInBIds: 0, maxAbs: 0, meanAbs: 0, rms: 0, maxRel: 0, exceeding: 0, exact: false });
+      fieldsExact = false;
+      fieldsWithin = false;
+      continue;
+    }
+    const r = compareFieldData(f, g, atol, rtol, kernel);
+    fields.push(r);
+    if (r.shapeMismatch || r.dimensionMismatch || r.onlyInAIds || r.onlyInBIds) {
+      fieldsExact = false;
+      fieldsWithin = false;
+    } else {
+      if (!r.exact) fieldsExact = false;
+      if (r.exceeding > 0) fieldsWithin = false;
+    }
+  }
+  for (const [key, g] of fb) {
+    if (fa.has(key)) continue;
+    fields.push({ kind: g.kind, variable: g.variable, onlyIn: "B", components: g.components, compared: 0, onlyInAIds: 0, onlyInBIds: g.ids.length, maxAbs: 0, meanAbs: 0, rms: 0, maxRel: 0, exceeding: 0, exact: false });
+    fieldsExact = false;
+    fieldsWithin = false;
+  }
   if (nodes.onlyInA || nodes.onlyInB) {
     messages.push(`${nodes.onlyInA} node id(s) only in A and ${nodes.onlyInB} only in B — the two meshes do not share an id space there.`);
   }

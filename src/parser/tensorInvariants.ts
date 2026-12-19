@@ -450,14 +450,20 @@ function entityPositions(
   return out;
 }
 
-/**
- * Computes derived scalar invariant fields (and optional cylindrical tensor
- * components and principal-direction glyphs) from a tensor field on `model`.
- */
-export function computeTensorInvariants(
+export interface ResolvedTensorInvariants {
+  kind: "Nodal" | "Elemental" | "Conditional";
+  src: FieldData;
+  layout: TensorLayout;
+  shear: TensorShear;
+  invariants: TensorInvariant[];
+  prefix: string;
+}
+
+/** Validates the source/layout/spec and resolves the defaults shared by both kernels. */
+export function resolveTensorInvariantsParams(
   model: MdpaModel,
   params: TensorInvariantsParams
-): TensorInvariantsResult {
+): ResolvedTensorInvariants {
   const kind = params.kind ?? "Nodal";
   const src = model.fields.find((f) => f.kind === kind && f.variable === params.variable);
   if (!src) {
@@ -475,10 +481,100 @@ export function computeTensorInvariants(
     const err = validateTensorSpec({ layout, invariant: inv, shear });
     if (err) throw new Error(err);
   }
+  const ix = layoutIndices(layout);
+  const width = layoutWidth(layout);
+  if (width !== undefined && src.components !== width) {
+    throw new Error(`Tensor layout ${layout} needs a ${width}-component field; this field has ${src.components}.`);
+  }
+  for (const i of [ix.xx, ix.yy, ix.zz, ix.xy, ix.yz, ix.xz]) {
+    if (i !== undefined && i >= src.components) {
+      throw new Error(`Tensor component index ${i} is outside this ${src.components}-component field.`);
+    }
+  }
+  return { kind, src, layout, shear, invariants, prefix: params.prefix ?? `${src.variable}_` };
+}
+
+export interface TensorInvariantsKernelOutput {
+  invariantValues: Float64Array[];
+  cylindricalValues?: Float64Array;
+  principalGlyphs?: PrincipalGlyphData;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface TensorInvariantsKernel {
+  compute(model: MdpaModel, params: TensorInvariantsParams): TensorInvariantsKernelOutput;
+}
+
+function assembleTensorResult(
+  model: MdpaModel,
+  resolved: ResolvedTensorInvariants,
+  params: TensorInvariantsParams,
+  out: TensorInvariantsKernelOutput
+): TensorInvariantsResult {
+  const { kind, src, invariants, prefix } = resolved;
+  let outModel = model;
+  const createdFields: FieldData[] = [];
+  const attach = (f: FieldData) => {
+    createdFields.push(f);
+    const fields = outModel.fields.filter((x) => !(x.kind === f.kind && x.variable === f.variable));
+    fields.push(f);
+    outModel = { ...outModel, fields };
+  };
+  if (out.cylindricalValues) {
+    attach({
+      kind,
+      variable: `${prefix}CYL`,
+      components: 6,
+      ids: new Int32Array(src.ids),
+      values: out.cylindricalValues,
+      ...(src.dimensions ? { dimensions: src.dimensions } : {}),
+    });
+  }
+  for (let k = 0; k < invariants.length; k++) {
+    const inv = invariants[k];
+    const dims = scaledDimensions(src.dimensions, invariantUnitPower(inv));
+    attach({
+      kind,
+      variable: `${prefix}${inv}`,
+      components: 1,
+      ids: new Int32Array(src.ids),
+      values: out.invariantValues[k],
+      ...(dims ? { dimensions: dims } : {}),
+    });
+  }
+  const principalGlyphs: PrincipalGlyphData | undefined = params.includePrincipalGlyphs ? out.principalGlyphs : undefined;
+  return {
+    model: outModel,
+    fields: createdFields,
+    ...(principalGlyphs ? { principalGlyphs } : {}),
+    summary: createdFields.map((f) => f.variable).join(", "),
+  };
+}
+
+/**
+ * Computes derived scalar invariant fields (and optional cylindrical tensor
+ * components and principal-direction glyphs) from a tensor field on `model`.
+ */
+export function computeTensorInvariants(
+  model: MdpaModel,
+  params: TensorInvariantsParams,
+  kernel?: TensorInvariantsKernel
+): TensorInvariantsResult {
+  if (!kernel) return computeTensorInvariantsTs(model, params);
+  const resolved = resolveTensorInvariantsParams(model, params);
+  const out = kernel.compute(model, params);
+  return assembleTensorResult(model, resolved, params, out);
+}
+
+export function computeTensorInvariantsTs(
+  model: MdpaModel,
+  params: TensorInvariantsParams
+): TensorInvariantsResult {
+  const resolved = resolveTensorInvariantsParams(model, params);
+  const { kind, src, layout, shear, invariants, prefix } = resolved;
 
   const n = src.ids.length;
   const w = src.components;
-  const prefix = params.prefix ?? `${src.variable}_`;
   const needPositions = Boolean(params.cylindrical || params.includePrincipalGlyphs);
   const positions = needPositions ? entityPositions(model, kind, src.ids) : undefined;
 
@@ -594,7 +690,8 @@ export function computeTensorInvariants(
  */
 export function resolveDerivedTensorForProbe(
   model: MdpaModel,
-  variable: string
+  variable: string,
+  kernel?: TensorInvariantsKernel
 ): { model: MdpaModel; variable: string } {
   if (model.fields.some((f) => f.kind === "Nodal" && f.variable === variable)) {
     return { model, variable };
@@ -612,7 +709,7 @@ export function resolveDerivedTensorForProbe(
         kind: "Nodal",
         invariants: [inv],
         prefix: `${base}_`,
-      });
+      }, kernel);
       return { model: res.model, variable: derivedName };
     }
   }

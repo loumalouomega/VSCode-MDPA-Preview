@@ -237,6 +237,125 @@ export interface WasmLabelPickerHandle {
   free(): void;
 }
 
+interface WasmSectionResultantHandle {
+  addPart(pathId: number, elementIds: Int32Array): void;
+  addBlock(count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmRevolvedIntegrateHandle {
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array): void;
+  addField(kind: number, variable: string, components: number, ids: Int32Array, values: Float64Array): void;
+  addBlock(index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmCompareFieldHandle {
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmMeshCompareHandle {
+  addBlock(side: number, index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(
+    side: number,
+    index: number,
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmStressErrorHandle {
+  addPart(groupId: number, elementIds: Int32Array): void;
+  addBlock(name: string, stride: number, count: number, entityIds: Int32Array, propertyIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  elementIds(): Int32Array;
+  values(): Float64Array;
+  flaggedIds(): Int32Array;
+  relativeErrorPercent(): number;
+  energyError(): number;
+  strainEnergyNorm(): number;
+  numEvaluated(): number;
+  numSkipped(): number;
+  free(): void;
+}
+
+interface WasmPolyhedronDecomposeHandle {
+  tets(): Int32Array;
+  tetRow(): Int32Array;
+  addedPoints(): Float64Array;
+  addedParentsFlat(): Int32Array;
+  addedParentOffsets(): Int32Array;
+  skippedRows(): number;
+  free(): void;
+}
+
+interface WasmSimplexifyHandle {
+  addBlock(index: number, entityIds: Int32Array, propertyIds: Int32Array, connectivity: Int32Array): void;
+  splitCells(): number;
+  producedSimplices(): number;
+  blockMetaJson(): string;
+  skippedJson(): string;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  replicateIds(kind: number, ids: Int32Array): Int32Array;
+  replicateField(kind: number, components: number, ids: Int32Array, values: Float64Array): number;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  free(): void;
+}
+
+interface WasmTensorInvariantsHandle {
+  setField(ids: Int32Array, values: Float64Array): void;
+  addBlock(blockKind: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  invariantBuffer(k: number): Float64Array;
+  cylindricalBuffer(): Float64Array;
+  glyphPoints(): Float32Array;
+  glyphAxes(): Float32Array;
+  glyphValues(): Float32Array;
+  glyphCount(): number;
+  free(): void;
+}
+
+interface WasmConnectedComponentsHandle {
+  addBlock(count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(fragmentFraction: number): void;
+  componentsJson(): string;
+  elementIds(): Int32Array;
+  looseNodes(): number;
+  free(): void;
+}
+
+interface WasmPartMeasuresHandle {
+  addBlock(kind: number, vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array, geometryIds: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmMeshNormalsHandle {
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  centroids(): Float64Array;
+  normals(): Float64Array;
+  inconsistentIds(): Int32Array;
+  statsJson(): string;
+  free(): void;
+}
+
 interface WasmSurfaceTrisHandle {
   addBlock(volume: boolean, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): void;
   finish(volumeOnly: boolean): Uint32Array;
@@ -269,6 +388,66 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Section-force/moment resultant builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSectionResultant?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fIds: Int32Array,
+    fValues: Float64Array,
+    mIds: Int32Array,
+    mValues: Float64Array
+  ) => WasmSectionResultantHandle;
+  /** Axisymmetric field integration builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRevolvedIntegrate?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmRevolvedIntegrateHandle;
+  /** Shared-id field comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCompareField?: new (
+    components: number,
+    atol: number,
+    rtol: number,
+    aIds: Int32Array,
+    aValues: Float64Array,
+    bIds: Int32Array,
+    bValues: Float64Array
+  ) => WasmCompareFieldHandle;
+  /** Structural mesh comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMeshCompare?: new (
+    metaJson: string,
+    aNodeIds: Int32Array,
+    aCoords: Float32Array,
+    bNodeIds: Int32Array,
+    bCoords: Float32Array,
+    atol: number,
+    rtol: number
+  ) => WasmMeshCompareHandle;
+  /** Structural stress-error recovery builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmStressError?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    dispIds: Int32Array,
+    dispValues: Float64Array,
+    dispComponents: number
+  ) => WasmStressErrorHandle;
+  /** Polyhedron fan decomposition builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPolyhedronDecompose?: new (
+    data: Int32Array,
+    faceOffsets: Int32Array,
+    cellOffsets: Int32Array,
+    points: Float64Array,
+    dim: number,
+    firstNewIndex: number
+  ) => WasmPolyhedronDecomposeHandle;
+  /** Simplexification/replication builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSimplexify?: new (metaJson: string) => WasmSimplexifyHandle;
+  /** Tensor-invariant/cylindrical/glyph builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTensorInvariants?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmTensorInvariantsHandle;
+  /** Connected-components union-find builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmConnectedComponents?: new (nodeIds: Int32Array) => WasmConnectedComponentsHandle;
+  /** Cell/part measurement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPartMeasures?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPartMeasuresHandle;
+  /** Face-normal/winding pass (roadmap item 87 follow-up); absent in older builds. */
+  WasmMeshNormals?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMeshNormalsHandle;
   /** Surface-defect walk (roadmap item 87, Phase 3d); absent in older builds. */
   WasmSurfaceDefects?: new (nodeIds: Int32Array, coords: Float32Array) => WasmSurfaceDefectsHandle;
   /** Boundary triangles for the STL/OBJ/PLY writers (roadmap item 87, Phase 3d); absent in older builds. */

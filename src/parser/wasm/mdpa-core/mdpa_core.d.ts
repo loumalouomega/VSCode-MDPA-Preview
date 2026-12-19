@@ -1,6 +1,24 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmCompareField {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(components: number, atol: number, rtol: number, a_ids: Int32Array | number[], a_values: Float64Array | number[], b_ids: Int32Array | number[], b_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmConnectedComponents {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    componentsJson(): string;
+    elementIds(): Int32Array;
+    finish(fragment_fraction: number): void;
+    looseNodes(): number;
+    constructor(node_ids: Int32Array | number[]);
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -157,6 +175,28 @@ export class WasmMdpaWriter {
     setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
 }
 
+export class WasmMeshCompare {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(side: number, index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(side: number, index: number, node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, a_node_ids: Int32Array | number[], a_coords: Float32Array | number[], b_node_ids: Int32Array | number[], b_coords: Float32Array | number[], atol: number, rtol: number);
+    resultJson(): string;
+}
+
+export class WasmMeshNormals {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    centroids(): Float64Array;
+    finish(): void;
+    inconsistentIds(): Int32Array;
+    constructor(node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    normals(): Float64Array;
+    statsJson(): string;
+}
+
 /**
  * Solver element-quality kernels (Phase 2). One node table, many blocks.
  */
@@ -235,6 +275,16 @@ export class WasmParsedMdpa {
     subpartIds(flat_idx: number): Int32Array;
 }
 
+export class WasmPartMeasures {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -252,6 +302,18 @@ export class WasmPlyResult {
     metaJson(): string;
 }
 
+export class WasmPolyhedronDecompose {
+    free(): void;
+    [Symbol.dispose](): void;
+    addedParentOffsets(): Int32Array;
+    addedParentsFlat(): Int32Array;
+    addedPoints(): Float64Array;
+    constructor(data: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], points: Float64Array | number[], dim: number, first_new_index: number);
+    skippedRows(): number;
+    tetRow(): Int32Array;
+    tets(): Int32Array;
+}
+
 /**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
@@ -267,6 +329,45 @@ export class WasmQuadraticBuilder {
     newIds(): Int32Array;
     constructor(node_ids: Int32Array | number[], node_count: number, coords: Float32Array | number[], next_id: number);
     parents(): Int32Array;
+}
+
+export class WasmRevolvedIntegrate {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(kind: number, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmSectionResultant {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path_id: number, element_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], f_ids: Int32Array | number[], f_values: Float64Array | number[], m_ids: Int32Array | number[], m_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
+export class WasmSimplexify {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], property_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockMetaJson(): string;
+    blockPropertyIds(index: number): Int32Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    constructor(meta_json: string);
+    producedSimplices(): number;
+    replicateField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[]): number;
+    replicateIds(kind: number, ids: Int32Array | number[]): Int32Array;
+    skippedJson(): string;
+    splitCells(): number;
 }
 
 /**
@@ -303,6 +404,23 @@ export class WasmStlResult {
     solidEntityIds(idx: number): Int32Array;
 }
 
+export class WasmStressError {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(name: string, stride: number, count: number, entity_ids: Int32Array | number[], property_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(group_id: number, element_ids: Int32Array | number[]): void;
+    elementIds(): Int32Array;
+    energyError(): number;
+    finish(): void;
+    flaggedIds(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], disp_ids: Int32Array | number[], disp_values: Float64Array | number[], disp_components: number);
+    numEvaluated(): number;
+    numSkipped(): number;
+    relativeErrorPercent(): number;
+    strainEnergyNorm(): number;
+    values(): Float64Array;
+}
+
 /**
  * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
  */
@@ -327,6 +445,21 @@ export class WasmSurfaceTris {
     addBlock(volume: boolean, corners: number, faces: Int32Array | number[], stride: number, connectivity: Int32Array | number[], count: number): void;
     finish(volume_only: boolean): Uint32Array;
     constructor(node_ids: Int32Array | number[]);
+}
+
+export class WasmTensorInvariants {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cylindricalBuffer(): Float64Array;
+    finish(): void;
+    glyphAxes(): Float32Array;
+    glyphCount(): number;
+    glyphPoints(): Float32Array;
+    glyphValues(): Float32Array;
+    invariantBuffer(k: number): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
 /**

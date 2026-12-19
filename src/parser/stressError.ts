@@ -401,10 +401,16 @@ function strainToStress(
   return [sxx, syy, szz, G * gxy, G * gyz, G * gxz];
 }
 
-export function estimateStressErrorModel(
-  model: MdpaModel,
-  params: StressErrorParams
-): StressErrorResult {
+export interface ResolvedStressErrorParams {
+  disp: FieldData;
+  materials: Map<number, ElasticMaterial>;
+  planeStrain: boolean;
+  cornerShareThreshold: number;
+  output: string;
+}
+
+/** Validates the displacement field, materials and options shared by both kernels. */
+export function resolveStressErrorParams(model: MdpaModel, params: StressErrorParams): ResolvedStressErrorParams {
   const disp = model.fields.find(
     (f) => f.kind === "Nodal" && f.variable === params.variable
   );
@@ -434,9 +440,93 @@ export function estimateStressErrorModel(
     }
   }
 
-  const planeStrain = params.planeStrain ?? false;
-  const cornerShareThreshold = params.cornerShareThreshold ?? 0.05;
-  const output = params.output?.trim() || "STRESS_ERROR";
+  return {
+    disp,
+    materials,
+    planeStrain: params.planeStrain ?? false,
+    cornerShareThreshold: params.cornerShareThreshold ?? 0.05,
+    output: params.output?.trim() || "STRESS_ERROR",
+  };
+}
+
+export interface StressErrorKernelOutput {
+  ids: Int32Array;
+  values: Float64Array;
+  relativeErrorPercent: number;
+  energyError: number;
+  strainEnergyNorm: number;
+  numEvaluated: number;
+  numSkipped: number;
+  flaggedCornerCells: number[];
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface StressErrorKernel {
+  compute(model: MdpaModel, resolved: ResolvedStressErrorParams): StressErrorKernelOutput;
+}
+
+function assembleStressErrorResult(
+  model: MdpaModel,
+  params: StressErrorParams,
+  resolved: ResolvedStressErrorParams,
+  out: StressErrorKernelOutput
+): StressErrorResult {
+  const { output, cornerShareThreshold } = resolved;
+  const { relativeErrorPercent, energyError, strainEnergyNorm, numEvaluated, numSkipped, flaggedCornerCells } = out;
+  let advice: string;
+  if (relativeErrorPercent < 10) {
+    advice = "Well resolved (< 10 %, SimWB).";
+  } else if (relativeErrorPercent <= 15) {
+    advice = "Moderate discretisation error (10–15 %, SimWB).";
+  } else {
+    advice = "High discretisation error (> 15 %, SimWB); consider refining high-error regions.";
+  }
+  if (flaggedCornerCells.length > 0) {
+    advice += ` ${flaggedCornerCells.length} cell(s) carry >= ${Math.round(cornerShareThreshold * 100)}% of total error (e.g. #${flaggedCornerCells.slice(0, 5).join(", #")}); note that a sharp inside corner never converges (SimWB).`;
+  }
+  const fields = model.fields.filter((f) => !(f.kind === "Elemental" && f.variable === output));
+  fields.push({
+    kind: "Elemental",
+    variable: output,
+    components: 1,
+    numericType: "float",
+    provenance: `stressError(${params.variable}, eta=${relativeErrorPercent.toFixed(2)}%, skipped=${numSkipped})`,
+    ids: out.ids,
+    values: out.values,
+  });
+  const summary =
+    `Relative energy-norm error ${relativeErrorPercent.toFixed(2)}% on ${numEvaluated} element(s)` +
+    ` (${numSkipped} skipped). ${advice}`;
+  return {
+    model: { ...model, fields, diagnostics: [] },
+    output,
+    relativeErrorPercent,
+    energyError,
+    strainEnergyNorm,
+    numEvaluated,
+    numSkipped,
+    flaggedCornerCells,
+    advice,
+    summary,
+  };
+}
+
+export function estimateStressErrorModel(
+  model: MdpaModel,
+  params: StressErrorParams,
+  kernel?: StressErrorKernel
+): StressErrorResult {
+  if (!kernel) return estimateStressErrorModelTs(model, params);
+  const resolved = resolveStressErrorParams(model, params);
+  const out = kernel.compute(model, resolved);
+  return assembleStressErrorResult(model, params, resolved, out);
+}
+
+export function estimateStressErrorModelTs(
+  model: MdpaModel,
+  params: StressErrorParams
+): StressErrorResult {
+  const { disp, materials, planeStrain, cornerShareThreshold, output } = resolveStressErrorParams(model, params);
 
   const nodeIndex = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
