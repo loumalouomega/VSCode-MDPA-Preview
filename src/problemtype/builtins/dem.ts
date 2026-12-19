@@ -151,7 +151,7 @@ function demMaterialsDocument(ctx: GenContext): JsonObject {
     }
     const variables: JsonObject = {};
     for (const f of law.variables) {
-      if (cluster && (f.id === "clusterShape" || f.id === "clusterFile")) continue;
+      if (cluster && (f.id === "clusterShape" || f.id === "clusterFile" || f.id === "breakableCluster")) continue;
       variables[f.id] = m.values[f.id] !== undefined ? m.values[f.id] : fieldDefault(f);
     }
     if (cluster) {

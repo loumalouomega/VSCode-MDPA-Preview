@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { solverArgv } from '../problemtype/threadControl';
-import { monitoredMainScript, CONVERGENCE_ADAPTERS } from '../problemtype/mainKratosTemplate';
+import { monitoredMainScript, CONVERGENCE_ADAPTERS, GENERIC_CONVERGENCE_ADAPTER, genericMonitoredMainScript } from '../problemtype/mainKratosTemplate';
+import { buoyancy } from '../problemtype/builtins/buoyancy';
+import { conjugateHeatTransfer } from '../problemtype/builtins/conjugateHeatTransfer';
 import { parseCaseJson } from '../problemtype/caseFile';
 import { defaultCaseState } from '../problemtype/api';
 import { structural } from '../problemtype/builtins/structural';
@@ -31,4 +33,14 @@ test('explicit output-process settings survive case serialization and generation
   const model = parseMdpa('Begin Nodes\n1 0 0 0\n2 1 0 0\n3 0 1 0\n4 0 0 1\nEnd Nodes\nBegin Elements Element3D4N\n1 0 1 2 3 4\nEnd Elements\n');
   const generated = await generateCase(structural, model, parsed, 'mesh');
   assert.deepEqual(JSON.parse(generated.projectParameters).output_processes, state.outputProcesses);
+});
+
+test('coupled and user-defined drivers name their convergence adapters', async () => {
+  assert.ok(monitoredMainScript('buoyancy').includes(CONVERGENCE_ADAPTERS.buoyancy));
+  assert.ok(monitoredMainScript('buoyancy').includes('fluid_thermal_solvers'));
+  assert.ok(monitoredMainScript('conjugateHeatTransfer').includes(CONVERGENCE_ADAPTERS.conjugateHeatTransfer));
+  assert.ok(monitoredMainScript('conjugateHeatTransfer').includes('temperature_coupling'));
+  assert.ok(genericMonitoredMainScript().includes(GENERIC_CONVERGENCE_ADAPTER));
+  assert.ok((await buoyancy.mainScript({} as never)).includes(CONVERGENCE_ADAPTERS.buoyancy));
+  assert.ok((await conjugateHeatTransfer.mainScript({} as never)).includes(CONVERGENCE_ADAPTERS.conjugateHeatTransfer));
 });

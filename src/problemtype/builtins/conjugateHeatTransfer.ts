@@ -36,6 +36,7 @@ import type {
 import { buoyancy } from "./buoyancy";
 import { convectionDiffusion } from "./convectionDiffusion";
 import { prefixFields, unprefixValues } from "./common";
+import { monitoredMainScript } from "../mainKratosTemplate";
 
 const S = "s_";
 const FLUID_MODEL_PART = "FluidModelPart";
@@ -191,6 +192,7 @@ function toFluidThermal(process: JsonObject): JsonObject {
 }
 
 export const conjugateHeatTransfer = defineProblemtype(decl, {
+  mainScript: () => monitoredMainScript("conjugateHeatTransfer"),
   buildProcess: (cond, a, ctx) => {
     if (cond.id === fluidInterface.id || cond.id === solidInterface.id) return undefined;
     if (cond.id.startsWith(S)) {

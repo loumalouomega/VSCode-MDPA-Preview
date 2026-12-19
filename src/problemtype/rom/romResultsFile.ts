@@ -44,6 +44,7 @@ export function readRomResults(caseDir: string): RomResults {
   out.hromElements = npy("HROM_ElementIds.npy");
   out.hromConditions = npy("HROM_ConditionIds.npy");
   out.hromElementWeights = npy("HROM_ElementWeights.npy");
+  out.hromConditionWeights = npy("HROM_ConditionWeights.npy");
   try {
     const parsed = parseRomProgress(fs.readFileSync(path.join(caseDir, ROM_PROGRESS), "utf8"));
     out.progress = parsed.records;

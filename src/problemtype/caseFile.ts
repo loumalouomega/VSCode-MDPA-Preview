@@ -416,6 +416,11 @@ export function monitorsFilePath(meshFsPath: string): string {
   return `${sidecarBase(meshFsPath)}.kratosmonitors.json`;
 }
 
+/** The solver-live monitor stream the generated driver appends beside the case. */
+export function liveMonitorsFilePath(meshFsPath: string): string {
+  return path.join(path.dirname(path.resolve(meshFsPath)), "kkss-live-monitors-v1.jsonl");
+}
+
 /** The latest run's status record: `<stem>.kratosrun.json`. */
 export function runFilePath(meshFsPath: string): string {
   return `${sidecarBase(meshFsPath)}.kratosrun.json`;

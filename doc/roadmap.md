@@ -40,7 +40,7 @@ The 21.2.0 release leaves the API and live format inventory unchanged (lean 98 r
 
 Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job compares the declared range against `npm view @meshioplusplus/wasm version` and files or updates one issue when the latest release falls outside it. It reports rather than acts, because a major bump needs classification, routing and re-audit rather than a version-bump PR.
 
-**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives`, `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), eleven structural CAE readers (former item 15), `subdivide` and other polyhedral-output operations (item 10), and the read-only result readers whose steps cannot be enumerated without a full read.
+**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives`, `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), eleven structural CAE readers (former item 15), `subdivide` and other polyhedral-output operations (former item 10; their adoption was not part of that work), and the read-only result readers whose steps cannot be enumerated without a full read.
 
 **KKSS embedding follow-up:** KKSS copies this extension's `dist/meshio` tree beside its application and MCP bundles. Mesh owns the staged-runtime contract and artifact checks for MCP, meshio++ loaders/WASM variants, and the MMG worker/WASM pair; KKSS copies the artifacts into its layout and repeats its shared CAD/mesh and MMG operations after a lockfile change. Keep runtime separation an explicit response to a demonstrated conflict. The MCP half is `npm run check:staged`; the provider/Electron half is in item 2.
 
@@ -54,16 +54,10 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | Improve the UI and unify it with CAD-Preview | Ready (cross-repo parts blocked) |
 | 2 | Run expensive meshio++ work in cancellable workers | Ready; host acceptance blocked |
 | 74 | One design layer shared with CAD-Preview and KKSS | Blocked — CAD-Preview/KKSS |
-| 10 | Curved high-order and native polyhedral fidelity | Ready (upstream-blocked parts) |
 | 11 | Optional Python companion for datasets and surrogate results | Blocked — external companion build |
-| 15 | Future multilanguage support | Blocked — browser/host |
-| 16 | Coupled problemtypes (FSI, CoSimulation) | Blocked — Kratos run |
-| 17 | Solver-live monitors and solver-captured convergence fixtures | Blocked — Kratos run |
-| 18 | Verify the ROM and Structural Optimization problemtypes against a Kratos run | Blocked — Kratos run |
 | 19 | Plotting: unmet budgets and packaged acceptance | Blocked — browser/host |
 | 32 | MPI/Trilinos and CoSimIO generator variants | Blocked — Kratos run |
 | 63 | Quality metrics a solver cares about | Blocked — CAD-Preview/KKSS |
-| 69 | Particle-method problemtypes: DEM and MPM | Blocked — Kratos run |
 | 77 | Optimization and ROM options left out “until asked” | Blocked upstream (thermal primal) |
 
 Retired items whose remaining acceptance checks are still open are listed once in the [Verification queue](#verification-queue), grouped by blocker; items with an active section above carry their acceptance runs in the section.
@@ -102,15 +96,6 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 Admission criterion: useful extension-level capabilities that build on the integrated kernel and existing document/run infrastructure.
 
-### 10. Curved high-order and native polyhedral fidelity — L
-
-**State:** Ready · **MCP:** faithful read/write and explicit tessellation/export (`mesh_derive` `tessellate`, `mesh_info` `polyhedra`); viewport tessellation alone is UI-only.
-
-**What remains:** the upstream-blocked half of OpenFOAM polyhedral transfer — meshio++'s reader reorders volume types before polyhedron buckets, which needs a per-cell source index from upstream before nonuniform fields on mixed meshes can be transferred (today those fields are skipped on read with a diagnostic, and in-place geometry field writes on a mixed case are kept rather than risk permuted rows); and evaluating `subdivide`/`agglomerate` as adopting operations only after native polyhedral rendering and export are complete — they stay deliberately unoffered until then. OpenFOAM polyhedral output itself delivered 2026-12-17: single-region export folds through meshio++ (faces, patches, zones and one field row per polyhedron), in-place Save preserves a surviving side channel and rewrites tetrahedra with a diagnostic when an edit dropped it, and the native decomposed writer treats a polyhedron as one indivisible cell (a splitting re-partition refuses by name).
-
-**Evidence:** curved display subdivision, explicit tessellation export with `SOURCE_ENTITY_ID`, the polyhedral side channel (`.vtu` fold-back, Inspect naming, `mesh_info` counts) and meshio++ polyhedral export to MED/CGNS/Exodus/EnSight all delivered by 2026-12-14 (`curvedDisplay.test.ts`, `polyhedralExport.test.ts`); display subdivision never reaches a writer, pinned by test. Edited-child field transfer (volume-weighted mean, diagnosed, identical on the TS and Rust/WASM VTU writers) and the browser-verified Inspect polyhedron line (`check-polyhedron-inspect.mjs` over `fixtures/vtk/polyhedron_cube.vtu`) delivered 2026-12-16. OpenFOAM polyhedral output (folded export, patches/zones/field rows, in-place preservation, atomic decomposed cells) delivered 2026-12-17 (`polyhedralExport.test.ts`, `openfoamFieldWrite.test.ts`, `openfoamOwnership.test.ts`).
-
-**Done when:** curved shared faces remain watertight, high-order node ordering is checked per format, display subdivision never silently replaces original cells on save, and a polyhedron round-trips through one meshio++ writer with its faces and cell field intact.
 
 ### 11. Optional Python companion for datasets and surrogate results — L
 
@@ -122,43 +107,15 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **Done when:** a capability the WASM package lacks is discoverable with its version, missing dependencies are reported by name, large datasets stream, and predicted fields are labelled separately from solver output.
 
-### 15. Future multilanguage support — L
 
-**State:** Blocked — browser/host · **Depends on:** item 1's shared vocabulary settling first · **MCP:** unchanged — localisation is presentation, and MCP staying English is part of this item's acceptance.
 
-**What remains:** re-run the Chromium pseudo-locale check after the 2026-12-14 string increments (it ran green 2026-12-11, before them); decide further documentation languages beyond the completed Spanish guide (62/62 pages) and Spanish reference pages; native-speaker review of the shipped translations is outstanding. Parser-originated messages stay untranslated by decision (they are also MCP error text, which remains English); host notifications, webview chrome/panels, manifest strings (`package.nls*`) and configuration descriptions are catalogued and guarded by tests (`manifestNls.test.ts`, `runtimeI18n.test.ts`).
 
-**Done when:** VS Code's display language selects the catalogue with per-key English fallback, the pseudo-locale build passes in dark, light and high-contrast themes at 176 px with no clipped control, CSV/XLSX/recipes/sidecars/MCP output are byte-identical across locales, and every documentation page states its translation status and links to its English source.
-
-### 16. Coupled problemtypes (FSIApplication, CoSimulationApplication) — M
-
-**State:** Blocked — Kratos run · **MCP:** `problemtype_list`/`problemtype_describe`, `case_validate`/`case_generate`, and `case_run`/`case_status`/`case_convergence` share the builders, refusal rules and coupling records.
-
-**What remains:** the acceptance run — a small 2D wall-style FSI case, and the same case through CoSimulation (weak, then strong with ALE), run to `vtk_output` through the existing Run path where FSIApplication, CoSimulationApplication, MappingApplication and MeshMovingApplication are installed, with its convergence records captured as fixtures (with item 17's captured runs); and per-solver output attribution, telling the fluid and structure outputs apart in an isolated run folder (the isolated run workspaces delivered with former item 6 are the related machinery). Every document key was read from Kratos master and its tests on 2026-10-15, not from a run, so the first run is a check of the generated files. Out of scope until a fixture proves them: CoSimIO and external solvers, MPI/Trilinos variants (item 32), embedded FSI, and the IBQN/randomized-SVD accelerators.
-
-**Done when:** both coupled cases run to completion, their recorded coupling iterations read correctly through `case_convergence`, and each solver's output is attributable without opening both folders by hand.
-
-### 17. Solver-live monitors and solver-captured convergence fixtures — M
-
-**State:** Blocked — Kratos run · **Depends on:** item 16's acceptance run for the coupling records · **MCP:** `case_monitors` and `case_convergence` read the live tables through the same adapters; the server never owns a run and reports `orphaned`/`detached` rather than inventing an exit code or a verdict.
-
-**What remains:** solver-written live monitors (point and surface monitors written by the solver itself at their own interval, independent of the VTK output cadence, through a supported Kratos output process or a generated hook in the `MainKratos.py` template, read back through the same `case_monitors` contract — never inferred from a log line); at least one converged, one divergent and one killed run captured from a real solver to replace or complement the hand-written files in `src/test/fixtures/convergence/`; and adapters beyond the built-ins (user-defined problemtypes and the Buoyancy and Conjugate Heat Transfer coupled problemtypes write nothing until they gain one; the Structural Optimization and ROM problemtypes gain none until item 18's runs are checked). The post-run half shipped earlier (convergence history read side, saved monitors evaluated over saved frames, authoring from Inspect and MCP; host flow verified 2026-10-27, and the per-field, coordinate, region and strain-gauge authoring variants verified under packaged VS Code on 2026-12-18).
-
-**Done when:** a live monitor of a running case matches the same quantity evaluated from its saved frames at the frames both have, the captured fixtures reproduce the documented verdicts, and an unsupported adapter reports unavailable with the reason, never a value.
-
-### 18. Verify the ROM and Structural Optimization problemtypes against a Kratos run — M
-
-**State:** Blocked — Kratos run · **MCP:** no new tool; the same readers serve both sides.
-
-**What remains:** confirm the cooperative stop routes against a real solver (optimization's `kkss_optimization_stop` process factory import and `Finalize` after the exception leaving a well-formed summary; ROM's stop check in the customized `KeepAdvancingSolutionLoop` and the partial-database summary); the design-field naming (`<model_part_full_name>_0` → `<prefix>_<rank>_<step>.vtm` grouping, and where `Optimization_Results/` is written); the SIMP and thickness projection keys and the shape control's filter/damping settings, one run per control; the ROM driver's document updates (`UpdateProjectParameters`/`UpdateMaterialParametersFile` ordering, materials file restoration, and where `RomParameters.json`, the singular values and the HROM ids/weights land); and solver-captured fixtures for `src/test/fixtures/optimization/` and a ROM `rom_data/` folder (both hand-written to the documented formats today). Item 77's later slices depend on this verification.
-
-**Done when:** one optimization case per control type and one ROM case per physics run to completion through the existing Run path, a Stop of each finalizes cleanly and reads `stopped`/partial, and the progress panel, Kratos Runs rows and `case_optimization`/`case_rom` either report the captured files unchanged or the readers are corrected with the captured files committed as fixtures.
 
 ### 19. Plotting: unmet budgets and packaged acceptance — M–L
 
 **State:** Blocked — browser/host · **Depends on:** item 2 · **MCP:** extend the existing plotting/run tools through the same host implementation; presentation-only changes remain exempt.
 
-**What remains:** the Node-level budgets met on 2026-10-16 (`npm run bench:plot`, 1M-row table) are not yet measured inside VS Code, Remote-SSH or the webview — reproducible end-to-end memory, latency, responsiveness and cancellation measurements for million-row tables and large mesh/history inputs, including filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not extension-host or remote-filesystem budgets; no real desktop VS Code, Remote-SSH or KKSS session was available); caching for run-bound and table sources (deliberately uncached today), a cheaper validity check than the stat shortcut for companions, resampling, and large-data measurements (retained fixed snapshots used by profile following must never silently change or reread disk); a user-supplied legacy-evidence import format for importing legacy runs (never infer past ownership by hashing current bytes or matching paths, frame indices or entity IDs); and native polyhedral faces for exterior-boundary extraction, with item 10.
+**What remains:** the Node-level budgets met on 2026-10-16 (`npm run bench:plot`, 1M-row table) are not yet measured inside VS Code, Remote-SSH or the webview — reproducible end-to-end memory, latency, responsiveness and cancellation measurements for million-row tables and large mesh/history inputs, including filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not extension-host or remote-filesystem budgets; no real desktop VS Code, Remote-SSH or KKSS session was available); caching for run-bound and table sources (deliberately uncached today), a cheaper validity check than the stat shortcut for companions, resampling, and large-data measurements (retained fixed snapshots used by profile following must never silently change or reread disk); a user-supplied legacy-evidence import format for importing legacy runs (never infer past ownership by hashing current bytes or matching paths, frame indices or entity IDs); and native polyhedral faces for exterior-boundary extraction (former item 10).
 
 **Done when:** the budgets pass in a real and a Remote-SSH-style session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
@@ -182,17 +139,10 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
 
-### 69. Particle-method problemtypes: DEM and MPM — L
-
-**State:** Blocked — Kratos run · **MCP:** the standard problemtype tools and the `mesh_derive` `particleSeed` kind.
-
-**What remains:** solver acceptance runs for every delivered increment (DEM inlet clusters and custom `.clu` files, pre-placed clusters, the DEM builtin; MPM increments 1–6 — body/grid documents, slip boundary and coupling-interface conditions, axisymmetric and UP formulations, hyperelastic/fluid laws and the Hencky Mohr–Coulomb plastic family), all currently Node-tested only because no importable `DEMApplication`/`MPMApplication` exists in this environment; and the laws deferred with reason — Borja–Cam-Clay and Johnson–Cook (further parameter sets, no pinned material fixture; Johnson–Cook is explicit-only per its header) and the Hencky perfect-plastic von Mises family — each needs its own probe and a pinned fixture before authoring.
-
-**Done when:** GiDInterface's reference DEM and MPM examples generate byte-comparable solver input apart from documented differences and run to completion, particles colour by velocity and radius in the viewer, and an unavailable application is reported by `checkInstall` before generation.
 
 ### 77. Optimization and ROM options left out “until asked” — M
 
-**State:** Blocked upstream (thermal primal) · **Depends on:** item 18's solver verification · **MCP:** `case_generate`/`case_optimization`/`case_rom` take the options through the state.
+**State:** Blocked upstream (thermal primal) · **Depends on:** former item 18's solver verification (passed 2026-12-19) · **MCP:** `case_generate`/`case_optimization`/`case_rom` take the options through the state.
 
 **What remains:** a thermal primal for the optimization problemtype is blocked upstream — the probe recorded under item 33 (2026-12-14) found the pinned OptimizationApplication's analysis-based responses are structural-only (`strain_energy`, `stress`, `partition_interface_stress`), so there is no thermal objective response to optimize against; revisit when upstream adds a thermal response type. Coupled-solver ANN modes remain from slice 3's list. Delivered in this item: the shape control's `mesh_moving_analysis` (slice 1, 2026-12-14) and the ANN/RBF-enhanced ROM decoders with dependency probing (slice 3, 2026-12-14); their solver acceptance passed 2026-12-19 through `scripts/verify-optimization-rom/run.mjs` — against Kratos 10.4.4, a shape optimization with mesh motion lowered mass 3925 → 3576.084475 kg over 2 iterations with no inverted design frames (worst shape ratio 0.8887), the same step with design-surface-only motion inverted 6 elements in frame 2, and requests for missing MeshMovingApplication and TensorFlow were refused by name; against a current Kratos master build with RBF support, the RBF-enhanced Galerkin ROM trained 6 samples (14 runs, 6 ROM dofs, `projectionStrategy: "galerkin_rbf"`, singular values written, `RBF-PROM` training logged, 6 ROM output folders). The older ShapeOptimizationApplication stays out permanently — Kratos' own optimization application supersedes it (see Non-goals).
 
@@ -205,12 +155,6 @@ Admission: an L-sized, multi-phase change to how the extension is built rather t
 ## Verification queue
 
 Acceptance checks for items whose code has shipped but whose final verification needs a solver run, a real browser/host session, or another repository. An item leaves this queue (and its number stays retired) when its check passes or is recorded as failed with a follow-up item opened under a new number. Items with active sections above carry their runs in their sections and are not repeated here.
-
-### Blocked — Kratos run
-
-- **69** — DEM/MPM solver runs per application (item 69 above).
-
-### Blocked — browser/host
 
 ### Blocked — CAD-Preview/KKSS
 
@@ -225,14 +169,14 @@ Acceptance checks for items whose code has shipped but whose final verification 
 Standing exclusions. Each says what would change our mind; where a narrower version is now worth doing, it names the item that recovers it. Resolved exclusions and superseded decisions are archived in [Roadmap notes](./roadmap-notes.md) rather than repeated here.
 
 - **Output times as a list of ranges.** Closed 2026-11-23 (former item 79) after probing the pinned Kratos sources: `OutputController` supports only `step`/`time` with one interval, and several output processes write the union of their frames, so exact ranges would need a new output process in Kratos, not a case option. *Would change our mind:* an upstream output process that accepts a list of times or ranges.
-- **Run progress or convergence inferred from solver stdout.** Progress comes from `vtk_output/` and convergence from solver-published records (`kkss-convergence-v2.jsonl`), never from log lines; a parsed line that changes between Kratos versions would turn into a wrong verdict silently. *Would change our mind:* nothing for verdicts. Narrower versions that respect the rule: monitors refreshed from written frames (former item 26), item 17 (solver-written monitors) and former item 70 (terminal runs tracked through the records their driver writes).
+- **Run progress or convergence inferred from solver stdout.** Progress comes from `vtk_output/` and convergence from solver-published records (`kkss-convergence-v2.jsonl`), never from log lines; a parsed line that changes between Kratos versions would turn into a wrong verdict silently. *Would change our mind:* nothing for verdicts. Narrower versions that respect the rule: monitors refreshed from written frames (former item 26), former item 17 (solver-written monitors) and former item 70 (terminal runs tracked through the records their driver writes).
 - **Adopting meshio++'s returned mesh for operations whose round trip is lossy.** Measured against `@meshioplusplus/wasm 20.1.0` on 2026-12-01 and recorded in `meshCapabilities.ts` (`fidelity.operationFidelity`, the source of truth): `adaptVolume`, `optimizeVolume`, `remesh` and `remeshVolume` drop cell carriers or regions and stay in `ADOPTING_OPS` (`adoptMeshioMesh`), while map-preserving ops (`repair`, `flipNormals`, `removeIslands`, `deviationRegions`, `tessellate`, `decimate`) and the native/oracle ops (`smooth`, `reorder`, `refine`, `mergeNodes`, `linearize`/`simplexify`) are unaffected. Tier 0 re-measures this table at each bump.
 - **`runPipeline` for history-carrying batches.** Evaluated 2026-12-14 and not adopted: it is single-shot file-to-file with no intermediate meshes or cancel handle, so it cannot checkpoint between ops for undo and partial completion (see [Roadmap notes](./roadmap-notes.md)). It remains appropriate for history-free conversion chains, which `mesh_convert` already covers.
 - **Python-only meshio++ capabilities advertised as bundled.** Point budgets, proximity graphs, PMSH/Zarr/CAE/USD time-series exports and PhysicsNeMo inference are not in the WASM build; they are reachable only through item 11's optional companion, and `mesh_capabilities` names the backend that provides each one. *Would change our mind:* a WASM binding for one of them.
 - **Readers gated on vendor libraries the WASM build cannot link** (`vtx` needs ADIOS2, `szplt` needs TecIO). *Would change our mind:* a dependency-free or freely redistributable path.
 - **Routing `medit_sol` as a mesh.** A SolAtVertices file carries values with no geometry, so it would open as nothing; the companion rule delivered under former item 75 (a `.sol`/`.solb` read as fields of its sibling `.mesh`, vertex counts matching exactly) is the supported path, and a `.sol` with no mesh beside it stays unopenable.
-- **`agglomerate`, `subdivide` and other polyhedral-output operations** stay unoffered until item 10's native polyhedral path admits them; **`retagRegions`** stays unrouted because SubModelParts keep no native region tags; **`fitPrimitives`** is exposed as the `mesh_fit_primitives` report only, not an editing operation.
-- **Solvers and coupling outside Kratos's own applications.** CoSimIO and non-Kratos participants, embedded FSI, and the IBQN/randomized-SVD accelerators stay out until a fixture proves them (items 16 and 32); the older ShapeOptimizationApplication stays out because Kratos' own optimization application supersedes it (item 77). Structural contact, thermo-mechanical coupling, DEM and MPM are Kratos' own applications and were never excluded, only absent: contact (former item 55) and thermo-mechanical (former item 68) are verified and ship, while DEM/MPM (item 69) still queues acceptance runs.
+- **`agglomerate`, `subdivide` and other polyhedral-output operations** stay unoffered: former roadmap item 10's native polyhedral path deliberately did not adopt them, and they remain a standing decision; **`retagRegions`** stays unrouted because SubModelParts keep no native region tags; **`fitPrimitives`** is exposed as the `mesh_fit_primitives` report only, not an editing operation.
+- **Solvers and coupling outside Kratos's own applications.** CoSimIO and non-Kratos participants, embedded FSI, and the IBQN/randomized-SVD accelerators stay out until a fixture proves them (former item 16 and item 32); the older ShapeOptimizationApplication stays out because Kratos' own optimization application supersedes it (item 77). Structural contact, thermo-mechanical coupling, DEM and MPM are Kratos' own applications and were never excluded, only absent: contact (former item 55), thermo-mechanical (former item 68) and DEM/MPM (former item 69) are verified and ship.
 - **A dedicated Bolt pretension condition** is deferred (former item 98, probe recorded 2026-12-14): the paired-opposite-Point-loads route is authorable today, and a dedicated condition would have to synthesize load assignments, which generation cannot do from one card. *Would change our mind:* a generation path that can synthesize assignments from one card.
-- **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (item 15).
+- **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (former item 15).
 - **MCP tools for embedded editors and launchers.** The Flowgraph node editor, the Kratos sidebar, What's New and the command line are ways of reaching capabilities MCP already exposes by path, so they have no headless mirror. Rendering a picture of a view (`view_render`, former item 64) is not such a mirror: no other tool can produce an image, and it drives no editor.

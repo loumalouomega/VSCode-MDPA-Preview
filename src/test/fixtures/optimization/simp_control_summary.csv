@@ -1,0 +1,18 @@
+# Optimization problem ascii output
+# Kratos version: 10.4."4"--0-Release-x86_64
+# Timestamp     : 2026-12-19 14:11:39.478336
+# -----------------------------------------------
+# --------------- Initial values ----------------
+# 	algorithm:
+# 	strain_energy:
+# 		initial_value: 9.495399420e-08
+# ------------ End of initial values ------------
+# -----------------------------------------------
+# ------------ Start of step values -------------
+# Headers:
+#  STEP, algorithm:std_obj_value, algorithm:rel_obj[%], algorithm:abs_obj[%], strain_energy:value
+      0,         9.495399420e-08,      0.000000000e+00,      0.000000000e+00,     9.495399420e-08
+      1,         9.440703515e-08,     -5.760253189e-01,     -5.760253189e-01,     9.440703515e-08
+      2,         9.429159126e-08,     -1.222831511e-01,     -6.976040881e-01,     9.429159126e-08
+      3,         9.418573410e-08,     -1.122657448e-01,     -8.090866625e-01,     9.418573410e-08
+# End of file

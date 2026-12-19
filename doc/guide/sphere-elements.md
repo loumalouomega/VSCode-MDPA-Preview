@@ -14,7 +14,7 @@ Sphere glyphs are scaled in *model* space, so they behave like geometry: they gr
 
 ## Where the radius comes from
 
-**From the mesh, when it has one.** Exodus stores a fixed number of floating-point *attributes* per element — the standard home for a `SPHERE`'s radius — and the extension surfaces one named `RADIUS` as an ordinary `Elemental` field. When such a field is present the sphere rendering turns on **automatically**: that geometry *is* the mesh, not an analysis overlay.
+**From the mesh, when it has one.** Exodus stores a fixed number of floating-point *attributes* per element — the standard home for a `SPHERE`'s radius — and the extension surfaces one named `RADIUS` as an ordinary `Elemental` field. Kratos DEM results carry `RADIUS` as a Nodal field (or inside each GiD `Sphere`/`Circle` element record when `PostRadius` is off); both `Elemental` and Nodal scalar `RADIUS` are read. When such a field is present the sphere rendering turns on **automatically**: that geometry *is* the mesh, not an analysis overlay.
 
 **From a constant, when it does not.** This is the common case — a real peridynamics file routinely declares its particles and no radius whatsoever. The panel suggests one and draws every particle at it: **half the median nearest-neighbour spacing**, so a regular particle lattice renders as spheres that just touch. You can override it.
 
@@ -26,7 +26,7 @@ A mesh with no radius field is *not* switched to spheres on its own — otherwis
 - **Scale** — a multiplier on top of every particle's own radius. Useful for making a sparse cloud legible without editing the data.
 - **Constant radius** — used for particles the `RADIUS` field does not cover (and for all of them when there is no field). Prefilled with the suggestion.
 - **Detail** — sphere tessellation (8 / 16 / 32 / 48), shown only on the experimental VTK-wasm renderer; above ~50 000 particles the panel warns you off the finer settings. The default renderer draws the particles as ray-cast spheres, which are exact at any zoom, so there is nothing to tune. Under Clip a particle is kept or dropped whole according to its centre.
-- **Colour** — **By radius** maps the radii through the usual colormaps and legend, so a graded discretization is readable at a glance. Only offered when the mesh actually has a radius field.
+- **Colour** — **By radius** maps the radii through the usual colormaps and legend, so a graded discretization is readable at a glance. Only offered when the mesh actually has a radius field. While the **Field** panel is open with **Contour** active on a particle mesh, the glyphs are coloured by the selected field component instead (for example `VELOCITY` magnitude or `Z`, with the Field legend and range), so solver-written DEM `.post.bin` results can be read by particle velocity; **By radius** takes precedence when toggled.
 
 While the glyphs are shown, the underlying one-node layers are hidden — they would otherwise draw as points *inside* every sphere. Their visibility is restored when you turn the rendering off.
 
@@ -57,4 +57,4 @@ and `mesh_info` reports a `spheres` section (how many particles, whether they ca
 
 ## A note on Kratos DEM
 
-The rendering is decided by the data, not by a format or a name: any mesh with one-node elements and an `Elemental` `RADIUS` field renders as spheres. A `.mdpa` with a point element block and a `Begin ElementalData RADIUS` block therefore works too. There is no DEM-specific handling beyond that.
+The rendering is decided by the data, not by a format or a name: any mesh with one-node elements and an `Elemental` **or Nodal** scalar `RADIUS` field renders as spheres. A `.mdpa` with a point element block and a `Begin ElementalData RADIUS` or `Begin NodalData RADIUS` block therefore works too. Kratos DEM writes `.post.bin` primary meshes as `Sphere` (3D) or `Circle` (2D) one-node elements with Nodal `VELOCITY`/`RADIUS` results; the native GiD binary reader turns them into ordinary one-node cells and Nodal fields, so the same preview opens DEM output directly. `scripts/screenshots/check-dem-particles.mjs` drives the real webview bundle over the captured `src/test/fixtures/gid-post/dem_spheres.post.bin`: spheres auto-enable (4/4 radii), selecting `VELOCITY` component `Z` in the Field panel with Contour colours one bounced particle against three falling ones across the colormap (`data: -0.491 … 0.510`), and **By radius** switches the glyphs to the radius colormap, with no edit message or page error.

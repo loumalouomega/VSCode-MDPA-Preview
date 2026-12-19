@@ -3,8 +3,95 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { meshCompanionNames } from '../parser/meshFileParser';
 import { meshExtname } from '../parser/meshFormats';
+/** One solver's output slice in a coupled case (roadmap item 16). */
+export interface SolverOutputRow {
+  solver: string;
+  modelParts: string[];
+  folder: string;
+  files: number;
+}
+
 export interface OutputDiscovery {
   results: string[]; companions: string[]; missing: string[]; findings: string[]; unsafe: string[];
+  /** Present only when the case configures outputs for more than one solver (FSI/CoSimulation). */
+  solvers?: SolverOutputRow[];
+}
+
+/** The Kratos Runs tree row for one solver's output. */
+export function solverRowText(solver: string, files: number): string {
+  return `${solver} output — ${files} file${files === 1 ? "" : "s"}`;
+}
+
+function solverLabel(document: string, modelPart: string): string {
+  if (/CFD/i.test(document)) return "Fluid";
+  if (/CSM|Structural/i.test(document)) return "Structure";
+  if (/fluid/i.test(modelPart)) return "Fluid";
+  if (/struct/i.test(modelPart)) return "Structure";
+  return modelPart;
+}
+
+function outputFolder(caseDir: string, value: unknown): { abs: string; rel: string } | undefined {
+  const rel = typeof value === "string" && value.length > 0 ? value : "vtk_output";
+  if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes("..")) return undefined;
+  return { abs: path.resolve(caseDir, rel), rel: rel.split(path.sep).join("/") };
+}
+
+function countModelPartFiles(folder: string, modelPart: string): number {
+  try {
+    return fs.readdirSync(folder, { withFileTypes: true }).filter((entry) => {
+      if (!entry.isFile() || !/\.(?:vtk|vtu|vtp|pvtu|pvtp|pvd)$/i.test(entry.name)) return false;
+      const base = entry.name.replace(/\.[^.]+$/, "");
+      return base === modelPart || base.startsWith(`${modelPart}_`) || base.startsWith(`${modelPart}.`);
+    }).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Attributes coupled-case result files to their solver (roadmap item 16):
+ * reads the generated FSI or CoSimulation output-process documents, maps each
+ * `vtk_output_process` model part to a solver label and counts that model
+ * part's files in its configured output folder. More than one solver must be
+ * configured, so an ordinary single-physics case returns an empty list.
+ */
+export function solverOutputRows(caseDir: string): SolverOutputRow[] {
+  const dir = path.resolve(caseDir);
+  const rows = new Map<string, { modelParts: Set<string>; folders: string[]; files: number }>();
+  for (const document of ["ProjectParameters.json", "ProjectParametersCFD.json", "ProjectParametersCSM.json"]) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fs.readFileSync(path.join(dir, document), "utf8"));
+    } catch {
+      continue;
+    }
+    if (!object(parsed) || !object(parsed.output_processes)) continue;
+    for (const group of Object.values(parsed.output_processes)) {
+      if (!Array.isArray(group)) continue;
+      for (const entry of group) {
+        if (!object(entry)) continue;
+        const module = String(entry.python_module ?? "");
+        if (module !== "vtk_output_process" && module !== "vtu_output_process") continue;
+        const p = object(entry.Parameters) ? entry.Parameters : {};
+        const modelPart = typeof p.model_part_name === "string" ? p.model_part_name : "";
+        if (!modelPart) continue;
+        const folder = outputFolder(dir, p.save_output_files_in_folder === false ? "." : p.output_path);
+        if (!folder) continue;
+        const solver = solverLabel(document, modelPart);
+        const current = rows.get(solver) ?? { modelParts: new Set<string>(), folders: [] as string[], files: 0 };
+        if (!current.modelParts.has(modelPart)) {
+          current.modelParts.add(modelPart);
+          current.files += countModelPartFiles(folder.abs, modelPart);
+        }
+        if (!current.folders.includes(folder.rel)) current.folders.push(folder.rel);
+        rows.set(solver, current);
+      }
+    }
+  }
+  if (rows.size < 2) return [];
+  return [...rows.entries()]
+    .map(([solver, row]) => ({ solver, modelParts: [...row.modelParts].sort(), folder: row.folders[0], files: row.files }))
+    .sort((a, b) => a.solver.localeCompare(b.solver, "en"));
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const inside = (root: string, file: string) => { const rel = path.relative(root, file); return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -74,8 +161,20 @@ export function discoverOutputs(directory: string): OutputDiscovery {
     return true;
   };
   let parameters: Record<string, unknown>;
-  try { parameters = JSON.parse(fs.readFileSync(path.join(root, 'ProjectParameters.json'), 'utf8')); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') parameters = {}; else { out.findings.push(`Output settings unavailable: ${String(error)}`); return out; } }
+  let demParameters: Record<string, unknown> | undefined;
+  const projectFile = path.join(root, 'ProjectParameters.json');
+  const demFile = path.join(root, 'ProjectParametersDEM.json');
+  try { parameters = JSON.parse(fs.readFileSync(projectFile, 'utf8')); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && fs.existsSync(demFile)) {
+      // DEM's solver document is flat (no output_processes): its GiD
+      // postprocess files live in `<problem_name>_Post_Files/`.
+      try { demParameters = JSON.parse(fs.readFileSync(demFile, 'utf8')); parameters = {}; }
+      catch (demError) { out.findings.push(`Output settings unavailable: ${String(demError)}`); return out; }
+    } else if ((error as NodeJS.ErrnoException).code === 'ENOENT') parameters = {};
+    else { out.findings.push(`Output settings unavailable: ${String(error)}`); return out; }
+  }
+  if (demParameters !== undefined && !object(demParameters)) { out.findings.push('Invalid DEM output document.'); return out; }
   if (!object(parameters)) { out.findings.push('Invalid output-process document.'); return out; }
   const specs: { folder: string; pattern: RegExp }[] = [];
   const destination = (value: unknown, fallback: string, extensions: string, isPrefix: boolean) => {
@@ -87,10 +186,20 @@ export function discoverOutputs(directory: string): OutputDiscovery {
     const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/<[^>]+>/g, '.*');
     specs.push({ folder, pattern: new RegExp(`^${escaped}.*\\.(?:${extensions})$`, 'i') });
   };
+  if (demParameters !== undefined) {
+    const problemName = typeof demParameters.problem_name === 'string' ? demParameters.problem_name : '';
+    if (!problemName || path.isAbsolute(problemName) || problemName.split(/[\\/]/).includes('..')) {
+      out.findings.push('DEM output settings name no usable problem_name.');
+    } else {
+      const folder = path.resolve(root, `${problemName}_Post_Files`);
+      const escaped = problemName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (!safe(folder)) return out;
+      specs.push({ folder, pattern: new RegExp(`^${escaped}(?:_[^/\\\\]*)?\\.post\\.bin$`, 'i') });
+    }
   // A multi-stage project (roadmap item 57) holds each stage's output processes
   // in `stages.<name>.stage_settings`; every stage writes its own folder, whose
   // name carries the stage label. It has no top-level output_processes.
-  if (object(parameters.stages) && object(parameters.orchestrator)) {
+  } else if (object(parameters.stages) && object(parameters.orchestrator)) {
     for (const [label, stage] of Object.entries(parameters.stages)) {
       if (!object(stage)) continue;
       const settings = object(stage.stage_settings) ? stage.stage_settings : undefined;
@@ -101,7 +210,7 @@ export function discoverOutputs(directory: string): OutputDiscovery {
         if (!object(entry)) continue;
         const module = String(entry.python_module ?? 'unknown');
         const p = object(entry.Parameters) ? entry.Parameters : {};
-        if (module === 'vtk_output_process') {
+        if (module === 'vtk_output_process' || module === 'mpm_vtk_output_process') {
           found = true;
           destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
         } else out.findings.push(`Unsupported output process in stage ${label}: ${module}.`);
@@ -116,7 +225,7 @@ export function discoverOutputs(directory: string): OutputDiscovery {
       if (!object(entry)) continue;
       const module = String(entry.python_module ?? 'unknown');
       const p = object(entry.Parameters) ? entry.Parameters : {};
-      if (module === 'vtk_output_process') destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
+      if (module === 'vtk_output_process' || module === 'mpm_vtk_output_process') destination(p.save_output_files_in_folder === false ? '.' : p.output_path, 'vtk_output', 'vtk|vtu|vtp|pvtu|pvtp|pvd', false);
       else if (module === 'gid_output_process' || module === 'distributed_gid_output_process') destination(p.output_name, 'kratos', 'post\\.res|post\\.bin|post\\.msh', true);
       else if (['single_mesh_temporal_output_process', 'multiple_mesh_temporal_output_process', 'single_mesh_xdmf_output_process', 'single_mesh_primal_output_process'].includes(module) && /HDF5Application/.test(String(entry.kratos_module))) {
         const io = object(p.file_settings) ? p.file_settings : p;
@@ -161,5 +270,7 @@ export function discoverOutputs(directory: string): OutputDiscovery {
   if (!out.results.length) out.findings.push('No readable configured result entrypoint is available.');
   if (out.missing.length) out.findings.push('Configured output or result companions are missing.');
   if (out.unsafe.length) out.findings.push('Output paths outside the isolated run workspace are unsupported.');
+  const solvers = solverOutputRows(root);
+  if (solvers.length > 0) out.solvers = solvers;
   return out;
 }

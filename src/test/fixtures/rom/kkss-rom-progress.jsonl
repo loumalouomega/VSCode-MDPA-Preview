@@ -1,0 +1,33 @@
+{"event": "start", "index": 1, "label": "FOM_Fit0", "mu": [299052548373.58374], "time": 1797685911.1142938}
+{"event": "end", "index": 1, "label": "FOM_Fit0", "mu": [299052548373.58374], "elapsed": 3.1717112064361572, "time": 1797685914.2860065}
+{"event": "start", "index": 2, "label": "FOM_Fit1", "mu": [198418894910.71924], "time": 1797685914.2891998}
+{"event": "end", "index": 2, "label": "FOM_Fit1", "mu": [198418894910.71924], "elapsed": 3.062134265899658, "time": 1797685917.3513348}
+{"event": "start", "index": 3, "label": "FOM_Fit2", "mu": [114055175147.95065], "time": 1797685917.3541572}
+{"event": "end", "index": 3, "label": "FOM_Fit2", "mu": [114055175147.95065], "elapsed": 2.787870407104492, "time": 1797685920.1420279}
+{"event": "start", "index": 4, "label": "FOM_Fit3", "mu": [230641943030.05933], "time": 1797685920.146702}
+{"event": "end", "index": 4, "label": "FOM_Fit3", "mu": [230641943030.05933], "elapsed": 2.7176952362060547, "time": 1797685922.8643982}
+{"event": "start", "index": 5, "label": "FOM", "mu": null, "time": 1797685922.8673158}
+{"event": "start", "index": 6, "label": "ROM_Fit0", "mu": [299052548373.58374], "time": 1797685923.0601602}
+{"event": "end", "index": 6, "label": "ROM_Fit0", "mu": [299052548373.58374], "elapsed": 2.690277576446533, "time": 1797685925.7504392}
+{"event": "start", "index": 7, "label": "ROM_Fit1", "mu": [198418894910.71924], "time": 1797685925.7590375}
+{"event": "end", "index": 7, "label": "ROM_Fit1", "mu": [198418894910.71924], "elapsed": 3.000650644302368, "time": 1797685928.7596846}
+{"event": "start", "index": 8, "label": "ROM_Fit2", "mu": [114055175147.95065], "time": 1797685928.7656052}
+{"event": "end", "index": 8, "label": "ROM_Fit2", "mu": [114055175147.95065], "elapsed": 2.9970591068267822, "time": 1797685931.7626646}
+{"event": "start", "index": 9, "label": "ROM_Fit3", "mu": [230641943030.05933], "time": 1797685931.769221}
+{"event": "end", "index": 9, "label": "ROM_Fit3", "mu": [230641943030.05933], "elapsed": 2.704305648803711, "time": 1797685934.4735272}
+{"event": "start", "index": 10, "label": "ROM", "mu": [299052548373.58374], "time": 1797685934.4830074}
+{"event": "end", "index": 10, "label": "ROM", "mu": [299052548373.58374], "elapsed": 2.568368434906006, "time": 1797685937.0513768}
+{"event": "start", "index": 11, "label": "ROM", "mu": [198418894910.71924], "time": 1797685937.0568907}
+{"event": "end", "index": 11, "label": "ROM", "mu": [198418894910.71924], "elapsed": 2.2888429164886475, "time": 1797685939.3457341}
+{"event": "start", "index": 12, "label": "ROM", "mu": [114055175147.95065], "time": 1797685939.3520057}
+{"event": "end", "index": 12, "label": "ROM", "mu": [114055175147.95065], "elapsed": 2.248331069946289, "time": 1797685941.6003363}
+{"event": "start", "index": 13, "label": "ROM", "mu": [230641943030.05933], "time": 1797685941.6049247}
+{"event": "end", "index": 13, "label": "ROM", "mu": [230641943030.05933], "elapsed": 2.417386531829834, "time": 1797685944.0223093}
+{"event": "start", "index": 14, "label": "HROM_Fit0", "mu": [299052548373.58374], "time": 1797685944.2424123}
+{"event": "end", "index": 14, "label": "HROM_Fit0", "mu": [299052548373.58374], "elapsed": 2.728095769882202, "time": 1797685946.9705093}
+{"event": "start", "index": 15, "label": "HROM_Fit1", "mu": [198418894910.71924], "time": 1797685946.9758239}
+{"event": "end", "index": 15, "label": "HROM_Fit1", "mu": [198418894910.71924], "elapsed": 2.7853949069976807, "time": 1797685949.7612183}
+{"event": "start", "index": 16, "label": "HROM_Fit2", "mu": [114055175147.95065], "time": 1797685949.766613}
+{"event": "end", "index": 16, "label": "HROM_Fit2", "mu": [114055175147.95065], "elapsed": 2.6740410327911377, "time": 1797685952.440655}
+{"event": "start", "index": 17, "label": "HROM_Fit3", "mu": [230641943030.05933], "time": 1797685952.444293}
+{"event": "end", "index": 17, "label": "HROM_Fit3", "mu": [230641943030.05933], "elapsed": 2.4604804515838623, "time": 1797685954.904774}

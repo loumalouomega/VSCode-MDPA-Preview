@@ -205,6 +205,9 @@ export const potentialFlow = defineProblemtype(
         domain_size: ctx.domainSize,
         solver_type: "potential_flow",
         model_import_settings: { input_type: "mdpa", input_filename: ctx.mdpaStem },
+        // The solver's own default is an empty filename; write it explicitly
+        // because RomManager reads this setting before the solver defaults run.
+        material_import_settings: { materials_filename: "" },
         formulation: { element_type: asStr(v.formulation, "incompressible") },
         maximum_iterations: asNum(v.maxIterations, 10),
         echo_level: asNum(v.echoLevel, 0),

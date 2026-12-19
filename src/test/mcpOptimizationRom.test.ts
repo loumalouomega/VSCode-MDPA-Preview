@@ -270,3 +270,68 @@ test("case_generate writes a ROM case; case_rom reports its results", async () =
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-rom-none-"));
   assert.equal(((await caseRom({ meshPath: meshIn(other) })) as { available: boolean }).available, false);
 });
+
+test("case_optimization and case_rom read the solver-captured fixtures unchanged", async () => {
+  const optDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-opt-captured-"));
+  const optMesh = meshIn(optDir);
+  const optState = optimizationState();
+  optState.collections!.controls![0].name = "material_control";
+  optState.values.algorithm = { ...optState.values.algorithm, objectiveResponse: "strain_energy", maxIter: 3 };
+  await caseGenerate({ meshPath: optMesh, state: optState });
+  fs.copyFileSync(path.join(FIX, "material_control_summary.csv"), path.join(optDir, "summary.csv"));
+  const opt = (await caseOptimization({ meshPath: optMesh })) as {
+    available: boolean;
+    summary: { verdict: string; iterations: number; lastStep: number; objective: { initial: number; current: number } };
+    rowsTotal: number;
+    rows: unknown[][];
+  };
+  assert.equal(opt.available, true);
+  assert.equal(opt.summary.verdict, "finished");
+  assert.equal(opt.summary.iterations, 4);
+  assert.equal(opt.summary.lastStep, 3);
+  assert.equal(opt.rowsTotal, 4);
+  assert.equal(opt.rows.length, 4);
+  assert.equal(opt.summary.objective.initial, 9.311305764e-3);
+  assert.equal(opt.summary.objective.current, 9.187224437e-3);
+  const optStatus = (await caseStatus({ meshPath: optMesh })) as { optimization: { verdict: string; iterations: number } };
+  assert.equal(optStatus.optimization.verdict, "finished");
+  assert.equal(optStatus.optimization.iterations, 4);
+
+  const romDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-rom-captured-"));
+  fs.cpSync(path.join(__dirname, "..", "..", "src", "test", "fixtures", "rom"), romDir, { recursive: true });
+  const romMesh = path.join(romDir, "case.mdpa");
+  fs.writeFileSync(romMesh, MDPA);
+  const rom = (await caseRom({ meshPath: romMesh })) as {
+    available: boolean;
+    rom: { modes: number; hromElements: number; hromConditions: number; stopped: boolean; done: boolean };
+    projectionStrategy: string;
+    singularValues: number[];
+    hromElementIds: number[];
+    hromElementWeights: number[];
+    hromConditionIds: number[];
+    hromConditionWeights: number[];
+    summary: { stopped: boolean; runs: number };
+    progress: unknown[];
+    malformedProgress: number;
+    warnings: string[];
+  };
+  assert.equal(rom.available, true);
+  assert.equal(rom.projectionStrategy, "galerkin");
+  assert.equal(rom.rom.modes, 1);
+  assert.equal(rom.rom.hromElements, 1);
+  assert.equal(rom.rom.hromConditions, 1);
+  assert.equal(rom.rom.stopped, false);
+  assert.equal(rom.rom.done, true);
+  assert.equal(rom.singularValues.length, 1);
+  assert.equal(rom.hromElementIds.length, 1);
+  assert.equal(rom.hromElementWeights.length, 1);
+  assert.equal(rom.hromConditionIds.length, 1);
+  assert.equal(rom.hromConditionWeights.length, 1);
+  assert.equal(rom.summary.stopped, false);
+  assert.equal(rom.summary.runs, 17);
+  assert.ok(rom.progress.length > 0);
+  assert.equal(rom.malformedProgress, 0);
+  assert.deepEqual(rom.warnings, []);
+  const romStatus = (await caseStatus({ meshPath: romMesh })) as { rom: { modes: number } };
+  assert.equal(romStatus.rom.modes, 1);
+});

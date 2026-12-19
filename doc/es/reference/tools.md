@@ -1,5 +1,7 @@
 # Referencia de herramientas MCP
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/tools). El texto en inglés es la fuente de registro.
+
 Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register.ts`). Ejecute `npm run docs:reference` tras cambiar los registros de herramientas. Las descripciones en español son condensadas; el texto en inglés es la fuente de registro.
 
 <!-- BEGIN GENERATED: mcp-tools -->
@@ -70,12 +72,12 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
 | `case_status` | La última corrida Kratos para una malla: estado, código de salida, pid y resumen de resultados, reconciliados contra el SO en lugar de repetirse. |
 | `case_run_quantity` | Un monitor evaluado una vez por corrida aislada —una fila por corrida con los ajustes que difieren como columnas—. Salida `.csv`. |
 | `case_compare` | Compara dos corridas aisladas guardadas por su recibo de ejecución y su registro de preparación, nunca por nombres de archivo. |
-| `case_convergence` | El historial de convergencia del solver de un caso, leído del registro que escribe el `MainKratos.py` generado, con un veredicto conservador y salida CSV. |
+| `case_convergence` | El historial de convergencia del solver de un caso, leído del registro que escribe el `MainKratos.py` generado (incluidos adaptadores de acoplamiento y el genérico de usuario), con un veredicto conservador, razón de no soportado y salida CSV. |
 | `case_export_results` | Convierte la salida del solver de un caso a otros formatos: `.xdmf`/`.pvd` empaquetan la serie; cada otro formato obtiene un archivo por paso en `converted/`. |
 | `case_optimization` | El progreso de un caso de Structural Optimization: formulación, valor actual del objetivo, cada restricción y un veredicto (`finished`, `stopped`, `running`, `incomplete`, `no-data`). |
 | `case_optimization_cad` | La geometría optimizada de un caso de Structural Optimization como STEP, desde el último fotograma terminado del campo de diseño. |
 | `case_rom` | Los resultados de un caso de modelo de orden reducido: modos, caída de valores singulares, ids HROM, parámetros muestreados y progreso por análisis. |
-| `case_monitors` | Monitores guardados post-corrida de un caso (acciones `list`, `set`, `remove`, `evaluate`); la evaluación devuelve filas acotadas o un `.csv` completo, con huecos `null` nunca 0. |
+| `case_monitors` | Monitores guardados de un caso (acciones `list`, `set`, `remove`, `evaluate`) y flujo vivo opcional del solver con `liveInterval`; la evaluación devuelve filas acotadas o un `.csv` completo, con huecos `null` nunca 0 y razones de fuentes vivas no soportadas. |
 | `problem_pack` | Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip. |
 | `problem_unpack` | Extrae un archivo de problema empaquetado. |
 <!-- END GENERATED: mcp-tools -->

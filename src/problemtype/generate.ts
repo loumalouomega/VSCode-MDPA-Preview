@@ -54,6 +54,9 @@ import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
+import type { MonitorDefinition } from "./monitors";
+import { buildLiveMonitorConfig, LIVE_MONITORS_CONFIG, LIVE_MONITORS_MODULE } from "./liveMonitors";
+import { LIVE_MONITOR_PY } from "./liveMonitorPy";
 import { applyAdditionalSettings } from "./additionalSettings";
 import {
   CONSTRAINT_REPAIR_MODULE,
@@ -82,9 +85,11 @@ export function resolveDomainSize(
 ): 2 | 3 {
   // A flat z = 0 sheet is two-dimensional by coordinates, but a shell
   // formulation still lives in three dimensions: its elements carry u, v, w
-  // and rotations about all axes.
-  const shell = runtime.decl.id.replace(/_py$/, "") === "structural" &&
-    typeof formulation === "string" && STRUCTURAL_SHELL_FORMULATIONS.has(formulation);
+  // and rotations about all axes. Structural-derived problemtypes
+  // (optimization, romStructural, their Python ports) inherit the same
+  // elementBase field and shell formulations, so this is not limited to the
+  // structural built-in's id.
+  const shell = typeof formulation === "string" && STRUCTURAL_SHELL_FORMULATIONS.has(formulation);
   const meshSize: 2 | 3 = model.is3D || shell ? 3 : 2;
   if (runtime.decl.domainSizes.includes(meshSize)) return meshSize;
   const fallback = runtime.decl.domainSizes[0];
@@ -495,7 +500,8 @@ export async function generateCase(
   runtime: ProblemtypeRuntime,
   model: MdpaModel,
   state: CaseState,
-  mdpaStem: string
+  mdpaStem: string,
+  options: { monitors?: readonly MonitorDefinition[] } = {}
 ): Promise<GeneratedCase> {
   const warnings: string[] = [];
   const decl = runtime.decl;
@@ -649,6 +655,14 @@ export async function generateCase(
   extraFiles.push(...tablesState.tables);
   // The per-stage analysis-stage wrapper of a multi-stage case (item 57).
   extraFiles.push(...multistageFiles);
+  // Solver-live monitors (roadmap item 17): the config and the small Python
+  // module the driver imports only when the config exists. Monitors created
+  // after generation are picked up on the next Generate/Run.
+  const liveMonitors = options.monitors && options.monitors.length > 0 ? buildLiveMonitorConfig(options.monitors) : undefined;
+  if (liveMonitors?.config) {
+    extraFiles.push({ name: LIVE_MONITORS_CONFIG, content: JSON.stringify(liveMonitors.config, null, 2) + "\n" });
+    extraFiles.push({ name: `${LIVE_MONITORS_MODULE}.py`, content: LIVE_MONITOR_PY });
+  }
   // Roadmap item 80: the patch is merged last, after every hook and before the
   // application scan, so an added linear solver or process is checked too.
   const withAdditional = applyAdditionalSettings(decl, state, projectParameters, extraFiles);

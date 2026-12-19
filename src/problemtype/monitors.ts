@@ -11,8 +11,10 @@
  * a monitor and the equivalent plot recipe cannot disagree.
  *
  * Decisions that are claims, and so stated here:
- * - Evaluation reads SAVED frames. It is not a live solver monitor: values
- *   exist only for the output cadence the solver wrote.
+ * - Evaluation reads SAVED frames by default. A monitor may additionally set
+ *   `liveInterval` for the solver-live hook (delivered 2026-12-19), which
+ *   writes a separate live stream independent of the VTK output cadence;
+ *   `point` and `strainGauge` stay saved-frame sources with explicit reasons.
  * - `stride` thins the saved frames after the fact (every Nth, always keeping
  *   the first and last). It is a post-run sampling interval, independent of the
  *   solver's output frequency, and never interpolates between frames.
@@ -85,6 +87,11 @@ export interface MonitorDefinition {
   source: MonitorSource;
   /** Evaluate every Nth saved frame (first and last always kept). Default 1. */
   stride?: number;
+  /**
+   * Evaluate every Nth solver step in the solver-live hook (roadmap item 17),
+   * independent of the VTK output cadence. Absent means every solver step.
+   */
+  liveInterval?: number;
   /** A label for the value columns when the result file declares none. Never converted. */
   unit?: string;
   note?: string;
@@ -210,6 +217,12 @@ export function validateMonitor(raw: unknown): { monitor?: MonitorDefinition; pr
       return { problem: `Monitor ${id}: stride must be an integer from 1 to ${MONITOR_MAX_STRIDE}.` };
     }
     if ((raw.stride as number) > 1) monitor.stride = raw.stride as number;
+  }
+  if (raw.liveInterval !== undefined) {
+    if (!Number.isInteger(raw.liveInterval) || (raw.liveInterval as number) < 1 || (raw.liveInterval as number) > MONITOR_MAX_STRIDE) {
+      return { problem: `Monitor ${id}: liveInterval must be an integer from 1 to ${MONITOR_MAX_STRIDE}.` };
+    }
+    if ((raw.liveInterval as number) > 1) monitor.liveInterval = raw.liveInterval as number;
   }
   if (raw.unit !== undefined) {
     const unit = text(raw.unit, 32);

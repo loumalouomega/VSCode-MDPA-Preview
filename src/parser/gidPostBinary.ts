@@ -9,7 +9,10 @@
  * int32-length-prefixed, interleaved with raw float32/int32 record runs whose
  * shapes the preceding headers declare:
  *   - `Coordinates -1 Indexed`: [id i32][x y z f32] records to `End Coordinates`
- *   - `Elements -1 Indexed`: [id][nodes…][material i32] records to `End Elements`
+ *   - `Elements -1 Indexed`: [id][nodes…][material i32] records to `End Elements`; a
+ *     `Sphere` mesh writes [id][node i32][radius f32][material i32] and a `Circle`
+ *     mesh adds the plane normal xyz before the material (Kratos DEM's
+ *     `WriteSphereMesh`/`WriteCircleMesh`, one node per particle)
  *   - `GaussPoints "name" …`: `Number Of Gauss Points: n` chunk, then
  *     `Natural Coordinates: Given` chunk and n×dim float32 to `End GaussPoints`
  *   - `Result "NAME" … Scalar|Vector|Matrix OnNodes|OnGaussPoints …`:
@@ -34,7 +37,10 @@ export interface GidPostBinaryParse {
 }
 
 const ELEM_NODES: Record<string, number> = {
+  point: 1,
   linear: 2,
+  circle: 1,
+  sphere: 1,
   triangle: 3,
   quadrilateral: 4,
   tetrahedra: 4,
@@ -44,6 +50,12 @@ const ELEM_NODES: Record<string, number> = {
 };
 
 const ELEM_VTK: Record<string, number> = {
+  "point:2": 1,
+  "point:3": 1,
+  "circle:2": 1,
+  "circle:3": 1,
+  "sphere:2": 1,
+  "sphere:3": 1,
   "linear:2": 3,
   "linear:3": 3,
   "triangle:2": 5,
@@ -122,7 +134,7 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
     nodesPerElem: number;
     nodeIds: number[];
     coords: number[];
-    elements?: { ids: number[]; conn: number[]; props: number[] };
+    elements?: { ids: number[]; conn: number[]; props: number[]; radii?: number[] };
   }
   const meshes: ParsedMesh[] = [];
   let currentMesh: ParsedMesh | undefined;
@@ -179,6 +191,10 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
       const ids: number[] = [];
       const conn: number[] = [];
       const props: number[] = [];
+      const kind = mesh.elemType.toLowerCase();
+      const isSphere = kind === "sphere";
+      const isCircle = kind === "circle";
+      const radii: number[] | undefined = isSphere || isCircle ? [] : undefined;
       let nextId = 1;
       while (true) {
         const t = r.peekChunk();
@@ -187,11 +203,24 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
           break;
         }
         const id = indexed ? r.i32() : nextId++;
-        for (let k = 0; k < mesh.nodesPerElem; k++) conn.push(r.i32());
-        props.push(r.i32());
+        if (isSphere) {
+          // GiD's Sphere element: [id][node id][radius f32][material i32].
+          conn.push(r.i32());
+          radii!.push(r.f32());
+          props.push(r.i32());
+        } else if (isCircle) {
+          // GiD's Circle element: [id][node id][radius f32][normal xyz f32][material i32].
+          conn.push(r.i32());
+          radii!.push(r.f32());
+          r.skipBytes(12); // plane normal (not carried on the one-node sphere/particle)
+          props.push(r.i32());
+        } else {
+          for (let k = 0; k < mesh.nodesPerElem; k++) conn.push(r.i32());
+          props.push(r.i32());
+        }
         ids.push(id);
       }
-      mesh.elements = { ids, conn, props };
+      mesh.elements = { ids, conn, props, ...(radii ? { radii } : {}) };
       continue;
     }
     if (head.startsWith("GaussPoints")) {
@@ -318,6 +347,23 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
       propertyIds: Int32Array.from(primary.elements.props),
       connectivity: Int32Array.from(primary.elements.conn),
     });
+    // Kratos' DEM sphere mesh carries each particle's radius in the element
+    // record. Surface it as Elemental RADIUS when no Nodal RADIUS result does
+    // (PostRadius off); the viewer and sphere stats read either.
+    const radii = primary.elements.radii;
+    if (
+      radii &&
+      radii.length === primary.elements.ids.length &&
+      !fields.some((f) => f.kind === "Nodal" && f.variable === "RADIUS" && f.components === 1)
+    ) {
+      fields.push({
+        kind: "Elemental",
+        variable: "RADIUS",
+        components: 1,
+        ids: Int32Array.from(primary.elements.ids),
+        values: Float64Array.from(radii),
+      });
+    }
   }
   return {
     nodeIds: Int32Array.from(primary.nodeIds),

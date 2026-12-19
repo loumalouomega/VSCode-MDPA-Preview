@@ -1,5 +1,7 @@
 # Tipo de problema: Compressible Fluid
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/problemtypes/compressibleFluid). El texto en inglés es la fuente de registro.
+
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-compressibleFluid -->

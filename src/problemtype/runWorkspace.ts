@@ -13,7 +13,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { isRunIdentity } from "./preparation";
-import { caseFilePath } from "./caseFile";
+import { caseFilePath, monitorsFilePath } from "./caseFile";
 
 /** Where a case's run workspaces live unless the user configures another folder. */
 export const DEFAULT_RUNS_FOLDER = "runs";
@@ -68,6 +68,8 @@ export interface RunInputSnapshot {
   casePath?: string;
   /** The driver script it executes, only for a run that skips generation. */
   scriptPath?: string;
+  /** The saved-monitors sidecar copied beside the workspace mesh, when one existed. */
+  monitorsPath?: string;
 }
 
 /**
@@ -93,6 +95,10 @@ export function snapshotRunInputs(options: {
     return to;
   };
   const snapshot: RunInputSnapshot = { meshPath: copy(sourceMesh, path.basename(sourceMesh)) };
+  const sourceMonitors = monitorsFilePath(sourceMesh);
+  if (fs.existsSync(sourceMonitors)) {
+    snapshot.monitorsPath = copy(sourceMonitors, path.basename(monitorsFilePath(snapshot.meshPath)));
+  }
   if (options.casePath && fs.existsSync(options.casePath)) {
     // A caller-named state file is copied under the name this workspace's own
     // tools look for (`<stem>.kratoscase.json`), so the snapshot is complete.

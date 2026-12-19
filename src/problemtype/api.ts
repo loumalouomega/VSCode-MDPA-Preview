@@ -24,7 +24,7 @@ import {
   ResolvedMeshNaming,
 } from "./types";
 import { meshShapeKey } from "./meshNaming";
-import { DRIVER_TEMPLATES, driverTemplateScript } from "./mainKratosTemplate";
+import { DRIVER_TEMPLATES, driverTemplateScript, genericMonitoredMainScript } from "./mainKratosTemplate";
 import { APPLICATION_NAME, applicationDeclarationProblems, pythonModuleDeclarationProblems } from "./applications";
 import { couplingInterfaceDeclarationProblems } from "./interfaceCheck";
 import { DEFAULT_PRIMARY_DOCUMENT } from "./documentNames";
@@ -707,7 +707,11 @@ export function defineProblemtype(
     postProcess: async (pp, ctx) => (hooks.postProcess ? hooks.postProcess(pp, ctx) : pp),
     materialProperties: (ctx, assignment, variables) => { hooks.materialProperties?.(ctx, assignment, variables); },
     materialsDocument: async (ctx, warnings) => (hooks.materialsDocument ? hooks.materialsDocument(ctx, warnings) : undefined),
-    mainScript: async (ctx) => (hooks.mainScript ? hooks.mainScript(ctx) : driverTemplateScript(decl)),
+    mainScript: async (ctx) => {
+      if (hooks.mainScript) return hooks.mainScript(ctx);
+      if (decl.driverTemplate) return driverTemplateScript(decl);
+      return source === "builtin" ? driverTemplateScript(decl) : genericMonitoredMainScript();
+    },
     extraFiles: async (ctx, materials) => (hooks.extraFiles ? hooks.extraFiles(ctx, materials) : []),
     validate: async (ctx) => (hooks.validate ? hooks.validate(ctx) : []),
   };

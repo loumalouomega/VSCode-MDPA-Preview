@@ -1,5 +1,7 @@
 # Tipo de problema: MPM (material point)
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/problemtypes/mpm). El texto en inglés es la fuente de registro.
+
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-mpm -->
@@ -87,11 +89,10 @@ Lista: `constraints_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `value` | Valor [m] | vector3 | `[0,0,0]` | m |  |
 | `impositionType` | Imposición | enum | `"penalty"` |  | penalty, lagrange, perturbed_lagrange |
 | `penaltyCoefficient` | Coeficiente de penalización | number | `0` |  |  |
 | `constrained` | Restringido | enum | `"fixed"` |  | fixed, contact, slip, contact_slip |
-| `materialPointsPerCondition` | Puntos materiales por condición | int | `0` |  |  |
+| `materialPointsPerCondition` | Puntos materiales por condición | int | `1` |  |  |
 | `isEqualDistributed` | Distribución igual (2D) | bool | `false` |  |  |
 
 ### Neumann de acoplamiento (interfaz) (`couplingNeumann`)
@@ -100,9 +101,7 @@ Lista: `loads_process_list`
 
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
-| `modulus` | Módulo | number | `800` |  |  |
-| `direction` | Dirección | vector3 | `[0,-1,0]` |  |  |
-| `materialPointsPerCondition` | Puntos materiales por condición | int | `0` |  |  |
+| `materialPointsPerCondition` | Puntos materiales por condición | int | `1` |  |  |
 
 ### Dirichlet de partícula (retícula) (`particleDirichlet`)
 
@@ -114,7 +113,7 @@ Lista: `constraints_process_list`
 | `impositionType` | Imposición | enum | `"penalty"` |  | penalty, lagrange, perturbed_lagrange |
 | `penaltyCoefficient` | Coeficiente de penalización | number | `0` |  |  |
 | `constrained` | Restringido | enum | `"fixed"` |  | fixed, contact, slip, contact_slip |
-| `materialPointsPerCondition` | Puntos materiales por condición | int | `0` |  |  |
+| `materialPointsPerCondition` | Puntos materiales por condición | int | `1` |  |  |
 | `isEqualDistributed` | Distribución igual (2D) | bool | `false` |  |  |
 
 ## Leyes de material
@@ -223,6 +222,56 @@ Ley constitutiva: `HyperElasticNeoHookean3DLaw`, 3D solo
 | `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `206900000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
+
+### henckyBorjaCamClayPlaneStrain2D
+
+Ley constitutiva: `HenckyBorjaCamClayPlasticPlaneStrain2DLaw`, 2D solo
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Grosor [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Puntos materiales por elemento | int | `4` |  |  |
+| `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
+| `PRE_CONSOLIDATION_STRESS` | Preconsolidation pressure [Pa] | number | `-90000` | Pa |  |
+| `OVER_CONSOLIDATION_RATIO` | Over-consolidation ratio (OCR) | number | `1` |  |  |
+| `SWELLING_SLOPE` | Slope of swelling line | number | `0.018` |  |  |
+| `NORMAL_COMPRESSION_SLOPE` | Slope of normal consolidation line | number | `0.13` |  |  |
+| `CRITICAL_STATE_LINE` | Slope of critical state line | number | `1.05` |  |  |
+| `INITIAL_SHEAR_MODULUS` | Initial shear modulus [Pa] | number | `5400000` | Pa |  |
+| `ALPHA_SHEAR` | Volumetric-deviatoric coupling constant | number | `0` |  |  |
+
+### henckyBorjaCamClayAxisym2D
+
+Ley constitutiva: `HenckyBorjaCamClayPlasticAxisym2DLaw`, 2D solo
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `THICKNESS` | Grosor [m] | number | `1` | m |  |
+| `MATERIAL_POINTS_PER_ELEMENT` | Puntos materiales por elemento | int | `4` |  |  |
+| `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
+| `PRE_CONSOLIDATION_STRESS` | Preconsolidation pressure [Pa] | number | `-90000` | Pa |  |
+| `OVER_CONSOLIDATION_RATIO` | Over-consolidation ratio (OCR) | number | `1` |  |  |
+| `SWELLING_SLOPE` | Slope of swelling line | number | `0.018` |  |  |
+| `NORMAL_COMPRESSION_SLOPE` | Slope of normal consolidation line | number | `0.13` |  |  |
+| `CRITICAL_STATE_LINE` | Slope of critical state line | number | `1.05` |  |  |
+| `INITIAL_SHEAR_MODULUS` | Initial shear modulus [Pa] | number | `5400000` | Pa |  |
+| `ALPHA_SHEAR` | Volumetric-deviatoric coupling constant | number | `0` |  |  |
+
+### henckyBorjaCamClay3D
+
+Ley constitutiva: `HenckyBorjaCamClayPlastic3DLaw`, 3D solo
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `MATERIAL_POINTS_PER_ELEMENT` | Puntos materiales por elemento | int | `8` |  |  |
+| `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
+| `PRE_CONSOLIDATION_STRESS` | Preconsolidation pressure [Pa] | number | `-90000` | Pa |  |
+| `OVER_CONSOLIDATION_RATIO` | Over-consolidation ratio (OCR) | number | `1` |  |  |
+| `SWELLING_SLOPE` | Slope of swelling line | number | `0.018` |  |  |
+| `NORMAL_COMPRESSION_SLOPE` | Slope of normal consolidation line | number | `0.13` |  |  |
+| `CRITICAL_STATE_LINE` | Slope of critical state line | number | `1.05` |  |  |
+| `INITIAL_SHEAR_MODULUS` | Initial shear modulus [Pa] | number | `5400000` | Pa |  |
+| `ALPHA_SHEAR` | Volumetric-deviatoric coupling constant | number | `0` |  |  |
 
 ### dispNewtonianFluidPlaneStrain2D
 
