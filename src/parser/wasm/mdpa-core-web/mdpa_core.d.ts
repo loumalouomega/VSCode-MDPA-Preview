@@ -435,6 +435,17 @@ export class WasmSkinExtractor {
     constructor(node_ids: Int32Array | number[]);
 }
 
+export class WasmSolidSectionResultant {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path_id: number, element_ids: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], stress_ids: Int32Array | number[], stress_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 /**
  * STL parse result (roadmap item 87, Phase 3a).
  */
@@ -625,6 +636,7 @@ export interface InitOutput {
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmstresserror_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
@@ -843,6 +855,12 @@ export interface InitOutput {
     readonly wasmskinextractor_groupStride: (a: number, b: number) => number;
     readonly wasmskinextractor_groupVtkType: (a: number, b: number) => number;
     readonly wasmskinextractor_new: (a: number, b: number) => number;
+    readonly wasmsolidsectionresultant_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmsolidsectionresultant_addPart: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsolidsectionresultant_errorMessage: (a: number) => [number, number];
+    readonly wasmsolidsectionresultant_finish: (a: number) => void;
+    readonly wasmsolidsectionresultant_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly wasmsolidsectionresultant_resultJson: (a: number) => [number, number];
     readonly wasmstlresult_coords: (a: number) => any;
     readonly wasmstlresult_metaJson: (a: number) => [number, number];
     readonly wasmstlresult_solidConnectivity: (a: number, b: number) => any;

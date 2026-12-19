@@ -435,6 +435,17 @@ export class WasmSkinExtractor {
     constructor(node_ids: Int32Array | number[]);
 }
 
+export class WasmSolidSectionResultant {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path_id: number, element_ids: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], stress_ids: Int32Array | number[], stress_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 /**
  * STL parse result (roadmap item 87, Phase 3a).
  */

@@ -44,6 +44,7 @@ import type { RevolvedIntegrateKernel, RevolveAxis } from "./revolvedIntegrate";
 import type { FieldIntegral, IntegralTotals } from "./fieldIntegrate";
 import type {
   ResolvedSectionForces,
+  ResolvedSolidStress,
   SectionResultantKernel,
 } from "./sectionResultant";
 import type { PlaneCutKernel, PlaneCutResult } from "./planeCut";
@@ -87,6 +88,7 @@ export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
 export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
+export type SolidSectionResultantCtor = NonNullable<MdpaWasmModule["WasmSolidSectionResultant"]>;
 export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 
@@ -977,11 +979,77 @@ export function revolvedIntegrateKernel(Ctor: RevolvedIntegrateCtor): RevolvedIn
 /** The section-force/moment branch on a `WasmSectionResultant` handle (roadmap item 87 follow-up). */
 export function sectionResultantKernel(
   Ctor?: SectionResultantCtor,
-  PlaneCtor?: PlaneCutCtor
+  PlaneCtor?: PlaneCutCtor,
+  SolidCtor?: SolidSectionResultantCtor
 ): SectionResultantKernel {
   const result: SectionResultantKernel = {};
   if (PlaneCtor) {
     result.computePlaneCut = planeCutKernel(PlaneCtor).computePlaneCut;
+  }
+  if (SolidCtor) {
+    result.computeSolidStress = (model: MdpaModel, resolved: ResolvedSolidStress): SectionResultantReport => {
+      const pathIds = new Map<string, number>();
+      const paths: string[] = [];
+      const partEntries: { id: number; elements: Int32Array }[] = [];
+      const walk = (parts: SubModelPart[]): void => {
+        for (const p of parts) {
+          let id = pathIds.get(p.path);
+          if (id === undefined) {
+            id = paths.length;
+            pathIds.set(p.path, id);
+            paths.push(p.path);
+          }
+          partEntries.push({ id, elements: p.elementIds });
+          walk(p.children);
+        }
+      };
+      walk(model.subModelParts);
+      const ix = layoutIndices(resolved.layout);
+      const meta = {
+        variable: resolved.stressField.variable,
+        origin: resolved.origin,
+        normal: resolved.nrm,
+        referencePoint: resolved.referencePoint ?? null,
+        boundsMin: model.bounds.min,
+        boundsMax: model.bounds.max,
+        components: resolved.stressField.components,
+        indices: [ix.xx ?? -1, ix.yy ?? -1, ix.zz ?? -1, ix.xy ?? -1, ix.yz ?? -1, ix.xz ?? -1],
+        shear: resolved.shear === "engineering" ? 0.5 : 1.0,
+        isNodal: resolved.stressField.kind === "Nodal",
+        parts: paths,
+        wanted: resolved.wantedParts ?? null,
+      };
+      const sf = resolved.stressField;
+      const handle = new SolidCtor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        sf.ids,
+        sf.values
+      );
+      try {
+        for (const pe of partEntries) handle.addPart(pe.id, pe.elements);
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        return JSON.parse(handle.resultJson()) as SectionResultantReport;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    };
   }
   if (!Ctor) return result;
   result.computeSectionForces = (

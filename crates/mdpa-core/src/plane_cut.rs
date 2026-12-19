@@ -65,16 +65,16 @@ fn parse_v3(v: &serde_json::Value, default: V3) -> V3 {
     [get(0), get(1), get(2)]
 }
 
-struct CutState {
+pub(crate) struct CutState {
     node_index: NodeIndex,
     coords: Vec<f32>,
     dist: Vec<f64>,
-    points: Vec<f64>,
-    polys: Vec<u32>,
-    cell_ids: Vec<i32>,
-    edge_node_a: Vec<i32>,
-    edge_node_b: Vec<i32>,
-    edge_t: Vec<f64>,
+    pub(crate) points: Vec<f64>,
+    pub(crate) polys: Vec<u32>,
+    pub(crate) cell_ids: Vec<i32>,
+    pub(crate) edge_node_a: Vec<i32>,
+    pub(crate) edge_node_b: Vec<i32>,
+    pub(crate) edge_t: Vec<f64>,
     edge_point: FxHashMap<u64, u32>,
     u_axis: V3,
     v_axis: V3,
@@ -88,6 +88,17 @@ impl CutState {
         let normal = parse_v3(&meta["normal"], [1.0, 0.0, 0.0]);
         let bmin = parse_v3(&meta["boundsMin"], [0.0, 0.0, 0.0]);
         let bmax = parse_v3(&meta["boundsMax"], [0.0, 0.0, 0.0]);
+        Ok(Self::new_with(node_ids, coords, origin, normal, bmin, bmax))
+    }
+
+    pub(crate) fn new_with(
+        node_ids: &[i32],
+        coords: &[f32],
+        origin: V3,
+        normal: V3,
+        bmin: V3,
+        bmax: V3,
+    ) -> Self {
         let dx = bmax[0] - bmin[0];
         let dy = bmax[1] - bmin[1];
         let dz = bmax[2] - bmin[2];
@@ -107,7 +118,7 @@ impl CutState {
             dist[i] = d;
         }
         let (u_axis, v_axis) = plane_basis(normal);
-        Ok(CutState {
+        CutState {
             node_index: NodeIndex::new(node_ids),
             coords: coords.to_vec(),
             dist,
@@ -120,7 +131,7 @@ impl CutState {
             edge_point: FxHashMap::default(),
             u_axis,
             v_axis,
-        })
+        }
     }
 
     fn crossing(&mut self, n_a: i32, n_b: i32) -> u32 {
@@ -154,7 +165,7 @@ impl CutState {
         idx
     }
 
-    fn add_block(
+    pub(crate) fn add_block(
         &mut self,
         vtk_type: i32,
         count: usize,

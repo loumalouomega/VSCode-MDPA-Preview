@@ -272,6 +272,15 @@ interface WasmFlowBalanceHandle {
   free(): void;
 }
 
+interface WasmSolidSectionResultantHandle {
+  addPart(pathId: number, elementIds: Int32Array): void;
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  free(): void;
+}
+
 interface WasmPlaneCutHandle {
   addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
   finish(): void;
@@ -447,6 +456,14 @@ export interface MdpaWasmModule {
   ) => WasmPredictionCompareHandle;
   /** Boundary/exterior quadrature and flow-balance section kernel (roadmap item 87 follow-up); absent in older builds. */
   WasmFlowBalance?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmFlowBalanceHandle;
+  /** Solid-stress plane-cut + Gauss-integration builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSolidSectionResultant?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    stressIds: Int32Array,
+    stressValues: Float64Array
+  ) => WasmSolidSectionResultantHandle;
   /** Plane cross-section extraction builder (roadmap item 87 follow-up); absent in older builds. */
   WasmPlaneCut?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPlaneCutHandle;
   /** Section-force/moment resultant builder (roadmap item 87 follow-up); absent in older builds. */

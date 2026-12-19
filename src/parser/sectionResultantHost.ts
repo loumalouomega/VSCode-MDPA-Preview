@@ -1,8 +1,8 @@
 /**
- * Host-only dispatcher over `sectionResultant.ts`: the section-force/moment
- * branch runs in the Rust/WASM core when present (roadmap item 87 follow-up),
- * with the pure TypeScript implementation as oracle and fallback. The
- * solid-stress plane-cut branch stays on the TypeScript implementation.
+ * Host-only dispatcher over `sectionResultant.ts`: section-force/moment
+ * resultants and the solid-stress plane-cut + Gauss-integration branch run in
+ * the Rust/WASM core when present (roadmap item 87 follow-up), with the pure
+ * TypeScript implementation as oracle and fallback.
  */
 import { MdpaModel } from "./types";
 import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
@@ -39,9 +39,10 @@ export function computeSectionResultant(
   const wasm = loadMdpaWasm();
   const Ctor = wasm?.WasmSectionResultant;
   const PlaneCtor = wasm?.WasmPlaneCut;
-  if (opts.sectionForceField ? !Ctor : !PlaneCtor) return computeSectionResultantTs(model, opts);
+  const SolidCtor = wasm?.WasmSolidSectionResultant;
+  if (opts.sectionForceField ? !Ctor : !SolidCtor) return computeSectionResultantTs(model, opts);
   return wasmOrFallback(
-    () => computeSectionResultantWithKernel(model, opts, sectionResultantKernel(Ctor, PlaneCtor)),
+    () => computeSectionResultantWithKernel(model, opts, sectionResultantKernel(Ctor, PlaneCtor, SolidCtor)),
     () => computeSectionResultantTs(model, opts)
   );
 }

@@ -11,6 +11,8 @@ import { samplePolyline, Vec3 } from "./pathProbe";
 import {
   defaultTensorLayout,
   invariantOf,
+  layoutIndices,
+  layoutWidth,
   tensorFromTuple,
   TensorLayout,
   TensorShear,
@@ -143,9 +145,21 @@ export interface ResolvedSectionForces {
   referencePoint?: Vec3;
 }
 
+/** Resolved solid-stress inputs shared by the WASM kernel and the TS oracle. */
+export interface ResolvedSolidStress {
+  nrm: Vec3;
+  origin: Vec3;
+  stressField: FieldData;
+  layout: TensorLayout;
+  shear: TensorShear;
+  wantedParts?: string[];
+  referencePoint?: Vec3;
+}
+
 /** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
 export interface SectionResultantKernel {
   computeSectionForces?(model: MdpaModel, resolved: ResolvedSectionForces): SectionResultantReport | undefined;
+  computeSolidStress?(model: MdpaModel, resolved: ResolvedSolidStress): SectionResultantReport;
   computePlaneCut?(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult;
 }
 
@@ -182,9 +196,43 @@ export function computeSectionResultant(
     }
     return report;
   }
-  if (!kernel?.computePlaneCut) return computeSectionResultantTs(model, opts);
-  const planeCut = kernel.computePlaneCut;
-  return computeSectionResultantTs(model, opts, (m, origin, normal) => planeCut(m, origin, normal));
+  if (!kernel?.computeSolidStress) {
+    if (!kernel?.computePlaneCut) return computeSectionResultantTs(model, opts);
+    const planeCut = kernel.computePlaneCut;
+    return computeSectionResultantTs(model, opts, (m, origin, normal) => planeCut(m, origin, normal));
+  }
+  const nrm = normalize3(opts.normal, "Section normal");
+  const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
+  const stressField = findTensorField(model, opts.stressField);
+  if (!stressField) {
+    throw new Error("No stress tensor field (4, 6 or 9 components) found on the model.");
+  }
+  const layout = opts.layout ?? defaultTensorLayout(stressField.components);
+  if (!layout) {
+    throw new Error(`Field "${stressField.variable}" has ${stressField.components} components; a 4-, 6- or 9-component tensor is required.`);
+  }
+  const shear: TensorShear = opts.shear ?? "tensor";
+  const ix = layoutIndices(layout);
+  const width = layoutWidth(layout);
+  if (width !== undefined && stressField.components !== width) {
+    throw new Error(`Tensor layout ${layout} needs a ${width}-component field; this field has ${stressField.components}.`);
+  }
+  for (const i of [ix.xx, ix.yy, ix.zz, ix.xy, ix.yz, ix.xz]) {
+    if (i !== undefined && i >= stressField.components) {
+      throw new Error(`Tensor component index ${i} is outside this ${stressField.components}-component field.`);
+    }
+  }
+  return kernel.computeSolidStress(model, {
+    nrm,
+    origin,
+    stressField,
+    layout,
+    shear,
+    ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
+    ...(opts.referencePoint
+      ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
+      : {}),
+  });
 }
 
 export function computeSectionResultantTs(

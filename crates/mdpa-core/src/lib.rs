@@ -15,6 +15,7 @@ pub mod mesh_compare;
 pub mod mesh_normals;
 pub mod modal_probe;
 pub mod skin;
+pub mod solid_section_resultant;
 pub mod surface_defects;
 pub mod simplexify;
 pub mod surface_tris;

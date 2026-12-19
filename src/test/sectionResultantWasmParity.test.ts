@@ -6,7 +6,7 @@ import { isMdpaWasmAvailable, loadMdpaWasm } from "../parser/mdpaWasm";
 import type { SectionResultantOptions, SectionResultantReport } from "../parser/sectionResultant";
 import type { MdpaModel, SubModelPart } from "../parser/types";
 
-const available = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmSectionResultant && !!loadMdpaWasm()?.WasmPlaneCut;
+const available = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmSectionResultant && !!loadMdpaWasm()?.WasmSolidSectionResultant;
 const opts = { skip: available ? false : "mdpa-core WASM with WasmSectionResultant not built" };
 
 function near(a: number, b: number, label: string, tol = 1e-10): void {
@@ -19,7 +19,7 @@ function near(a: number, b: number, label: string, tol = 1e-10): void {
 function compareReports(got: SectionResultantReport, want: SectionResultantReport, label: string): void {
   assert.equal(got.source, want.source, `${label} source`);
   assert.equal(got.variable, want.variable, `${label} variable`);
-  assert.equal(got.equilibriumError, want.equilibriumError, `${label} equilibrium`);
+  near(got.equilibriumError, want.equilibriumError, `${label} equilibrium`, 1e-10);
   for (const key of ["origin", "normal", "referencePoint"] as const) {
     for (let k = 0; k < 3; k++) near(got[key][k], want[key][k], `${label} ${key}[${k}]`);
   }
