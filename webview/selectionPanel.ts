@@ -249,6 +249,7 @@ export function renderSelectionPanel(
     subInput.id = "sel-smp-name";
     subInput.className = "edit-text";
     subInput.placeholder = t("SubModelPart name");
+    subInput.setAttribute("aria-label", t("SubModelPart name"));
     subInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         const parent = document.getElementById("sel-smp-parent") as HTMLSelectElement | null;
@@ -261,6 +262,7 @@ export function renderSelectionPanel(
     parentSel.id = "sel-smp-parent";
     parentSel.className = "edit-sel";
     parentSel.title = t("Parent SubModelPart (none = top level)");
+    parentSel.setAttribute("aria-label", t("Parent SubModelPart (none = top level)"));
     const optNone = document.createElement("option");
     optNone.value = "";
     optNone.textContent = t("— top level —");
@@ -297,6 +299,7 @@ export function renderSelectionPanel(
   const kindSel = document.createElement("select");
   kindSel.id = "sel-seed-kind";
   kindSel.className = "edit-sel";
+  kindSel.setAttribute("aria-label", t("Seed type"));
   for (const [v, t] of [["part", "SubModelPart"], ["field", "Field range"], ["quality", "Quality metric"], ["property", "Property id"], ["formula", "Formula (e.g. z <= 0)"]] as const) {
     const o = document.createElement("option");
     o.value = v;
@@ -307,6 +310,7 @@ export function renderSelectionPanel(
   const partSel = document.createElement("select");
   partSel.id = "sel-seed-part";
   partSel.className = "edit-sel";
+  partSel.setAttribute("aria-label", t("SubModelPart"));
   for (const p of state.partPaths) {
     const o = document.createElement("option");
     o.value = p;
@@ -317,6 +321,7 @@ export function renderSelectionPanel(
   const fieldSel = document.createElement("select");
   fieldSel.id = "sel-seed-field";
   fieldSel.className = "edit-sel";
+  fieldSel.setAttribute("aria-label", t("Field"));
   for (const f of state.fieldNames) {
     const o = document.createElement("option");
     o.value = f;
@@ -328,6 +333,7 @@ export function renderSelectionPanel(
   qualitySel.id = "sel-seed-quality";
   qualitySel.className = "edit-sel";
   qualitySel.title = t("meshQuality's per-element metrics");
+  qualitySel.setAttribute("aria-label", t("Quality metric"));
   for (const m of [["edgeRatio", "Aspect / Edge ratio"], ["minAngle", "Min angle"], ["maxAngle", "Max angle"], ["gradation", "Size gradation"]] as const) {
     const o = document.createElement("option");
     o.value = m[0];
@@ -340,18 +346,21 @@ export function renderSelectionPanel(
   propInput.id = "sel-seed-prop";
   propInput.className = "edit-num";
   propInput.placeholder = t("property id");
+  propInput.setAttribute("aria-label", t("property id"));
   seedRow.appendChild(propInput);
   const loInput = document.createElement("input");
   loInput.type = "number";
   loInput.id = "sel-seed-lo";
   loInput.className = "edit-num";
   loInput.placeholder = t("min");
+  loInput.setAttribute("aria-label", t("min"));
   seedRow.appendChild(loInput);
   const hiInput = document.createElement("input");
   hiInput.type = "number";
   hiInput.id = "sel-seed-hi";
   hiInput.className = "edit-num";
   hiInput.placeholder = t("max");
+  hiInput.setAttribute("aria-label", t("max"));
   seedRow.appendChild(hiInput);
   const anyCheck = document.createElement("input");
   anyCheck.type = "checkbox";
@@ -366,6 +375,7 @@ export function renderSelectionPanel(
   exprInput.id = "sel-seed-expr";
   exprInput.className = "edit-text";
   exprInput.placeholder = t("z <= 0.0 && x > 1");
+  exprInput.setAttribute("aria-label", t("Boolean formula"));
   exprInput.title =
     "Boolean formula over x, y, z, nodal fields and globals: < <= > >= == != && || ! and + - * / ^ functions. " +
     "Example: z <= 0.0 selects the base of the model.";
@@ -383,6 +393,7 @@ export function renderSelectionPanel(
   ruleSel.id = "sel-seed-rule";
   ruleSel.className = "edit-sel";
   ruleSel.title = t("all: every node of a cell satisfies the formula · any: at least one · centroid: at the cell centroid");
+  ruleSel.setAttribute("aria-label", t("Formula rule"));
   for (const [v, t] of [["all", "all nodes"], ["any", "any node"], ["centroid", "centroid"]] as const) {
     const o = document.createElement("option");
     o.value = v;
@@ -399,6 +410,7 @@ export function renderSelectionPanel(
   nameInput.id = "sel-seed-name";
   nameInput.className = "edit-text";
   nameInput.placeholder = t("set name");
+  nameInput.setAttribute("aria-label", t("set name"));
   confirmRow.appendChild(nameInput);
   const go = document.createElement("button");
   go.className = "panel-btn";

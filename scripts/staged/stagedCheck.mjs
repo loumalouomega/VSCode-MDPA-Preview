@@ -27,6 +27,58 @@ export const REQUIRED_ARTIFACTS = [
   "dist/meshio/dist/meshioplusplus_wasm_mt.wasm",
 ];
 
+/**
+ * Files a staged extension layout (the MDPA and VTK providers, both written by
+ * the same extension host bundle) must carry in addition to the MCP worker set.
+ * These are the actual runtime paths the providers, their workers and the
+ * webview loader resolve from `extensionUri`, `__dirname` or the manifest.
+ */
+export const REQUIRED_EXTENSION_ARTIFACTS = [
+  ...REQUIRED_ARTIFACTS,
+  "dist/extension.js",
+  "dist/analysisWorker.js",
+  "dist/plotWorker.js",
+  "dist/seriesScanWorker.js",
+  "dist/streamlineWorker.js",
+  "dist/mmg-core.wasm",
+  "dist/flowgraphServer.js",
+  "dist/mdpa-core/mdpa_core.js",
+  "dist/mdpa-core/mdpa_core_bg.wasm",
+  "dist/meshio/dist/meshioplusplus_wasm_full.mjs",
+  "dist/meshio/dist/meshioplusplus_wasm_full.wasm",
+  "dist/meshio/dist/meshioplusplus_wasm_full_mt.mjs",
+  "dist/meshio/dist/meshioplusplus_wasm_full_mt.wasm",
+  "media/webview.js",
+  "media/style.css",
+  "media/design-system.css",
+  "media/plots.js",
+  "media/plots.css",
+  "media/plotly/plotly.min.js",
+  "media/plotly/LICENSE",
+  "media/mdpa-core/mdpa_core_bg.wasm",
+  "media/vtk-wasm/vtkWebAssembly.mjs",
+  "media/vtk-wasm/vtkWebAssembly.wasm",
+  "media/vtk-wasm/vtk-wasm-assets.json",
+  "syntaxes/mdpa.tmLanguage.json",
+  "language-configuration.json",
+  "images/icon_transparency.png",
+  "images/kratos-activitybar.svg",
+];
+
+/** Bundles the extension host and its workers can `require()` directly. */
+export const REACHABLE_EXTENSION_BUNDLES = [
+  "dist/extension.js",
+  "dist/analysisWorker.js",
+  "dist/derivedWorker.js",
+  "dist/meshioReadWorker.js",
+  "dist/meshioWriteWorker.js",
+  "dist/mmgWorker.js",
+  "dist/oracleOpWorker.js",
+  "dist/plotWorker.js",
+  "dist/seriesScanWorker.js",
+  "dist/streamlineWorker.js",
+];
+
 /** The subset of REQUIRED_ARTIFACTS a case can remove, by a short name. */
 export const REMOVABLE = {
   meshio: (p) => p.startsWith("dist/meshio/"),
@@ -85,6 +137,16 @@ export const ALLOWED_BARE_REQUIRES = {
 export function unexpectedRequires(bundleText, allowed = ALLOWED_BARE_REQUIRES) {
   return bareRequires(bundleText).filter((p) => !(p in allowed));
 }
+
+/**
+ * Extension-host bundles additionally see the `vscode` host API (an external
+ * injected at runtime, never a package in the stage). The provider check uses
+ * this list; the MCP server never may.
+ */
+export const ALLOWED_EXTENSION_BARE_REQUIRES = Object.freeze({
+  ...ALLOWED_BARE_REQUIRES,
+  vscode: "provided by the VS Code extension host at runtime",
+});
 
 /** Absolute paths (from a resolution log) that point into `root`. */
 export function pathsUnder(root, paths) {

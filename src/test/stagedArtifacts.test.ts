@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 
 interface Staged {
   REQUIRED_ARTIFACTS: string[];
+  REQUIRED_EXTENSION_ARTIFACTS: string[];
+  ALLOWED_EXTENSION_BARE_REQUIRES: Record<string, string>;
   REMOVABLE: Record<string, (p: string) => boolean>;
   missingArtifacts(files: string[], required?: string[]): string[];
   bareRequires(text: string): string[];
@@ -27,6 +29,26 @@ test("a complete stage has nothing missing and each removable name hits real art
     assert.ok(gone.length > 0, `${name} matches no required artifact`);
     assert.deepEqual(s.missingArtifacts(s.REQUIRED_ARTIFACTS.filter((p) => !hit(p))), gone);
   }
+});
+
+test("extension stages require the provider host, workers, media and wasm artifacts", async () => {
+  const s = await load();
+  for (const artifact of [
+    "dist/extension.js",
+    "dist/plotWorker.js",
+    "dist/analysisWorker.js",
+    "media/webview.js",
+    "media/design-system.css",
+    "media/vtk-wasm/vtkWebAssembly.wasm",
+    "media/mdpa-core/mdpa_core_bg.wasm",
+    "dist/meshio/dist/meshioplusplus_wasm_full_mt.wasm",
+  ]) {
+    assert.ok(s.REQUIRED_EXTENSION_ARTIFACTS.includes(artifact), artifact);
+  }
+  const withoutWebview = s.REQUIRED_EXTENSION_ARTIFACTS.filter((p) => p !== "media/webview.js");
+  assert.deepEqual(s.missingArtifacts(withoutWebview, s.REQUIRED_EXTENSION_ARTIFACTS), ["media/webview.js"]);
+  assert.deepEqual(s.unexpectedRequires('require("vscode"); require("pyodide");', s.ALLOWED_EXTENSION_BARE_REQUIRES), []);
+  assert.deepEqual(s.unexpectedRequires('require("vscode"); require("express");', s.ALLOWED_EXTENSION_BARE_REQUIRES), ["express"]);
 });
 
 test("missing artifacts are found with Windows separators too", async () => {

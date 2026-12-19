@@ -368,15 +368,15 @@ export function renderPageHtml(o: RenderPageOptions): string {
       ${VIEW_MENU_HTML}
       ${ADVANCED_MENU_HTML}
       <div id="find-bar">
-        <select id="find-type"><option>Node</option><option>Element</option><option>Condition</option><option>Geometry</option></select>
-        <input type="number" id="find-id" min="1" placeholder="ID" />
+        <select id="find-type" aria-label="Entity type"><option>Node</option><option>Element</option><option>Condition</option><option>Geometry</option></select>
+        <input type="number" id="find-id" min="1" placeholder="ID" aria-label="Find entity by ID" />
         <button id="find-go">Go</button>
         <button id="find-label" title="Locate it and label it">Label</button>
         <button id="find-close" title="Close">x</button>
         <span id="find-status"></span>
       </div>
-      <div id="label-bar"><span>Label by</span>
-        <select id="label-source">
+      <div id="label-bar"><label for="label-source">Label by</label>
+        <select id="label-source" aria-label="Label by">
           <option value="id">Id</option>
           <option value="propertyId">Properties id</option>
           <option value="smp">SubModelPart</option>

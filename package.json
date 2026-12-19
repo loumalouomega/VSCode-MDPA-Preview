@@ -1538,6 +1538,7 @@
     "bench:surface-tris-wasm": "node scripts/bench/surface-tris-wasm-bench.mjs",
     "bench:surface-defects-wasm": "node scripts/bench/surface-defects-wasm-bench.mjs",
     "check:staged": "node scripts/staged/check-staged-mcp.mjs",
+    "check:staged:providers": "node scripts/staged/check-staged-providers.mjs",
     "install-ext": "bash install.sh",
     "reinstall": "bash scripts/reinstall-local.sh"
   },

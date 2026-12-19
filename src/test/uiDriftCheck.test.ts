@@ -9,6 +9,7 @@ interface Drift {
   extractIconIds(src: string): string[];
   diffTokens(a: Record<string, string>, b: Record<string, string>): { onlyHere: string[]; onlyThere: string[]; changed: { name: string; here: string; there: string }[] };
   diffIds(a: string[], b: string[]): { onlyHere: string[]; onlyThere: string[] };
+  diffRecipes(a: unknown, b: unknown): { onlyHere: string[]; onlyThere: string[]; changed: string[] };
   unallowedTokenDrift(d: ReturnType<Drift["diffTokens"]>, allow: Record<string, string>): string[];
   ALLOWED_CAD_DRIFT: Record<string, string>;
   ALLOWED_KKSS_DRIFT: Record<string, string>;
@@ -40,4 +41,13 @@ test("diff categorises only-here / only-there / changed; allow lists absorb the 
   assert.deepEqual(d.unallowedTokenDrift(diff, d.ALLOWED_CAD_DRIFT), ["changed: --ui-b (here=2px, there=3px)"]);
   assert.ok(d.ALLOWED_KKSS_DRIFT["--ui-elev-3"]);
   assert.deepEqual(d.unallowedTokenDrift(d.diffTokens({ "--ui-elev-3": "a" }, { "--ui-elev-3": "b" }), d.ALLOWED_KKSS_DRIFT), []);
+});
+
+test("recipe diff compares canonical objects by name regardless of JSON key order", async () => {
+  const d = await load();
+  const here = { recipes: [{ name: "ui-a", rules: [] }, { name: "ui-b", comment: "/* b */", rules: [] }] };
+  const same = { recipes: [{ rules: [], name: "ui-a" }, { rules: [], comment: "/* b */", name: "ui-b" }] };
+  assert.deepEqual(d.diffRecipes(here, same), { onlyHere: [], onlyThere: [], changed: [] });
+  const there = { recipes: [{ name: "ui-a", rules: [{ selector: ".x" }] }, { name: "ui-c", rules: [] }] };
+  assert.deepEqual(d.diffRecipes(here, there), { onlyHere: ["ui-b"], onlyThere: ["ui-c"], changed: ["ui-a"] });
 });

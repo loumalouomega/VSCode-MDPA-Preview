@@ -167,6 +167,7 @@ export function renderViewLayers(container: HTMLElement, state: ViewLayersState,
   nameInput.className = "edit-text";
   nameInput.placeholder = t("Layer name");
   nameInput.title = t("View layer name (no / — that separator belongs to SubModelParts)");
+  nameInput.setAttribute("aria-label", t("Layer name"));
   form.appendChild(nameInput);
 
   const blocksDetails = document.createElement("details");
@@ -227,6 +228,7 @@ export function renderViewLayers(container: HTMLElement, state: ViewLayersState,
   selSel.id = "vl-selection";
   selSel.className = "edit-sel";
   selSel.title = t("Snapshot explicit ids from a selection set (frozen at creation, then pruned like any explicit pick)");
+  selSel.setAttribute("aria-label", t("Selection snapshot"));
   const none = document.createElement("option");
   none.value = "";
   none.textContent = t("No selection snapshot");

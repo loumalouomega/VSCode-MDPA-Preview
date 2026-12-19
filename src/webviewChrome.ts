@@ -84,7 +84,7 @@ export const FILE_MENU_HTML = `<div id="file-menu">
  */
 export const MENUBAR_HTML = `<div id="menubar">
       ${FILE_MENU_HTML}
-      <select id="theme-select" title="Scene theme">
+      <select id="theme-select" title="Scene theme" aria-label="Scene theme">
         <option value="auto">Auto</option>
         <option value="dark">Dark</option>
         <option value="light">Light</option>
@@ -374,7 +374,7 @@ export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-
           <label class="ui-seg nav-step-btn" title="Clip along Z"><input type="radio" name="cut-axis" value="2" checked><span>Z</span></label>
           <label class="ui-seg nav-step-btn" title="Clip along an arbitrary normal"><input type="radio" name="cut-axis" value="free"><span>Free</span></label>
         </div>
-        <input type="range" id="cut-slider" min="0" max="100" value="50" step="0.5" title="Clip plane position">
+        <input type="range" id="cut-slider" min="0" max="100" value="50" step="0.5" title="Clip plane position" aria-label="Clip plane position">
         <span id="cut-position" class="ui-num"></span>
         <button type="button" id="cut-flip" class="nav-pill" title="Flip the clipped side">Flip</button>
         <button type="button" id="cut-export" class="nav-pill" disabled title="Export the cross-section at the clip plane as a mesh file (needs Clip On)">Export slice…</button>
@@ -1737,20 +1737,20 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
       ${VIEW_MENU_HTML}
       ${ADVANCED_MENU_HTML}
       <div id="find-bar">
-        <select id="find-type">
+        <select id="find-type" aria-label="Entity type">
           <option>Node</option>
           <option>Element</option>
           <option>Condition</option>
           <option>Geometry</option>
         </select>
-        <input id="find-id" type="number" min="1" placeholder="ID" />
+        <input id="find-id" type="number" min="1" placeholder="ID" aria-label="Find entity by ID" />
         <button id="find-go">Go</button>
         <button id="find-label" title="Locate it and label it">Label</button>
         <button id="find-close" title="Close">${ic("close")}</button>
         <span id="find-status"></span>
       </div>
-      <div id="label-bar"><span>Label by</span>
-        <select id="label-source">
+      <div id="label-bar"><label for="label-source">Label by</label>
+        <select id="label-source" aria-label="Label by">
           <option value="id">Id</option>
           <option value="propertyId">Properties id</option>
           <option value="smp">SubModelPart</option>

@@ -295,7 +295,191 @@ input[type="range"]:focus {
 .ui-dot-accent {
   background: var(--vscode-focusBorder, #3b82f6);
 }
+
+/* Primary action button. Theme button variables give light, dark and
+ * high-contrast behaviour for free; no transitions (exact-pixel captures). */
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-s-1);
+  font: inherit;
+  font-size: var(--ui-fs-sm);
+  line-height: 1;
+  padding: var(--ui-s-2) var(--ui-s-3);
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0e639c);
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-sm);
+  cursor: pointer;
+}
+.ui-button:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+.ui-button:focus-visible {
+  outline-width: 1px;
+  outline-style: solid;
+  outline-color: var(--vscode-focusBorder, #007fd4);
+  outline-offset: 1px;
+}
+.ui-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ui-button[hidden] {
+  display: none;
+}
+
+/* Square icon-only control (panel headers, overflow triggers). Sits in a row of
+ * different font sizes at the shared control height; the glyph inside is .ui-glyph. */
+.ui-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-h-ctl);
+  height: var(--ui-h-ctl);
+  padding: 0;
+  color: var(--vscode-foreground, #ccc);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-xs);
+  cursor: pointer;
+}
+.ui-icon-button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+.ui-icon-button:focus-visible {
+  outline-width: 1px;
+  outline-style: solid;
+  outline-color: var(--vscode-focusBorder, #007fd4);
+  outline-offset: 1px;
+}
+.ui-icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ui-icon-button[hidden] {
+  display: none;
+}
+
+/* One labelled form row (label + input/select). `.ui-field-block` puts a
+ * multi-line textarea’s label on top; `[hidden]` needs an explicit override
+ * because an author display rule beats the UA hidden default. */
+.ui-field {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-s-1);
+}
+.ui-field[hidden] {
+  display: none;
+}
+.ui-field-block {
+  align-items: flex-start;
+}
+
+/* A 1-of-N segmented control: one inset track with the active segment lifted
+ * out in the primary button colour, matching the dock’s rotate/clip/display groups. */
+.ui-segmented {
+  display: flex;
+  gap: 0;
+  padding: var(--ui-s-0);
+  background: var(--vscode-input-background, #3c3c3c);
+  border-radius: var(--ui-r-sm);
+}
+.ui-segmented > button {
+  font: inherit;
+  font-size: var(--ui-fs-md);
+  line-height: 1;
+  white-space: nowrap;
+  padding: 3px 7px;
+  color: var(--vscode-foreground, #ccc);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--ui-r-sm) - var(--ui-s-0));
+  cursor: pointer;
+}
+.ui-segmented > button:not(.active):not(:disabled):hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+.ui-segmented > button.active {
+  color: var(--vscode-button-foreground, #fff);
+  background: var(--vscode-button-background, #0e639c);
+}
+.ui-segmented > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Sidebar/panel section header: uppercase label on the left, actions on the
+ * right. Also the collapse trigger row. */
+.ui-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: var(--ui-s-2) var(--ui-s-3);
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--vscode-sideBarSectionHeader-foreground, #bbb);
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  border-bottom-color: var(--vscode-sideBar-border, #3c3c3c);
+}
+.ui-section-header[hidden] {
+  display: none;
+}
+
+/* Transient status toast. Placement belongs to the consumer; colours, radius and
+ * elevation are shared. `.ui-toast-error` switches only the text colour. */
+.ui-toast {
+  padding: var(--ui-s-2) var(--ui-s-4);
+  border-radius: var(--ui-r-md);
+  box-shadow: var(--ui-elev-2);
+  font-family: var(--ui-font);
+  font-size: var(--ui-fs-md);
+  color: var(--vscode-foreground, #ccc);
+  background: var(--vscode-editorWidget-background, rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+.ui-toast-error {
+  color: var(--vscode-errorForeground, #f48771);
+}
+.ui-toast[hidden] {
+  display: none;
+}
+
+/* Busy indicator: a bordered ring rotated by the shared ui-spin keyframes.
+ * Consumers that run exact-pixel captures should freeze or hide it while idle. */
+.ui-spinner {
+  display: inline-block;
+  width: var(--ui-fs-xl);
+  height: var(--ui-fs-xl);
+  border: 2px solid;
+  border-color: var(--vscode-input-border, #3c3c3c);
+  border-top-color: var(--vscode-button-background, #0e639c);
+  border-radius: 50%;
+  animation: ui-spin 0.9s linear infinite;
+}
+.ui-spinner[hidden] {
+  display: none;
+}
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 /* GENERATED:UI_RECIPES:END */
+
+/* Shared recipes carry one animation (the spinner ring). Like every other
+   animation in this UI it stops under the user's reduced-motion preference;
+   consumers that need a static "busy" cue style .ui-spinner themselves. */
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner {
+    animation: none;
+  }
+}
 
 /* The `hidden` attribute must win over any author `display` rule. cad's own
    stylesheet repeats an `#id[hidden]` override per element, because an author
