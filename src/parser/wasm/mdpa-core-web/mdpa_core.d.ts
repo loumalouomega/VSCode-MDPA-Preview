@@ -530,6 +530,17 @@ export class WasmStressError {
     values(): Float64Array;
 }
 
+export class WasmStressLinearization {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], positions: Float64Array | number[], distances: Float64Array | number[]);
+    reportJson(): string;
+    sampleData(): Float64Array;
+}
+
 /**
  * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
  */
@@ -693,6 +704,7 @@ export interface InitOutput {
     readonly __wbg_wasmstlresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmstreamlinetracer_free: (a: number, b: number) => void;
     readonly __wbg_wasmstresserror_free: (a: number, b: number) => void;
+    readonly __wbg_wasmstresslinearization_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
@@ -967,6 +979,12 @@ export interface InitOutput {
     readonly wasmstresserror_relativeErrorPercent: (a: number) => number;
     readonly wasmstresserror_strainEnergyNorm: (a: number) => number;
     readonly wasmstresserror_values: (a: number) => any;
+    readonly wasmstresslinearization_addBlock: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstresslinearization_errorMessage: (a: number) => [number, number];
+    readonly wasmstresslinearization_finish: (a: number) => void;
+    readonly wasmstresslinearization_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
+    readonly wasmstresslinearization_reportJson: (a: number) => [number, number];
+    readonly wasmstresslinearization_sampleData: (a: number) => any;
     readonly wasmsurfacedefects_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmsurfacedefects_boundaryEdges: (a: number) => any;
     readonly wasmsurfacedefects_degenerateFaces: (a: number) => any;

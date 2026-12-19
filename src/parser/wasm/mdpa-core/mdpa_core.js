@@ -3871,6 +3871,115 @@ class WasmStressError {
 if (Symbol.dispose) WasmStressError.prototype[Symbol.dispose] = WasmStressError.prototype.free;
 exports.WasmStressError = WasmStressError;
 
+class WasmStressLinearization {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmStressLinearizationFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmstresslinearization_free(ptr, 0);
+    }
+    /**
+     * @param {number} index
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(index, connectivity) {
+        const val2 = +index;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmstresslinearization_addBlock(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    /**
+     * @returns {string}
+     */
+    errorMessage() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmstresslinearization_errorMessage(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    finish() {
+        wasm.wasmstresslinearization_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     * @param {Float64Array | number[]} positions
+     * @param {Float64Array | number[]} distances
+     */
+    constructor(meta_json, node_ids, coords, field_ids, field_values, positions, distances) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArrayF64ToWasm0(positions, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+            ptr6 = passArrayF64ToWasm0(distances, wasm.__wbindgen_malloc);
+            len6 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 8, 8); }
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 8, 8); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmstresslinearization_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmStressLinearizationFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    reportJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmstresslinearization_reportJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    sampleData() {
+        const ret = wasm.wasmstresslinearization_sampleData(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmStressLinearization.prototype[Symbol.dispose] = WasmStressLinearization.prototype.free;
+exports.WasmStressLinearization = WasmStressLinearization;
+
 /**
  * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
  */
@@ -4776,6 +4885,9 @@ const WasmStreamlineTracerFinalization = (typeof FinalizationRegistry === 'undef
 const WasmStressErrorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstresserror_free(ptr, 1));
+const WasmStressLinearizationFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmstresslinearization_free(ptr, 1));
 const WasmSurfaceDefectsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacedefects_free(ptr, 1));

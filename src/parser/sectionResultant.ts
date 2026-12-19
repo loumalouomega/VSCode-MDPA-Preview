@@ -6,6 +6,7 @@
  */
 
 import { computePlaneCutTs, planeBasis, type PlaneCutResult } from "./planeCut";
+import { VTK_TO_MESHIO_TYPE } from "./meshioFormats";
 import { sampleNodalFieldAt } from "./meshCompare";
 import { samplePolyline, Vec3 } from "./pathProbe";
 import {
@@ -550,14 +551,51 @@ function sym6From3x3(t: readonly number[]): [number, number, number, number, num
   return [t[0], t[4], t[8], t[1], t[5], t[2]];
 }
 
-/**
- * Samples a Nodal stress tensor along the two-point path A -> B and decomposes
- * it into membrane, bending (linear with zero mean) and peak (residual) parts.
- */
-export async function linearizeStressAlongPath(
+const STRESS_SIMPLEXIFIABLE_TYPES = new Set([5, 9, 10, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 29]);
+
+/** The pre-sampling errors `sampleNodalFieldAt` can raise for a model's cells. */
+function checkStressSampleModel(model: MdpaModel): void {
+  let hasMeshioCells = false;
+  let hasSimplexifiableCells = false;
+  for (const block of model.blocks) {
+    if (block.count <= 0) continue;
+    const t = block.vtkCellType;
+    if (t === undefined || VTK_TO_MESHIO_TYPE[t] === undefined) continue;
+    hasMeshioCells = true;
+    if (STRESS_SIMPLEXIFIABLE_TYPES.has(t)) hasSimplexifiableCells = true;
+  }
+  if (!hasMeshioCells) throw new Error("The mesh has no cells to sample from.");
+  if (!hasSimplexifiableCells) {
+    throw new Error("meshio++: interpolate: barycentric needs a source with triangle or tetrahedron cells after simplexification");
+  }
+}
+
+/** Resolved path, field and tensor options shared by the TS oracle and the WASM kernel. */
+export interface ResolvedStressLinearization {
+  variable: string;
+  field: FieldData;
+  layout: TensorLayout;
+  shear: TensorShear;
+  a: Vec3;
+  b: Vec3;
+  length: number;
+  e1: Vec3;
+  e2: Vec3;
+  e3: Vec3;
+  positions: Float64Array;
+  distances: Float64Array;
+  sampleCount: number;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface StressLinearizationKernel {
+  linearizeStress(model: MdpaModel, resolved: ResolvedStressLinearization): StressLinearizationReport;
+}
+
+function resolveStressLinearization(
   model: MdpaModel,
   params: StressLinearizationParams
-): Promise<StressLinearizationReport> {
+): ResolvedStressLinearization {
   const [a, b] = params.points;
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
   const length = Math.hypot(dx, dy, dz);
@@ -576,6 +614,35 @@ export async function linearizeStressAlongPath(
 
   const count = params.samples ?? 101;
   const { positions, distances } = samplePolyline([a, b], count);
+  checkStressSampleModel(model);
+
+  return {
+    variable: field.variable,
+    field,
+    layout,
+    shear,
+    a: [a[0], a[1], a[2]],
+    b: [b[0], b[1], b[2]],
+    length,
+    e1,
+    e2,
+    e3,
+    positions,
+    distances: Float64Array.from(distances),
+    sampleCount: distances.length,
+  };
+}
+
+/**
+ * Samples a Nodal stress tensor along the two-point path A -> B and decomposes
+ * it into membrane, bending (linear with zero mean) and peak (residual) parts.
+ */
+export async function linearizeStressAlongPathTs(
+  model: MdpaModel,
+  params: StressLinearizationParams
+): Promise<StressLinearizationReport> {
+  const resolved = resolveStressLinearization(model, params);
+  const { field, layout, shear, a, b, length, e1, e2, e3, positions, distances } = resolved;
   const { values, covered } = await sampleNodalFieldAt(model, field, positions);
   const c = field.components;
 
@@ -661,4 +728,22 @@ export async function linearizeStressAlongPath(
     totalMaxVonMises,
     samples,
   };
+}
+
+export async function linearizeStressAlongPathWithKernel(
+  model: MdpaModel,
+  params: StressLinearizationParams,
+  kernel: StressLinearizationKernel
+): Promise<StressLinearizationReport> {
+  const resolved = resolveStressLinearization(model, params);
+  return kernel.linearizeStress(model, resolved);
+}
+
+export async function linearizeStressAlongPath(
+  model: MdpaModel,
+  params: StressLinearizationParams,
+  kernel?: StressLinearizationKernel
+): Promise<StressLinearizationReport> {
+  if (!kernel) return linearizeStressAlongPathTs(model, params);
+  return linearizeStressAlongPathWithKernel(model, params, kernel);
 }

@@ -12,6 +12,10 @@ static QUAD_TRIS: &[[u8; 3]] = &[[0, 1, 2], [0, 2, 3]];
 static TET_TETS: &[[u8; 4]] = &[[0, 1, 2, 3]];
 static PYRAMID_TETS: &[[u8; 4]] = &[[0, 1, 2, 4], [0, 2, 3, 4]];
 static WEDGE_TETS: &[[u8; 4]] = &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
+/// meshio++ simplexify of a linear wedge: the meshio wedge node order swaps
+/// VTK corners 1/2 and 4/5 (`MESHIO_TO_VTK_ORDER.wedge`), so its local tet
+/// table maps to these VTK-local sets. Quadratic wedges are unpermuted.
+static MESHIO_WEDGE_TETS: &[[u8; 4]] = &[[0, 2, 1, 3], [2, 1, 3, 5], [1, 3, 5, 4]];
 static HEX_TETS: &[[u8; 4]] = &[
     [0, 1, 2, 6],
     [0, 2, 3, 6],
@@ -26,13 +30,14 @@ enum Decomp {
     Tets(&'static [[u8; 4]]),
 }
 
-fn decomp_for(cell_type: Option<i32>) -> Option<Decomp> {
+fn decomp_for(cell_type: Option<i32>, meshio: bool) -> Option<Decomp> {
     match cell_type? {
         5 | 22 => Some(Decomp::Tris(TRI_TRIS)),
         9 | 23 | 28 => Some(Decomp::Tris(QUAD_TRIS)),
         10 | 24 => Some(Decomp::Tets(TET_TETS)),
         14 | 27 => Some(Decomp::Tets(PYRAMID_TETS)),
-        13 | 26 => Some(Decomp::Tets(WEDGE_TETS)),
+        13 => Some(Decomp::Tets(if meshio { MESHIO_WEDGE_TETS } else { WEDGE_TETS })),
+        26 => Some(Decomp::Tets(WEDGE_TETS)),
         12 | 25 | 29 => Some(Decomp::Tets(HEX_TETS)),
         _ => None,
     }
@@ -131,7 +136,7 @@ pub(crate) fn parse_block_metas(blocks: Option<&serde_json::Value>) -> (Vec<Bloc
             };
             let count = b["count"].as_u64().unwrap_or(0) as usize;
             let stride = b["stride"].as_u64().unwrap_or(0) as usize;
-            if let Some(d) = decomp_for(vtk) {
+            if let Some(d) = decomp_for(vtk, false) {
                 match d {
                     Decomp::Tets(t) => {
                         tet_cap = tet_cap.saturating_add(count.saturating_mul(t.len()));
@@ -192,7 +197,36 @@ pub(crate) fn collect_block(
     tets: &mut Vec<Simplex>,
     tris: &mut Vec<Simplex>,
 ) {
-    let Some(decomp) = decomp_for(vtk_type) else {
+    collect_block_flavor(vtk_type, count, stride, connectivity, node_index, coords, tets, tris, false);
+}
+
+/// Like `collect_block`, but decomposes cells exactly as meshio++'s
+/// `simplexify` does (the linear wedge diagonal differs).
+pub(crate) fn collect_block_meshio(
+    vtk_type: Option<i32>,
+    count: usize,
+    stride: usize,
+    connectivity: &[i32],
+    node_index: &NodeIndex,
+    coords: &[f32],
+    tets: &mut Vec<Simplex>,
+    tris: &mut Vec<Simplex>,
+) {
+    collect_block_flavor(vtk_type, count, stride, connectivity, node_index, coords, tets, tris, true);
+}
+
+fn collect_block_flavor(
+    vtk_type: Option<i32>,
+    count: usize,
+    stride: usize,
+    connectivity: &[i32],
+    node_index: &NodeIndex,
+    coords: &[f32],
+    tets: &mut Vec<Simplex>,
+    tris: &mut Vec<Simplex>,
+    meshio: bool,
+) {
+    let Some(decomp) = decomp_for(vtk_type, meshio) else {
         return;
     };
     if stride == 0 {

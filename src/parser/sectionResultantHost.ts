@@ -5,29 +5,34 @@
  * TypeScript implementation as oracle and fallback.
  */
 import { MdpaModel } from "./types";
-import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
-import { sectionResultantKernel } from "./geomKernels";
+import { isWasmFault, loadMdpaWasm, retireMdpaWasm, wasmOrFallback } from "./mdpaWasm";
+import { sectionResultantKernel, stressLinearizationKernel } from "./geomKernels";
 import {
   computeSectionResultant as computeSectionResultantWithKernel,
   computeSectionResultantTs,
-  linearizeStressAlongPath,
+  linearizeStressAlongPathWithKernel,
+  linearizeStressAlongPathTs,
   sectionResultantToCsv,
   stressLinearizationToCsv,
+  type ResolvedStressLinearization,
   type SectionResultantOptions,
   type SectionResultantReport,
+  type StressLinearizationKernel,
   type StressLinearizationParams,
   type StressLinearizationReport,
 } from "./sectionResultant";
 
 export {
   computeSectionResultantTs,
-  linearizeStressAlongPath,
+  linearizeStressAlongPathTs,
   sectionResultantToCsv,
   stressLinearizationToCsv,
 };
 export type {
+  ResolvedStressLinearization,
   SectionResultantOptions,
   SectionResultantReport,
+  StressLinearizationKernel,
   StressLinearizationParams,
   StressLinearizationReport,
 };
@@ -45,4 +50,19 @@ export function computeSectionResultant(
     () => computeSectionResultantWithKernel(model, opts, sectionResultantKernel(Ctor, PlaneCtor, SolidCtor)),
     () => computeSectionResultantTs(model, opts)
   );
+}
+
+export async function linearizeStressAlongPath(
+  model: MdpaModel,
+  params: StressLinearizationParams
+): Promise<StressLinearizationReport> {
+  const Ctor = loadMdpaWasm()?.WasmStressLinearization;
+  if (!Ctor) return linearizeStressAlongPathTs(model, params);
+  try {
+    return await linearizeStressAlongPathWithKernel(model, params, stressLinearizationKernel(Ctor));
+  } catch (err) {
+    if (!isWasmFault(err)) throw err;
+    retireMdpaWasm(err);
+    return await linearizeStressAlongPathTs(model, params);
+  }
 }

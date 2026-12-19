@@ -530,6 +530,17 @@ export class WasmStressError {
     values(): Float64Array;
 }
 
+export class WasmStressLinearization {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], positions: Float64Array | number[], distances: Float64Array | number[]);
+    reportJson(): string;
+    sampleData(): Float64Array;
+}
+
 /**
  * Surface-defect walk behind `surfaceDefects.ts` (roadmap item 87, Phase 3d).
  */

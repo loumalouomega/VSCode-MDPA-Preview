@@ -43,9 +43,14 @@ import type {
 import type { RevolvedIntegrateKernel, RevolveAxis } from "./revolvedIntegrate";
 import type { FieldIntegral, IntegralTotals } from "./fieldIntegrate";
 import type {
+  LinearizedTensorSummary,
   ResolvedSectionForces,
   ResolvedSolidStress,
+  ResolvedStressLinearization,
   SectionResultantKernel,
+  StressLinearizationKernel,
+  StressLinearizationReport,
+  StressLinearizationSample,
 } from "./sectionResultant";
 import type { PlaneCutKernel, PlaneCutResult } from "./planeCut";
 import type {
@@ -80,6 +85,7 @@ import type {
 import type { Vec3 } from "./cellLocator";
 import {
   layoutIndices,
+  layoutWidth,
   resolveTensorInvariantsParams,
   type TensorInvariant,
   type TensorInvariantsKernel,
@@ -106,6 +112,7 @@ export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedInte
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
 export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
 export type SolidSectionResultantCtor = NonNullable<MdpaWasmModule["WasmSolidSectionResultant"]>;
+export type StressLinearizationCtor = NonNullable<MdpaWasmModule["WasmStressLinearization"]>;
 export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 export type BoundaryFluxCtor = NonNullable<MdpaWasmModule["WasmBoundaryFlux"]>;
@@ -1583,6 +1590,99 @@ export function particleTraceKernel(Ctor: ParticleTracerCtor): ParticleTraceKern
           }
         },
       };
+    },
+  };
+}
+
+/** ASME stress linearisation along a two-point path on a `WasmStressLinearization` handle (roadmap item 87 follow-up). */
+export function stressLinearizationKernel(Ctor: StressLinearizationCtor): StressLinearizationKernel {
+  return {
+    linearizeStress(model: MdpaModel, resolved: ResolvedStressLinearization): StressLinearizationReport {
+      const idx = layoutIndices(resolved.layout);
+      const width = layoutWidth(resolved.layout);
+      const meta = {
+        components: resolved.field.components,
+        layout: [
+          idx.xx ?? null,
+          idx.yy ?? null,
+          idx.zz ?? null,
+          idx.xy ?? null,
+          idx.yz ?? null,
+          idx.xz ?? null,
+        ],
+        layoutWidth: width ?? null,
+        layoutName: typeof resolved.layout === "string" ? resolved.layout : null,
+        shearFactor: resolved.shear === "engineering" ? 0.5 : 1,
+        length: resolved.length,
+        blocks: model.blocks.map((b) => ({
+          vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+          count: b.count,
+          stride: b.stride,
+        })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        resolved.field.ids,
+        resolved.field.values,
+        resolved.positions,
+        resolved.distances
+      );
+      try {
+        model.blocks.forEach((b, i) => {
+          handle.addBlock(i, b.connectivity);
+        });
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        const raw = JSON.parse(handle.reportJson()) as {
+          sampleCount: number;
+          covered: number;
+          uncovered: number;
+          membrane: LinearizedTensorSummary;
+          bendingAtStart: LinearizedTensorSummary;
+          membranePlusBendingStart: LinearizedTensorSummary;
+          membranePlusBendingEnd: LinearizedTensorSummary;
+          peakMaxVonMises: number;
+          totalMaxVonMises: number;
+        };
+        const data = handle.sampleData();
+        const samples: StressLinearizationSample[] = [];
+        for (let i = 0; i < raw.covered; i++) {
+          const o = i * 8;
+          samples.push({
+            distance: data[o],
+            position: [data[o + 1], data[o + 2], data[o + 3]],
+            totalVonMises: data[o + 4],
+            membraneVonMises: data[o + 5],
+            bendingVonMises: data[o + 6],
+            peakVonMises: data[o + 7],
+          });
+        }
+        return {
+          variable: resolved.field.variable,
+          path: [[...resolved.a], [...resolved.b]],
+          length: resolved.length,
+          sampleCount: raw.sampleCount,
+          covered: raw.covered,
+          uncovered: raw.uncovered,
+          localAxes: [resolved.e1, resolved.e2, resolved.e3],
+          membrane: raw.membrane,
+          bendingAtStart: raw.bendingAtStart,
+          membranePlusBendingStart: raw.membranePlusBendingStart,
+          membranePlusBendingEnd: raw.membranePlusBendingEnd,
+          peakMaxVonMises: raw.peakMaxVonMises,
+          totalMaxVonMises: raw.totalMaxVonMises,
+          samples,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
     },
   };
 }

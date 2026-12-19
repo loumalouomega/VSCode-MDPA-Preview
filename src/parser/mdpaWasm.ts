@@ -254,6 +254,15 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmStressLinearizationHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  reportJson(): string;
+  sampleData(): Float64Array;
+  free(): void;
+}
+
 interface WasmParticleTracerHandle {
   beginFrame(
     slot: number,
@@ -515,6 +524,16 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** ASME stress linearisation along a two-point path (roadmap item 87 follow-up); absent in older builds. */
+  WasmStressLinearization?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    positions: Float64Array,
+    distances: Float64Array
+  ) => WasmStressLinearizationHandle;
   /** Transient particle pathline/streakline tracer (roadmap item 87 follow-up); absent in older builds. */
   WasmParticleTracer?: new () => WasmParticleTracerHandle;
   /** Stable streamline cell-locator + RK4 tracer (roadmap item 87 follow-up); absent in older builds. */

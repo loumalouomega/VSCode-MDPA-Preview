@@ -29,6 +29,7 @@ pub mod ply;
 pub mod stl;
 pub mod stl_writer;
 pub mod stress_error;
+pub mod stress_linearization;
 pub mod vtk;
 pub mod vtk_writer;
 pub mod vtk_xml_writer;
