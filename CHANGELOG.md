@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-19
+
 ### Added
 
 - **Persistent plot cache for tables and verified run-bound sources, with a cheaper companion directory shortcut (roadmap item 19).** `loadPlotSource` now looks up table extractions in the persistent cache before parsing (`key = content revision + import options`, invalidated by changed bytes or options), and `loadPlotHistories` allows verified run-bound histories to use it too: receipt/source/companion revisions are still verified before and after every lookup/hit, origins are relabelled with the current binding's `runId`/`sourceRevision`, and a changed/tampered run refuses before writing or serving cached data. `PersistentPlotCache` records the root directory's stat tuple (mtime/ctime/inode/device) around a readdir-verified listing, so a settled unchanged directory skips the directory readdir on a hit (`directoryShortcutHits`); any added/removed/rewritten file changes ctime or the file tuple and falls back to listing/stat/hash checks. `plotPersistentCache.test.ts` passes 9/9: tables reuse across restarts and miss on option/content changes; run-bound histories hit and relabel on a new receipt job ID while a changed result fails verification; the existing persisted mesh/history/stat-shortcut tests cover unchanged paths and the new directory-shortcut counter.
@@ -2299,7 +2301,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.5.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.6.0...HEAD
+[6.6.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.5.0...v6.6.0
 [6.5.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.4.0...v6.5.0
 [6.4.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.3.0...v6.4.0
 [6.3.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.2.0...v6.3.0
