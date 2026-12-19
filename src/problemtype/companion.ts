@@ -16,7 +16,11 @@ import type { PlotRunBinding } from "../parser/plot/types";
 
 const MARKER = "KKSS_COMPANION_RESULT ";
 
-export const COMPANION_OPERATIONS_SCRIPT = `import contextlib, importlib, importlib.metadata, io, json, os, platform, resource, sys, time, warnings
+export const COMPANION_OPERATIONS_SCRIPT = `import contextlib, importlib, importlib.metadata, io, json, os, platform, sys, time, warnings
+try:
+    import resource
+except ImportError:
+    resource = None
 
 MARKER = ${JSON.stringify(MARKER)}
 
@@ -54,6 +58,8 @@ def check_dep(package, module, capability, min_major=None):
     return version
 
 def peak_rss_bytes():
+    if resource is None:
+        return None
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return int(usage if sys.platform == "darwin" else usage * 1024)
 
@@ -257,7 +263,7 @@ export interface CompanionOperationResult {
   storage?: { kind: string; bytes: number; files: number } | null;
   warnings: string[];
   elapsedMs: number;
-  peakRssBytes: number;
+  peakRssBytes: number | null;
   python: string;
   meshioplusplusVersion?: string | null;
 }

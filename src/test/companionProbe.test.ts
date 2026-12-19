@@ -103,6 +103,7 @@ function fakeCompanionCapabilities(t: { after: (fn: () => void) => void }, opts:
     if (version !== undefined) fs.writeFileSync(path.join(folder, "version.py"), `__version__ = ${JSON.stringify(version)}\n`);
   };
   writePkg("meshio", 'raise ImportError("meshio shadow absent")\n');
+  writePkg("numpy", '__version__ = "2.5.5"\n');
   writePkg("meshioplusplus",
     'from . import _helpers\n__version__ = "21.3.0"\n' +
     'def formats(): return {"readable": ["pmsh", "zarr", "usd", "vtu"], "writable": ["pmsh", "zarr", "usd", "vtu"]}\n' +
