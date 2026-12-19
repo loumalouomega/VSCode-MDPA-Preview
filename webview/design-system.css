@@ -24,8 +24,8 @@
 
 /* ── Chrome metrics (--ui-*) ─────────────────────────────────────────────
  *
- * Copied from CAD-Preview's media/viewer.css. METRICS ONLY — radii, spacing,
- * elevation, type scale, control heights. It carries NO COLOUR: every chrome
+ * Generated from design/ui-tokens.json by scripts/ui-tokens.mjs. METRICS ONLY —
+ * radii, spacing, elevation, type scale, control heights. It carries NO COLOUR: every chrome
  * colour resolves through a `--ds-*` alias of a `--vscode-*` theme variable,
  * which is what makes light and high-contrast themes work with no per-theme
  * chrome rules. A `--ui-surface: #191c20` here would hardcode a dark palette
@@ -34,14 +34,16 @@
  * No web font: the webview CSP is `default-src 'none'` with no `font-src`.
  * `font-variant-numeric: tabular-nums` (see `.ui-num`) gives aligned digits
  * with no download. */
+/* GENERATED:UI_TOKENS:START — design/ui-tokens.json; run node scripts/ui-tokens.mjs --write */
 :root {
+  /* Radii — replace the literal 3/4/5/6px scattered through this file. */
   --ui-r-xs: 3px; /* swatches, ticks, inline chips */
   --ui-r-sm: 5px; /* buttons, segments, inputs */
-  --ui-r-md: 8px; /* cards: menus, floating panels, popovers */
-  --ui-r-lg: 12px; /* the floating dock */
+  --ui-r-md: 8px; /* cards: dropdowns, hover tip, inspector */
+  --ui-r-lg: 12px; /* floating docks */
   --ui-r-pill: 999px; /* badges */
 
-  /* Spacing — 4px base; 2 and 6 are the half-steps. */
+  /* Spacing — 4px base; 2 and 6 are the half-steps this file already uses. */
   --ui-s-0: 2px;
   --ui-s-1: 4px;
   --ui-s-2: 6px;
@@ -50,11 +52,14 @@
   --ui-s-5: 16px;
   --ui-s-6: 24px;
 
-  /* Elevation — literal rgba, deliberately NOT a theme colour. */
+  /* Elevation — literal rgba, deliberately NOT a theme colour. `--ui-elev-2` is
+   * byte-identical to the `0 2px 8px rgba(0,0,0,.36)` this file already repeated
+   * on the dropdowns, hover tip and inspector card. */
   --ui-elev-1: 0 1px 2px rgba(0, 0, 0, 0.28);
   --ui-elev-2: 0 2px 8px rgba(0, 0, 0, 0.36);
   --ui-elev-3: 0 6px 20px rgba(0, 0, 0, 0.44);
 
+  /* Type */
   --ui-font: var(--vscode-font-family, sans-serif);
   --ui-font-mono: var(--vscode-editor-font-family, ui-monospace, monospace);
   --ui-fs-micro: 9px;
@@ -66,19 +71,36 @@
   --ui-lh: 1.45;
   --ui-track-caps: 0.06em;
 
+  /* Control metrics */
   --ui-h-ctl: 24px;
   --ui-statusbar-h: 24px;
+  --ui-cmdbar-h: 28px;
+
+  /* Two-tone icons (icons/svgIconPostProcess.mjs maps the reserved TikZ `blue`
+   * fill to `var(--ui-icon-accent, currentColor)`). Theme button colour, then
+   * focus colour; the trailing literal is only the screenshot harness's, which
+   * defines neither. Blue, never magenta/violet. High-contrast bodies reset it
+   * to `currentColor` below so those themes stay monochrome. */
+  --ui-icon-accent: var(--vscode-button-background, var(--vscode-focusBorder, #0e639c));
+}
+
+body.vscode-high-contrast,
+body.vscode-high-contrast-light {
+  --ui-icon-accent: currentColor;
 }
 
 /* Elevation is the one metric that must react to theme: a near-black drop shadow
- * reads as grime on a light ground. `.vscode-high-contrast-light` sets BOTH
- * classes on body, so listing the pair together makes the light values win. */
+ * reads as grime on a light ground — the same reasoning the `--cad-light-ground`
+ * override above gives. Same source-order constraint as the --cad-* blocks:
+ * `.vscode-high-contrast-light` sets BOTH classes on body, so listing the pair
+ * together here is what makes the light values win for it. */
 body.vscode-light,
 body.vscode-high-contrast-light {
   --ui-elev-1: 0 1px 2px rgba(0, 0, 0, 0.12);
   --ui-elev-2: 0 2px 8px rgba(0, 0, 0, 0.16);
   --ui-elev-3: 0 6px 20px rgba(0, 0, 0, 0.22);
 }
+/* GENERATED:UI_TOKENS:END */
 
 :root {
   /* --- Typography ------------------------------------------------------- */
@@ -216,17 +238,18 @@ input[type="range"]:focus {
   outline: none;
 }
 
-/* --- Shared chrome recipes (copied from CAD-Preview) ---------------------- */
+/* --- Shared chrome recipes (generated from design/ui-recipes.json) --------- */
 
+/* GENERATED:UI_RECIPES:START — design/ui-recipes.json; run node scripts/ui-tokens.mjs --write */
 /* Aligned digits with no font download. Used on every numeric readout so a
-   changing value does not reflow its row. */
+ * changing value does not reflow its row. */
 .ui-num {
   font-family: var(--ui-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
 /* Hand-authored line glyphs (src/uiGlyphs.ts). Sized in px, not em: they sit in
-   buttons of very different font sizes and must read the same everywhere. */
+ * buttons of very different font sizes and must read the same everywhere. */
 .ui-glyph {
   display: inline-flex;
   align-items: center;
@@ -239,7 +262,7 @@ input[type="range"]:focus {
 }
 
 /* A small pill for a short code (a format, a count). Colours are the theme's own
-   badge variables, so it follows light and high-contrast for free. */
+ * badge variables, so it follows light and high-contrast for free. */
 .ui-badge {
   flex-shrink: 0;
   padding: 0 var(--ui-s-2);
@@ -257,7 +280,8 @@ input[type="range"]:focus {
 }
 
 /* Small status dots: unsaved (yellow), ok (green), accent (focus). No
-   animation — nothing here may be rAF- or timer-driven. */
+ * animation — nothing here may be rAF- or timer-driven, because exact-pixel
+ * tests compare captures taken seconds apart. */
 .ui-dot {
   flex-shrink: 0;
   width: 7px;
@@ -271,6 +295,7 @@ input[type="range"]:focus {
 .ui-dot-accent {
   background: var(--vscode-focusBorder, #3b82f6);
 }
+/* GENERATED:UI_RECIPES:END */
 
 /* The `hidden` attribute must win over any author `display` rule. cad's own
    stylesheet repeats an `#id[hidden]` override per element, because an author

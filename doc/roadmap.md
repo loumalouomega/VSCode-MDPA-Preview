@@ -2,7 +2,7 @@
 
 Open work for Kratos MDPA Preview: full meshio++ integration, a unified UI shared with CAD-Preview, and practical mesh-preparation and results-analysis workflows. Delivered features are recorded in `CHANGELOG.md`; implementation architecture is in `AGENTS.md`; historical research and source-review evidence is archived in [Roadmap notes](./roadmap-notes.md).
 
-This page is aspirational, not a release commitment. The current meshio++ baseline is `^21.2.0` (Tier 0); every tier below is scoped against that pin.
+This page is aspirational, not a release commitment. The current meshio++ baseline is `^21.3.0` (Tier 0); every tier below is scoped against that pin.
 
 ## How to read this roadmap
 
@@ -26,9 +26,9 @@ Admission criterion: upkeep that every other tier depends on, because each tier 
 
 ### 0. Track upstream meshio++ releases — S per release, recurring
 
-**State:** Standing · **Last bumped:** 2026-12-17, 21.1.0 → 21.2.0 (`^21.2.0`) · **MCP:** no new tool by itself; any newly routed format or operation must appear through `mesh_capabilities` and the existing info/convert tools in the same change.
+**State:** Standing · **Last bumped:** 2026-12-19, 21.2.0 → 21.3.0 (`^21.3.0`) · **MCP:** no new tool by itself; any newly routed format or operation must appear through `mesh_capabilities` and the existing info/convert tools in the same change.
 
-The 21.2.0 release leaves the API and live format inventory unchanged (lean 98 readers/98 writers, full 100/98; `index.d.ts` and `src/index.mjs` byte-identical to 21.1.0): upstream's changelog is performance/memory work with unchanged results plus a separate desktop GUI package, so no routing or timeline classification changes. The 21.1.0 binding added one read-only CAD key `openscad` (`.csg` routes through the full artifact as a static read with a committed `cube.csg` fixture; `.scad` stays unclaimed because evaluating one needs an external `openscad` process the WASM build cannot run, recorded in `meshCapabilities`' `operations.unavailable` and the `MESHIO_READ_CANDIDATES` comment). The 21.0.1 release was bugfix-only and the 21.0.0 release added fourteen format keys plus six gradient operators, all routed. Per-bump findings, measured behaviour and decisions (16.14.0 through 21.2.0: audits, routing, licence statement, performance) live in `AGENTS.md` and `CHANGELOG.md`; the full research baseline is in [Roadmap notes](./roadmap-notes.md).
+The 21.3.0 release changes no API, format key or behaviour (lean 98 readers/98 writers, full 100/98; `index.d.ts` and `src/index.mjs` byte-identical to 21.2.0): upstream's 21.3.0 changelog covers desktop workspace, help, navigation, accessibility, settings, macros and selection-set work plus fewer allocations in mesh operations and several readers with bit-identical output, so no routing or timeline classification changes. The 21.2.0 release likewise left the API and live format inventory unchanged (performance/memory work with unchanged results plus a separate desktop GUI package). The 21.1.0 binding added one read-only CAD key `openscad` (`.csg` routes through the full artifact as a static read with a committed `cube.csg` fixture; `.scad` stays unclaimed because evaluating one needs an external `openscad` process the WASM build cannot run, recorded in `meshCapabilities`' `operations.unavailable` and the `MESHIO_READ_CANDIDATES` comment). The 21.0.1 release was bugfix-only and the 21.0.0 release added fourteen format keys plus six gradient operators, all routed. Per-bump findings, measured behaviour and decisions (16.14.0 through 21.3.0: audits, routing, licence statement, performance) live in `AGENTS.md` and `CHANGELOG.md`; the full research baseline is in [Roadmap notes](./roadmap-notes.md).
 
 **Procedure per release:**
 
@@ -54,11 +54,8 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | Improve the UI and unify it with CAD-Preview | Ready (cross-repo parts blocked) |
 | 2 | Run expensive meshio++ work in cancellable workers | Ready; host acceptance blocked |
 | 74 | One design layer shared with CAD-Preview and KKSS | Blocked — CAD-Preview/KKSS |
-| 11 | Optional Python companion for datasets and surrogate results | Blocked — external companion build |
 | 19 | Plotting: unmet budgets and packaged acceptance | Blocked — browser/host |
-| 32 | MPI/Trilinos and CoSimIO generator variants | Blocked — Kratos run |
 | 63 | Quality metrics a solver cares about | Blocked — CAD-Preview/KKSS |
-| 77 | Optimization and ROM options left out “until asked” | Blocked upstream (thermal primal) |
 
 Retired items whose remaining acceptance checks are still open are listed once in the [Verification queue](#verification-queue), grouped by blocker; items with an active section above carry their acceptance runs in the section.
 
@@ -88,7 +85,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **State:** Blocked — CAD-Preview/KKSS · **Depends on:** item 1 · **MCP:** UI-only.
 
-**What remains:** the same failing drift check inside CAD-Preview (exists there, token-gated) and KKSS (whose copy is inside KKSS's own build), and CAD-Preview's `Cut Plane` → `Clip` rename (this repo already ships `Clip` and `BACK`). This repo's half delivered: local conformance (legacy segmented-picker classes folded into `.ui-segments`, bare hex colours replaced by tokens, forced-colours and high-contrast rules) and, on 2026-12-14, the mechanism decision — verbatim token copies plus a failing per-repo drift check (`npm run check:ui-drift`), no shared package until the file stabilises.
+**What remains:** KKSS's adoption of the canonical `design/ui-tokens.json` + `design/ui-recipes.json` + `scripts/ui-tokens.mjs` marker gates (its copy lives inside KKSS's own build), the remaining shared component recipes (button, icon button, field, segmented picker, section header, toast, spinner), glyph parity and the glossary differences (`Cut Plane`/`Clip`, `REAR`/`BACK`). CAD-Preview shipped the canonical source and generator on 2026-12-19, and this repository adopted the same canonical files + generator on 2026-12-19: `webview/design-system.css` token and recipe blocks are generated between `GENERATED:UI_TOKENS`/`GENERATED:UI_RECIPES` markers, `npm run ui:tokens` checks or rewrites them, `src/test/uiTokens.test.ts` fails on local drift, and `npm run check:ui-drift` still compares sibling checkouts with updated allow lists. The mechanism remains verbatim copies with a failing per-repo drift check, no shared package until the file stabilises.
 
 **Done when:** a divergent local token edit fails that repository's check in all three products, one token change propagates after each product's next build, and the design-system document describes only what ships.
 
@@ -97,39 +94,17 @@ Admission criterion: work that enables multiple subsequent features or improves 
 Admission criterion: useful extension-level capabilities that build on the integrated kernel and existing document/run infrastructure.
 
 
-### 11. Optional Python companion for datasets and surrogate results — L
-
-**State:** Blocked — external companion build · **MCP:** mirror every enabled dataset/export/inference capability through the same optional backend; `mesh_capabilities` names the backend that provides each one.
-
-**What remains:** the first operation increment waits on a companion build that actually carries PMSH/Zarr/USD (measured 2026-12-14: system Python has meshioplusplus 10.21.1 and a venv has classic meshio 5.3.5, neither with a companion-only writer — `has_zarr() == false`, no pmsh/usd writer). When such a build exists: export existing runs and load predicted fields with model metadata and comparison metrics, streamed for large datasets; training orchestration is a later scope decision. Do not assume the problemtype Pyodide runtime can host native Python, Torch, or CUDA dependencies.
-
-**Evidence:** discovery delivered 2026-12-14 (`problemtype/companionProbe.ts`, `kratos.pythonCompanionPath`; `mesh_capabilities.pythonCompanion` reports versions, inventories and `onlyCompanionWriters`, and names absence rather than advertising availability). Edge-cut-quality partitioning no longer needs a companion (KaHIP is in the full WASM artifact).
-
-**Done when:** a capability the WASM package lacks is discoverable with its version, missing dependencies are reported by name, large datasets stream, and predicted fields are labelled separately from solver output.
-
-
-
-
-
 ### 19. Plotting: unmet budgets and packaged acceptance — M–L
 
 **State:** Blocked — browser/host · **Depends on:** item 2 · **MCP:** extend the existing plotting/run tools through the same host implementation; presentation-only changes remain exempt.
 
-**What remains:** the Node-level budgets met on 2026-10-16 (`npm run bench:plot`, 1M-row table) are not yet measured inside VS Code, Remote-SSH or the webview — reproducible end-to-end memory, latency, responsiveness and cancellation measurements for million-row tables and large mesh/history inputs, including filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not extension-host or remote-filesystem budgets; no real desktop VS Code, Remote-SSH or KKSS session was available); caching for run-bound and table sources (deliberately uncached today), a cheaper validity check than the stat shortcut for companions, resampling, and large-data measurements (retained fixed snapshots used by profile following must never silently change or reread disk); a user-supplied legacy-evidence import format for importing legacy runs (never infer past ownership by hashing current bytes or matching paths, frame indices or entity IDs); and native polyhedral faces for exterior-boundary extraction (former item 10).
+**What remains:** the Node-level budgets met on 2026-10-16 (`npm run bench:plot`, 1M-row table) are not yet measured inside VS Code, Remote-SSH or the webview — reproducible end-to-end memory, latency, responsiveness and cancellation measurements for million-row tables and large mesh/history inputs, including filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not extension-host or remote-filesystem budgets; no real desktop VS Code, Remote-SSH or KKSS session was available), and large-data measurements (retained fixed snapshots used by profile following must never silently change or reread disk). The packaged recipe/export/timeline regression matrix also still needs its remaining checks. **Delivered 2026-12-19:** persistent caching for table and verified run-bound sources with a companion directory-stat shortcut (verified run-bound histories still verify receipt/source/companion revisions before and after hits); the explicit gap-aware `resample` recipe transform; a version-1 user-supplied `.kkss-legacy-evidence.json` evidence format resolved to verified/unverified/unresolved with export protection and no ownership inference from current bytes or paths; and native polyhedral faces for exterior-boundary extraction (former item 10).
 
 **Done when:** the budgets pass in a real and a Remote-SSH-style session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
 ## Tier 3 — Case authoring and result evaluation
 
 Admission criterion: workflows that build on Tier 1/2 infrastructure — authoring richer cases and evaluating their results.
-
-### 32. MPI/Trilinos and CoSimIO generator variants — L
-
-**State:** Blocked — Kratos run · **MCP:** `case_generate` takes the option; `case_validate` reports the missing MPI applications through the existing `checkInstall` probe.
-
-**What remains:** MPI runs on 2 and 4 ranks (the generator half delivered 2026-11-09: `parallel_type: "MPI"`, distributed linear solver choice, Metis/Trilinos applications, serial-only solvers and eigenvalue/harmonic analyses refused by name — key names follow Kratos' sources and no MPI run has checked them); distributed output processes; and CoSimIO, which follows only after a fixture with a non-Kratos participant exists. Embedded FSI and the IBQN/randomized-SVD accelerators stay out of scope.
-
-**Done when:** one structural and one fluid tutorial case generate an MPI variant that runs on 2 and 4 ranks on an MPI-enabled Kratos and matches the threaded baseline within solver tolerance (coordinated with KKSS's MPI verification item), and a serial-only solver choice is refused by name.
 
 ### 63. Quality metrics a solver cares about — M
 
@@ -139,14 +114,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
 
-
-### 77. Optimization and ROM options left out “until asked” — M
-
-**State:** Blocked upstream (thermal primal) · **Depends on:** former item 18's solver verification (passed 2026-12-19) · **MCP:** `case_generate`/`case_optimization`/`case_rom` take the options through the state.
-
-**What remains:** a thermal primal for the optimization problemtype is blocked upstream — the probe recorded under item 33 (2026-12-14) found the pinned OptimizationApplication's analysis-based responses are structural-only (`strain_energy`, `stress`, `partition_interface_stress`), so there is no thermal objective response to optimize against; revisit when upstream adds a thermal response type. Coupled-solver ANN modes remain from slice 3's list. Delivered in this item: the shape control's `mesh_moving_analysis` (slice 1, 2026-12-14) and the ANN/RBF-enhanced ROM decoders with dependency probing (slice 3, 2026-12-14); their solver acceptance passed 2026-12-19 through `scripts/verify-optimization-rom/run.mjs` — against Kratos 10.4.4, a shape optimization with mesh motion lowered mass 3925 → 3576.084475 kg over 2 iterations with no inverted design frames (worst shape ratio 0.8887), the same step with design-surface-only motion inverted 6 elements in frame 2, and requests for missing MeshMovingApplication and TensorFlow were refused by name; against a current Kratos master build with RBF support, the RBF-enhanced Galerkin ROM trained 6 samples (14 runs, 6 ROM dofs, `projectionStrategy: "galerkin_rbf"`, singular values written, `RBF-PROM` training logged, 6 ROM output folders). The older ShapeOptimizationApplication stays out permanently — Kratos' own optimization application supersedes it (see Non-goals).
-
-**Done when:** a shape optimization case with mesh motion enabled reports no inverted element through the former item 46 mesh-quality series where the run without it does, each added option is refused by name when its application is missing, and a thermal primal either generates against a real upstream thermal response or stays recorded as blocked.
 
 ## Tier 4 — Long-term platform bets
 
@@ -161,8 +128,6 @@ Acceptance checks for items whose code has shipped but whose final verification 
 - **1** — KKSS's embedded interaction regression: a probe chart and the Selection panel open together at default and narrow viewport sizes in KKSS's Electron shell, with resizing preserving draft input and focus (mesh owns the layout fix; item 1 above).
 - **63** — The shared metric definitions and the same-worst-scaled-Jacobian check in CAD-Preview (item 63 above).
 - **74** — The failing drift check inside CAD-Preview's and KKSS's builds, and CAD-Preview's `Cut Plane` → `Clip` rename (item 74 above).
-- **11** — A companion Python build carrying PMSH/Zarr/USD to start the first operation increment (item 11 above).
-- **32** — A CoSimIO fixture with a non-Kratos participant (item 32 above).
 
 ## Non-goals / known constraints
 
@@ -172,11 +137,13 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
 - **Run progress or convergence inferred from solver stdout.** Progress comes from `vtk_output/` and convergence from solver-published records (`kkss-convergence-v2.jsonl`), never from log lines; a parsed line that changes between Kratos versions would turn into a wrong verdict silently. *Would change our mind:* nothing for verdicts. Narrower versions that respect the rule: monitors refreshed from written frames (former item 26), former item 17 (solver-written monitors) and former item 70 (terminal runs tracked through the records their driver writes).
 - **Adopting meshio++'s returned mesh for operations whose round trip is lossy.** Measured against `@meshioplusplus/wasm 20.1.0` on 2026-12-01 and recorded in `meshCapabilities.ts` (`fidelity.operationFidelity`, the source of truth): `adaptVolume`, `optimizeVolume`, `remesh` and `remeshVolume` drop cell carriers or regions and stay in `ADOPTING_OPS` (`adoptMeshioMesh`), while map-preserving ops (`repair`, `flipNormals`, `removeIslands`, `deviationRegions`, `tessellate`, `decimate`) and the native/oracle ops (`smooth`, `reorder`, `refine`, `mergeNodes`, `linearize`/`simplexify`) are unaffected. Tier 0 re-measures this table at each bump.
 - **`runPipeline` for history-carrying batches.** Evaluated 2026-12-14 and not adopted: it is single-shot file-to-file with no intermediate meshes or cancel handle, so it cannot checkpoint between ops for undo and partial completion (see [Roadmap notes](./roadmap-notes.md)). It remains appropriate for history-free conversion chains, which `mesh_convert` already covers.
-- **Python-only meshio++ capabilities advertised as bundled.** Point budgets, proximity graphs, PMSH/Zarr/CAE/USD time-series exports and PhysicsNeMo inference are not in the WASM build; they are reachable only through item 11's optional companion, and `mesh_capabilities` names the backend that provides each one. *Would change our mind:* a WASM binding for one of them.
+- **Python-only meshio++ capabilities advertised as bundled.** Point budgets, proximity graphs, PMSH/Zarr/CAE/USD time-series exports and PhysicsNeMo inference are not in the WASM build; they are reachable only through former item 11's optional companion, and `mesh_capabilities` names the backend that provides each one. *Would change our mind:* a WASM binding for one of them.
 - **Readers gated on vendor libraries the WASM build cannot link** (`vtx` needs ADIOS2, `szplt` needs TecIO). *Would change our mind:* a dependency-free or freely redistributable path.
 - **Routing `medit_sol` as a mesh.** A SolAtVertices file carries values with no geometry, so it would open as nothing; the companion rule delivered under former item 75 (a `.sol`/`.solb` read as fields of its sibling `.mesh`, vertex counts matching exactly) is the supported path, and a `.sol` with no mesh beside it stays unopenable.
 - **`agglomerate`, `subdivide` and other polyhedral-output operations** stay unoffered: former roadmap item 10's native polyhedral path deliberately did not adopt them, and they remain a standing decision; **`retagRegions`** stays unrouted because SubModelParts keep no native region tags; **`fitPrimitives`** is exposed as the `mesh_fit_primitives` report only, not an editing operation.
-- **Solvers and coupling outside Kratos's own applications.** CoSimIO and non-Kratos participants, embedded FSI, and the IBQN/randomized-SVD accelerators stay out until a fixture proves them (former item 16 and item 32); the older ShapeOptimizationApplication stays out because Kratos' own optimization application supersedes it (item 77). Structural contact, thermo-mechanical coupling, DEM and MPM are Kratos' own applications and were never excluded, only absent: contact (former item 55), thermo-mechanical (former item 68) and DEM/MPM (former item 69) are verified and ship.
+- **Solvers and coupling outside Kratos's own applications.** CoSimIO and non-Kratos participants, embedded FSI, and the IBQN/randomized-SVD accelerators stay out until a fixture proves them (former item 16; MPI/Trilinos variants landed and were verified under former item 32, while CoSimIO/non-Kratos participants remain out). The older ShapeOptimizationApplication stays out because Kratos' own optimization application supersedes it (former item 77). Structural contact, thermo-mechanical coupling, DEM and MPM are Kratos' own applications and were never excluded, only absent: contact (former item 55), thermo-mechanical (former item 68) and DEM/MPM (former item 69) are verified and ship.
 - **A dedicated Bolt pretension condition** is deferred (former item 98, probe recorded 2026-12-14): the paired-opposite-Point-loads route is authorable today, and a dedicated condition would have to synthesize load assignments, which generation cannot do from one card. *Would change our mind:* a generation path that can synthesize assignments from one card.
+- **Thermal primal in Structural Optimization (former item 77, closed 2026-12-19 as blocked upstream).** The probe `scripts/verify-optimization-rom/probe-thermal-response.mjs` against Kratos 10.4.4 enumerates OptimizationApplication's `ResponsesController.supported_responses` (no thermal/ConvectionDiffusion response type) and shows ConvectionDiffusionApplication's `point_temperature` response is a standalone `AdjointResponseFunction`, not an OptimizationApplication `BaseResponseFunction`. Coupled-solver ANN modes also remain unoffered with coupled ROM training. *Would change our mind:* upstream adds a thermal response type to OptimizationApplication's ResponsesController/base response factory.
+- **Training orchestration and hosted companion runtimes.** The optional Python companion discovers capabilities, converts companion-only mesh formats, exports streaming datasets and compares predicted fields; it does not launch training runs or assume the problemtype Pyodide runtime hosts native Python, Torch or CUDA dependencies. *Would change our mind:* an explicit training-orchestration scope with a local companion process lifecycle.
 - **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (former item 15).
 - **MCP tools for embedded editors and launchers.** The Flowgraph node editor, the Kratos sidebar, What's New and the command line are ways of reaching capabilities MCP already exposes by path, so they have no headless mirror. Rendering a picture of a view (`view_render`, former item 64) is not such a mirror: no other tool can produce an image, and it drives no editor.

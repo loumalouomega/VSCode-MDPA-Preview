@@ -97,6 +97,8 @@ import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
+import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
+import { comparePredictedField } from "../parser/predictedField";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -4223,17 +4225,23 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
   const companionPython = args.companionPython || process.env.MDPA_PYTHON_COMPANION || defaultPythonPath(process.platform);
   const companion = await probeCompanion({ python: companionPython });
   const companionWriters = [...new Set([...(companion.meshio?.writers ?? []), ...(companion.meshioplusplus?.writers ?? [])])].sort();
+  const companionReaders = [...new Set([...(companion.meshio?.readers ?? []), ...(companion.meshioplusplus?.readers ?? [])])].sort();
   const wasmWriters = new Set(caps.live.writers);
+  const wasmReaders = new Set((caps.live as { readers?: string[] }).readers ?? []);
   return {
     ...caps,
     pythonCompanion: {
-      python: companionPython,
+      executable: companionPython,
+      ...(companion.python ? { python: companion.python } : {}),
       available: companion.available,
       ...(companion.unavailable ? { unavailable: companion.unavailable } : {}),
       ...(companion.meshio ? { meshio: companion.meshio } : {}),
       ...(companion.meshioplusplus ? { meshioplusplus: companion.meshioplusplus } : {}),
       ...(companion.zarr ? { zarr: companion.zarr } : {}),
+      ...(companion.dependencies ? { dependencies: companion.dependencies } : {}),
+      ...(companion.missingDependencies ? { missingDependencies: companion.missingDependencies } : {}),
       onlyCompanionWriters: companionWriters.filter((w) => !wasmWriters.has(w)),
+      onlyCompanionReaders: companionReaders.filter((w) => !wasmReaders.has(w)),
     },
     // Named view templates found under <cwd>/.kratos/recipes/views (item 65).
     viewTemplates: {
@@ -4265,6 +4273,25 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
       limits: "the carve follows a sharp edge to about 1% of the body length; the report states the measured gap",
     },
   };
+}
+
+/** Optional Python companion: streaming dataset export of run/explicit results (roadmap item 11). */
+export async function companionExportDataset(args: {
+  outputPath: string; format?: "parquet" | "zarr" | "hdf5"; paths?: string[]; pattern?: string;
+  resultPath?: string; run?: PlotRunBinding; location?: "point" | "cell"; meshId?: "stem" | "index"; companionPython?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  return runCompanionExportDataset(args, { signal: execution.signal });
+}
+/** Optional Python companion: mesh conversion to/from Python-only formats (roadmap item 11). */
+export async function companionMeshConvert(args: { path: string; outputPath: string; companionPython?: string }, execution: PlotExecution = {}): Promise<object> {
+  return runCompanionMeshConvert(args, { signal: execution.signal });
+}
+/** Predicted-field loading and comparison, labelled separately from solver output (roadmap item 11). */
+export async function companionComparePrediction(args: {
+  path: string; predictedPath: string; variable: string; predictedVariable?: string;
+  kind?: "Nodal" | "Elemental" | "Conditional"; limit?: number; companionPython?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  return comparePredictedField(args, { signal: execution.signal });
 }
 
 /** General tables deliberately do not masquerade as meshes. JSON is bounded; CSV is not downsampled. */

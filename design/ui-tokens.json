@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "description": "Canonical --ui-* chrome metric tokens for the shared design layer (roadmap 5.5). media/viewer.css is generated from this file by scripts/ui-tokens.mjs --write; the vitest gate fails on divergence. A colour is forbidden here except the named --ui-icon-accent alias.",
+  "base": {
+    "selector": ":root",
+    "groups": [
+      {
+        "comment": "/* Radii — replace the literal 3/4/5/6px scattered through this file. */",
+        "tokens": [
+          {
+            "name": "--ui-r-xs",
+            "value": "3px",
+            "note": "swatches, ticks, inline chips"
+          },
+          {
+            "name": "--ui-r-sm",
+            "value": "5px",
+            "note": "buttons, segments, inputs"
+          },
+          {
+            "name": "--ui-r-md",
+            "value": "8px",
+            "note": "cards: dropdowns, hover tip, inspector"
+          },
+          {
+            "name": "--ui-r-lg",
+            "value": "12px",
+            "note": "floating docks"
+          },
+          {
+            "name": "--ui-r-pill",
+            "value": "999px",
+            "note": "badges"
+          }
+        ]
+      },
+      {
+        "comment": "/* Spacing — 4px base; 2 and 6 are the half-steps this file already uses. */",
+        "tokens": [
+          {
+            "name": "--ui-s-0",
+            "value": "2px"
+          },
+          {
+            "name": "--ui-s-1",
+            "value": "4px"
+          },
+          {
+            "name": "--ui-s-2",
+            "value": "6px"
+          },
+          {
+            "name": "--ui-s-3",
+            "value": "8px"
+          },
+          {
+            "name": "--ui-s-4",
+            "value": "12px"
+          },
+          {
+            "name": "--ui-s-5",
+            "value": "16px"
+          },
+          {
+            "name": "--ui-s-6",
+            "value": "24px"
+          }
+        ]
+      },
+      {
+        "comment": "/* Elevation — literal rgba, deliberately NOT a theme colour. `--ui-elev-2` is\n * byte-identical to the `0 2px 8px rgba(0,0,0,.36)` this file already repeated\n * on the dropdowns, hover tip and inspector card. */",
+        "tokens": [
+          {
+            "name": "--ui-elev-1",
+            "value": "0 1px 2px rgba(0, 0, 0, 0.28)"
+          },
+          {
+            "name": "--ui-elev-2",
+            "value": "0 2px 8px rgba(0, 0, 0, 0.36)"
+          },
+          {
+            "name": "--ui-elev-3",
+            "value": "0 6px 20px rgba(0, 0, 0, 0.44)"
+          }
+        ]
+      },
+      {
+        "comment": "/* Type */",
+        "tokens": [
+          {
+            "name": "--ui-font",
+            "value": "var(--vscode-font-family, sans-serif)"
+          },
+          {
+            "name": "--ui-font-mono",
+            "value": "var(--vscode-editor-font-family, ui-monospace, monospace)"
+          },
+          {
+            "name": "--ui-fs-micro",
+            "value": "9px"
+          },
+          {
+            "name": "--ui-fs-label",
+            "value": "10px"
+          },
+          {
+            "name": "--ui-fs-sm",
+            "value": "11px"
+          },
+          {
+            "name": "--ui-fs-md",
+            "value": "12px"
+          },
+          {
+            "name": "--ui-fs-lg",
+            "value": "13px"
+          },
+          {
+            "name": "--ui-fs-xl",
+            "value": "14px"
+          },
+          {
+            "name": "--ui-lh",
+            "value": "1.45"
+          },
+          {
+            "name": "--ui-track-caps",
+            "value": "0.06em"
+          }
+        ]
+      },
+      {
+        "comment": "/* Control metrics */",
+        "tokens": [
+          {
+            "name": "--ui-h-ctl",
+            "value": "24px"
+          },
+          {
+            "name": "--ui-statusbar-h",
+            "value": "24px"
+          },
+          {
+            "name": "--ui-cmdbar-h",
+            "value": "28px"
+          }
+        ]
+      },
+      {
+        "comment": "/* Two-tone icons (icons/svgIconPostProcess.mjs maps the reserved TikZ `blue`\n * fill to `var(--ui-icon-accent, currentColor)`). Theme button colour, then\n * focus colour; the trailing literal is only the screenshot harness's, which\n * defines neither. Blue, never magenta/violet. High-contrast bodies reset it\n * to `currentColor` below so those themes stay monochrome. */",
+        "tokens": [
+          {
+            "name": "--ui-icon-accent",
+            "value": "var(--vscode-button-background, var(--vscode-focusBorder, #0e639c))"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "selector": "body.vscode-high-contrast,\nbody.vscode-high-contrast-light",
+      "tokens": [
+        {
+          "name": "--ui-icon-accent",
+          "value": "currentColor"
+        }
+      ]
+    },
+    {
+      "selector": "body.vscode-light,\nbody.vscode-high-contrast-light",
+      "comment": "/* Elevation is the one metric that must react to theme: a near-black drop shadow\n * reads as grime on a light ground — the same reasoning the `--cad-light-ground`\n * override above gives. Same source-order constraint as the --cad-* blocks:\n * `.vscode-high-contrast-light` sets BOTH classes on body, so listing the pair\n * together here is what makes the light values win for it. */",
+      "tokens": [
+        {
+          "name": "--ui-elev-1",
+          "value": "0 1px 2px rgba(0, 0, 0, 0.12)"
+        },
+        {
+          "name": "--ui-elev-2",
+          "value": "0 2px 8px rgba(0, 0, 0, 0.16)"
+        },
+        {
+          "name": "--ui-elev-3",
+          "value": "0 6px 20px rgba(0, 0, 0, 0.22)"
+        }
+      ]
+    }
+  ]
+}

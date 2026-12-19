@@ -457,13 +457,30 @@ export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { 
   const want = volume ? "volume" : "surface";
   const category = volume ? "surface" : "line";
   const index = nodeIndexMap(model);
+  const topology = volume && model.polyhedra && model.polyhedra.count > 0 ? model.polyhedra : undefined;
+  const polyChildren = new Set<number>();
+  if (topology) for (let k = 0; k < topology.childIds.length; k++) polyChildren.add(topology.childIds[k]);
   const inside = new Map<string, { count: number; corners: number[]; centroid: [number, number, number]; owner: number[] }>();
   const outside = new Set<string>();
   let regionCells = 0;
+  let polyCells = 0;
+  let partialPolyhedra = 0;
   // Cells that cannot contribute faces (unsupported type, absent node ids) and
   // blocks whose mid-side nodes are ignored: counted, never silently dropped.
   let skippedCells = 0;
   const higherOrder = new Set<string>();
+  const addCellFaces = (ci: number[], faces: number[][], pass: boolean, peel?: boolean): void => {
+    const centroid: [number, number, number] = [0, 0, 0];
+    for (const p of ci) for (let d = 0; d < 3; d++) centroid[d] += model.coords[p * 3 + d] / ci.length;
+    for (const face of faces) {
+      const fc = peel ? face.slice() : face.map((li) => ci[li]);
+      const key = facetKey(fc);
+      if (!pass) { if (inside.has(key)) outside.add(key); continue; }
+      const hit = inside.get(key);
+      if (hit) hit.count++;
+      else inside.set(key, { count: 1, corners: fc, centroid, owner: ci });
+    }
+  };
   // Pass 1 walks the region's cells; pass 2 (only for a sub-region) marks the faces an outside cell also owns.
   for (const pass of region ? [true, false] : [true]) {
     for (const block of model.blocks) {
@@ -476,7 +493,12 @@ export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { 
       if (!table) { if (pass) skippedCells += block.count; continue; }
       if (pass && block.stride > corners) higherOrder.add(block.name);
       for (let c = 0; c < block.count; c++) {
-        if (region && region.has(block.entityIds[c]) !== pass) continue;
+        const entityId = block.entityIds[c];
+        // The tetrahedra a polyhedron was decomposed into are not independent
+        // cells for boundary extraction: the native polyhedron faces below own
+        // the exterior boundary instead (roadmap item 19).
+        if (topology && polyChildren.has(entityId)) continue;
+        if (region && region.has(entityId) !== pass) continue;
         const ci: number[] = [];
         let ok = true;
         for (let k = 0; k < corners; k++) {
@@ -486,16 +508,41 @@ export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { 
         }
         if (!ok) { skippedCells++; continue; }
         if (pass) regionCells++;
-        const centroid: [number, number, number] = [0, 0, 0];
-        for (const p of ci) for (let d = 0; d < 3; d++) centroid[d] += model.coords[p * 3 + d] / ci.length;
-        for (const face of table) {
-          const fc = face.map((li) => ci[li]);
-          const key = facetKey(fc);
-          if (!pass) { if (inside.has(key)) outside.add(key); continue; }
-          const hit = inside.get(key);
-          if (hit) hit.count++;
-          else inside.set(key, { count: 1, corners: fc, centroid, owner: ci });
+        addCellFaces(ci, table, pass);
+      }
+    }
+    if (topology) {
+      for (let p = 0; p < topology.count; p++) {
+        const c0 = topology.childOffsets[p], c1 = topology.childOffsets[p + 1];
+        let inChildren = 0;
+        for (let k = c0; k < c1; k++) if (!region || region.has(topology.childIds[k])) inChildren++;
+        const partial = !!region && inChildren > 0 && inChildren < c1 - c0;
+        // Any member child of the region keeps the whole polyhedron on the
+        // region's side (a partial selection is disclosed rather than silently
+        // splitting one cell into tets); only wholly outside polyhedra mark the
+        // interface shared with the region.
+        const member = !region || inChildren > 0;
+        const outsideMember = !!region && inChildren === 0;
+        if (pass ? !member : !outsideMember) continue;
+        if (partial && pass) partialPolyhedra++;
+        const f0 = topology.cellOffsets[p], f1 = topology.cellOffsets[p + 1];
+        const cornerSet = new Set<number>();
+        const faces: number[][] = [];
+        let ok = true;
+        for (let f = f0; f < f1; f++) {
+          const n0 = topology.faceOffsets[f], n1 = topology.faceOffsets[f + 1];
+          const face: number[] = [];
+          for (let k = n0; k < n1; k++) {
+            const idx = index.get(topology.nodes[k]);
+            if (idx === undefined) { ok = false; break; }
+            face.push(idx); cornerSet.add(idx);
+          }
+          if (!ok) break;
+          faces.push(face);
         }
+        if (!ok || faces.length < 4) { if (pass) skippedCells++; continue; }
+        if (pass) { regionCells++; polyCells++; }
+        addCellFaces([...cornerSet], faces, pass, true);
       }
     }
   }
@@ -514,6 +561,11 @@ export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { 
   if (!facets.length) throw new Error("The region has no exterior boundary (every face is shared between region elements).");
   const result = quadratureFromFacets(model, facets, volume ? 3 : 2, "outward", adj, [...higherOrder], 0);
   if (higherOrder.size) result.warnings.push(`Region Elements ${[...higherOrder].join(", ")} are higher-order: faces and Nodal field values use the corner skeleton (mid-side nodes are ignored).`);
+  if (polyCells) result.warnings.push(`Native polyhedral faces used for ${polyCells} polyhedron cell(s) (their ${topology!.childIds.length} decomposed child tetrahedra were excluded from face counting).`);
+  if (partialPolyhedra) {
+    result.incomplete = true;
+    result.warnings.push(`${partialPolyhedra} polyhedron cell(s) have only some child Elements in the region; they were treated as whole polyhedra inside the region.`);
+  }
   if (skippedCells) {
     result.incomplete = true;
     result.warnings.push(`${skippedCells} Element(s) of unsupported type or with unresolved nodes were skipped; faces they own cannot be attributed, so the exterior boundary may be incomplete or include faces shared with them.`);

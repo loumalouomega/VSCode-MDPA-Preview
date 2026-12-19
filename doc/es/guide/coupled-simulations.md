@@ -84,4 +84,4 @@ Configúrelo como los tipos de problema de una sola física: asigne el cuerpo co
 
 ## No proporcionado
 
-CoSimIO y solvers externos (no Kratos), variantes MPI/Trilinos, los aceleradores IBQN y SVD aleatorizado de la FSIApplication, y la FSI embebida no se ofrecen. Las filas de salida por solver y la atribución de corridas aisladas se distribuyen con el descubrimiento de salidas acopladas y los recibos del espacio de corrida.
+CoSimIO y solvers externos (no Kratos), los aceleradores IBQN y SVD aleatorizado de la FSIApplication, y la FSI embebida no se ofrecen. Las variantes MPI/Trilinos del generador sí se ofrecen y están verificadas en 2 y 4 rangos (`scripts/verify-mpi/run.mjs`). Las filas de salida por solver y la atribución de corridas aisladas se distribuyen con el descubrimiento de salidas acopladas y los recibos del espacio de corrida.
