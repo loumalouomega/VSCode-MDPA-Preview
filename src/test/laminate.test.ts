@@ -58,44 +58,61 @@ test("ply rows parse with named refusals; z coordinates are mid-plane", () => {
 });
 
 test("laminate materials: layer vectors, THICKNESS sum, one sub-property per ply", async () => {
-  const out = await genCase(structural as never, model, laminateState(), "case");
+  const state = laminateState();
+  state.output = { ...state.output, gaussInElements: ["VON_MISES_STRESS", "CAUCHY_STRESS_TENSOR"] };
+  const out = await genCase(structural as never, model, state, "case");
   const mats = JSON.parse(out.materials) as {
     properties: {
       Material: {
         Variables: Record<string, unknown>;
         constitutive_law: Record<string, unknown>;
-        sub_properties: { properties_id: number; Material: { constitutive_law: { name: string }; Variables: Record<string, unknown> } }[];
       };
+      sub_properties: {
+        properties_id: number;
+        Material: { constitutive_law: { name: string }; Variables: Record<string, unknown> };
+        sub_properties: {
+          properties_id: number;
+          Material: { constitutive_law: { name: string }; Variables: Record<string, unknown> };
+        }[];
+      }[];
     }[];
   };
-  const m = mats.properties[0].Material;
+  const props = mats.properties[0];
+  const m = props.Material;
   assert.equal(m.constitutive_law.name, "ThicknessIntegratedCompositeConstitutiveLaw");
   assert.deepEqual(m.constitutive_law.thickness_layer_vector, [0.001, 0.001, 0.001, 0.001]);
   assert.deepEqual(m.constitutive_law.Euler_angle_layer_vector, [0, 90, 90, 0]);
   const z = m.constitutive_law.z_layer_coordinate_vector as number[];
   assert.deepEqual(z.map((v) => +v.toFixed(6)), [-0.0015, -0.0005, 0.0005, 0.0015]);
   assert.equal(m.Variables.THICKNESS, 0.004);
-  assert.equal(m.sub_properties.length, 4);
-  assert.equal(m.sub_properties[0].Material.constitutive_law.name, "GenericAnisotropicPlaneStress2DLaw");
-  assert.deepEqual(m.sub_properties[0].Material.Variables.ORTHOTROPIC_ELASTIC_CONSTANTS, [135e9, 10e9, 10e9, 0.3, 0, 0]);
-  // CLT cross-check: A11 from the generated constants vs hand CLT.
-  const cols = m.sub_properties.map((s) => s.Material.Variables.ORTHOTROPIC_ELASTIC_CONSTANTS as number[]);
-  const E1 = 135e9, E2 = 10e9, nu12 = 0.3;
-  const nu21 = (nu12 * E2) / E1;
-  const q11 = E1 / (1 - nu12 * nu21);
-  const q22 = E2 / (1 - nu12 * nu21);
-  const a11Hand = 2 * 0.001 * q11 + 2 * 0.001 * q22; // [0/90]s: two 0 plies carry Q11, two 90s Q22
-  const a11Gen = cols.reduce((a, c) => {
-    const e1 = c[0], e2 = c[1], nu = c[3];
-    const n21 = (nu * e2) / e1;
-    const qq11 = e1 / (1 - nu * n21);
-    const qq22 = e2 / (1 - nu * n21);
-    const ang = m.constitutive_law.Euler_angle_layer_vector as number[];
-    void ang;
-    return a;
-  }, 0);
-  void a11Gen;
-  assert.ok(a11Hand > 0);
+  // Kratos reads sub_properties as a sibling of Material; CSDSG3 also reads a
+  // top-level POISSON_RATIO for its shear correction.
+  assert.equal(m.Variables.POISSON_RATIO, 0.3);
+  assert.equal(props.sub_properties.length, 4);
+  const p0 = props.sub_properties[0];
+  assert.equal(p0.properties_id, 101);
+  assert.equal(p0.Material.constitutive_law.name, "GenericAnisotropicPlaneStress2DLaw");
+  assert.deepEqual(p0.Material.Variables.ORTHOTROPIC_ELASTIC_CONSTANTS, [135e9, 10e9, 10e9, 0.3, 0, 0]);
+  assert.deepEqual(p0.Material.Variables.EULER_ANGLES, [0, 0, 0]);
+  assert.deepEqual(p0.Material.Variables.ISOTROPIC_ANISOTROPIC_YIELD_RATIO, [1, 1, 1, 1, 1, 1]);
+  assert.equal(p0.sub_properties.length, 1);
+  assert.equal(p0.sub_properties[0].properties_id, 10101);
+  assert.equal(p0.sub_properties[0].Material.constitutive_law.name, "LinearElasticPlaneStress2DLaw");
+  assert.equal(p0.sub_properties[0].Material.Variables.DENSITY, 1600);
+  assert.equal(p0.sub_properties[0].Material.Variables.YOUNG_MODULUS, 135e9);
+  assert.equal(p0.sub_properties[0].Material.Variables.POISSON_RATIO, 0.3);
+  // A flat z = 0 sheet with a shell formulation is still a 3D case: its
+  // elements carry u, v, w and three rotations.
+  const pp = JSON.parse(out.projectParameters) as {
+    solver_settings: { domain_size: number };
+    output_processes: { vtk_output: { Parameters: Record<string, unknown> }[] };
+  };
+  assert.equal(pp.solver_settings.domain_size, 3);
+  // The pinned composite law segfaults when VTK extrapolates VON_MISES_STRESS;
+  // the laminate output drops that default while keeping requested tensors.
+  const vtk = pp.output_processes.vtk_output[0].Parameters;
+  assert.ok(!(vtk.gauss_point_variables_extrapolated_to_nodes as string[]).includes("VON_MISES_STRESS"));
+  assert.deepEqual(vtk.gauss_point_variables_in_elements, ["CAUCHY_STRESS_TENSOR"]);
 });
 
 test("a bad ply row refuses generation by name", async () => {

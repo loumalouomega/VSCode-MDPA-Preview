@@ -95,7 +95,7 @@ def solver_settings(values, ctx):
         "model_import_settings": {"input_type": "mdpa", "input_filename": ctx["mdpa_stem"]},
         "material_import_settings": {"materials_filename": ctx["materials_file_name"]},
         "time_stepping": _time_stepping(values),
-        "rotation_dofs": flags.get("rotation", False),
+        "rotation_dofs": flags.get("rotation", False) or any(a.get("conditionId") == "spring" for a in ctx["assignments"]),
     }
     if flags.get("strain"):
         settings["strain_dofs"] = True
@@ -312,7 +312,7 @@ def validate(ctx):
             points = a["values"].get("frequencyPoints", 0)
             if not isinstance(f_max, (int, float)) or not isinstance(f_min, (int, float)) or not f_max > f_min or not isinstance(points, (int, float)) or points < 2:
                 problems.append(f'Base excitation on "{a["smpPath"]}": give a frequency range with at least two points (max > min ≥ 0).')
-            if ctx["values"].get("solverType", "static") != "harmonic_analysis":
+            if ctx["values"].get("solverType", "static") not in ("harmonic_analysis", "multi_stage"):
                 problems.append(f'Base excitation on "{a["smpPath"]}": the sweep needs a harmonic analysis — the modal strategy reads TIME as the excitation frequency.')
             ra = ctx["values"].get("rayleighAlpha", 0)
             rb = ctx["values"].get("rayleighBeta", 0)
@@ -321,15 +321,61 @@ def validate(ctx):
     return problems
 
 
+def _assign_element_values(project_parameters, ctx):
+    """Assigns discrete element constants (spring stiffness, point mass) to the emitted siblings."""
+    other = project_parameters.get("processes", {}).get("list_other_processes")
+    if not isinstance(other, list):
+        return
+
+    def add(smp_path, variable, value, vector):
+        if smp_path not in ctx["sub_model_parts"]:
+            return
+        other.append({
+            "python_module": "assign_vector_variable_to_elements_process" if vector else "assign_scalar_variable_to_elements_process",
+            "kratos_module": "KratosMultiphysics",
+            "process_name": "AssignVectorVariableToElementProcess" if vector else "AssignScalarVariableToElementsProcess",
+            "Parameters": {
+                "model_part_name": ctx["model_part_name"] + "." + smp_path.replace("/", "."),
+                "variable_name": variable,
+                "value": value,
+                "interval": [0, "End"],
+            },
+        })
+
+    for a in ctx["assignments"]:
+        if a["conditionId"] == "spring":
+            sibling = _sibling({"smpPath": a["smpPath"]}, {"sibling": "Spring"})
+            values = a["values"]
+            for key, variable in (
+                ("stiffness", "NODAL_DISPLACEMENT_STIFFNESS"),
+                ("damping", "NODAL_DAMPING_RATIO"),
+                ("rotationalStiffness", "NODAL_ROTATIONAL_STIFFNESS"),
+                ("rotationalDamping", "NODAL_ROTATIONAL_DAMPING_RATIO"),
+            ):
+                v = values.get(key)
+                if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v) and any(x != 0 for x in v):
+                    add(sibling, variable, v, True)
+        elif a["conditionId"] == "pointMass":
+            sibling = _sibling({"smpPath": a["smpPath"]}, {"sibling": "PointMass"})
+            values = a["values"]
+            mass = values.get("mass")
+            if isinstance(mass, (int, float)) and math.isfinite(mass) and mass > 0:
+                add(sibling, "NODAL_MASS", mass, False)
+
+
 def post_process(project_parameters, ctx):
+    _assign_element_values(project_parameters, ctx)
     for a in ctx["assignments"]:
         if a["conditionId"] == "baseExcitation":
             f_min = a["values"].get("frequencyMin", 0)
             f_max = a["values"].get("frequencyMax", 50)
             points = max(2, round(a["values"].get("frequencyPoints", 51)))
-            project_parameters["problem_data"]["start_time"] = f_min
-            project_parameters["problem_data"]["end_time"] = f_max
-            project_parameters["solver_settings"]["time_stepping"] = {"time_step": (f_max - f_min) / (points - 1)}
+            w_min = 2 * math.pi * f_min
+            w_max = 2 * math.pi * f_max
+            dt = (w_max - w_min) / (points - 1)
+            project_parameters["problem_data"]["start_time"] = w_min - dt
+            project_parameters["problem_data"]["end_time"] = w_max
+            project_parameters["solver_settings"]["time_stepping"] = {"time_step": dt}
             return project_parameters
     if ctx["values"]["solverType"] != "eigen_value":
         return project_parameters

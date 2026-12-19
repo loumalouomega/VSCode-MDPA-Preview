@@ -270,9 +270,25 @@ ${STOP_REQUESTED_PY}${KRATOS_TRACKING_PY}def CreateAnalysisStageWithFlushInstanc
         def Initialize(self):
             super().Initialize()
             sys.stdout.flush()
+            self._kkss_live_monitors = None
+            try:
+                _kkss_live_config = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kkss-live-monitors.json")
+                if os.path.exists(_kkss_live_config):
+                    import kkss_live_monitors
+                    self._kkss_live_monitors = kkss_live_monitors.KkssLiveMonitors(self)
+            except Exception as _kkss_live_error:
+                print("[live monitors unavailable] %s" % _kkss_live_error)
+                sys.stdout.flush()
 
         def FinalizeSolutionStep(self):
             super().FinalizeSolutionStep()
+            _kkss_live = getattr(self, "_kkss_live_monitors", None)
+            if _kkss_live is not None:
+                try:
+                    _kkss_live.Write()
+                except Exception as _kkss_live_error:
+                    print("[live monitors unavailable] %s" % _kkss_live_error)
+                    sys.stdout.flush()
 
             if self.parallel_type == "OpenMP":
                 now = time.time()
@@ -843,12 +859,37 @@ export const CONVERGENCE_ADAPTERS: Record<string, string> = {
   structural: 'kkss.structural-convergence', fluid: 'kkss.fluid-convergence',
   convectionDiffusion: 'kkss.thermal-convergence', potentialFlow: 'kkss.potential-flow-convergence',
   shallowWater: 'kkss.shallow-water-convergence',
+  buoyancy: 'kkss.buoyancy-convergence', conjugateHeatTransfer: 'kkss.cht-convergence',
 };
+export const GENERIC_CONVERGENCE_ADAPTER = 'kkss.generic-convergence';
 /** Built-ins that run the same solver settings as another and so share its monitor adapter. */
 const ADAPTER_ALIASES: Record<string, string> = { embeddedFluid: 'fluid' };
+
+/** The standard AnalysisStage driver with a generic convergence adapter, used
+ * for user-defined problemtypes that do not supply their own driver. */
+export function genericMonitoredMainScript(): string {
+  return STRUCTURAL_MAIN_KRATOS_PY.replaceAll('kkss.structural-convergence', GENERIC_CONVERGENCE_ADAPTER);
+}
+
+/** The coupled fluid+thermal standard drivers (Buoyancy and CHT): both are
+ * AnalysisStage implementations whose SolveSolutionStep returns a boolean
+ * conjunction and publish no single residual norm. */
+function coupledMainScript(adapter: string, criterion: string): string {
+  return STRUCTURAL_MAIN_KRATOS_PY
+    .replaceAll('kkss.structural-convergence', adapter)
+    .replaceAll('settings["analysis_type"].GetString() if settings.Has("analysis_type") else "unavailable"', '"coupled"')
+    .replaceAll('settings["convergence_criterion"].GetString() if settings.Has("convergence_criterion") else "unavailable"', JSON.stringify(criterion))
+    .replace(
+      'convergence = solver_result if analysis_type == "non_linear" and isinstance(solver_result, bool) else None',
+      'convergence = solver_result if (analysis_type == "non_linear" or analysis_type == "coupled") and isinstance(solver_result, bool) else None'
+    );
+}
+
 export function monitoredMainScript(id: string): string {
   const problemtype = ADAPTER_ALIASES[id] ?? id;
   if (problemtype === 'structural') return STRUCTURAL_MAIN_KRATOS_PY;
+  if (problemtype === 'buoyancy') return coupledMainScript(CONVERGENCE_ADAPTERS.buoyancy, 'fluid_thermal_solvers');
+  if (problemtype === 'conjugateHeatTransfer') return coupledMainScript(CONVERGENCE_ADAPTERS.conjugateHeatTransfer, 'temperature_coupling');
   const adapter = CONVERGENCE_ADAPTERS[problemtype];
   if (!adapter) return MAIN_KRATOS_PY;
   const analysis = problemtype === 'potentialFlow'

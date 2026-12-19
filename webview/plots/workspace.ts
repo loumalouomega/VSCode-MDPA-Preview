@@ -1,8 +1,9 @@
 import { t as tr } from "../../src/parser/i18n/runtime";
 import { emptyPlotRecipe, validatePlotRecipe } from "../../src/parser/plot/recipe";
-import { type PlotFamily, type PlotColumn, type PlotDataset, type PlotOrigin, type PlotRecipe, type PlotSeriesSpec, type PlotSource, type PlotTable, type PlotTransform } from "../../src/parser/plot/types";
+import { type PlotFamily, type PlotColumn, type PlotDataset, type PlotOrigin, type PlotPoint, type PlotRecipe, type PlotSeriesSpec, type PlotSource, type PlotTable, type PlotTransform } from "../../src/parser/plot/types";
 import { Plotly, renderPlotChart, type PlotElement } from "./chart";
 import { appendFemCurve, defaultPlotFieldKey, regionResultWidth, type FemPlotContext } from "../../src/parser/plot/fem";
+import { plotLegend, resolveLinkedReview, type LinkedReviewSummary } from "../../src/parser/plot/linkedReview";
 import { REGION_OPERATIONS, type PlotRegionSource } from "../../src/parser/plot/types";
 import { glyph, type UiGlyphId } from "../../src/uiGlyphs";
 import { chartChoices } from "./catalog";
@@ -15,18 +16,84 @@ const config=element("plot-config"),actions=element("plot-actions"),chart=elemen
 let recipe=emptyPlotRecipe(),requestId=0,dataset:PlotDataset|undefined,timer:ReturnType<typeof setTimeout>|undefined;
 let collectionActive=false,followRequest=false;
 let chartChosen=false,pickerOpen=false;
+let activeSeriesId:string|undefined,linkedSummary:LinkedReviewSummary|undefined,linkedSignature="";
 const followBindings=new Map<string,string>();
 let rendering = Promise.resolve();
 const canLocate=(origin:PlotOrigin|undefined)=>{
-  if(!origin||!(origin.submodelpart||origin.entityKind&&origin.entityId!==undefined))return false;
+  if(!origin)return false;
   const source=recipe.sources.find(s=>s.id===origin.source);
-  return source?.run?origin.runId===source.run.runId&&origin.sourceRevision===source.run.sourceRevision&&origin.frameIndex!==undefined:!origin.runId;
+  if(source?.run)return origin.runId===source.run.runId&&origin.sourceRevision===source.run.sourceRevision&&origin.frameIndex!==undefined;
+  return !origin.runId&&!!(origin.submodelpart||origin.entityKind&&origin.entityId!==undefined);
 };
+const normalizedActiveId=(r:PlotRecipe=recipe)=>activeSeriesId&&r.series.some(s=>s.id===activeSeriesId)?activeSeriesId:r.series[0]?.id;
+const linkedMarker=(): {seriesId:string;point:PlotPoint}|undefined=>{
+  if(!linkedSummary?.active||linkedSummary.status==="unresolved"||!linkedSummary.dataSeriesId||!linkedSummary.point)return undefined;
+  if(linkedSummary.point.y===null||!Number.isFinite(linkedSummary.point.y))return undefined;
+  return {seriesId:linkedSummary.dataSeriesId,point:linkedSummary.point};
+};
+function renderLegend(data?:PlotDataset){
+  const legendEl=root.querySelector<HTMLElement>("#plot-legend");if(!legendEl)return;
+  const model=plotLegend(data??dataset,recipe);legendEl.textContent="";
+  if(!model.items.length){legendEl.hidden=true;return;}
+  legendEl.hidden=false;
+  const heading=document.createElement("div");heading.className="plot-legend-title";heading.setAttribute("role","heading");heading.setAttribute("aria-level","2");heading.setAttribute("aria-label",model.title);heading.title=model.title;
+  const full=document.createElement("span");full.className="plot-legend-title-full";full.textContent=model.title;
+  const short=document.createElement("span");short.className="plot-legend-title-short";short.setAttribute("aria-hidden","true");short.textContent=model.compactTitle;
+  heading.append(full,short);legendEl.appendChild(heading);
+  const items=document.createElement("div");items.className="plot-legend-items";
+  for(const [i,item] of model.items.entries()){
+    const row=document.createElement("span");row.className="plot-legend-item"+(item.visible?"":" plot-legend-hidden");row.dataset.series=item.seriesId;
+    const swatch=document.createElement("i");swatch.className="plot-curve-swatch";swatch.style.background=item.color??`var(--vscode-charts-${["blue","orange","green","purple","red","yellow"][i%6]}, var(--ds-focus))`;
+    const name=document.createElement("span");name.className="plot-legend-name";name.textContent=`${item.name} [${item.unit}]`;name.title=name.textContent;
+    row.append(swatch,name);items.appendChild(row);
+  }
+  legendEl.appendChild(items);
+}
+function renderLinkedStrip(){
+  const strip=root.querySelector<HTMLElement>("#plot-linked-strip");if(!strip)return;
+  const state=linkedSummary;
+  if(!state?.active){strip.hidden=true;strip.textContent="";delete strip.dataset.status;strip.removeAttribute("title");return;}
+  strip.hidden=false;strip.dataset.status=state.status;strip.dataset.series=state.seriesId??"";
+  if(state.reason)strip.title=state.reason;else strip.removeAttribute("title");
+  strip.textContent="";
+  const cell=(label:string,value:string,cls="")=>{
+    const span=document.createElement("span");span.className=`plot-linked-cell${cls?` ${cls}`:""}`;
+    const labelEl=document.createElement("span");labelEl.className="plot-linked-label";labelEl.textContent=label;
+    const valueEl=document.createElement("span");valueEl.className="plot-linked-value ui-num";valueEl.textContent=value;
+    span.append(labelEl,valueEl);strip.appendChild(span);
+  };
+  cell("Field",state.field||"—");
+  cell("Component",state.component||"—");
+  const timeUnit=state.time.unit?.trim()||"unknown";
+  cell("Physical time",state.status==="unresolved"?"Unresolved":`${state.time.value===null||!Number.isFinite(state.time.value)?"Unresolved":String(state.time.value)} [${timeUnit}]`);
+  const valueUnit=state.value.unit?.trim()||"unknown";
+  const currentValue=state.status==="gap"?"Gap":state.status==="unresolved"?"—":state.value.value===null||state.value.value===undefined||!Number.isFinite(state.value.value)?"Gap":String(state.value.value);
+  cell("Current value",`${currentValue} [${valueUnit}]`,"plot-linked-current");
+  const jump=document.createElement("button");jump.type="button";jump.className="panel-btn plot-linked-jump";
+  jump.textContent=tr("Jump to frame");jump.disabled=!state.canJump;
+  jump.title=state.canJump&&state.origin?.frameIndex!==undefined?`Return to matching frame ${state.origin.frameIndex}`:state.reason??tr("Cannot resolve a matching frame for this sample.");
+  jump.setAttribute("aria-label",tr("Jump to matching sample frame"));
+  if(state.origin?.frameIndex!==undefined)jump.dataset.frame=String(state.origin.frameIndex);
+  jump.addEventListener("click",()=>{if(state.canJump&&state.origin)post({type:"plotPick",origin:state.origin});});
+  strip.appendChild(jump);
+  if(state.reason){const note=document.createElement("span");note.className="plot-linked-reason";note.textContent=state.reason;strip.appendChild(note);}
+}
+function updateLinkedState(redraw=false){
+  const previousActive=linkedSummary?.active?linkedSummary.seriesId:normalizedActiveId();
+  const next=resolveLinkedReview(dataset,context,activeSeriesId);
+  const signature=JSON.stringify([next.active,next.status,next.seriesId,next.dataSeriesId,next.pointIndex,next.field,next.component,next.time,next.value,next.origin??null,next.canJump,next.reason]);
+  if(signature!==linkedSignature)linkedSignature=signature;
+  linkedSummary=next;
+  renderLinkedStrip();renderLegend(dataset);
+  const currentActive=next.active?next.seriesId:normalizedActiveId();
+  if(currentActive!==previousActive)renderCurves();
+  if(redraw&&dataset)draw(dataset);
+}
 function draw(data: PlotDataset) {
   const id = requestId;
   rendering = rendering.catch(() => undefined).then(async () => {
     if (id !== requestId || dataset !== data) return;
-    await renderPlotChart(chart, data, p => { if (id === requestId && canLocate(p.origin)) post({type:"plotPick",origin:p.origin}); });
+    await renderPlotChart(chart, data, p => { if (id === requestId && canLocate(p.origin)) post({type:"plotPick",origin:p.origin}); }, {marker:linkedMarker(),externalLegend:true});
     if (id === requestId) { chart.removeAttribute("aria-busy"); chart.style.opacity = "1"; }
   }).catch(e => { if (id === requestId) status.textContent = String(e); });
 }
@@ -194,13 +261,14 @@ function renderQuick(){
 }
 function renderCurves(){
   const curves=root.querySelector<HTMLElement>("#plot-curves");if(!curves)return;curves.textContent="";curves.hidden=!recipe.series.length;
+  const activeId=linkedSummary?.active?linkedSummary.seriesId:normalizedActiveId();
   for(const [i,curve] of recipe.series.entries()){
-    const row=document.createElement("div");row.className="plot-curve-row";row.classList.toggle("plot-curve-hidden",curve.visible===false);curves.appendChild(row);
+    const row=document.createElement("div");row.className="plot-curve-row";row.classList.toggle("plot-curve-hidden",curve.visible===false);row.dataset.series=curve.id;curves.appendChild(row);
     const swatch=document.createElement("i");swatch.className="plot-curve-swatch";swatch.style.background=curve.color??`var(--vscode-charts-${["blue","orange","green","purple","red","yellow"][i%6]}, var(--ds-focus))`;row.appendChild(swatch);
-    const source=recipe.sources.find(s=>s.id===curve.source),label=document.createElement("span");label.className="plot-curve-name";label.textContent=curve.name+(source?.type==="probe"?` · frame ${(source.timeStep??0)+1}${following(source)?" (following)":source.followTimeline?" (paused)":" (fixed)"}`:"");label.title=label.textContent;row.appendChild(label);
+    const source=recipe.sources.find(s=>s.id===curve.source),curveLabel=document.createElement("button");curveLabel.type="button";curveLabel.className="plot-curve-name plot-curve-select"+(curve.id===activeId?" active":"");curveLabel.setAttribute("aria-pressed",String(curve.id===activeId));curveLabel.textContent=curve.name+(source?.type==="probe"?` · frame ${(source.timeStep??0)+1}${following(source)?" (following)":source.followTimeline?" (paused)":" (fixed)"}`:"");curveLabel.title=tr("Show this curve in the linked result strip");curveLabel.addEventListener("click",()=>{activeSeriesId=curve.id;renderCurves();updateLinkedState(true);});row.appendChild(curveLabel);
     if(source?.type==="probe"&&options.embedded)followControl(row,source);
-    button(row,curve.visible===false?"Show":"Hide",()=>{curve.visible=curve.visible===false;renderQuick();schedule();},curve.visible===false?"eyeOff":"eye",true);
-    button(row,"Remove",()=>{recipe.series=recipe.series.filter(s=>s!==curve);if(!recipe.series.some(s=>s.source===curve.source)){recipe.sources=recipe.sources.filter(s=>s.id!==curve.source);followBindings.delete(curve.source);}renderQuick();renderConfig();schedule();},"trash",true);
+    button(row,curve.visible===false?"Show":"Hide",()=>{curve.visible=curve.visible===false;renderQuick();renderLegend();schedule();},curve.visible===false?"eyeOff":"eye",true);
+    button(row,"Remove",()=>{recipe.series=recipe.series.filter(s=>s!==curve);if(!recipe.series.some(s=>s.source===curve.source)){recipe.sources=recipe.sources.filter(s=>s.id!==curve.source);followBindings.delete(curve.source);}if(activeSeriesId===curve.id)activeSeriesId=undefined;renderQuick();renderConfig();schedule();},"trash",true);
   }
 }
 function button(parent:HTMLElement,text:string,action:()=>void,icon?:UiGlyphId,iconOnly=false){
@@ -346,9 +414,10 @@ function renderSeries(s:PlotSeriesSpec){
   for(const [i,t]of(s.transforms??[]).entries()) {
     const row=document.createElement("div");row.className="plot-transform";transformBox.appendChild(row);const label=document.createElement("span");label.textContent=`${i+1}. ${t.op}`;row.appendChild(label);
     if(t.op==="smooth")input(row,"Window",String(t.window),v=>{t.window=Number(v);schedule();},"number");if(t.op==="normalize")input(row,"Divisor",String(t.divisor),v=>{t.divisor=Number(v);schedule();},"number");if(t.op==="convert"){input(row,"Factor",String(t.factor),v=>{t.factor=Number(v);schedule();},"number");input(row,"Target unit",t.unit,v=>{t.unit=v;schedule();});}
+    if(t.op==="resample"){select(row,"Method",t.method??"linear",choices(["linear","nearest","step"]),v=>{t.method=v as "linear"|"nearest"|"step";schedule();});input(row,"Spacing",String(t.spacing),v=>{t.spacing=Number(v);schedule();},"number");input(row,"Start",t.start===undefined?"":String(t.start),v=>{t.start=v.trim()?Number(v):undefined;schedule();},"number");input(row,"End",t.end===undefined?"":String(t.end),v=>{t.end=v.trim()?Number(v):undefined;schedule();},"number");}
     button(row,"↑",()=>{if(i>0){[s.transforms![i-1],s.transforms![i]]=[t,s.transforms![i-1]];renderConfig();schedule();}}).setAttribute("aria-label",tr("Move transformation earlier"));button(row,"Remove",()=>{s.transforms!.splice(i,1);renderConfig();schedule();});
   }
-  select(box,"Add analysis","",[{value:"",label:"Choose transformation…"},...choices(["smooth","regression","derivative","integral","normalize","convert"])],v=>{if(!v)return;const t:PlotTransform=v==="smooth"?{op:"smooth",window:5}:v==="normalize"?{op:"normalize",divisor:1}:v==="convert"?{op:"convert",factor:1,unit:"supplied"}:{op:v as "regression"|"derivative"|"integral"};(s.transforms??=[]).push(t);renderConfig();schedule();});
+  select(box,"Add analysis","",[{value:"",label:"Choose transformation…"},...choices(["smooth","regression","derivative","integral","normalize","convert","resample"])],v=>{if(!v)return;const t:PlotTransform=v==="smooth"?{op:"smooth",window:5}:v==="normalize"?{op:"normalize",divisor:1}:v==="convert"?{op:"convert",factor:1,unit:"supplied"}:v==="resample"?{op:"resample",spacing:1,method:"linear"}:{op:v as "regression"|"derivative"|"integral"};(s.transforms??=[]).push(t);renderConfig();schedule();});
   select(box,"Reference",s.alignment?.reference??"",[{value:"",label:"No alignment"},...recipe.series.filter(r=>r!==s).map(r=>({value:r.id,label:r.name}))],v=>{s.alignment=v?{reference:v,method:"exact",tolerance:0}:undefined;renderConfig();schedule();});
   if(s.alignment){select(box,"Match",s.alignment.method,choices(["exact","nearest","linear"]),v=>{s.alignment!.method=v as typeof s.alignment.method;schedule();});input(box,"Tolerance",String(s.alignment.tolerance),v=>{s.alignment!.tolerance=Number(v);schedule();},"number");}
   input(box,"Errors (column,meaning)",s.uncertainty?`${s.uncertainty.column},${s.uncertainty.meaning}`:"",v=>{const[col,...meaning]=v.split(",");s.uncertainty=col?{column:col,meaning:meaning.join(",")}:undefined;schedule();});
@@ -376,9 +445,9 @@ function describe(data:PlotDataset){
 }
 function receive(msg:any){
   if(!msg||typeof msg.type!=="string")return;
-  if(msg.type==="plotContext"){if(JSON.stringify(context)!==JSON.stringify(msg.context)){context=msg.context;renderQuick();syncFollowing();}return;}
+  if(msg.type==="plotContext"){if(JSON.stringify(context)!==JSON.stringify(msg.context)){context=msg.context;renderQuick();syncFollowing();updateLinkedState(true);}return;}
   if(msg.type==="plotRecipe"){
-    ++requestId;clearTimeout(timer);collectionActive=false;followBindings.clear();recipe=validatePlotRecipe(msg.recipe);chartChosen=recipe.presentation.family!=="line";inventories.clear();dataset=undefined;Plotly.purge(chart);renderConfig();renderQuick();root.dataset.plotReady="true";if(msg.evaluate===true&&recipe.series.length)evaluate();else if(recipe.sources.length)preview(recipe.sources[0]);
+    ++requestId;clearTimeout(timer);collectionActive=false;followBindings.clear();recipe=validatePlotRecipe(msg.recipe);chartChosen=recipe.presentation.family!=="line";inventories.clear();dataset=undefined;activeSeriesId=undefined;linkedSummary=undefined;linkedSignature="";Plotly.purge(chart);renderConfig();renderQuick();renderLinkedStrip();renderLegend();root.dataset.plotReady="true";if(msg.evaluate===true&&recipe.series.length)evaluate();else if(recipe.sources.length)preview(recipe.sources[0]);
   }else if(msg.type==="plotPicked"){const s=recipe.sources.find(s=>s.id===msg.target);if(s&&s.type!=="inline"){s.path=msg.path;renderConfig();preview(s);}}
   else if(msg.type==="plotRunSelected") {
     let source=recipe.sources.find(s=>s.id===msg.target);
@@ -389,7 +458,7 @@ function receive(msg:any){
     if(options.embedded)root.classList.add("plot-advanced-open");renderActions();renderConfig();renderQuick();preview(source);
   }
   else if(msg.type==="plotSourcePreview"&&msg.requestId===requestId){inventories.set(msg.source.id,msg.columns);status.textContent=`${msg.rowCount} rows · ${msg.diagnostics.join(" ")}`;renderConfig();const area=section("Import preview");const pre=document.createElement("pre");pre.textContent=msg.rows.map((r:unknown[])=>r.map(v=>v??"—").join("\t")).join("\n");area.appendChild(pre);if(!recipe.series.length)addSeries(recipe.sources.find(s=>s.id===msg.source.id));else schedule();}
-  else if(msg.type==="plotResult"&&msg.requestId===requestId){dataset=msg.dataset;if(msg.complete!==false)collectionActive=false;let refreshControls=false;for(const s of dataset!.sources){refreshControls ||= !inventories.has(s.id);inventories.set(s.id,s.columns);}if(refreshControls)renderConfig();status.textContent=`${dataset!.partial?"Partial result · ":""}${dataset!.fullCount} full-resolution points · ${dataset!.displayCount} displayed`;describe(dataset!);draw(dataset!);if(msg.complete!==false)syncFollowing();}
+  else if(msg.type==="plotResult"&&msg.requestId===requestId){dataset=msg.dataset;if(msg.complete!==false)collectionActive=false;let refreshControls=false;for(const s of dataset!.sources){refreshControls ||= !inventories.has(s.id);inventories.set(s.id,s.columns);}if(refreshControls)renderConfig();status.textContent=`${dataset!.partial?"Partial result · ":""}${dataset!.fullCount} full-resolution points · ${dataset!.displayCount} displayed`;updateLinkedState(false);renderCurves();describe(dataset!);draw(dataset!);if(msg.complete!==false)syncFollowing();}
   else if(msg.type==="plotProgress"&&msg.requestId===requestId)status.textContent=`${msg.label} (${msg.done}/${msg.total})`;
   else if(msg.type==="plotError"&&(msg.requestId===undefined||msg.requestId===requestId)){collectionActive=false;if(followRequest&&msg.requestId===requestId){followBindings.clear();renderQuick();renderConfig();}status.textContent=msg.message;}
   else if(msg.type==="plotNotice")status.textContent=msg.message;
@@ -397,5 +466,5 @@ function receive(msg:any){
 const observer=new MutationObserver(()=>{if(dataset)draw(dataset);});observer.observe(document.body,{attributes:true,attributeFilter:["class","style"]});
 const resize=new ResizeObserver(()=>{if(dataset)void rendering.then(()=>Plotly.relayout(chart,{autosize:true})).catch(()=>{});});resize.observe(chart);
 renderActions();renderConfig();renderQuick();post({type:"plotReady"});
-return {receive,setContext:(next:FemPlotContext)=>{context=next;renderQuick();},pick:(kind:"Nodal"|"Elemental"|"Conditional",id:number)=>{picked={kind,id};if(pickMode)addPoint(kind,id);else renderQuick();},plotPoint:(kind:"Nodal"|"Elemental"|"Conditional",id:number,variable?:string)=>addPoint(kind,id,variable),selectRegion:(path:string)=>{target="region";region=path;operation="pressureForce";const pressure=context?.fields.find(f=>f.variable==="PRESSURE"&&["Nodal","Conditional"].includes(f.kind))??context?.fields.find(f=>f.components===1);if(pressure)fieldKey=`${pressure.kind}:${pressure.variable}`;renderQuick();},setRecipe:applyRecipe,stopPicking:()=>{pickMode=false;options.onPickPoints?.(false);renderQuick();},dispose:()=>{clearTimeout(timer);observer.disconnect();resize.disconnect();Plotly.purge(chart);}};
+return {receive,setContext:(next:FemPlotContext)=>{context=next;renderQuick();updateLinkedState(true);},pick:(kind:"Nodal"|"Elemental"|"Conditional",id:number)=>{picked={kind,id};if(pickMode)addPoint(kind,id);else renderQuick();},plotPoint:(kind:"Nodal"|"Elemental"|"Conditional",id:number,variable?:string)=>addPoint(kind,id,variable),selectRegion:(path:string)=>{target="region";region=path;operation="pressureForce";const pressure=context?.fields.find(f=>f.variable==="PRESSURE"&&["Nodal","Conditional"].includes(f.kind))??context?.fields.find(f=>f.components===1);if(pressure)fieldKey=`${pressure.kind}:${pressure.variable}`;renderQuick();},setRecipe:applyRecipe,stopPicking:()=>{pickMode=false;options.onPickPoints?.(false);renderQuick();},dispose:()=>{clearTimeout(timer);observer.disconnect();resize.disconnect();Plotly.purge(chart);}};
 }

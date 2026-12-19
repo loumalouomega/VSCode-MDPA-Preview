@@ -1,5 +1,7 @@
 # Tipo de problema: Conjugate Heat Transfer
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/problemtypes/conjugateHeatTransfer). El texto en inglés es la fuente de registro.
+
 Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: problemtype-conjugateHeatTransfer -->

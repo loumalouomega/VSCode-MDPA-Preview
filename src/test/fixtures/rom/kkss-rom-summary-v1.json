@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "stopped": false,
+  "runs": 17,
+  "elapsed": 43.82964110374451,
+  "train": 4,
+  "test": 0,
+  "stagesToTrain": [
+    "ROM",
+    "HROM"
+  ],
+  "stagesToTest": [],
+  "numberOfRomDofs": 1,
+  "projectionStrategy": "galerkin",
+  "hromElements": 1,
+  "hromConditions": 1,
+  "singularValues": true
+}

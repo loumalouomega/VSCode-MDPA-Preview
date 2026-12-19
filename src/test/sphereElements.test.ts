@@ -151,3 +151,30 @@ test("defaultSphereRadius handles a large cloud without an O(n^2) scan", () => {
   const ms = Number(process.hrtime.bigint() - started) / 1e6;
   assert.ok(ms < 2000, `took ${ms.toFixed(0)} ms — the spacing estimate is not linear`);
 });
+
+test("a Nodal RADIUS is read by particle node id (DEM .post.bin PostRadius)", () => {
+  const m = particles([0, 0, 0, 1, 0, 0, 2, 0, 0]);
+  m.fields.push({
+    kind: "Nodal",
+    variable: "RADIUS",
+    components: 1,
+    ids: Int32Array.from([1, 2, 3]),
+    values: Float64Array.from([0.1, 0.2, 0.3]),
+  });
+  assert.equal(radiusField(m)?.kind, "Nodal");
+  assert.equal(hasSphereRadius(m), true);
+  assert.deepEqual(sphereStats(m), { blocks: 1, cells: 3, withRadius: 3, radiusMin: 0.1, radiusMax: 0.3 });
+});
+
+test("a Nodal RADIUS keyed by unrelated node ids does not count as a sphere radius", () => {
+  const m = particles([0, 0, 0, 1, 0, 0]);
+  m.fields.push({
+    kind: "Nodal",
+    variable: "RADIUS",
+    components: 1,
+    ids: Int32Array.from([91, 92]),
+    values: Float64Array.from([0.1, 0.2]),
+  });
+  assert.equal(hasSphereRadius(m), false);
+  assert.equal(sphereStats(m).withRadius, 0);
+});

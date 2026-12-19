@@ -87,6 +87,41 @@ test("a killed constrained run: the cut row is dropped, constraints are judged b
   assert.match(optimizationRowText(s), /iter 3\/10 · objective −3\.4% · 1\/1 constraints met · incomplete/);
 });
 
+test("the solver-captured control summaries parse unchanged", () => {
+  const captured = [
+    { file: "material_control_summary.csv", control: "material_control", objective: "strain_energy", first: 9.311305764e-3, last: 9.187224437e-3 },
+    { file: "thickness_control_summary.csv", control: "thickness_control", objective: "mass", first: 39.25, last: 39.00686546 },
+    { file: "shape_control_summary.csv", control: "shape_control", objective: "mass", first: 3925, last: 2540.049134 },
+    { file: "simp_control_summary.csv", control: "topology", objective: "strain_energy", first: 9.49539942e-8, last: 9.41857341e-8 },
+  ];
+  for (const c of captured) {
+    const text = read(c.file);
+    const parsed = parseOptimizationSummary(text);
+    assert.equal(parsed.ended, true, c.file);
+    assert.deepEqual(parsed.warnings, [], c.file);
+    assert.equal(parsed.rows.length, 4, c.file);
+    assert.equal(parsed.rows[0].step, 0, c.file);
+    assert.equal(parsed.rows[3].step, 3, c.file);
+    assert.equal(parsed.initialValues[c.objective]?.initial_value, c.first, c.file);
+    const info = optimizationCaseInfo({
+      algorithm_settings: {
+        type: "algorithm_steepest_descent",
+        controls: [c.control],
+        objective: { response_expression: c.objective, type: "minimization" },
+        settings: { conv_settings: { max_iter: 3 } },
+      },
+    });
+    const summary = summarizeOptimization(parsed, info, "finished");
+    assert.equal(summary.verdict, "finished", c.file);
+    assert.equal(summary.iterations, 4, c.file);
+    assert.equal(summary.lastStep, 3, c.file);
+    assert.equal(summary.reachedMaxIter, true, c.file);
+    assert.equal(summary.objective?.initial, c.first, c.file);
+    assert.equal(summary.objective?.current, c.last, c.file);
+    assert.ok(summary.objective!.changePercent! < 0, c.file);
+  }
+});
+
 test("an unknown constraint column is reported as unknown, never as met", () => {
   const parsed = parseOptimizationSummary("# Headers:\n#  STEP, mass:value\n 0, 1.0\n");
   const s = summarizeOptimization(parsed, GP_INFO);

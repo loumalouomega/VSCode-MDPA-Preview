@@ -1,4 +1,5 @@
 import { dimensionsEqual, exponentsForUnitName } from "../fieldDimensions";
+import { PLOT_MAX_ROWS } from "./importTable";
 import type { PlotColumn, PlotDataset, PlotPoint, PlotRecipe, PlotSeriesData, PlotSeriesSpec, PlotTable, PlotTransform } from "./types";
 
 const numeric = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -38,7 +39,7 @@ function changingUnits(y: PlotColumn, x: PlotColumn, power: number): PlotColumn 
 }
 function transform(data: PlotSeriesData, t: PlotTransform): void {
   const old = data.points;
-  const points = old.map(p => ({ ...p }));
+  let points = old.map(p => ({ ...p }));
   if (t.op === "convert" || t.op === "normalize") {
     const inputUnit = data.yColumn.unit;
     const factor = t.op === "convert" ? t.factor : 1 / t.divisor;
@@ -153,6 +154,65 @@ function transform(data: PlotSeriesData, t: PlotTransform): void {
       `spectrum (${mode}, ${win} window): Δt=${dtMean.toPrecision(4)}, Δf=${df.toPrecision(4)}${topPeaks.length ? `, peak at ${topPeaks[0].frequency.toPrecision(4)}` : ""}.`
     );
     return;
+  } else if (t.op === "resample") {
+    if (data.xColumn.type !== "number") throw new Error("resample requires numeric X; supply physical times or select a numeric column.");
+    if (!(numeric(t.spacing) && t.spacing > 0)) throw new Error("Resampling spacing must be finite and positive.");
+    const method = t.method ?? "linear";
+    if (!["linear", "nearest", "step"].includes(method)) throw new Error('Resampling method must be "linear", "nearest" or "step".');
+    const numericX = old.filter(p => numeric(p.x));
+    let lastX = -Infinity;
+    for (const p of numericX) {
+      const x = p.x as number;
+      if (!(x > lastX)) throw new Error("resample requires strictly increasing numeric X without duplicates; sort or resolve duplicates explicitly.");
+      lastX = x;
+    }
+    const covered = old.filter(p => numeric(p.x) && numeric(p.y));
+    if (!covered.length) throw new Error("Resampling needs at least one finite numeric X/Y sample.");
+    const start = t.start ?? (covered[0].x as number), end = t.end ?? (covered[covered.length - 1].x as number);
+    if (!(start <= end)) throw new Error("Resampling start must not exceed end.");
+    if (t.start !== undefined && t.end !== undefined && !(t.start <= t.end)) throw new Error("Resampling start must not exceed end.");
+    const count = Math.floor((end - start) / t.spacing + 1e-9) + 1;
+    if (!Number.isFinite(count) || count < 1 || count > PLOT_MAX_ROWS) throw new Error(`Resampling with spacing ${t.spacing} over [${start}, ${end}] needs ${count} points, exceeding the ${PLOT_MAX_ROWS}-point budget.`);
+    // Segments are maximal runs of finite numeric X/Y samples. A missing row
+    // splits coverage: no interpolation or hold crosses a recorded gap.
+    const segments: { xs: number[]; ys: number[] }[] = [];
+    let current: { xs: number[]; ys: number[] } | undefined;
+    for (const p of old) {
+      if (numeric(p.x) && numeric(p.y)) {
+        if (!current) { current = { xs: [], ys: [] }; segments.push(current); }
+        current.xs.push(p.x as number); current.ys.push(p.y as number);
+      } else current = undefined;
+    }
+    const output: PlotPoint[] = [];
+    let segIndex = 0, gapCount = 0;
+    for (let k = 0; k < count; k++) {
+      const gx = start + k * t.spacing;
+      while (segIndex + 1 < segments.length && segments[segIndex + 1].xs[0] <= gx) segIndex++;
+      const seg = segments[segIndex];
+      let y: number | null = null;
+      if (seg && gx >= seg.xs[0] && gx <= seg.xs[seg.xs.length - 1]) {
+        const xs = seg.xs;
+        let lo = 0, hi = xs.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >>> 1; if (xs[mid] < gx) lo = mid + 1; else hi = mid; }
+        if (xs[lo] === gx) y = seg.ys[lo];
+        else if (lo > 0) {
+          const a = lo - 1, b = lo;
+          if (method === "linear") {
+            const w = (gx - xs[a]) / (xs[b] - xs[a]);
+            y = seg.ys[a] * (1 - w) + seg.ys[b] * w;
+          } else if (method === "step") {
+            y = seg.ys[a];
+          } else {
+            // Deterministic tie rule: the earlier (lower-X) sample wins.
+            y = gx - xs[a] <= xs[b] - gx ? seg.ys[a] : seg.ys[b];
+          }
+        }
+      }
+      if (!numeric(y)) { y = null; gapCount++; }
+      output.push({ x: gx, y });
+    }
+    points = output;
+    data.diagnostics.push(`resample (${method}): spacing ${t.spacing} in the input X unit from ${start} to ${end}; ${output.length} uniform X samples, ${gapCount} gaps. No extrapolation or interpolation across recorded gaps; resampled rows carry no entity/frame origin (derived samples, not original observations).`);
   } else {
     if (data.xColumn.type !== "number") throw new Error(`${t.op} requires numeric X; supply physical times or select a numeric column.`);
     segments(old, (start, end) => {

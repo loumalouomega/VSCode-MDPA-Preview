@@ -4,6 +4,8 @@ Esta página es una traducción al español de la [versión en inglés](/guide/l
 
 La extensión sigue el idioma de visualización de VS Code. El texto de la interfaz de la vista previa, de los paneles y del manifiesto se busca en un catálogo indexado por el texto en inglés, y cualquier cadena sin traducción permanece en inglés, una cadena a la vez. Español, francés, alemán y portugués de Brasil incluyen traducciones de los menús, paneles, tooltips y títulos de comandos del visor. Los tooltips explicativos largos y los identificadores técnicos (formatos, nombres de variables, fórmulas) permanecen en inglés donde no existe traducción, y cualquier cadena faltante vuelve al inglés. Se agregan más idiomas aportando una tabla en `src/parser/i18n/locales/` (y un `package.nls.<locale>.json` para el manifiesto).
 
+Por ahora no se planean más locales completos de documentación: el español es la única traducción completa, comprobada automáticamente en cuanto a estado de traducción y enlaces a la fuente en inglés en cada página de guía y referencia. Los locales adicionales de la interfaz pueden publicarse de forma independiente sin anunciar una guía traducida, y las correcciones de lectores nativos de español son bienvenidas como ediciones ordinarias de documentación.
+
 El texto orientado a máquinas nunca se traduce: nombres de herramientas y parámetros MCP, formatos de recetas y sidecars, palabras clave `.mdpa`, y los encabezados y valores de los CSV y XLSX exportados. Los números en los archivos exportados siempre usan un punto decimal.
 
 Para comprobar cómo un diseño tolera textos más largos, fije el idioma de visualización en el pseudo-idioma `qps-ploc`, que entrecomilla y alarga cada cadena.

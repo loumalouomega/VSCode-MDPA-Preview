@@ -107,6 +107,10 @@ test("still-air assignments register the driver process and write its module", a
   assert.equal(entry.Parameters.ambient_temperature, 300);
   const file = out.extraFiles.find((f) => f.name === "kkss_still_air.py")!;
   assert.match(file.content, /class StillAirProcess/);
+  // Kratos' process factory receives the whole list entry: Factory must unwrap
+  // its Parameters block and read the Condition's Properties attribute.
+  assert.match(file.content, /return StillAirProcess\(model, settings\["Parameters"\]\)/);
+  assert.match(file.content, /props = cond\.Properties/);
   assert.equal(file.content, stillAirProcessPy());
 });
 

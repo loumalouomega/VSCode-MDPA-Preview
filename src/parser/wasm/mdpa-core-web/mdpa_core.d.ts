@@ -58,6 +58,33 @@ export class WasmIsoExtractor {
     triangles(): Uint32Array;
 }
 
+export class WasmLabelPickResult {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    indices(): Uint32Array;
+    occluded(): number;
+    xs(): Float32Array;
+    ys(): Float32Array;
+}
+
+/**
+ * Screen-space label picker (roadmap item 60): holds the point coordinates
+ * once and projects/occludes/declutters them in one bulk call.
+ */
+export class WasmLabelPicker {
+    free(): void;
+    [Symbol.dispose](): void;
+    appendPoints(values: Float32Array | number[]): void;
+    constructor(points: Float32Array | number[]);
+    pick(matrix: Float64Array | number[], left: number, top: number, width: number, height: number, max_labels: number, cell: number, nearest_first: boolean, texels: Uint8Array | number[], depth_width: number, depth_height: number, depth_scale: number, depth_css_height: number, eps: number): WasmLabelPickResult;
+    /**
+     * Allocates the point buffer upfront so chunks can be appended during the
+     * incremental centroid build, avoiding one large copy in a label pass.
+     */
+    static withCapacity(capacity: number): WasmLabelPicker;
+}
+
 /**
  * Cell-layout builder (roadmap item 87, flat-layout phase): the
  * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
@@ -97,6 +124,11 @@ export class WasmMdpaStreamParser {
     feedLine(line: string): void;
     finish(): WasmParsedMdpa;
     constructor();
+    /**
+     * Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+     * used to send a level-of-detail preview before the full model finishes.
+     */
+    partialSnapshot(max_cells: number): WasmParsedMdpa;
 }
 
 /**
@@ -387,6 +419,8 @@ export interface InitOutput {
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlabelpickresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
@@ -441,6 +475,14 @@ export interface InitOutput {
     readonly wasmisoextractor_setField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmisoextractor_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmisoextractor_triangles: (a: number) => any;
+    readonly wasmlabelpicker_appendPoints: (a: number, b: number, c: number) => void;
+    readonly wasmlabelpicker_new: (a: number, b: number) => number;
+    readonly wasmlabelpicker_pick: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => number;
+    readonly wasmlabelpicker_withCapacity: (a: number) => number;
+    readonly wasmlabelpickresult_indices: (a: number) => any;
+    readonly wasmlabelpickresult_occluded: (a: number) => number;
+    readonly wasmlabelpickresult_xs: (a: number) => any;
+    readonly wasmlabelpickresult_ys: (a: number) => any;
     readonly wasmlayoutbuilder_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmlayoutbuilder_cellBlockIndex: (a: number) => any;
     readonly wasmlayoutbuilder_cellNodes: (a: number) => any;
@@ -460,6 +502,7 @@ export interface InitOutput {
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
     readonly wasmmdpastreamparser_new: () => number;
+    readonly wasmmdpastreamparser_partialSnapshot: (a: number, b: number) => [number, number, number];
     readonly wasmmdpasummaryscanner_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpasummaryscanner_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpasummaryscanner_finishJson: (a: number) => [number, number, number, number];

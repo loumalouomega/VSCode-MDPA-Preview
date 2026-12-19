@@ -2086,6 +2086,41 @@ input.outline-label-input {
   width: 260px;
 }
 
+/* With a temporary LOD surface on screen the loading overlay becomes a
+   compact card in the corner instead of covering the canvas (roadmap item 2).
+   The canvas stays interactive; only the Cancel button takes pointer events. */
+#loading.preview-progress {
+  inset: auto auto 16px 16px;
+  width: min(300px, calc(100% - 32px));
+  padding: 10px var(--ui-s-4);
+  align-items: stretch;
+  justify-content: flex-start;
+  background: var(--ds-widget-bg);
+  border: 1px solid var(--ds-widget-border);
+  border-radius: var(--ui-r-md);
+  box-shadow: var(--ui-elev-2);
+  pointer-events: none;
+}
+
+#loading.preview-progress #loading-inner {
+  width: 100%;
+  align-items: stretch;
+  gap: 8px;
+}
+
+#loading.preview-progress #loading-logo {
+  display: none;
+}
+
+#loading.preview-progress #loading-label {
+  font-size: var(--ui-fs-sm);
+}
+
+#loading.preview-progress #loading-cancel {
+  align-self: flex-start;
+  pointer-events: auto;
+}
+
 /* The brand mark above the bar. It sits in #loading-inner's existing 12px gap,
    so no layout change was needed to make room for it. */
 #loading-logo {
@@ -4903,7 +4938,8 @@ button.pt-preflight-row:hover,
   font-style: italic;
 }
 
-#summary-open-full {
+#summary-open-full,
+#summary-preview-surface {
   width: 100%;
 }
 

@@ -63,6 +63,36 @@ test("a killed run: the cut last line is a warning, and no end record means inco
   assert.equal(summarizeConvergence(parsed).verdict, "incomplete");
 });
 
+test("the captured Kratos 10.4.4 fixtures reproduce their documented verdicts", () => {
+  const converged = load("kratos10.4.4_converged.jsonl");
+  assert.equal(converged.adapter, "kkss.structural-convergence");
+  assert.match(converged.kratosVersion ?? "", /^10\.4/);
+  assert.equal(converged.ended, true);
+  assert.equal(converged.steps.length, 3);
+  assert.deepEqual(converged.steps.map((s) => s.converged), [true, true, true]);
+  const s = summarizeConvergence(converged, "finished");
+  assert.equal(s.verdict, "converged");
+  assert.equal(s.completed, true);
+  assert.equal(s.residualAvailable, true);
+
+  const divergent = load("kratos10.4.4_not_converged.jsonl");
+  assert.equal(divergent.ended, true);
+  assert.equal(divergent.steps.length, 3);
+  assert.deepEqual(divergent.steps.map((x) => x.converged), [false, false, false]);
+  assert.deepEqual(divergent.steps.map((x) => x.solverStepResult), [false, false, false]);
+  const d = summarizeConvergence(divergent, "finished");
+  assert.equal(d.verdict, "not-converged");
+  assert.equal(d.notConvergedSteps, 3);
+
+  const killed = load("kratos10.4.4_killed.jsonl");
+  assert.equal(killed.ended, false);
+  assert.ok(killed.steps.length >= 1);
+  assert.ok(killed.steps.every((x) => x.converged === true), "the steps before the kill were converged, but there is no end record");
+  const k = summarizeConvergence(killed, "cancelled");
+  assert.equal(k.verdict, "incomplete");
+  assert.equal(k.completed, false);
+});
+
 test("a step counter that goes backwards starts a new segment", () => {
   const s = summarizeConvergence(load("restarted.jsonl"), "finished");
   assert.equal(s.segments, 2);

@@ -24,7 +24,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { convergenceIconId, convergenceRowText, convergenceToCsv } from "./problemtype/convergence";
-import { lastStageOutputFolder, stageOutputRows } from "./problemtype/outputDiscovery";
+import { lastStageOutputFolder, solverOutputRows, solverRowText, stageOutputRows } from "./problemtype/outputDiscovery";
 import { convergencePlotRecipe } from "./problemtype/convergencePlot";
 import { readConvergence } from "./problemtype/convergenceFile";
 import { monitorPlotRecipe, monitorRowText, monitorsToCsv } from "./problemtype/monitors";
@@ -81,7 +81,12 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
   private syncTicker(): void {
     const live = this.runs.list().some(isLive);
     if (live && !this.ticker) {
-      this.ticker = setInterval(() => this.emitter.fire(undefined), 1000);
+      this.ticker = setInterval(() => {
+        // A killed terminal writes no terminal record; reconcile the live
+        // driver-maintained runs against their pids before repainting.
+        this.runs.reconcileLiveTerminals();
+        this.emitter.fire(undefined);
+      }, 1000);
     } else if (!live && this.ticker) {
       clearInterval(this.ticker);
       this.ticker = undefined;
@@ -145,6 +150,11 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
     // latest results (roadmap item 57 tail).
     for (const row of stageOutputRows(r.caseDir)) {
       out.push({ kind: "stage", record: r, label: row.label, folder: row.folder, files: row.files });
+    }
+    // Coupled cases write one stream per solver into the same folder; name the
+    // owner and count instead of leaving the user to read filename prefixes.
+    for (const row of solverOutputRows(r.caseDir)) {
+      out.push({ kind: "detail", label: solverRowText(row.solver, row.files), icon: "layers" });
     }
     if (r.progress?.convergence) {
       out.push({

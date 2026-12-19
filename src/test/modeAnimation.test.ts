@@ -48,6 +48,8 @@ test("the frequency is read from a label only when it states one", () => {
   assert.equal(modeFrequencyLabel("EIGENVALUE = 3.2e2"), "3.2e2");
   assert.equal(modeFrequencyLabel("step 3"), undefined);
   assert.equal(modeFrequencyLabel(undefined), undefined);
+  // Kratos eigen result names carry the frequency with no step label.
+  assert.equal(modeFrequencyLabel("1_EigenFrequency_[Hz]_10699.4_DISPLACEMENT"), "10699.4 Hz");
 });
 
 test("the mode record source covers one period and closes the loop", () => {

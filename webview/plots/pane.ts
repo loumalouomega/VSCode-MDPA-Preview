@@ -8,8 +8,16 @@ import { glyph } from "../../src/uiGlyphs";
 
 export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,handlers:{onPickPoints(active:boolean):void;onRegion(path:string):void;onShowField?(key:string,component:number|"magnitude"):void}) {
   const pane=document.getElementById("plot-pane")!,viewport=document.getElementById("viewport")!,sash=document.getElementById("plot-resizer")!,restore=document.getElementById("plot-restore")!;
-  let workspace:ReturnType<typeof mountPlotWorkspace>|undefined,boot:Promise<void>|undefined,vertical=true,fraction=.48,pending:(()=>void)|undefined,ready=false;
-  const size=()=>{pane.style.width=vertical?`${fraction*100}%`:"100%";pane.style.height=vertical?"100%":`${fraction*100}%`;viewport.classList.toggle("plot-vertical",vertical);sash.setAttribute("aria-orientation",vertical?"vertical":"horizontal");sash.setAttribute("aria-valuenow",String(Math.round(fraction*100)));};
+  let workspace:ReturnType<typeof mountPlotWorkspace>|undefined,boot:Promise<void>|undefined,preferredVertical=true,fraction=.48,pending:(()=>void)|undefined,ready=false;
+  const narrow=()=>typeof window.matchMedia==="function"?window.matchMedia("(max-width: 600px)").matches:window.innerWidth<=600;
+  const vertical=()=>preferredVertical&&!narrow();
+  const syncOrient=()=>{
+    const orient=document.getElementById("plot-orient");if(!orient)return;
+    const beside=vertical();orient.innerHTML=`${glyph("panelLeft")} <span>${beside?"Dock below":"Dock beside"}</span>`;
+    (orient as HTMLButtonElement).disabled=narrow();
+    orient.title=narrow()?"Narrow view docks the curve below the model":"Dock below or beside the mesh";
+  };
+  const size=()=>{const beside=vertical();pane.style.width=beside?`${fraction*100}%`:"100%";pane.style.height=beside?"100%":`${fraction*100}%`;viewport.classList.toggle("plot-vertical",beside);sash.setAttribute("aria-orientation",beside?"vertical":"horizontal");sash.setAttribute("aria-valuenow",String(Math.round(fraction*100)));syncOrient();};
   function collapse(){pane.classList.add("hidden");sash.classList.add("hidden");viewport.classList.remove("plot-open","plot-vertical");restore.classList.remove("hidden");workspace?.stopPicking();}
   function show(){window.dispatchEvent(new Event("plot-pane-show"));pane.classList.remove("hidden");sash.classList.remove("hidden");restore.classList.add("hidden");viewport.classList.add("plot-open");size();}
   async function open(notify=true){
@@ -27,12 +35,13 @@ export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,han
     else if(preset?.type==="mesh")workspace?.setRecipe(emptyPlotRecipe({...preset,id:"mesh",path:context.path,timeStep:context.frameIndex}));
   };
   document.getElementById("plot-hide")!.addEventListener("click",collapse);restore.addEventListener("click",()=>void open());
-  document.getElementById("plot-orient")!.addEventListener("click",()=>{vertical=!vertical;document.getElementById("plot-orient")!.innerHTML=`${glyph("panelLeft")} <span>${vertical?"Dock below":"Dock beside"}</span>`;size();});
+  document.getElementById("plot-orient")!.addEventListener("click",()=>{if(narrow())return;preferredVertical=!preferredVertical;size();});
+  window.addEventListener("resize",()=>{if(!pane.classList.contains("hidden"))size();});
   window.addEventListener("flowgraph-pane-show",()=>{if(!pane.classList.contains("hidden"))collapse();});
   window.addEventListener("keydown",e=>{if(e.key==="Escape")workspace?.stopPicking();});
   let dragging=false;
   sash.addEventListener("pointerdown",e=>{dragging=true;sash.setPointerCapture(e.pointerId);e.preventDefault();});
-  sash.addEventListener("pointermove",e=>{if(!dragging)return;const rect=viewport.getBoundingClientRect();fraction=Math.max(.2,Math.min(.75,vertical?(rect.right-e.clientX)/rect.width:(rect.bottom-e.clientY)/rect.height));size();});
+  sash.addEventListener("pointermove",e=>{if(!dragging)return;const rect=viewport.getBoundingClientRect();fraction=Math.max(.2,Math.min(.75,vertical()?(rect.right-e.clientX)/rect.width:(rect.bottom-e.clientY)/rect.height));size();});
   sash.addEventListener("pointerup",()=>{dragging=false;});sash.addEventListener("pointercancel",()=>{dragging=false;});
   sash.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();fraction=e.key==="Home"?.2:e.key==="End"?.75:Math.max(.2,Math.min(.75,fraction+(["ArrowLeft","ArrowUp"].includes(e.key)?.03:-.03)));size();}});
   return {open,receive:(msg:any)=>{

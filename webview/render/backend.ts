@@ -109,7 +109,10 @@ export interface RPlaneWidget {
 }
 
 export interface DepthSnapshot {
-  depth: Float32Array;
+  /** Decoded NDC depth per device pixel (optional; vtk.js supplies raw `texels` instead). */
+  depth?: Float32Array;
+  /** vtk.js RGBA depth texels: R/G carry the two bytes of the depth value per device pixel. */
+  texels?: Uint8Array;
   width: number;
   height: number;
 }

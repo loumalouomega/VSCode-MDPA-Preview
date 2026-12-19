@@ -25,31 +25,42 @@ type HistorySource = Extract<PlotSource,{type:"history"}> | PlotRegionSource;
 export async function loadPlotHistories(sources: HistorySource[], opts: PlotExecution = {}, publish?: (tables:Record<string,PlotTable>)=>void): Promise<Record<string,PlotTable>> {
   const owned=new Map<string,HistorySource>();
   for(const source of sources)if(source.run)owned.set(JSON.stringify([path.resolve(source.path),source.run.recordPath,source.run.runId,source.run.ownerId,source.run.requestId,source.run.receiptRevision,source.run.sourceRevision]),source);
-  const identities=await Promise.all([...owned.values()].map(s=>verifyPlotRun(s.run!,s.path,opts.signal)));
+  const verifyOwned=()=>Promise.all([...owned.values()].map(s=>verifyPlotRun(s.run!,s.path,opts.signal)));
+  const identities=await verifyOwned();
   const identity=identities.find(v=>v!==undefined);
-  // Unowned disk histories may come from / go to the persistent cache; owned runs are verified and never cached.
+  // Unowned and verified run-bound disk histories may use the persistent
+  // cache. A run binding is excluded from the cache key but is still verified
+  // before and after every lookup/collection; a cached hit never skips the
+  // receipt/source/companion check and its origins are relabelled below.
   const lookups=new Map<string,PersistentLookup>(), cached:Record<string,PlotTable>=Object.create(null);
-  if(opts.persistent&&!identity&&!owned.size)for(const source of sources){
+  if(opts.persistent)for(const source of sources){
     try {
       const found=await lookupPersistent(opts.persistent,source,opts.signal);lookups.set(source.id,found);
       if(found.table)cached[source.id]=found.table;
     }catch(e){if(opts.signal?.aborted)throw e;lookups.clear();break;} // unreadable identity: the ordinary path reports the real error
   }
   const missing=sources.filter(s=>!cached[s.id]);
-  if(!missing.length)return cached;
-  const {steps,source:kind}=identity?{steps:identity.steps,source:identity.timeline}:await discoverSeriesSteps(sources[0].path);
-  const tables=await collectPlotHistorySteps(missing,steps,kind==="inFile",opts,publish);
-  for(const source of missing){
-    const found=lookups.get(source.id);
-    if(found&&opts.persistent&&tables[source.id])await storePersistent(opts.persistent,source,found,tables[source.id],opts.signal).catch(()=>false);
+  if(missing.length){
+    const {steps,source:kind}=identity?{steps:identity.steps,source:identity.timeline}:await discoverSeriesSteps(sources[0].path);
+    const collected=await collectPlotHistorySteps(missing,steps,kind==="inFile",opts,publish);
+    for(const source of missing){
+      const found=lookups.get(source.id);
+      if(found&&opts.persistent&&collected[source.id])await storePersistent(opts.persistent,source,found,collected[source.id],opts.signal).catch(()=>false);
+    }
+    Object.assign(collected,cached);
+    await verifyOwned();
+    for(const source of sources)if(source.run) {
+      collected[source.id].diagnostics.push("Owning isolated run and source/companion content revisions verified before and after collection.");
+      for(const origin of collected[source.id].origins??[]) {origin.source=source.id;origin.runId=source.run.runId;origin.sourceRevision=source.run.sourceRevision;}
+    }
+    return collected;
   }
-  Object.assign(tables,cached);
-  await Promise.all([...owned.values()].map(s=>verifyPlotRun(s.run!,s.path,opts.signal)));
+  await verifyOwned();
   for(const source of sources)if(source.run) {
-    tables[source.id].diagnostics.push("Owning isolated run and source/companion content revisions verified before and after collection.");
-    for(const origin of tables[source.id].origins??[]) {origin.runId=source.run.runId;origin.sourceRevision=source.run.sourceRevision;}
+    cached[source.id].diagnostics.push("Owning isolated run and source/companion content revisions verified before and after collection.");
+    cached[source.id].origins=cached[source.id].origins?.map(origin=>({...origin,source:source.id,runId:source.run!.runId,sourceRevision:source.run!.sourceRevision}));
   }
-  return tables;
+  return cached;
 }
 
 /** Discovery-free scan also makes the one-load-per-frame and metadata contracts testable. */
@@ -73,10 +84,10 @@ export async function collectPlotHistorySteps(sources: HistorySource[],steps:Ser
     for(const source of sources) {
       const table=tables[source.id], physical=!!source.times||inFile;
       let time:number|string|null=source.times?.[i]??(physical?Number(step.label):step.label);
-      let values:(number|null)[]|undefined, columns:PlotColumn[]|undefined, origin:NonNullable<PlotTable["origins"]>[number]={source:source.id,frameIndex:step.frameIndex,...(physical?{time:Number(time)}:{}),...(source.runId?{runId:source.runId}:{})};
+      let values:(number|null)[]|undefined, columns:PlotColumn[]|undefined, rowTimeUnit:string|undefined, origin:NonNullable<PlotTable["origins"]>[number]={source:source.id,frameIndex:step.frameIndex,...(physical?{time:Number(time)}:{}),...(source.runId?{runId:source.runId}:{})};
       try {
         if(!model)throw new Error(error);
-        const timeUnit=source.timeUnit??(physical?model.source?.units?.time:undefined);
+        const timeUnit=source.timeUnit??(physical?model.source?.units?.time:undefined);rowTimeUnit=timeUnit;
         if(timeUnits.has(source.id)&&timeUnits.get(source.id)!==timeUnit){time=null;throw new Error("Time units changed; supply a consistent explicit physical-time mapping.");}
         if(changed)table.diagnostics.push(`${step.label}: topology size changed; point identity is not a remeshing correspondence.`);
         if(source.type==="region") {
@@ -91,6 +102,7 @@ export async function collectPlotHistorySteps(sources: HistorySource[],steps:Ser
         if(!widths.has(source.id)) {widths.set(source.id,values.length);timeUnits.set(source.id,timeUnit);if(physical&&timeUnit){table.columns[0].unit=timeUnit;table.columns[0].dimensions=exponentsForUnitName(timeUnit);}table.columns.push(...columns);for(const r of table.rows)r.push(...new Array(values.length).fill(null));}
         else if(JSON.stringify(table.columns.slice(2))!==JSON.stringify(columns))throw new Error("Field width, units or dimensions changed; sample retained as a gap.");
       }catch(e){values=undefined;table.diagnostics.push(`${step.label}: ${e instanceof Error?e.message:String(e)}`);}
+      if(physical&&Number.isFinite(origin.time)&&rowTimeUnit)origin.timeUnit=rowTimeUnit;
       table.rows.push([time,step.frameIndex,...(values??new Array(widths.get(source.id)??0).fill(null))]);table.origins!.push(origin);
     }
     if(publish&&(Date.now()-previousPublish>200||i===steps.length-1)){publish(tables);previousPublish=Date.now();}
@@ -180,6 +192,13 @@ async function loadUnownedPlotSource(source: PlotSource, opts: PlotExecution = {
   const stat=snapshot ? { size: 0 } : await fs.stat(source.path);
   if(stat.size>PLOT_MAX_BYTES&&!opts.models?.[source.id])throw new Error("Plot source exceeds the 128 MiB file budget; use a smaller table or selected live-mesh snapshot.");
   if(source.type==="table") {
+    const persistent = opts.persistent && !snapshot ? opts.persistent : undefined;
+    let found: PersistentLookup | undefined;
+    if (persistent) {
+      try { found = await lookupPersistent(persistent, source, opts.signal); }
+      catch (e) { if (opts.signal?.aborted) throw e; }
+      if (found?.table) return { ...found.table, origins: found.table.rows.map((_, rowIndex) => ({ source: source.id, rowIndex })) };
+    }
     let bytes:Buffer|undefined=await fs.readFile(source.path);opts.signal?.throwIfAborted();
     if (bytes.length > PLOT_MAX_BYTES) throw new Error("Table exceeds the 128 MiB import budget.");
     const revision = hash(bytes), key = hash(JSON.stringify([revision,source.options ?? {}]));
@@ -189,6 +208,7 @@ async function loadUnownedPlotSource(source: PlotSource, opts: PlotExecution = {
     const table = hit ?? parsePlotTable(text,source.options);
     table.revision=revision;
     if (!hit) cache?.set(key, table);
+    if (persistent && found) await storePersistent(persistent, source, found, table, opts.signal).catch(() => false);
     return {...table, origins: table.rows.map((_, rowIndex) => ({source:source.id,rowIndex}))};
   }
   if(source.type==="history" || source.type==="region"&&source.scope==="history") return (await loadPlotHistories([source],opts))[source.id];

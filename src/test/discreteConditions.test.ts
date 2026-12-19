@@ -140,3 +140,32 @@ test("centrifugal writes per-component VOLUME_ACCELERATION functions", async () 
   const proc = doc.processes.loads_process_list.find((p) => p.Parameters.variable_name === "VOLUME_ACCELERATION")!;
   assert.deepEqual(proc.Parameters.value, ["4*x", "4*y", 0]);
 });
+
+test("generated structural cases wire spring/point-mass element constants, rotation DOFs for springs and collision-free property ids (item 95)", async () => {
+  const s = state([
+    { conditionId: "spring", smpPath: "A", values: { stiffness: [0, 0, 1000] } },
+    { conditionId: "pointMass", smpPath: "A", values: { mass: 2.5 } },
+  ]);
+  const plan = planCaseMesh(structural as never, model, s, "case", true);
+  const out = await genCase(structural as never, plan.caseModel, s, plan.caseStem);
+  const pp = JSON.parse(out.projectParameters) as {
+    solver_settings: { rotation_dofs: boolean };
+    processes: { list_other_processes: { process_name: string; Parameters: { model_part_name: string; variable_name: string; value: unknown } }[] };
+  };
+  assert.equal(pp.solver_settings.rotation_dofs, true);
+  const other = pp.processes.list_other_processes;
+  const spring = other.find((p) => p.process_name === "AssignVectorVariableToElementProcess" && p.Parameters.variable_name === "NODAL_DISPLACEMENT_STIFFNESS");
+  assert.ok(spring, "spring stiffness is assigned to the emitted elements");
+  assert.equal(spring.Parameters.model_part_name, "Structure.ASpring");
+  assert.deepEqual(spring.Parameters.value, [0, 0, 1000]);
+  const mass = other.find((p) => p.process_name === "AssignScalarVariableToElementsProcess" && p.Parameters.variable_name === "NODAL_MASS");
+  assert.ok(mass, "point mass is assigned to the emitted elements");
+  assert.equal(mass.Parameters.model_part_name, "Structure.APointMass");
+  assert.equal(mass.Parameters.value, 2.5);
+  const props = plan.caseModel.properties ?? [];
+  assert.equal(new Set(props.map((p) => p.id)).size, props.length);
+  assert.ok(props.filter((p) => p.id !== 0).every((p) => p.id > 1), "materials own 1..n, emitted property ids start above them");
+  const rotation = plan.caseModel.fields.find((f) => f.variable === "ROTATION");
+  assert.ok(rotation, "the synthesized ground node gets ROTATION rows when the spring enables ROTATION DOFs");
+  assert.equal(rotation.fixed?.[rotation.ids.length - 1], 1);
+});

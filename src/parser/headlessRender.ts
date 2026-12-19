@@ -316,6 +316,8 @@ export interface RenderPageOptions {
    * full preview chrome renders (the harness default).
    */
   bare?: boolean;
+  /** Include the lazy local Plots stylesheet/library wiring (harness embedded-plot checks). */
+  plots?: boolean;
 }
 
 /**
@@ -338,6 +340,7 @@ export function renderPageHtml(o: RenderPageOptions): string {
   ${o.bare === true ? `<style>\n    /* Bare capture framing (view_render): chrome stays in the DOM (the webview\n       measures it) but paints nothing, so #render-root fills the viewport. */\n    ${BARE_CAPTURE_CSS}\n  </style>` : ""}
   <link href="${o.mediaBase}/design-system.css" rel="stylesheet" />
   <link href="${o.mediaBase}/style.css" rel="stylesheet" />
+  ${o.plots === true ? `<link href="${o.mediaBase}/plots.css" rel="stylesheet" />` : ""}
   <title>${title}</title>
   <script${nonceAttr}>
     // VS Code webview API stub — the harness only renders, it never round-trips.
@@ -357,6 +360,7 @@ export function renderPageHtml(o: RenderPageOptions): string {
     ${SIDEBAR_HTML.replace('<aside id="sidebar">', '<aside id="sidebar" style="width:320px">')}
     <div id="sidebar-resizer" role="separator" aria-orientation="vertical" tabindex="0" title="Drag or press ArrowLeft/ArrowRight to resize the sidebar"></div>
     <div id="viewport">
+      <div id="vtk-sub">
       <div id="cut-panel" class="hidden">${CUT_PANEL_HTML}
       </div>
       <div id="toolbar">${TOOLBAR_HTML}
@@ -364,15 +368,15 @@ export function renderPageHtml(o: RenderPageOptions): string {
       ${VIEW_MENU_HTML}
       ${ADVANCED_MENU_HTML}
       <div id="find-bar">
-        <select id="find-type"><option>Node</option><option>Element</option><option>Condition</option><option>Geometry</option></select>
-        <input type="number" id="find-id" min="1" placeholder="ID" />
+        <select id="find-type" aria-label="Entity type"><option>Node</option><option>Element</option><option>Condition</option><option>Geometry</option></select>
+        <input type="number" id="find-id" min="1" placeholder="ID" aria-label="Find entity by ID" />
         <button id="find-go">Go</button>
         <button id="find-label" title="Locate it and label it">Label</button>
         <button id="find-close" title="Close">x</button>
         <span id="find-status"></span>
       </div>
-      <div id="label-bar"><span>Label by</span>
-        <select id="label-source">
+      <div id="label-bar"><label for="label-source">Label by</label>
+        <select id="label-source" aria-label="Label by">
           <option value="id">Id</option>
           <option value="propertyId">Properties id</option>
           <option value="smp">SubModelPart</option>
@@ -380,6 +384,7 @@ export function renderPageHtml(o: RenderPageOptions): string {
         </select>
       </div>
       <div id="render-root"></div>
+      </div>
       ${FLOWGRAPH_PANE_HTML}
       ${PLOT_PANE_HTML}
     </div>
@@ -387,7 +392,7 @@ export function renderPageHtml(o: RenderPageOptions): string {
     ${COMMANDLINE_HTML}
     ${STATUSBAR_HTML}
   </div>
-  <script${nonceAttr} id="preview-main" src="${o.mediaBase}/webview.js"></script>
+  <script${nonceAttr} id="preview-main" src="${o.mediaBase}/webview.js"${o.plots === true ? ` data-plot-library="${o.mediaBase}/plotly/plotly.min.js"` : ""}></script>
   ${"inlineJson" in o.messages
     ? `<script${nonceAttr}>
     window.HARNESS_MESSAGES = ${o.messages.inlineJson};

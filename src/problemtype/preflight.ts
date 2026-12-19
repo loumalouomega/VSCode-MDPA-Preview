@@ -214,8 +214,8 @@ function refusalLines(message: string): string[] {
 }
 
 /** The domain size the generated case will use (the model's, clamped to the declaration's). */
-function domainSizeOf(model: MdpaModel, runtime: ProblemtypeRuntime): 2 | 3 {
-  return resolveDomainSize(runtime, model, []);
+function domainSizeOf(model: MdpaModel, runtime: ProblemtypeRuntime, formulation?: unknown): 2 | 3 {
+  return resolveDomainSize(runtime, model, [], formulation as never);
 }
 
 /** Generator warnings the structural layer reports itself, with a target. */
@@ -370,7 +370,7 @@ export async function preflightCase(
     const byMessage = new Map(collectionProblems(decl, state, [...knownPaths]).map((p) => [p.message, p]));
     const contactMessage = (p: ContactPairProblem): string => p.message;
     const byContactMessage = new Map(
-      contactPairProblems(model, state.contact, domainSizeOf(model, runtime)).map((p) => [contactMessage(p), p])
+      contactPairProblems(model, state.contact, domainSizeOf(model, runtime, state.values.problem?.elementBase)).map((p) => [contactMessage(p), p])
     );
     for (const line of refusalLines(message)) {
       const contact = byContactMessage.get(line);
@@ -389,7 +389,7 @@ export async function preflightCase(
   // Contact pair problems that do not refuse (nodes-only sides, far-apart
   // sides) are deterministic, so they are added directly with their code and
   // target; the errors of the same list arrived through the refusal above.
-  for (const p of contactPairProblems(model, state.contact, domainSizeOf(model, runtime))) {
+  for (const p of contactPairProblems(model, state.contact, domainSizeOf(model, runtime, state.values.problem?.elementBase))) {
     if (p.severity === "error") continue;
     add(p.severity, p.code, p.message, p.target ? { ...p.target } : undefined);
   }

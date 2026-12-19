@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "method": "lhs",
+  "seed": 1,
+  "mu_names": [
+    "young"
+  ],
+  "parameters": [
+    {
+      "name": "young",
+      "address": "material:Solid/YOUNG_MODULUS",
+      "min": 100000000000,
+      "max": 300000000000,
+      "current": 210000000000,
+      "paths": [
+        {
+          "document": "materials",
+          "path": [
+            "properties",
+            0,
+            "Material",
+            "Variables",
+            "YOUNG_MODULUS"
+          ],
+          "kind": "number"
+        }
+      ]
+    }
+  ],
+  "mu_train": [
+    [
+      299052548373.58374
+    ],
+    [
+      198418894910.71924
+    ],
+    [
+      114055175147.95065
+    ],
+    [
+      230641943030.05933
+    ]
+  ],
+  "mu_test": []
+}

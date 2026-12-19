@@ -40,6 +40,15 @@ import { FlowgraphController } from "./flowgraphController";
 import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { parseMdpaFile } from "./parser/mdpaParser";
+import { runLodInWorker } from "./analysisWorkerClient";
+import {
+  createEarlyPreviewRun,
+  shouldStreamEarlyLod,
+  PREVIEW_SAMPLE_MAX_CELLS,
+  type EarlyPreviewRun,
+  type PreviewLodRunner,
+} from "./earlyPreviewHost";
+import { runStreamedMdpaPreview } from "./mdpaPreviewHost";
 import {
   parseMeshFile,
   probeInFileSteps,
@@ -247,6 +256,27 @@ function attachEmptyPanel(
   // Geometry-first delivery for large field volumes (`requestField` fetches rows).
   // Timeline frames stay whole: the recorder resolves a frame when it is on screen.
   const stager = createFieldStager();
+  const previewLodRunner: PreviewLodRunner = (model, ratio, signal) => runLodInWorker(model, ratio, { signal });
+  const earlyPreviewFor = (fileSize: number): EarlyPreviewRun | undefined => {
+    if (captureLocked || !shouldStreamEarlyLod(fileSize)) return undefined;
+    return createEarlyPreviewRun({
+      post: (message) => {
+        if (!session.disposed) void panel.webview.postMessage(message);
+      },
+      lodRunner: previewLodRunner,
+    });
+  };
+  const partialParseOptions = (previewRun: EarlyPreviewRun | undefined) =>
+    previewRun
+      ? {
+          partial: {
+            maxCells: PREVIEW_SAMPLE_MAX_CELLS,
+            onPartial: (model: MdpaModel, info: { bytesRead: number; totalBytes: number; cells: number }) => {
+              previewRun.offer(model, { bytesRead: info.bytesRead, totalBytes: info.totalBytes, cells: info.cells });
+            },
+          },
+        }
+      : undefined;
 
   const postModelMessage = (model: MdpaModel, keepCamera: boolean): void => {
     const name = session.fileName ?? path.basename(session.fsPath ?? "mesh");
@@ -340,6 +370,14 @@ function attachEmptyPanel(
   const frameReads = createSupersedingRunner();
   /** Abort for MDPA/series discovery reads (loading-overlay Cancel). */
   let loadAbort: AbortController | undefined;
+  /** Cancellable block-wise summary preview (the summary card's Stream button). */
+  let summaryPreviewAbort: AbortController | undefined;
+  let summaryPreviewGeneration = 0;
+  const cancelSummaryPreview = (): void => {
+    summaryPreviewGeneration++;
+    summaryPreviewAbort?.abort();
+    summaryPreviewAbort = undefined;
+  };
 
   const postSeriesFrame = async (
     group: NonNullable<PreviewSession["currentGroup"]>,
@@ -445,8 +483,10 @@ function attachEmptyPanel(
       return;
     }
     loadInProgress = true;
+    cancelSummaryPreview();
     loadAbort = new AbortController();
     const loadSignal = loadAbort.signal;
+    let previewRun: EarlyPreviewRun | undefined;
     try {
       const thresholdMb = vscode.workspace
         .getConfiguration("kratos")
@@ -499,9 +539,12 @@ function attachEmptyPanel(
         session.currentGroup = undefined;
         session.inFileTimeValues = undefined;
         session.frameFile = fsPath;
+        if (!session.disposed) void panel.webview.postMessage({ type: "lodPreviewClear" });
+        previewRun = earlyPreviewFor(fileSize);
         const parsed = await parseMdpaFile(fsPath, (phase, bytesRead, totalBytes) => {
           if (!session.disposed) panel.webview.postMessage({ type: "progress", phase, bytesRead, totalBytes });
-        }, loadSignal);
+        }, loadSignal, partialParseOptions(previewRun));
+        previewRun?.finish();
         // Rule-defined parts (roadmap item 66) re-derive on every reload from
         // disk, before the history adopts its base.
         const model = session.refreshRuleParts(parsed);
@@ -598,6 +641,7 @@ function attachEmptyPanel(
       session.ensurePt();
       await applyPendingRecipe();
     } catch (err) {
+      previewRun?.cancel();
       if (loadSignal.aborted || (err instanceof Error && err.message === "cancelled")) {
         if (!session.disposed) {
           panel.webview.postMessage({ type: "error", message: "Loading cancelled." });
@@ -609,6 +653,7 @@ function attachEmptyPanel(
         });
       }
     } finally {
+      previewRun?.cancel();
       loadInProgress = false;
       if (loadAbort?.signal === loadSignal) loadAbort = undefined;
       if (queuedReload && !session.disposed) {
@@ -783,6 +828,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
     }
     if (!session.isBound) {
       if (msg?.type === "meshSummaryOpenFull") {
+        cancelSummaryPreview();
         session.userForcedFull = true;
         session.selectedFields = sanitizeFieldSelection(msg.fields);
         await loadBound("initial");
@@ -791,7 +837,28 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       void vscode.window.showInformationMessage(t("Open a mesh first — use File ▸ Open… in this window."));
       return;
     }
-    if (msg?.type === "meshSummaryOpenFull") {
+    if (msg?.type === "meshSummaryPreview") {
+      if (!session.summaryShown || !session.fsPath || !isMdpa(session.fsPath)) return;
+      cancelSummaryPreview();
+      const generation = summaryPreviewGeneration;
+      const abort = new AbortController();
+      summaryPreviewAbort = abort;
+      const signal = abort.signal;
+      const post = (message: Record<string, unknown>): void => {
+        if (!session.disposed && generation === summaryPreviewGeneration) void panel.webview.postMessage(message);
+      };
+      void runStreamedMdpaPreview({
+        fsPath: session.fsPath,
+        fileName: session.fileName ?? path.basename(session.fsPath),
+        signal,
+        post,
+        lodRunner: previewLodRunner,
+        onProgress: (bytesRead, totalBytes) => post({ type: "progress", phase: "read", bytesRead, totalBytes }),
+      }).finally(() => {
+        if (summaryPreviewAbort === abort) summaryPreviewAbort = undefined;
+      });
+    } else if (msg?.type === "meshSummaryOpenFull") {
+      cancelSummaryPreview();
       session.userForcedFull = true;
       session.selectedFields = sanitizeFieldSelection(msg.fields);
       await loadBound("initial");
@@ -804,6 +871,11 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
     } else if (msg?.type === "vtkCancelFrame") {
       frameReads.cancel();
       loadAbort?.abort();
+      const hadSummaryPreview = summaryPreviewAbort !== undefined;
+      cancelSummaryPreview();
+      if (hadSummaryPreview && !session.disposed) {
+        void panel.webview.postMessage({ type: "lodPreviewCancel" });
+      }
     } else if (msg?.type === "menuReload") {
       await loadBound("reload");
     } else if (msg?.type === "menuSave") {
@@ -871,6 +943,9 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         frameIndex: session.lastFrame.frameIndex,
         hasTimeline: (session.currentGroup?.steps.length ?? session.inFileTimeValues?.length ?? 1) > 1,
         timelineId: JSON.stringify([session.currentGroup?.steps, session.currentRank]),
+        stepLabel: session.lastFrame.stepLabel,
+        stepLabelKind: (session.lastFrame as { stepLabelKind?: "time" | "step" }).stepLabelKind,
+        timeUnit: session.lastModel?.source?.units?.time,
         pick: (origin) => {
           if (!session.disposed) void panel.webview.postMessage({ type: "plotPick", origin });
         },
@@ -1008,6 +1083,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
     seriesScans.dispose();
     frameReads.cancel();
     loadAbort?.abort();
+    cancelSummaryPreview();
     session.dispose();
   });
 

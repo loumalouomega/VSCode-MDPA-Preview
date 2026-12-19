@@ -1,5 +1,7 @@
 # Referencia de herramientas MCP
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/tools). El texto en inglés es la fuente de registro.
+
 Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register.ts`). Ejecute `npm run docs:reference` tras cambiar los registros de herramientas. Las descripciones en español son condensadas; el texto en inglés es la fuente de registro.
 
 <!-- BEGIN GENERATED: mcp-tools -->
@@ -56,6 +58,9 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
 | `mesh_find_entity` | Localiza un nodo/elemento/condición/geometría por id (coordenadas, conectividad, SubModelParts poseedores). |
 | `mesh_select` | Evalúa un predicado de selección sobre una malla y devuelve los ids de entidad POR CLASE —la materia prima para `assignProperty` y `createSubModelPartFromSelection` de `mesh_transform`—. |
 | `mesh_capabilities` | Inventario de capacidades de la build WASM de meshio++ instalada, el enrutamiento de la extensión (incluida `exportFidelity`), sin argumentos. |
+| `companion_export_dataset` | Export existing run results or explicit mesh files as a streaming dataset (parquet, zarr or hdf5) through the optional meshioplusplus Python companion (`write_dataset`, one mesh in memory at a time). Supply paths, a pattern or resultPath; resultPath with a verified `run` binding verifies receipt/source/companion revisions before and after export and labels ownership verified, while without a binding ownership is explicitly unverified. Refuses an existing output, output overwriting/inside a source or the verified run directory, and missing dependencies named by package (pyarrow, zarr&gt;=3, h5py); returns manifest columns/entry count, storage, warnings, elapsed time and peak RSS. |
+| `companion_mesh_convert` | Convert a mesh through the optional Python companion, including Python-only formats (.pmsh, .zarr, .usd/.usda/.usdc) and other meshioplusplus formats. Uses companionPython, $MDPA_PYTHON_COMPANION or the platform default. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, conversion warnings, storage, elapsed time and peak RSS. File transformation only; not a solver-run ownership claim. |
+| `companion_compare_prediction` | Load a predicted field from a separate result/dataset path and compare it with a solver result field: the reference is labelled solver-output and the prediction is labelled predicted (never solver output), with model metadata, entity-ID-matched comparison metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded rather than zero and undefined scores null) and bounded matched samples. Requires distinct files. Companion-only predicted formats (.pmsh/.zarr/.usd) are converted through the optional Python companion; missing dependencies are named. |
 | `problemtype_list` | Enumera los tipos de problema incorporados y del espacio de trabajo (con familia, dominios y colecciones). |
 | `problemtype_describe` | Obtiene la especificación completa de formulario/condición/material/colección de un tipo de problema más un esqueleto de caso predeterminado; `solverDocuments` lista los documentos del solver que escribe. |
 | `case_validate` | Preflight de la preparación de un caso como hallazgos estructurados; con `checkInstall: true` informa también las aplicaciones Kratos faltantes. |
@@ -70,12 +75,12 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
 | `case_status` | La última corrida Kratos para una malla: estado, código de salida, pid y resumen de resultados, reconciliados contra el SO en lugar de repetirse. |
 | `case_run_quantity` | Un monitor evaluado una vez por corrida aislada —una fila por corrida con los ajustes que difieren como columnas—. Salida `.csv`. |
 | `case_compare` | Compara dos corridas aisladas guardadas por su recibo de ejecución y su registro de preparación, nunca por nombres de archivo. |
-| `case_convergence` | El historial de convergencia del solver de un caso, leído del registro que escribe el `MainKratos.py` generado, con un veredicto conservador y salida CSV. |
+| `case_convergence` | El historial de convergencia del solver de un caso, leído del registro que escribe el `MainKratos.py` generado (incluidos adaptadores de acoplamiento y el genérico de usuario), con un veredicto conservador, razón de no soportado y salida CSV. |
 | `case_export_results` | Convierte la salida del solver de un caso a otros formatos: `.xdmf`/`.pvd` empaquetan la serie; cada otro formato obtiene un archivo por paso en `converted/`. |
 | `case_optimization` | El progreso de un caso de Structural Optimization: formulación, valor actual del objetivo, cada restricción y un veredicto (`finished`, `stopped`, `running`, `incomplete`, `no-data`). |
 | `case_optimization_cad` | La geometría optimizada de un caso de Structural Optimization como STEP, desde el último fotograma terminado del campo de diseño. |
 | `case_rom` | Los resultados de un caso de modelo de orden reducido: modos, caída de valores singulares, ids HROM, parámetros muestreados y progreso por análisis. |
-| `case_monitors` | Monitores guardados post-corrida de un caso (acciones `list`, `set`, `remove`, `evaluate`); la evaluación devuelve filas acotadas o un `.csv` completo, con huecos `null` nunca 0. |
+| `case_monitors` | Monitores guardados de un caso (acciones `list`, `set`, `remove`, `evaluate`) y flujo vivo opcional del solver con `liveInterval`; la evaluación devuelve filas acotadas o un `.csv` completo, con huecos `null` nunca 0 y razones de fuentes vivas no soportadas. |
 | `problem_pack` | Empaqueta el problema completo (malla + receta de edición + estado del caso + archivos generados) en un zip. |
 | `problem_unpack` | Extrae un archivo de problema empaquetado. |
 <!-- END GENERATED: mcp-tools -->

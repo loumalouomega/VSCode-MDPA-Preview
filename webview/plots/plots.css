@@ -51,11 +51,33 @@ body { margin: 0; font-family: var(--ds-font); font-size: var(--ui-fs-md); color
 #plot-style-controls .plot-row { flex: 1 1 240px; }
 #plot-style-controls .plot-row > span { flex-basis: 92px; }
 #plot-status { padding: var(--ui-s-2) var(--ui-s-3); border-left: 2px solid var(--ds-focus); background: var(--ds-widget-bg); font-size: var(--ui-fs-sm); overflow-wrap: anywhere; }
+#plot-linked-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s-2) var(--ui-s-4); margin: var(--ui-s-2) 0; padding: var(--ui-s-2) var(--ui-s-3); border: 1px solid var(--ds-border); border-radius: var(--ui-r-sm); background: var(--ds-sidebar-bg); font-size: var(--ui-fs-sm); }
+#plot-linked-strip[hidden], #plot-legend[hidden] { display: none; }
+.plot-linked-cell { display: inline-flex; flex-direction: column; gap: 1px; min-width: 0; }
+.plot-linked-label { font-size: var(--ui-fs-label); text-transform: uppercase; letter-spacing: .05em; color: var(--ds-section-header-fg); opacity: .85; }
+.plot-linked-value { overflow-wrap: anywhere; }
+.plot-linked-current .plot-linked-value { font-weight: 600; }
+.plot-linked-jump { margin-left: auto; }
+.plot-linked-jump:disabled { opacity: .55; cursor: default; }
+.plot-linked-reason { flex: 1 1 100%; color: var(--ds-error); font-size: var(--ui-fs-sm); overflow-wrap: anywhere; }
+#plot-legend { margin: var(--ui-s-2) 0 var(--ui-s-3); padding: var(--ui-s-2) var(--ui-s-3); border: 1px solid var(--ds-border); border-radius: var(--ui-r-sm); background: var(--ds-widget-bg); font-size: var(--ui-fs-sm); }
+.plot-legend-title { font-weight: 600; min-width: 0; margin-bottom: var(--ui-s-1); }
+.plot-legend-title-full { display: inline; }
+.plot-legend-title-short { display: none; }
+.plot-legend-items { display: flex; flex-wrap: wrap; gap: var(--ui-s-1) var(--ui-s-4); align-items: center; }
+.plot-legend-item { display: inline-flex; align-items: center; gap: var(--ui-s-2); min-width: 0; }
+.plot-legend-item .plot-curve-swatch { flex: 0 0 3px; }
+.plot-legend-name { overflow-wrap: anywhere; }
+.plot-legend-hidden .plot-legend-name, .plot-legend-hidden .plot-curve-swatch { opacity: .5; }
 #plot-chart { width: 100%; min-height: 440px; height: 58vh; }
 #plot-curves { padding: var(--ui-s-1) var(--ui-s-3); border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border); }
 .plot-curve-row { display: flex; align-items: center; gap: var(--ui-s-2); padding: var(--ui-s-1) 0; min-width: 0; font-size: var(--ui-fs-sm); }
 .plot-curve-row + .plot-curve-row { border-top: 1px solid var(--ds-border); }
 .plot-curve-row .plot-curve-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#plot-app .plot-curve-select { justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; color: inherit; padding: 0 var(--ui-s-2); }
+#plot-app .plot-curve-select:hover { background: var(--ds-toolbar-hover); }
+#plot-app .plot-curve-select.active { background: var(--ds-primary); color: var(--ds-primary-fg); border-color: var(--ds-primary); }
+#plot-app .plot-curve-select.active:hover { background: var(--ds-primary-hover, var(--ds-primary)); }
 .plot-curve-swatch { width: 3px; height: 18px; flex: 0 0 3px; border-radius: var(--ui-r-xs); }
 .plot-curve-hidden .plot-curve-name, .plot-curve-hidden .plot-curve-swatch { opacity: .5; }
 #plot-app details { border-top: 1px solid var(--ds-border); padding: var(--ui-s-3) 0; }
@@ -83,6 +105,20 @@ body { margin: 0; font-family: var(--ds-font); font-size: var(--ui-fs-md); color
   #plot-app:not(.plot-embedded) main { flex-direction: column; overflow: auto; }
   #plot-app:not(.plot-embedded) #plot-config { width: auto; max-width: none; min-height: 240px; max-height: 45vh; resize: vertical; flex-shrink: 0; }
   #plot-app:not(.plot-embedded) #plot-results { overflow: visible; }
+}
+/* Compact linked contour/curve review: the pane docks below the model at narrow
+   widths (pane.ts) and the legend title shortens to its accessible full name's
+   short form while units, labels and playback stay visible. */
+@media (max-width: 600px) {
+  #plot-pane-header .plot-muted { display: none; }
+  .plot-legend-title-full { display: none; }
+  .plot-legend-title-short { display: inline; }
+  #plot-linked-strip { gap: var(--ui-s-1) var(--ui-s-2); padding: var(--ui-s-1) var(--ui-s-2); }
+  .plot-linked-jump { margin-left: 0; }
+  .plot-embedded #plot-quick { max-height: 38%; }
+  .plot-embedded #plot-chart { min-height: 220px; height: 27vh; }
+  #plot-legend { padding: var(--ui-s-1) var(--ui-s-2); }
+  .plot-legend-items { gap: var(--ui-s-1) var(--ui-s-2); }
 }
 @media (forced-colors: active) { #plot-type-picker button[aria-pressed="true"], #plot-app button[aria-pressed="true"] { border: 2px solid Highlight; } .plot-curve-swatch { outline: 1px solid CanvasText; } }
 @media (prefers-reduced-motion: reduce) { #plot-app * { animation: none !important; transition: none !important; } }

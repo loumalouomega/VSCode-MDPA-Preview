@@ -99,7 +99,9 @@ test("harmonic sweep mapping: frequency range becomes the time stepping", async 
   };
   assert.deepEqual(Object.keys(doc.stages).sort(), ["eigen", "harmonic"]);
   const harmonic = doc.stages["harmonic"].stage_settings;
-  assert.ok(Math.abs(harmonic.problem_data.start_time - 2 * Math.PI) < 1e-9);
+  // The stage starts one step early: Kratos solves at start_time + dt first,
+  // so start_time = wMin - dt lands the first/final steps on wMin/wMax.
+  assert.ok(Math.abs(harmonic.problem_data.start_time - 0) < 1e-9);
   assert.ok(Math.abs(harmonic.problem_data.end_time - 22 * Math.PI) < 1e-9);
   assert.ok(Math.abs(harmonic.solver_settings.time_stepping.time_step - 2 * Math.PI) < 1e-9);
 });

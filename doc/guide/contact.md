@@ -17,7 +17,7 @@ Pairs are authored in the card (typed or picked from the SubModelPart tree). Kra
 
 | Formulation | Kratos `contact_settings.mortar_type` | Process | Extra fields |
 |---|---|---|---|
-| **Tie (mesh tying)** | `ScalarMeshTying` | `mesh_tying_process` | tied variable (default `DISPLACEMENT`), static condensation |
+| **Tie (mesh tying)** | `ComponentsMeshTying` for vector tied variables (default `DISPLACEMENT`), `ScalarMeshTying` for scalar ones | `mesh_tying_process` | tied variable (default `DISPLACEMENT`), static condensation |
 | **ALM frictionless** | `ALMContactFrictionless` | `alm_contact_process` | — |
 | **ALM frictional** | `ALMContactFrictional` | `alm_contact_process` | Coulomb friction coefficient |
 | **Penalty** | `PenaltyContactFrictionless` / `PenaltyContactFrictional` | `penalty_contact_process` | Coulomb friction coefficient (0 = frictionless) |
@@ -30,6 +30,8 @@ Two blocks in `ProjectParameters.json`, nothing else:
 
 - `solver_settings.contact_settings: { "mortar_type": … }` — its presence makes the structural solver wrapper pick the contact solver (`contact_structural_mechanics_static/implicit/explicit_dynamic_solver`); the analysis stage stays `structural_mechanics_analysis`.
 - `processes.contact_process_list: [ … ]` — the contact process(es), with the dotted slave parts under `contact_model_part` (or `mesh_tying_model_part`) and the master parts under `assume_master_slave`.
+
+Contact is an active-set problem, so Generate always sets `analysis_type: "non_linear"` and writes the structural convergence fields (`residual_criterion`, relative and absolute tolerances, `max_iteration`) when the authored primal was linear; each process resolves its part names relative to `model_part_name`, lists both the slave and master surfaces under `contact_model_part` / `mesh_tying_model_part`, and names the slave under `assume_master_slave`.
 
 Only settings you set are written. Kratos' processes validate and fill in their own defaults (search parameters, integration order, frictional law, ALM scale factors), so the document stays small and stays valid across Kratos versions. A **search factor** (radius in element sizes, Kratos' default 3.5) and the tying options are written only when you change them.
 
@@ -60,4 +62,4 @@ The convergence history keeps working: the contact solver wraps the standard str
 
 ## Status
 
-The document shapes and key names were verified against the pinned Kratos sources and its own test cases (`mesh_tying_test`, `penalty_frictionless_contact_test_3D`, the ALM frictionless tests), **not against a solver run** — no Kratos installation is available here. The first run of a contact case is a check of the generated files, like every other problemtype listed on [Running Kratos Simulations](./simulation). The acceptance cases still to be run are: two blocks with non-matching interface meshes tied together, reproducing the single-block displacement within 2 %, and a Hertz contact reproducing the analytic contact half-width within 10 %.
+The document shapes and key names were verified against the pinned Kratos sources and its own test cases (`mesh_tying_test`, `penalty_frictionless_contact_test_3D`, the ALM frictionless tests), then exercised by real Kratos 10.4.4 solves through `scripts/verify-contact/run.mjs` (2/2 checks, 2026-12-19). Two blocks with non-matching interface meshes (2 vs 4 segments) tied by `mesh_tying_process` reproduce the single-block displacement under 0.005 m tension at all 21 matched interface/node positions with relative error 0.363 % (0.00001819 m against a 0.005014 m reference; limit 2 %). A Hertz frictionless half-disk on a near-rigid plate reproduces the closed-form line-contact half-width 0.5 with fitted half-width 0.50332 (0.664 % error) and active-node extent 0.51366 (2.73 %; limit 10 %). The real runs drove the generation fixes above: non-linear solver settings, relative part names, both sides in the search list, the slave in `assume_master_slave`, and component-wise tying for vector variables.

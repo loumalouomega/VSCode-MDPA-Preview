@@ -31,3 +31,40 @@ test("label text per source", () => {
   const cpts = cellLabelPoints(blocks, "Conditions", prep);
   assert.equal(cellLabelText("propertyId", cpts, 0, { ...ctx, kind: "Conditions" }), "");
 });
+
+import { createCellLabelPointBuilder } from "../parser/render/cellLabels";
+import { prepareNodes } from "../parser/render/displayGeometry";
+import type { MdpaModel } from "../parser/types";
+
+test("the incremental centroid builder advances within a budget and matches one-shot output", () => {
+  // Contiguous node ids exercise the dense lookup fast path; 200 cells let a
+  // tiny budget (0 ms) split the work across several frames deterministically.
+  const nodeIds = Int32Array.from({ length: 101 }, (_, i) => i + 1);
+  const coords = new Float32Array(101 * 3);
+  for (let i = 0; i < 101; i++) {
+    coords[i * 3] = i % 11;
+    coords[i * 3 + 1] = Math.floor(i / 11) % 10;
+    coords[i * 3 + 2] = Math.floor(i / 110);
+  }
+  const model = { nodeCount: 101, nodeIds, coords } as MdpaModel;
+  const prep = prepareNodes(model);
+  assert.ok(prep.lookup, "small contiguous ids get a lookup table");
+  const COUNT = 3000;
+  const conn = new Int32Array(COUNT * 4);
+  for (let c = 0; c < COUNT; c++) {
+    conn[c * 4] = (c % 100) + 1;
+    conn[c * 4 + 1] = (c % 100) + 2;
+    conn[c * 4 + 2] = ((c + 7) % 100) + 1;
+    conn[c * 4 + 3] = ((c + 13) % 100) + 1;
+  }
+  const blocks = [{ kind: "Elements", name: "quads", count: COUNT, stride: 4, entityIds: Int32Array.from({ length: COUNT }, (_, i) => i + 1), connectivity: conn, propertyIds: new Int32Array(COUNT) }] as any;
+  const oneShot = cellLabelPoints(blocks, "Elements", prep);
+  const builder = createCellLabelPointBuilder(blocks, "Elements", prep);
+  let ticks = 0;
+  while (!builder.advance(0, () => ticks++ * 1000)) ticks++;
+  assert.ok(ticks > 1, `zero budget split the build over ${ticks} ticks`);
+  assert.deepEqual([...builder.pts.xyz], [...oneShot.xyz]);
+  assert.deepEqual([...builder.pts.block], [...oneShot.block]);
+  assert.deepEqual([...builder.pts.cell], [...oneShot.cell]);
+  assert.equal(builder.advance(10), true);
+});

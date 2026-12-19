@@ -118,10 +118,16 @@ function tieState(slave = "Contact/SlaveA", master = "Contact/MasterB"): CaseSta
   return s;
 }
 
-test("mesh tying writes contact_settings, the tying process and nothing else", async () => {
+test("mesh tying writes contact_settings, the tying process and makes the solve non-linear", async () => {
   const out = await generateCase(structural, model, tieState(), "blocks");
   const pp = JSON.parse(out.projectParameters);
-  assert.equal(pp.solver_settings.contact_settings.mortar_type, "ScalarMeshTying");
+  // DISPLACEMENT is vector-valued: Kratos ties it component by component.
+  assert.equal(pp.solver_settings.contact_settings.mortar_type, "ComponentsMeshTying");
+  // Contact only exists in Kratos' non-linear branches; a linear form would
+  // otherwise build the one-shot linear strategy and ignore the active set.
+  assert.equal(pp.solver_settings.analysis_type, "non_linear");
+  assert.equal(pp.solver_settings.convergence_criterion, "residual_criterion");
+  assert.equal(pp.solver_settings.max_iteration, 10);
   assert.deepEqual(pp.processes.contact_process_list, [
     {
       python_module: "mesh_tying_process",
@@ -130,8 +136,10 @@ test("mesh tying writes contact_settings, the tying process and nothing else", a
       process_name: "MeshTyingProcess",
       Parameters: {
         model_part_name: "Structure",
-        mesh_tying_model_part: { "0": ["Structure.Contact.SlaveA"] },
-        assume_master_slave: { "0": ["Structure.Contact.MasterB"] },
+        // SearchBaseProcess needs both surfaces to search and resolves names
+        // relative to model_part_name; assume_master_slave names the slave.
+        mesh_tying_model_part: { "0": ["Contact.SlaveA", "Contact.MasterB"] },
+        assume_master_slave: { "0": ["Contact.SlaveA"] },
       },
     },
   ]);
@@ -178,7 +186,11 @@ test("a frictional pair names its coefficient per pair index", async () => {
   const out = await generateCase(structural, model, s, "blocks");
   const entry = JSON.parse(out.projectParameters).processes.contact_process_list[0];
   assert.deepEqual(entry.Parameters.friction_coefficients, { "0": 0.5, "1": 0 });
-  assert.deepEqual(entry.Parameters.contact_model_part, { "0": ["Structure.Contact.SlaveA"], "1": ["Structure.Contact.SlaveA"] });
+  assert.deepEqual(entry.Parameters.contact_model_part, {
+    "0": ["Contact.SlaveA", "Contact.MasterB"],
+    "1": ["Contact.SlaveA", "Contact.MasterB"],
+  });
+  assert.deepEqual(entry.Parameters.assume_master_slave, { "0": ["Contact.SlaveA"], "1": ["Contact.SlaveA"] });
   assert.equal(JSON.parse(out.projectParameters).solver_settings.contact_settings.mortar_type, "ALMContactFrictional");
 });
 
@@ -219,12 +231,14 @@ test("eleven pairs of one formulation chunk into two entries of ten and one", as
   assert.deepEqual(Object.keys(list[1].Parameters.contact_model_part), ["0"]);
 });
 
-test("tie settings: variable name, static condensation and the search factor ride the process", async () => {
+test("tie settings: scalar variable, static condensation and the search factor ride the process", async () => {
   const s = state();
   s.contact = {
     pairs: [{ slave: "Contact/SlaveA", master: "Contact/MasterB", formulation: "tie", tieVariable: "TEMPERATURE", staticCondensation: true, searchFactor: 5 }],
   };
   const out = await generateCase(structural, model, s, "blocks");
+  // A scalar tied variable selects Kratos' ScalarMeshTying mortar type.
+  assert.equal(JSON.parse(out.projectParameters).solver_settings.contact_settings.mortar_type, "ScalarMeshTying");
   const parameters = JSON.parse(out.projectParameters).processes.contact_process_list[0].Parameters;
   assert.equal(parameters.variable_name, "TEMPERATURE");
   assert.equal(parameters.consider_static_condensation, true);
@@ -374,8 +388,8 @@ test("applyContact on a bare document reads model_part_name from it", () => {
   assert.deepEqual(out.solver_settings && (out.solver_settings as JsonObject).contact_settings, { mortar_type: "ALMContactFrictionless" });
   assert.deepEqual(((out.processes as JsonObject).contact_process_list as JsonObject[])[0].Parameters, {
     model_part_name: "Structure",
-    contact_model_part: { "0": ["Structure.Contact.SlaveA"] },
-    assume_master_slave: { "0": ["Structure.Contact.MasterB"] },
+    contact_model_part: { "0": ["Contact.SlaveA", "Contact.MasterB"] },
+    assume_master_slave: { "0": ["Contact.SlaveA"] },
     contact_type: "Frictionless",
   });
 });

@@ -32,6 +32,7 @@ import {
   quiverColoring,
   quiverGlyphSet,
   radiusColoring,
+  sphereFieldColoring,
   sphereGlyphSet,
   sphereImpostorSet,
   stickImpostorSet,
@@ -40,12 +41,12 @@ import { integrationFieldMeanPerElement, integrationValuesForElement } from "../
 import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
-import type { RPlaneWidget, RVolume } from "./render/backend";
+import type { DepthSnapshot, RPlaneWidget, RVolume } from "./render/backend";
 import type { Vec3 } from "../src/parser/render/types";
 import { angleAt, clipFromPlane, planeFromClip, polylineLength } from "../src/parser/render/widgetMath";
 import { lightPlacement } from "../src/parser/render/lightMode";
-import { layoutLabels, occludedPoints, projectPoints } from "../src/parser/render/labelLayout";
-import { cellLabelPoints, cellLabelText, CellLabelPoints, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
+import { createScreenLabelPickSession, pickScreenLabels, projectPoints, projectSinglePoint, type ScreenLabelPick, type ScreenLabelPickSession } from "../src/parser/render/labelLayout";
+import { cellLabelText, createCellLabelPointBuilder, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
 import type { ScalarColoring } from "../src/parser/render/types";
 import { renderStreamlinePanel, StreamlinePanelState } from "./streamlinePanel";
 import {
@@ -92,7 +93,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, initWasmCore, surfaceDefectsW } from "./wasmCore";
+import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, initWasmCore, surfaceDefectsW, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -538,6 +539,7 @@ interface Layer {
 /** Whether a layer's actor should currently be drawn. */
 function layerShouldDraw(layer: Layer, paneIndex: number): boolean {
   return (
+    (document.body.dataset.lodPreview !== "1" || layer.id === LOD_PREVIEW_LAYER_ID) &&
     layer.visible && layer.built && !layer.suppressed && !layer.userSuppressed && !layer.volumeSuppressed && paneDraws(layer.paneHidden, paneIndex) && compareDraws(layer, paneIndex)
   );
 }
@@ -1831,6 +1833,129 @@ let lodEnabled = false;
 /** Set once the level of detail has been chosen, by the user or by the large-mesh default. */
 let lodAutoDecided = false;
 
+// Temporary surface drawn while a full MDPA parse is still streaming or from
+// the block-wise summary preview (roadmap item 2). It is deliberately NOT the
+// model: editing/export/analyses stay unavailable until the real `model`
+// message arrives, and the loading notice stays usable behind it.
+const LOD_PREVIEW_LAYER_ID = "lod:preview";
+const LOD_PREVIEW_COLOR: RGB = [0.55, 0.7, 0.92];
+let lodPreviewActive = false;
+
+/** Removes the temporary preview surface; base layers become drawable again. */
+function clearLodPreview(): void {
+  if (!lodPreviewActive && document.body.dataset.lodPreview !== "1") return;
+  const loadingWasVisible = loadingEl.style.display !== "none";
+  lodPreviewActive = false;
+  delete document.body.dataset.lodPreview;
+  loadingEl.classList.remove("preview-progress");
+  // A visible compact progress card returns to the blocking loading state
+  // (a new load/clear); if the loading overlay was already hidden, the base
+  // scene simply becomes visible again.
+  if (loadingWasVisible) appEl.style.display = "none";
+  removeLayer(LOD_PREVIEW_LAYER_ID);
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+  const btn = document.getElementById("summary-preview-surface") as HTMLButtonElement | null;
+  if (btn && btn.dataset.streaming === "1") {
+    btn.dataset.streaming = "";
+    btn.disabled = false;
+    btn.textContent = t("Stream surface preview");
+  }
+  if (model) render();
+}
+
+/** Displays a `lodPreview` message: bounded triangles over the empty/old scene. */
+function applyLodPreview(msg: {
+  points?: Float32Array | number[];
+  triangles?: Uint32Array | number[];
+  sourceFaces?: number;
+  keptFaces?: number;
+  skin?: boolean;
+  note?: string;
+  bytesRead?: number;
+  totalBytes?: number;
+  partialCells?: number;
+  streamed?: boolean;
+  complete?: boolean;
+  totalCells?: number;
+  totalNodes?: number;
+  sampledCells?: number;
+  sampledNodes?: number;
+}): void {
+  if (recordingActive) return;
+  const points = msg.points ? Float32Array.from(msg.points) : new Float32Array(0);
+  const triangles = msg.triangles ? Uint32Array.from(msg.triangles) : new Uint32Array(0);
+  if (points.length < 9 || triangles.length < 3 || points.length % 3 !== 0 || triangles.length % 3 !== 0) return;
+  const polys = new Uint32Array(triangles.length / 3 * 4);
+  for (let i = 0, j = 0; i < triangles.length; i += 3, j += 4) {
+    polys[j] = 3;
+    polys[j + 1] = triangles[i];
+    polys[j + 2] = triangles[i + 1];
+    polys[j + 3] = triangles[i + 2];
+  }
+  removeLayer(LOD_PREVIEW_LAYER_ID);
+  lodPreviewActive = true;
+  document.body.dataset.lodPreview = "1";
+  const geometry = backend.createGeometry({ points, polys });
+  registerGlobalOverlay(
+    LOD_PREVIEW_LAYER_ID,
+    () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setColoring({ kind: "none" });
+      prop.setStyle({ color: LOD_PREVIEW_COLOR, edgeVisible: true, edgeColor: [0.2, 0.25, 0.32] });
+      return prop;
+    },
+    geometry
+  );
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+
+  const sourceFaces = msg.sourceFaces ?? 0;
+  const keptFaces = msg.keptFaces ?? triangles.length / 3;
+  if (msg.streamed) {
+    const sampledCells = msg.sampledCells ?? msg.partialCells ?? 0;
+    const totalCells = msg.totalCells ?? 0;
+    messageEl.textContent = t("Streaming surface preview: {kept} of {source} faces from {sampled} of {total} sampled cells. The mesh is not loaded; use \"Open full mesh anyway\" to edit.", {
+      kept: keptFaces.toLocaleString(),
+      source: sourceFaces.toLocaleString(),
+      sampled: sampledCells.toLocaleString(),
+      total: totalCells.toLocaleString(),
+    });
+    if (msg.complete) {
+      loadingEl.style.display = "none";
+      appEl.style.display = "";
+      loadingEl.classList.remove("preview-progress");
+    } else {
+      showLoading(
+        t("Streaming surface preview: {kept} of {source} faces…", {
+          kept: keptFaces.toLocaleString(),
+          source: sourceFaces.toLocaleString(),
+        })
+      );
+    }
+    const btn = document.getElementById("summary-preview-surface") as HTMLButtonElement | null;
+    if (btn) {
+      btn.dataset.streaming = "1";
+      btn.disabled = true;
+      btn.textContent = t("Surface preview loaded");
+    }
+  } else {
+    messageEl.textContent = t("Level of detail preview: {kept} of {source} faces — the full mesh is still loading.", {
+      kept: keptFaces.toLocaleString(),
+      source: sourceFaces.toLocaleString(),
+    });
+    showLoading(
+      t("Level of detail preview: {kept} of {source} faces — loading the full mesh…", {
+        kept: keptFaces.toLocaleString(),
+        source: sourceFaces.toLocaleString(),
+      }),
+      msg.totalBytes && msg.bytesRead !== undefined
+        ? Math.min(1, Math.max(0, msg.bytesRead / msg.totalBytes))
+        : undefined
+    );
+  }
+  frameLayer(LOD_PREVIEW_LAYER_ID);
+}
+
 /** A staged post only exists above STAGED_FIELD_ROWS, i.e. a very large mesh: start with the decimated surface (once; any later choice is the user's). */
 function maybeAutoLod(fieldsPending: unknown): void {
   if (!fieldsPending || lodAutoDecided || lodEnabled) return;
@@ -2335,10 +2460,20 @@ function showLoading(label: string, fraction?: number): void {
   }
   if (loadingCancelEl) loadingCancelEl.disabled = false;
   loadingEl.style.display = "";
-  appEl.style.display = "none";
+  // With a temporary LOD preview on screen, the canvas stays visible and the
+  // progress notice shrinks to a compact card instead of covering/destroying
+  // the only thing the user has to look at while the parse continues.
+  if (document.body.dataset.lodPreview === "1") {
+    loadingEl.classList.add("preview-progress");
+    appEl.style.display = "";
+  } else {
+    loadingEl.classList.remove("preview-progress");
+    appEl.style.display = "none";
+  }
 }
 
 function hideLoading(): void {
+  loadingEl.classList.remove("preview-progress");
   loadingEl.style.display = "none";
   appEl.style.display = "";
 }
@@ -2376,8 +2511,27 @@ function handleHostMessage(event: MessageEvent): void {
         );
       }
       break;
+    case "lodPreview":
+      applyLodPreview(msg as Parameters<typeof applyLodPreview>[0]);
+      break;
+    case "lodPreviewClear":
+      clearLodPreview();
+      break;
+    case "lodPreviewError":
+      clearLodPreview();
+      hideLoading();
+      messageEl.textContent = t("Surface preview failed: {msg}", { msg: msg.message });
+      messageEl.classList.add("error");
+      break;
+    case "lodPreviewCancel":
+      clearLodPreview();
+      hideLoading();
+      messageEl.textContent = t("Surface preview cancelled.");
+      messageEl.classList.remove("error");
+      break;
     case "model":
       if (recordingActive) { recordMessage = "Scene changed during capture."; cancelRecording(); break; }
+      clearLodPreview();
       stopFollow();
       // keepCamera marks an in-place edit/mesh-modification re-render: keep
       // the camera AND the user's layer toggles (new layers get defaults).
@@ -2442,6 +2596,7 @@ function handleHostMessage(event: MessageEvent): void {
       // The file was NOT loaded: there is no model, which is what actually
       // disables every `if (!model) return` path (edit, export, analyses).
       const summary = msg.summary as MeshSummary;
+      clearLodPreview();
       model = undefined;
       clearScene();
       document.body.dataset.meshSummary = "1";
@@ -2452,6 +2607,7 @@ function handleHostMessage(event: MessageEvent): void {
       setPickStatus(undefined);
       renderSummaryOverlay(summaryOverlayEl, summary, {
         onOpenFull: (fields) => vscode.postMessage({ type: "meshSummaryOpenFull", fields }),
+        onPreviewSurface: () => vscode.postMessage({ type: "meshSummaryPreview" }),
       });
       // Mandatory: showLoading sets #app { display: none }, so without this the
       // panel sits behind the spinner forever.
@@ -2477,6 +2633,7 @@ function handleHostMessage(event: MessageEvent): void {
       if (pendingReview) finishReview(pendingReview, "Frame changed while loading the reviewed field.");
       try {
       if(msg.plotNavigation && pendingFrame){const previous=pendingFrame;pendingFrame=undefined;clearTimeout(previous.timer);previous.reject(new Error("Frame navigation superseded by an owning-run plot selection."));}
+      clearLodPreview();
       // Preserve layer visibility across frame switches (outline stays in sync
       // because buildScene consumes the snapshot while rendering the tree).
       snapshotVisibility();
@@ -2951,6 +3108,7 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
     case "error":
+      clearLodPreview();
       hideLoading();
       messageEl.textContent = t("Parse error: {msg}", { msg: msg.message });
       messageEl.classList.add("error");
@@ -4570,6 +4728,7 @@ function requestLabelUpdate(): void {
 
 function setNodeIds(on: boolean): void {
   showNodeIds = on;
+  resetLabelPassStats();
   if (!on) pinnedLabel = undefined;
   const btn = document.querySelector('[data-action="nodeIds"]');
   btn?.classList.toggle("active", on && labelTarget === "node");
@@ -4642,9 +4801,52 @@ function stopLabelLoop(): void {
 // The grid cell, not this number, bounds what is on screen; this is only a
 // safety ceiling per pane (roadmap item 60).
 const GPU_LABEL_MAX = 6000;
+const LABEL_BUILD_BUDGET_MS = 4;
+// Above this many points a projection pass is split across animation frames
+// (roadmap item 60): each frame scans at most LABEL_CHUNK_POINTS, keeping the
+// million-element pass at a fraction of the 16.67 ms frame budget.
+const LABEL_CHUNK_THRESHOLD = 200000;
+const LABEL_CHUNK_POINTS = 200000;
 let labelTarget: LabelTarget = "node";
 let labelSource: LabelSource = "id";
-let cellLabelCache: { model: MdpaModel; prep: PreparedNodes; kind: "Elements" | "Conditions"; pts: CellLabelPoints } | undefined;
+let cellLabelCache: {
+  model: MdpaModel;
+  prep: PreparedNodes;
+  kind: "Elements" | "Conditions";
+  builder: ReturnType<typeof createCellLabelPointBuilder>;
+  /** Stream receiving centroid chunks; null once finished/cancelled or without WASM. */
+  stream: ScreenLabelPickerStreamW | null;
+  /** Centroid points already appended to the stream. */
+  sent: number;
+  /** Ready picker; undefined while the centroid build runs, null without WASM. */
+  picker?: ScreenLabelPickerW | null;
+} | undefined;
+let nodeLabelPicker: { model: MdpaModel; picker: ScreenLabelPickerW | null } | undefined;
+function releaseNodeLabelPicker(): void {
+  nodeLabelPicker?.picker?.free();
+  nodeLabelPicker = undefined;
+}
+function releaseCellLabelCache(): void {
+  cellLabelCache?.picker?.free();
+  cellLabelCache?.stream?.cancel();
+  cellLabelCache = undefined;
+}
+
+function resetLabelPassStats(): void {
+  chunkedLabelJob = undefined;
+  labelsEl.dataset.maxPassMs = "0";
+  labelsEl.dataset.passes = "0";
+  delete labelsEl.dataset.building;
+  delete labelsEl.dataset.passMs;
+}
+
+/** Records one real label pass (including a centroid-build chunk) and its worst time since the labels were turned on/changed. */
+function recordLabelPass(start: number): void {
+  const ms = performance.now() - start;
+  labelsEl.dataset.passMs = ms.toFixed(2);
+  labelsEl.dataset.maxPassMs = Math.max(Number(labelsEl.dataset.maxPassMs ?? 0), ms).toFixed(2);
+  labelsEl.dataset.passes = String(Number(labelsEl.dataset.passes ?? 0) + 1);
+}
 
 /** An entity the Find bar's Label action pinned: drawn whatever the declutter says. */
 let pinnedLabel: { target: LabelTarget; id: number } | undefined;
@@ -4664,10 +4866,12 @@ function syncLabelBar(): void {
 function setLabelMode(target: LabelTarget, source: LabelSource): void {
   labelTarget = target;
   labelSource = source;
-  cellLabelCache = undefined;
+  releaseCellLabelCache();
+  releaseNodeLabelPicker();
   pinnedLabelIndex = undefined;
   if (pinnedLabel && pinnedLabel.target !== target) pinnedLabel = undefined;
   gpuLabelKey = "";
+  resetLabelPassStats();
   if (!showNodeIds) setNodeIds(true);
   else requestLabelUpdate();
   syncLabelBar();
@@ -4676,10 +4880,39 @@ function setLabelMode(target: LabelTarget, source: LabelSource): void {
 const GPU_LABEL_CELL = 38;
 let gpuLabelKey = "";
 let gpuProbeRequested = false;
+let chunkedLabelJob: {
+  key: string;
+  frameIndex: number;
+  session?: ScreenLabelPickSession;
+  pickedByFrame: ScreenLabelPick[][];
+  occluded: number;
+} | undefined;
 const labelPool: HTMLElement[] = [];
+
+function labelPickOptions(cellKind: "Elements" | "Conditions" | undefined, snap: DepthSnapshot | undefined, dpr: number, canvasHeight: number) {
+  return {
+    maxLabels: GPU_LABEL_MAX,
+    cell: GPU_LABEL_CELL,
+    nearestFirst: !!cellKind,
+    ...(snap
+      ? {
+          depth: {
+            ...(snap.depth ? { depth: snap.depth } : {}),
+            ...(snap.texels ? { texels: snap.texels } : {}),
+            width: snap.width,
+            height: snap.height,
+            scale: dpr,
+            canvasCssHeight: canvasHeight,
+            eps: 2e-3,
+          },
+        }
+      : {}),
+  };
+}
 
 function updateGpuNodeLabels(): void {
   if (!model) return;
+  const passStart = performance.now();
   const canvasRect = renderRoot.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   const keyParts: string[] = [String(captureSceneRevision), String(canvasRect.width), String(canvasRect.height)];
@@ -4690,8 +4923,6 @@ function updateGpuNodeLabels(): void {
   });
   keyParts.push(labelTarget, labelSource, String(pinnedLabel?.id ?? ""), selectedFieldInfo(focusedPane())?.key ?? "");
   const key = keyParts.join("|");
-  if (key === gpuLabelKey) return;
-  gpuLabelKey = key;
   const cellKind = labelTarget === "element" ? "Elements" : labelTarget === "condition" ? "Conditions" : undefined;
   let pts = model.coords as Float32Array;
   let textOf: (i: number) => string = (i) => String(model!.nodeIds[i]);
@@ -4699,9 +4930,49 @@ function updateGpuNodeLabels(): void {
     const prep = prepared;
     if (!prep) return;
     if (!cellLabelCache || cellLabelCache.model !== model || cellLabelCache.prep !== prep || cellLabelCache.kind !== cellKind) {
-      cellLabelCache = { model, prep, kind: cellKind, pts: cellLabelPoints(model.blocks, cellKind, prep) };
+      releaseCellLabelCache();
+      const builder = createCellLabelPointBuilder(model.blocks, cellKind, prep);
+      const stream = builder.total > 0 && builder.total <= LABEL_CHUNK_THRESHOLD ? createScreenLabelPickerStreamW(builder.total * 3) : null;
+      cellLabelCache = {
+        model,
+        prep,
+        kind: cellKind,
+        builder,
+        stream,
+        sent: 0,
+        picker: stream ? undefined : null,
+      };
     }
-    const cp = cellLabelCache.pts;
+    const cache = cellLabelCache;
+    if (!cache.builder.done) {
+      const complete = cache.builder.advance(LABEL_BUILD_BUDGET_MS, () => performance.now());
+      if (cache.stream && cache.builder.filled > cache.sent) {
+        const end = cache.builder.filled;
+        const ok = cache.stream.append(cache.builder.pts.xyz, cache.sent, end);
+        cache.sent = end;
+        if (!ok) {
+          cache.stream = null;
+          cache.picker = null;
+        }
+      }
+      if (!complete) {
+        labelsEl.dataset.building = "1";
+        gpuLabelKey = "";
+        recordLabelPass(passStart);
+        return;
+      }
+      if (cache.stream) {
+        cache.picker = cache.stream.finish(cache.builder.pts.xyz);
+        cache.stream = null;
+      }
+      // Finish the last centroid chunk on its own frame; the projection pass
+      // runs on the next rAF tick instead of adding both to one frame.
+      labelsEl.dataset.building = "1";
+      gpuLabelKey = "";
+      recordLabelPass(passStart);
+      return;
+    }
+    const cp = cache.builder.pts;
     pts = cp.xyz;
     const info = labelSource === "field" ? selectedFieldInfo(focusedPane()) : undefined;
     const ctx = {
@@ -4720,60 +4991,122 @@ function updateGpuNodeLabels(): void {
   } else if (labelSource !== "id") {
     labelSource = "id";
   }
+  if (key === gpuLabelKey) return;
   const kept: { x: number; y: number; text: string }[] = [];
   let pinnedIdx = -1;
   if (pinnedLabel && cellKind && cellLabelCache && pinnedLabel.target === labelTarget) {
-    const pkey = `${pinnedLabel.id}|${labelTarget}|${cellLabelCache.pts.cell.length}`;
+    const pkey = `${pinnedLabel.id}|${labelTarget}|${cellLabelCache.builder.pts.cell.length}`;
     if (pinnedLabelIndex?.key !== pkey) {
-      const cp = cellLabelCache.pts;
+      const cp = cellLabelCache.builder.pts;
       let found = -1;
       for (let i = 0; i < cp.cell.length && found < 0; i++) if (model.blocks[cp.block[i]].entityIds[cp.cell[i]] === pinnedLabel.id) found = i;
       pinnedLabelIndex = { key: pkey, index: found };
     }
     pinnedIdx = pinnedLabelIndex.index;
   }
+  const finalizeLabels = (pickedByFrame: ScreenLabelPick[][], occludedCount: number): void => {
+    for (let fi = 0; fi < frames.length; fi++) {
+      const f = frames[fi];
+      const picked = pickedByFrame[fi] ?? [];
+      for (const pick of picked) {
+        if (pick.index === pinnedIdx) continue;
+        const text = textOf(pick.index);
+        if (text) kept.push({ x: pick.x, y: pick.y, text });
+      }
+      if (pinnedIdx >= 0) {
+        const p = projectSinglePoint(f.matrix, pts, pinnedIdx, f.tile);
+        if (p.inside) kept.push({ x: p.x, y: p.y, text: textOf(pinnedIdx) || String(pinnedLabel!.id) });
+      }
+    }
+    for (let i = 0; i < kept.length; i++) {
+      let el = labelPool[i];
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "node-label";
+        labelPool[i] = el;
+        labelsEl.appendChild(el);
+      }
+      if (el.textContent !== kept[i].text) el.textContent = kept[i].text;
+      el.style.left = `${kept[i].x}px`;
+      el.style.top = `${kept[i].y}px`;
+      el.style.display = "";
+    }
+    for (let i = kept.length; i < labelPool.length; i++) labelPool[i].style.display = "none";
+    // Read by the Chromium/VS Code checks; also handy when a label looks wrong.
+    labelsEl.dataset.shown = String(kept.length);
+    labelsEl.dataset.occluded = String(occludedCount);
+    delete labelsEl.dataset.building;
+    recordLabelPass(passStart);
+  };
+  if (pts.length / 3 > LABEL_CHUNK_THRESHOLD) {
+    labelsEl.dataset.building = "1";
+    let job = chunkedLabelJob;
+    if (!job || job.key !== key) {
+      job = { key, frameIndex: 0, pickedByFrame: [], occluded: 0 };
+      chunkedLabelJob = job;
+    }
+    const f = frames[job.frameIndex];
+    if (!job.session) {
+      // Occlusion needs the pane's own depth texels; ask for the probe here so
+      // it is in place for this pane's projection pass.
+      const snap = f.pane.view.depthSnapshot(true);
+      if (!snap && !gpuProbeRequested) {
+        // The probe only receives depth during a render, so draw once; the
+        // rendered-frame counter then changes the key and the next tick lays out.
+        gpuProbeRequested = true;
+        requestAnimationFrame(() => render());
+      }
+      job.session = createScreenLabelPickSession(
+        f.matrix,
+        pts,
+        f.tile,
+        labelPickOptions(cellKind, snap, dpr, canvasRect.height)
+      );
+    }
+    const done = job.session.step(LABEL_CHUNK_POINTS);
+    if (!done) {
+      recordLabelPass(passStart);
+      return;
+    }
+    const result = job.session.result();
+    job.pickedByFrame.push(result.picked);
+    job.occluded += result.occluded;
+    job.session = undefined;
+    job.frameIndex++;
+    if (job.frameIndex < frames.length) {
+      recordLabelPass(passStart);
+      return;
+    }
+    chunkedLabelJob = undefined;
+    gpuLabelKey = key;
+    finalizeLabels(job.pickedByFrame, job.occluded);
+    return;
+  }
+  gpuLabelKey = key;
+  let labelPicker: ScreenLabelPickerW | null | undefined = cellKind ? cellLabelCache?.picker : undefined;
+  if (!cellKind) {
+    if (!nodeLabelPicker || nodeLabelPicker.model !== model) {
+      releaseNodeLabelPicker();
+      nodeLabelPicker = { model, picker: createScreenLabelPickerW(pts) };
+    }
+    labelPicker = nodeLabelPicker.picker;
+  }
   let occludedCount = 0;
+  const pickedByFrame: ScreenLabelPick[][] = [];
   for (const f of frames) {
-    const proj = projectPoints(f.matrix, pts, f.tile);
-    let hidden: Uint8Array | undefined;
-    // Occlusion needs the pane's own depth texels; ask every pane so the probe
-    // is in place for the next frame, and use the snapshot once it exists.
     const snap = f.pane.view.depthSnapshot(true);
     if (!snap && !gpuProbeRequested) {
-      // The probe only receives depth during a render, so draw once; the
-      // rendered-frame counter then changes the key and the next tick lays out.
       gpuProbeRequested = true;
       requestAnimationFrame(() => render());
     }
-    if (snap) {
-      hidden = occludedPoints(proj, snap.depth, snap.width, snap.height, dpr, canvasRect.height, 2e-3);
-    }
-    const picked = layoutLabels(proj, f.tile, { maxLabels: GPU_LABEL_MAX, cell: GPU_LABEL_CELL, hidden, nearestFirst: !!cellKind });
-    if (hidden) for (let i = 0; i < hidden.length; i++) occludedCount += hidden[i];
-    for (const i of picked) {
-      if (i === pinnedIdx) continue;
-      const text = textOf(i);
-      if (text) kept.push({ x: proj.x[i], y: proj.y[i], text });
-    }
-    if (pinnedIdx >= 0 && proj.inside[pinnedIdx]) kept.push({ x: proj.x[pinnedIdx], y: proj.y[pinnedIdx], text: textOf(pinnedIdx) || String(pinnedLabel!.id) });
+    const pickOpts = labelPickOptions(cellKind, snap, dpr, canvasRect.height);
+    const { picked, occluded } = labelPicker
+      ? labelPicker.pick(f.matrix, f.tile, pickOpts)
+      : pickScreenLabels(f.matrix, pts, f.tile, pickOpts);
+    occludedCount += occluded;
+    pickedByFrame.push(picked);
   }
-  for (let i = 0; i < kept.length; i++) {
-    let el = labelPool[i];
-    if (!el) {
-      el = document.createElement("div");
-      el.className = "node-label";
-      labelPool[i] = el;
-      labelsEl.appendChild(el);
-    }
-    el.textContent = kept[i].text;
-    el.style.left = `${kept[i].x}px`;
-    el.style.top = `${kept[i].y}px`;
-    el.style.display = "";
-  }
-  for (let i = kept.length; i < labelPool.length; i++) labelPool[i].style.display = "none";
-  // Read by the Chromium check; also handy when a label looks wrong.
-  labelsEl.dataset.shown = String(kept.length);
-  labelsEl.dataset.occluded = String(occludedCount);
+  finalizeLabels(pickedByFrame, occludedCount);
 }
 
 function updateNodeLabels(): void {
@@ -4994,7 +5327,7 @@ function highlightPlotRegion(path:string):void {
   if(!cells.length)for(const id of nodes)cells.push({nodeIds:[id]});
   if(cells.length){addLayer("plot:region",cells,[1,.75,.1],true);render();}
 }
-const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
+const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
 
 // --- Toolbar ------------------------------------------------------------
 // --- View + Advanced toolbar menus --------------------------------------
@@ -7016,7 +7349,7 @@ function refreshModeChoices(render = true): void {
   let { vector, pair, view } = modeState;
   if (!vectors.includes(vector)) vector = vectors.find((v) => /DISPLACEMENT|MODE|EIGEN/i.test(v)) ?? vectors[0] ?? "";
   if (!pairs.some((p) => p.base === pair)) { pair = pairs[0]?.base ?? ""; view = ""; }
-  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) };
+  modeState = { ...modeState, vectors, vector, pairs, pair, view, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(vector) };
   if (!vector) stopModePlayback();
   if (render && modeVisible) renderMode();
 }
@@ -7053,7 +7386,7 @@ function renderMode(): void {
   renderModeAnimationPanel(modePanelEl, modeState, {
     onClose: hideModePanel,
     onToggle: setModeOn,
-    onVector: (name) => { modeState = { ...modeState, vector: name }; if (modeState.on) setModeOn(true); else renderMode(); },
+    onVector: (name) => { modeState = { ...modeState, vector: name, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(name) }; if (modeState.on) setModeOn(true); else renderMode(); },
     onPlay: (playing) => (playing ? startModePlayback() : stopModePlayback()),
     onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
     onPhase: (phase) => setModePhase(phase),
@@ -8122,6 +8455,21 @@ function suggestedAxesSize(): number {
   return 0.02 * (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1);
 }
 
+/**
+ * The active field to colour particle glyphs by: the focused pane's selected
+ * field while its Contour mode is on, with the same component and display
+ * unit as the contour surface (so a DEM .post.bin's VELOCITY magnitude/component
+ * paints the spheres and the legend describes exactly what is drawn).
+ */
+function activeSphereFieldColor(pane: Pane): { info: FieldInfo; component: FieldComponent; scale: number } | undefined {
+  // Like the mesh contour, field colouring is only active while the Field
+  // panel is open; particles stay their neutral colour otherwise.
+  if (!fieldVisible || !pane.field.modes.has("contour")) return undefined;
+  const info = resolvedFieldInfo(pane);
+  if (!info) return undefined;
+  return { info, component: currentComponent(pane), scale: paneDisplayScale(pane, info) };
+}
+
 /** Rebuilds (or removes) the glyph layer from the current state. */
 function applySphereLayer(): void {
   removeLayer(SPHERE_LAYER_ID);
@@ -8130,26 +8478,37 @@ function applySphereLayer(): void {
     // glyphs are a global overlay drawn identically in every pane, so they
     // follow the FOCUSED pane's warp — the same pane the panel edits — and,
     // as before this was per-pane, only pick it up when they are rebuilt.
-    const warp = computeWarpedGeometry(focusedPane());
+    const pane = focusedPane();
+    const warp = computeWarpedGeometry(pane);
     const prep = warp?.prepared ?? prepared;
     const info = spheres();
-    const data = buildSphereData(prep);
+    const fieldColor = sphereState.colorByRadius ? undefined : activeSphereFieldColor(pane);
+    const data = buildSphereData(prep, fieldColor);
     if (data && data.points.length > 0) {
       const geometry = backend.createGlyphGeometry(
         backend.caps.impostors
           ? sphereImpostorSet(data, sphereState.scale)
           : sphereGlyphSet(data, sphereState.scale, sphereState.resolution)
       );
-      const coloring = radiusColoring(
-        SPHERE_COLOR,
-        sphereState.colorByRadius && info.withRadius > 0
-          ? {
-              stops: getColormap(sphereState.colormap).stops,
-              min: info.radiusMin,
-              max: info.radiusMax > info.radiusMin ? info.radiusMax : info.radiusMin + 1e-12,
-            }
-          : undefined
-      );
+      let coloring: ScalarColoring;
+      if (sphereState.colorByRadius && info.withRadius > 0) {
+        coloring = radiusColoring(SPHERE_COLOR, {
+          stops: getColormap(sphereState.colormap).stops,
+          min: info.radiusMin,
+          max: info.radiusMax > info.radiusMin ? info.radiusMax : info.radiusMin + 1e-12,
+        });
+      } else if (fieldColor && data.colorValues) {
+        const style = currentScalarStyle(pane, fieldColor.info);
+        const stops = transformStops(getColormap(style.colormap).stops, {
+          log: style.log,
+          bands: style.bands,
+          min: style.min,
+          max: style.max,
+        });
+        coloring = sphereFieldColoring(stops, style.min, style.max);
+      } else {
+        coloring = radiusColoring(SPHERE_COLOR, undefined);
+      }
       registerGlobalOverlay(SPHERE_LAYER_ID, () => glyphProp(geometry, coloring), geometry);
     }
   }
@@ -8446,9 +8805,17 @@ function applyAxesLayer(): void {
   render();
 }
 
-/** One anchor + radius per one-node cell. */
-function buildSphereData(prep: PreparedNodes):
-  | { points: Float32Array; radii: Float32Array }
+/**
+ * One anchor + radius per one-node cell, plus the active field component per
+ * particle when colouring by a field. Nodal fields (DEM PostVelocity,
+ * PostRadius, a NodalData block) key by the particle's node; Elemental and
+ * Conditional fields key by the element/condition id.
+ */
+function buildSphereData(
+  prep: PreparedNodes,
+  fieldColor?: { info: FieldInfo; component: FieldComponent; scale: number }
+):
+  | { points: Float32Array; radii: Float32Array; colorValues?: Float32Array; colorName?: string }
   | undefined {
   if (!model) return undefined;
   const field = radiusField(model);
@@ -8456,30 +8823,42 @@ function buildSphereData(prep: PreparedNodes):
   if (field) {
     for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i]);
   }
+  const nodalRadius = field?.kind === "Nodal";
+  const colorInfo = fieldColor?.info;
+  const nodalColor = colorInfo?.field.kind === "Nodal";
   // Sized up front rather than grown as number[]: a DEM file has a million
   // particles, and the boxed intermediate would be ~24 MB of pure churn.
   const total = spheres().cells;
   const points = new Float32Array(total * 3);
   const radii = new Float32Array(total);
+  const colorValues = colorInfo ? new Float32Array(total) : undefined;
   const fallback = sphereConstant();
   let w = 0;
   for (const block of sphereBlocks(model)) {
     for (let c = 0; c < block.count; c++) {
       const anchor = coordOfPrep(prep, block.connectivity[c]);
       if (!anchor) continue;
-      const r = byId.get(block.entityIds[c]);
+      const r = byId.get(nodalRadius ? block.connectivity[c] : block.entityIds[c]);
       points[w * 3] = anchor[0];
       points[w * 3 + 1] = anchor[1];
       points[w * 3 + 2] = anchor[2];
       // A cell the field does not cover falls back to the panel constant —
       // that is the whole reason a radius-less particle file renders at all.
       radii[w] = r !== undefined && r > 0 ? r : fallback;
+      if (colorInfo && colorValues && fieldColor) {
+        const key = nodalColor ? block.connectivity[c] : block.entityIds[c];
+        const v = scalarAt(colorInfo, key, fieldColor.component);
+        colorValues[w] = v === undefined ? NaN : v / fieldColor.scale;
+      }
       w++;
     }
   }
-  return w === total
-    ? { points, radii }
-    : { points: points.subarray(0, w * 3), radii: radii.subarray(0, w) };
+  const sliced = w !== total;
+  return {
+    points: sliced ? points.subarray(0, w * 3) : points,
+    radii: sliced ? radii.subarray(0, w) : radii,
+    ...(colorValues ? { colorValues: sliced ? colorValues.subarray(0, w) : colorValues } : {}),
+  };
 }
 
 /**
@@ -9073,6 +9452,7 @@ function isOverlayLayer(id: string): boolean {
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
     id === LOD_LAYER_ID ||
+    id === LOD_PREVIEW_LAYER_ID ||
     id === CONSTRAINT_LINKS_ID ||
     MESHSIZE_LAYER_IDS.includes(id) ||
     id.startsWith(SEL_LAYER_PREFIX) ||
@@ -9683,6 +10063,9 @@ function applyFieldMode(pane: Pane): void {
 
   syncPaneDimming();
   applyScalarBar(pane, info);
+  // Particle glyphs are a global overlay that follows the focused pane's
+  // field, so a Contour/component/colormap change on it must rebuild them.
+  if (sphereState.enabled && pane === focusedPane()) applySphereLayer();
   // Re-color the cut cap to match the (possibly changed) field/colormap.
   if (pane.clip.active) buildCutCap(pane);
   // A new warp scale changes the reported deformed coordinates and distances.
@@ -12933,7 +13316,8 @@ function handleInspectPick(displayX: number, displayY: number): void {
   inspectSelection = selection;
   if (pick.mirrorOf) {
     const mo = pick.mirrorOf;
-    toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`} (view only)`);
+    const sourceNode = mo.entityId !== undefined && mo.nodeId !== undefined ? `, source node ${mo.nodeId}` : "";
+    toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`}${sourceNode} (view only)`);
   }
   if (timeExtrudeState && timeExtrudeResult) {
     const r = timeExtrudeResult;

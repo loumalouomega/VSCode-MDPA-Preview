@@ -1,0 +1,749 @@
+{
+  "version": 1,
+  "description": "Canonical shared UI control recipes for the shared design layer (roadmap 5.5). The recipe section of media/viewer.css between GENERATED:UI_RECIPES markers is generated from this file by scripts/ui-tokens.mjs --write; the vitest gate fails on drift. VSCode-MDPA-Preview and KKSS can emit the same section verbatim or map its generic .ui-* classes onto their own selectors. Colours are permitted only through var(--vscode-*)/var(--ui-*) references (with theme fallbacks inside the var).",
+  "recipes": [
+    {
+      "name": "ui-num",
+      "comment": "/* Aligned digits with no font download. Used on every numeric readout so a\n * changing value does not reflow its row. */",
+      "rules": [
+        {
+          "selector": ".ui-num",
+          "declarations": [
+            [
+              "font-family",
+              "var(--ui-font-mono)"
+            ],
+            [
+              "font-variant-numeric",
+              "tabular-nums"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-glyph",
+      "comment": "/* Hand-authored line glyphs (src/uiGlyphs.ts). Sized in px, not em: they sit in\n * buttons of very different font sizes and must read the same everywhere. */",
+      "rules": [
+        {
+          "selector": ".ui-glyph",
+          "declarations": [
+            [
+              "display",
+              "inline-flex"
+            ],
+            [
+              "align-items",
+              "center"
+            ],
+            [
+              "justify-content",
+              "center"
+            ],
+            [
+              "vertical-align",
+              "middle"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-glyph svg",
+          "declarations": [
+            [
+              "width",
+              "14px"
+            ],
+            [
+              "height",
+              "14px"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-badge",
+      "comment": "/* A small pill for a short code (a format, a count). Colours are the theme's own\n * badge variables, so it follows light and high-contrast for free. */",
+      "rules": [
+        {
+          "selector": ".ui-badge",
+          "declarations": [
+            [
+              "flex-shrink",
+              "0"
+            ],
+            [
+              "padding",
+              "0 var(--ui-s-2)"
+            ],
+            [
+              "border-radius",
+              "var(--ui-r-pill)"
+            ],
+            [
+              "font-size",
+              "var(--ui-fs-micro)"
+            ],
+            [
+              "font-weight",
+              "600"
+            ],
+            [
+              "line-height",
+              "1.6"
+            ],
+            [
+              "text-transform",
+              "uppercase"
+            ],
+            [
+              "letter-spacing",
+              "var(--ui-track-caps)"
+            ],
+            [
+              "background",
+              "var(--vscode-badge-background, #4d4d4d)"
+            ],
+            [
+              "color",
+              "var(--vscode-badge-foreground, #fff)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-badge:empty",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-dot",
+      "comment": "/* Small status dots: unsaved (yellow), ok (green), accent (focus). No\n * animation — nothing here may be rAF- or timer-driven, because exact-pixel\n * tests compare captures taken seconds apart. */",
+      "rules": [
+        {
+          "selector": ".ui-dot",
+          "declarations": [
+            [
+              "flex-shrink",
+              "0"
+            ],
+            [
+              "width",
+              "7px"
+            ],
+            [
+              "height",
+              "7px"
+            ],
+            [
+              "border-radius",
+              "50%"
+            ],
+            [
+              "background",
+              "var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-charts-yellow, #e2c08d))"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-dot-ok",
+          "declarations": [
+            [
+              "background",
+              "var(--vscode-testing-iconPassed, var(--vscode-charts-green, #73c991))"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-dot-accent",
+          "declarations": [
+            [
+              "background",
+              "var(--vscode-focusBorder, #3b82f6)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-button",
+      "comment": "/* Primary action button. Theme button variables give light, dark and\n * high-contrast behaviour for free; no transitions (exact-pixel captures). */",
+      "rules": [
+        {
+          "selector": ".ui-button",
+          "declarations": [
+            [
+              "display",
+              "inline-flex"
+            ],
+            [
+              "align-items",
+              "center"
+            ],
+            [
+              "justify-content",
+              "center"
+            ],
+            [
+              "gap",
+              "var(--ui-s-1)"
+            ],
+            [
+              "font",
+              "inherit"
+            ],
+            [
+              "font-size",
+              "var(--ui-fs-sm)"
+            ],
+            [
+              "line-height",
+              "1"
+            ],
+            [
+              "padding",
+              "var(--ui-s-2) var(--ui-s-3)"
+            ],
+            [
+              "color",
+              "var(--vscode-button-foreground, #fff)"
+            ],
+            [
+              "background",
+              "var(--vscode-button-background, #0e639c)"
+            ],
+            [
+              "border",
+              "1px solid transparent"
+            ],
+            [
+              "border-radius",
+              "var(--ui-r-sm)"
+            ],
+            [
+              "cursor",
+              "pointer"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-button:hover:not(:disabled)",
+          "declarations": [
+            [
+              "background",
+              "var(--vscode-button-hoverBackground, #1177bb)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-button:focus-visible",
+          "declarations": [
+            [
+              "outline-width",
+              "1px"
+            ],
+            [
+              "outline-style",
+              "solid"
+            ],
+            [
+              "outline-color",
+              "var(--vscode-focusBorder, #007fd4)"
+            ],
+            [
+              "outline-offset",
+              "1px"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-button:disabled",
+          "declarations": [
+            [
+              "opacity",
+              "0.35"
+            ],
+            [
+              "cursor",
+              "default"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-button[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-icon-button",
+      "comment": "/* Square icon-only control (panel headers, overflow triggers). Sits in a row of\n * different font sizes at the shared control height; the glyph inside is .ui-glyph. */",
+      "rules": [
+        {
+          "selector": ".ui-icon-button",
+          "declarations": [
+            [
+              "display",
+              "inline-flex"
+            ],
+            [
+              "align-items",
+              "center"
+            ],
+            [
+              "justify-content",
+              "center"
+            ],
+            [
+              "width",
+              "var(--ui-h-ctl)"
+            ],
+            [
+              "height",
+              "var(--ui-h-ctl)"
+            ],
+            [
+              "padding",
+              "0"
+            ],
+            [
+              "color",
+              "var(--vscode-foreground, #ccc)"
+            ],
+            [
+              "background",
+              "transparent"
+            ],
+            [
+              "border",
+              "1px solid transparent"
+            ],
+            [
+              "border-radius",
+              "var(--ui-r-xs)"
+            ],
+            [
+              "cursor",
+              "pointer"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-icon-button:hover:not(:disabled)",
+          "declarations": [
+            [
+              "background",
+              "var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31))"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-icon-button:focus-visible",
+          "declarations": [
+            [
+              "outline-width",
+              "1px"
+            ],
+            [
+              "outline-style",
+              "solid"
+            ],
+            [
+              "outline-color",
+              "var(--vscode-focusBorder, #007fd4)"
+            ],
+            [
+              "outline-offset",
+              "1px"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-icon-button:disabled",
+          "declarations": [
+            [
+              "opacity",
+              "0.35"
+            ],
+            [
+              "cursor",
+              "default"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-icon-button[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-field",
+      "comment": "/* One labelled form row (label + input/select). `.ui-field-block` puts a\n * multi-line textarea’s label on top; `[hidden]` needs an explicit override\n * because an author display rule beats the UA hidden default. */",
+      "rules": [
+        {
+          "selector": ".ui-field",
+          "declarations": [
+            [
+              "display",
+              "flex"
+            ],
+            [
+              "align-items",
+              "center"
+            ],
+            [
+              "gap",
+              "var(--ui-s-1)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-field[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-field-block",
+          "declarations": [
+            [
+              "align-items",
+              "flex-start"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-segmented",
+      "comment": "/* A 1-of-N segmented control: one inset track with the active segment lifted\n * out in the primary button colour, matching the dock’s rotate/clip/display groups. */",
+      "rules": [
+        {
+          "selector": ".ui-segmented",
+          "declarations": [
+            [
+              "display",
+              "flex"
+            ],
+            [
+              "gap",
+              "0"
+            ],
+            [
+              "padding",
+              "var(--ui-s-0)"
+            ],
+            [
+              "background",
+              "var(--vscode-input-background, #3c3c3c)"
+            ],
+            [
+              "border-radius",
+              "var(--ui-r-sm)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-segmented > button",
+          "declarations": [
+            [
+              "font",
+              "inherit"
+            ],
+            [
+              "font-size",
+              "var(--ui-fs-md)"
+            ],
+            [
+              "line-height",
+              "1"
+            ],
+            [
+              "white-space",
+              "nowrap"
+            ],
+            [
+              "padding",
+              "3px 7px"
+            ],
+            [
+              "color",
+              "var(--vscode-foreground, #ccc)"
+            ],
+            [
+              "background",
+              "transparent"
+            ],
+            [
+              "border",
+              "none"
+            ],
+            [
+              "border-radius",
+              "calc(var(--ui-r-sm) - var(--ui-s-0))"
+            ],
+            [
+              "cursor",
+              "pointer"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-segmented > button:not(.active):not(:disabled):hover",
+          "declarations": [
+            [
+              "background",
+              "var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31))"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-segmented > button.active",
+          "declarations": [
+            [
+              "color",
+              "var(--vscode-button-foreground, #fff)"
+            ],
+            [
+              "background",
+              "var(--vscode-button-background, #0e639c)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-segmented > button:disabled",
+          "declarations": [
+            [
+              "opacity",
+              "0.4"
+            ],
+            [
+              "cursor",
+              "default"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-section-header",
+      "comment": "/* Sidebar/panel section header: uppercase label on the left, actions on the\n * right. Also the collapse trigger row. */",
+      "rules": [
+        {
+          "selector": ".ui-section-header",
+          "declarations": [
+            [
+              "display",
+              "flex"
+            ],
+            [
+              "align-items",
+              "center"
+            ],
+            [
+              "justify-content",
+              "space-between"
+            ],
+            [
+              "flex-shrink",
+              "0"
+            ],
+            [
+              "padding",
+              "var(--ui-s-2) var(--ui-s-3)"
+            ],
+            [
+              "font-size",
+              "var(--ui-fs-sm)"
+            ],
+            [
+              "font-weight",
+              "600"
+            ],
+            [
+              "text-transform",
+              "uppercase"
+            ],
+            [
+              "letter-spacing",
+              "0.05em"
+            ],
+            [
+              "color",
+              "var(--vscode-sideBarSectionHeader-foreground, #bbb)"
+            ],
+            [
+              "border-bottom-width",
+              "1px"
+            ],
+            [
+              "border-bottom-style",
+              "solid"
+            ],
+            [
+              "border-bottom-color",
+              "var(--vscode-sideBar-border, #3c3c3c)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-section-header[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-toast",
+      "comment": "/* Transient status toast. Placement belongs to the consumer; colours, radius and\n * elevation are shared. `.ui-toast-error` switches only the text colour. */",
+      "rules": [
+        {
+          "selector": ".ui-toast",
+          "declarations": [
+            [
+              "padding",
+              "var(--ui-s-2) var(--ui-s-4)"
+            ],
+            [
+              "border-radius",
+              "var(--ui-r-md)"
+            ],
+            [
+              "box-shadow",
+              "var(--ui-elev-2)"
+            ],
+            [
+              "font-family",
+              "var(--ui-font)"
+            ],
+            [
+              "font-size",
+              "var(--ui-fs-md)"
+            ],
+            [
+              "color",
+              "var(--vscode-foreground, #ccc)"
+            ],
+            [
+              "background",
+              "var(--vscode-editorWidget-background, rgba(0, 0, 0, 0.6))"
+            ],
+            [
+              "pointer-events",
+              "none"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-toast-error",
+          "declarations": [
+            [
+              "color",
+              "var(--vscode-errorForeground, #f48771)"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-toast[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-spinner",
+      "comment": "/* Busy indicator: a bordered ring rotated by the shared ui-spin keyframes.\n * Consumers that run exact-pixel captures should freeze or hide it while idle. */",
+      "rules": [
+        {
+          "selector": ".ui-spinner",
+          "declarations": [
+            [
+              "display",
+              "inline-block"
+            ],
+            [
+              "width",
+              "var(--ui-fs-xl)"
+            ],
+            [
+              "height",
+              "var(--ui-fs-xl)"
+            ],
+            [
+              "border",
+              "2px solid"
+            ],
+            [
+              "border-color",
+              "var(--vscode-input-border, #3c3c3c)"
+            ],
+            [
+              "border-top-color",
+              "var(--vscode-button-background, #0e639c)"
+            ],
+            [
+              "border-radius",
+              "50%"
+            ],
+            [
+              "animation",
+              "ui-spin 0.9s linear infinite"
+            ]
+          ]
+        },
+        {
+          "selector": ".ui-spinner[hidden]",
+          "declarations": [
+            [
+              "display",
+              "none"
+            ]
+          ]
+        }
+      ],
+      "keyframes": [
+        {
+          "name": "ui-spin",
+          "frames": [
+            {
+              "select": "to",
+              "declarations": [
+                [
+                  "transform",
+                  "rotate(360deg)"
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

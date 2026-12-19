@@ -5,6 +5,7 @@ pub mod display;
 pub mod fxhash;
 pub mod geom_kernel;
 pub mod iso;
+pub mod labels;
 pub mod geometry_map;
 pub mod metrics;
 pub mod modal_probe;
@@ -134,6 +135,20 @@ impl WasmMdpaStreamParser {
         if let Some(ref mut p) = self.inner {
             p.feed_line_str(line);
         }
+    }
+
+    /// Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+    /// used to send a level-of-detail preview before the full model finishes.
+    #[wasm_bindgen(js_name = partialSnapshot)]
+    pub fn partial_snapshot(&self, max_cells: usize) -> Result<WasmParsedMdpa, JsValue> {
+        let p = self
+            .inner
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("parser already finished"))?;
+        let snapshot = p
+            .partial_snapshot(max_cells)
+            .ok_or_else(|| JsValue::from_str("no partial geometry"))?;
+        Ok(WasmParsedMdpa { inner: snapshot })
     }
 
     pub fn finish(&mut self) -> Result<WasmParsedMdpa, JsValue> {
@@ -1473,5 +1488,85 @@ fn sorted_map_cells(layout: &Option<crate::vtk_writer::CellLayout>, which: u8) -
             js_sys::Int32Array::from(pairs.iter().map(|(_, c)| **c as i32).collect::<Vec<_>>().as_slice())
         }
         None => js_sys::Int32Array::new_with_length(0),
+    }
+}
+
+
+/// Screen-space label picker (roadmap item 60): holds the point coordinates
+/// once and projects/occludes/declutters them in one bulk call.
+#[wasm_bindgen]
+pub struct WasmLabelPicker {
+    inner: crate::labels::LabelPicker,
+}
+
+#[wasm_bindgen]
+pub struct WasmLabelPickResult {
+    inner: crate::labels::PickResult,
+}
+
+#[wasm_bindgen]
+impl WasmLabelPickResult {
+    #[wasm_bindgen(js_name = indices)]
+    pub fn indices(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.inner.indices.as_slice())
+    }
+    #[wasm_bindgen(js_name = xs)]
+    pub fn xs(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.xs.as_slice())
+    }
+    #[wasm_bindgen(js_name = ys)]
+    pub fn ys(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.inner.ys.as_slice())
+    }
+    #[wasm_bindgen(js_name = occluded)]
+    pub fn occluded(&self) -> u32 {
+        self.inner.occluded
+    }
+}
+
+#[wasm_bindgen]
+impl WasmLabelPicker {
+    #[wasm_bindgen(constructor)]
+    pub fn new(points: &[f32]) -> WasmLabelPicker {
+        WasmLabelPicker { inner: crate::labels::LabelPicker::new(points) }
+    }
+
+    /// Allocates the point buffer upfront so chunks can be appended during the
+    /// incremental centroid build, avoiding one large copy in a label pass.
+    #[wasm_bindgen(js_name = withCapacity)]
+    pub fn with_capacity(capacity: usize) -> WasmLabelPicker {
+        WasmLabelPicker { inner: crate::labels::LabelPicker::with_capacity(capacity) }
+    }
+
+    #[wasm_bindgen(js_name = appendPoints)]
+    pub fn append_points(&mut self, values: &[f32]) {
+        self.inner.append(values);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[wasm_bindgen(js_name = pick)]
+    pub fn pick(
+        &self,
+        matrix: &[f64],
+        left: f64,
+        top: f64,
+        width: f64,
+        height: f64,
+        max_labels: usize,
+        cell: f64,
+        nearest_first: bool,
+        texels: &[u8],
+        depth_width: usize,
+        depth_height: usize,
+        depth_scale: f64,
+        depth_css_height: f64,
+        eps: f64,
+    ) -> WasmLabelPickResult {
+        WasmLabelPickResult {
+            inner: self.inner.pick(
+                matrix, left, top, width, height, max_labels, cell, nearest_first, texels,
+                depth_width, depth_height, depth_scale, depth_css_height, eps,
+            ),
+        }
     }
 }

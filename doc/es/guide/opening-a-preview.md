@@ -60,7 +60,7 @@ El menú **View ▾**:
 
 | Elemento | Qué hace |
 |---|---|
-| **Node IDs** | Superpone etiquetas de ID de nodo (alternador). Con el renderizador vtk.js cada panel se etiqueta, los nodos ocultos tras una superficie se omiten y las etiquetas concurridas se adelgazan al alejar el zoom (se dibujan como máximo 3 000); el renderizador VTK-wasm conserva el límite de 1 000 nodos y un solo panel. |
+| **Node IDs** | Superpone etiquetas de ID de nodo (alternador); los comandos de línea `elementIds`, `conditionIds` y `labels` cubren IDs de elemento/condición y otras fuentes de etiqueta. Con el renderizador vtk.js cada panel se etiqueta, los nodos ocultos se omiten y las etiquetas concurridas se adelgazan al alejar el zoom (como máximo 6 000 por panel), con la construcción de centroides y la proyección de un millón de elementos dentro de un presupuesto de fotograma; el renderizador VTK-wasm conserva el límite de 1 000 nodos y un solo panel. |
 | **Grid** | Alterna una [retícula](/guide/navigation#background-grid) de caja envolvente etiquetada (alternador, en inglés). |
 | **Edges** | Alterna las líneas de arista de la malla (alternador; activado por defecto). |
 | **Level of detail** | Dibuja una superficie diezmada en lugar de las capas completas para mantener navegable una malla enorme; la malla no se toca y la selección está desactivada mientras se muestra (alternador; véase [Simplify surface](/guide/mesh-editing#simplify-surface) (en inglés)). |

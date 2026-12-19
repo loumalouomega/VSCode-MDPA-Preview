@@ -127,7 +127,7 @@ export const convectionDiffusion = defineProblemtype(
         ],
         processTemplate: {},
         noProcess: true,
-        help: "Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (roadmap item 109); the layer's material row is written for you. The interface nodes are duplicated and the geometry grows by the layer thickness.",
+        help: "Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (former roadmap item 109); the layer's material row is written for you and its own nodes are tied to both parts by TEMPERATURE equality constraints.",
       },
       scalarConstraint("TEMPERATURE", {
         id: "initialTemperature",

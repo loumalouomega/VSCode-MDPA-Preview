@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { parseMdpa } from "../parser/mdpaParser";
+import { parseVtkXml } from "../parser/vtkXmlParser";
 import { sampleRegion } from "../parser/plot/region";
 import { collectPlot, collectPlotHistorySteps, loadPlotSource } from "../parser/plot/sources";
 import { emptyPlotRecipe, validatePlotRecipe, PLOT_CAPABILITIES } from "../parser/plot/recipe";
@@ -245,6 +247,7 @@ test("exterior recipes validate, round-trip, and reject unsupported combinations
   assert.throws(()=>validatePlotRecipe({...r,sources:[exterior({orientation:"winding"})]}),/outward/);
   assert.throws(()=>validatePlotRecipe({...r,sources:[{...exterior(),boundary:"skin"}]}),/boundary source/);
   assert.match(String(PLOT_CAPABILITIES.exteriorBoundary),/never assigned/);
+  assert.match(String(PLOT_CAPABILITIES.exteriorBoundary),/native polyhedron cells use their recorded faces/i);
 });
 
 test("a 2D region's exterior is its edges",()=>{
@@ -352,4 +355,38 @@ test("flowBalance's corner-mean flux equals the region path's 3-point flux for a
     const mean=sampleRegion(m,{id:"p",type:"region",path:"d.mdpa",kind:"Nodal",variable:"PRESSURE",submodelpart:part,scope:"current",operation:"boundaryMean"});
     close(flux.values[0],fb.flux!);close(mean.values[0],fb.meanPressure!);close(flux.measure,fb.area);
   }
+});
+
+
+
+test("exterior boundary of a polyhedron reads its native faces instead of the decomposed tetrahedra",()=>{
+  // The committed cube fixture decomposes into 24 tetrahedra around face/cell
+  // centres plus the native six-face cube side channel. With the side channel
+  // the six cube faces are integrated as native polygon faces (0 interior
+  // faces); without it the 24 tetrahedra contribute their own shared interior
+  // faces (36 skipped) while the outer area agrees.
+  const parsed=parseVtkXml(readFileSync(path.join(__dirname,"..","..","src","test","fixtures","vtk","polyhedron_cube.vtu")));
+  const withField=()=>{
+    const m=structuredClone(parsed);
+    m.source={format:"vtu",units:{coords:"m",fields:{PRESSURE:"Pa"}}};
+    m.fields=[...m.fields,{kind:"Nodal",variable:"PRESSURE",components:1,ids:Int32Array.from(m.nodeIds),values:Float64Array.from({length:m.nodeCount},()=>12)}];
+    return m;
+  };
+  const nativeModel=withField();
+  const native=sampleRegion(nativeModel,exterior({operation:"boundaryIntegral"}));
+  close(native.values[0],72);close(native.measure,6);assert.equal(native.partial,false);
+  assert.match(native.diagnostics.join(" "),/Native polyhedral faces used for 1 polyhedron cell/);
+  assert.match(native.diagnostics.join(" "),/0 interior faces skipped/);
+  assert.match(native.diagnostics.join(" "),/Polygon\/quad boundaries use a piecewise-linear triangle fan/);
+  const decomposedModel=withField(); decomposedModel.polyhedra=undefined;
+  const decomposed=sampleRegion(decomposedModel,exterior({operation:"boundaryIntegral"}));
+  close(decomposed.values[0],72);close(decomposed.measure,6);
+  assert.doesNotMatch(decomposed.diagnostics.join(" "),/Native polyhedral faces/);
+  assert.match(decomposed.diagnostics.join(" "),/24 interior faces skipped|36 interior faces skipped/);
+  // Selecting only some child Elements keeps the whole polyhedron and says so.
+  const partModel=withField();
+  partModel.subModelParts=[{name:"Piece",path:"Piece",nodeIds:Int32Array.from(partModel.nodeIds),elementIds:Int32Array.from([1]),conditionIds:new Int32Array(0),geometryIds:new Int32Array(0),children:[]} as never];
+  const partial=sampleRegion(partModel,exterior({submodelpart:"Piece",operation:"boundaryIntegral"}));
+  assert.equal(partial.partial,true);close(partial.values[0],72);
+  assert.match(partial.diagnostics.join(" "),/only some child Elements in the region; they were treated as whole polyhedra inside the region/);
 });

@@ -14,9 +14,13 @@ The viewport shows a **Header summary** card, and the sidebar's **Information** 
 - **Regions** — SubModelParts, physical groups, element blocks, depending on format
 - **Time steps**, when the file carries a series
 
-Plus one button: **Open full mesh anyway**, which loads it normally. That choice sticks for as long as the tab is open, so a file you asked for is never summarized again behind your back.
+Plus **Open full mesh anyway**, which loads it normally. That choice sticks for as long as the tab is open, so a file you asked for is never summarized again behind your back.
 
-While a summary is showing, the mesh is genuinely not loaded — editing, export and the analysis panels are unavailable, and Save/Export say so rather than acting on nothing.
+For `.mdpa` files there is also **Stream surface preview**: it reads the file block by block, keeps only a bounded geometry sample (12,000 cells and 60,000 node rows), decimates that sample in the worker and draws the surface without loading the mesh. The counts stay exact while the drawn surface is a sample; the status line says how many sampled cells and faces it shows. Cancel stops it and returns to the summary card, and reopening the mesh or choosing **Open full mesh anyway** supersedes it.
+
+While a summary is showing, the mesh is genuinely not loaded — editing, export and the analysis panels are unavailable, and Save/Export say so rather than acting on nothing. Loading a full `.mdpa` of at least 8 MiB now also draws an early level-of-detail surface while the parse streams: it appears behind a compact progress card that leaves the canvas visible and interactive, picking stays off because it is not the mesh, and the full model replaces it when the parse finishes. Cancelling, switching frames or a parse error clears it.
+
+The block-wise path was measured locally on a synthetic 10.08 M-cell / 883 MB `.mdpa`: the scan took about 2.2 s, the 12k-cell sample decimated in about 0.7 s, and a fresh Node child peaked at 281 MB RSS (local Node evidence only — desktop VS Code and Remote-SSH budgets are not measured by that run).
 
 ## What it cost
 

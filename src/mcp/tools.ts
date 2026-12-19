@@ -5,7 +5,7 @@ import { computePartMeasures, measureName, PartMeasures } from "../parser/partMe
 import { discoverOutputs } from '../problemtype/outputDiscovery';
 import { exportCaseResults, normalizeExportFormats } from "../problemtype/resultExport";
 import { boundSteps, convergenceToCsv, summarizeConvergence, type ConvergenceStep } from '../problemtype/convergence';
-import { readConvergence } from '../problemtype/convergenceFile';
+import { convergenceSupportForCase, readConvergence } from '../problemtype/convergenceFile';
 import { optimizationFormulation, optimizationSummaryToCsv, summarizeOptimization } from "../problemtype/optimization/summaryLog";
 import { readOptimization } from "../problemtype/optimization/summaryLogFile";
 import { buildOptimizedCad } from "../problemtype/optimization/cadExport";
@@ -14,7 +14,7 @@ import { isRomCase, readRomResults } from "../problemtype/rom/romResultsFile";
 import { runQuantity, runQuantityToCsv } from '../problemtype/runQuantity';
 import { MonitorDefinition, monitorsToCsv, upsertMonitor, validateMonitor } from '../problemtype/monitors';
 import { monitorPairPlot } from '../problemtype/monitorPair';
-import { evaluateMonitors, readMonitors, writeMonitors } from '../problemtype/monitorsFile';
+import { evaluateMonitors, readLiveMonitors, readMonitors, writeMonitors } from '../problemtype/monitorsFile';
 import { runPlotWorker } from "../plotWorkerClient";
 import { PLOT_CAPABILITIES, emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
 import { buildPlotPreset, checkThreshold, sectionDifference, type SectionDifference, type ThresholdCheck } from "../parser/plot/presets";
@@ -97,6 +97,8 @@ import type { SeriesSource } from "../parser/fieldSeriesScan";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
+import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
+import { comparePredictedField } from "../parser/predictedField";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -4223,17 +4225,23 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
   const companionPython = args.companionPython || process.env.MDPA_PYTHON_COMPANION || defaultPythonPath(process.platform);
   const companion = await probeCompanion({ python: companionPython });
   const companionWriters = [...new Set([...(companion.meshio?.writers ?? []), ...(companion.meshioplusplus?.writers ?? [])])].sort();
+  const companionReaders = [...new Set([...(companion.meshio?.readers ?? []), ...(companion.meshioplusplus?.readers ?? [])])].sort();
   const wasmWriters = new Set(caps.live.writers);
+  const wasmReaders = new Set((caps.live as { readers?: string[] }).readers ?? []);
   return {
     ...caps,
     pythonCompanion: {
-      python: companionPython,
+      executable: companionPython,
+      ...(companion.python ? { python: companion.python } : {}),
       available: companion.available,
       ...(companion.unavailable ? { unavailable: companion.unavailable } : {}),
       ...(companion.meshio ? { meshio: companion.meshio } : {}),
       ...(companion.meshioplusplus ? { meshioplusplus: companion.meshioplusplus } : {}),
       ...(companion.zarr ? { zarr: companion.zarr } : {}),
+      ...(companion.dependencies ? { dependencies: companion.dependencies } : {}),
+      ...(companion.missingDependencies ? { missingDependencies: companion.missingDependencies } : {}),
       onlyCompanionWriters: companionWriters.filter((w) => !wasmWriters.has(w)),
+      onlyCompanionReaders: companionReaders.filter((w) => !wasmReaders.has(w)),
     },
     // Named view templates found under <cwd>/.kratos/recipes/views (item 65).
     viewTemplates: {
@@ -4265,6 +4273,25 @@ export async function meshCapabilities(args: { companionPython?: string } = {}):
       limits: "the carve follows a sharp edge to about 1% of the body length; the report states the measured gap",
     },
   };
+}
+
+/** Optional Python companion: streaming dataset export of run/explicit results (roadmap item 11). */
+export async function companionExportDataset(args: {
+  outputPath: string; format?: "parquet" | "zarr" | "hdf5"; paths?: string[]; pattern?: string;
+  resultPath?: string; run?: PlotRunBinding; location?: "point" | "cell"; meshId?: "stem" | "index"; companionPython?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  return runCompanionExportDataset(args, { signal: execution.signal });
+}
+/** Optional Python companion: mesh conversion to/from Python-only formats (roadmap item 11). */
+export async function companionMeshConvert(args: { path: string; outputPath: string; companionPython?: string }, execution: PlotExecution = {}): Promise<object> {
+  return runCompanionMeshConvert(args, { signal: execution.signal });
+}
+/** Predicted-field loading and comparison, labelled separately from solver output (roadmap item 11). */
+export async function companionComparePrediction(args: {
+  path: string; predictedPath: string; variable: string; predictedVariable?: string;
+  kind?: "Nodal" | "Elemental" | "Conditional"; limit?: number; companionPython?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  return comparePredictedField(args, { signal: execution.signal });
 }
 
 /** General tables deliberately do not masquerade as meshes. JSON is bounded; CSV is not downsampled. */
@@ -4919,7 +4946,8 @@ export async function caseGenerate(args: {
   }
   // Checked against the mesh this case will read, before the solver files are written.
   state = resolveStateRestart(caseDir, state, domainPaths[0] ?? path.join(caseDir, `${caseStem}.mdpa`));
-  const out = await generateCase(runtime, caseModel, state, caseStem);
+  const monitors = readMonitors(args.meshPath).parsed.monitors;
+  const out = await generateCase(runtime, caseModel, state, caseStem, { monitors });
   // Referenced files (custom .clu, item 69 tails) join the extra files
   // before the preparation record hashes them.
   materializeExtraFileRefs(out, caseDir);
@@ -6179,7 +6207,16 @@ export async function caseConvergence(args: { meshPath: string; limit?: number; 
   const { status } = readRun(abs);
   const read = readConvergence(caseDir);
   if (!read.parsed) {
-    return { meshPath: abs, status: status ?? "none", available: false, file: read.file, reason: read.reason };
+    const support = convergenceSupportForCase(caseDir);
+    return {
+      meshPath: abs,
+      status: status ?? "none",
+      available: false,
+      file: read.file,
+      supported: support.supported,
+      ...(support.adapter ? { adapter: support.adapter } : {}),
+      reason: read.reason === undefined ? support.reason : read.reason.startsWith("No convergence file") ? support.reason : support.reason,
+    };
   }
   const summary = summarizeConvergence(read.parsed, status);
   const limit = Math.min(10000, Math.max(2, Math.floor(args.limit ?? 200)));
@@ -6346,7 +6383,9 @@ export async function caseRom(args: { meshPath: string; limit?: number }): Promi
     singularValues: sv ? sv.slice(0, limit) : null,
     singularValuesTotal: sv?.length ?? 0,
     hromElementIds: results.hromElements ? results.hromElements.slice(0, limit) : null,
+    hromElementWeights: results.hromElementWeights ? results.hromElementWeights.slice(0, limit) : null,
     hromConditionIds: results.hromConditions ? results.hromConditions.slice(0, limit) : null,
+    hromConditionWeights: results.hromConditionWeights ? results.hromConditionWeights.slice(0, limit) : null,
     progress: results.progress.slice(-limit),
     malformedProgress: results.malformedProgress,
     summary: results.summary ?? null,
@@ -6403,9 +6442,10 @@ export async function caseMonitors(
   const ids = args.ids ?? (args.id ? [args.id] : undefined);
   if (args.run && !args.resultPath) throw new Error("A bound run needs resultPath, the bound result file (as returned with the binding by plot_run_bind).");
   if (args.resultPath && !args.run) throw new Error("resultPath is only used with a bound run; without one the case's current outputs are read.");
+  const live = readLiveMonitors(abs, current);
   const evaluation = await evaluateMonitors(abs, current as MonitorDefinition[], { ids, ...execution, ...(args.run ? { run: args.run, resultFile: args.resultPath } : {}) });
   if (!evaluation.available) {
-    return { meshPath: abs, available: false, reason: evaluation.reason, notes: evaluation.notes, warnings: read.parsed.warnings };
+    return { meshPath: abs, available: false, reason: evaluation.reason, notes: evaluation.notes, warnings: read.parsed.warnings, live };
   }
   let written: string | undefined;
   if (args.outputPath) {
@@ -6422,6 +6462,7 @@ export async function caseMonitors(
       rows: thin.rows.map((row) => ({ frame: row[1], time: row[0], values: valueRow(r.table, row) })),
       rowsTotal: r.table.rows.length,
       decimated: thin.decimated,
+      live: live.monitors.find((m) => m.id === r.def.id),
     };
   });
   return {
@@ -6434,6 +6475,7 @@ export async function caseMonitors(
     partial: evaluation.partial,
     savedFrames: evaluation.savedFrames,
     monitors,
+    live,
     notes: evaluation.notes,
     warnings: read.parsed.warnings,
     ...(written ? { csv: written } : {}),

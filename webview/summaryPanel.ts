@@ -103,7 +103,7 @@ function nameList(title: string, names: string[]): HTMLElement | undefined {
 export function renderSummaryOverlay(
   container: HTMLElement,
   s: MeshSummary,
-  handlers: { onOpenFull: (fields?: string[]) => void }
+  handlers: { onOpenFull: (fields?: string[]) => void; onPreviewSurface?: () => void }
 ): void {
   container.textContent = "";
   container.hidden = false;
@@ -247,6 +247,22 @@ export function renderSummaryOverlay(
     handlers.onOpenFull();
   });
   actions.appendChild(btn);
+  // MDPA is block-structured, so a bounded block-wise read can sample enough
+  // geometry for a decimated surface without ever loading every block.
+  if (/^\.mdpa$/i.test(s.ext) && handlers.onPreviewSurface) {
+    const stream = document.createElement("button");
+    stream.id = "summary-preview-surface";
+    stream.type = "button";
+    stream.textContent = t("Stream surface preview");
+    stream.title = t("Read the mesh block by block, keeping only a bounded geometry sample, and draw its decimated surface. The mesh stays unloaded.");
+    stream.addEventListener("click", () => {
+      stream.disabled = true;
+      stream.dataset.streaming = "1";
+      stream.textContent = t("Streaming…");
+      handlers.onPreviewSurface?.();
+    });
+    actions.appendChild(stream);
+  }
   if (selectable && s.pointDataNames.length + s.cellDataNames.length > 0) {
     const sel = document.createElement("button");
     sel.id = "summary-open-selected";

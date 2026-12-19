@@ -56,6 +56,34 @@ test("a fresh case reads as no basis yet; a finished one reports modes, HROM and
   assert.match(romRowText(romStatus(readRomResults(dir))), /stopped \(database partial\)/);
 });
 
+test("the solver-captured structural ROM+HROM rom_data fixture reads unchanged", () => {
+  const dir = path.join(__dirname, "..", "..", "src", "test", "fixtures", "rom");
+  assert.ok(isRomCase(dir));
+  const results = readRomResults(dir);
+  assert.deepEqual(results.warnings, []);
+  assert.equal(results.projectionStrategy, "galerkin");
+  assert.equal(results.modes, 1);
+  assert.equal(results.singularValues?.length, 1);
+  assert.equal(results.hromElements?.length, 1);
+  assert.equal(results.hromConditions?.length, 1);
+  assert.equal(results.hromElementWeights?.length, 1);
+  assert.equal(results.hromConditionWeights?.length, 1);
+  assert.equal(results.malformedProgress, 0);
+  assert.ok(results.progress.length > 0);
+  assert.equal(results.summary?.stopped, false);
+  assert.equal(results.summary?.runs, 17);
+  assert.equal(results.samples?.train, 4);
+  assert.equal(results.samples?.test, 0);
+  assert.deepEqual(results.samples?.names, ["young"]);
+  const status = romStatus(results);
+  assert.equal(status.modes, 1);
+  assert.equal(status.hromElements, 1);
+  assert.equal(status.hromConditions, 1);
+  assert.equal(status.stopped, false);
+  assert.equal(status.done, true);
+  assert.match(romRowText(status), /Reduced model — ROM 1 mode · HROM 1 el \/ 1 cond · .*finished/);
+});
+
 test("a corrupt npy file is a warning, not a failure", () => {
   const dir = romCase();
   fs.mkdirSync(path.join(dir, "rom_data"));

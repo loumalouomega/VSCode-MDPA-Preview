@@ -1,5 +1,7 @@
 # Referencia de comandos
 
+> Esta página es una traducción al español de la [versión en inglés](/reference/commands). El texto en inglés es la fuente de registro.
+
 Cada comando que acepta la línea de comandos. La tabla siguiente se genera desde `COMMANDS` en `commandSpec.ts`; ejecute `npm run docs:reference` tras cambiarla.
 
 <!-- BEGIN GENERATED: commands -->

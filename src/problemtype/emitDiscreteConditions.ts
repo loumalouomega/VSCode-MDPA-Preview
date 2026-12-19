@@ -37,8 +37,10 @@ export interface DiscreteEmitRequest {
 
 export interface DiscreteEmitOptions {
   domainSize: 2 | 3;
-  /** The formulation carries ROTATION dofs (rigid-link rotation rows). */
+  /** The case carries ROTATION dofs (rigid-link rotation rows, fixed ground rotation). */
   rotationDofs: boolean;
+  /** Property ids the materials file already owns (1..n), so emitted constants do not collide. */
+  reservedPropertyIds?: number;
 }
 
 export interface DiscreteEmitResult {
@@ -75,8 +77,8 @@ const asVec3 = (v: JsonValue | undefined): number[] | undefined =>
 const asStr = (v: JsonValue | undefined): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim() : undefined;
 
-function nextPropertyId(model: MdpaModel): number {
-  let id = 0;
+function nextPropertyId(model: MdpaModel, reserved = 0): number {
+  let id = reserved;
   for (const p of model.properties ?? []) id = Math.max(id, p.id);
   return id + 1;
 }
@@ -103,8 +105,8 @@ function nodePos(model: MdpaModel, id: number): [number, number, number] | undef
   return undefined;
 }
 
-/** Appends a fixed ground node + its DISPLACEMENT NodalData row; returns its id. */
-function addGroundNode(model: MdpaModel, at: [number, number, number]): { model: MdpaModel; id: number } {
+/** Appends a fixed ground node + its DISPLACEMENT (and ROTATION) NodalData rows; returns its id. */
+function addGroundNode(model: MdpaModel, at: [number, number, number], rotationDofs: boolean): { model: MdpaModel; id: number } {
   let maxId = 0;
   for (const id of model.nodeIds) maxId = Math.max(maxId, id);
   const id = maxId + 1;
@@ -130,6 +132,27 @@ function addGroundNode(model: MdpaModel, at: [number, number, number]): { model:
         fixed: Uint8Array.from([1]),
       },
     ];
+  }
+  if (rotationDofs) {
+    const rotAt = fields.findIndex((f) => f.kind === "Nodal" && f.variable === "ROTATION");
+    if (rotAt >= 0 && fields[rotAt].components === 3) {
+      const prev = fields[rotAt];
+      const fixed = prev.fixed ? Uint8Array.from(prev.fixed) : new Uint8Array(prev.ids.length);
+      const grown = { ...prev, ids: Int32Array.from([...prev.ids, id]), values: Float64Array.from([...prev.values, 0, 0, 0]), fixed: Uint8Array.from([...fixed, 1]) };
+      fields = fields.map((f, i) => (i === rotAt ? grown : f));
+    } else {
+      fields = [
+        ...fields,
+        {
+          kind: "Nodal" as const,
+          variable: "ROTATION",
+          components: 3,
+          ids: Int32Array.from([id]),
+          values: Float64Array.from([0, 0, 0]),
+          fixed: Uint8Array.from([1]),
+        },
+      ];
+    }
   }
   return { model: { ...model, nodeCount: model.nodeCount + 1, nodeIds, coords, fields }, id };
 }
@@ -199,11 +222,11 @@ export function emitDiscreteConditions(
       if (count === 0) continue;
       let groundId: number | undefined;
       if (groundAt) {
-        const g = addGroundNode(output, groundAt);
+        const g = addGroundNode(output, groundAt, opts.rotationDofs);
         output = g.model;
         groundId = g.id;
       }
-      const propId = nextPropertyId(output);
+      const propId = nextPropertyId(output, opts.reservedPropertyIds ?? 0);
       const variables: PropertySet["variables"] = { NODAL_DISPLACEMENT_STIFFNESS: { kind: "vector", values: stiffness } };
       const damping = asVec3(req.values.damping);
       if (damping && damping.some((v) => v !== 0)) variables.NODAL_DAMPING_RATIO = { kind: "vector", values: damping };
@@ -253,7 +276,7 @@ export function emitDiscreteConditions(
         warnings.push(`Point mass on "${req.smpPath}": give a positive mass, so no mass was emitted.`);
         continue;
       }
-      const propId = nextPropertyId(output);
+      const propId = nextPropertyId(output, opts.reservedPropertyIds ?? 0);
       const variables: PropertySet["variables"] = { NODAL_MASS: { kind: "number", value: mass } };
       const inertia = asNum(req.values.inertia);
       if (inertia !== undefined && inertia > 0) variables.NODAL_INERTIA = { kind: "number", value: inertia };
@@ -375,7 +398,8 @@ export function emitDiscreteConditions(
       const [i1, i2] = axisIdx === 0 ? [1, 2] : axisIdx === 1 ? [2, 0] : [0, 1];
       R[i1][i1] = cos; R[i1][i2] = -sin; R[i2][i1] = sin; R[i2][i2] = cos;
       const rot = (p: [number, number, number], s: number): [number, number, number] => {
-        const c = s * cos, sn = s * sin;
+        // s = +1 applies R(axis, +theta); s = -1 applies its inverse.
+        const c = Math.cos(s * th), sn = Math.sin(s * th);
         const out: [number, number, number] = [p[0], p[1], p[2]];
         out[i1] = c * p[i1] - sn * p[i2];
         out[i2] = sn * p[i1] + c * p[i2];

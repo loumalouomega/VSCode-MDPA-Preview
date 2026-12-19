@@ -31,6 +31,16 @@ import {
   retireMdpaWasm,
   wasmOrFallback,
 } from "./mdpaWasm";
+import {
+  buildSampledGeometryModel,
+  PARTIAL_PARSE_FRACTIONS,
+  PARTIAL_PARSE_MAX_CELLS,
+  type MdpaParseOptions,
+  type MdpaPartialParseInfo,
+} from "./partialGeometry";
+
+export type { MdpaParseOptions, MdpaPartialParseInfo } from "./partialGeometry";
+export { PARTIAL_PARSE_FRACTIONS, PARTIAL_PARSE_MAX_CELLS } from "./partialGeometry";
 
 type SubListKey =
   | "nodeIds"
@@ -234,6 +244,28 @@ export class MdpaParserCore {
   private stagingFields: StagingField[] = [];
   private diagnostics: { line: number; message: string }[] = [];
   private stack: Frame[] = [];
+
+  /**
+   * Bounded geometry-only snapshot of the parsed-so-far state (roadmap item
+   * 2), used by the early level-of-detail preview and as the TS fallback's
+   * partial-read path. Mirrors the Rust parser's `partial_snapshot`.
+   */
+  partialSnapshot(maxCells: number): MdpaModel | undefined {
+    return buildSampledGeometryModel(
+      this.stagingNodeIds,
+      this.stagingCoords,
+      this.blocks.map((b) => ({
+        kind: b.kind,
+        name: b.name,
+        vtkCellType: b.vtkCellType,
+        stride: b.stride,
+        entityIds: b.entityIds,
+        propertyIds: b.propertyIds,
+        connectivity: b.connectivity,
+      })),
+      maxCells
+    );
+  }
 
   /** The nearest enclosing Properties set, or undefined when its id was unusable. */
   private propertySetInScope(): PropertySet | undefined {
@@ -726,20 +758,33 @@ export function parseMdpa(text: string): MdpaModel {
   return parseMdpaTs(text);
 }
 
+function partialCellCount(model: MdpaModel): number {
+  let n = 0;
+  for (const b of model.blocks) n += b.count;
+  return n;
+}
+
 /** Pure TypeScript streaming parser kept as the test oracle and fallback (roadmap item 87). */
 export async function parseMdpaFileTs(
   fsPath: string,
   onProgress?: (phase: "read", bytesRead: number, totalBytes: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: MdpaParseOptions
 ): Promise<MdpaModel> {
   if (signal?.aborted) throw new Error("cancelled");
   const stat = await fs.promises.stat(fsPath);
   const totalBytes = stat.size;
+  const partial = options?.partial?.onPartial ? options.partial : undefined;
+  const partialFractions = [...(partial?.fractions ?? PARTIAL_PARSE_FRACTIONS)].filter((f) => f > 0 && f < 1).sort((a, b) => a - b);
+  const partialMaxCells = partial?.maxCells ?? PARTIAL_PARSE_MAX_CELLS;
+  let partialFractionIndex = 0;
+  let partialSent = false;
 
   return new Promise<MdpaModel>((resolve, reject) => {
     const core = new MdpaParserCore();
     let bytesRead = 0;
     let lineCount = 0;
+    let bytesProcessed = 0;
     let settled = false;
 
     const stream = fs.createReadStream(fsPath, { encoding: "utf8" });
@@ -770,6 +815,28 @@ export async function parseMdpaFileTs(
       }
       core.feedLine(line);
       lineCount++;
+      bytesProcessed += Buffer.byteLength(line, "utf8") + 1;
+      if (partial && !partialSent && totalBytes > 0) {
+        while (partialFractionIndex < partialFractions.length && bytesProcessed >= totalBytes * partialFractions[partialFractionIndex]) {
+          partialFractionIndex++;
+          if (bytesProcessed >= totalBytes) continue;
+          try {
+            const snapshot = core.partialSnapshot(partialMaxCells);
+            if (snapshot) {
+              const cells = partialCellCount(snapshot);
+              if (cells > 0) {
+                partialSent = true;
+                partial.onPartial?.(snapshot, { bytesRead: bytesProcessed, totalBytes, cells });
+                break;
+              }
+            }
+          } catch {
+            // A preview failure must never break the real parse.
+            partialSent = true;
+            break;
+          }
+        }
+      }
       if (onProgress && lineCount % 50_000 === 0) {
         onProgress("read", bytesRead, totalBytes);
       }
@@ -826,17 +893,18 @@ export async function parseMdpaFileTs(
 export async function parseMdpaFile(
   fsPath: string,
   onProgress?: (phase: "read", bytesRead: number, totalBytes: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: MdpaParseOptions
 ): Promise<MdpaModel> {
   if (isMdpaWasmAvailable()) {
     try {
-      return await parseMdpaFileWasm(fsPath, onProgress, signal);
+      return await parseMdpaFileWasm(fsPath, onProgress, signal, options);
     } catch (err) {
       if (!isWasmFault(err)) throw err;
       retireMdpaWasm(err);
     }
   }
-  return parseMdpaFileTs(fsPath, onProgress, signal);
+  return parseMdpaFileTs(fsPath, onProgress, signal, options);
 }
 
 // ---- Summary scanner ------------------------------------------------------------

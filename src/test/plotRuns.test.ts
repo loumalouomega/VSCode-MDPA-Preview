@@ -3,13 +3,13 @@ import test from "node:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
-import { bindPlotRun, resolvePlotRun, discoverPlotRuns, resolvePlotTimeCursor, verifyPlotRun, type PlotTimeCursorRequest } from "../parser/plot/runs";
+import { bindPlotRun, resolvePlotRun, discoverPlotRuns, resolvePlotTimeCursor, verifyPlotRun, plotRunInputPaths, type PlotTimeCursorRequest } from "../parser/plot/runs";
 import { plotFileRevision, plotHash, plotSourceIdentity } from "../parser/plot/revision";
 import { emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
 import { collectPlot, loadPlotSource, resolvePlotPaths } from "../parser/plot/sources";
 import { plotDataset, plotRunResolve, plotRunBind, plotRuns, plotTimeCursor, plotRunTarget } from "../mcp/tools";
 import { resolvePlotRunTarget, navigatePlotPreview, PlotPreviewRegistry, type PlotRunTarget, type PlotPreviewNavigator } from "../parser/plot/navigation";
-import { parseExecutionReceipt, EXECUTION_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
+import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
 import { parseVtk } from "../parser/vtkLegacyParser";
 import type { PlotDataset, PlotSource } from "../parser/plot/types";
 import { PlotWorkerSession } from "../plotWorkerClient";
@@ -287,5 +287,61 @@ test("run resolution is unresolved for reused paths, replaced sidecars, live rec
     f.receipt.state="running";await f.save();
     assert.equal((await resolvePlotRun({path:f.files[0],recordPath:f.recordPath})).status,"unresolved");
     assert.equal((await resolvePlotRun({path:path.join(f.directory,"absent.vtk")})).status,"unresolved");
+  }finally{await f.dispose();}
+});
+
+test("legacy evidence import verifies explicit recorded ownership and keeps incomplete or stale data unresolved",async()=>{
+  const f=await fixture();try {
+    const legacyPath=path.join(f.directory,LEGACY_EVIDENCE_FILE);
+    const evidence={
+      version:1, kind:"kkss-legacy-evidence",
+      run:{runId:"legacy-run",ownerId:"legacy-study",requestId:"legacy-request",state:"succeeded"},
+      evidence:{source:"archived study report and solver log",recordedAt:"2025-06-01T12:00:00Z"},
+      mesh:{path:"input.mdpa",revision:plotHash(await fs.readFile(f.mesh))},
+      artifacts:[
+        {role:"result",path:"Main_0_0.vtk",revision:plotHash(await fs.readFile(f.files[0]))},
+        {role:"result-companion",path:"Main_0_1.vtk",revision:plotHash(await fs.readFile(f.files[1]))},
+      ],
+    };
+    await fs.writeFile(legacyPath,JSON.stringify(evidence));
+    // Without an evidence file the same bytes stay an unverified present-state snapshot.
+    const unverified=await resolvePlotRun({path:f.files[0]});
+    assert.equal(unverified.status,"unverified");assert.equal(unverified.binding,undefined);
+    const verified=await resolvePlotRun({path:f.files[0],recordPath:legacyPath});
+    assert.equal(verified.status,"verified");assert.equal(verified.binding?.runId,"legacy-run");assert.equal(verified.binding?.recordPath,legacyPath);
+    assert.equal(verified.binding?.sourceRevision,f.run.sourceRevision);
+    assert.match(verified.evidence.join(" "),/Legacy evidence/);assert.match(verified.diagnostics.join(" "),/user-supplied legacy evidence/i);
+    assert.deepEqual(await plotRunResolve({path:f.files[0],recordPath:legacyPath}),verified);
+    const discovered=await plotRuns({paths:[legacyPath]}) as { runs: { runId: string; verifiable: boolean; results: string[] }[] };
+    assert.equal(discovered.runs.length,1);assert.equal(discovered.runs[0].runId,"legacy-run");assert.equal(discovered.runs[0].verifiable,true);
+    assert.deepEqual(discovered.runs[0].results,[f.files[0]]);
+    const binding=await bindPlotRun(legacyPath,f.files[0]);
+    await verifyPlotRun(binding,f.files[0]);
+    const source={...f.source,run:binding};
+    const table=await loadPlotSource(source,{});
+    assert.equal(table.rows.length,2);assert.ok(table.origins?.every(o=>o.runId==="legacy-run"&&o.sourceRevision===binding.sourceRevision));
+    const inputs=await plotRunInputPaths(binding);
+    for(const file of [legacyPath,f.mesh,...f.files])assert.ok(inputs.includes(file),`protected input ${file}`);
+    // Changing the evidence document invalidates the old pinned binding.
+    await fs.writeFile(legacyPath,JSON.stringify({...evidence,evidence:{...evidence.evidence,source:"a different report"}}));
+    await assert.rejects(()=>verifyPlotRun(binding,f.files[0]),/identity changed/);
+    // Partial or malformed evidence is unresolved, never promoted from current bytes.
+    const partials=[
+      {...evidence,run:{...evidence.run,requestId:""}},
+      {...evidence,run:{...evidence.run,state:"running"}},
+      {...evidence,artifacts:[{role:"result",path:"Main_0_0.vtk"}]},
+      {...evidence,mesh:{...evidence.mesh,path:"../outside.mdpa"}},
+      {...evidence,artifacts:[{...evidence.artifacts[0],revision:"sha256:"+"0".repeat(64)},evidence.artifacts[1]]},
+      {...evidence,artifacts:[{role:"result-companion",path:"Main_0_0.vtk",revision:evidence.artifacts[0].revision}]},
+    ];
+    for(const partial of partials) {
+      await fs.writeFile(legacyPath,JSON.stringify(partial));
+      const r=await resolvePlotRun({path:f.files[0],recordPath:legacyPath});
+      assert.equal(r.status,"unresolved",JSON.stringify(partial));assert.equal(r.binding,undefined);assert.ok(r.diagnostics.length>0);
+    }
+    // A non-legacy filename is not parsed as evidence; it stays an unverified sidecar-style record.
+    await fs.writeFile(legacyPath,JSON.stringify(evidence));
+    const renamed=path.join(f.directory,"renamed.json");await fs.writeFile(renamed,JSON.stringify(evidence));
+    assert.equal((await resolvePlotRun({path:f.files[0],recordPath:renamed})).status,"unverified");
   }finally{await f.dispose();}
 });

@@ -378,6 +378,153 @@ class WasmIsoExtractor {
 if (Symbol.dispose) WasmIsoExtractor.prototype[Symbol.dispose] = WasmIsoExtractor.prototype.free;
 exports.WasmIsoExtractor = WasmIsoExtractor;
 
+class WasmLabelPickResult {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmLabelPickResult.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmLabelPickResultFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLabelPickResultFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmlabelpickresult_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    indices() {
+        const ret = wasm.wasmlabelpickresult_indices(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    occluded() {
+        const ret = wasm.wasmlabelpickresult_occluded(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    xs() {
+        const ret = wasm.wasmlabelpickresult_xs(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    ys() {
+        const ret = wasm.wasmlabelpickresult_ys(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmLabelPickResult.prototype[Symbol.dispose] = WasmLabelPickResult.prototype.free;
+exports.WasmLabelPickResult = WasmLabelPickResult;
+
+/**
+ * Screen-space label picker (roadmap item 60): holds the point coordinates
+ * once and projects/occludes/declutters them in one bulk call.
+ */
+class WasmLabelPicker {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmLabelPicker.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmLabelPickerFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLabelPickerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmlabelpicker_free(ptr, 0);
+    }
+    /**
+     * @param {Float32Array | number[]} values
+     */
+    appendPoints(values) {
+        const ptr0 = passArrayF32ToWasm0(values, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmlabelpicker_appendPoints(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Float32Array | number[]} points
+     */
+    constructor(points) {
+        const ptr0 = passArrayF32ToWasm0(points, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmlabelpicker_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        WasmLabelPickerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {Float64Array | number[]} matrix
+     * @param {number} left
+     * @param {number} top
+     * @param {number} width
+     * @param {number} height
+     * @param {number} max_labels
+     * @param {number} cell
+     * @param {boolean} nearest_first
+     * @param {Uint8Array | number[]} texels
+     * @param {number} depth_width
+     * @param {number} depth_height
+     * @param {number} depth_scale
+     * @param {number} depth_css_height
+     * @param {number} eps
+     * @returns {WasmLabelPickResult}
+     */
+    pick(matrix, left, top, width, height, max_labels, cell, nearest_first, texels, depth_width, depth_height, depth_scale, depth_css_height, eps) {
+        const val3 = +left;
+        const val4 = +top;
+        const val5 = +width;
+        const val6 = +height;
+        const val7 = +max_labels;
+        const val8 = +cell;
+        const val9 = +nearest_first;
+        const val10 = +depth_width;
+        const val11 = +depth_height;
+        const val12 = +depth_scale;
+        const val13 = +depth_css_height;
+        const val14 = +eps;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF64ToWasm0(matrix, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(texels, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+            throw e;
+        }
+        const ret = wasm.wasmlabelpicker_pick(this.__wbg_ptr, ptr0, len0, val3, val4, val5, val6, val7, val8, val9, ptr1, len1, val10, val11, val12, val13, val14);
+        return WasmLabelPickResult.__wrap(ret);
+    }
+    /**
+     * Allocates the point buffer upfront so chunks can be appended during the
+     * incremental centroid build, avoiding one large copy in a label pass.
+     * @param {number} capacity
+     * @returns {WasmLabelPicker}
+     */
+    static withCapacity(capacity) {
+        const ret = wasm.wasmlabelpicker_withCapacity(capacity);
+        return WasmLabelPicker.__wrap(ret);
+    }
+}
+if (Symbol.dispose) WasmLabelPicker.prototype[Symbol.dispose] = WasmLabelPicker.prototype.free;
+exports.WasmLabelPicker = WasmLabelPicker;
+
 /**
  * Cell-layout builder (roadmap item 87, flat-layout phase): the
  * `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
@@ -575,6 +722,19 @@ class WasmMdpaStreamParser {
         this.__wbg_ptr = ret;
         WasmMdpaStreamParserFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+     * used to send a level-of-detail preview before the full model finishes.
+     * @param {number} max_cells
+     * @returns {WasmParsedMdpa}
+     */
+    partialSnapshot(max_cells) {
+        const ret = wasm.wasmmdpastreamparser_partialSnapshot(this.__wbg_ptr, max_cells);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return WasmParsedMdpa.__wrap(ret[0]);
     }
 }
 if (Symbol.dispose) WasmMdpaStreamParser.prototype[Symbol.dispose] = WasmMdpaStreamParser.prototype.free;
@@ -2227,6 +2387,12 @@ const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmIsoExtractorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmisoextractor_free(ptr, 1));
+const WasmLabelPickResultFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmlabelpickresult_free(ptr, 1));
+const WasmLabelPickerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmlabelpicker_free(ptr, 1));
 const WasmLayoutBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmlayoutbuilder_free(ptr, 1));

@@ -1,5 +1,5 @@
 /**
- * Thermal contact thin-layer emission (roadmap item 109).
+ * Thermal contact thin-layer emission (former roadmap item 109).
  *
  * The pinned ConvectionDiffusionApplication has no thermal-contact or mortar
  * condition (probe recorded in the roadmap), so a contact resistance R
@@ -9,21 +9,26 @@
  * generation:
  *  1. find the faces A and B share (boundary faces of their volume cells, or
  *     their explicit surface/line elements, matched by node set),
- *  2. duplicate B's interface nodes and move the copies by t along the
- *     into-B normal (B's cells are remapped onto the copies; geometry grows
- *     by t — the stated cost of this route),
+ *  2. duplicate the interface into three coincident node groups: B's moved
+ *     copies (B's cells are remapped onto them, t along the into-B normal),
+ *     the layer's bottom nodes at A's interface, and the layer's top nodes at
+ *     B's copies,
  *  3. fill the gap with layer cells (`Element3D4N` tets in 3D — a quad face
  *     becomes the standard 6-tet prism split — `Element2D4N` quads in 2D)
- *     in a sibling part `<A>ContactLayer`.
+ *     in a sibling part `<A>ContactLayer`, and tie each layer node to its
+ *     adjacent body node with a TEMPERATURE equality `LinearMasterSlaveConstraint`.
  *
- * The layer's material row (conductivity t/R) is written by the thermal
- * builtin's materials hook, which recomputes the same sibling path and
- * conductivity from the assignment. Refusals name the part pair.
+ * Kratos' Convection-Diffusion elements read CONDUCTIVITY from nodes, so the
+ * layer's own nodes are what let its material row (conductivity t/R, written
+ * by the thermal builtin's materials hook) keep the blocks' conductivity
+ * intact; sharing interface nodes would smear the layer value into A and B.
+ * Refusals name the part pair.
  *
  * Pure module: no vscode / DOM imports. The input model is never mutated.
  */
 
 import { EntityBlock, MdpaModel, SubModelPart } from "../parser/types";
+import type { ConstraintBlock } from "../parser/constraintsParser";
 import { VtkCellType } from "../parser/geometryMap";
 import { decompositionFor } from "../parser/cellDecomposition";
 import { collectIds, findSubModelPart, type IdSets } from "../parser/subModelPartExtract";
@@ -181,7 +186,7 @@ function centroid(points: V3[]): V3 {
   return [c[0] / n, c[1] / n, c[2] / n];
 }
 
-/** Newell normal of a face polygon (sign follows the node order). */
+/** Newell normal of a polygon face; [0,0,0] for a 2-point edge. */
 function faceNormal(points: V3[]): V3 {
   const n: V3 = [0, 0, 0];
   for (let i = 0; i < points.length; i++) {
@@ -288,7 +293,13 @@ export function emitContactLayers(
       const target = offFace.length > 0 ? centroid(offFace) : bCentroid;
       const fc = centroid(pts);
       const dir: V3 = [target[0] - fc[0], target[1] - fc[1], target[2] - fc[2]];
-      if (normal[0] * dir[0] + normal[1] * dir[1] + normal[2] * dir[2] < 0) {
+      const normalLen = Math.hypot(normal[0], normal[1], normal[2]);
+      if (normalLen === 0) {
+        // A 2D face is an edge: the Newell normal of two points vanishes, so
+        // the into-B direction itself is the extrusion normal.
+        const dirLen = Math.hypot(dir[0], dir[1], dir[2]);
+        normal = dirLen > 0 ? [dir[0] / dirLen, dir[1] / dirLen, dir[2] / dirLen] : [0, 0, 0];
+      } else if (normal[0] * dir[0] + normal[1] * dir[1] + normal[2] * dir[2] < 0) {
         normal = [-normal[0], -normal[1], -normal[2]];
       }
       for (const id of a.nodes) {
@@ -301,23 +312,40 @@ export function emitContactLayers(
       if (len > 0) nodeNormal.set(id, [n[0] / len, n[1] / len, n[2] / len]);
     }
 
-    // Duplicate B's interface nodes, moved by t along the into-B normal.
+    // Duplicate the interface into three coincident node groups that stay
+    // distinct: B's moved interface copies (the partner's own nodes), the
+    // layer's bottom nodes (same positions as A's interface) and the layer's
+    // top nodes (same positions as B's copies). Kratos' Convection-Diffusion
+    // elements read CONDUCTIVITY from nodes, so sharing a node with A or B
+    // would smear the layer material into the adjacent blocks; TEMPERATURE
+    // constraints below tie each layer node to the adjacent body's node.
     let maxNode = 0;
     for (const id of output.nodeIds) maxNode = Math.max(maxNode, id);
     const copyOf = new Map<number, number>();
+    const layerBottomOf = new Map<number, number>();
+    const layerTopOf = new Map<number, number>();
     const newCoordsList: number[] = [];
     const newNodeIdsList: number[] = [];
-    for (const id of nodeNormal.keys()) {
+    const addNewNode = (p: V3): number => {
       const nid = ++maxNode;
-      copyOf.set(id, nid);
+      newNodeIdsList.push(nid);
+      newCoordsList.push(p[0], p[1], p[2]);
+      return nid;
+    };
+    for (const id of nodeNormal.keys()) {
       const p = posOf(output, index, id);
       const n = nodeNormal.get(id) ?? [0, 0, 0];
-      newCoordsList.push(p[0] + n[0] * req.thickness, p[1] + n[1] * req.thickness, p[2] + n[2] * req.thickness);
-      newNodeIdsList.push(nid);
+      const moved: V3 = [p[0] + n[0] * req.thickness, p[1] + n[1] * req.thickness, p[2] + n[2] * req.thickness];
+      const bCopy = addNewNode(moved);
+      copyOf.set(id, bCopy);
+      layerBottomOf.set(id, addNewNode(p));
+      layerTopOf.set(bCopy, addNewNode(moved));
     }
+    const copyIndex = new Map<number, number>();
+    newNodeIdsList.forEach((nid, at) => copyIndex.set(nid, at));
     const posWithCopies = (id: number): V3 => {
-      if (!copyOf.has(id)) return posOf(output, index, id);
-      const at = newNodeIdsList.indexOf(copyOf.get(id)!);
+      const at = copyIndex.get(id);
+      if (at === undefined) return posOf(output, index, id);
       return [newCoordsList[at * 3], newCoordsList[at * 3 + 1], newCoordsList[at * 3 + 2]];
     };
 
@@ -356,8 +384,8 @@ export function emitContactLayers(
     const orientTet = (tet: number[]): number[] =>
       tetVolume(tet.map(posWithCopies)) < 0 ? [tet[0], tet[1], tet[3], tet[2]] : tet;
     for (const { a } of shared) {
-      const bottom = a.nodes;
-      const top = bottom.map((id) => copyOf.get(id)!);
+      const bottom = a.nodes.map((id) => layerBottomOf.get(id)!);
+      const top = a.nodes.map((id) => layerTopOf.get(copyOf.get(id)!)!);
       if (req.domainSize === 3 && bottom.length === 3) {
         const [a0, b0, c0] = bottom;
         const [a1, b1, c1] = top;
@@ -375,7 +403,15 @@ export function emitContactLayers(
           orientTet([a0, b1, b0, c1]),
         );
       } else if (req.domainSize === 2 && bottom.length === 2) {
-        layerQuads.push([bottom[0], bottom[1], top[1], top[0]]);
+        let quad = [bottom[0], bottom[1], top[1], top[0]];
+        const pts = quad.map(posWithCopies);
+        let twiceArea = 0;
+        for (let i = 0; i < 4; i++) {
+          const a = pts[i], b = pts[(i + 1) % 4];
+          twiceArea += a[0] * b[1] - b[0] * a[1];
+        }
+        if (twiceArea < 0) quad = [quad[0], quad[3], quad[2], quad[1]];
+        layerQuads.push(quad);
       } else {
         problems.push(`${label}: a ${bottom.length}-node face is not supported by the thin-layer route.`);
       }
@@ -407,9 +443,13 @@ export function emitContactLayers(
       for (const [orig, copy] of copyOf) {
         const row = rowOf.get(orig);
         if (row === undefined) continue;
-        extraIds.push(copy);
-        for (let k = 0; k < f.components; k++) extraValues.push(f.values[row * f.components + k]);
-        extraFixed.push(f.fixed ? f.fixed[row] : 0);
+        const bottom = layerBottomOf.get(orig)!;
+        const top = layerTopOf.get(copy)!;
+        for (const id of [copy, bottom, top]) {
+          extraIds.push(id);
+          for (let k = 0; k < f.components; k++) extraValues.push(f.values[row * f.components + k]);
+          extraFixed.push(f.fixed ? f.fixed[row] : 0);
+        }
       }
       if (extraIds.length === 0) return f;
       return {
@@ -464,6 +504,31 @@ export function emitContactLayers(
     };
     parts = insertUnder(parts, parentPath);
 
+    // Tie the layer's bottom nodes to A's interface and its top nodes to B's
+    // moved copies with TEMPERATURE equality constraints (same-variable block,
+    // so no mixed-variable reader repair is needed).
+    let maxConstraint = 0;
+    for (const block of output.constraints ?? []) {
+      for (const row of block.rows) if (row.kind === "linear") maxConstraint = Math.max(maxConstraint, row.id);
+    }
+    const constraintRows: ConstraintBlock["rows"] = [];
+    for (const id of nodeNormal.keys()) {
+      const bCopy = copyOf.get(id)!;
+      constraintRows.push(
+        { kind: "linear", id: ++maxConstraint, constant: 0, weights: [1], slaveIds: [layerBottomOf.get(id)!], masterIds: [id] },
+        { kind: "linear", id: ++maxConstraint, constant: 0, weights: [1], slaveIds: [layerTopOf.get(bCopy)!], masterIds: [bCopy] }
+      );
+    }
+    let constraintBlocks: ConstraintBlock[] = output.constraints ? [...output.constraints] : [];
+    const temperatureBlock = constraintBlocks.findIndex(
+      (b) => b.name === "LinearMasterSlaveConstraint" && b.variables.length === 2 && b.variables.every((v) => v === "TEMPERATURE")
+    );
+    if (temperatureBlock >= 0) {
+      constraintBlocks = constraintBlocks.map((b, i) => (i === temperatureBlock ? { ...b, rows: [...b.rows, ...constraintRows] } : b));
+    } else {
+      constraintBlocks = [...constraintBlocks, { name: "LinearMasterSlaveConstraint", variables: ["TEMPERATURE", "TEMPERATURE"], rows: constraintRows }];
+    }
+
     output = {
       ...output,
       nodeCount: output.nodeCount + newNodeIdsList.length,
@@ -472,6 +537,7 @@ export function emitContactLayers(
       blocks,
       fields,
       subModelParts: parts,
+      constraints: constraintBlocks,
     };
     layers.push({
       path: layerPath,

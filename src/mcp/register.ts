@@ -58,6 +58,9 @@ import {
   meshFindEntity,
   meshSelect,
   meshCapabilities,
+  companionExportDataset,
+  companionMeshConvert,
+  companionComparePrediction,
   problemtypeList,
   problemtypeDescribe,
   caseValidate,
@@ -197,7 +200,7 @@ export function registerAllTools(server: McpServer): void {
     catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
   });
   server.registerTool("plot_dataset", {
-    description: "Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms, reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, and the cache never serves a stale or live-snapshot extraction.",
+    description: "Evaluate a version-1 scientific plot recipe with table/inline/mesh/history/probe/region sources. Thirteen families include line/step/area, pure scatter, bubble, bars, pie/doughnut, histogram/box, masked heatmap/contour and polar (X = angle in presentation.angleUnit deg or rad, Y = radius). Pie/doughnut require an explicit category statistic and nonnegative weights with a finite positive total; host-computed shares are returned, without claiming disjoint physical regions. Bubble requires an explicit numeric size column; missing/negative/zero sizes are not drawn. Regional entity reductions, reaction sums/moments, boundary scalar means/integrals, pressure forces/moments and vector flux share the UI's read-only quadrature, with explicit associations, normals, moment origin, thickness/density and coverage. Ordered numerical transforms (including explicit gap-aware `resample` linear/nearest/step), reference alignment and explicit masked gridding. Probe timeStep is a captured frame index; followTimeline is UI intent and never discovers an active preview. Shared cancellable host worker; styling is ignored numerically. Bounded JSON or CSV plus .kratosplot.json with ALL derived/original values and provenance; physical units/time are not inferred. Optional cacheDir (or the KRATOS_PLOT_CACHE_DIR environment variable) enables a bounded on-disk cache of mesh/probe/region/history/table and verified run-bound extractions keyed by source, companion and timeline content revisions; a changed or missing file is a miss, a settled unchanged root skips readdir/rehashing through the stat shortcut, run-bound hits still verify receipt/source/companion revisions before and after use, and the cache never serves a stale or live-snapshot extraction.",
     inputSchema: { recipe: z.unknown(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
   }, async (args, extra) => {
     try { return { content: [{ type: "text", text: JSON.stringify(await plotDataset(args, plottingExecution(extra))) }] }; }
@@ -211,21 +214,21 @@ export function registerAllTools(server: McpServer): void {
     catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
   });
   server.registerTool("plot_runs", {
-    description: "Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar paths or directories (directory and immediate child run directories only; bounded scan). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership.",
+    description: "Discover existing saved/tracked runs from explicit execution-receipt/latest-run-sidecar/user-supplied `.kkss-legacy-evidence.json` paths or directories (directory and immediate child run directories only; bounded scan; legacy evidence files are handled only when explicitly named). Reuses the existing run store; never infers ownership from matching filenames or an active case. Live/uncertain runs and legacy shared-output sidecars remain unresolved. Listed terminal isolated results must pass plot_run_bind before claiming ownership; explicit legacy evidence lists its recorded results as verifiable subject to plot_run_bind matching their recorded revisions.",
     inputSchema: {paths:z.array(z.string()).max(64)},
   }, async(args,extra)=>{
     try{return {content:[{type:"text",text:JSON.stringify(await plotRuns(args,plottingExecution(extra)))}]};}
     catch(e){return {content:[{type:"text",text:e instanceof Error?e.message:String(e)}],isError:true};}
   });
   server.registerTool("plot_run_bind", {
-    description: "Pin a recorded result of an observed terminal isolated run. Verifies the existing .kkss-execution.json receipt, owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance.",
+    description: "Pin a recorded result of an observed terminal isolated run. recordPath may name an existing `.kkss-execution.json` receipt (or a user-supplied `.kkss-legacy-evidence.json` version-1 evidence document). Verifies owning job/request/study IDs, source mesh, selected filename rank/timeline/subparts and recursive result companions by SHA-256. OpenFOAM, Elmer and MFEM directory-backed results additionally require a frozen complete inventoryRevision covering files, directory paths and timeline; marker/file hashes alone are refused. Legacy evidence requires its declared evidence source, terminal state, mesh revision and result/result-companion revisions inside its directory and never upgrades evidence from current bytes. Refuses missing/changed revisions, linked case dependencies, outside results and unsupported inventories. Returns the run binding for a mesh/history/probe/region plot source; collection verifies it before and after reading. Does not create a run or rewrite provenance.",
     inputSchema: {recordPath:z.string(),path:z.string()},
   }, async(args,extra)=>{
     try{return {content:[{type:"text",text:JSON.stringify(await plotRunBind(args,plottingExecution(extra)))}]};}
     catch(e){return {content:[{type:"text",text:e instanceof Error?e.message:String(e)}],isError:true};}
   });
   server.registerTool("plot_run_resolve", {
-    description: "Explicit ownership resolution for one result path. status \"verified\" only with a recordPath naming an existing .kkss-execution.json receipt whose recorded job/request/owner IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status \"unverified\" for a legacy run, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status \"unresolved\" when a receipt exists but is stale, reused, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs.",
+    description: "Explicit ownership resolution for one result path. status \"verified\" only with a recordPath naming an existing .kkss-execution.json receipt or a complete user-supplied .kkss-legacy-evidence.json whose recorded run/owner/request IDs, source mesh and result/companion revisions still verify (returns the same binding as plot_run_bind). status \"unverified\" for a run without a receipt/evidence, a latest-run .kratosrun.json sidecar or no record: returns only a present-state snapshot revision, explicitly NOT ownership, which cannot be used as a run binding. status \"unresolved\" when a receipt/evidence file exists but is stale, reused, incomplete, malformed, non-terminal or lacks revisions, or the source cannot be read. Read-only; never scans for receipts and never infers past ownership from current bytes, paths, frame indices or entity IDs.",
     inputSchema: {path:z.string(),recordPath:z.string().optional()},
   }, async(args,extra)=>{
     try{return {content:[{type:"text",text:JSON.stringify(await plotRunResolve(args,plottingExecution(extra)))}]};}
@@ -1414,12 +1417,42 @@ export function registerAllTools(server: McpServer): void {
     "mesh_capabilities",
     {
       description:
-        "meshio++ capability inventory: the installed WASM artifacts — the lean build's readers/writers, per-reader options-awareness (timeStep/lenient), flavour, backend and cgnslib, plus the full artifact (OpenCASCADE, zstd, lz4, bzip2) and its own live reader/writer list — next to the extension's routing (read candidates, write targets, in-file vs filename timelines, header-only metadata set, lenient retries, unrouted keys with reasons). Ask this before assuming a format, reader key or timeStep works. `runtime` reports what THIS server process wired: where the meshio++ tree was resolved (node_modules vs the bundled copy) and, per MMG/oracle/derived/read/write, whether it runs in a worker or fell back in-process — a packaged distribution missing a file shows up there. `pythonCompanion` probes the configured Python (argument `companionPython`, else $MDPA_PYTHON_COMPANION, else the platform default) for importable meshio/meshioplusplus/zarr and lists writers only it has (roadmap item 11 discovery; no operation runs through it yet, and a missing companion is reported by name, never as available).",
+        "meshio++ capability inventory: the installed WASM artifacts — the lean build's readers/writers, per-reader options-awareness (timeStep/lenient), flavour, backend and cgnslib, plus the full artifact (OpenCASCADE, zstd, lz4, bzip2) and its own live reader/writer list — next to the extension's routing (read candidates, write targets, in-file vs filename timelines, header-only metadata set, lenient retries, unrouted keys with reasons). Ask this before assuming a format, reader key or timeStep works. `runtime` reports what THIS server process wired: where the meshio++ tree was resolved (node_modules vs the bundled copy) and, per MMG/oracle/derived/read/write, whether it runs in a worker or fell back in-process — a packaged distribution missing a file shows up there. `pythonCompanion` probes the configured Python (argument `companionPython`, else $MDPA_PYTHON_COMPANION, else the platform default) for importable meshio/meshioplusplus and optional numpy/zarr/pyarrow/usd-core/h5py dependencies, reports its version, readers/writers only it has, per-capability availability (PMSH/Zarr/USD, dataset export) and missing dependencies by package name; companion operations are `companion_export_dataset`, `companion_mesh_convert` and `companion_compare_prediction`, and a missing companion is reported by name, never as available.",
       inputSchema: {
         companionPython: z.string().optional().describe("Python executable to probe for an optional meshio companion (default: $MDPA_PYTHON_COMPANION or the platform python)"),
       },
     },
     run(meshCapabilities)
+  );
+
+  server.registerTool(
+    "companion_export_dataset",
+    {
+      description: "Export existing run results or explicit mesh files as a streaming dataset (parquet, zarr or hdf5) through the optional meshioplusplus Python companion (`write_dataset`, one mesh in memory at a time). Supply paths, a pattern or resultPath; resultPath with a verified `run` binding verifies receipt/source/companion revisions before and after export and labels ownership verified, while without a binding ownership is explicitly unverified. Refuses an existing output, output overwriting/inside a source or the verified run directory, and missing dependencies named by package (pyarrow, zarr>=3, h5py); returns manifest columns/entry count, storage, warnings, elapsed time and peak RSS.",
+      inputSchema: {
+        outputPath: z.string(), format: z.enum(["parquet", "zarr", "hdf5"]).optional(), location: z.enum(["point", "cell"]).optional(), meshId: z.enum(["stem", "index"]).optional(),
+        paths: z.array(z.string()).min(1).max(5000).optional(), pattern: z.string().optional(), resultPath: z.string().optional(),
+        run: z.object({ recordPath: z.string(), runId: z.string(), ownerId: z.string(), requestId: z.string(), receiptRevision: z.string(), sourceRevision: z.string() }).optional(),
+        companionPython: z.string().optional(),
+      },
+    },
+    run(companionExportDataset as never) as never
+  );
+  server.registerTool(
+    "companion_mesh_convert",
+    {
+      description: "Convert a mesh through the optional Python companion, including Python-only formats (.pmsh, .zarr, .usd/.usda/.usdc) and other meshioplusplus formats. Uses companionPython, $MDPA_PYTHON_COMPANION or the platform default. Refuses an existing output or output inside its input, reports missing dependencies by package name, mesh counts, conversion warnings, storage, elapsed time and peak RSS. File transformation only; not a solver-run ownership claim.",
+      inputSchema: { path: z.string(), outputPath: z.string(), companionPython: z.string().optional() },
+    },
+    run(companionMeshConvert as never) as never
+  );
+  server.registerTool(
+    "companion_compare_prediction",
+    {
+      description: "Load a predicted field from a separate result/dataset path and compare it with a solver result field: the reference is labelled solver-output and the prediction is labelled predicted (never solver output), with model metadata, entity-ID-matched comparison metrics (bias, MAE, RMSE, max absolute error, relative L2, R²; gaps excluded rather than zero and undefined scores null) and bounded matched samples. Requires distinct files. Companion-only predicted formats (.pmsh/.zarr/.usd) are converted through the optional Python companion; missing dependencies are named.",
+      inputSchema: { path: z.string(), predictedPath: z.string(), variable: z.string(), predictedVariable: z.string().optional(), kind: z.enum(["Nodal", "Elemental", "Conditional"]).optional(), limit: z.number().int().positive().optional(), companionPython: z.string().optional() },
+    },
+    run(companionComparePrediction as never) as never
   );
 
   server.registerTool(
@@ -1706,9 +1739,9 @@ export function registerAllTools(server: McpServer): void {
     "case_convergence",
     {
       description:
-        "The solver convergence history of a case: per-step residual norm, convergence ratio, nonlinear iteration count and the solver's own converged flag, read from kkss-convergence-v2.jsonl beside the mesh (written by the generated MainKratos.py of the built-in problemtypes). " +
+        "The solver convergence history of a case: per-step residual norm, convergence ratio, nonlinear iteration count and the solver's own converged flag, read from kkss-convergence-v2.jsonl beside the mesh (written by the generated MainKratos.py of the built-in problemtypes, including the FSI/CoSimulation coupling-iteration adapters and the generic user-defined JS/Python adapter `kkss.generic-convergence`). " +
         "Progress, completion, per-step convergence and the verdict are reported separately. The verdict is conservative: \"converged\" needs a completed run (an end record) whose evaluated steps all met the criterion; a run with no end record is \"incomplete\" however good its last residual; " +
-        "an exception in the solve hook is \"solver-error\" — an unknown outcome, never proof of divergence; \"unavailable\" means no criterion was evaluated (a linear strategy) or nothing readable was written. " +
+        "an exception in the solve hook is \"solver-error\" — an unknown outcome, never proof of divergence; \"unavailable\" means no criterion was evaluated (a linear strategy) or nothing readable was written. When no file exists, `supported`/`adapter` and a reason distinguish a case whose adapter is unsupported (for example `case_optimization`) from a supported case that has not run yet. " +
         "A residual the solver did not publish is null, never 0, and its unit is undeclared (the norm depends on the criterion; see residualDefinition). A step counter that goes backwards starts a new segment (restarts). " +
         "`rows` is at most `limit` rows (default 200, max 10000), keeping the first, last and the not-converged/errored steps when it decimates; `outputPath` ending in .csv writes the full-resolution table. " +
         "Read-only: it never starts, stops or reconciles anything beyond reporting the run status the sidecar implies.",
@@ -1796,11 +1829,12 @@ export function registerAllTools(server: McpServer): void {
     "case_monitors",
     {
       description:
-        "Saved post-run monitors of a case: named quantities stored in <stem>.kratosmonitors.json beside the mesh and evaluated over the case's SAVED result frames with the plotting library's own extraction. " +
+        "Saved monitors of a case: named quantities stored in <stem>.kratosmonitors.json beside the mesh and evaluated over the case's SAVED result frames with the plotting library's own extraction, plus an optional solver-live stream written by the generated driver (`liveInterval` samples a monitor every Nth solver step independently of the VTK cadence). " +
         "A monitor is a point value at an entity (source.type \"history\": kind Nodal/Elemental/Conditional, entityId, variable), a Nodal field interpolated at fixed coordinates (source.type \"point\": variable, coordinates [x,y,z]; survives remeshing, a gap where the point is outside the mesh), a regional quantity (source.type \"region\": kind, variable, operation min|max|mean|sum|boundaryMean|boundaryIntegral|pressureForce|pressureMoment|flux|reactionMoment, optional submodelpart, component, orientation, referencePoint, thickness, pressureOffset, pressureDensity), or a virtual strain gauge (source.type \"strainGauge\": variable (Nodal displacement), coordinates [x,y,z], direction [x,y,z], exactly one of radius or gaugeLength; the uniform strain best fitting the region's displacements, with axial/principal strains, angle and fit error). " +
         "Optional `stride` thins the saved frames after the fact (every Nth, first and last always kept); optional `unit` is a label only and nothing is converted. " +
         "Actions: `list` (default), `set` (add or replace by id, validated), `remove` (by id), `evaluate` (all monitors, or `ids`). " +
-        "Evaluation reads the case's CURRENT saved outputs: it is not a live solver monitor, it makes no run-ownership claim (the runId is only a label from the latest-run sidecar), and when the latest run did not finish its newest frame is left out and `partial` is true. " +
+        "Evaluation reads the case's CURRENT saved outputs and returns `live` (the solver-live stream, or `liveAvailable: false` with a reason): it makes no run-ownership claim (the runId is only a label from the latest-run sidecar), and when the latest run did not finish its newest saved frame is left out and `partial` is true. " +
+        "The solver-live hook samples `history` monitors and region sources boundaryMean/boundaryIntegral/mean/min/max/sum; `point` and `strainGauge` monitors stay saved-frame sources and are reported as unsupported with a reason rather than given invented live values. " +
         "To evaluate a specific isolated run instead, pass `run` (the binding returned by plot_run_bind) and `resultPath` (the bound result file): the receipt and the source/companion content revisions are verified before and after the scan, a changed or substituted run fails, and `verifiedRun` is returned. " +
         "A field, entity, region or frame that is missing is a null gap, never 0; diagnostics say which. `rows` is at most `limit` per monitor (default 200); `outputPath` ending in .csv writes the full-resolution table for all evaluated monitors. " +
         "Only set/remove write the sidecar (never over a file this version cannot parse or that a newer version wrote); evaluate is read-only.",

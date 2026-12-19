@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "kind": "cad-preview-handoff",
+  "createdAt": "2026-12-18T14:10:39.826Z",
+  "source": {
+    "path": "/tmp/opencode/cad-export-2/fluid.stp",
+    "format": "step",
+    "sha256": "657ad07c450c5510af1426a50364157b349668b87bb0c7e118aacc2055e4fe32",
+    "kind": "external",
+    "revision": "657ad07c450c5510af1426a50364157b349668b87bb0c7e118aacc2055e4fe32"
+  },
+  "replay": {
+    "opCount": 0,
+    "bakedThrough": 0,
+    "fingerprint": "08cfff3eecf644736c6910d87ea2cbbf792ccfd919a9517f99c652bc3cc266ee",
+    "editsBaked": true
+  },
+  "unit": {
+    "unit": "mm",
+    "scaleFactor": 1
+  },
+  "meshOptions": {
+    "dimension": 3,
+    "sizeMin": 2,
+    "sizeMax": 4,
+    "algorithm2D": 6,
+    "algorithm3D": 1,
+    "elementOrder": 1,
+    "elementShape": "simplex",
+    "optimize": "default",
+    "stlAngle": 40,
+    "engine": "gmsh",
+    "ftetwildEpsRel": 0.001,
+    "ftetwildManifoldSurface": false,
+    "ftetwildCoarsen": false,
+    "ftetwildDisableFiltering": false,
+    "octreeMaxLevel": 4,
+    "octreeSnap": true,
+    "octreeTransition": "templates",
+    "mpcVariables": [
+      "DISPLACEMENT_X",
+      "DISPLACEMENT_Y",
+      "DISPLACEMENT_Z"
+    ],
+    "octreeMeshOutput": "tet",
+    "octreeMeshMaxSize": 0,
+    "octreeMeshLevels": 2,
+    "meshcadMinAngle": 0,
+    "meshcadSmoothIterations": 0,
+    "meshcadCurvatureDeviation": 0,
+    "meshcadCellsAcrossGaps": 0,
+    "meshcadGrading": 0,
+    "conformal": true
+  },
+  "engineUsed": "gmsh",
+  "kernels": {
+    "opencascade.js": "1.1.1",
+    "@loumalouomega/gmsh-wasm": "0.4.0",
+    "@loumalouomega/mmg-wasm": "0.1.0",
+    "@loumalouomega/openscad-wasm": "0.3.1",
+    "@meshioplusplus/wasm": "21.2.0",
+    "float-tetwild-wasm": "0.2.0",
+    "@salusoft89/planegcs": "1.3.0"
+  },
+  "outputs": [
+    {
+      "path": "/tmp/opencode/cad-export-2/fluid.mdpa",
+      "format": "mdpaElements",
+      "sha256": "7facbab69f3405f42c69de6426917dba24ed79658a1c32fde47c6d5dffa6e53b"
+    }
+  ],
+  "mesh": {
+    "nodeCount": 357,
+    "elementCount": 1180
+  },
+  "parts": [
+    {
+      "name": "Inlet",
+      "requested": {
+        "volumes": 0,
+        "surfaces": 1,
+        "lines": 0,
+        "points": 0
+      },
+      "status": "resolved",
+      "groups": [
+        {
+          "dim": 2,
+          "physicalTag": 1,
+          "entityCount": 1,
+          "elementCount": 58
+        }
+      ],
+      "role": "inlet",
+      "subModelPart": {
+        "nodeCount": 39,
+        "volumeCellCount": 0,
+        "surfaceCellCount": 58
+      }
+    },
+    {
+      "name": "Outlet",
+      "requested": {
+        "volumes": 0,
+        "surfaces": 1,
+        "lines": 0,
+        "points": 0
+      },
+      "status": "resolved",
+      "groups": [
+        {
+          "dim": 2,
+          "physicalTag": 2,
+          "entityCount": 1,
+          "elementCount": 58
+        }
+      ],
+      "role": "outlet",
+      "subModelPart": {
+        "nodeCount": 39,
+        "volumeCellCount": 0,
+        "surfaceCellCount": 58
+      }
+    },
+    {
+      "name": "Wall",
+      "requested": {
+        "volumes": 0,
+        "surfaces": 6,
+        "lines": 0,
+        "points": 0
+      },
+      "status": "resolved",
+      "groups": [
+        {
+          "dim": 2,
+          "physicalTag": 3,
+          "entityCount": 6,
+          "elementCount": 56
+        }
+      ],
+      "role": "wall",
+      "subModelPart": {
+        "nodeCount": 30,
+        "volumeCellCount": 0,
+        "surfaceCellCount": 56
+      }
+    },
+    {
+      "name": "Far field",
+      "requested": {
+        "volumes": 0,
+        "surfaces": 4,
+        "lines": 0,
+        "points": 0
+      },
+      "status": "resolved",
+      "groups": [
+        {
+          "dim": 2,
+          "physicalTag": 4,
+          "entityCount": 4,
+          "elementCount": 416
+        }
+      ],
+      "role": "far-field",
+      "subModelPart": {
+        "nodeCount": 226,
+        "volumeCellCount": 0,
+        "surfaceCellCount": 416
+      }
+    },
+    {
+      "id": "f56618e3-7c1e-42d5-bb20-8c50c8acf687",
+      "name": "Fluid",
+      "requested": {
+        "volumes": 1,
+        "surfaces": 0,
+        "lines": 0,
+        "points": 0
+      },
+      "status": "resolved",
+      "groups": [
+        {
+          "dim": 3,
+          "physicalTag": 5,
+          "entityCount": 1,
+          "elementCount": 1180
+        }
+      ],
+      "material": {
+        "name": "water",
+        "density": 1
+      },
+      "subModelPart": {
+        "nodeCount": 357,
+        "volumeCellCount": 1180,
+        "surfaceCellCount": 0
+      }
+    }
+  ],
+  "coverage": {
+    "emptyParts": [],
+    "unresolvedParts": [],
+    "unassignedSurfaceCount": 0,
+    "unassignedSurfaceTags": [],
+    "overlaps": []
+  },
+  "notes": [],
+  "exportId": "5ce217e9-65d0-4e17-a5d1-cdbeac4e6dae",
+  "replayRevision": "08cfff3eecf644736c6910d87ea2cbbf792ccfd919a9517f99c652bc3cc266ee",
+  "units": {
+    "length": "mm",
+    "scale": 1
+  },
+  "options": {
+    "dimension": 3,
+    "sizeMin": 2,
+    "sizeMax": 4,
+    "algorithm2D": 6,
+    "algorithm3D": 1,
+    "elementOrder": 1,
+    "elementShape": "simplex",
+    "optimize": "default",
+    "stlAngle": 40,
+    "engine": "gmsh",
+    "ftetwildEpsRel": 0.001,
+    "ftetwildManifoldSurface": false,
+    "ftetwildCoarsen": false,
+    "ftetwildDisableFiltering": false,
+    "octreeMaxLevel": 4,
+    "octreeSnap": true,
+    "octreeTransition": "templates",
+    "mpcVariables": [
+      "DISPLACEMENT_X",
+      "DISPLACEMENT_Y",
+      "DISPLACEMENT_Z"
+    ],
+    "octreeMeshOutput": "tet",
+    "octreeMeshMaxSize": 0,
+    "octreeMeshLevels": 2,
+    "meshcadMinAngle": 0,
+    "meshcadSmoothIterations": 0,
+    "meshcadCurvatureDeviation": 0,
+    "meshcadCellsAcrossGaps": 0,
+    "meshcadGrading": 0,
+    "conformal": true
+  },
+  "engine": "gmsh",
+  "engineVersion": "0.4.0",
+  "engineVersionSource": "CAD Preview build kernel package metadata",
+  "artifacts": [
+    {
+      "role": "mesh",
+      "ownerId": "5ce217e9-65d0-4e17-a5d1-cdbeac4e6dae",
+      "reference": {
+        "kind": "external",
+        "path": "/tmp/opencode/cad-export-2/fluid.mdpa",
+        "revision": "7facbab69f3405f42c69de6426917dba24ed79658a1c32fde47c6d5dffa6e53b"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Inlet",
+      "dim": 2,
+      "physicalTag": 1,
+      "entityCount": 1,
+      "elementCount": 58
+    },
+    {
+      "name": "Outlet",
+      "dim": 2,
+      "physicalTag": 2,
+      "entityCount": 1,
+      "elementCount": 58
+    },
+    {
+      "name": "Wall",
+      "dim": 2,
+      "physicalTag": 3,
+      "entityCount": 6,
+      "elementCount": 56
+    },
+    {
+      "name": "Far field",
+      "dim": 2,
+      "physicalTag": 4,
+      "entityCount": 4,
+      "elementCount": 416
+    },
+    {
+      "name": "Fluid",
+      "dim": 3,
+      "physicalTag": 5,
+      "entityCount": 1,
+      "elementCount": 1180
+    }
+  ],
+  "boundaryCoverage": {
+    "state": "checked",
+    "reason": "Gmsh physical-group and boundary coverage statistics were collected during export.",
+    "emptyParts": [],
+    "unresolvedParts": [],
+    "unassignedSurfaceCount": 0,
+    "unassignedSurfaceTags": [],
+    "overlaps": []
+  },
+  "findings": []
+}

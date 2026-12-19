@@ -17,15 +17,24 @@ export function chromePath() {
   return join(base, d, "chrome-linux64", "chrome");
 }
 
-export async function startHost({ workspace, port = 8199, vsix = join(ROOT, "out/host/ext.vsix"), settings = {} }) {
+export async function startHost({ workspace, port = 8199, vsix = join(ROOT, "out/host/ext.vsix"), settings = {}, extensionStage }) {
   const work = join(ROOT, "out", "host", "profile");
   rmSync(work, { recursive: true, force: true });
   mkdirSync(join(work, "data", "User"), { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith("VSCODE_")) delete env[k];
   const common = ["--user-data-dir", join(work, "data"), "--extensions-dir", join(work, "ext")];
-  const r = spawnSync("code-server", [...common, "--install-extension", vsix, "--force"], { env, encoding: "utf8" });
-  if (r.status !== 0) throw new Error("install failed: " + r.stderr);
+  // A staged provider check passes an already-staged extension directory (the
+  // unpacked runtime layout, no VSIX) so code-server loads it as the only
+  // extension. Otherwise install the packaged VSIX normally.
+  if (extensionStage) {
+    const { cpSync, readFileSync } = await import("node:fs");
+    const pkg = JSON.parse(readFileSync(join(extensionStage, "package.json"), "utf8"));
+    cpSync(extensionStage, join(work, "ext", `${pkg.publisher}.${pkg.name}-${pkg.version}`), { recursive: true });
+  } else {
+    const r = spawnSync("code-server", [...common, "--install-extension", vsix, "--force"], { env, encoding: "utf8" });
+    if (r.status !== 0) throw new Error("install failed: " + r.stderr);
+  }
   const { writeFileSync } = await import("node:fs");
   writeFileSync(join(work, "data", "User", "settings.json"), JSON.stringify({
     "workbench.startupEditor": "none", "security.workspace.trust.enabled": false,

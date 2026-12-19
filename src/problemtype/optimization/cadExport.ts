@@ -150,23 +150,42 @@ export interface OptimizedCadResult {
  * volume cells instead: it is the frame's geometry, and conditions/nodes
  * carry nothing the solid needs.
  */
-async function parseFrameModel(framePath: string): Promise<MdpaModel> {
+async function parseFrameModel(framePath: string, preferredField?: string): Promise<MdpaModel> {
   if (path.extname(framePath).toLowerCase() !== ".vtm") return parseMeshFile(framePath);
   const baseDir = path.dirname(framePath);
   const index = parseVtmIndex(await fs.promises.readFile(framePath));
+  let volumeFallback: MdpaModel | undefined;
+  let surfaceFallback: MdpaModel | undefined;
   for (const item of index) {
     const resolved = path.resolve(baseDir, item.file);
     const rel = path.relative(baseDir, resolved);
     if (rel.startsWith("..") || path.isAbsolute(rel)) continue;
     try {
       const model = await parseMeshFile(resolved);
-      if (model.blocks.some((b) => cellCategory(b.vtkCellType) === "volume")) return model;
+      const hasVolume = model.blocks.some((b) => cellCategory(b.vtkCellType) === "volume");
+      const hasSurface = model.blocks.some((b) => cellCategory(b.vtkCellType) === "surface");
+      if (!hasVolume && !hasSurface) continue; // points/lines are named sets or conditions
+      // A real Kratos design-field VTM carries several blocks: the root model
+      // part's elements and each controlled SubModelPart's own block. Shape
+      // frames move the root geometry (2D frames are surface cells, not
+      // volumes), while SIMP/thickness fields live on the controlled block
+      // (e.g. Structure.Solid_elements), so when a field is asked for prefer
+      // the block that carries it.
+      if (preferredField && model.fields.some((f) => f.components === 1 && f.variable === preferredField)) return model;
+      if (hasVolume) {
+        volumeFallback ??= model;
+        if (!preferredField) return model;
+      } else {
+        surfaceFallback ??= model;
+      }
     } catch {
       // A child that cannot be read is not the frame's geometry; try the next.
     }
   }
+  const chosen = volumeFallback ?? surfaceFallback;
+  if (chosen) return chosen;
   throw new Error(
-    `The design-field frame ${path.basename(framePath)} holds no volume element block to export.`
+    `The design-field frame ${path.basename(framePath)} holds no element block to export.`
   );
 }
 
@@ -181,7 +200,7 @@ export async function buildOptimizedCad(
 ): Promise<OptimizedCadResult> {
   const mode = opts.mode ?? "shape";
   const frame = resolveOptimizedFrame(caseDir, { excludeNewest: opts.excludeNewest });
-  const frameModel = await parseFrameModel(frame.framePath);
+  const frameModel = await parseFrameModel(frame.framePath, (opts.mode ?? "shape") === "topology" ? opts.densityField : undefined);
   const notes: string[] = [
     `Final design-field frame ${frame.fileName} (step ${frame.step}).`,
   ];

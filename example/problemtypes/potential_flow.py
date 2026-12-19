@@ -69,6 +69,9 @@ def solver_settings(values, ctx):
         "domain_size": ctx["domain_size"],
         "solver_type": "potential_flow",
         "model_import_settings": {"input_type": "mdpa", "input_filename": ctx["mdpa_stem"]},
+        # The solver's own default is an empty filename; write it explicitly
+        # because RomManager reads this setting before the solver defaults run.
+        "material_import_settings": {"materials_filename": ""},
         "formulation": {"element_type": values["formulation"]},
         "maximum_iterations": values["maxIterations"],
         "echo_level": values["echoLevel"],
