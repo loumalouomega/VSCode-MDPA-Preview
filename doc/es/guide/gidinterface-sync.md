@@ -35,7 +35,7 @@ Los casos guardados de versiones anteriores siguen funcionando: los ids de campo
 
 Dam, GeoMechanics, PFEM y sus variantes, Stent, CDEM, DEMPFEM, FluidDEM y StenosisWizard. (DEM salió de esta lista en 5.60.0, roadmap item 69 incremento 2: esferas sembradas sobre paredes FEM rígidas, desde las propias formas de prueba de DEMApplication fijada; extendido con inyectores de partículas en 5.61.0, cúmulos preubicados en 5.62.0 e inyectores de cúmulos en 5.64.0. MPM salió en 5.63.0: cuerpo + retícula de fondo, gravedad y desplazamientos de retícula, extendido en 5.64.0 con fronteras de deslizamiento y cargas de partículas —las interfaces de acoplamiento quedan por autorar—.)
 
-El **contacto** estructural salió de esta lista en 5.44.0 (roadmap item 55): está autorado para el tipo de problema estructural desde ContactStructuralMechanicsApplication de Kratos (mortero ALM sin fricción/con fricción, penalización y tying de malla) en lugar de desde GiDInterface, que no tiene una app de contacto estructural propia — véase [Contact](/guide/contact) (en inglés).
+El **contacto** estructural salió de esta lista en 5.44.0 (antiguo item 55 del roadmap): está autorado para el tipo de problema estructural desde ContactStructuralMechanicsApplication de Kratos (mortero ALM sin fricción/con fricción, penalización y tying de malla) en lugar de desde GiDInterface, que no tiene una app de contacto estructural propia — véase [Contact](/guide/contact) (en inglés).
 
 ## Actualizar
 

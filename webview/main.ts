@@ -13108,7 +13108,8 @@ function handleInspectPick(displayX: number, displayY: number): void {
   inspectSelection = selection;
   if (pick.mirrorOf) {
     const mo = pick.mirrorOf;
-    toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`} (view only)`);
+    const sourceNode = mo.entityId !== undefined && mo.nodeId !== undefined ? `, source node ${mo.nodeId}` : "";
+    toast(`Symmetry copy of ${mo.entityId !== undefined ? `${entityKind} ${mo.entityId}` : `node ${mo.nodeId}`}${sourceNode} (view only)`);
   }
   if (timeExtrudeState && timeExtrudeResult) {
     const r = timeExtrudeResult;

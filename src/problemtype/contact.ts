@@ -1,17 +1,19 @@
 // Structural contact authoring (roadmap item 55). Pure, import-free besides
 // types: used by the generator, the sidebar, the case-file parser and tests.
 //
-// The Kratos key names come from the pinned ContactStructuralMechanicsApplication
-// sources and its tests, not from a run: `solver_settings.contact_settings.mortar_type`
+// The Kratos key names come from the ContactStructuralMechanicsApplication
+// sources and its tests and were checked against real Kratos 10.4.4 runs (roadmap
+// item 55): `solver_settings.contact_settings.mortar_type`
 // reroutes the structural solver to `contact_structural_mechanics_*_solver`
 // (`python_solvers_wrapper_structural.py`), and the contact process lives in
 // `processes.contact_process_list` (`alm_contact_process`, `penalty_contact_process`,
 // `mesh_tying_process`; see the application README's "Formulations at a glance").
 // Only settings the user sets are written — the processes
 // `ValidateAndAssignDefaults` the rest — so the generated document stays small
-// and stays valid across Kratos versions. MPC contact, self contact, axisymmetric
-// mortar types, eigenvalue/harmonic and the MPI variant are refused or out of
-// scope (see `contactRefusals`); a solver run has not verified any of it yet.
+// and stays valid across Kratos versions. Contact cases always run the
+// non-linear semi-smooth Newton strategy. MPC contact, self contact,
+// axisymmetric mortar types, eigenvalue/harmonic and the MPI variant are
+// refused or out of scope (see `contactRefusals`).
 
 import type { CaseState, ContactPairState, ContactState, JsonObject, JsonValue } from "./types";
 
@@ -36,11 +38,19 @@ export const CONTACT_FORMULATIONS: readonly ContactPairState["formulation"][] = 
   "penalty",
 ];
 
+/** Vector-valued variables tie component-by-component; any other name ties a scalar. */
+const TIE_VECTOR_VARIABLES = new Set(["DISPLACEMENT", "ROTATION", "VELOCITY", "ACCELERATION", "MESH_DISPLACEMENT"]);
+
+/** `ComponentsMeshTying` for vector DISPLACEMENT/ROTATION (the default), `ScalarMeshTying` for scalar variables. */
+function tieMortarType(variable?: string): string {
+  return TIE_VECTOR_VARIABLES.has(variable ?? "DISPLACEMENT") ? "ComponentsMeshTying" : "ScalarMeshTying";
+}
+
 /** Kratos' `contact_settings.mortar_type` for one formulation (and friction choice). */
-export function mortarTypeOf(pair: Pick<ContactPairState, "formulation" | "frictionCoefficient">): string {
+export function mortarTypeOf(pair: Pick<ContactPairState, "formulation" | "frictionCoefficient" | "tieVariable">): string {
   switch (pair.formulation) {
     case "tie":
-      return "ScalarMeshTying";
+      return tieMortarType(pair.tieVariable);
     case "frictionless":
       return "ALMContactFrictionless";
     case "frictional":
@@ -53,7 +63,7 @@ export function mortarTypeOf(pair: Pick<ContactPairState, "formulation" | "frict
 /** Kratos' `contact_settings.mortar_type` for one group, its friction class included. */
 export function mortarTypeOfGroup(key: ContactGroupKey, pairs: ContactPairState[]): string {
   const frictional = key.formulation === "frictional" || (key.formulation === "penalty" && pairs.some((p) => (p.frictionCoefficient ?? 0) > 0));
-  if (key.formulation === "tie") return "ScalarMeshTying";
+  if (key.formulation === "tie") return tieMortarType(key.tieVariable);
   if (key.formulation === "frictionless") return "ALMContactFrictionless";
   if (key.formulation === "frictional") return "ALMContactFrictional";
   return frictional ? "PenaltyContactFrictional" : "PenaltyContactFrictionless";
@@ -137,37 +147,46 @@ const PAIRS_PER_ENTRY = 10;
 /**
  * Builds the contact process entries of one group: the group's pairs chunked
  * into entries of at most `PAIRS_PER_ENTRY`, each entry indexing its pairs
- * "0".."9", the slave sides under `contact_model_part`/`mesh_tying_model_part`
- * and the master sides under `assume_master_slave` (the shape Kratos' own test
- * cases and its recursive-check comment use). The friction class is the
- * group's: a penalty group with any coefficient above 0 is `Frictional`
- * throughout, the unset coefficients written as 0, the way Kratos' penalty
- * frictional test case writes a 0.01 coefficient.
+ * "0".."9", the two sides together under `contact_model_part`/`mesh_tying_model_part`
+ * and the slave side under `assume_master_slave` (Kratos' SearchBaseProcess
+ * marks every search part MASTER first, then flips the parts listed in
+ * `assume_master_slave` to SLAVE; its own tests pair
+ * `contact_model_part: [slave, master]` with `assume_master_slave: [slave]`).
+ * Part names are relative to `model_part_name` and dot-separated, as
+ * `ModelPart.GetSubModelPart` expects. The friction class is the group's: a
+ * penalty group with any coefficient above 0 is `Frictional` throughout, the
+ * unset coefficients written as 0, the way Kratos' penalty frictional test
+ * case writes a 0.01 coefficient.
  */
 function processEntry(
   key: ContactGroupKey,
   pairs: ContactPairState[],
-  modelPartName: string,
-  dotted: (path: string) => string
+  modelPartName: string
 ): JsonObject[] {
   const { pythonModule, processName } = processModuleOf(key.formulation);
   // A frictional ALM group is frictional by definition (its mortar_type says so);
   // a penalty group becomes frictional when any pair carries a coefficient above 0.
   const frictional = key.formulation === "frictional" || (key.formulation === "penalty" && pairs.some((p) => (p.frictionCoefficient ?? 0) > 0));
+  const relativeName = (path: string): string => path.split("/").join(".");
   const entries: JsonObject[] = [];
   for (let offset = 0; offset < pairs.length; offset += PAIRS_PER_ENTRY) {
     const chunk = pairs.slice(offset, offset + PAIRS_PER_ENTRY);
     const indexed = (select: (p: ContactPairState) => string): JsonObject => {
       const out: JsonObject = {};
       chunk.forEach((p, i) => {
-        out[String(i)] = [dotted(select(p))];
+        out[String(i)] = [relativeName(select(p))];
       });
       return out;
     };
+    const searchSides: JsonObject = {};
+    chunk.forEach((p, i) => {
+      // SearchBaseProcess resolves these names inside the solver model part.
+      searchSides[String(i)] = [relativeName(p.slave), relativeName(p.master)];
+    });
     const parameters: JsonObject = {
       model_part_name: modelPartName,
-      ...(key.formulation === "tie" ? { mesh_tying_model_part: indexed((p) => p.slave) } : { contact_model_part: indexed((p) => p.slave) }),
-      assume_master_slave: indexed((p) => p.master),
+      ...(key.formulation === "tie" ? { mesh_tying_model_part: searchSides } : { contact_model_part: searchSides }),
+      assume_master_slave: indexed((p) => p.slave),
     };
     if (frictional) {
       const coefficients: JsonObject = {};
@@ -211,7 +230,6 @@ export function applyContact(document: JsonObject, state: CaseState): { document
   if (!contact || contact.pairs.length === 0) return { document, warnings: [] };
   const solver = isObject(document.solver_settings) ? document.solver_settings : {};
   const modelPartName = String(solver.model_part_name ?? "Structure");
-  const dotted = (path: string): string => `${modelPartName}.${path.split("/").join(".")}`;
   const warnings: string[] = [];
 
   // Pairs that share the formulation and every process-level setting group into
@@ -224,9 +242,23 @@ export function applyContact(document: JsonObject, state: CaseState): { document
     else groups.push({ key, pairs: [pair] });
   }
 
-  const solverSettings: JsonObject = { ...solver, contact_settings: { mortar_type: mortarTypeOfGroup(groups[0].key, groups[0].pairs) } };
+  // Contact is a non-linear active-set problem: the contact solver's static
+  // branch builds a linear one-shot strategy unless analysis_type says
+  // non_linear. Keep the convergence fields the non-linear structural case
+  // writes when the authored form was linear.
+  const solverSettings: JsonObject = {
+    ...solver,
+    analysis_type: "non_linear",
+    contact_settings: { mortar_type: mortarTypeOfGroup(groups[0].key, groups[0].pairs) },
+  };
+  if (!("convergence_criterion" in solverSettings)) solverSettings.convergence_criterion = "residual_criterion";
+  if (!("residual_relative_tolerance" in solverSettings)) solverSettings.residual_relative_tolerance = 1e-4;
+  if (!("residual_absolute_tolerance" in solverSettings)) solverSettings.residual_absolute_tolerance = 1e-9;
+  if (!("displacement_relative_tolerance" in solverSettings)) solverSettings.displacement_relative_tolerance = 1e-4;
+  if (!("displacement_absolute_tolerance" in solverSettings)) solverSettings.displacement_absolute_tolerance = 1e-9;
+  if (!("max_iteration" in solverSettings)) solverSettings.max_iteration = 10;
   const processes = isObject(document.processes) ? { ...document.processes } : {};
-  processes.contact_process_list = groups.flatMap((g) => processEntry(g.key, g.pairs, modelPartName, dotted));
+  processes.contact_process_list = groups.flatMap((g) => processEntry(g.key, g.pairs, modelPartName));
   if (groups.length > 1) {
     warnings.push(
       `The case mixes contact formulations or settings (${groups.map((g) => g.key.formulation).join(", ")}); ` +

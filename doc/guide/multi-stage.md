@@ -50,4 +50,4 @@ Generate writes nothing and says why for: eigenvalue and harmonic analyses, the 
 
 ## What has been run
 
-Fluid cases were run against a local Kratos build: two monolithic stages, monolithic ↔ fractional step, monolithic → Stokes, a stage with its inlet inactive, checkpoints and the graceful stop. Structural and convection-diffusion stages have been checked against the Kratos sources only, not run.
+Fluid cases were run against a local Kratos build: two monolithic stages, monolithic ↔ fractional step, monolithic → Stokes, a stage with its inlet inactive, checkpoints and the graceful stop. Structural and convection-diffusion stages are verified through `scripts/verify-thermal/run.mjs`: a linear then non-linear structural sequence writes both folders with stage-labelled convergence records and matching tip displacement, a transient heat-up split across two convection-diffusion stages matches a single-stage reference frame for frame, and an assigned SubModelPart removed from the mesh is refused by the ordinary preflight assignment check.
