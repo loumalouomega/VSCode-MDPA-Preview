@@ -135,7 +135,7 @@ CONDITIONS = [
               process_template={
 
               },
-              help="Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (roadmap item 109); the layer's material row is written for you. The interface nodes are duplicated and the geometry grows by the layer thickness.", no_process=True),
+              help="Puts a thin layer between this part and the partner with equivalent conductivity k = thickness / resistance (former roadmap item 109); the layer's material row is written for you and its own nodes are tied to both parts by TEMPERATURE equality constraints.", no_process=True),
     condition("initialTemperature", "Initial temperature", list="initial_conditions_process_list", target="any",
               fields=[field("value", "Value [K]", "number", default=293.15, temporal=True, table=True),
                       field("constrained", "Fixed", "bool", default=False)],

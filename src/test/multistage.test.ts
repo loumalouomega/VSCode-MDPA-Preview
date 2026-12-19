@@ -11,6 +11,7 @@ import { structural } from "../problemtype/builtins/structural";
 import { fluid } from "../problemtype/builtins/fluid";
 import { potentialFlow } from "../problemtype/builtins/potentialFlow";
 import { parseCaseJson, serializeCase } from "../problemtype/caseFile";
+import { preflightCase } from "../problemtype/preflight";
 import { discoverOutputs, lastStageOutputFolder } from "../problemtype/outputDiscovery";
 import { convergenceRowText, parseConvergenceJsonl, summarizeConvergence } from "../problemtype/convergence";
 import {
@@ -308,6 +309,16 @@ test("every analysis_stage resolves to a class of the wrapper module, whatever t
     assert.ok(wrapper.includes(`class ${stageClassOf(path.split(".")[1])}(KKSSStageBase):\n    _kkss_stage = "${label}"`));
   }
   assert.ok(wrapper.includes('for _name in ["stage_1", "stage_2"]:'));
+});
+
+test("a SubModelPart removed from the mesh is refused by the ordinary assignment check", async () => {
+  const removed = MDPA.replace(/Begin SubModelPart Loaded[\s\S]*?End SubModelPart\s*/, "");
+  assert.equal(removed.includes("Begin SubModelPart Loaded"), false);
+  const report = await preflightCase(structural, parseMdpa(removed), state(), "beam", { quality: false });
+  assert.equal(report.ok, false);
+  const missing = report.findings.find((f) => f.severity === "error" && f.code === "smp-missing");
+  assert.ok(missing, "the ordinary assignment check names the missing SubModelPart");
+  assert.match(missing!.message, /SubModelPart "Loaded" is not in the mesh/);
 });
 
 test("stageLabels and stageOutputRows read the project file per stage (roadmap item 57 tail)", async () => {

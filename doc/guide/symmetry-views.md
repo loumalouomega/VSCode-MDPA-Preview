@@ -8,6 +8,8 @@ All three live in the **View ▾** menu and as command-line commands (`mirror`, 
 They are mutually exclusive, and Clip, Slice, Inspect, the Field panel and the timeline act on the expanded view.
 Picking a copy shows the id of the source entity it came from.
 
+Verified against real structural solves (`scripts/verify-symmetry/run.mjs`): a mirrored quarter plate matches the full-plate solve at all 81 shared nodes component by component (max difference 0, including the opposite-sign `Ux`), a revolved axisymmetric pipe keeps hoop-constant scalar fields (max difference 0) with zero hoop displacement and rotates displacement into radial/axial components, and every copy node maps back to its source node. The browser copy-pick check (`scripts/screenshots/check-mirror-view.mjs`) confirms a pick on a mirrored copy names its source node.
+
 ## Mirror
 
 Reflects the mesh about a plane.

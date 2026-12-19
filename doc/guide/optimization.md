@@ -4,8 +4,8 @@ The **Structural Optimization** problemtype writes a case for Kratos' [Optimizat
 
 The older ShapeOptimizationApplication is not targeted.
 
-::: warning Not solver-verified
-The documents follow the OptimizationApplication's defaults and test cases at Kratos master (read 2026-10-14), but this repository has no Kratos to run them against. Treat the first run as a check of the generated files. See the [roadmap](../roadmap) for what is still to be checked against a real run.
+::: info Solver-verified slice
+The documents follow the OptimizationApplication's defaults and test cases at Kratos master (read 2026-10-14). The shape control's mesh-moving analysis was exercised end-to-end against Kratos 10.4.4 through `scripts/verify-optimization-rom/run.mjs` (2026-12-19): two steepest-descent iterations lowered the mass objective from 3925 to 3576.084475 kg, the three design-field frames had no inverted element (worst shape ratio 0.8887), and the same step with design-surface-only motion inverted 6 elements in frame 2. Generation and the launch probe refuse a missing `MeshMovingApplication` by name only while that option is selected. Other optimization controls and options still await the acceptance runs tracked in [the roadmap](../roadmap) (item 18).
 :::
 
 ## Set up a case
@@ -40,7 +40,7 @@ A control is a design quantity the optimizer changes over a design region. Add a
 | Shape (vertex morphing) | `shape.vertex_morphing_shape_control` | node positions of the design surface, filtered (implicit Helmholtz or explicit vertex morphing), with optional damped parts and filter-based mesh motion |
 | Topology (SIMP) | `material.simp_control` | element densities of a volume region, interpolated between a list of materials (densities with increasing Young moduli) through a projection |
 
-Filter radii are in mesh length units. A shell thickness control needs exactly two physical thicknesses; filter-based mesh motion needs the implicit filter; a SIMP control needs at least two materials with as many Young moduli as densities, increasing with density. Two controls that change the same quantity on the same SubModelPart are refused. The shape control's **Mesh motion** can instead select *Mesh-moving analysis (structural similarity)* (roadmap item 77): interior nodes then move by a MeshMovingApplication solve (`mesh_motion_solver_settings` with the primal model part and a time step you set), and generation requires MeshMovingApplication only while that option is selected. Without it, larger shape changes tangle the interior mesh — item 46's mesh-quality series shows whether it helped.
+Filter radii are in mesh length units. A shell thickness control needs exactly two physical thicknesses; filter-based mesh motion needs the implicit filter; a SIMP control needs at least two materials with as many Young moduli as densities, increasing with density. Two controls that change the same quantity on the same SubModelPart are refused. The shape control's **Mesh motion** can instead select *Mesh-moving analysis (structural similarity)* (roadmap item 77): interior nodes then move by a MeshMovingApplication solve (`mesh_motion_solver_settings` with the primal model part and a time step you set), and generation requires MeshMovingApplication only while that option is selected. Without it, larger shape changes tangle the interior mesh; the acceptance run at the same 0.25 step finds 6 inverted elements with design-surface-only motion and none with the structural-similarity solve (worst relative shape quality 0.8887).
 
 ### Constraints
 

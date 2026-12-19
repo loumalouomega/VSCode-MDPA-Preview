@@ -114,21 +114,22 @@ test("thin layer fills the shared face with t/R conductivity cells", () => {
   assert.equal(layers[0].cells, 6);
   assert.ok(Math.abs(layers[0].conductivity - 10) < 1e-12);
 
-  // Four interface nodes duplicated, moved +t in x (into B).
-  assert.equal(out.nodeCount, model.nodeCount + 4);
-  const copyIds = new Set(layers.flatMap(() => []));
-  void copyIds;
+  // Four interface nodes duplicated into three coincident groups each: B's
+  // moved copies, the layer's bottom nodes (at A's interface) and the layer's
+  // top nodes (at B's copies), so no layer node shares conductivity with A/B.
+  assert.equal(out.nodeCount, model.nodeCount + 12);
   const layer = out.subModelParts.find((p) => p.name === "AContactLayer")!;
   assert.ok(layer);
   assert.equal(layer.elementIds.length, 6);
+  assert.ok([...layer.nodeIds].every((id) => id > 23), "the layer part carries only its own nodes");
   const layerBlock = out.blocks.find((b) => [...b.entityIds].some((id) => layer.elementIds.includes(id)))!;
   assert.equal(layerBlock.name, "Element3D4N");
 
-  // B's interface elements now reference the moved copies (x = 1.001); A's are untouched.
+  // B's interface elements reference its moved copies (x = 1.001); A's stay on
+  // the original interface nodes (x = 1); the layer has its own copies of both.
   const index = new Map<number, number>();
   out.nodeIds.forEach((id, i) => index.set(id, i));
-  const bTet = out.blocks[0].connectivity;
-  void bTet;
+  const xOf = (id: number): number => out.coords[index.get(id)! * 3];
   let aUntouched = true;
   const aBlock = out.blocks[0];
   for (let c = 0; c < 6; c++) {
@@ -137,17 +138,61 @@ test("thin layer fills the shared face with t/R conductivity cells", () => {
     }
   }
   assert.ok(aUntouched);
-  const copied = new Set<number>();
+  const layerNodes = new Set<number>();
   for (let c = 0; c < layerBlock.count; c++) {
+    for (let k = 0; k < 4; k++) layerNodes.add(layerBlock.connectivity[c * 4 + k]);
+  }
+  assert.equal(layerNodes.size, 8);
+  const layerBottom = [...layerNodes].filter((id) => Math.abs(xOf(id) - 1) < 1e-6);
+  const layerTop = [...layerNodes].filter((id) => Math.abs(xOf(id) - 1.001) < 1e-6);
+  assert.equal(layerBottom.length, 4);
+  assert.equal(layerTop.length, 4);
+  for (const id of layerNodes) assert.ok(id > 23, `layer node ${id} is its own copy`);
+  const bBlock = out.blocks[0];
+  const bInterface = new Set<number>();
+  for (let c = 0; c < bBlock.count; c++) {
+    if (bBlock.entityIds[c] < 101) continue;
     for (let k = 0; k < 4; k++) {
-      const id = layerBlock.connectivity[c * 4 + k];
-      if (id > 23) copied.add(id);
+      const id = bBlock.connectivity[c * 4 + k];
+      if (Math.abs(xOf(id) - 1.001) < 1e-6) bInterface.add(id);
     }
   }
-  assert.equal(copied.size, 4);
-  for (const id of copied) {
-    const i = index.get(id)!;
-    assert.ok(Math.abs(out.coords[i * 3] - 1.001) < 1e-6, `copy ${id} at x=${out.coords[i * 3]}`);
+  assert.equal(bInterface.size, 4);
+  assert.ok([...bInterface].every((id) => id > 23 && !layerNodes.has(id)), "B copies and layer top nodes are distinct");
+
+  // The layer's nodes are tied to A's interface and B's copies by TEMPERATURE
+  // equality constraints (one pair per interface node on each side).
+  const blocks = out.constraints ?? [];
+  assert.equal(blocks.length, 1);
+  assert.deepEqual(blocks[0].variables, ["TEMPERATURE", "TEMPERATURE"]);
+  assert.equal(blocks[0].rows.length, 8);
+  const pairs = new Map<number, number>();
+  for (const row of blocks[0].rows) {
+    assert.equal(row.kind, "linear");
+    if (row.kind !== "linear") continue;
+    assert.deepEqual(row.weights, [1]);
+    assert.equal(row.constant, 0);
+    assert.equal(row.slaveIds.length, 1);
+    assert.equal(row.masterIds.length, 1);
+    pairs.set(row.slaveIds[0], row.masterIds[0]);
+  }
+  for (const bottom of layerBottom) {
+    const master = pairs.get(bottom)!;
+    assert.ok(master !== undefined && master <= 14, "layer bottom ties to an A interface node");
+    for (const axis of [0, 1, 2]) {
+      const i = index.get(bottom)!;
+      const j = index.get(master)!;
+      assert.ok(Math.abs(out.coords[i * 3 + axis] - out.coords[j * 3 + axis]) < 1e-6, "coincident bottom tie");
+    }
+  }
+  for (const top of layerTop) {
+    const master = pairs.get(top)!;
+    assert.ok(bInterface.has(master), "layer top ties to B's moved interface copy");
+    for (const axis of [0, 1, 2]) {
+      const i = index.get(top)!;
+      const j = index.get(master)!;
+      assert.ok(Math.abs(out.coords[i * 3 + axis] - out.coords[j * 3 + axis]) < 1e-6, "coincident top tie");
+    }
   }
 
   // Layer volume = shared area (1) * thickness.
@@ -166,6 +211,92 @@ test("thin layer fills the shared face with t/R conductivity cells", () => {
     );
   }
   assert.ok(Math.abs(volume - 0.001) < 1e-6, `layer volume ${volume}`);
+});
+
+const TWO_D = `Begin Properties 0
+End Properties
+Begin Nodes
+1 0 0 0
+2 1 0 0
+3 1 1 0
+4 0 1 0
+5 2 0 0
+6 2 1 0
+End Nodes
+Begin Elements Element2D4N
+1 0 1 2 3 4
+2 0 2 5 6 3
+End Elements
+Begin SubModelPart A
+  Begin SubModelPartNodes
+  1
+  2
+  3
+  4
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  1
+  End SubModelPartElements
+End SubModelPart
+Begin SubModelPart B
+  Begin SubModelPartNodes
+  2
+  3
+  5
+  6
+  End SubModelPartNodes
+  Begin SubModelPartElements
+  2
+  End SubModelPartElements
+End SubModelPart
+`;
+
+test("2D thin layer extrudes the shared edge into its own nodes tied to A and B", () => {
+  const model = parseMdpa(TWO_D);
+  const { model: out, layers } = emitContactLayers(model, [{ smpPath: "A", partnerPath: "B", thickness: 0.001, resistance: 0.0001, domainSize: 2 }]);
+  assert.equal(layers[0].faces, 1);
+  assert.equal(layers[0].cells, 1);
+  // Two shared edge nodes × three coincident groups -> six new nodes.
+  assert.equal(out.nodeCount, model.nodeCount + 6);
+  const layer = out.subModelParts.find((p) => p.name === "AContactLayer")!;
+  assert.ok([...layer.nodeIds].every((id) => id > 6), "the layer part carries only its own nodes");
+  const block = out.blocks.find((b) => b.name === "Element2D4N" && [...b.entityIds].some((id) => layer.elementIds.includes(id)))!;
+  assert.ok(block, "the 2D layer is emitted as Element2D4N quads");
+  const index = new Map<number, number>();
+  out.nodeIds.forEach((id, i) => index.set(id, i));
+  const xOf = (id: number): number => out.coords[index.get(id)! * 3];
+  const yOf = (id: number): number => out.coords[index.get(id)! * 3 + 1];
+  const layerNodes = [...new Set([...block.connectivity])];
+  assert.equal(layerNodes.length, 4);
+  const bottom = layerNodes.filter((id) => Math.abs(xOf(id) - 1) < 1e-6);
+  const top = layerNodes.filter((id) => Math.abs(xOf(id) - 1.001) < 1e-6);
+  assert.equal(bottom.length, 2);
+  assert.equal(top.length, 2);
+  // The 2D edge's into-B normal is +x, so the copies move by the thickness,
+  // never collapsing onto the interface plane.
+  for (const id of top) assert.ok(Math.abs(xOf(id) - 1.001) < 1e-6, `layer top ${id} at x=${xOf(id)}`);
+  // Layer quad area = shared edge length (1) × thickness (0.001).
+  const corners = [...block.connectivity].map((id) => [xOf(id), yOf(id)] as [number, number]);
+  let area = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = corners[i], b = corners[(i + 1) % 4];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  // Coordinates are stored as Float32, so compare with float tolerance; the
+  // emitted quad is positively oriented.
+  assert.ok(area > 0, "layer quad is positively oriented");
+  assert.ok(Math.abs(area / 2 - 0.001) < 1e-6, `layer area ${area / 2}`);
+  const constraints = out.constraints ?? [];
+  assert.equal(constraints.length, 1);
+  assert.deepEqual(constraints[0].variables, ["TEMPERATURE", "TEMPERATURE"]);
+  assert.equal(constraints[0].rows.length, 4);
+  for (const row of constraints[0].rows) {
+    assert.equal(row.kind, "linear");
+    if (row.kind !== "linear") continue;
+    assert.deepEqual(row.weights, [1]);
+    assert.equal(row.slaveIds.length, 1);
+    assert.equal(row.masterIds.length, 1);
+  }
 });
 
 test("refusals name the pair", () => {

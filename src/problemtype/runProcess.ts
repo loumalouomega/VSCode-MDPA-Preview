@@ -423,6 +423,20 @@ export function stopRungFromOutcome(
  * into the deliberately hedged `detached` status rather than `running`.
  */
 export function isPidAlive(pid: number): boolean {
+  // A zombie still answers signal 0 but is dead; on Linux /proc/<pid>/stat
+  // reports state "Z". Treating it as live leaves a killed terminal run stuck
+  // at `running` forever when its process was not reaped yet.
+  if (process.platform === "linux" && Number.isInteger(pid) && pid > 0) {
+    try {
+      const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const after = text.lastIndexOf(")") >= 0 ? text.slice(text.lastIndexOf(")") + 1).trim().split(/\s+/) : [];
+      if (after[0] === "Z" || after[0] === "X" || after[0] === "x") return false;
+    } catch (err) {
+      // /proc is authoritative when it says the pid is gone; any other read
+      // failure (restricted /proc) falls through to the signal-0 probe.
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    }
+  }
   try {
     process.kill(pid, 0);
     return true;

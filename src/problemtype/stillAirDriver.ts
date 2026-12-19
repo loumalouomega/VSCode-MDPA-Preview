@@ -116,7 +116,7 @@ class StillAirProcess(KratosMultiphysics.Process):
             else:
                 cls = "horizontal"  # resolved per step from the temperature sign
                 char = area / perimeter
-            props = cond.GetProperties()
+            props = cond.Properties
             self.groups.setdefault(props.Id, {"props": props, "faces": []})["faces"].append((area, char, cls, tilt, nrm, up))
         return g
 
@@ -161,6 +161,6 @@ class StillAirProcess(KratosMultiphysics.Process):
 
 
 def Factory(settings, model):
-    return StillAirProcess(model, settings)
+    return StillAirProcess(model, settings["Parameters"])
 `;
 }

@@ -52,4 +52,4 @@ Generate no escribe nada y dice por qué para: análisis de autovalores y armón
 
 ## Qué se ha ejecutado
 
-Los casos fluidos se ejecutaron contra una build local de Kratos: dos etapas monolíticas, monolítico ↔ paso fraccionario, monolítico → Stokes, una etapa con su entrada inactiva, checkpoints y la parada elegante. Las etapas estructural y convección-difusión se han comprobado solo contra las fuentes de Kratos, no ejecutado.
+Los casos fluidos se ejecutaron contra una build local de Kratos: dos etapas monolíticas, monolítico ↔ paso fraccionario, monolítico → Stokes, una etapa con su entrada inactiva, checkpoints y la parada elegante. Las etapas estructural y convección-difusión están verificadas mediante `scripts/verify-thermal/run.mjs`: una secuencia estructural lineal y luego no lineal escribe ambas carpetas con registros de convergencia etiquetados por etapa y desplazamiento en la punta coincidente, un calentamiento transitorio dividido en dos etapas de convección-difusión coincide fotograma a fotograma con una referencia de una sola etapa, y un SubModelPart asignado eliminado de la malla se rechaza por la comprobación ordinaria de asignación del preflight.
