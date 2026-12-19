@@ -140,7 +140,95 @@ function fieldValue(field: FieldData, row: number, component: number): number | 
 }
 
 /** Pure comparison over two parsed models. */
+export interface PredictionCompareSample {
+  entityId: number;
+  status: "matched" | "missing-predicted" | "nonfinite";
+  reference: (number | null)[];
+  predicted: (number | null)[];
+  error: (number | null)[];
+}
+
+export interface PredictionCompareKernelOutput {
+  matchedEntities: number;
+  finitePairs: number;
+  missingPredictedEntities: number;
+  extraPredictedEntities: number;
+  nonFinitePairs: number;
+  sumError: number;
+  sumAbsError: number;
+  maxAbsError: number;
+  sumErrorSq: number;
+  sumRefSq: number;
+  sumRef: number;
+  sumRefSqDev: number;
+  samples: PredictionCompareSample[];
+}
+
+/** Runtime-agnostic prediction-comparison kernel seam (roadmap item 87 follow-up). */
+export interface PredictionCompareKernel {
+  comparePredictionData(referenceField: FieldData, predictedField: FieldData, components: number, limit: number): PredictionCompareKernelOutput;
+}
+
+type PredictionSpec = { variable: string; predictedVariable?: string; kind?: FieldBlockKind; referencePath?: string; predictedPath?: string; limit?: number; predictedMeta?: { convertedFromCompanionFormat?: string; companionWarnings?: string[] } };
+
 export function comparePredictionModels(
+  reference: MdpaModel, predicted: MdpaModel,
+  spec: PredictionSpec,
+  kernel?: PredictionCompareKernel
+): PredictedComparison {
+  if (!kernel) return comparePredictionModelsTs(reference, predicted, spec);
+  const kind = spec.kind ?? "Nodal";
+  if (!["Nodal", "Elemental", "Conditional"].includes(kind)) throw new Error("Prediction comparison kind must be Nodal, Elemental or Conditional.");
+  const predictedVariable = spec.predictedVariable ?? `${spec.variable}_pred`;
+  const referenceField = findField(reference, kind, spec.variable, "Reference model");
+  const predictedField = findField(predicted, kind, predictedVariable, "Predicted model");
+  if (referenceField.components !== predictedField.components) {
+    throw new Error(`Field component mismatch: reference ${spec.variable} has ${referenceField.components}, predicted ${predictedVariable} has ${predictedField.components}.`);
+  }
+  const components = referenceField.components;
+  const limit = Math.min(10000, Math.max(1, Math.floor(spec.limit ?? 100)));
+  const out = kernel.comparePredictionData(referenceField, predictedField, components, limit);
+  const { matchedEntities, finitePairs, missingPredictedEntities, extraPredictedEntities, nonFinitePairs, sumError, sumAbsError, maxAbsError, sumErrorSq, sumRefSq, sumRefSqDev, samples } = out;
+  const diagnostics: string[] = [];
+  if (matchedEntities === 0) diagnostics.push("No entity IDs matched between the reference and predicted fields; no metrics are claimed.");
+  if (missingPredictedEntities) diagnostics.push(`${missingPredictedEntities} reference entities have no predicted value; they are gaps, not zeros.`);
+  if (extraPredictedEntities) diagnostics.push(`${extraPredictedEntities} predicted entities are absent from the reference field; they are excluded.`);
+  if (nonFinitePairs) diagnostics.push(`${nonFinitePairs} non-finite component values are gaps, not zeros.`);
+  if (finitePairs && !(sumRefSqDev > 0)) diagnostics.push("R² is undefined because the reference values are constant; report null instead of an arbitrary score.");
+  if (finitePairs && !(sumRefSq > 0)) diagnostics.push("Relative L2 is undefined because the reference norm is zero; report null.");
+  const comparable = matchedEntities > 0 && finitePairs > 0;
+  const metrics: ComparisonMetrics | null = finitePairs ? {
+    matchedEntities, finitePairs, missingPredictedEntities, extraPredictedEntities, nonFinitePairs,
+    bias: sumError / finitePairs,
+    mae: sumAbsError / finitePairs,
+    rmse: Math.sqrt(sumErrorSq / finitePairs),
+    maxAbsError,
+    relativeL2: sumRefSq > 0 ? Math.sqrt(sumErrorSq / sumRefSq) : null,
+    r2: sumRefSqDev > 0 ? 1 - sumErrorSq / sumRefSqDev : null,
+  } : null;
+  return {
+    comparison: {
+      comparable, ...(comparable ? {} : { reason: matchedEntities === 0 ? "No matched entities between reference and predicted fields." : "No finite matched values between reference and predicted fields." }),
+      metrics, diagnostics,
+    },
+    reference: { path: spec.referencePath ?? "", variable: spec.variable, kind, components, association: "solver-output", label: "solver output reference" },
+    predicted: {
+      path: spec.predictedPath ?? "", variable: predictedVariable, kind, components, association: "predicted",
+      label: "predicted field (separate source; not solver output)",
+      ...(spec.predictedMeta?.convertedFromCompanionFormat ? { convertedFromCompanionFormat: spec.predictedMeta.convertedFromCompanionFormat } : {}),
+      ...(spec.predictedMeta?.companionWarnings?.length ? { companionWarnings: spec.predictedMeta.companionWarnings } : {}),
+    },
+    models: {
+      reference: metadata(spec.referencePath ?? "", reference, ""),
+      predicted: metadata(spec.predictedPath ?? "", predicted, ""),
+    },
+    labelled: { reference: "solver-output reference", predicted: "predicted field, not solver output" },
+    samples,
+    jsonLimit: limit,
+  };
+}
+
+export function comparePredictionModelsTs(
   reference: MdpaModel, predicted: MdpaModel,
   spec: { variable: string; predictedVariable?: string; kind?: FieldBlockKind; referencePath?: string; predictedPath?: string; limit?: number; predictedMeta?: { convertedFromCompanionFormat?: string; companionWarnings?: string[] } }
 ): PredictedComparison {
@@ -252,7 +340,7 @@ export async function comparePredictedField(args: {
   kind?: FieldBlockKind;
   limit?: number;
   companionPython?: string;
-}, execution: { signal?: AbortSignal } = {}): Promise<PredictedComparison> {
+}, execution: { signal?: AbortSignal; kernel?: PredictionCompareKernel } = {}): Promise<PredictedComparison> {
   if (!args.path?.trim() || !args.predictedPath?.trim()) throw new Error("Compare prediction needs both a reference path and a predictedPath.");
   if (!args.variable?.trim()) throw new Error("Compare prediction needs the reference `variable`.");
   const referencePath = path.resolve(args.path);
@@ -297,7 +385,7 @@ export async function comparePredictedField(args: {
     predictedPath: actualPredictedPath,
     limit: args.limit,
     predictedMeta,
-  });
+  }, execution.kernel);
   const [refRev, predRev] = await Promise.all([artifactRevision(referencePath), artifactRevision(predictedPath)]);
   result.models.reference = metadata(referencePath, referenceModel, refRev.revision, refRev.bytes);
   result.models.predicted = metadata(predictedPath, predictedModel, predRev.revision, predRev.bytes);

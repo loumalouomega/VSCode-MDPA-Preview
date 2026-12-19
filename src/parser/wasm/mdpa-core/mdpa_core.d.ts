@@ -44,6 +44,31 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmFlowBalance {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(role: number, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[]): void;
+    dimension(): number;
+    errorMessage(): string;
+    excludedMeasure(): number;
+    finish(): void;
+    incomplete(): boolean;
+    measure(): number;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    reportJson(): string;
+    sampleConditionIds(): Int32Array;
+    sampleCount(): number;
+    sampleNodes(): Int32Array;
+    sampleNormals(): Float64Array;
+    samplePositions(): Float64Array;
+    sampleShape(): Float64Array;
+    sampleWeights(): Float64Array;
+    setPolyhedra(count: number, nodes: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], child_offsets: Int32Array | number[], child_ids: Int32Array | number[]): void;
+    warningsJson(): string;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
@@ -327,6 +352,13 @@ export class WasmPolyhedronDecompose {
     skippedRows(): number;
     tetRow(): Int32Array;
     tets(): Int32Array;
+}
+
+export class WasmPredictionCompare {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(components: number, limit: number, ref_ids: Int32Array | number[], ref_values: Float64Array | number[], pred_ids: Int32Array | number[], pred_values: Float64Array | number[]);
+    resultJson(): string;
 }
 
 /**

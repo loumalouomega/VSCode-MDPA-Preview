@@ -100,7 +100,7 @@ import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPoints
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
 import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
-import { comparePredictedField } from "../parser/predictedField";
+import { comparePredictedField } from "../parser/predictedFieldHost";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
@@ -201,7 +201,7 @@ import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } 
 import { computeMeshSize } from "../parser/meshGeometryHost";
 import { watertightReport } from "../parser/watertight";
 import { integrateFields } from "../parser/fieldIntegrate";
-import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalance";
+import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalanceHost";
 import { flowBalanceToCsv, flowSeriesToCsv } from "../parser/analysisExport";
 import { defaultSphereRadius, sphereStats } from "../parser/sphereElements";
 import { PropertySet } from "../parser/propertiesParser";

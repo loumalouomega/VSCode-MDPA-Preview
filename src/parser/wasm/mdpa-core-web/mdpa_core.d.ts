@@ -44,6 +44,31 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmFlowBalance {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(role: number, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(index: number, element_ids: Int32Array | number[], condition_ids: Int32Array | number[]): void;
+    dimension(): number;
+    errorMessage(): string;
+    excludedMeasure(): number;
+    finish(): void;
+    incomplete(): boolean;
+    measure(): number;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    reportJson(): string;
+    sampleConditionIds(): Int32Array;
+    sampleCount(): number;
+    sampleNodes(): Int32Array;
+    sampleNormals(): Float64Array;
+    samplePositions(): Float64Array;
+    sampleShape(): Float64Array;
+    sampleWeights(): Float64Array;
+    setPolyhedra(count: number, nodes: Int32Array | number[], face_offsets: Int32Array | number[], cell_offsets: Int32Array | number[], child_offsets: Int32Array | number[], child_ids: Int32Array | number[]): void;
+    warningsJson(): string;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
@@ -329,6 +354,13 @@ export class WasmPolyhedronDecompose {
     tets(): Int32Array;
 }
 
+export class WasmPredictionCompare {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(components: number, limit: number, ref_ids: Int32Array | number[], ref_values: Float64Array | number[], pred_ids: Int32Array | number[], pred_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 /**
  * Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
  */
@@ -567,6 +599,7 @@ export interface InitOutput {
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
@@ -586,6 +619,7 @@ export interface InitOutput {
     readonly __wbg_wasmplanecut_free: (a: number, b: number) => void;
     readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
+    readonly __wbg_wasmpredictioncompare_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
@@ -629,6 +663,26 @@ export interface InitOutput {
     readonly wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
     readonly wasmdisplaybuilder_verts: (a: number) => any;
+    readonly wasmflowbalance_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmflowbalance_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmflowbalance_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmflowbalance_dimension: (a: number) => number;
+    readonly wasmflowbalance_errorMessage: (a: number) => [number, number];
+    readonly wasmflowbalance_excludedMeasure: (a: number) => number;
+    readonly wasmflowbalance_finish: (a: number) => void;
+    readonly wasmflowbalance_incomplete: (a: number) => number;
+    readonly wasmflowbalance_measure: (a: number) => number;
+    readonly wasmflowbalance_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmflowbalance_reportJson: (a: number) => [number, number];
+    readonly wasmflowbalance_sampleConditionIds: (a: number) => any;
+    readonly wasmflowbalance_sampleCount: (a: number) => number;
+    readonly wasmflowbalance_sampleNodes: (a: number) => any;
+    readonly wasmflowbalance_sampleNormals: (a: number) => any;
+    readonly wasmflowbalance_samplePositions: (a: number) => any;
+    readonly wasmflowbalance_sampleShape: (a: number) => any;
+    readonly wasmflowbalance_sampleWeights: (a: number) => any;
+    readonly wasmflowbalance_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmflowbalance_warningsJson: (a: number) => [number, number];
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;
@@ -748,6 +802,8 @@ export interface InitOutput {
     readonly wasmpolyhedrondecompose_skippedRows: (a: number) => number;
     readonly wasmpolyhedrondecompose_tetRow: (a: number) => any;
     readonly wasmpolyhedrondecompose_tets: (a: number) => any;
+    readonly wasmpredictioncompare_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly wasmpredictioncompare_resultJson: (a: number) => [number, number];
     readonly wasmquadraticbuilder_convertBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly wasmquadraticbuilder_midCoords: (a: number) => any;
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;

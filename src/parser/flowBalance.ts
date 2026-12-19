@@ -338,7 +338,7 @@ const hasVolume = (model: MdpaModel): boolean => model.blocks.some((b) => b.kind
  * Linear triangles use a degree-two rule (moments multiply position by pressure).
  * Lines use two-point Gauss quadrature. Higher-order corners are disclosed.
  * Scalar means/integrals need no normal, so orientation can be omitted. */
-export function boundaryQuadrature(model: MdpaModel, partPath: string, orientation?: FlowOrientation, revolveAbout?: RevolveAxis): {
+export function boundaryQuadratureTs(model: MdpaModel, partPath: string, orientation?: FlowOrientation, revolveAbout?: RevolveAxis): {
   dimension: 2 | 3; measure: number; excludedMeasure: number; warnings: string[];
   incomplete: boolean;
   samples: { conditionId: number; nodeIds: number[]; shape: number[]; position: [number, number, number]; normal: [number, number, number]; weight: number }[];
@@ -356,7 +356,38 @@ export function boundaryQuadrature(model: MdpaModel, partPath: string, orientati
   return quadratureFromFacets(model, found.facets, dimension, orientation, adj, found.higherOrder, missing.length, revolveAbout);
 }
 
-type BoundaryQuadrature = ReturnType<typeof boundaryQuadrature>;
+export interface QuadratureSample {
+  conditionId: number;
+  nodeIds: number[];
+  shape: number[];
+  position: [number, number, number];
+  normal: [number, number, number];
+  weight: number;
+}
+
+export interface BoundaryQuadrature {
+  dimension: 2 | 3;
+  measure: number;
+  excludedMeasure: number;
+  warnings: string[];
+  incomplete: boolean;
+  samples: QuadratureSample[];
+}
+
+/** Runtime-agnostic quadrature kernel seam (roadmap item 87 follow-up). */
+export interface FlowQuadratureKernel {
+  boundaryQuadrature?(
+    model: MdpaModel,
+    partPath: string,
+    orientation: FlowOrientation | undefined,
+    revolveAbout: RevolveAxis | undefined
+  ): BoundaryQuadrature;
+  exteriorQuadrature?(
+    model: MdpaModel,
+    partPath: string | undefined,
+    opts: { interface?: "exclude" | "region" }
+  ): BoundaryQuadrature;
+}
 
 /** In-plane axis of an explicit revolution (roadmap item 44). */
 export type RevolveAxis = "x" | "y";
@@ -440,7 +471,7 @@ function quadratureFromFacets(
  * outward from the owning element (centroid rule, as `boundaryQuadrature`).
  * `partPath` undefined = every Element of the mesh.
  */
-export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { interface?: "exclude" | "region" } = {}): BoundaryQuadrature {
+export function exteriorQuadratureTs(model: MdpaModel, partPath?: string, opts: { interface?: "exclude" | "region" } = {}): BoundaryQuadrature {
   const includeInterface = opts.interface === "region";
   let region: Set<number> | undefined;
   if (partPath) {
@@ -590,7 +621,31 @@ export function exteriorQuadrature(model: MdpaModel, partPath?: string, opts: { 
  * density. Everything the mesh merely cannot answer becomes a `null` with a
  * warning instead.
  */
-export function flowBalance(model: MdpaModel, spec: FlowBalanceSpec): FlowBalance {
+/** Shared read-only boundary quadrature for pressure loads, moments and flux. */
+export function boundaryQuadrature(
+  model: MdpaModel,
+  partPath: string,
+  orientation?: FlowOrientation,
+  revolveAbout?: RevolveAxis,
+  kernel?: FlowQuadratureKernel
+): BoundaryQuadrature {
+  return kernel?.boundaryQuadrature
+    ? kernel.boundaryQuadrature(model, partPath, orientation, revolveAbout)
+    : boundaryQuadratureTs(model, partPath, orientation, revolveAbout);
+}
+
+export function exteriorQuadrature(
+  model: MdpaModel,
+  partPath?: string,
+  opts: { interface?: "exclude" | "region" } = {},
+  kernel?: FlowQuadratureKernel
+): BoundaryQuadrature {
+  return kernel?.exteriorQuadrature
+    ? kernel.exteriorQuadrature(model, partPath, opts)
+    : exteriorQuadratureTs(model, partPath, opts);
+}
+
+export function flowBalanceTs(model: MdpaModel, spec: FlowBalanceSpec): FlowBalance {
   if (!spec.sections?.length) throw new Error("Give at least one section (a SubModelPart of Conditions).");
   if (spec.density !== undefined && !(Number.isFinite(spec.density) && spec.density > 0)) {
     throw new Error("density must be a finite positive number; it is never inferred.");
@@ -962,7 +1017,8 @@ export interface FlowSeries {
 export async function flowBalanceSeries(
   steps: SeriesStep[],
   spec: FlowBalanceSpec,
-  opts: { signal?: AbortSignal; onProgress?(done: number, total: number, label: string): void } = {}
+  opts: { signal?: AbortSignal; onProgress?(done: number, total: number, label: string): void } = {},
+  run: (model: MdpaModel, spec: FlowBalanceSpec) => FlowBalance = flowBalance
 ): Promise<FlowSeries> {
   const rows: FlowSeriesRow[] = [];
   let cancelled = false;
@@ -974,7 +1030,7 @@ export async function flowBalanceSeries(
     const step = steps[i];
     opts.onProgress?.(i, steps.length, step.label);
     try {
-      rows.push({ label: step.label, frameIndex: step.frameIndex, result: flowBalance(await step.load(opts.signal), spec) });
+      rows.push({ label: step.label, frameIndex: step.frameIndex, result: run(await step.load(opts.signal), spec) });
     } catch (err) {
       if (opts.signal?.aborted && err instanceof Error && err.message === "cancelled") {
         cancelled = true;
@@ -997,4 +1053,238 @@ export function describeFlowBalance(r: FlowBalance): string {
   if (r.pressureConversion && r.pressureConversion.drop !== null) text += ` (${r.pressureConversion.drop.toPrecision(5)} Pa)`;
   if (r.dimension === 2) text += r.revolvedAbout ? `. Revolved about ${r.revolvedAbout}: volumetric rate.` : ". 2D: per unit depth.";
   return text;
+}
+
+/** Resolved flow-balance inputs shared by the WASM numeric kernel and the TS oracle. */
+export interface ResolvedFlowBalanceInputs {
+  orientation: FlowOrientation;
+  revolveAbout?: RevolveAxis;
+  velocity?: FieldData;
+  pressure?: FieldData;
+  sections: { partPath: string; name: string }[];
+}
+
+export interface FlowBalanceSectionCore {
+  facets: number;
+  area: number;
+  degenerate: number;
+  unoriented: number;
+  internal: number;
+  nonManifold: number;
+  fluxArea: number;
+  fluxUncoveredArea: number;
+  flux: number | null;
+  pressureArea: number;
+  pressureUncoveredArea: number;
+  meanPressure: number | null;
+  higherOrder: string[];
+}
+
+export interface FlowBalanceCore {
+  dimension: 2 | 3;
+  sections: FlowBalanceSectionCore[];
+}
+
+/** Runtime-agnostic flow-balance numeric kernel seam (roadmap item 87 follow-up). */
+export interface FlowBalanceKernel {
+  computeFlowBalance(model: MdpaModel, resolved: ResolvedFlowBalanceInputs): FlowBalanceCore;
+}
+
+export function flowBalance(
+  model: MdpaModel,
+  spec: FlowBalanceSpec,
+  kernel?: FlowBalanceKernel
+): FlowBalance {
+  if (!kernel) return flowBalanceTs(model, spec);
+  if (!spec.sections?.length) throw new Error("Give at least one section (a SubModelPart of Conditions).");
+  if (spec.density !== undefined && !(Number.isFinite(spec.density) && spec.density > 0)) {
+    throw new Error("density must be a finite positive number; it is never inferred.");
+  }
+  if (spec.pressureDensity !== undefined && !(Number.isFinite(spec.pressureDensity) && spec.pressureDensity > 0)) {
+    throw new Error("pressureDensity must be a finite positive number (kg/m³); it is never inferred.");
+  }
+  if (spec.pressureReference !== undefined && spec.pressureReference !== "gauge" && spec.pressureReference !== "absolute") {
+    throw new Error(`pressureReference must be "gauge" or "absolute", not "${spec.pressureReference}".`);
+  }
+  const velocityName = spec.velocity === null ? null : spec.velocity ?? FLOW_DEFAULT_VELOCITY;
+  const pressureName = spec.pressure === null ? null : spec.pressure ?? FLOW_DEFAULT_PRESSURE;
+  const orientation = spec.orientation ?? "outward";
+  const warnings: string[] = [];
+  const explicitV = spec.velocity !== undefined && spec.velocity !== null;
+  const explicitP = spec.pressure !== undefined && spec.pressure !== null;
+  let vField: FieldData | undefined;
+  let pField: FieldData | undefined;
+  if (velocityName) {
+    try {
+      vField = nodalField(model, velocityName, "vector");
+    } catch (e) {
+      if (explicitV) throw e;
+      warnings.push(`No flux: ${(e as Error).message}`);
+    }
+  }
+  if (pressureName) {
+    try {
+      pField = nodalField(model, pressureName, "scalar");
+    } catch (e) {
+      if (explicitP) throw e;
+      warnings.push(`No pressure: ${(e as Error).message}`);
+    }
+  }
+  if (spec.density !== undefined && !vField) warnings.push("A density was given but there is no velocity field, so no mass flux is reported.");
+  if (spec.pressureDensity !== undefined && !pField) warnings.push("A pressureDensity was given but there is no pressure field, so no Pa conversion is reported.");
+
+  const dimension: 2 | 3 = hasVolume(model) ? 3 : 2;
+  if (spec.revolveAbout) {
+    if (dimension === 3) throw new Error("Revolved flow balance needs a planar r-z (xy) mesh; this mesh has volume Elements.");
+    if (spec.revolveAbout !== "x" && spec.revolveAbout !== "y") throw new Error('The revolution axis must be "x" or "y" (an in-plane axis).');
+    if (Math.abs(model.bounds.max[2] - model.bounds.min[2]) > 1e-9 * Math.max(1, Math.hypot(model.bounds.max[0] - model.bounds.min[0], model.bounds.max[1] - model.bounds.min[1]))) throw new Error("Revolved flow balance needs a planar mesh in the xy plane.");
+  }
+  const resolved = spec.sections.map((s) => {
+    const part = findSubModelPart(model, s.part);
+    if (!part) {
+      const paths = listPaths(model);
+      throw new Error(`No SubModelPart "${s.part}".` + (paths.length ? ` Available: ${paths.slice(0, 20).join(", ")}${paths.length > 20 ? ", …" : ""}.` : " The mesh has no SubModelParts."));
+    }
+    const ids = collectConditionIds(part);
+    return { spec: s, ids, name: s.name?.trim() || s.part };
+  });
+  const names = new Set<string>();
+  for (const r of resolved) {
+    if (names.has(r.name)) throw new Error(`Section name "${r.name}" is used twice; give each section its own name.`);
+    names.add(r.name);
+  }
+  for (let i = 0; i < resolved.length; i++) {
+    for (let j = i + 1; j < resolved.length; j++) {
+      const shared = [...resolved[i].ids].filter((id) => resolved[j].ids.has(id)).length;
+      if (shared > 0) {
+        warnings.push(`Sections "${resolved[i].spec.name ?? resolved[i].spec.part}" and "${resolved[j].spec.name ?? resolved[j].spec.part}" share ${shared} Condition id${shared === 1 ? "" : "s"}; the net flux counts them twice.`);
+      }
+    }
+  }
+  const core = kernel.computeFlowBalance(model, {
+    orientation,
+    ...(spec.revolveAbout ? { revolveAbout: spec.revolveAbout } : {}),
+    ...(vField ? { velocity: vField } : {}),
+    ...(pField ? { pressure: pField } : {}),
+    sections: resolved.map((r) => ({ partPath: r.spec.part, name: r.name })),
+  });
+  const sections: FlowSection[] = core.sections.map((c, idx) => {
+    const r = resolved[idx];
+    const name = r.name;
+    const sec: FlowSection = {
+      name,
+      part: r.spec.part,
+      facets: c.facets,
+      area: c.area,
+      degenerate: c.degenerate,
+      unoriented: c.unoriented,
+      internal: c.internal,
+      nonManifold: c.nonManifold,
+      fluxArea: c.fluxArea,
+      fluxUncoveredArea: c.fluxUncoveredArea,
+      flux: c.flux,
+      massFlux: c.flux !== null && spec.density !== undefined ? spec.density * c.flux : null,
+      meanPressure: c.meanPressure,
+      pressureArea: c.pressureArea,
+      pressureUncoveredArea: c.pressureUncoveredArea,
+    };
+    if (sec.facets === 0) warnings.push(`Section "${name}" holds no ${dimension === 3 ? "surface" : "line"} Conditions.`);
+    if (sec.unoriented > 0) warnings.push(`Section "${name}": ${sec.unoriented} facet${sec.unoriented === 1 ? " has" : "s have"} no adjacent Element and could not be oriented outward; excluded (use orientation "winding" to trust the file's node order).`);
+    if (sec.internal > 0) warnings.push(`Section "${name}": ${sec.internal} facet${sec.internal === 1 ? " is" : "s are"} shared by two Elements (internal, not boundary) and excluded.`);
+    if (sec.nonManifold > 0) warnings.push(`Section "${name}": ${sec.nonManifold} facet${sec.nonManifold === 1 ? " is" : "s are"} shared by three or more Elements (non-manifold; no side can be chosen) and excluded.`);
+    if (sec.fluxUncoveredArea > 0) warnings.push(`Section "${name}": ${((100 * sec.fluxUncoveredArea) / (sec.fluxArea + sec.fluxUncoveredArea)).toPrecision(3)}% of the area has no velocity at a corner and is not in the flux.`);
+    if (sec.pressureUncoveredArea > 0) warnings.push(`Section "${name}": ${((100 * sec.pressureUncoveredArea) / (sec.pressureArea + sec.pressureUncoveredArea)).toPrecision(3)}% of the area has no pressure at a corner and is not in the mean.`);
+    if (sec.degenerate > 0) warnings.push(`Section "${name}": ${sec.degenerate} zero-area facet${sec.degenerate === 1 ? "" : "s"} skipped.`);
+    return sec;
+  });
+
+  let inflow = 0;
+  let outflow = 0;
+  let net = 0;
+  let counted = 0;
+  for (const s of sections) {
+    if (s.flux === null) continue;
+    counted++;
+    net += s.flux;
+    if (s.flux < 0) inflow -= s.flux;
+    else outflow += s.flux;
+  }
+  const denom = Math.max(inflow, outflow);
+  const result: FlowBalance = {
+    dimension: core.dimension,
+    velocity: vField ? vField.variable : null,
+    pressure: pField ? pField.variable : null,
+    ...(spec.density !== undefined ? { density: spec.density } : {}),
+    orientation,
+    fluxUnit: core.dimension === 3 ? "velocity unit x mesh length^2" : spec.revolveAbout ? `velocity unit x mesh length^2 (revolved about ${spec.revolveAbout}: volumetric rate)` : "velocity unit x mesh length, per unit depth (2D)",
+    ...(spec.revolveAbout ? { revolvedAbout: spec.revolveAbout } : {}),
+    ...(pField ? { pressureUnit: fieldUnitLabel(pField) } : {}),
+    sections,
+    inflow,
+    outflow,
+    netFlux: counted > 0 ? net : null,
+    imbalance: counted > 0 && denom > 0 ? net / denom : null,
+    imbalanceNote: IMBALANCE_NOTE,
+    warnings,
+  };
+  if (counted === 0 && vField) result.imbalanceNote = "no section produced a flux";
+  else if (counted > 0 && !(denom > 0)) result.imbalanceNote = "unavailable: there is no flow through any section (zero denominator)";
+  else if (counted < sections.length) result.imbalanceNote += `; ${sections.length - counted} section${sections.length - counted === 1 ? " has" : "s have"} no flux and ${sections.length - counted === 1 ? "is" : "are"} not in the sum`;
+
+  if (spec.pressureDrop) {
+    const a = sections.find((s) => s.name === spec.pressureDrop!.from);
+    const b = sections.find((s) => s.name === spec.pressureDrop!.to);
+    const drop: NonNullable<FlowBalance["pressureDrop"]> = { from: spec.pressureDrop.from, to: spec.pressureDrop.to, value: null };
+    if (!a || !b) drop.note = `pressureDrop names a section that is not in the list (${!a ? spec.pressureDrop.from : spec.pressureDrop.to}).`;
+    else if (!pField) drop.note = "no pressure field on this mesh.";
+    else if (a.meanPressure === null || b.meanPressure === null) drop.note = `no pressure on ${a.meanPressure === null ? a.name : b.name}.`;
+    else {
+      drop.value = a.meanPressure - b.meanPressure;
+      drop.note = `${pField.variable}(${a.name}) - ${pField.variable}(${b.name}); the field's own units and gauge/absolute reference, no conversion.`;
+    }
+    result.pressureDrop = drop;
+  }
+  for (let i = 0; i < resolved.length; i++) {
+    const higherOrder = core.sections[i]?.higherOrder ?? [];
+    if (higherOrder.length === 0) continue;
+    warnings.push(`Section "${resolved[i].name}": blocks ${higherOrder.join(", ")} are higher-order; integrated as their linear skeleton (corner nodes only).`);
+  }
+  if (spec.pressureDensity !== undefined) {
+    const density = spec.pressureDensity;
+    const conv: FlowPressureConversion = {
+      density,
+      ...(spec.pressureReference ? { reference: spec.pressureReference } : {}),
+      unit: "Pa",
+      means: sections.map((s) => ({ section: s.name, value: null })),
+      drop: null,
+      note: "",
+    };
+    const ref = spec.pressureReference ? ` (${spec.pressureReference}, as labelled — never inferred)` : " (reference unstated)";
+    if (!pField) {
+      conv.note = "no pressure field on this mesh, so nothing was converted.";
+    } else if (!pField.dimensions) {
+      conv.note =
+        `"${pField.variable}" has no recorded dimensions, so it is not converted (a name such as p or PRESSURE is not evidence of its units). ` +
+        `Only fields read from an OpenFOAM case carry them; convert the field first with convertFieldUnits.`;
+    } else if (dimensionsEqual(pField.dimensions.exponents, PRESSURE)) {
+      conv.means = sections.map((s) => ({ section: s.name, value: s.meanPressure }));
+      conv.drop = result.pressureDrop?.value ?? null;
+      conv.note = `"${pField.variable}" is already [Pa]; reported as-is${spec.pressureReference ? ref : ""}.`;
+    } else if (dimensionsEqual(pField.dimensions.exponents, KINEMATIC_PRESSURE)) {
+      conv.means = sections.map((s) => ({ section: s.name, value: s.meanPressure === null ? null : s.meanPressure * density }));
+      let note =
+        `"${pField.variable}" [m²/s²] × ${density} kg/m³${ref}; the source field is kept, only these numbers are scaled.`;
+      if (result.pressureDrop) {
+        if (result.pressureDrop.value !== null) conv.drop = result.pressureDrop.value * density;
+        else note += ` No converted drop: ${result.pressureDrop.note ?? "not computable"}.`;
+      }
+      conv.note = note;
+    } else {
+      conv.note =
+        `"${pField.variable}" is [${describeExponents(pField.dimensions.exponents)}], not a kinematic pressure [m²/s²]; ` +
+        `only that converts to Pa, so nothing was converted.`;
+    }
+    result.pressureConversion = conv;
+  }
+  return result;
 }

@@ -47,7 +47,19 @@ import type {
   SectionResultantKernel,
 } from "./sectionResultant";
 import type { PlaneCutKernel, PlaneCutResult } from "./planeCut";
+import type {
+  BoundaryQuadrature,
+  FlowBalanceCore,
+  FlowBalanceKernel,
+  FlowQuadratureKernel,
+  QuadratureSample,
+  ResolvedFlowBalanceInputs,
+} from "./flowBalance";
 import type { SectionPartResultant, SectionResultantReport } from "./sectionResultantTypes";
+import type {
+  PredictionCompareKernel,
+  PredictionCompareKernelOutput,
+} from "./predictedField";
 import {
   layoutIndices,
   resolveTensorInvariantsParams,
@@ -75,6 +87,8 @@ export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
 export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
+export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
+export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -1073,6 +1087,208 @@ export function planeCutKernel(Ctor: PlaneCutCtor): PlaneCutKernel {
           edgeNodeB: handle.edgeNodeB(),
           edgeT: handle.edgeT(),
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+function flattenFlowParts(model: MdpaModel): { path: string; parent: number; part: SubModelPart }[] {
+  const out: { path: string; parent: number; part: SubModelPart }[] = [];
+  const walk = (parts: SubModelPart[], parent: number): void => {
+    for (const p of parts) {
+      const idx = out.length;
+      out.push({ path: p.path, parent, part: p });
+      walk(p.children, idx);
+    }
+  };
+  walk(model.subModelParts, -1);
+  return out;
+}
+
+function buildFlowHandle(
+  Ctor: FlowBalanceCtor,
+  model: MdpaModel,
+  extraMeta: Record<string, unknown>,
+  includePolyhedra: boolean
+): InstanceType<FlowBalanceCtor> {
+  const flatParts = flattenFlowParts(model);
+  const meta = {
+    ...extraMeta,
+    blocks: model.blocks.map((b) => ({
+      kind: b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2,
+      name: b.name,
+      vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+      count: b.count,
+      stride: b.stride,
+    })),
+    parts: flatParts.map((p) => ({ path: p.path, parent: p.parent })),
+  };
+  const handle = new Ctor(
+    JSON.stringify(meta),
+    model.nodeIds.subarray(0, model.nodeCount),
+    model.coords.subarray(0, model.nodeCount * 3)
+  );
+  flatParts.forEach((p, i) => handle.addPart(i, p.part.elementIds, p.part.conditionIds));
+  model.blocks.forEach((b, i) => {
+    handle.addBlock(i, b.entityIds.subarray(0, b.count), b.connectivity);
+  });
+  if (includePolyhedra && model.polyhedra && model.polyhedra.count > 0) {
+    const p = model.polyhedra;
+    handle.setPolyhedra(p.count, p.nodes, p.faceOffsets, p.cellOffsets, p.childOffsets, p.childIds);
+  }
+  return handle;
+}
+
+function readFlowQuadrature(handle: InstanceType<FlowBalanceCtor>): BoundaryQuadrature {
+  handle.finish();
+  const err = handle.errorMessage();
+  if (err) throw new Error(err);
+  const dimension = handle.dimension() as 2 | 3;
+  const count = handle.sampleCount();
+  const conditionIds = handle.sampleConditionIds();
+  const nodes = handle.sampleNodes();
+  const shape = handle.sampleShape();
+  const positions = handle.samplePositions();
+  const normals = handle.sampleNormals();
+  const weights = handle.sampleWeights();
+  const samples: QuadratureSample[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const nodeIds = new Array<number>(dimension);
+    const shp = new Array<number>(dimension);
+    for (let k = 0; k < dimension; k++) {
+      nodeIds[k] = nodes[i * dimension + k];
+      shp[k] = shape[i * dimension + k];
+    }
+    samples[i] = {
+      conditionId: conditionIds[i],
+      nodeIds,
+      shape: shp,
+      position: [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]],
+      normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
+      weight: weights[i],
+    };
+  }
+  return {
+    dimension,
+    measure: handle.measure(),
+    excludedMeasure: handle.excludedMeasure(),
+    warnings: JSON.parse(handle.warningsJson()) as string[],
+    incomplete: handle.incomplete(),
+    samples,
+  };
+}
+
+/** The boundary/exterior quadrature kernels on a `WasmFlowBalance` handle (roadmap item 87 follow-up). */
+export function flowQuadratureKernel(Ctor: FlowBalanceCtor): FlowQuadratureKernel {
+  return {
+    boundaryQuadrature(model, partPath, orientation, revolveAbout) {
+      const handle = buildFlowHandle(
+        Ctor,
+        model,
+        {
+          mode: "boundary",
+          partPath,
+          orientation: orientation ?? null,
+          revolveAbout: revolveAbout ?? null,
+        },
+        false
+      );
+      try {
+        return readFlowQuadrature(handle);
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+    exteriorQuadrature(model, partPath, opts) {
+      const handle = buildFlowHandle(
+        Ctor,
+        model,
+        {
+          mode: "exterior",
+          partPath: partPath ?? null,
+          includeInterface: opts.interface === "region",
+        },
+        true
+      );
+      try {
+        return readFlowQuadrature(handle);
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The flow-balance numeric section kernel on a `WasmFlowBalance` handle (roadmap item 87 follow-up). */
+export function flowBalanceKernel(Ctor: FlowBalanceCtor): FlowBalanceKernel {
+  return {
+    computeFlowBalance(model, resolved: ResolvedFlowBalanceInputs): FlowBalanceCore {
+      const handle = buildFlowHandle(
+        Ctor,
+        model,
+        {
+          mode: "flowBalance",
+          orientation: resolved.orientation,
+          revolveAbout: resolved.revolveAbout ?? null,
+          sections: resolved.sections.map((s) => ({ partPath: s.partPath, name: s.name })),
+        },
+        false
+      );
+      try {
+        if (resolved.velocity) {
+          handle.addField(0, resolved.velocity.components, resolved.velocity.ids, resolved.velocity.values);
+        }
+        if (resolved.pressure) {
+          handle.addField(1, resolved.pressure.components, resolved.pressure.ids, resolved.pressure.values);
+        }
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        return JSON.parse(handle.reportJson()) as FlowBalanceCore;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The predicted-vs-reference field comparison on a `WasmPredictionCompare` handle (roadmap item 87 follow-up). */
+export function predictionCompareKernel(Ctor: PredictionCompareCtor): PredictionCompareKernel {
+  return {
+    comparePredictionData(
+      referenceField: FieldData,
+      predictedField: FieldData,
+      components: number,
+      limit: number
+    ): PredictionCompareKernelOutput {
+      const handle = new Ctor(
+        components,
+        limit,
+        referenceField.ids,
+        referenceField.values,
+        predictedField.ids,
+        predictedField.values
+      );
+      try {
+        return JSON.parse(handle.resultJson()) as PredictionCompareKernelOutput;
       } finally {
         try {
           handle.free();

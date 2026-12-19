@@ -8,7 +8,7 @@ import { PlotTableCache } from "./cache";
 import { discoverSeriesSteps } from "../fieldSeriesScan";
 import { sampleFieldAt, type SeriesStep } from "../fieldSeries";
 import { timelineKindFor } from "../meshFormats";
-import { sampleRegion } from "./region";
+import { sampleRegion } from "./regionHost";
 import { parseMeshFile } from "../meshFileParser";
 import { probeAlongPath, probeAroundAxis } from "../pathProbe";
 import type { MdpaModel } from "../types";

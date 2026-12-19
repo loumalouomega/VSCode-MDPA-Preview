@@ -22,7 +22,7 @@ import * as fs from "node:fs/promises";
 
 import { watertightReport, watertightSummary } from "./parser/watertight";
 import { integrateFields } from "./parser/fieldIntegrate";
-import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
+import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "./parser/flowBalanceHost";
 import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
 import { lodSurface } from "./parser/lodSurface";

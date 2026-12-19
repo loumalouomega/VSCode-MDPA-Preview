@@ -15,7 +15,7 @@ import type { FieldSeries, FieldSeriesSpec, SeriesStep } from "./parser/fieldSer
 import { collectFieldSeries, stepsFromGroup, stepsFromInFile } from "./parser/fieldSeriesScan";
 import { temporalStatisticsSeries } from "./parser/fieldSeriesStats";
 import type { TemporalStatsResult, TemporalStatsSpec } from "./parser/fieldSeriesStats";
-import { flowBalanceSeries } from "./parser/flowBalance";
+import { flowBalanceSeries } from "./parser/flowBalanceHost";
 import { aleQualitySeries } from "./parser/aleQuality";
 import type { AleSeries } from "./parser/aleQuality";
 import { collectTimeExtrudeSeries } from "./parser/timeExtrudeSeries";

@@ -237,6 +237,41 @@ export interface WasmLabelPickerHandle {
   free(): void;
 }
 
+interface WasmPredictionCompareHandle {
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmFlowBalanceHandle {
+  addBlock(index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array): void;
+  addField(role: number, components: number, ids: Int32Array, values: Float64Array): void;
+  setPolyhedra(
+    count: number,
+    nodes: Int32Array,
+    faceOffsets: Int32Array,
+    cellOffsets: Int32Array,
+    childOffsets: Int32Array,
+    childIds: Int32Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  dimension(): number;
+  measure(): number;
+  excludedMeasure(): number;
+  incomplete(): boolean;
+  warningsJson(): string;
+  sampleCount(): number;
+  sampleConditionIds(): Int32Array;
+  sampleNodes(): Int32Array;
+  sampleShape(): Float64Array;
+  samplePositions(): Float64Array;
+  sampleNormals(): Float64Array;
+  sampleWeights(): Float64Array;
+  reportJson(): string;
+  free(): void;
+}
+
 interface WasmPlaneCutHandle {
   addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
   finish(): void;
@@ -401,6 +436,17 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Prediction-field comparison kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmPredictionCompare?: new (
+    components: number,
+    limit: number,
+    refIds: Int32Array,
+    refValues: Float64Array,
+    predIds: Int32Array,
+    predValues: Float64Array
+  ) => WasmPredictionCompareHandle;
+  /** Boundary/exterior quadrature and flow-balance section kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmFlowBalance?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmFlowBalanceHandle;
   /** Plane cross-section extraction builder (roadmap item 87 follow-up); absent in older builds. */
   WasmPlaneCut?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPlaneCutHandle;
   /** Section-force/moment resultant builder (roadmap item 87 follow-up); absent in older builds. */
