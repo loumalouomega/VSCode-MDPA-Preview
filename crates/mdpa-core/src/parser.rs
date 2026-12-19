@@ -393,6 +393,193 @@ impl MdpaParser {
         self.feed_line_bytes(line.as_bytes());
     }
 
+    /// A bounded geometry-only snapshot of what has been parsed so far.
+    ///
+    /// The preview level-of-detail path (roadmap item 2) sends a surface to
+    /// the webview while the full parse is still streaming. Cloning the whole
+    /// parser state would double the memory it is meant to save, so this takes
+    /// only the first `max_cells` cells across the blocks seen so far and only
+    /// the node rows those cells actually reference. Fields, SubModelParts and
+    /// metadata are omitted: decimation draws geometry and nothing else.
+    ///
+    /// Returns `None` while no cells with usable node coordinates exist yet.
+    pub fn partial_snapshot(&self, max_cells: usize) -> Option<ParsedModel> {
+        if max_cells == 0 {
+            return None;
+        }
+        let mut remaining = max_cells;
+        let mut selections: Vec<(usize, usize)> = Vec::new();
+        for (i, b) in self.blocks.iter().enumerate() {
+            let count = b.entity_ids.len();
+            if count == 0 || remaining == 0 {
+                continue;
+            }
+            let take = count.min(remaining);
+            selections.push((i, take));
+            remaining -= take;
+        }
+        if selections.is_empty() {
+            return None;
+        }
+
+        // Node ids the selected cells refer to. This set is bounded by the
+        // sample (max_cells * stride), not by the size of the mesh.
+        let mut needed: HashSet<i32> = HashSet::new();
+        for &(bi, take) in &selections {
+            let b = &self.blocks[bi];
+            if b.stride == 0 {
+                continue;
+            }
+            let end = take.saturating_mul(b.stride).min(b.connectivity.len());
+            for &id in &b.connectivity[..end] {
+                needed.insert(id);
+            }
+        }
+        if needed.is_empty() {
+            return None;
+        }
+
+        // Scan the node table once for the referenced rows. Memory is the
+        // sample's referenced nodes, never the whole node table.
+        let mut found: HashSet<i32> = HashSet::new();
+        let mut node_ids: Vec<i32> = Vec::new();
+        let mut coords: Vec<f32> = Vec::new();
+        for (i, &id) in self.node_ids.iter().enumerate() {
+            if !needed.contains(&id) {
+                continue;
+            }
+            found.insert(id);
+            node_ids.push(id);
+            let base = i * 3;
+            if base + 2 < self.coords.len() {
+                coords.push(self.coords[base]);
+                coords.push(self.coords[base + 1]);
+                coords.push(self.coords[base + 2]);
+            } else {
+                coords.extend_from_slice(&[0.0, 0.0, 0.0]);
+            }
+        }
+        if node_ids.is_empty() {
+            return None;
+        }
+
+        let mut blocks: Vec<ParsedBlock> = Vec::new();
+        let mut block_metas: Vec<BlockMeta> = Vec::new();
+        for &(bi, take) in &selections {
+            let b = &self.blocks[bi];
+            let stride = b.stride;
+            if stride == 0 {
+                continue;
+            }
+            let mut entity_ids: Vec<i32> = Vec::new();
+            let mut property_ids = if b.property_ids.is_some() {
+                Some(Vec::new())
+            } else {
+                None
+            };
+            let mut connectivity: Vec<i32> = Vec::new();
+            for c in 0..take {
+                let start = c * stride;
+                let end = start + stride;
+                if end > b.connectivity.len() {
+                    break;
+                }
+                let conn = &b.connectivity[start..end];
+                if !conn.iter().all(|id| found.contains(id)) {
+                    continue;
+                }
+                if let Some(&eid) = b.entity_ids.get(c) {
+                    entity_ids.push(eid);
+                }
+                if let Some(ref mut pids) = property_ids {
+                    if let Some(&pid) = b.property_ids.as_ref().and_then(|p| p.get(c)) {
+                        pids.push(pid);
+                    }
+                }
+                connectivity.extend_from_slice(conn);
+            }
+            if entity_ids.is_empty() {
+                continue;
+            }
+            let count = entity_ids.len();
+            block_metas.push(BlockMeta {
+                kind: b.kind.as_str().to_string(),
+                name: b.name.clone(),
+                vtk_cell_type: b.vtk_cell_type,
+                count,
+                stride,
+                has_property_ids: property_ids.is_some(),
+            });
+            blocks.push(ParsedBlock {
+                kind: b.kind,
+                name: b.name.clone(),
+                vtk_cell_type: b.vtk_cell_type,
+                stride,
+                entity_ids,
+                property_ids,
+                connectivity,
+            });
+        }
+        if blocks.is_empty() {
+            return None;
+        }
+
+        let node_count = node_ids.len();
+        let mut is_3d = false;
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for i in 0..node_count {
+            let x = coords[i * 3] as f64;
+            let y = coords[i * 3 + 1] as f64;
+            let z = coords[i * 3 + 2] as f64;
+            if x < min[0] {
+                min[0] = x;
+            }
+            if y < min[1] {
+                min[1] = y;
+            }
+            if z < min[2] {
+                min[2] = z;
+            }
+            if x > max[0] {
+                max[0] = x;
+            }
+            if y > max[1] {
+                max[1] = y;
+            }
+            if z > max[2] {
+                max[2] = z;
+            }
+            if z.abs() > 1e-12 {
+                is_3d = true;
+            }
+        }
+        if node_count == 0 {
+            min = [0.0, 0.0, 0.0];
+            max = [0.0, 0.0, 0.0];
+        }
+        let meta = ParsedModelMeta {
+            node_count,
+            blocks: block_metas,
+            sub_model_parts: Vec::new(),
+            meta: Vec::new(),
+            fields: Vec::new(),
+            diagnostics: Vec::new(),
+            is_3d,
+            bounds: BoundsMeta { min, max },
+            properties: None,
+            constraints: None,
+        };
+        Some(ParsedModel {
+            meta,
+            node_ids,
+            coords,
+            blocks,
+            fields: Vec::new(),
+            subpart_id_arrays: Vec::new(),
+        })
+    }
+
     #[inline]
     pub fn feed_line_bytes(&mut self, raw_line: &[u8]) {
         self.line_no += 1;

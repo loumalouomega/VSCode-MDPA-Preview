@@ -124,6 +124,11 @@ export class WasmMdpaStreamParser {
     feedLine(line: string): void;
     finish(): WasmParsedMdpa;
     constructor();
+    /**
+     * Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+     * used to send a level-of-detail preview before the full model finishes.
+     */
+    partialSnapshot(max_cells: number): WasmParsedMdpa;
 }
 
 /**
@@ -497,6 +502,7 @@ export interface InitOutput {
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
     readonly wasmmdpastreamparser_new: () => number;
+    readonly wasmmdpastreamparser_partialSnapshot: (a: number, b: number) => [number, number, number];
     readonly wasmmdpasummaryscanner_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpasummaryscanner_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpasummaryscanner_finishJson: (a: number) => [number, number, number, number];

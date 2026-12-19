@@ -95,7 +95,7 @@ node scripts/screenshots/check-plot-matrix-vsix.mjs
 
 Observed JSON result: `resampleTransform: { method: ["linear","step","linear"], derivedPoints: 5, originalPoints: 3, savedRecipe: true, csvManifest: true }`; `legacyEvidence: { unverifiedWithoutEvidence: true, verified: true, bindingMatchesResolve: true, discovery: true, evaluatedValues: [1,4,9], exportProtected: true, staleEvidenceRefused: true, staleResultUnresolved: true, malformedOrEscapingUnresolved: 4, renamedRecordUnverified: true }`; `pageErrors: []`, `cspViolations: []`. The fixture is a two-column table `x [m],load [N]` with rows `0,0 / 1,2 / 4,10` and a synthetic legacy evidence directory containing a native MDPA mesh, a single VTK result with `PRESSURE` values `1,4,9` and a protected CSV companion; neither is a solver run. The screenshot `plot-resample-recipe.png` shows the packaged builder with the resample transform controls and diagnostics.
 
-This is packaged-behaviour evidence only: it does not replace the real desktop VS Code, Remote-SSH, network-filesystem or KKSS budget measurements, which remain unverified here.
+This is packaged-behaviour evidence only: it does not replace the real desktop VS Code, Remote-SSH, network-filesystem or KKSS budget measurements, which remain unverified here. After the later item-2 preview batch the same tree repackaged at **69.8 MB / 205 files (73,193,299 bytes)**; this matrix result stays recorded against the 69.78 MB package above and was not re-run for the preview-only delta.
 
 ## Directory-result receipt contract
 

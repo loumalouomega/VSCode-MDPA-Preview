@@ -40,6 +40,7 @@ node scripts/vscode-host/<check>.mjs
 | Cancellation / responsiveness | `responsiveness.mjs` | Heavy worker analyses do not stall the host round trip; superseded/cancelled replies are dropped. |
 | Sidebar and palette parity | `commands.mjs`, `sidebar-expressions.mjs` | Palette commands, activity-bar views, save route; Problemtype sidebar Parameters card and expression persistence. |
 | Staged field delivery | `staged.mjs` | > 2 M field rows travel as geometry + metadata first and rows arrive on `requestField`. |
+| Early / block-wise LOD preview | `lod-preview.mjs` | On a >8 MB MDPA a partial `lodPreview` arrives before `model`; above `summaryThresholdMb` the summary card's Stream action posts a complete streamed `lodPreview` via the block-wise reader with no model message. |
 | Larger workflow checks | `constraints.mjs`, `monitors.mjs`, `monitor-authoring.mjs`, `restart-card.mjs`, `run-guards.mjs`, `terminal-run.mjs`, `terminal-run-solver.mjs`, `quantity-across-runs.mjs`, `plot-monitor-pair.mjs`, `eigen-modes.mjs`, `mmg-sol.mjs`, `handoff-cad.mjs`, `webview-wasm.mjs`, `large-labels.mjs`, `smoke.mjs` | Feature-specific packaged flows recorded in `AGENTS.md` and `CHANGELOG.md`. |
 
 There is no aggregate runner: each script prints `PASS`/`FAIL` lines and exits

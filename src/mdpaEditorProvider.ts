@@ -12,6 +12,15 @@ import { RecordingController } from "./recordingController";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { parseMdpaFile } from "./parser/mdpaParser";
+import { runLodInWorker } from "./analysisWorkerClient";
+import {
+  createEarlyPreviewRun,
+  shouldStreamEarlyLod,
+  PREVIEW_SAMPLE_MAX_CELLS,
+  type EarlyPreviewRun,
+  type PreviewLodRunner,
+} from "./earlyPreviewHost";
+import { runStreamedMdpaPreview } from "./mdpaPreviewHost";
 import { groupVtkFiles, fileFor, findGroupForFile, VtkFileGroup } from "./parser/vtkFileGroup";
 import { createSeriesScanController } from "./seriesScanHost";
 import { serializeGroup } from "./seriesScanJob";
@@ -241,6 +250,14 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
     let frameQueue: Promise<void> = Promise.resolve();
     /** Abort for the in-flight initial/series read (loading-overlay Cancel). */
     let loadAbort: AbortController | undefined;
+    /** Cancellable block-wise summary preview (the summary card's Stream button). */
+    let summaryPreviewAbort: AbortController | undefined;
+    let summaryPreviewGeneration = 0;
+    const cancelSummaryPreview = (): void => {
+      summaryPreviewGeneration++;
+      summaryPreviewAbort?.abort();
+      summaryPreviewAbort = undefined;
+    };
     /** View-layers sidecar posted once per bound file (keyed, so a rebind to a
      * different file re-posts instead of clobbering edits with a stale list). */
     let viewLayersPostedFor: string | undefined;
@@ -255,6 +272,27 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
     // Field rows behind the current staged delivery are sent from it on request
     // (`requestField`) and never pushed; a newer post supersedes the stage.
     const stager = createFieldStager();
+    const previewLodRunner: PreviewLodRunner = (model, ratio, signal) => runLodInWorker(model, ratio, { signal });
+    const earlyPreviewFor = (fileSize: number): EarlyPreviewRun | undefined => {
+      if (captureLocked || !shouldStreamEarlyLod(fileSize)) return undefined;
+      return createEarlyPreviewRun({
+        post: (message) => {
+          if (!session.disposed) void webviewPanel.webview.postMessage(message);
+        },
+        lodRunner: previewLodRunner,
+      });
+    };
+    const partialParseOptions = (previewRun: EarlyPreviewRun | undefined) =>
+      previewRun
+        ? {
+            partial: {
+              maxCells: PREVIEW_SAMPLE_MAX_CELLS,
+              onPartial: (model: MdpaModel, info: { bytesRead: number; totalBytes: number; cells: number }) => {
+                previewRun.offer(model, { bytesRead: info.bytesRead, totalBytes: info.totalBytes, cells: info.cells });
+              },
+            },
+          }
+        : undefined;
 
     /** Posts an edited model in place: a `vtkFrame` while a series is shown, else `model`. */
     const postEdited = (model: MdpaModel, midNodes?: number[]): void => {
@@ -359,11 +397,20 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId, message: "Requested step is unavailable." });
         return;
       }
+      let previewRun: EarlyPreviewRun | undefined;
       try {
         const framePath = path.join(path.dirname(fsPath), file);
+        if (!session.disposed) void webviewPanel.webview.postMessage({ type: "lodPreviewClear" });
+        try {
+          const frameSize = (await fs.promises.stat(framePath)).size;
+          previewRun = earlyPreviewFor(frameSize);
+        } catch {
+          previewRun = undefined;
+        }
         const parsed = await parseMdpaFile(framePath, (phase, bytesRead, totalBytes) => {
           if (!session.disposed) webviewPanel.webview.postMessage({ type: "progress", phase, bytesRead, totalBytes });
-        }, loadAbort?.signal);
+        }, loadAbort?.signal, partialParseOptions(previewRun));
+        previewRun?.finish();
         if (!current()) return;
         const first = !session.history.hasBase();
         const adopted = await adoptSeriesFrame(parsed, skipAsyncOps);
@@ -396,6 +443,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
           }
         }
       } catch (err) {
+        previewRun?.cancel();
         if (err instanceof Error && err.message === "cancelled") return;
         if (!session.disposed) {
           webviewPanel.webview.postMessage({
@@ -419,8 +467,10 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       }
       parseInProgress = true;
       pendingParse = false;
+      cancelSummaryPreview();
       loadAbort = new AbortController();
       const loadSignal = loadAbort.signal;
+      let previewRun: EarlyPreviewRun | undefined;
       try {
         // Above the threshold, report the file's shape instead of building a
         // model of it. Deliberately BEFORE parseMdpaFile: the point is not to
@@ -484,6 +534,8 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         }
         session.currentGroup = undefined;
         session.frameFile = fsPath;
+        if (!session.disposed) void webviewPanel.webview.postMessage({ type: "lodPreviewClear" });
+        previewRun = earlyPreviewFor(fileSize);
         const parsed = await parseMdpaFile(
           fsPath,
           (phase, bytesRead, totalBytes) => {
@@ -496,8 +548,12 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
               });
             }
           },
-          loadSignal
+          loadSignal,
+          partialParseOptions(previewRun)
         );
+        // The full model is about to be posted: a still-running preview worker
+        // is aborted and its result can never arrive after the model.
+        previewRun?.finish();
         // Rule-defined parts (roadmap item 66) re-derive on every reload from
         // disk, before the history adopts its base.
         const model = session.refreshRuleParts(parsed);
@@ -568,6 +624,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
           }
         }
       } catch (err) {
+        previewRun?.cancel();
         if (loadSignal.aborted || (err instanceof Error && err.message === "cancelled")) {
           if (!session.disposed) {
             webviewPanel.webview.postMessage({
@@ -582,6 +639,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
           });
         }
       } finally {
+        previewRun?.cancel();
         parseInProgress = false;
         if (loadAbort?.signal === loadSignal) loadAbort = undefined;
         if (pendingParse && !session.disposed) {
@@ -796,7 +854,7 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         });
       },
     });
-    webviewPanel.onDidDispose(() => { unregisterPlot(); plotPreviewReady(); });
+    webviewPanel.onDidDispose(() => { unregisterPlot(); plotPreviewReady(); cancelSummaryPreview(); });
     webviewPanel.onDidDispose(()=>plots?.dispose());
     const msgSub = webviewPanel.webview.onDidReceiveMessage((msg) => {
       if (msg?.type === "ready") {
@@ -839,11 +897,35 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
             void webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId: msg.requestId, message: String(error) });
           });
       } else if (msg?.type === "meshSummaryOpenFull") {
+        cancelSummaryPreview();
         session.userForcedFull = true;
         session.selectedFields = sanitizeFieldSelection(msg.fields);
         // "initial" on purpose: the base, the history and the pending ops were
         // never set up, and it is this run that must pick the recipe up.
         void postModel("initial");
+      } else if (msg?.type === "meshSummaryPreview") {
+        // Block-wise surface preview for a summarized MDPA without loading the
+        // model. Latest request wins; the abort releases the reader/worker.
+        if (session.summaryShown && /\.mdpa$/i.test(fsPath)) {
+          cancelSummaryPreview();
+          const generation = summaryPreviewGeneration;
+          const abort = new AbortController();
+          summaryPreviewAbort = abort;
+          const signal = abort.signal;
+          const post = (message: Record<string, unknown>): void => {
+            if (!session.disposed && generation === summaryPreviewGeneration) void webviewPanel.webview.postMessage(message);
+          };
+          void runStreamedMdpaPreview({
+            fsPath,
+            fileName,
+            signal,
+            post,
+            lodRunner: previewLodRunner,
+            onProgress: (bytesRead, totalBytes) => post({ type: "progress", phase: "read", bytesRead, totalBytes }),
+          }).finally(() => {
+            if (summaryPreviewAbort === abort) summaryPreviewAbort = undefined;
+          });
+        }
       } else if (msg?.type === "setTheme") {
         const valid = ["auto", "dark", "light", "scientific"];
         if (valid.includes(msg.theme)) {
@@ -948,6 +1030,11 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       } else if (msg?.type === "vtkCancelFrame") {
         frameGeneration++;
         loadAbort?.abort();
+        const hadSummaryPreview = summaryPreviewAbort !== undefined;
+        cancelSummaryPreview();
+        if (hadSummaryPreview && !session.disposed) {
+          void webviewPanel.webview.postMessage({ type: "lodPreviewCancel" });
+        }
       } else if (msg?.type === "applyBatch") {
         void session.opRunner?.applyBatch(msg as { ops?: unknown[] });
       } else if (msg?.type === "opCancel") {

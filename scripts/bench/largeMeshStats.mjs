@@ -23,6 +23,12 @@ export const DEFAULT_BUDGETS = {
   lodMs: 30000,
   /** Peak RSS may be at most this many times the raw typed-array bytes of the model. */
   rssModelRatio: 20,
+  /** The block-wise stream benchmark fixture must be at least this many cells (roadmap item 2). */
+  streamMinCells: 10_000_000,
+  /** Peak RSS of the bounded-memory block-wise sample (+ LOD) child process, in MiB. */
+  streamPeakRssMb: 800,
+  /** Wall time for the bounded block-wise sample over the >=10 M-cell fixture. */
+  streamMs: 120_000,
   minMeasurableMs: 20,
 };
 
@@ -55,4 +61,45 @@ export function judgeMeshCase(name, row, budgets = DEFAULT_BUDGETS) {
 
 export function largeMeshPasses(verdicts, { strict = false } = {}) {
   return verdicts.every((v) => v.verdict === "pass" || (!strict && (v.verdict === "inconclusive" || v.verdict === "unverified")));
+}
+
+/**
+ * Verdict for scripts/bench/large-mdpa-stream.mjs (roadmap item 2): the
+ * block-wise preview fixture must be at least 10 M cells, and its fresh-child
+ * peak RSS and wall time must stay inside the bounded-path budgets. This is a
+ * Node-level regression gate, not a desktop/Remote-SSH acceptance budget.
+ */
+export function judgeStreamMesh(row, budgets = DEFAULT_BUDGETS) {
+  const name = "block-stream";
+  if (!row) return { name, verdict: "unverified", reason: "not measured" };
+  const cells = row.totalCells ?? row.extra?.totalCells ?? 0;
+  if (cells < budgets.streamMinCells) {
+    return {
+      name,
+      verdict: "inconclusive",
+      reason: `${cells.toLocaleString("en-US")} cells is below the ${budgets.streamMinCells.toLocaleString("en-US")}-cell fixture floor`,
+    };
+  }
+  const peak = row.peakRssMb ?? row.extra?.peakRssMb ?? 0;
+  if (peak > budgets.streamPeakRssMb) {
+    return {
+      name,
+      verdict: "fail",
+      reason: `peak RSS ${peak.toFixed(0)} MB exceeds ${budgets.streamPeakRssMb} MB on a ${cells.toLocaleString("en-US")}-cell fixture`,
+    };
+  }
+  const wall = row.wallMs ?? 0;
+  if (wall > budgets.streamMs) {
+    return {
+      name,
+      verdict: "fail",
+      reason: `block-wise sample took ${wall.toFixed(0)} ms (budget ${budgets.streamMs} ms)`,
+    };
+  }
+  const fileMb = row.extra?.fileMb;
+  return {
+    name,
+    verdict: "pass",
+    reason: `peak RSS ${peak.toFixed(0)} MB${fileMb ? ` for a ${fileMb.toFixed(0)} MB` : ""} file, ${cells.toLocaleString("en-US")} cells sampled in ${wall.toFixed(0)} ms`,
+  };
 }

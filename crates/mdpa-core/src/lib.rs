@@ -137,6 +137,20 @@ impl WasmMdpaStreamParser {
         }
     }
 
+    /// Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+    /// used to send a level-of-detail preview before the full model finishes.
+    #[wasm_bindgen(js_name = partialSnapshot)]
+    pub fn partial_snapshot(&self, max_cells: usize) -> Result<WasmParsedMdpa, JsValue> {
+        let p = self
+            .inner
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("parser already finished"))?;
+        let snapshot = p
+            .partial_snapshot(max_cells)
+            .ok_or_else(|| JsValue::from_str("no partial geometry"))?;
+        Ok(WasmParsedMdpa { inner: snapshot })
+    }
+
     pub fn finish(&mut self) -> Result<WasmParsedMdpa, JsValue> {
         let p = self
             .inner

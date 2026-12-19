@@ -539,6 +539,7 @@ interface Layer {
 /** Whether a layer's actor should currently be drawn. */
 function layerShouldDraw(layer: Layer, paneIndex: number): boolean {
   return (
+    (document.body.dataset.lodPreview !== "1" || layer.id === LOD_PREVIEW_LAYER_ID) &&
     layer.visible && layer.built && !layer.suppressed && !layer.userSuppressed && !layer.volumeSuppressed && paneDraws(layer.paneHidden, paneIndex) && compareDraws(layer, paneIndex)
   );
 }
@@ -1832,6 +1833,129 @@ let lodEnabled = false;
 /** Set once the level of detail has been chosen, by the user or by the large-mesh default. */
 let lodAutoDecided = false;
 
+// Temporary surface drawn while a full MDPA parse is still streaming or from
+// the block-wise summary preview (roadmap item 2). It is deliberately NOT the
+// model: editing/export/analyses stay unavailable until the real `model`
+// message arrives, and the loading notice stays usable behind it.
+const LOD_PREVIEW_LAYER_ID = "lod:preview";
+const LOD_PREVIEW_COLOR: RGB = [0.55, 0.7, 0.92];
+let lodPreviewActive = false;
+
+/** Removes the temporary preview surface; base layers become drawable again. */
+function clearLodPreview(): void {
+  if (!lodPreviewActive && document.body.dataset.lodPreview !== "1") return;
+  const loadingWasVisible = loadingEl.style.display !== "none";
+  lodPreviewActive = false;
+  delete document.body.dataset.lodPreview;
+  loadingEl.classList.remove("preview-progress");
+  // A visible compact progress card returns to the blocking loading state
+  // (a new load/clear); if the loading overlay was already hidden, the base
+  // scene simply becomes visible again.
+  if (loadingWasVisible) appEl.style.display = "none";
+  removeLayer(LOD_PREVIEW_LAYER_ID);
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+  const btn = document.getElementById("summary-preview-surface") as HTMLButtonElement | null;
+  if (btn && btn.dataset.streaming === "1") {
+    btn.dataset.streaming = "";
+    btn.disabled = false;
+    btn.textContent = t("Stream surface preview");
+  }
+  if (model) render();
+}
+
+/** Displays a `lodPreview` message: bounded triangles over the empty/old scene. */
+function applyLodPreview(msg: {
+  points?: Float32Array | number[];
+  triangles?: Uint32Array | number[];
+  sourceFaces?: number;
+  keptFaces?: number;
+  skin?: boolean;
+  note?: string;
+  bytesRead?: number;
+  totalBytes?: number;
+  partialCells?: number;
+  streamed?: boolean;
+  complete?: boolean;
+  totalCells?: number;
+  totalNodes?: number;
+  sampledCells?: number;
+  sampledNodes?: number;
+}): void {
+  if (recordingActive) return;
+  const points = msg.points ? Float32Array.from(msg.points) : new Float32Array(0);
+  const triangles = msg.triangles ? Uint32Array.from(msg.triangles) : new Uint32Array(0);
+  if (points.length < 9 || triangles.length < 3 || points.length % 3 !== 0 || triangles.length % 3 !== 0) return;
+  const polys = new Uint32Array(triangles.length / 3 * 4);
+  for (let i = 0, j = 0; i < triangles.length; i += 3, j += 4) {
+    polys[j] = 3;
+    polys[j + 1] = triangles[i];
+    polys[j + 2] = triangles[i + 1];
+    polys[j + 3] = triangles[i + 2];
+  }
+  removeLayer(LOD_PREVIEW_LAYER_ID);
+  lodPreviewActive = true;
+  document.body.dataset.lodPreview = "1";
+  const geometry = backend.createGeometry({ points, polys });
+  registerGlobalOverlay(
+    LOD_PREVIEW_LAYER_ID,
+    () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setColoring({ kind: "none" });
+      prop.setStyle({ color: LOD_PREVIEW_COLOR, edgeVisible: true, edgeColor: [0.2, 0.25, 0.32] });
+      return prop;
+    },
+    geometry
+  );
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+
+  const sourceFaces = msg.sourceFaces ?? 0;
+  const keptFaces = msg.keptFaces ?? triangles.length / 3;
+  if (msg.streamed) {
+    const sampledCells = msg.sampledCells ?? msg.partialCells ?? 0;
+    const totalCells = msg.totalCells ?? 0;
+    messageEl.textContent = t("Streaming surface preview: {kept} of {source} faces from {sampled} of {total} sampled cells. The mesh is not loaded; use \"Open full mesh anyway\" to edit.", {
+      kept: keptFaces.toLocaleString(),
+      source: sourceFaces.toLocaleString(),
+      sampled: sampledCells.toLocaleString(),
+      total: totalCells.toLocaleString(),
+    });
+    if (msg.complete) {
+      loadingEl.style.display = "none";
+      appEl.style.display = "";
+      loadingEl.classList.remove("preview-progress");
+    } else {
+      showLoading(
+        t("Streaming surface preview: {kept} of {source} faces…", {
+          kept: keptFaces.toLocaleString(),
+          source: sourceFaces.toLocaleString(),
+        })
+      );
+    }
+    const btn = document.getElementById("summary-preview-surface") as HTMLButtonElement | null;
+    if (btn) {
+      btn.dataset.streaming = "1";
+      btn.disabled = true;
+      btn.textContent = t("Surface preview loaded");
+    }
+  } else {
+    messageEl.textContent = t("Level of detail preview: {kept} of {source} faces — the full mesh is still loading.", {
+      kept: keptFaces.toLocaleString(),
+      source: sourceFaces.toLocaleString(),
+    });
+    showLoading(
+      t("Level of detail preview: {kept} of {source} faces — loading the full mesh…", {
+        kept: keptFaces.toLocaleString(),
+        source: sourceFaces.toLocaleString(),
+      }),
+      msg.totalBytes && msg.bytesRead !== undefined
+        ? Math.min(1, Math.max(0, msg.bytesRead / msg.totalBytes))
+        : undefined
+    );
+  }
+  frameLayer(LOD_PREVIEW_LAYER_ID);
+}
+
 /** A staged post only exists above STAGED_FIELD_ROWS, i.e. a very large mesh: start with the decimated surface (once; any later choice is the user's). */
 function maybeAutoLod(fieldsPending: unknown): void {
   if (!fieldsPending || lodAutoDecided || lodEnabled) return;
@@ -2336,10 +2460,20 @@ function showLoading(label: string, fraction?: number): void {
   }
   if (loadingCancelEl) loadingCancelEl.disabled = false;
   loadingEl.style.display = "";
-  appEl.style.display = "none";
+  // With a temporary LOD preview on screen, the canvas stays visible and the
+  // progress notice shrinks to a compact card instead of covering/destroying
+  // the only thing the user has to look at while the parse continues.
+  if (document.body.dataset.lodPreview === "1") {
+    loadingEl.classList.add("preview-progress");
+    appEl.style.display = "";
+  } else {
+    loadingEl.classList.remove("preview-progress");
+    appEl.style.display = "none";
+  }
 }
 
 function hideLoading(): void {
+  loadingEl.classList.remove("preview-progress");
   loadingEl.style.display = "none";
   appEl.style.display = "";
 }
@@ -2377,8 +2511,27 @@ function handleHostMessage(event: MessageEvent): void {
         );
       }
       break;
+    case "lodPreview":
+      applyLodPreview(msg as Parameters<typeof applyLodPreview>[0]);
+      break;
+    case "lodPreviewClear":
+      clearLodPreview();
+      break;
+    case "lodPreviewError":
+      clearLodPreview();
+      hideLoading();
+      messageEl.textContent = t("Surface preview failed: {msg}", { msg: msg.message });
+      messageEl.classList.add("error");
+      break;
+    case "lodPreviewCancel":
+      clearLodPreview();
+      hideLoading();
+      messageEl.textContent = t("Surface preview cancelled.");
+      messageEl.classList.remove("error");
+      break;
     case "model":
       if (recordingActive) { recordMessage = "Scene changed during capture."; cancelRecording(); break; }
+      clearLodPreview();
       stopFollow();
       // keepCamera marks an in-place edit/mesh-modification re-render: keep
       // the camera AND the user's layer toggles (new layers get defaults).
@@ -2443,6 +2596,7 @@ function handleHostMessage(event: MessageEvent): void {
       // The file was NOT loaded: there is no model, which is what actually
       // disables every `if (!model) return` path (edit, export, analyses).
       const summary = msg.summary as MeshSummary;
+      clearLodPreview();
       model = undefined;
       clearScene();
       document.body.dataset.meshSummary = "1";
@@ -2453,6 +2607,7 @@ function handleHostMessage(event: MessageEvent): void {
       setPickStatus(undefined);
       renderSummaryOverlay(summaryOverlayEl, summary, {
         onOpenFull: (fields) => vscode.postMessage({ type: "meshSummaryOpenFull", fields }),
+        onPreviewSurface: () => vscode.postMessage({ type: "meshSummaryPreview" }),
       });
       // Mandatory: showLoading sets #app { display: none }, so without this the
       // panel sits behind the spinner forever.
@@ -2478,6 +2633,7 @@ function handleHostMessage(event: MessageEvent): void {
       if (pendingReview) finishReview(pendingReview, "Frame changed while loading the reviewed field.");
       try {
       if(msg.plotNavigation && pendingFrame){const previous=pendingFrame;pendingFrame=undefined;clearTimeout(previous.timer);previous.reject(new Error("Frame navigation superseded by an owning-run plot selection."));}
+      clearLodPreview();
       // Preserve layer visibility across frame switches (outline stays in sync
       // because buildScene consumes the snapshot while rendering the tree).
       snapshotVisibility();
@@ -2952,6 +3108,7 @@ function handleHostMessage(event: MessageEvent): void {
       break;
     }
     case "error":
+      clearLodPreview();
       hideLoading();
       messageEl.textContent = t("Parse error: {msg}", { msg: msg.message });
       messageEl.classList.add("error");
@@ -9295,6 +9452,7 @@ function isOverlayLayer(id: string): boolean {
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
     id === LOD_LAYER_ID ||
+    id === LOD_PREVIEW_LAYER_ID ||
     id === CONSTRAINT_LINKS_ID ||
     MESHSIZE_LAYER_IDS.includes(id) ||
     id.startsWith(SEL_LAYER_PREFIX) ||
