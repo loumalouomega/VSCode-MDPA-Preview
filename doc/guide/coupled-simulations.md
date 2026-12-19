@@ -82,4 +82,4 @@ Set it up like the single-physics problemtypes: assign the body as *Structure bo
 
 ## Not provided
 
-CoSimIO and external (non-Kratos) solvers, MPI/Trilinos variants, the FSIApplication's IBQN and randomized-SVD accelerators, and embedded FSI are not offered. Per-solver output rows and isolated-run attribution ship with the coupled output discovery and run-workspace receipts.
+CoSimIO and external (non-Kratos) solvers, the FSIApplication's IBQN and randomized-SVD accelerators, and embedded FSI are not offered. MPI/Trilinos generator variants are offered and verified on 2 and 4 ranks (`scripts/verify-mpi/run.mjs`). Per-solver output rows and isolated-run attribution ship with the coupled output discovery and run-workspace receipts.

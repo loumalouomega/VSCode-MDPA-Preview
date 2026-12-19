@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "description": "Canonical shared UI control recipes for the shared design layer (roadmap 5.5). The recipe section of media/viewer.css between GENERATED:UI_RECIPES markers is generated from this file by scripts/ui-tokens.mjs --write; the vitest gate fails on drift. VSCode-MDPA-Preview and KKSS can emit the same section verbatim or map its generic .ui-* classes onto their own selectors. Colours are permitted only through var(--vscode-*)/var(--ui-*) references (with theme fallbacks inside the var).",
+  "recipes": [
+    {
+      "name": "ui-num",
+      "comment": "/* Aligned digits with no font download. Used on every numeric readout so a\n * changing value does not reflow its row. */",
+      "rules": [
+        {
+          "selector": ".ui-num",
+          "declarations": [
+            ["font-family", "var(--ui-font-mono)"],
+            ["font-variant-numeric", "tabular-nums"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-glyph",
+      "comment": "/* Hand-authored line glyphs (src/uiGlyphs.ts). Sized in px, not em: they sit in\n * buttons of very different font sizes and must read the same everywhere. */",
+      "rules": [
+        {
+          "selector": ".ui-glyph",
+          "declarations": [
+            ["display", "inline-flex"],
+            ["align-items", "center"],
+            ["justify-content", "center"],
+            ["vertical-align", "middle"]
+          ]
+        },
+        {
+          "selector": ".ui-glyph svg",
+          "declarations": [
+            ["width", "14px"],
+            ["height", "14px"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-badge",
+      "comment": "/* A small pill for a short code (a format, a count). Colours are the theme's own\n * badge variables, so it follows light and high-contrast for free. */",
+      "rules": [
+        {
+          "selector": ".ui-badge",
+          "declarations": [
+            ["flex-shrink", "0"],
+            ["padding", "0 var(--ui-s-2)"],
+            ["border-radius", "var(--ui-r-pill)"],
+            ["font-size", "var(--ui-fs-micro)"],
+            ["font-weight", "600"],
+            ["line-height", "1.6"],
+            ["text-transform", "uppercase"],
+            ["letter-spacing", "var(--ui-track-caps)"],
+            ["background", "var(--vscode-badge-background, #4d4d4d)"],
+            ["color", "var(--vscode-badge-foreground, #fff)"]
+          ]
+        },
+        {
+          "selector": ".ui-badge:empty",
+          "declarations": [
+            ["display", "none"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ui-dot",
+      "comment": "/* Small status dots: unsaved (yellow), ok (green), accent (focus). No\n * animation — nothing here may be rAF- or timer-driven, because exact-pixel\n * tests compare captures taken seconds apart. */",
+      "rules": [
+        {
+          "selector": ".ui-dot",
+          "declarations": [
+            ["flex-shrink", "0"],
+            ["width", "7px"],
+            ["height", "7px"],
+            ["border-radius", "50%"],
+            ["background", "var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-charts-yellow, #e2c08d))"]
+          ]
+        },
+        {
+          "selector": ".ui-dot-ok",
+          "declarations": [
+            ["background", "var(--vscode-testing-iconPassed, var(--vscode-charts-green, #73c991))"]
+          ]
+        },
+        {
+          "selector": ".ui-dot-accent",
+          "declarations": [
+            ["background", "var(--vscode-focusBorder, #3b82f6)"]
+          ]
+        }
+      ]
+    }
+  ]
+}

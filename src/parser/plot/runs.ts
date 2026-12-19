@@ -2,7 +2,7 @@
  * management, active-case lookup or implicit adoption of legacy output paths. */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { EXECUTION_FILE, parseExecutionReceipt, terminalExecution, type ExecutionReceipt } from "../../problemtype/runReceipt";
+import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "../../problemtype/runReceipt";
 import { parseRunJson } from "../../problemtype/runFile";
 import { runFilePath } from "../../problemtype/caseFile";
 import { plotFileRevision, plotHash, plotSourceIdentity, type PlotSourceIdentity } from "./revision";
@@ -28,16 +28,28 @@ const inside = (root: string, file: string): boolean => {
 /** Ignore polling timestamps, but pin every recorded artifact and identity. */
 export function plotReceiptRevision(receipt: ExecutionReceipt): string {
   return plotHash(JSON.stringify([
-    receipt.version,receipt.requestId,receipt.ownerId,receipt.jobId,receipt.state,receipt.createdAt,
+    receipt.version,receipt.requestId,receipt.ownerId,receipt.jobId,receipt.state,receipt.createdAt,receipt.message??null,
     path.relative(receipt.runDirectory,receipt.meshPath),
     receipt.artifacts.map(a=>[a.role,path.relative(receipt.runDirectory,a.path),a.revision??null,...(a.inventoryRevision?[a.inventoryRevision]:[])]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
   ]));
 }
+const isReceiptRecord = (recordPath: string): boolean => path.basename(recordPath) === EXECUTION_FILE || path.basename(recordPath) === LEGACY_EVIDENCE_FILE;
+function parseRecordReceipt(text: string, recordPath: string): ExecutionReceipt | undefined {
+  if (path.basename(recordPath) === LEGACY_EVIDENCE_FILE) {
+    const evidence = parseLegacyEvidence(text, path.dirname(recordPath));
+    return evidence ? legacyEvidenceReceipt(evidence, path.dirname(recordPath)) : undefined;
+  }
+  return parseExecutionReceipt(text, path.dirname(recordPath));
+}
 async function readReceipt(recordPath: string): Promise<ExecutionReceipt> {
-  if (path.basename(recordPath)!==EXECUTION_FILE) throw new Error("Run ownership needs an existing isolated-run execution receipt, not a latest-run sidecar.");
+  if (!isReceiptRecord(recordPath)) throw new Error("Run ownership needs an existing isolated-run execution receipt or .kkss-legacy-evidence.json evidence file, not a latest-run sidecar.");
   const stat=await fs.stat(recordPath);if(stat.size>8*1024*1024)throw new Error("Run receipt exceeds the 8 MiB import budget.");
-  const receipt=parseExecutionReceipt(await fs.readFile(recordPath,"utf8"),path.dirname(recordPath));
-  if (!receipt||typeof receipt.jobId!=="string"||!receipt.jobId.trim()||!terminalExecution(receipt)) throw new Error("Run results are unresolved: an observed terminal run and a recorded job ID are required.");
+  const receipt=parseRecordReceipt(await fs.readFile(recordPath,"utf8"),recordPath);
+  if (!receipt||typeof receipt.jobId!=="string"||!receipt.jobId.trim()||!terminalExecution(receipt)) {
+    throw new Error(path.basename(recordPath)===LEGACY_EVIDENCE_FILE
+      ? "Legacy evidence is incomplete or unresolved: recorded run/owner/request IDs, terminal state, source mesh and result revisions are required."
+      : "Run results are unresolved: an observed terminal run and a recorded job ID are required.");
+  }
   return receipt;
 }
 async function assertReceiptSidecar(receipt: ExecutionReceipt):Promise<void> {
@@ -59,7 +71,7 @@ export async function plotRunInputPaths(binding: PlotRunBinding): Promise<string
   const recordPath=path.resolve(binding.recordPath);
   try {
     const stat=await fs.stat(recordPath);if(stat.size>8*1024*1024)throw new Error("Run receipt exceeds the import budget.");
-    const receipt=parseExecutionReceipt(await fs.readFile(recordPath,"utf8"),path.dirname(recordPath));
+    const receipt=parseRecordReceipt(await fs.readFile(recordPath,"utf8"),recordPath);
     return receipt?[recordPath,runFilePath(receipt.meshPath),receipt.meshPath,...receipt.artifacts.map(a=>a.path)]:[recordPath];
   }catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")return [recordPath];throw error;}
 }
@@ -100,11 +112,18 @@ export async function discoverPlotRuns(paths: string[], signal?: AbortSignal): P
         runs.push({recordPath,runId:receipt.jobId??receipt.requestId,ownerId:receipt.ownerId,requestId:receipt.requestId,state:receipt.state,meshPath:receipt.meshPath,
           results:[...new Set(receipt.artifacts.filter(a=>a.role==="result").map(a=>a.path))],verifiable,
           diagnostics:[...(receipt.outputFindings??[]),verifiable?"Recorded results must still pass source/companion content verification before binding.":"Live/uncertain execution: no immutable result ownership is claimed."]});
+      }else if(path.basename(recordPath)===LEGACY_EVIDENCE_FILE) {
+        const evidence=parseLegacyEvidence(text,path.dirname(recordPath));if(!evidence)throw new Error("Invalid or unsupported legacy evidence.");
+        const receipt=legacyEvidenceReceipt(evidence,path.dirname(recordPath));
+        const verifiable=terminalExecution(receipt)&&typeof receipt.jobId==="string"&&!!receipt.jobId.trim();
+        runs.push({recordPath,runId:receipt.jobId??receipt.requestId,ownerId:receipt.ownerId,requestId:receipt.requestId,state:receipt.state,meshPath:receipt.meshPath,
+          results:[...new Set(receipt.artifacts.filter(a=>a.role==="result").map(a=>a.path))],verifiable,
+          diagnostics:[`User-supplied legacy evidence (${evidence.evidence.source}); recorded source/result revisions must still match current files before binding.`,...(verifiable?[]:["Legacy evidence is not a terminal run with recorded result artifacts."])]});
       }else if(recordPath.endsWith(".kratosrun.json")) {
         const {sidecar,warnings}=parseRunJson(text);if(!sidecar)throw new Error(warnings.join(" "));
         runs.push({recordPath,runId:sidecar.runId,ownerId:sidecar.ownerId,requestId:sidecar.requestId,state:sidecar.status,meshPath:sidecar.meshFile,results:[],verifiable:false,
           diagnostics:[...warnings,"Latest-run sidecars do not identify result bytes. Shared/reused output directories require an isolated receipt or explicit ownership resolution; no outputs adopted."]});
-      }else throw new Error("Choose .kkss-execution.json, a .kratosrun.json sidecar, or a run directory.");
+      }else throw new Error("Choose .kkss-execution.json, .kkss-legacy-evidence.json, a .kratosrun.json sidecar, or a run directory.");
     }catch(e){diagnostics.push(`${recordPath}: ${e instanceof Error?e.message:String(e)}`);}
   }
   signal?.throwIfAborted();return {runs,diagnostics};
@@ -163,10 +182,10 @@ export interface PlotRunResolution {
 export async function resolvePlotRun(request: { path: string; recordPath?: string }, signal?: AbortSignal): Promise<PlotRunResolution> {
   const sourcePath = path.resolve(request.path);
   const record = request.recordPath ? path.resolve(request.recordPath) : undefined;
-  if (record && path.basename(record) === EXECUTION_FILE) {
+  if (record && isReceiptRecord(record)) {
     try {
       const binding = await bindPlotRun(record, sourcePath, signal);
-      return { status: "verified", binding, evidence: [`Receipt ${record}: job ${binding.runId}, receipt revision ${binding.receiptRevision}, source revision ${binding.sourceRevision}.`], diagnostics: [] };
+      return { status: "verified", binding, evidence: [`${path.basename(record) === LEGACY_EVIDENCE_FILE ? "Legacy evidence" : "Receipt"} ${record}: job ${binding.runId}, ${path.basename(record) === LEGACY_EVIDENCE_FILE ? "evidence" : "receipt"} revision ${binding.receiptRevision}, source revision ${binding.sourceRevision}.`], diagnostics: path.basename(record) === LEGACY_EVIDENCE_FILE ? ["Ownership rests on the user-supplied legacy evidence file matching recorded source/result/companion revisions; it is not a run-controller receipt."] : [] };
     } catch (e) {
       if (signal?.aborted) throw e;
       return { status: "unresolved", evidence: [`Receipt ${record} exists but did not verify.`], diagnostics: [e instanceof Error ? e.message : String(e)] };

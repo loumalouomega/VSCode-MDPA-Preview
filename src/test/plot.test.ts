@@ -53,6 +53,38 @@ test("smoothing and calculus never bridge missing samples; compound unit scales 
   assert.deepEqual(values(evaluatePlot(recipe(t,{transforms:[{op:"integral"}]}),{a:t})),[0,2,6,null,0,11]);
   const duplicates=parsePlotTable("x,y\n0,1\n0,2\n");assert.equal(evaluatePlot(recipe(duplicates,{transforms:[{op:"derivative"}]}),{a:duplicates}).partial,true);
 });
+test("explicit resampling supports linear, nearest and step methods, preserves gaps and drops origins", () => {
+  const t=parsePlotTable("time [s],value [kPa]\n0,0\n1,2\n2,NA\n3,6\n4,10\n");
+  t.origins=t.rows.map((_,i)=>({source:"a",rowIndex:i}));
+  const linearD=evaluatePlot(recipe(t,{transforms:[{op:"resample",spacing:1,method:"linear"}]}),{a:t});
+  // Grid over [0,4] spacing 1 = 5 points; the recorded gap splits the segments, so coverage does not cross it.
+  assert.deepEqual(values(linearD),[0,2,null,6,10]);
+  assert.match(linearD.series[0].diagnostics.join(" "),/resample \(linear\): spacing 1.*gaps/);
+  assert.ok(linearD.series[0].points.every(p=>p.origin===undefined), "resampled rows carry no invented observation origin");
+  assert.equal(linearD.series[0].original.length,5);
+  const stepD=evaluatePlot(recipe(t,{transforms:[{op:"resample",spacing:1,method:"step"}]}),{a:t});
+  assert.deepEqual(values(stepD),[0,2,null,6,10]);
+  const nearD=evaluatePlot(recipe(t,{transforms:[{op:"resample",spacing:0.5,method:"nearest",start:0,end:4}]}),{a:t});
+  assert.deepEqual(values(nearD),[0,0,2,null,null,null,6,6,10]); // equal-distance ties choose the earlier sample
+  // Non-uniform samples interpolate linearly between adjacent covered samples only.
+  const u=parsePlotTable("x,y\n0,0\n1,2\n4,10\n");
+  const lin=evaluatePlot(recipe(u,{transforms:[{op:"resample",spacing:1,method:"linear"}]}),{a:u});
+  assert.ok(Math.abs(values(lin)![2]!-14/3)<1e-12 && Math.abs(values(lin)![3]!-22/3)<1e-12);
+  const step=evaluatePlot(recipe(u,{transforms:[{op:"resample",spacing:1,method:"step"}]}),{a:u});
+  assert.deepEqual(values(step),[0,2,2,2,10]);
+  const nearest=evaluatePlot(recipe(u,{transforms:[{op:"resample",spacing:1,method:"nearest"}]}),{a:u});
+  assert.deepEqual(values(nearest),[0,2,2,10,10]);
+});
+test("resample validation and point-budget refusal are explicit and never partially apply", () => {
+  const t=parsePlotTable("x,y\n0,0\n1,1\n"), r=recipe(t,{transforms:[{op:"resample",spacing:0}]});
+  assert.throws(()=>validatePlotRecipe(r),/positive/i);
+  r.series[0].transforms=[{op:"resample",spacing:1,method:"cubic" as never}];assert.throws(()=>validatePlotRecipe(r),/method/i);
+  r.series[0].transforms=[{op:"resample",spacing:1,start:2,end:1}];assert.throws(()=>validatePlotRecipe(r),/start must not exceed end/i);
+  const huge=parsePlotTable("x,y\n0,0\n100000,1\n");const d=evaluatePlot(recipe(huge,{transforms:[{op:"resample",spacing:0.001}]}),{a:huge});
+  assert.equal(d.partial,true);assert.match(d.diagnostics.join(" "),/point budget/i);
+  const nonmono=parsePlotTable("x,y\n0,0\n1,1\n1,2\n");const nd=evaluatePlot(recipe(nonmono,{transforms:[{op:"resample",spacing:0.5}]}),{a:nonmono});
+  assert.equal(nd.partial,true);assert.match(nd.diagnostics.join(" "),/strictly increasing/i);
+});
 test("regression coefficients and R² are host computed; gaps and raw values stay available", () => {
   const t=linear(),d=evaluatePlot(recipe(t,{transforms:[{op:"regression"}]}),{a:t});
   assert.deepEqual(d.series[0].regression,{slope:2,intercept:1,rSquared:1});assert.deepEqual(values(d),[1,3,5]);

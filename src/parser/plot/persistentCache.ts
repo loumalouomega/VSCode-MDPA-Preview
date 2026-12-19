@@ -34,10 +34,14 @@ export interface PersistentPlotCacheOptions {
 }
 /** A file must have been settled this long before its manifest was written, so a same-tick rewrite cannot share a timestamp. */
 const STAT_SETTLE_MS = 2000;
+interface StatTuple { mtimeMs: number; ctimeMs: number; ino: number; dev: number }
 interface StatManifest {
   schema: number; source: string; revision: string; writtenAt: number; listing: string[];
-  files: { path: string; bytes: number; mtimeMs: number; ctimeMs: number; ino: number; dev: number }[];
+  dir?: StatTuple;
+  files: ({ path: string; bytes: number } & StatTuple)[];
 }
+const sameDirStat = (a: StatTuple | undefined, s: { mtimeMs: number; ctimeMs: number; ino: number; dev: number }): boolean =>
+  !!a && a.mtimeMs === s.mtimeMs && a.ctimeMs === s.ctimeMs && a.ino === s.ino && a.dev === s.dev;
 const STAT_PREFIX = `s${PERSISTENT_PLOT_SCHEMA}-stat-`;
 export interface PersistentLookup { key: string; revision: string; table?: PlotTable }
 
@@ -46,8 +50,8 @@ export class PersistentPlotCache {
   private readonly maxEntries: number;
   private readonly statFastPath: boolean;
   private readonly statSettleMs: number;
-  /** Observable counters (tests, diagnostics): full content identities computed vs. revisions served from the stat manifest. */
-  readonly counters = { fullIdentities: 0, statHits: 0 };
+  /** Observable counters (tests, diagnostics): full content identities computed vs. revisions served from the stat manifest, and hits that skipped a directory readdir via the directory stat tuple. */
+  readonly counters = { fullIdentities: 0, statHits: 0, directoryShortcutHits: 0 };
   constructor(readonly dir: string, opts: PersistentPlotCacheOptions = {}) {
     this.maxBytes = opts.maxBytes ?? PERSISTENT_PLOT_DEFAULT_BYTES;
     this.maxEntries = opts.maxEntries ?? PERSISTENT_PLOT_DEFAULT_ENTRIES;
@@ -62,19 +66,32 @@ export class PersistentPlotCache {
     return (await fs.readdir(path.dirname(path.resolve(source)))).sort();
   }
 
-  /** The content revision of `source` if every recorded file still has an identical, settled stat tuple and the directory listing is unchanged; otherwise undefined (callers then hash). */
-  async fastRevision(source: string, listing: string[]): Promise<string | undefined> {
+  /** The content revision of `source` if every recorded file still has an identical, settled stat tuple and the directory listing is unchanged; otherwise undefined (callers then hash).
+   * When the root directory's own stat tuple (mtime/ctime/inode/device) still matches the manifest's, an unchanged listing is trusted without a readdir; any addition/removal changes ctime/mtime and falls back to comparing the real listing. */
+  async fastRevision(source: string, listing?: string[]): Promise<string | undefined> {
     if (!this.statFastPath) return undefined;
     try {
       const m = JSON.parse(await fs.readFile(this.statFile(source), "utf8")) as StatManifest;
       if (m.schema !== PERSISTENT_PLOT_SCHEMA || m.source !== path.resolve(source) || !m.revision || !Array.isArray(m.files) || !m.files.length) return undefined;
-      if (JSON.stringify(m.listing) !== JSON.stringify(listing)) return undefined;
+      const cutoff = m.writtenAt - this.statSettleMs;
+      let dirShortcut = false;
+      if (m.dir && m.dir.mtimeMs <= cutoff && m.dir.ctimeMs <= cutoff) {
+        const ds = await fs.stat(path.dirname(path.resolve(source)));
+        if (!ds.isDirectory() || !sameDirStat(m.dir, ds)) return undefined;
+        dirShortcut = true;
+      }
+      let checkedListing = listing;
+      if (!dirShortcut) {
+        checkedListing ??= await PersistentPlotCache.listing(source);
+        if (JSON.stringify(m.listing) !== JSON.stringify(checkedListing)) return undefined;
+      }
       for (const f of m.files) {
-        if (f.mtimeMs > m.writtenAt - this.statSettleMs || f.ctimeMs > m.writtenAt - this.statSettleMs) return undefined;
+        if (f.mtimeMs > cutoff || f.ctimeMs > cutoff) return undefined;
         const s = await fs.stat(f.path);
-        if (!s.isFile() || s.size !== f.bytes || s.mtimeMs !== f.mtimeMs || s.ctimeMs !== f.ctimeMs || s.ino !== f.ino || s.dev !== f.dev) return undefined;
+        if (!s.isFile() || s.size !== f.bytes || !sameDirStat(f, s)) return undefined;
       }
       this.counters.statHits++;
+      if (dirShortcut) this.counters.directoryShortcutHits++;
       return m.revision;
     } catch { return undefined; }
   }
@@ -82,11 +99,21 @@ export class PersistentPlotCache {
   /** Records the stat tuples observed while `identity` was hashed. Skipped for directory cases and for any file without a verified tuple. */
   async rememberStat(source: string, identity: PlotSourceIdentity, listing: string[]): Promise<void> {
     if (!this.statFastPath || identity.inventoryRevision || !identity.files.length || identity.files.some(f => !f.revision || !f.stat)) return;
-    const manifest: StatManifest = {
-      schema: PERSISTENT_PLOT_SCHEMA, source: path.resolve(source), revision: identity.revision, writtenAt: Date.now(), listing,
-      files: identity.files.map(f => ({ path: f.path, bytes: f.bytes, ...f.stat! })),
-    };
+    const dir = path.dirname(path.resolve(source));
+    const tuple = (s: { mtimeMs: number; ctimeMs: number; ino: number; dev: number }): StatTuple => ({ mtimeMs: s.mtimeMs, ctimeMs: s.ctimeMs, ino: s.ino, dev: s.dev });
     try {
+      // Capture the directory tuple around a readdir comparison so a manifest
+      // can never pair a stale listing with a newer directory stat.
+      const before = await fs.stat(dir);
+      if (!before.isDirectory()) return;
+      const currentListing = await fs.readdir(dir).then(v => v.sort());
+      const after = await fs.stat(dir);
+      if (JSON.stringify(currentListing) !== JSON.stringify(listing) || !sameDirStat(tuple(before), after)) return;
+      const manifest: StatManifest = {
+        schema: PERSISTENT_PLOT_SCHEMA, source: path.resolve(source), revision: identity.revision, writtenAt: Date.now(), listing,
+        dir: tuple(after),
+        files: identity.files.map(f => ({ path: f.path, bytes: f.bytes, ...f.stat! })),
+      };
       await fs.mkdir(this.dir, { recursive: true });
       const tmp = path.join(this.dir, `.${randomBytes(6).toString("hex")}.tmp`);
       await fs.writeFile(tmp, JSON.stringify(manifest), "utf8");
@@ -183,9 +210,12 @@ export class PersistentPlotCache {
 
 /** Looks `source` up against the CURRENT content revision of its files. */
 export async function lookupPersistent(cache: PersistentPlotCache, source: PlotSource & { path: string }, signal?: AbortSignal): Promise<PersistentLookup> {
-  const listing = await PersistentPlotCache.listing(source.path).catch(() => undefined);
-  const fast = listing ? await cache.fastRevision(source.path, listing) : undefined;
-  const revision = fast ?? (listing ? (await cache.hashedIdentity(source.path, listing, signal)).revision : (await plotSourceIdentity(source.path, signal)).revision);
+  const fast = await cache.fastRevision(source.path);
+  let revision = fast;
+  if (revision === undefined) {
+    const listing = await PersistentPlotCache.listing(source.path).catch(() => undefined);
+    revision = listing ? (await cache.hashedIdentity(source.path, listing, signal)).revision : (await plotSourceIdentity(source.path, signal)).revision;
+  }
   const key = PersistentPlotCache.key(source, revision);
   return { key, revision, table: await cache.get(key) };
 }

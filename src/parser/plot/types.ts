@@ -108,7 +108,9 @@ export type PlotTransform =
   | { op: "integral" }
   | { op: "normalize"; divisor: number }
   | { op: "convert"; factor: number; unit: string; dimensions?: number[] }
-  | { op: "spectrum"; mode?: "amplitude" | "psd"; window?: "rectangular" | "hann"; detrend?: "mean" | "none" };
+  | { op: "spectrum"; mode?: "amplitude" | "psd"; window?: "rectangular" | "hann"; detrend?: "mean" | "none" }
+  /** Explicit uniform resampling onto spacing in the X column's own units; gaps are never bridged or extrapolated. */
+  | { op: "resample"; spacing: number; method?: "linear" | "nearest" | "step"; start?: number; end?: number };
 export type PlotFamily = "line" | "step" | "area" | "scatter" | "bubble" | "histogram" | "box" | "bar" | "pie" | "doughnut" | "heatmap" | "contour" | "polar";
 export const PLOT_FAMILIES: PlotFamily[] = ["line", "step", "area", "scatter", "bubble", "bar", "pie", "doughnut", "histogram", "box", "heatmap", "contour", "polar"];
 export interface PlotSeriesSpec {

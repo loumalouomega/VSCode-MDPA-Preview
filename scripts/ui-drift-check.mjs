@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compares the shared UI vocabulary of this repository — the `--ui-*` metric
-// tokens in `webview/design-system.css` and the toolbar icon ids — with the
+// tokens in `webview/design-system.css` (generated from the canonical
+// `design/ui-tokens.json`) and the toolbar icon ids — with the
 // sibling checkouts it is copied to: CAD-Preview (`media/viewer.css`) and
 // KKSS (`app/renderer/theme/kkss-ui.css`, roadmap item 74). The extraction
 // and diff helpers are the same convention CAD-Preview's
@@ -57,10 +58,18 @@ export const ALLOWED_CAD_DRIFT = Object.freeze({
   "--ui-icon-accent": "CAD-only two-tone op icon accent fill (this repo uses one-tone toolbar icons).",
 });
 
-/** KKSS-only / stale-copy tokens (measured 2026-12-14; design-system.css is canonical). */
+/** KKSS-only / not-yet-adopted canonical tokens (measured 2026-12-19; design/ui-tokens.json is canonical). */
 export const ALLOWED_KKSS_DRIFT = Object.freeze({
+  "--ui-cmdbar-h": "Canonical CAD/shared command-bar height; KKSS has not adopted the shared generator yet.",
+  "--ui-icon-accent": "Canonical shared two-tone icon accent; KKSS has not adopted the shared generator yet.",
   "--ui-statusbar-h": "MDPA-only status bar height; KKSS has no status bar.",
   "--ui-h-btn": "KKSS-only button height; this repo's buttons use --ui-h-ctl.",
+  "--ui-fs-display": "KKSS-only display type size; not part of the shared 29-token base.",
+  "--ui-fs-title": "KKSS-only title type size; not part of the shared 29-token base.",
+  "--ui-fs-title-sm": "KKSS-only small title type size; not part of the shared 29-token base.",
+  "--ui-r-base": "KKSS-only base radius alias.",
+  "--ui-spin": "KKSS-only spinner duration.",
+  "--ui-spin-tool": "KKSS-only tool spinner duration.",
   "--ui-elev-3": "KKSS copy has the older 0.2 alpha; webview/design-system.css (0.22) is canonical.",
 });
 
