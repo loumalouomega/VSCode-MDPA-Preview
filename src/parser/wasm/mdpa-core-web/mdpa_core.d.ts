@@ -285,6 +285,21 @@ export class WasmPartMeasures {
     resultJson(): string;
 }
 
+export class WasmPlaneCut {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cellIds(): Int32Array;
+    edgeNodeA(): Int32Array;
+    edgeNodeB(): Int32Array;
+    edgeT(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    points(): Float32Array;
+    polyCount(): number;
+    polys(): Uint32Array;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -568,6 +583,7 @@ export interface InitOutput {
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartmeasures_free: (a: number, b: number) => void;
+    readonly __wbg_wasmplanecut_free: (a: number, b: number) => void;
     readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
@@ -710,6 +726,16 @@ export interface InitOutput {
     readonly wasmpartmeasures_finish: (a: number) => void;
     readonly wasmpartmeasures_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmpartmeasures_resultJson: (a: number) => [number, number];
+    readonly wasmplanecut_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmplanecut_cellIds: (a: number) => any;
+    readonly wasmplanecut_edgeNodeA: (a: number) => any;
+    readonly wasmplanecut_edgeNodeB: (a: number) => any;
+    readonly wasmplanecut_edgeT: (a: number) => any;
+    readonly wasmplanecut_finish: (a: number) => void;
+    readonly wasmplanecut_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmplanecut_points: (a: number) => any;
+    readonly wasmplanecut_polyCount: (a: number) => number;
+    readonly wasmplanecut_polys: (a: number) => any;
     readonly wasmplyresult_blockConnectivity: (a: number, b: number) => any;
     readonly wasmplyresult_blockEntityIds: (a: number, b: number) => any;
     readonly wasmplyresult_coords: (a: number) => any;

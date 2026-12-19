@@ -5,7 +5,7 @@
  * Pure module (no vscode/DOM/fs) — runs in Node, workers, and the webview.
  */
 
-import { computePlaneCut, planeBasis } from "./planeCut";
+import { computePlaneCutTs, planeBasis, type PlaneCutResult } from "./planeCut";
 import { sampleNodalFieldAt } from "./meshCompare";
 import { samplePolyline, Vec3 } from "./pathProbe";
 import {
@@ -145,7 +145,8 @@ export interface ResolvedSectionForces {
 
 /** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
 export interface SectionResultantKernel {
-  computeSectionForces(model: MdpaModel, resolved: ResolvedSectionForces): SectionResultantReport | undefined;
+  computeSectionForces?(model: MdpaModel, resolved: ResolvedSectionForces): SectionResultantReport | undefined;
+  computePlaneCut?(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult;
 }
 
 export function computeSectionResultant(
@@ -153,37 +154,43 @@ export function computeSectionResultant(
   opts: SectionResultantOptions,
   kernel?: SectionResultantKernel
 ): SectionResultantReport {
-  if (!opts.sectionForceField || !kernel) return computeSectionResultantTs(model, opts);
-  const nrm = normalize3(opts.normal, "Section normal");
-  const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
-  const fField = model.fields.find(
-    (f) => f.variable === opts.sectionForceField && (f.kind === "Elemental" || f.kind === "Nodal")
-  );
-  if (!fField) throw new Error(`No section force field named "${opts.sectionForceField}".`);
-  const mField = opts.sectionMomentField
-    ? model.fields.find(
-        (f) => f.variable === opts.sectionMomentField && (f.kind === "Elemental" || f.kind === "Nodal")
-      )
-    : undefined;
-  const report = kernel.computeSectionForces(model, {
-    nrm,
-    origin,
-    fField,
-    mField,
-    ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
-    ...(opts.referencePoint
-      ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
-      : {}),
-  });
-  if (!report) {
-    throw new Error("The section plane does not intersect any structural elements carrying section forces.");
+  if (opts.sectionForceField) {
+    if (!kernel?.computeSectionForces) return computeSectionResultantTs(model, opts);
+    const nrm = normalize3(opts.normal, "Section normal");
+    const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
+    const fField = model.fields.find(
+      (f) => f.variable === opts.sectionForceField && (f.kind === "Elemental" || f.kind === "Nodal")
+    );
+    if (!fField) throw new Error(`No section force field named "${opts.sectionForceField}".`);
+    const mField = opts.sectionMomentField
+      ? model.fields.find(
+          (f) => f.variable === opts.sectionMomentField && (f.kind === "Elemental" || f.kind === "Nodal")
+        )
+      : undefined;
+    const report = kernel.computeSectionForces(model, {
+      nrm,
+      origin,
+      fField,
+      mField,
+      ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
+      ...(opts.referencePoint
+        ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
+        : {}),
+    });
+    if (!report) {
+      throw new Error("The section plane does not intersect any structural elements carrying section forces.");
+    }
+    return report;
   }
-  return report;
+  if (!kernel?.computePlaneCut) return computeSectionResultantTs(model, opts);
+  const planeCut = kernel.computePlaneCut;
+  return computeSectionResultantTs(model, opts, (m, origin, normal) => planeCut(m, origin, normal));
 }
 
 export function computeSectionResultantTs(
   model: MdpaModel,
-  opts: SectionResultantOptions
+  opts: SectionResultantOptions,
+  planeCut: (model: MdpaModel, origin: Vec3, normal: Vec3) => PlaneCutResult = computePlaneCutTs
 ): SectionResultantReport {
   const nrm = normalize3(opts.normal, "Section normal");
   const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
@@ -305,7 +312,7 @@ export function computeSectionResultantTs(
   }
   const shear: TensorShear = opts.shear ?? "tensor";
 
-  const cut = computePlaneCut(model, origin, nrm);
+  const cut = planeCut(model, origin, nrm);
   if (cut.polyCount === 0) {
     throw new Error("The section plane does not intersect any volume cells.");
   }

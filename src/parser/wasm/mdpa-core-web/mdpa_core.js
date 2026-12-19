@@ -1857,6 +1857,124 @@ export class WasmPartMeasures {
 }
 if (Symbol.dispose) WasmPartMeasures.prototype[Symbol.dispose] = WasmPartMeasures.prototype.free;
 
+export class WasmPlaneCut {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPlaneCutFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmplanecut_free(ptr, 0);
+    }
+    /**
+     * @param {number} vtk_type
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(vtk_type, count, stride, entity_ids, connectivity) {
+        const val3 = +vtk_type;
+        const val4 = +count;
+        const val5 = +stride;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmplanecut_addBlock(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    cellIds() {
+        const ret = wasm.wasmplanecut_cellIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    edgeNodeA() {
+        const ret = wasm.wasmplanecut_edgeNodeA(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    edgeNodeB() {
+        const ret = wasm.wasmplanecut_edgeNodeB(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    edgeT() {
+        const ret = wasm.wasmplanecut_edgeT(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmplanecut_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(meta_json, node_ids, coords) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmplanecut_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmPlaneCutFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    points() {
+        const ret = wasm.wasmplanecut_points(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    polyCount() {
+        const ret = wasm.wasmplanecut_polyCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    polys() {
+        const ret = wasm.wasmplanecut_polys(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmPlaneCut.prototype[Symbol.dispose] = WasmPlaneCut.prototype.free;
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -3670,6 +3788,9 @@ const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmPartMeasuresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmpartmeasures_free(ptr, 1));
+const WasmPlaneCutFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmplanecut_free(ptr, 1));
 const WasmPlyResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmplyresult_free(ptr, 1));

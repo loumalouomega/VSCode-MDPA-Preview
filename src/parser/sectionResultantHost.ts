@@ -36,10 +36,12 @@ export function computeSectionResultant(
   model: MdpaModel,
   opts: SectionResultantOptions
 ): SectionResultantReport {
-  const Ctor = loadMdpaWasm()?.WasmSectionResultant;
-  if (!Ctor || !opts.sectionForceField) return computeSectionResultantTs(model, opts);
+  const wasm = loadMdpaWasm();
+  const Ctor = wasm?.WasmSectionResultant;
+  const PlaneCtor = wasm?.WasmPlaneCut;
+  if (opts.sectionForceField ? !Ctor : !PlaneCtor) return computeSectionResultantTs(model, opts);
   return wasmOrFallback(
-    () => computeSectionResultantWithKernel(model, opts, sectionResultantKernel(Ctor)),
+    () => computeSectionResultantWithKernel(model, opts, sectionResultantKernel(Ctor, PlaneCtor)),
     () => computeSectionResultantTs(model, opts)
   );
 }

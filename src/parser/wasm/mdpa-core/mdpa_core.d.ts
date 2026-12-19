@@ -285,6 +285,21 @@ export class WasmPartMeasures {
     resultJson(): string;
 }
 
+export class WasmPlaneCut {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    cellIds(): Int32Array;
+    edgeNodeA(): Int32Array;
+    edgeNodeB(): Int32Array;
+    edgeT(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    points(): Float32Array;
+    polyCount(): number;
+    polys(): Uint32Array;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */

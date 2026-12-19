@@ -46,6 +46,7 @@ import type {
   ResolvedSectionForces,
   SectionResultantKernel,
 } from "./sectionResultant";
+import type { PlaneCutKernel, PlaneCutResult } from "./planeCut";
 import type { SectionPartResultant, SectionResultantReport } from "./sectionResultantTypes";
 import {
   layoutIndices,
@@ -73,6 +74,7 @@ export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
 export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
+export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -959,55 +961,102 @@ export function revolvedIntegrateKernel(Ctor: RevolvedIntegrateCtor): RevolvedIn
 }
 
 /** The section-force/moment branch on a `WasmSectionResultant` handle (roadmap item 87 follow-up). */
-export function sectionResultantKernel(Ctor: SectionResultantCtor): SectionResultantKernel {
-  return {
-    computeSectionForces(
-      model: MdpaModel,
-      resolved: ResolvedSectionForces
-    ): SectionResultantReport | undefined {
-      const pathIds = new Map<string, number>();
-      const paths: string[] = [];
-      const partEntries: { id: number; elements: Int32Array }[] = [];
-      const walk = (parts: SubModelPart[]): void => {
-        for (const p of parts) {
-          let id = pathIds.get(p.path);
-          if (id === undefined) {
-            id = paths.length;
-            pathIds.set(p.path, id);
-            paths.push(p.path);
-          }
-          partEntries.push({ id, elements: p.elementIds });
-          walk(p.children);
+export function sectionResultantKernel(
+  Ctor?: SectionResultantCtor,
+  PlaneCtor?: PlaneCutCtor
+): SectionResultantKernel {
+  const result: SectionResultantKernel = {};
+  if (PlaneCtor) {
+    result.computePlaneCut = planeCutKernel(PlaneCtor).computePlaneCut;
+  }
+  if (!Ctor) return result;
+  result.computeSectionForces = (
+    model: MdpaModel,
+    resolved: ResolvedSectionForces
+  ): SectionResultantReport | undefined => {
+    const pathIds = new Map<string, number>();
+    const paths: string[] = [];
+    const partEntries: { id: number; elements: Int32Array }[] = [];
+    const walk = (parts: SubModelPart[]): void => {
+      for (const p of parts) {
+        let id = pathIds.get(p.path);
+        if (id === undefined) {
+          id = paths.length;
+          pathIds.set(p.path, id);
+          paths.push(p.path);
         }
-      };
-      walk(model.subModelParts);
+        partEntries.push({ id, elements: p.elementIds });
+        walk(p.children);
+      }
+    };
+    walk(model.subModelParts);
+    const meta = {
+      variable: resolved.fField.variable,
+      origin: resolved.origin,
+      normal: resolved.nrm,
+      referencePoint: resolved.referencePoint ?? null,
+      fComponents: resolved.fField.components,
+      hasMoment: Boolean(resolved.mField),
+      mComponents: resolved.mField?.components ?? 1,
+      parts: paths,
+      wanted: resolved.wantedParts ?? null,
+    };
+    const f = resolved.fField;
+    const m = resolved.mField;
+    const handle = new Ctor(
+      JSON.stringify(meta),
+      model.nodeIds.subarray(0, model.nodeCount),
+      model.coords.subarray(0, model.nodeCount * 3),
+      f.ids,
+      f.values,
+      m ? m.ids : new Int32Array(0),
+      m ? m.values : new Float64Array(0)
+    );
+    try {
+      for (const pe of partEntries) handle.addPart(pe.id, pe.elements);
+      for (const b of model.blocks) {
+        if (b.kind !== "Elements") continue;
+        handle.addBlock(
+          b.count,
+          b.stride,
+          b.entityIds.subarray(0, b.count),
+          b.connectivity
+        );
+      }
+      handle.finish();
+      const raw = JSON.parse(handle.resultJson()) as SectionResultantReport | null;
+      if (!raw) return undefined;
+      return raw;
+    } finally {
+      try {
+        handle.free();
+      } catch {
+        /* a trapped handle stays borrowed */
+      }
+    }
+  };
+  return result;
+}
+
+/** The welded plane-cut extraction on a `WasmPlaneCut` handle (roadmap item 87 follow-up). */
+export function planeCutKernel(Ctor: PlaneCutCtor): PlaneCutKernel {
+  return {
+    computePlaneCut(model: MdpaModel, origin: [number, number, number], normal: [number, number, number]): PlaneCutResult {
       const meta = {
-        variable: resolved.fField.variable,
-        origin: resolved.origin,
-        normal: resolved.nrm,
-        referencePoint: resolved.referencePoint ?? null,
-        fComponents: resolved.fField.components,
-        hasMoment: Boolean(resolved.mField),
-        mComponents: resolved.mField?.components ?? 1,
-        parts: paths,
-        wanted: resolved.wantedParts ?? null,
+        origin,
+        normal,
+        boundsMin: model.bounds.min,
+        boundsMax: model.bounds.max,
       };
-      const f = resolved.fField;
-      const m = resolved.mField;
       const handle = new Ctor(
         JSON.stringify(meta),
         model.nodeIds.subarray(0, model.nodeCount),
-        model.coords.subarray(0, model.nodeCount * 3),
-        f.ids,
-        f.values,
-        m ? m.ids : new Int32Array(0),
-        m ? m.values : new Float64Array(0)
+        model.coords.subarray(0, model.nodeCount * 3)
       );
       try {
-        for (const pe of partEntries) handle.addPart(pe.id, pe.elements);
         for (const b of model.blocks) {
-          if (b.kind !== "Elements") continue;
           handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
             b.count,
             b.stride,
             b.entityIds.subarray(0, b.count),
@@ -1015,9 +1064,15 @@ export function sectionResultantKernel(Ctor: SectionResultantCtor): SectionResul
           );
         }
         handle.finish();
-        const raw = JSON.parse(handle.resultJson()) as SectionResultantReport | null;
-        if (!raw) return undefined;
-        return raw;
+        return {
+          points: handle.points(),
+          polys: handle.polys(),
+          polyCount: handle.polyCount(),
+          cellIds: handle.cellIds(),
+          edgeNodeA: handle.edgeNodeA(),
+          edgeNodeB: handle.edgeNodeB(),
+          edgeT: handle.edgeT(),
+        };
       } finally {
         try {
           handle.free();

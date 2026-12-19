@@ -29,6 +29,7 @@ pub mod vtk_writer;
 pub mod vtk_xml_writer;
 pub mod num_fmt;
 pub mod parser;
+pub mod plane_cut;
 pub mod polyhedron_decompose;
 pub mod part_measures;
 pub mod properties;

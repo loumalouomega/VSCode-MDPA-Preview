@@ -237,6 +237,19 @@ export interface WasmLabelPickerHandle {
   free(): void;
 }
 
+interface WasmPlaneCutHandle {
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  polyCount(): number;
+  cellIds(): Int32Array;
+  edgeNodeA(): Int32Array;
+  edgeNodeB(): Int32Array;
+  edgeT(): Float32Array;
+  free(): void;
+}
+
 interface WasmSectionResultantHandle {
   addPart(pathId: number, elementIds: Int32Array): void;
   addBlock(count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
@@ -388,6 +401,8 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Plane cross-section extraction builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPlaneCut?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPlaneCutHandle;
   /** Section-force/moment resultant builder (roadmap item 87 follow-up); absent in older builds. */
   WasmSectionResultant?: new (
     metaJson: string,

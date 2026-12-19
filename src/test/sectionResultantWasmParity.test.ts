@@ -6,7 +6,7 @@ import { isMdpaWasmAvailable, loadMdpaWasm } from "../parser/mdpaWasm";
 import type { SectionResultantOptions, SectionResultantReport } from "../parser/sectionResultant";
 import type { MdpaModel, SubModelPart } from "../parser/types";
 
-const available = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmSectionResultant;
+const available = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmSectionResultant && !!loadMdpaWasm()?.WasmPlaneCut;
 const opts = { skip: available ? false : "mdpa-core WASM with WasmSectionResultant not built" };
 
 function near(a: number, b: number, label: string, tol = 1e-10): void {
@@ -130,7 +130,7 @@ test("section resultant WASM matches TS for section-force/moment fields and part
   check(box, { origin: [0.2, 0.2, 0.2], normal: [1, 1, 1], sectionForceField: "NFORCE", referencePoint: [0.1, 0.2, 0.3] }, "box diagonal");
 });
 
-test("section resultant WASM errors and solid-stress fallback match TS", opts, () => {
+test("section resultant WASM errors and solid-stress plane-cut branch match TS", opts, () => {
   const bar = barModel();
   assert.throws(() => computeSectionResultant(bar, { origin: [2, 0, 0], normal: [1, 0, 0], sectionForceField: "NOPE" }), /No section force field named/);
   assert.throws(() => computeSectionResultant(bar, { origin: [2, 0, 0], normal: [0, 0, 0], sectionForceField: "FORCE" }), /Section normal must be a non-zero vector/);
@@ -141,7 +141,7 @@ test("section resultant WASM errors and solid-stress fallback match TS", opts, (
   const box = boxModel();
   assert.throws(() => computeSectionResultant(box, { origin: [0.5, 0.5, 0.5], normal: [1, 0, 0], sectionForceField: "NFORCE", parts: ["Nonexistent"] }), /does not intersect any structural elements carrying section forces/);
   assert.throws(() => computeSectionResultantTs(box, { origin: [0.5, 0.5, 0.5], normal: [1, 0, 0], sectionForceField: "NFORCE", parts: ["Nonexistent"] }), /does not intersect any structural elements carrying section forces/);
-  // Solid-stress branch stays on the TS oracle but must match through the host dispatcher.
+  // Solid-stress branch now runs the plane cut in WASM and matches the TS oracle.
   const solid = boxModel();
   solid.fields = [{
     kind: "Nodal", variable: "CAUCHY_STRESS_TENSOR", components: 6,
@@ -151,5 +151,83 @@ test("section resultant WASM errors and solid-stress fallback match TS", opts, (
   const got = computeSectionResultant(solid, options);
   const want = computeSectionResultantTs(solid, options);
   assert.equal(got.source, "solidStress");
-  compareReports(got, want, "solid fallback");
+  compareReports(got, want, "solid");
+});
+
+function gridHexModel(): MdpaModel {
+  const n = 2;
+  const np = (n + 1) ** 3;
+  const idx = (i: number, j: number, k: number) => i + j * (n + 1) + k * (n + 1) * (n + 1) + 1;
+  const nodeIds = Int32Array.from({ length: np }, (_, i) => i + 1);
+  const coords = new Float32Array(np * 3);
+  const nvals = new Float64Array(np * 6);
+  for (let k = 0; k <= n; k++) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const p = idx(i, j, k) - 1;
+    const x = i * 1.1, y = j * 0.9 + 0.02, z = k * 1.3;
+    coords.set([x, y, z], p * 3);
+    nvals.set([10 + x, 2 + y, -1 + z, 0.5 * x * y, 0.25 * y * z, 0.75 * x * z], p * 6);
+  }
+  const eids: number[] = [];
+  const conn: number[] = [];
+  for (let k = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    eids.push(eids.length + 1);
+    conn.push(
+      idx(i, j, k), idx(i + 1, j, k), idx(i + 1, j + 1, k), idx(i, j + 1, k),
+      idx(i, j, k + 1), idx(i + 1, j, k + 1), idx(i + 1, j + 1, k + 1), idx(i, j + 1, k + 1)
+    );
+  }
+  const entityIds = Int32Array.from(eids);
+  const evalues = Float64Array.from({ length: eids.length * 6 }, (_, i) => (i % 6 === 0 ? 100 : (i % 6 === 3 ? 7 : 0)));
+  return {
+    nodeCount: np,
+    nodeIds,
+    coords,
+    blocks: [
+      { kind: "Elements", name: "Hexa", vtkCellType: 12, count: eids.length, stride: 8, entityIds, connectivity: Int32Array.from(conn) },
+      { kind: "Elements", name: "Points", vtkCellType: 1, count: 1, stride: 1, entityIds: Int32Array.of(99), connectivity: Int32Array.of(1) },
+    ],
+    subModelParts: [
+      part("Body", [1, 2, 3, 4], [part("Body/Top", [1, 2], [part("Body/Top/Far", [1])])]),
+      part("Other", [5, 6, 7, 8]),
+    ],
+    meta: [],
+    fields: [
+      { kind: "Nodal", variable: "STRESS", components: 6, ids: nodeIds, values: nvals },
+      { kind: "Elemental", variable: "STRESS_E", components: 6, ids: entityIds, values: evalues },
+      {
+        kind: "Nodal", variable: "STRESS4", components: 4, ids: nodeIds,
+        values: Float64Array.from({ length: np * 4 }, (_, i) => (i % 4 === 0 ? 5 : i % 4 === 1 ? -2 : 0.5)),
+      },
+    ],
+    diagnostics: [], is3D: true, bounds: { min: [0, 0, 0], max: [2.2, 1.82, 2.6] },
+  };
+}
+
+test("solid-stress resultant WASM matches TS across layouts, parts, filters and element fields", opts, () => {
+  const model = gridHexModel();
+  const cases: SectionResultantOptions[] = [
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS" },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS", parts: ["Body/Top"] },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS", parts: ["Other", "Body/Top/Far"], referencePoint: [0.2, 0.3, 0.4] },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS_E" },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS_E", parts: ["Body"], referencePoint: [0.1, 0.1, 0.1] },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS4", layout: "full2x2" },
+    { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS", layout: { xx: 5, yy: 4, zz: 3, xy: 2, yz: 1, xz: 0 }, shear: "engineering" },
+  ];
+  for (let i = 0; i < cases.length; i++) {
+    const got = computeSectionResultant(model, cases[i]);
+    const want = computeSectionResultantTs(model, cases[i]);
+    assert.equal(got.source, "solidStress");
+    compareReports(got, want, `solid case ${i}`);
+  }
+  // Errors: missing stress field, unsupported width, non-intersecting plane, no values on cut.
+  assert.throws(() => computeSectionResultant(model, { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "NOPE" }), /No Nodal or Elemental field named/);
+  const bad = gridHexModel();
+  bad.fields.push({ kind: "Nodal", variable: "STRESS5", components: 5, ids: bad.nodeIds, values: new Float64Array(bad.nodeCount * 5) });
+  assert.throws(() => computeSectionResultant(bad, { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS5" }), /4-, 6- or 9-component tensor/);
+  assert.throws(() => computeSectionResultant(model, { origin: [20, 0, 0], normal: [1, 0, 0], stressField: "STRESS" }), /does not intersect any volume cells/);
+  const noValues = gridHexModel();
+  noValues.fields[0].ids = Int32Array.of(1);
+  noValues.fields[0].values = Float64Array.of(1, 0, 0, 0, 0, 0);
+  assert.throws(() => computeSectionResultant(noValues, { origin: [0.73, 0.9, 0.45], normal: [1, 0.2, 0.05], stressField: "STRESS" }), /No cut polygons carried values/);
 });

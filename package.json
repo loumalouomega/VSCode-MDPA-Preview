@@ -1526,6 +1526,8 @@
     "bench:mesh-compare-wasm": "node scripts/bench/mesh-compare-wasm-bench.mjs",
     "bench:revolved-integrate-wasm": "node scripts/bench/revolved-integrate-wasm-bench.mjs",
     "bench:section-resultant-wasm": "node scripts/bench/section-resultant-wasm-bench.mjs",
+    "bench:plane-cut-wasm": "node scripts/bench/plane-cut-wasm-bench.mjs",
+    "bench:solid-section-resultant-wasm": "node scripts/bench/solid-section-resultant-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",
