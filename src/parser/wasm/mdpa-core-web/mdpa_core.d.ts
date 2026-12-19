@@ -1,6 +1,18 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmBoundaryFlux {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, name: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    fieldIds(): Int32Array;
+    fieldValues(): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], condition_ids: Int32Array | number[], load_ids: Int32Array | number[], load_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmCompareField {
     free(): void;
     [Symbol.dispose](): void;
@@ -607,6 +619,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
@@ -652,6 +665,13 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmboundaryflux_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmboundaryflux_errorMessage: (a: number) => [number, number];
+    readonly wasmboundaryflux_fieldIds: (a: number) => any;
+    readonly wasmboundaryflux_fieldValues: (a: number) => any;
+    readonly wasmboundaryflux_finish: (a: number) => void;
+    readonly wasmboundaryflux_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+    readonly wasmboundaryflux_resultJson: (a: number) => [number, number];
     readonly wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly wasmcomparefield_resultJson: (a: number) => [number, number];
     readonly wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

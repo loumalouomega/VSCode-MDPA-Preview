@@ -1,6 +1,7 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
 pub mod compare_field;
+pub mod boundary_flux;
 pub mod components;
 pub mod constraints;
 pub mod display;

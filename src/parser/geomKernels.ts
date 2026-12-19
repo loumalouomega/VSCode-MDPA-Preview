@@ -61,6 +61,11 @@ import type {
   PredictionCompareKernel,
   PredictionCompareKernelOutput,
 } from "./predictedField";
+import type {
+  RecoverBoundaryFluxKernel,
+  RecoverFluxKernelInput,
+  RecoverFluxKernelOutput,
+} from "./boundaryFlux";
 import {
   layoutIndices,
   resolveTensorInvariantsParams,
@@ -91,6 +96,7 @@ export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
 export type SolidSectionResultantCtor = NonNullable<MdpaWasmModule["WasmSolidSectionResultant"]>;
 export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
+export type BoundaryFluxCtor = NonNullable<MdpaWasmModule["WasmBoundaryFlux"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -1357,6 +1363,47 @@ export function predictionCompareKernel(Ctor: PredictionCompareCtor): Prediction
       );
       try {
         return JSON.parse(handle.resultJson()) as PredictionCompareKernelOutput;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** The boundary-mass flux recovery on a `WasmBoundaryFlux` handle (roadmap item 87 follow-up). */
+export function boundaryFluxKernel(Ctor: BoundaryFluxCtor): RecoverBoundaryFluxKernel {
+  return {
+    recoverBoundaryFlux(model: MdpaModel, input: RecoverFluxKernelInput): RecoverFluxKernelOutput {
+      const meta = { partPath: input.partPath, components: input.load.components };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        input.conditionIds,
+        input.load.ids,
+        input.load.values
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.kind !== "Conditions") continue;
+          handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.name,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        const raw = JSON.parse(handle.resultJson()) as Omit<RecoverFluxKernelOutput, "fieldIds" | "fieldValues">;
+        return { fieldIds: handle.fieldIds(), fieldValues: handle.fieldValues(), ...raw };
       } finally {
         try {
           handle.free();

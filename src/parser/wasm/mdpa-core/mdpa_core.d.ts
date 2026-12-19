@@ -1,6 +1,18 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmBoundaryFlux {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, name: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    errorMessage(): string;
+    fieldIds(): Int32Array;
+    fieldValues(): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], condition_ids: Int32Array | number[], load_ids: Int32Array | number[], load_values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmCompareField {
     free(): void;
     [Symbol.dispose](): void;

@@ -237,6 +237,23 @@ export interface WasmLabelPickerHandle {
   free(): void;
 }
 
+interface WasmBoundaryFluxHandle {
+  addBlock(
+    vtkType: number,
+    name: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  fieldIds(): Int32Array;
+  fieldValues(): Float64Array;
+  free(): void;
+}
+
 interface WasmPredictionCompareHandle {
   resultJson(): string;
   free(): void;
@@ -445,6 +462,15 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Boundary flux recovery kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmBoundaryFlux?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    conditionIds: Int32Array,
+    loadIds: Int32Array,
+    loadValues: Float64Array
+  ) => WasmBoundaryFluxHandle;
   /** Prediction-field comparison kernel (roadmap item 87 follow-up); absent in older builds. */
   WasmPredictionCompare?: new (
     components: number,

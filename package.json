@@ -1530,6 +1530,7 @@
     "bench:solid-section-resultant-wasm": "node scripts/bench/solid-section-resultant-wasm-bench.mjs",
     "bench:flow-balance-wasm": "node scripts/bench/flow-balance-wasm-bench.mjs",
     "bench:predicted-field-wasm": "node scripts/bench/predicted-field-wasm-bench.mjs",
+    "bench:boundary-flux-wasm": "node scripts/bench/boundary-flux-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",

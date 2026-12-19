@@ -70,7 +70,7 @@ import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parse
 import { aleQualitySeries } from "../parser/aleQuality";
 import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
-import { recoverBoundaryFlux } from "../parser/boundaryFlux";
+import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes } from "../parser/meshCompareHost";
 import { compareFieldModel } from "../parser/meshCompare";

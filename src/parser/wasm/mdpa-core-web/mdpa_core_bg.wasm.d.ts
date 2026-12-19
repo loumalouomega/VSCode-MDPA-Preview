@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
 export const __wbg_wasmcomparefield_free: (a: number, b: number) => void;
 export const __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
 export const __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
@@ -46,6 +47,13 @@ export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
+export const wasmboundaryflux_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+export const wasmboundaryflux_errorMessage: (a: number) => [number, number];
+export const wasmboundaryflux_fieldIds: (a: number) => any;
+export const wasmboundaryflux_fieldValues: (a: number) => any;
+export const wasmboundaryflux_finish: (a: number) => void;
+export const wasmboundaryflux_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+export const wasmboundaryflux_resultJson: (a: number) => [number, number];
 export const wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const wasmcomparefield_resultJson: (a: number) => [number, number];
 export const wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
