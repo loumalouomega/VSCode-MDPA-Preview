@@ -117,17 +117,20 @@ export function extractMarkedBlock(css) {
 }
 
 export function replaceMarkedBlock(css, doc) {
-  const start = css.indexOf(START_MARKER);
-  const end = css.indexOf(END_MARKER);
+  const normalized = normalizeEol(css);
+  const start = normalized.indexOf(START_MARKER);
+  const end = normalized.indexOf(END_MARKER);
   if (start < 0 || end < 0 || end < start) {
     fail(`webview/design-system.css has no ${START_MARKER} / ${END_MARKER} markers`);
   }
-  return css.slice(0, start) + markedTokenSection(doc) + css.slice(end + END_MARKER.length);
+  return normalized.slice(0, start) + markedTokenSection(doc) + normalized.slice(end + END_MARKER.length);
 }
+
+const normalizeEol = (text) => text.replace(/\r\n?/g, "\n");
 
 export function checkViewerCss(css, doc) {
   const expected = markedTokenSection(doc);
-  const actual = extractMarkedBlock(css);
+  const actual = extractMarkedBlock(normalizeEol(css));
   if (actual === null) return { ok: false, message: "webview/design-system.css is missing the GENERATED:UI_TOKENS markers" };
   if (actual === expected) return { ok: true };
   const firstDiff = [...actual].findIndex((ch, i) => ch !== expected[i]);
@@ -207,17 +210,18 @@ export function extractRecipeBlock(css) {
 }
 
 export function replaceRecipeBlock(css, doc) {
-  const start = css.indexOf(RECIPES_START_MARKER);
-  const end = css.indexOf(RECIPES_END_MARKER);
+  const normalized = normalizeEol(css);
+  const start = normalized.indexOf(RECIPES_START_MARKER);
+  const end = normalized.indexOf(RECIPES_END_MARKER);
   if (start < 0 || end < 0 || end < start) {
     fail(`webview/design-system.css has no ${RECIPES_START_MARKER} / ${RECIPES_END_MARKER} markers`);
   }
-  return css.slice(0, start) + markedRecipeSection(doc) + css.slice(end + RECIPES_END_MARKER.length);
+  return normalized.slice(0, start) + markedRecipeSection(doc) + normalized.slice(end + RECIPES_END_MARKER.length);
 }
 
 export function checkRecipeCss(css, doc) {
   const expected = markedRecipeSection(doc);
-  const actual = extractRecipeBlock(css);
+  const actual = extractRecipeBlock(normalizeEol(css));
   if (actual === null) return { ok: false, message: "webview/design-system.css is missing the GENERATED:UI_RECIPES markers" };
   if (actual === expected) return { ok: true };
   const firstDiff = [...actual].findIndex((ch, i) => ch !== expected[i]);
@@ -253,8 +257,10 @@ export async function run(argv, root = new URL("../", import.meta.url)) {
   }
   if (argv.includes("--write")) {
     let css = await readFile(cssPath, "utf8");
+    const eol = css.includes("\r\n") ? "\r\n" : "\n";
     css = replaceMarkedBlock(css, doc);
     css = replaceRecipeBlock(css, recipes);
+    if (eol === "\r\n") css = css.replace(/\n/g, "\r\n");
     await writeFile(cssPath, css, "utf8");
     console.log(`ui-tokens: wrote ${VIEWER_CSS_FILE} from ${TOKENS_FILE} + ${RECIPES_FILE}`);
     return 0;

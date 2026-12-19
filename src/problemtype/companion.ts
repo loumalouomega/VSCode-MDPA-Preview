@@ -328,14 +328,32 @@ function spawnCompanion<T>(opts: CompanionRunOptions, request: unknown): Promise
   });
 }
 
+async function canonicalPathForCompare(file: string): Promise<string> {
+  const abs = path.resolve(file);
+  try { return await fs.realpath(abs); } catch {
+    const parent = path.dirname(abs);
+    const realParent = await fs.realpath(parent).catch(() => parent);
+    return path.join(realParent, path.basename(abs));
+  }
+}
+
+const pathKey = (file: string): string => {
+  const resolved = path.resolve(file);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+};
+
+const sameOrInside = (directory: string, candidate: string): boolean => {
+  const dir = pathKey(directory), file = pathKey(candidate);
+  return file === dir || file.startsWith(dir + path.sep);
+};
+
 async function assertOutputAbsentAndOutside(outputPath: string, inputs: string[]): Promise<string> {
   const outAbs = path.resolve(outputPath);
-  const real = async (p: string) => fs.realpath(p).catch(() => path.resolve(p));
-  const outReal = await real(outAbs);
+  const outReal = await canonicalPathForCompare(outAbs);
   if (await fs.stat(outAbs).then(() => true, () => false)) throw new Error(`Output already exists; refusing to overwrite: ${outAbs}`);
   for (const input of inputs) {
-    const inReal = await real(input);
-    if (outReal === inReal || outReal.startsWith(inReal + path.sep)) {
+    const inReal = await canonicalPathForCompare(input);
+    if (sameOrInside(inReal, outReal)) {
       throw new Error(`Output path cannot overwrite or be inside a source/run input: ${outAbs}`);
     }
   }
@@ -427,9 +445,10 @@ export async function companionExportDataset(args: {
   }
   const output = await assertOutputAbsentAndOutside(args.outputPath, inputs.length ? inputs : typeof requestSource === "string" ? [] : requestSource);
   if (runBinding) {
-    const runPath = await fs.realpath(path.resolve(runBinding.recordPath)).catch(() => path.resolve(runBinding.recordPath));
+    const runPath = await canonicalPathForCompare(runBinding.recordPath);
     const runDir = path.dirname(runPath);
-    if (output === runDir || output.startsWith(runDir + path.sep)) {
+    const outputReal = await canonicalPathForCompare(output);
+    if (sameOrInside(runDir, outputReal)) {
       throw new Error("Dataset export output cannot be placed inside the verified run directory.");
     }
   }

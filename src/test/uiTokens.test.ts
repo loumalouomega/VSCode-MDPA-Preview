@@ -33,6 +33,9 @@ test("design-system.css matches the canonical tokens and recipes", async () => {
 
   assert.deepEqual(mod.checkViewerCss(css, tokensDoc), { ok: true });
   assert.deepEqual(mod.checkRecipeCss(css, recipesDoc), { ok: true });
+  const crlf = css.replace(/\r?\n/g, "\r\n");
+  assert.deepEqual(mod.checkViewerCss(crlf, tokensDoc), { ok: true }, "Windows CRLF checkout is not drift");
+  assert.deepEqual(mod.checkRecipeCss(crlf, recipesDoc), { ok: true }, "Windows CRLF checkout is not drift");
 
   // The canonical token set stays pinned: 29 base --ui-* metrics + the
   // high-contrast icon-accent reset + the light elevation overrides.
