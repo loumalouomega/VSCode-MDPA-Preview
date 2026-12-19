@@ -16,9 +16,13 @@ La ventana gráfica muestra una tarjeta **Header summary**, y la sección **Info
 - **Regiones**: SubModelParts, grupos físicos, bloques de elementos, según el formato
 - **Pasos temporales**, cuando el archivo porta una serie
 
-Más un botón: **Open full mesh anyway**, que la carga normalmente. Esa elección persiste mientras la pestaña está abierta, así que un archivo que usted pidió nunca vuelve a resumirse a sus espaldas.
+Más **Open full mesh anyway**, que la carga normalmente. Esa elección persiste mientras la pestaña está abierta, así que un archivo que usted pidió nunca vuelve a resumirse a sus espaldas.
 
-Mientras se muestra un resumen, la malla genuinamente no está cargada: la edición, la exportación y los paneles de análisis no están disponibles, y Save/Export lo dicen en lugar de actuar sobre la nada.
+Para archivos `.mdpa` también existe **Stream surface preview**: lee el archivo bloque a bloque, conserva solo una muestra geométrica acotada (12.000 celdas y 60.000 filas de nodos), diezma esa muestra en el worker y dibuja la superficie sin cargar la malla. Los conteos siguen siendo exactos mientras la superficie dibujada es una muestra; la línea de estado indica cuántas celdas y caras muestreadas muestra. Cancelar lo detiene y vuelve a la tarjeta de resumen, y reabrir la malla o elegir **Open full mesh anyway** lo reemplaza.
+
+Mientras se muestra un resumen, la malla genuinamente no está cargada: la edición, la exportación y los paneles de análisis no están disponibles, y Save/Export lo dicen en lugar de actuar sobre la nada. Cargar un `.mdpa` completo de al menos 8 MiB también dibuja ahora una superficie anticipada de nivel de detalle mientras el análisis se transmite: aparece detrás de una tarjeta de progreso compacta que deja el lienzo visible e interactivo, la selección sigue desactivada porque no es la malla, y el modelo completo la sustituye cuando termina el análisis. Cancelar, cambiar de fotograma o un error de análisis la limpian.
+
+La ruta bloque a bloque se midió localmente en un `.mdpa` sintético de 10,08 M de celdas / 883 MB: el escaneo tardó unos 2,2 s, la muestra de 12.000 celdas se diezmó en unos 0,7 s y un proceso hijo de Node nuevo alcanzó un pico de 281 MB de RSS (solo evidencia local de Node: esa ejecución no mide los presupuestos de VS Code de escritorio ni de Remote-SSH).
 
 ## Cuánto costó
 

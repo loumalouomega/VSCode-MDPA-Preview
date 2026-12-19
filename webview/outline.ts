@@ -510,6 +510,7 @@ function buildNode(
     checkbox.type = "checkbox";
     checkbox.checked = node.visible ?? true;
     checkbox.title = t("Show / hide layer");
+    checkbox.setAttribute("aria-label", `${t("Show / hide layer")}: ${node.label}`);
     checkbox.addEventListener("change", () =>
       handlers.onToggle(node.layerId!, checkbox.checked)
     );

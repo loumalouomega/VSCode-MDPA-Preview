@@ -24,6 +24,8 @@ test("design-system.css matches the canonical tokens and recipes", async () => {
     validateCanonical(doc: unknown): any;
     validateRecipes(doc: unknown): any;
     canonicalTokenMap(doc: unknown): Record<string, string>;
+    renderRecipeSection(doc: unknown): string;
+    replaceRecipeBlock(css: string, doc: unknown): string;
     checkViewerCss(css: string, doc: unknown): { ok: boolean; message?: string };
     checkRecipeCss(css: string, doc: unknown): { ok: boolean; message?: string };
   };
@@ -44,8 +46,25 @@ test("design-system.css matches the canonical tokens and recipes", async () => {
   assert.equal(map["--ui-r-xs"], "3px");
   assert.equal(map["--ui-elev-3"], "0 6px 20px rgba(0, 0, 0, 0.44)");
   assert.equal(tokensDoc.overrides.length, 2);
-  assert.equal(recipesDoc.recipes.length, 4);
-  assert.deepEqual(recipesDoc.recipes.map((r: { name: string }) => r.name), ["ui-num", "ui-glyph", "ui-badge", "ui-dot"]);
+  assert.equal(recipesDoc.recipes.length, 11);
+  assert.deepEqual(
+    recipesDoc.recipes.map((r: { name: string }) => r.name),
+    [
+      "ui-num", "ui-glyph", "ui-badge", "ui-dot",
+      "ui-button", "ui-icon-button", "ui-field", "ui-segmented", "ui-section-header", "ui-toast", "ui-spinner",
+    ],
+  );
+  const renderedRecipes = mod.renderRecipeSection(recipesDoc);
+  assert.match(renderedRecipes, /\.ui-button:focus-visible\s*\{/);
+  assert.match(renderedRecipes, /\.ui-icon-button:focus-visible\s*\{/);
+  assert.match(renderedRecipes, /\.ui-segmented > button\.active\s*\{/);
+  assert.match(renderedRecipes, /\.ui-section-header\s*\{/);
+  assert.match(renderedRecipes, /\.ui-toast-error\s*\{/);
+  assert.match(renderedRecipes, /\.ui-spinner\s*\{[^}]*animation:\s*ui-spin 0\.9s linear infinite/);
+  assert.match(renderedRecipes, /@keyframes ui-spin\s*\{\s*to\s*\{/);
+  // Shared recipe motion obeys the reduced-motion contract in the local sheet.
+  const design = fs.readFileSync(path.join(root, "webview", "design-system.css"), "utf8");
+  assert.match(design, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ui-spinner\s*\{\s*animation:\s*none;/);
 
   // A local divergence fails the gate and names the generator command.
   const driftedToken = css.replace("--ui-r-xs: 3px;", "--ui-r-xs: 4px;");
@@ -64,4 +83,22 @@ test("design-system.css matches the canonical tokens and recipes", async () => {
   // Removing a marker is a failure too, not silently "in sync".
   const missingRecipe = css.replace(/\/\* GENERATED:UI_RECIPES:START[\s\S]*?\*\//, "");
   assert.equal(mod.checkRecipeCss(missingRecipe, recipesDoc).ok, false);
+
+  // Keyframe recipes validate their names, selectors and declarations and
+  // regenerate through the same marker block as plain rules.
+  const clone = () => JSON.parse(JSON.stringify(recipesDoc));
+  const invalidKeyframe = (mutate: (doc: any) => void) => {
+    const doc = clone();
+    mutate(doc.recipes.find((r: { name: string }) => r.name === "ui-spinner").keyframes[0]);
+    assert.throws(() => mod.validateRecipes(doc));
+  };
+  invalidKeyframe((kf) => { kf.name = "1bad"; });
+  invalidKeyframe((kf) => { kf.frames[0].select = "to { color: red }"; });
+  invalidKeyframe((kf) => { kf.frames[0].declarations[0][1] = "#ff00ff"; });
+  const changed = clone();
+  changed.recipes.find((r: { name: string }) => r.name === "ui-spinner").keyframes[0].frames[0].declarations[0][1] = "rotate(180deg)";
+  const rewritten = mod.replaceRecipeBlock(css, changed);
+  assert.match(rewritten, /transform: rotate\(180deg\);/);
+  assert.equal(mod.checkRecipeCss(rewritten, changed).ok, true);
+  assert.equal(mod.checkRecipeCss(rewritten, recipesDoc).ok, false);
 });

@@ -33,6 +33,8 @@
     "src/analysisWorker.ts",
     "src/analysisWorkerClient.ts",
     "src/analysisSupersede.ts",
+    "src/earlyPreviewHost.ts",
+    "src/mdpaPreviewHost.ts",
     "src/seriesScanJob.ts",
     "src/seriesScanHost.ts",
     "src/seriesScanWorker.ts",

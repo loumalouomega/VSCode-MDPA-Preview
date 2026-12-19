@@ -87,6 +87,7 @@ export const wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) =
 export const wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
 export const wasmmdpastreamparser_finish: (a: number) => [number, number, number];
 export const wasmmdpastreamparser_new: () => number;
+export const wasmmdpastreamparser_partialSnapshot: (a: number, b: number) => [number, number, number];
 export const wasmmdpasummaryscanner_feedChunk: (a: number, b: number, c: number) => void;
 export const wasmmdpasummaryscanner_feedLine: (a: number, b: number, c: number) => void;
 export const wasmmdpasummaryscanner_finishJson: (a: number) => [number, number, number, number];

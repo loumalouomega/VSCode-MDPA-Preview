@@ -723,6 +723,19 @@ class WasmMdpaStreamParser {
         WasmMdpaStreamParserFinalization.register(this, this.__wbg_ptr, this);
         return this;
     }
+    /**
+     * Bounded geometry snapshot of the cells parsed so far (roadmap item 2):
+     * used to send a level-of-detail preview before the full model finishes.
+     * @param {number} max_cells
+     * @returns {WasmParsedMdpa}
+     */
+    partialSnapshot(max_cells) {
+        const ret = wasm.wasmmdpastreamparser_partialSnapshot(this.__wbg_ptr, max_cells);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return WasmParsedMdpa.__wrap(ret[0]);
+    }
 }
 if (Symbol.dispose) WasmMdpaStreamParser.prototype[Symbol.dispose] = WasmMdpaStreamParser.prototype.free;
 exports.WasmMdpaStreamParser = WasmMdpaStreamParser;

@@ -25,6 +25,11 @@ import type { PropertySet, PropertyValue } from "./propertiesParser";
 import type { ConstraintBlock } from "./constraintsParser";
 import type { MdpaScanResult } from "./mdpaParser";
 import type { MdpaWriteOptions } from "./writers/mdpaWriter";
+import {
+  PARTIAL_PARSE_FRACTIONS,
+  PARTIAL_PARSE_MAX_CELLS,
+  type MdpaParseOptions,
+} from "./partialGeometry";
 
 interface WasmParsedMdpaHandle {
   metaJson(): string;
@@ -43,6 +48,8 @@ interface WasmParsedMdpaHandle {
 interface WasmStreamParserHandle {
   feedChunk(chunk: Uint8Array): void;
   feedLine(line: string): void;
+  /** Bounded geometry snapshot of the parsed-so-far state; optional for older wasm artifacts. */
+  partialSnapshot?(maxCells: number): WasmParsedMdpaHandle;
   finish(): WasmParsedMdpaHandle;
   free(): void;
 }
@@ -550,7 +557,8 @@ export function parseMdpaWasm(text: string): MdpaModel {
 export async function parseMdpaFileWasm(
   fsPath: string,
   onProgress?: (phase: "read", bytesRead: number, totalBytes: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: MdpaParseOptions
 ): Promise<MdpaModel> {
   const mod = loadMdpaWasm();
   if (!mod) throw new Error("mdpa-core WASM module is not available.");
@@ -558,6 +566,13 @@ export async function parseMdpaFileWasm(
 
   const stat = await fs.promises.stat(fsPath);
   const totalBytes = stat.size;
+  const partial = options?.partial?.onPartial ? options.partial : undefined;
+  const partialFractions = [...(partial?.fractions ?? PARTIAL_PARSE_FRACTIONS)]
+    .filter((f) => f > 0 && f < 1)
+    .sort((a, b) => a - b);
+  const partialMaxCells = partial?.maxCells ?? PARTIAL_PARSE_MAX_CELLS;
+  let partialFractionIndex = 0;
+  let partialDone = false;
 
   return new Promise<MdpaModel>((resolve, reject) => {
     const parser = new mod.WasmMdpaStreamParser();
@@ -605,6 +620,42 @@ export async function parseMdpaFileWasm(
         return;
       }
       bytesRead += buf.length;
+      if (partial && !partialDone && totalBytes > 0 && typeof parser.partialSnapshot === "function") {
+        while (
+          partialFractionIndex < partialFractions.length &&
+          bytesRead >= totalBytes * partialFractions[partialFractionIndex]
+        ) {
+          partialFractionIndex++;
+          // The last chunk has the whole file parsed; a preview then would only
+          // race the full model instead of being early.
+          if (bytesRead >= totalBytes) continue;
+          let snapshot: WasmParsedMdpaHandle | undefined;
+          try {
+            snapshot = parser.partialSnapshot(partialMaxCells);
+            const handle = snapshot;
+            snapshot = undefined;
+            const model = hydrateModel(handle);
+            let cells = 0;
+            for (const b of model.blocks) cells += b.count;
+            if (cells > 0) {
+              partialDone = true;
+              try {
+                partial.onPartial?.(model, { bytesRead, totalBytes, cells });
+              } catch {
+                // A consumer callback failure must not abort the real parse.
+              }
+              break;
+            }
+          } catch (err) {
+            if (snapshot) freeQuietly(snapshot);
+            const message = err instanceof Error ? err.message : String(err);
+            // "no partial geometry" just means only Nodes/metadata is parsed
+            // so far; keep trying at later fractions. Any other preview failure
+            // disables previews for this parse without failing the parse.
+            if (!/no partial geometry/.test(message)) partialDone = true;
+          }
+        }
+      }
       if (onProgress && bytesRead - lastProgressBytes >= 2 * 1024 * 1024) {
         lastProgressBytes = bytesRead;
         onProgress("read", bytesRead, totalBytes);

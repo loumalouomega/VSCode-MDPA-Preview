@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // Compares the shared UI vocabulary of this repository — the `--ui-*` metric
 // tokens in `webview/design-system.css` (generated from the canonical
-// `design/ui-tokens.json`) and the toolbar icon ids — with the
-// sibling checkouts it is copied to: CAD-Preview (`media/viewer.css`) and
-// KKSS (`app/renderer/theme/kkss-ui.css`, roadmap item 74). The extraction
-// and diff helpers are the same convention CAD-Preview's
-// `scripts/ui-drift-check.mjs` uses (verbatim-copy mechanism: no shared
-// package, each repo carries a failing drift check).
+// `design/ui-tokens.json`), the canonical control recipes in
+// `design/ui-recipes.json`, and the toolbar icon ids — with the sibling
+// checkouts it is copied to: CAD-Preview (`media/viewer.css` and
+// `design/ui-recipes.json`) and KKSS (`app/renderer/theme/kkss-ui.css`,
+// roadmap item 74). The extraction and diff helpers are the same convention
+// CAD-Preview's `scripts/ui-drift-check.mjs` uses (verbatim-copy mechanism:
+// no shared package, each repo carries a failing drift check).
 //
 // A missing sibling checkout is reported as "skipped" and exits 0 (CI has no
 // siblings); a script error exits non-zero. Token drift beyond the allow
-// lists below exits non-zero. Icon-id drift is informational only — the two
-// extensions legitimately carry different icon sets.
+// lists below and any recipe drift exit non-zero. Icon-id drift is
+// informational only — the two extensions legitimately carry different icon
+// sets.
 //
 //   node scripts/ui-drift-check.mjs [--cad <path>] [--kkss <path>]
 
@@ -52,6 +54,30 @@ export function diffIds(here, there) {
   return { onlyHere: [...a].filter((x) => !b.has(x)).sort(), onlyThere: [...b].filter((x) => !a.has(x)).sort() };
 }
 
+/** Stable JSON for comparing canonical recipe objects irrespective of JSON key order/formatting. */
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Differences between two canonical recipe documents, keyed by recipe name (here = this repository). */
+export function diffRecipes(here, there) {
+  const map = (doc) => new Map((Array.isArray(doc?.recipes) ? doc.recipes : []).filter((r) => r && typeof r.name === "string").map((r) => [r.name, r]));
+  const a = map(here);
+  const b = map(there);
+  const names = new Set([...a.keys(), ...b.keys()]);
+  const out = { onlyHere: [], onlyThere: [], changed: [] };
+  for (const n of [...names].sort()) {
+    if (!b.has(n)) out.onlyHere.push(n);
+    else if (!a.has(n)) out.onlyThere.push(n);
+    else if (canonicalJson(a.get(n)) !== canonicalJson(b.get(n))) out.changed.push(n);
+  }
+  return out;
+}
+
 /** CAD-Preview-only tokens (the same allow list its own drift check carries, from the other side). */
 export const ALLOWED_CAD_DRIFT = Object.freeze({
   "--ui-cmdbar-h": "CAD-only lower command bar height (this repo has no parametric command bar).",
@@ -87,13 +113,20 @@ export function unallowedTokenDrift(tokens, allowList) {
   return unallowed;
 }
 
-export function formatReport(label, tokens, allowList, icons) {
+export function formatReport(label, tokens, allowList, icons, recipes) {
   const lines = [];
   const tokenDrift = tokens.onlyHere.length + tokens.onlyThere.length + tokens.changed.length;
   lines.push(`${label} tokens: ${tokenDrift === 0 ? "in sync" : `${tokenDrift} difference(s)`}`);
   for (const n of tokens.onlyHere) lines.push(`  only here:  ${n}${n in allowList ? ` (allowed: ${allowList[n]})` : ""}`);
   for (const n of tokens.onlyThere) lines.push(`  only there: ${n}${n in allowList ? ` (allowed: ${allowList[n]})` : ""}`);
   for (const c of tokens.changed) lines.push(`  changed:    ${c.name}  here=${c.here}  there=${c.there}${c.name in allowList ? ` (allowed: ${allowList[c.name]})` : ""}`);
+  if (recipes) {
+    const recipeDrift = recipes.onlyHere.length + recipes.onlyThere.length + recipes.changed.length;
+    lines.push(`${label} recipes: ${recipeDrift === 0 ? "in sync" : `${recipeDrift} difference(s)`}`);
+    for (const n of recipes.onlyHere) lines.push(`  only here:  ${n}`);
+    for (const n of recipes.onlyThere) lines.push(`  only there: ${n}`);
+    for (const n of recipes.changed) lines.push(`  changed:    ${n}`);
+  }
   if (icons) {
     const iconDrift = icons.onlyHere.length + icons.onlyThere.length;
     lines.push(`${label} icons: ${iconDrift === 0 ? "in sync" : `${iconDrift} difference(s) (informational)`}`);
@@ -120,6 +153,7 @@ export async function run(argv, root = new URL("../", import.meta.url)) {
   const rootPath = fileURLToPath(root);
   const hereCss = await readFile(path.join(rootPath, "webview/design-system.css"), "utf8");
   const hereIcons = await readFile(path.join(rootPath, "src/toolbarIcons.ts"), "utf8");
+  const hereRecipes = JSON.parse(await readFile(path.join(rootPath, "design/ui-recipes.json"), "utf8"));
   const hereTokens = extractUiTokens(hereCss);
   const hereIconIds = extractIconIds(hereIcons);
   const bad = [];
@@ -131,9 +165,16 @@ export async function run(argv, root = new URL("../", import.meta.url)) {
   } else {
     const cadIconsSrc = await tryRead(path.join(cadRoot, "src/toolbarIcons.ts"));
     const icons = cadIconsSrc === undefined ? undefined : diffIds(hereIconIds, extractIconIds(cadIconsSrc));
+    const cadRecipesSrc = await tryRead(path.join(cadRoot, "design/ui-recipes.json"));
+    const recipes = cadRecipesSrc === undefined ? undefined : diffRecipes(hereRecipes, JSON.parse(cadRecipesSrc));
     const diff = diffTokens(hereTokens, extractUiTokens(cadCss));
-    console.log(formatReport("CAD-Preview", diff, ALLOWED_CAD_DRIFT, icons));
+    console.log(formatReport("CAD-Preview", diff, ALLOWED_CAD_DRIFT, icons, recipes));
     bad.push(...unallowedTokenDrift(diff, ALLOWED_CAD_DRIFT).map((d) => `CAD-Preview: ${d}`));
+    if (recipes) {
+      for (const n of recipes.onlyHere) bad.push(`CAD-Preview: recipe only here: ${n}`);
+      for (const n of recipes.onlyThere) bad.push(`CAD-Preview: recipe only there: ${n}`);
+      for (const n of recipes.changed) bad.push(`CAD-Preview: recipe changed: ${n}`);
+    }
   }
 
   const kkssRoot = arg(argv, "--kkss") ?? path.join(rootPath, "..", "KKSS");
@@ -147,7 +188,7 @@ export async function run(argv, root = new URL("../", import.meta.url)) {
   }
 
   if (bad.length > 0) {
-    console.error(`ui-drift-check: ${bad.length} unallowed token difference(s):\n  ${bad.join("\n  ")}`);
+    console.error(`ui-drift-check: ${bad.length} unallowed shared-design difference(s):\n  ${bad.join("\n  ")}`);
     return 1;
   }
   return 0;

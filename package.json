@@ -1515,6 +1515,7 @@
     "bench:transfer": "node scripts/bench/transfer-bench.mjs",
     "bench:plot": "node scripts/bench/plot-budget.mjs",
     "bench:large-mesh": "node scripts/bench/large-mesh.mjs",
+    "bench:stream-mesh": "node scripts/bench/large-mdpa-stream.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",
@@ -1538,6 +1539,7 @@
     "bench:surface-tris-wasm": "node scripts/bench/surface-tris-wasm-bench.mjs",
     "bench:surface-defects-wasm": "node scripts/bench/surface-defects-wasm-bench.mjs",
     "check:staged": "node scripts/staged/check-staged-mcp.mjs",
+    "check:staged:providers": "node scripts/staged/check-staged-providers.mjs",
     "install-ext": "bash install.sh",
     "reinstall": "bash scripts/reinstall-local.sh"
   },

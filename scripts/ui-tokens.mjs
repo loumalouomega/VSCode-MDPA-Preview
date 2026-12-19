@@ -177,6 +177,21 @@ export function validateRecipes(doc) {
       if (!Array.isArray(rule.declarations) || rule.declarations.length === 0) fail(`${where}.rules[${rri}]: declarations must be a non-empty array`);
       for (const decl of rule.declarations) validateRecipeDeclaration(decl, `${where}.rules[${rri}]`);
     }
+    if (recipe.keyframes !== undefined) {
+      if (!Array.isArray(recipe.keyframes)) fail(`${where}.keyframes must be an array`);
+      for (const [ki, kf] of recipe.keyframes.entries()) {
+        const kw = `${where}.keyframes[${ki}]`;
+        if (!kf || typeof kf !== "object" || Array.isArray(kf)) fail(`${kw}: must be {name, frames[]}`);
+        if (typeof kf.name !== "string" || !/^[A-Za-z][\w-]*$/.test(kf.name)) fail(`${kw}: invalid keyframes name ${JSON.stringify(kf.name)}`);
+        if (!Array.isArray(kf.frames) || kf.frames.length === 0) fail(`${kw}: frames must be a non-empty array`);
+        for (const [fi, frame] of kf.frames.entries()) {
+          const fw = `${kw}.frames[${fi}]`;
+          if (!frame || typeof frame !== "object" || typeof frame.select !== "string" || !frame.select.trim() || /[{};\n\r]/.test(frame.select)) fail(`${fw}: invalid frame selector`);
+          if (!Array.isArray(frame.declarations) || frame.declarations.length === 0) fail(`${fw}: declarations must be a non-empty array`);
+          for (const decl of frame.declarations) validateRecipeDeclaration(decl, fw);
+        }
+      }
+    }
   }
   return doc;
 }
@@ -190,6 +205,15 @@ export function renderRecipeSection(doc) {
     for (const rule of recipe.rules) {
       lines.push(`${rule.selector} {`);
       for (const [prop, value] of rule.declarations) lines.push(`  ${prop}: ${value};`);
+      lines.push("}");
+    }
+    for (const kf of recipe.keyframes ?? []) {
+      lines.push(`@keyframes ${kf.name} {`);
+      for (const frame of kf.frames) {
+        lines.push(`  ${frame.select} {`);
+        for (const [prop, value] of frame.declarations) lines.push(`    ${prop}: ${value};`);
+        lines.push("  }");
+      }
       lines.push("}");
     }
     chunks.push(lines.join("\n"));
