@@ -1,5 +1,6 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
+pub mod cell_locator;
 pub mod compare_field;
 pub mod boundary_flux;
 pub mod components;
@@ -32,6 +33,7 @@ pub mod vtk;
 pub mod vtk_writer;
 pub mod vtk_xml_writer;
 pub mod num_fmt;
+pub mod particle_trace;
 pub mod parser;
 pub mod plane_cut;
 pub mod polyhedron_decompose;

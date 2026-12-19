@@ -322,6 +322,30 @@ export class WasmPartMeasures {
     resultJson(): string;
 }
 
+export class WasmParticleTracer {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(slot: number, index: number, connectivity: Int32Array | number[]): void;
+    advanceFrame(): void;
+    beginFrame(slot: number, time: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_components: number, field_ids: Int32Array | number[], field_values: Float64Array | number[], blocks_json: string): void;
+    collectPathline(): void;
+    collectStreakline(last_t: number): void;
+    finishFrame(slot: number): string;
+    initPathline(seeds: Float64Array | number[], t0: number): void;
+    initStreakline(seeds: Float64Array | number[], t_start: number, t_end: number, release_count: number): void;
+    lineAge(index: number): Float64Array;
+    lineCount(): number;
+    linePoints(index: number): Float64Array;
+    lineReleaseTime(index: number): Float64Array;
+    lineSeedIndex(index: number): number;
+    lineSpeed(index: number): Float64Array;
+    lineTermination(index: number): number;
+    lineVelocity(index: number): Float64Array;
+    constructor();
+    stepPathline(t_cur: number, t_next: number, dt: number): void;
+    stepStreakline(t_cur: number, t_next: number, dt: number): void;
+}
+
 export class WasmPlaneCut {
     free(): void;
     [Symbol.dispose](): void;
@@ -654,6 +678,7 @@ export interface InitOutput {
     readonly __wbg_wasmobjplywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
+    readonly __wbg_wasmparticletracer_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmplanecut_free: (a: number, b: number) => void;
     readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
@@ -823,6 +848,25 @@ export interface InitOutput {
     readonly wasmparsedmdpa_metaJson: (a: number) => [number, number, number, number];
     readonly wasmparsedmdpa_nodeIds: (a: number) => any;
     readonly wasmparsedmdpa_subpartIds: (a: number, b: number) => any;
+    readonly wasmparticletracer_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmparticletracer_advanceFrame: (a: number) => void;
+    readonly wasmparticletracer_beginFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly wasmparticletracer_collectPathline: (a: number) => void;
+    readonly wasmparticletracer_collectStreakline: (a: number, b: number) => void;
+    readonly wasmparticletracer_finishFrame: (a: number, b: number) => [number, number];
+    readonly wasmparticletracer_initPathline: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmparticletracer_initStreakline: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmparticletracer_lineAge: (a: number, b: number) => any;
+    readonly wasmparticletracer_lineCount: (a: number) => number;
+    readonly wasmparticletracer_linePoints: (a: number, b: number) => any;
+    readonly wasmparticletracer_lineReleaseTime: (a: number, b: number) => any;
+    readonly wasmparticletracer_lineSeedIndex: (a: number, b: number) => number;
+    readonly wasmparticletracer_lineSpeed: (a: number, b: number) => any;
+    readonly wasmparticletracer_lineTermination: (a: number, b: number) => number;
+    readonly wasmparticletracer_lineVelocity: (a: number, b: number) => any;
+    readonly wasmparticletracer_new: () => number;
+    readonly wasmparticletracer_stepPathline: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmparticletracer_stepStreakline: (a: number, b: number, c: number, d: number) => void;
     readonly wasmpartmeasures_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmpartmeasures_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmpartmeasures_finish: (a: number) => void;

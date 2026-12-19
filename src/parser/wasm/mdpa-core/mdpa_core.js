@@ -2268,6 +2268,206 @@ class WasmPartMeasures {
 if (Symbol.dispose) WasmPartMeasures.prototype[Symbol.dispose] = WasmPartMeasures.prototype.free;
 exports.WasmPartMeasures = WasmPartMeasures;
 
+class WasmParticleTracer {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmParticleTracerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmparticletracer_free(ptr, 0);
+    }
+    /**
+     * @param {number} slot
+     * @param {number} index
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(slot, index, connectivity) {
+        const val2 = +slot;
+        const val3 = +index;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmparticletracer_addBlock(this.__wbg_ptr, val2, val3, ptr0, len0);
+    }
+    advanceFrame() {
+        wasm.wasmparticletracer_advanceFrame(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} slot
+     * @param {number} time
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {number} field_components
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     * @param {string} blocks_json
+     */
+    beginFrame(slot, time, node_ids, coords, field_components, field_ids, field_values, blocks_json) {
+        const val6 = +slot;
+        const val7 = +time;
+        const val8 = +field_components;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passStringToWasm0(blocks_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 1, 1); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmparticletracer_beginFrame(this.__wbg_ptr, val6, val7, ptr0, len0, ptr1, len1, val8, ptr2, len2, ptr3, len3, ptr4, len4);
+    }
+    collectPathline() {
+        wasm.wasmparticletracer_collectPathline(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} last_t
+     */
+    collectStreakline(last_t) {
+        wasm.wasmparticletracer_collectStreakline(this.__wbg_ptr, last_t);
+    }
+    /**
+     * @param {number} slot
+     * @returns {string}
+     */
+    finishFrame(slot) {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmparticletracer_finishFrame(this.__wbg_ptr, slot);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @param {Float64Array | number[]} seeds
+     * @param {number} t0
+     */
+    initPathline(seeds, t0) {
+        const val2 = +t0;
+        const ptr0 = passArrayF64ToWasm0(seeds, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmparticletracer_initPathline(this.__wbg_ptr, ptr0, len0, val2);
+    }
+    /**
+     * @param {Float64Array | number[]} seeds
+     * @param {number} t_start
+     * @param {number} t_end
+     * @param {number} release_count
+     */
+    initStreakline(seeds, t_start, t_end, release_count) {
+        const val2 = +t_start;
+        const val3 = +t_end;
+        const val4 = +release_count;
+        const ptr0 = passArrayF64ToWasm0(seeds, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmparticletracer_initStreakline(this.__wbg_ptr, ptr0, len0, val2, val3, val4);
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    lineAge(index) {
+        const ret = wasm.wasmparticletracer_lineAge(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    lineCount() {
+        const ret = wasm.wasmparticletracer_lineCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    linePoints(index) {
+        const ret = wasm.wasmparticletracer_linePoints(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    lineReleaseTime(index) {
+        const ret = wasm.wasmparticletracer_lineReleaseTime(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {number}
+     */
+    lineSeedIndex(index) {
+        const ret = wasm.wasmparticletracer_lineSeedIndex(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    lineSpeed(index) {
+        const ret = wasm.wasmparticletracer_lineSpeed(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {number}
+     */
+    lineTermination(index) {
+        const ret = wasm.wasmparticletracer_lineTermination(this.__wbg_ptr, index);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    lineVelocity(index) {
+        const ret = wasm.wasmparticletracer_lineVelocity(this.__wbg_ptr, index);
+        return ret;
+    }
+    constructor() {
+        const ret = wasm.wasmparticletracer_new();
+        this.__wbg_ptr = ret;
+        WasmParticleTracerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} t_cur
+     * @param {number} t_next
+     * @param {number} dt
+     */
+    stepPathline(t_cur, t_next, dt) {
+        wasm.wasmparticletracer_stepPathline(this.__wbg_ptr, t_cur, t_next, dt);
+    }
+    /**
+     * @param {number} t_cur
+     * @param {number} t_next
+     * @param {number} dt
+     */
+    stepStreakline(t_cur, t_next, dt) {
+        wasm.wasmparticletracer_stepStreakline(this.__wbg_ptr, t_cur, t_next, dt);
+    }
+}
+if (Symbol.dispose) WasmParticleTracer.prototype[Symbol.dispose] = WasmParticleTracer.prototype.free;
+exports.WasmParticleTracer = WasmParticleTracer;
+
 class WasmPlaneCut {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -4534,6 +4734,9 @@ const WasmParsedMdpaFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmPartMeasuresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmpartmeasures_free(ptr, 1));
+const WasmParticleTracerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmparticletracer_free(ptr, 1));
 const WasmPlaneCutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmplanecut_free(ptr, 1));

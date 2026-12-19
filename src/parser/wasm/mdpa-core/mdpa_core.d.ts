@@ -322,6 +322,30 @@ export class WasmPartMeasures {
     resultJson(): string;
 }
 
+export class WasmParticleTracer {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(slot: number, index: number, connectivity: Int32Array | number[]): void;
+    advanceFrame(): void;
+    beginFrame(slot: number, time: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_components: number, field_ids: Int32Array | number[], field_values: Float64Array | number[], blocks_json: string): void;
+    collectPathline(): void;
+    collectStreakline(last_t: number): void;
+    finishFrame(slot: number): string;
+    initPathline(seeds: Float64Array | number[], t0: number): void;
+    initStreakline(seeds: Float64Array | number[], t_start: number, t_end: number, release_count: number): void;
+    lineAge(index: number): Float64Array;
+    lineCount(): number;
+    linePoints(index: number): Float64Array;
+    lineReleaseTime(index: number): Float64Array;
+    lineSeedIndex(index: number): number;
+    lineSpeed(index: number): Float64Array;
+    lineTermination(index: number): number;
+    lineVelocity(index: number): Float64Array;
+    constructor();
+    stepPathline(t_cur: number, t_next: number, dt: number): void;
+    stepStreakline(t_cur: number, t_next: number, dt: number): void;
+}
+
 export class WasmPlaneCut {
     free(): void;
     [Symbol.dispose](): void;

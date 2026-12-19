@@ -72,6 +72,12 @@ import type {
   StreamlineTracer,
   StreamTermination,
 } from "./streamlines";
+import type {
+  ParticleTraceKernel,
+  ParticleTraceLine,
+  ParticleTraceSession,
+} from "./particleTrace";
+import type { Vec3 } from "./cellLocator";
 import {
   layoutIndices,
   resolveTensorInvariantsParams,
@@ -104,6 +110,7 @@ export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 export type BoundaryFluxCtor = NonNullable<MdpaWasmModule["WasmBoundaryFlux"]>;
 export type StreamlineTracerCtor = NonNullable<MdpaWasmModule["WasmStreamlineTracer"]>;
+export type ParticleTracerCtor = NonNullable<MdpaWasmModule["WasmParticleTracer"]>;
 
 const CATEGORY: Record<string, number> = { line: 0, surface: 1, volume: 2 };
 
@@ -1485,6 +1492,97 @@ export function streamlineKernel(Ctor: StreamlineTracerCtor): StreamlineKernel {
         }
         throw err;
       }
+    },
+  };
+}
+
+/** The transient particle tracer (pathlines/streaklines) on a `WasmParticleTracer` handle (roadmap item 87 follow-up). */
+export function particleTraceKernel(Ctor: ParticleTracerCtor): ParticleTraceKernel {
+  const packSeeds = (seeds: Vec3[]): Float64Array => {
+    const out = new Float64Array(seeds.length * 3);
+    for (let i = 0; i < seeds.length; i++) {
+      out[i * 3] = seeds[i][0];
+      out[i * 3 + 1] = seeds[i][1];
+      out[i * 3 + 2] = seeds[i][2];
+    }
+    return out;
+  };
+  return {
+    createSession(): ParticleTraceSession {
+      const handle = new Ctor();
+      let freed = false;
+      const readLines = (): ParticleTraceLine[] => {
+        const count = handle.lineCount();
+        const lines: ParticleTraceLine[] = [];
+        for (let i = 0; i < count; i++) {
+          lines.push({
+            seedIndex: handle.lineSeedIndex(i),
+            termination: handle.lineTermination(i) as ParticleTraceLine["termination"],
+            points: handle.linePoints(i),
+            releaseTime: handle.lineReleaseTime(i),
+            age: handle.lineAge(i),
+            speed: handle.lineSpeed(i),
+            velocity: handle.lineVelocity(i),
+          });
+        }
+        return lines;
+      };
+      return {
+        setFrame(slot, model, field, time) {
+          const blocksJson = JSON.stringify(model.blocks.map((b) => ({
+            vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+            count: b.count,
+            stride: b.stride,
+          })));
+          handle.beginFrame(
+            slot,
+            time,
+            model.nodeIds.subarray(0, model.nodeCount),
+            model.coords.subarray(0, model.nodeCount * 3),
+            field.components,
+            field.ids,
+            field.values,
+            blocksJson
+          );
+          model.blocks.forEach((b, i) => {
+            handle.addBlock(slot, i, b.connectivity);
+          });
+          const err = handle.finishFrame(slot);
+          if (err) throw new Error(err);
+        },
+        advanceFrame() {
+          handle.advanceFrame();
+        },
+        initPathline(seeds, t0) {
+          handle.initPathline(packSeeds(seeds), t0);
+        },
+        stepPathline(tCur, tNext, dt) {
+          handle.stepPathline(tCur, tNext, dt);
+        },
+        collectPathline() {
+          handle.collectPathline();
+          return readLines();
+        },
+        initStreakline(seeds, tStart, tEnd, releaseCount) {
+          handle.initStreakline(packSeeds(seeds), tStart, tEnd, releaseCount);
+        },
+        stepStreakline(tCur, tNext, dt) {
+          handle.stepStreakline(tCur, tNext, dt);
+        },
+        collectStreakline(lastT) {
+          handle.collectStreakline(lastT);
+          return readLines();
+        },
+        free() {
+          if (freed) return;
+          freed = true;
+          try {
+            handle.free();
+          } catch {
+            /* a trapped handle stays borrowed */
+          }
+        },
+      };
     },
   };
 }

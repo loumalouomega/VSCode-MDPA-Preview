@@ -13,7 +13,7 @@ import {
   ParticleTraceParams,
   ParticleTraceResult,
   traceParticles,
-} from "./particleTrace";
+} from "./particleTraceHost";
 import type { MdpaModel } from "./types";
 
 export async function traceParticlesFromPath(

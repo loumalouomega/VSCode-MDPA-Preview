@@ -254,6 +254,37 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmParticleTracerHandle {
+  beginFrame(
+    slot: number,
+    time: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldComponents: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    blocksJson: string
+  ): void;
+  addBlock(slot: number, index: number, connectivity: Int32Array): void;
+  finishFrame(slot: number): string;
+  advanceFrame(): void;
+  initPathline(seeds: Float64Array, t0: number): void;
+  stepPathline(tCur: number, tNext: number, dt: number): void;
+  collectPathline(): void;
+  initStreakline(seeds: Float64Array, tStart: number, tEnd: number, releaseCount: number): void;
+  stepStreakline(tCur: number, tNext: number, dt: number): void;
+  collectStreakline(lastT: number): void;
+  lineCount(): number;
+  lineSeedIndex(index: number): number;
+  lineTermination(index: number): number;
+  linePoints(index: number): Float64Array;
+  lineReleaseTime(index: number): Float64Array;
+  lineAge(index: number): Float64Array;
+  lineSpeed(index: number): Float64Array;
+  lineVelocity(index: number): Float64Array;
+  free(): void;
+}
+
 interface WasmStreamlineTracerHandle {
   addBlock(index: number, connectivity: Int32Array): void;
   finish(): void;
@@ -484,6 +515,8 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Transient particle pathline/streakline tracer (roadmap item 87 follow-up); absent in older builds. */
+  WasmParticleTracer?: new () => WasmParticleTracerHandle;
   /** Stable streamline cell-locator + RK4 tracer (roadmap item 87 follow-up); absent in older builds. */
   WasmStreamlineTracer?: new (
     metaJson: string,
