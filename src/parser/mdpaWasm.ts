@@ -254,6 +254,49 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmRefineUniformHandle {
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addField(
+    kind: string,
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  greenIds(index: number): Int32Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  free(): void;
+}
+
 interface WasmFieldCalcHandle {
   addBlock(
     kind: string,
@@ -597,6 +640,12 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Uniform same-type mesh refinement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRefineUniform?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRefineUniformHandle;
   /** Expression field calculator (roadmap item 87 follow-up); absent in older builds. */
   WasmFieldCalc?: new (
     metaJson: string,

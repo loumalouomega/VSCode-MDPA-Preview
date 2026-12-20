@@ -238,7 +238,7 @@ function emptyResult(model: MdpaModel): RefineResult {
  * The second argument accepts a bare level count for the original uniform call
  * shape, which every existing recipe and test uses.
  */
-export function refineModel(
+export function refineModelTs(
   model: MdpaModel,
   levelsOrParams: number | RefineParams = 1
 ): RefineResult {
@@ -896,4 +896,75 @@ function interpolateNodal(field: FieldData, parentsOf: Map<number, number[]>): F
   const ids = Int32Array.from([...field.ids, ...extraIds]);
   const values = Float64Array.from([...field.values, ...extraVals]);
   return carryFieldMeta(field, { kind: field.kind, variable: field.variable, components: comps, ids, values });
+}
+
+export interface RefineUniformLevelResult {
+  model: MdpaModel;
+  redCells: number;
+  producedCells: number;
+  addedNodes: number;
+  skippedBlocks: string[];
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements one uniform level. */
+export interface RefineUniformKernel {
+  refineLevel(model: MdpaModel): RefineUniformLevelResult;
+}
+
+export function refineUniformWithKernel(
+  model: MdpaModel,
+  levels: number,
+  kernel: RefineUniformKernel
+): RefineResult {
+  let current = model;
+  let totalRed = 0;
+  let totalProduced = 0;
+  let totalAdded = 0;
+  let skippedBlocks: string[] = [];
+  for (let level = 0; level < levels; level++) {
+    const r = kernel.refineLevel(current);
+    current = r.model;
+    totalRed += r.redCells;
+    totalProduced += r.producedCells;
+    totalAdded += r.addedNodes;
+    skippedBlocks = r.skippedBlocks;
+    if (r.redCells === 0) break;
+  }
+  if (totalRed === 0) return { ...emptyResult(model), skippedBlocks };
+  return {
+    model: current,
+    selectedCells: 0,
+    redCells: totalRed,
+    greenCells: 0,
+    refinedCells: totalRed,
+    producedCells: totalProduced,
+    addedNodes: totalAdded,
+    closurePasses: 0,
+    skippedBlocks,
+    degeneratedToUniform: false,
+    unresolvedSelectionIds: 0,
+  };
+}
+
+export function refineModel(
+  model: MdpaModel,
+  levelsOrParams: number | RefineParams = 1,
+  kernel?: RefineUniformKernel
+): RefineResult {
+  if (!kernel) return refineModelTs(model, levelsOrParams);
+  const params: RefineParams =
+    typeof levelsOrParams === "number" ? { levels: levelsOrParams } : levelsOrParams;
+  const n = Math.floor(params.levels ?? 1);
+  if (n <= 0) return emptyResult(model);
+  if (n > MAX_LEVELS) {
+    throw new Error(
+      params.select
+        ? `refine: ${n} levels of a selective refine is capped at ${MAX_LEVELS} ` +
+          `(each level re-splits the previous level's children).`
+        : `refine: ${n} levels would multiply the cell count by up to 8^${n} ` +
+          `(capped at ${MAX_LEVELS} to avoid exhausting memory).`
+    );
+  }
+  if (params.select) return refineModelTs(model, levelsOrParams);
+  return refineUniformWithKernel(model, n, kernel);
 }

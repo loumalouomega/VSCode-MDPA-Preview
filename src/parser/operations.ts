@@ -57,7 +57,7 @@ import { reorderModel, ReorderMethod, REORDER_METHODS } from "./reorderMesh";
 import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partitionMesh";
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
 import { linearize } from "./linearize";
-import { refineModel } from "./refineMesh";
+import { refineModel } from "./refineMeshHost";
 import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { cropModel, CropParams } from "./cropMesh";

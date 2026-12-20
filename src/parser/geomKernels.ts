@@ -52,6 +52,10 @@ import type {
   FieldCalcKernelOutput,
 } from "./fieldCalc";
 import type {
+  RefineUniformKernel,
+  RefineUniformLevelResult,
+} from "./refineMesh";
+import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
   ResolvedSolidStress,
@@ -106,6 +110,7 @@ import {
   type TensorInvariantsKernelOutput,
   type TensorInvariantsParams,
 } from "./tensorInvariants";
+import { carryFieldMeta } from "./fieldDimensions";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -124,6 +129,7 @@ export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
 export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
 export type FieldCalcCtor = NonNullable<MdpaWasmModule["WasmFieldCalc"]>;
+export type RefineUniformCtor = NonNullable<MdpaWasmModule["WasmRefineUniform"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -1884,6 +1890,148 @@ export function fieldCalcKernel(Ctor: FieldCalcCtor): FieldCalcKernel {
         }
         handle.finish();
         return { ids: handle.ids(), values: handle.values() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** One uniform refinement level on a `WasmRefineUniform` handle (roadmap item 87 follow-up). */
+export function refineUniformKernel(Ctor: RefineUniformCtor): RefineUniformKernel {
+  return {
+    refineLevel(model: MdpaModel): RefineUniformLevelResult {
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.name,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity,
+            b.propertyIds !== undefined,
+            b.propertyIds ?? new Int32Array(0)
+          );
+        }
+        const partIndex = new Map<SubModelPart, number>();
+        const flatParts: SubModelPart[] = [];
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            partIndex.set(p, flatParts.length);
+            flatParts.push(p);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        for (const p of flatParts) {
+          handle.addPart(p.nodeIds, p.elementIds, p.conditionIds, p.geometryIds);
+        }
+        for (const f of model.fields) {
+          handle.addField(f.kind, f.variable, f.components, f.ids, f.values);
+        }
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        const report = JSON.parse(handle.resultJson()) as {
+          refinedCells: number;
+          redCells: number;
+          producedCells: number;
+          addedNodes: number;
+          skippedBlocks: string[];
+          blocksRefined: boolean[];
+          fieldOrder: (
+            | { kind: "source"; index: number; changed: boolean }
+            | { kind: "green"; location: "Elemental" | "Conditional" }
+          )[];
+        };
+        if (report.refinedCells === 0) {
+          return {
+            model,
+            redCells: 0,
+            producedCells: 0,
+            addedNodes: 0,
+            skippedBlocks: report.skippedBlocks,
+          };
+        }
+        const nodeIds = handle.nodeIds();
+        const coords = handle.coords();
+        const blocks: EntityBlock[] = model.blocks.map((b, i) => {
+          if (!report.blocksRefined[i]) return b;
+          const entityIds = handle.blockEntityIds(i);
+          return {
+            kind: b.kind,
+            name: b.name,
+            vtkCellType: b.vtkCellType,
+            count: entityIds.length,
+            stride: b.stride,
+            entityIds,
+            propertyIds: b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
+            connectivity: handle.blockConnectivity(i),
+          };
+        });
+        const fields: FieldData[] = report.fieldOrder.map((entry) => {
+          if (entry.kind === "source") {
+            const src = model.fields[entry.index];
+            if (!entry.changed) return src;
+            const ids = handle.fieldIds(entry.index);
+            const values = handle.fieldValues(entry.index);
+            return carryFieldMeta(src, {
+              kind: src.kind,
+              variable: src.variable,
+              components: src.components,
+              ids,
+              values,
+            });
+          }
+          const location = entry.location;
+          const ids = handle.greenIds(location === "Elemental" ? 0 : 1);
+          return {
+            kind: location,
+            variable: "REFINE_GREEN",
+            components: 1,
+            ids,
+            values: new Float64Array(ids.length).fill(1),
+          };
+        });
+        const rebuildPart = (p: SubModelPart): SubModelPart => {
+          const idx = partIndex.get(p)!;
+          return {
+            ...p,
+            nodeIds: handle.partNodeIds(idx),
+            elementIds: handle.partElementIds(idx),
+            conditionIds: handle.partConditionIds(idx),
+            geometryIds: handle.partGeometryIds(idx),
+            children: p.children.map(rebuildPart),
+          };
+        };
+        const subModelParts = model.subModelParts.map(rebuildPart);
+        const outModel: MdpaModel = {
+          ...model,
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords,
+          blocks,
+          subModelParts,
+          fields,
+        };
+        return {
+          model: outModel,
+          redCells: report.redCells,
+          producedCells: report.producedCells,
+          addedNodes: report.addedNodes,
+          skippedBlocks: report.skippedBlocks,
+        };
       } finally {
         try {
           handle.free();

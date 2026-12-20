@@ -44,6 +44,7 @@ pub mod polyhedron_decompose;
 pub mod predicted_compare;
 pub mod part_measures;
 pub mod properties;
+pub mod refine_uniform;
 pub mod remesh_fields;
 pub mod revolved_integrate;
 pub mod section_resultant;

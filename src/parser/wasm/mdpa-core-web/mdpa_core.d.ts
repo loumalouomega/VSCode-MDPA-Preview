@@ -446,6 +446,30 @@ export class WasmQuadraticBuilder {
     parents(): Int32Array;
 }
 
+export class WasmRefineUniform {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: string, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    coords(): Float32Array;
+    errorMessage(): string;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    greenIds(kind_index: number): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmRemeshFields {
     free(): void;
     [Symbol.dispose](): void;
@@ -744,6 +768,7 @@ export interface InitOutput {
     readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
     readonly __wbg_wasmpredictioncompare_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmrefineuniform_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
@@ -979,6 +1004,25 @@ export interface InitOutput {
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmquadraticbuilder_newIds: (a: number) => any;
     readonly wasmquadraticbuilder_parents: (a: number) => any;
+    readonly wasmrefineuniform_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly wasmrefineuniform_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmrefineuniform_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmrefineuniform_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmrefineuniform_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_coords: (a: number) => any;
+    readonly wasmrefineuniform_errorMessage: (a: number) => [number, number];
+    readonly wasmrefineuniform_fieldIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_fieldValues: (a: number, b: number) => any;
+    readonly wasmrefineuniform_finish: (a: number) => void;
+    readonly wasmrefineuniform_greenIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmrefineuniform_nodeIds: (a: number) => any;
+    readonly wasmrefineuniform_partConditionIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_partElementIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_partGeometryIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_partNodeIds: (a: number, b: number) => any;
+    readonly wasmrefineuniform_resultJson: (a: number) => [number, number];
     readonly wasmremeshfields_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmremeshfields_addSourceBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmremeshfields_addTargetBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
