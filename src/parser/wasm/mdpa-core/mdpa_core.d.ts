@@ -345,6 +345,17 @@ export class WasmLinearize {
     setConstraints(json: string): void;
 }
 
+export class WasmLoadCaseTarget {
+    free(): void;
+    [Symbol.dispose](): void;
+    addSource(ids: Int32Array | number[], values: Float64Array | number[], factor: number): void;
+    finish(): void;
+    governing(): Float64Array;
+    constructor(meta_json: string, ref_ids: Int32Array | number[]);
+    resultJson(): string;
+    values(): Float64Array;
+}
+
 /**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
@@ -1080,6 +1091,11 @@ export class WasmVtkXmlWriter {
  * STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
  */
 export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
+
+/**
+ * Deterministic 64-bit FNV-1a hex hash of node count, node ids and coordinates.
+ */
+export function meshGeometryHash(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]): string;
 
 export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
 

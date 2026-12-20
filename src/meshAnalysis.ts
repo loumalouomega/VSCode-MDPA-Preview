@@ -54,7 +54,7 @@ import {
   type EnvelopeResult,
   type LoadCombinationDef,
   type LoadedLoadCase,
-} from "./parser/loadCaseCombine";
+} from "./parser/loadCaseCombineHost";
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";

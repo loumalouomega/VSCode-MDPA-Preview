@@ -207,6 +207,7 @@ import type {
 } from "./plyFailure";
 import type { ConditionFieldKernel } from "./fieldManage";
 import type { FieldHistogramKernel } from "./fieldHistogram";
+import type { LoadCaseCombineKernel } from "./loadCaseCombine";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -243,6 +244,8 @@ export type LimitCheckCtor = NonNullable<MdpaWasmModule["WasmLimitCheck"]>;
 export type PlyFailureCtor = NonNullable<MdpaWasmModule["WasmPlyFailure"]>;
 export type ConditionFieldCtor = NonNullable<MdpaWasmModule["WasmConditionField"]>;
 export type FieldHistogramCtor = NonNullable<MdpaWasmModule["WasmFieldHistogram"]>;
+export type MeshGeometryHashFn = NonNullable<MdpaWasmModule["meshGeometryHash"]>;
+export type LoadCaseTargetCtor = NonNullable<MdpaWasmModule["WasmLoadCaseTarget"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5032,6 +5035,58 @@ export function fieldHistogramKernel(Ctor: FieldHistogramCtor): FieldHistogramKe
           min: report.min,
           max: report.max,
           total: report.total,
+          gaps: report.gaps,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Load-case geometry hash plus target combination/envelope kernels (roadmap item 87 follow-up). */
+export function loadCaseCombineKernel(
+  hashFn: MeshGeometryHashFn,
+  TargetCtor: LoadCaseTargetCtor
+): LoadCaseCombineKernel {
+  return {
+    geometryHash(nodeCount, nodeIds, coords) {
+      return hashFn(nodeCount, nodeIds, coords);
+    },
+    combineTarget(refIds, components, sources) {
+      const meta = JSON.stringify({ operation: 0, components, mode: "" });
+      const handle = new TargetCtor(meta, refIds);
+      try {
+        for (const source of sources) {
+          handle.addSource(source.ids, source.values, source.factor);
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as { gaps: number };
+        return { values: handle.values(), gaps: report.gaps };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+    envelopeTarget(refIds, components, mode, sources) {
+      const meta = JSON.stringify({ operation: 1, components, mode });
+      const handle = new TargetCtor(meta, refIds);
+      try {
+        for (const source of sources) {
+          handle.addSource(source.ids, source.values, 1);
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as { gaps: number };
+        return {
+          values: handle.values(),
+          governing: handle.governing(),
           gaps: report.gaps,
         };
       } finally {

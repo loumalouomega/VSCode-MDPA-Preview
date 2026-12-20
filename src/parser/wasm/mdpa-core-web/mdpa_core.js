@@ -2928,6 +2928,96 @@ export class WasmLinearize {
 }
 if (Symbol.dispose) WasmLinearize.prototype[Symbol.dispose] = WasmLinearize.prototype.free;
 
+export class WasmLoadCaseTarget {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLoadCaseTargetFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmloadcasetarget_free(ptr, 0);
+    }
+    /**
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @param {number} factor
+     */
+    addSource(ids, values, factor) {
+        const val3 = +factor;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmloadcasetarget_addSource(this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
+    }
+    finish() {
+        wasm.wasmloadcasetarget_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    governing() {
+        const ret = wasm.wasmloadcasetarget_governing(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} ref_ids
+     */
+    constructor(meta_json, ref_ids) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(ref_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmloadcasetarget_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmLoadCaseTargetFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmloadcasetarget_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    values() {
+        const ret = wasm.wasmloadcasetarget_values(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmLoadCaseTarget.prototype[Symbol.dispose] = WasmLoadCaseTarget.prototype.free;
+
 /**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
@@ -8919,6 +9009,38 @@ export function buildStlText(name, coords, tris) {
 }
 
 /**
+ * Deterministic 64-bit FNV-1a hex hash of node count, node ids and coordinates.
+ * @param {number} node_count
+ * @param {Int32Array | number[]} node_ids
+ * @param {Float32Array | number[]} coords
+ * @returns {string}
+ */
+export function meshGeometryHash(node_count, node_ids, coords) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const val3 = +node_count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.meshGeometryHash(val3, ptr0, len0, ptr1, len1);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
  * @param {Float32Array | number[]} coords
  * @param {Float64Array | number[]} queries
  * @returns {Int32Array}
@@ -9128,6 +9250,9 @@ const WasmLimitCheckFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmLinearizeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmlinearize_free(ptr, 1));
+const WasmLoadCaseTargetFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmloadcasetarget_free(ptr, 1));
 const WasmMdpaStreamParserFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmdpastreamparser_free(ptr, 1));

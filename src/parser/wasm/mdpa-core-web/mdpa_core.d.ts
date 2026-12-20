@@ -345,6 +345,17 @@ export class WasmLinearize {
     setConstraints(json: string): void;
 }
 
+export class WasmLoadCaseTarget {
+    free(): void;
+    [Symbol.dispose](): void;
+    addSource(ids: Int32Array | number[], values: Float64Array | number[], factor: number): void;
+    finish(): void;
+    governing(): Float64Array;
+    constructor(meta_json: string, ref_ids: Int32Array | number[]);
+    resultJson(): string;
+    values(): Float64Array;
+}
+
 /**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
@@ -1081,6 +1092,11 @@ export class WasmVtkXmlWriter {
  */
 export function buildStlText(name: string, coords: Float32Array | number[], tris: Int32Array | number[]): string;
 
+/**
+ * Deterministic 64-bit FNV-1a hex hash of node count, node ids and coordinates.
+ */
+export function meshGeometryHash(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]): string;
+
 export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
 
 /**
@@ -1134,6 +1150,7 @@ export interface InitOutput {
     readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmlimitcheck_free: (a: number, b: number) => void;
     readonly __wbg_wasmlinearize_free: (a: number, b: number) => void;
+    readonly __wbg_wasmloadcasetarget_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -1181,6 +1198,7 @@ export interface InitOutput {
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
     readonly buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly meshGeometryHash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly nearestGauss: (a: number, b: number, c: number, d: number) => [number, number];
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
@@ -1390,6 +1408,12 @@ export interface InitOutput {
     readonly wasmlinearize_nodeIds: (a: number) => any;
     readonly wasmlinearize_resultJson: (a: number) => [number, number];
     readonly wasmlinearize_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmloadcasetarget_addSource: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmloadcasetarget_finish: (a: number) => void;
+    readonly wasmloadcasetarget_governing: (a: number) => any;
+    readonly wasmloadcasetarget_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly wasmloadcasetarget_resultJson: (a: number) => [number, number];
+    readonly wasmloadcasetarget_values: (a: number) => any;
     readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];

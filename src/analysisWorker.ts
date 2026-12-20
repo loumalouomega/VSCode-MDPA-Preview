@@ -26,7 +26,7 @@ import { recoverBoundaryFluxField, type RecoverFluxParams } from "./parser/bound
 import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
 import type { TensorInvariantsParams } from "./parser/tensorInvariants";
 import { computeSectionResultant, linearizeStressAlongPath, type SectionResultantOptions, type StressLinearizationParams } from "./parser/sectionResultantHost";
-import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombine";
+import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombineHost";
 import type {
   CombinationTerm,
   CombineResult,
@@ -34,7 +34,7 @@ import type {
   EnvelopeResult,
   LoadCombinationDef,
   LoadedLoadCase,
-} from "./parser/loadCaseCombine";
+} from "./parser/loadCaseCombineHost";
 import type { MdpaModel } from "./parser/types";
 import { markSingleOperationThread } from "./parser/meshio";
 

@@ -374,6 +374,15 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmLoadCaseTargetHandle {
+  addSource(ids: Int32Array, values: Float64Array, factor: number): void;
+  finish(): void;
+  resultJson(): string;
+  values(): Float64Array;
+  governing(): Float64Array;
+  free(): void;
+}
+
 interface WasmFieldHistogramHandle {
   resultJson(): string;
   edges(): Float64Array;
@@ -1139,6 +1148,17 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Load-case geometry FNV-1a hash (roadmap item 87 follow-up); absent in older builds. */
+  meshGeometryHash?: (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => string;
+  /** Load-case combination/envelope target builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLoadCaseTarget?: new (
+    metaJson: string,
+    refIds: Int32Array
+  ) => WasmLoadCaseTargetHandle;
   /** Boundary flux recovery kernel (roadmap item 87 follow-up); absent in older builds. */
   WasmBoundaryFlux?: new (
     metaJson: string,

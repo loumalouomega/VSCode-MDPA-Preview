@@ -111,7 +111,7 @@ import {
   combineLoadCases,
   computeLoadEnvelope,
   type EnvelopeMode,
-} from "../parser/loadCaseCombine";
+} from "../parser/loadCaseCombineHost";
 import { loadCaseFromFile } from "../loadCaseHost";
 import { integrationFieldMeanPerElement } from "../parser/gaussPoints";
 import { partitionManifest } from "../parser/partitionExport";
