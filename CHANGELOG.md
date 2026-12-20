@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.9.0] - 2026-12-20
+
+### Fixed
+
+- **WASM streaming parser abort closes its read stream before rejecting.** `parseMdpaFileWasm` now waits for the stream `close` event before settling abort and error paths, releasing the read descriptor before a caller's temporary-directory cleanup runs; on Windows the open handle previously left the directory entry delete-pending and could fail `rmSync` with `ENOTEMPTY` during early-preview cancellation. The parser handle is freed immediately on abort, and the TypeScript fallback keeps the same close-before-reject behavior.
+
 ## [6.8.0] - 2026-12-20
 
 ### Added
@@ -2425,7 +2431,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.9.0...HEAD
+[6.9.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...v6.9.0
 [6.8.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.7.0...v6.8.0
 [6.7.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.6.0...v6.7.0
 [6.6.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.5.0...v6.6.0
