@@ -414,6 +414,19 @@ export class WasmQuadraticBuilder {
     parents(): Int32Array;
 }
 
+export class WasmRemeshFields {
+    free(): void;
+    [Symbol.dispose](): void;
+    addField(kind: string, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addSourceBlock(kind: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addTargetBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, source_node_ids: Int32Array | number[], source_coords: Float32Array | number[], target_node_ids: Int32Array | number[], target_coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmRevolvedIntegrate {
     free(): void;
     [Symbol.dispose](): void;

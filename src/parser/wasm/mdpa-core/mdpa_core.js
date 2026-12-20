@@ -2893,6 +2893,173 @@ class WasmQuadraticBuilder {
 if (Symbol.dispose) WasmQuadraticBuilder.prototype[Symbol.dispose] = WasmQuadraticBuilder.prototype.free;
 exports.WasmQuadraticBuilder = WasmQuadraticBuilder;
 
+class WasmRemeshFields {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmRemeshFieldsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmremeshfields_free(ptr, 0);
+    }
+    /**
+     * @param {string} kind
+     * @param {string} variable
+     * @param {number} components
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     */
+    addField(kind, variable, components, ids, values) {
+        const val5 = +components;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(variable, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.wasmremeshfields_addField(this.__wbg_ptr, ptr0, len0, ptr1, len1, val5, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * @param {string} kind
+     * @param {number} vtk_type
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addSourceBlock(kind, vtk_type, count, stride, entity_ids, connectivity) {
+        const val4 = +vtk_type;
+        const val5 = +count;
+        const val6 = +stride;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.wasmremeshfields_addSourceBlock(this.__wbg_ptr, ptr0, len0, val4, val5, val6, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {string} kind
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addTargetBlock(kind, count, stride, entity_ids, connectivity) {
+        const val4 = +count;
+        const val5 = +stride;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.wasmremeshfields_addTargetBlock(this.__wbg_ptr, ptr0, len0, val4, val5, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    fieldIds(index) {
+        const ret = wasm.wasmremeshfields_fieldIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    fieldValues(index) {
+        const ret = wasm.wasmremeshfields_fieldValues(this.__wbg_ptr, index);
+        return ret;
+    }
+    finish() {
+        wasm.wasmremeshfields_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} source_node_ids
+     * @param {Float32Array | number[]} source_coords
+     * @param {Int32Array | number[]} target_node_ids
+     * @param {Float32Array | number[]} target_coords
+     */
+    constructor(meta_json, source_node_ids, source_coords, target_node_ids, target_coords) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(source_node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(source_coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(target_node_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF32ToWasm0(target_coords, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 4, 4); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmremeshfields_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmRemeshFieldsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmremeshfields_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmRemeshFields.prototype[Symbol.dispose] = WasmRemeshFields.prototype.free;
+exports.WasmRemeshFields = WasmRemeshFields;
+
 class WasmRevolvedIntegrate {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -4861,6 +5028,9 @@ const WasmPredictionCompareFinalization = (typeof FinalizationRegistry === 'unde
 const WasmQuadraticBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmquadraticbuilder_free(ptr, 1));
+const WasmRemeshFieldsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmremeshfields_free(ptr, 1));
 const WasmRevolvedIntegrateFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmrevolvedintegrate_free(ptr, 1));

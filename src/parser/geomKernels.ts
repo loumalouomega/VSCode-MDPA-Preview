@@ -83,6 +83,11 @@ import type {
   ParticleTraceSession,
 } from "./particleTrace";
 import type { Vec3 } from "./cellLocator";
+import type {
+  RemeshFieldOutput,
+  RemeshFieldsKernel,
+  RemeshMappedFieldResult,
+} from "./remeshFields";
 import {
   layoutIndices,
   layoutWidth,
@@ -113,6 +118,7 @@ export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResult
 export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
 export type SolidSectionResultantCtor = NonNullable<MdpaWasmModule["WasmSolidSectionResultant"]>;
 export type StressLinearizationCtor = NonNullable<MdpaWasmModule["WasmStressLinearization"]>;
+export type RemeshFieldsCtor = NonNullable<MdpaWasmModule["WasmRemeshFields"]>;
 export type FlowBalanceCtor = NonNullable<MdpaWasmModule["WasmFlowBalance"]>;
 export type PredictionCompareCtor = NonNullable<MdpaWasmModule["WasmPredictionCompare"]>;
 export type BoundaryFluxCtor = NonNullable<MdpaWasmModule["WasmBoundaryFlux"]>;
@@ -1676,6 +1682,77 @@ export function stressLinearizationKernel(Ctor: StressLinearizationCtor): Stress
           totalMaxVonMises: raw.totalMaxVonMises,
           samples,
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Field transfer across a remesh on a `WasmRemeshFields` handle (roadmap item 87 follow-up). */
+export function remeshFieldKernel(Ctor: RemeshFieldsCtor): RemeshFieldsKernel {
+  return {
+    remapFields(target: MdpaModel, source: MdpaModel): RemeshFieldOutput {
+      const diag = Math.hypot(
+        source.bounds.max[0] - source.bounds.min[0],
+        source.bounds.max[1] - source.bounds.min[1],
+        source.bounds.max[2] - source.bounds.min[2]
+      );
+      const snap2 = diag > 0 ? (1e-12 * diag) * (1e-12 * diag) : 0;
+      const handle = new Ctor(
+        JSON.stringify({ snap2 }),
+        source.nodeIds.subarray(0, source.nodeCount),
+        source.coords.subarray(0, source.nodeCount * 3),
+        target.nodeIds.subarray(0, target.nodeCount),
+        target.coords.subarray(0, target.nodeCount * 3)
+      );
+      try {
+        for (const b of source.blocks) {
+          handle.addSourceBlock(
+            b.kind,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        for (const b of target.blocks) {
+          handle.addTargetBlock(
+            b.kind,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        for (const f of source.fields) {
+          handle.addField(f.kind, f.variable, f.components, f.ids, f.values);
+        }
+        handle.finish();
+        const raw = JSON.parse(handle.resultJson()) as {
+          nearestFallbacks: number;
+          fields: { transferred: boolean; reason?: string }[];
+        };
+        const fields: RemeshMappedFieldResult[] = [];
+        for (let i = 0; i < raw.fields.length; i++) {
+          const r = raw.fields[i];
+          if (!r.transferred) {
+            fields.push({ transferred: false, droppedReason: r.reason ?? "" });
+            continue;
+          }
+          const values = handle.fieldValues(i);
+          if (source.fields[i].kind === "Nodal") {
+            fields.push({ transferred: true, values });
+          } else {
+            fields.push({ transferred: true, ids: handle.fieldIds(i), values });
+          }
+        }
+        return { fields, nearestFallbacks: raw.nearestFallbacks };
       } finally {
         try {
           handle.free();

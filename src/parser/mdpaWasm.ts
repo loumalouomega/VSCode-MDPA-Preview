@@ -254,6 +254,36 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmRemeshFieldsHandle {
+  addSourceBlock(
+    kind: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addTargetBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addField(
+    kind: string,
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  free(): void;
+}
+
 interface WasmStressLinearizationHandle {
   addBlock(index: number, connectivity: Int32Array): void;
   finish(): void;
@@ -524,6 +554,14 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Mesh-remesh field transfer builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshFields?: new (
+    metaJson: string,
+    sourceNodeIds: Int32Array,
+    sourceCoords: Float32Array,
+    targetNodeIds: Int32Array,
+    targetCoords: Float32Array
+  ) => WasmRemeshFieldsHandle;
   /** ASME stress linearisation along a two-point path (roadmap item 87 follow-up); absent in older builds. */
   WasmStressLinearization?: new (
     metaJson: string,

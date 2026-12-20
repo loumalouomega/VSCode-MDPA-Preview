@@ -414,6 +414,19 @@ export class WasmQuadraticBuilder {
     parents(): Int32Array;
 }
 
+export class WasmRemeshFields {
+    free(): void;
+    [Symbol.dispose](): void;
+    addField(kind: string, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addSourceBlock(kind: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addTargetBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, source_node_ids: Int32Array | number[], source_coords: Float32Array | number[], target_node_ids: Int32Array | number[], target_coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmRevolvedIntegrate {
     free(): void;
     [Symbol.dispose](): void;
@@ -696,6 +709,7 @@ export interface InitOutput {
     readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
     readonly __wbg_wasmpredictioncompare_free: (a: number, b: number) => void;
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
@@ -913,6 +927,14 @@ export interface InitOutput {
     readonly wasmquadraticbuilder_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmquadraticbuilder_newIds: (a: number) => any;
     readonly wasmquadraticbuilder_parents: (a: number) => any;
+    readonly wasmremeshfields_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmremeshfields_addSourceBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmremeshfields_addTargetBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmremeshfields_fieldIds: (a: number, b: number) => any;
+    readonly wasmremeshfields_fieldValues: (a: number, b: number) => any;
+    readonly wasmremeshfields_finish: (a: number) => void;
+    readonly wasmremeshfields_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly wasmremeshfields_resultJson: (a: number) => [number, number];
     readonly wasmrevolvedintegrate_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmrevolvedintegrate_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmrevolvedintegrate_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

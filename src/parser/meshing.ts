@@ -30,7 +30,7 @@ import { modelToMeshio } from "./meshioConvert";
 import { loadMeshio, MeshioModule } from "./meshio";
 import { runAdoptingOp, describeFidelity } from "./adoptOp";
 import { inheritCellIdentity } from "./cellInheritance";
-import { remapFieldsOntoRemesh } from "./remeshFields";
+import { remapFieldsOntoRemesh } from "./remeshFieldsHost";
 import { VtkCellType } from "./geometryMap";
 import { cellCategory } from "./writers/writerCommon";
 import { computeMeshQuality } from "./meshGeometryHost";

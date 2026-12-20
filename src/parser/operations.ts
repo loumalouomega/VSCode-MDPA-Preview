@@ -129,7 +129,7 @@ import {
 } from "./gradientField";
 import { HessianParams, hessianFieldModel } from "./hessianField";
 import { SdfParams, SDF_SIGNS, SdfSign, sdfFieldModel } from "./sdfField";
-import { remapFieldsOntoRemesh } from "./remeshFields";
+import { remapFieldsOntoRemesh } from "./remeshFieldsHost";
 import {
   TransferFieldParams,
   TRANSFER_CONFLICTS,
