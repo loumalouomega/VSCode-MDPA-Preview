@@ -2566,6 +2566,86 @@ class WasmElementMeasures {
 if (Symbol.dispose) WasmElementMeasures.prototype[Symbol.dispose] = WasmElementMeasures.prototype.free;
 exports.WasmElementMeasures = WasmElementMeasures;
 
+class WasmFeatureNormals {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmFeatureNormalsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmfeaturenormals_free(ptr, 0);
+    }
+    /**
+     * @param {Float32Array | number[]} points
+     * @param {Uint32Array | number[]} polys
+     * @param {number} cos_t
+     */
+    constructor(points, polys, cos_t) {
+        const val3 = +cos_t;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(points, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(polys, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmfeaturenormals_new(ptr0, len0, ptr1, len1, val3);
+        this.__wbg_ptr = ret;
+        WasmFeatureNormalsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    normals() {
+        const ret = wasm.wasmfeaturenormals_normals(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    ok() {
+        const ret = wasm.wasmfeaturenormals_ok(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    pointSource() {
+        const ret = wasm.wasmfeaturenormals_pointSource(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    points() {
+        const ret = wasm.wasmfeaturenormals_points(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    polys() {
+        const ret = wasm.wasmfeaturenormals_polys(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    splitCount() {
+        const ret = wasm.wasmfeaturenormals_splitCount(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmFeatureNormals.prototype[Symbol.dispose] = WasmFeatureNormals.prototype.free;
+exports.WasmFeatureNormals = WasmFeatureNormals;
+
 class WasmFieldCalc {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -11111,6 +11191,9 @@ const WasmDisplayBuilderFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmElementMeasuresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmelementmeasures_free(ptr, 1));
+const WasmFeatureNormalsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmfeaturenormals_free(ptr, 1));
 const WasmFieldCalcFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldcalc_free(ptr, 1));

@@ -218,6 +218,8 @@ import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { BeamDrawingKernel, BeamLocalAxesKernel } from "./render/sections";
 import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
+import { computeFeatureNormalsTs } from "./render/featureNormals";
+import type { FeatureNormalsKernel } from "./render/featureNormals";
 import type { FrequencyResponseKernel } from "./frequencyResponse";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
@@ -269,6 +271,7 @@ export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
 export type BeamSegmentsCtor = NonNullable<MdpaWasmModule["WasmBeamSegments"]>;
 export type BeamDrawingCtor = NonNullable<MdpaWasmModule["WasmBeamDrawing"]>;
 export type DetectLatticeCtor = NonNullable<MdpaWasmModule["WasmDetectLattice"]>;
+export type FeatureNormalsCtor = NonNullable<MdpaWasmModule["WasmFeatureNormals"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -5794,6 +5797,32 @@ export function detectLatticeKernel(Ctor: DetectLatticeCtor): DetectLatticeKerne
           scalars,
         };
         return result;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Feature-angle smooth normal splitting on a `WasmFeatureNormals` handle (roadmap item 87 follow-up). */
+export function featureNormalsKernel(Ctor: FeatureNormalsCtor): FeatureNormalsKernel {
+  return {
+    compute(points, polys, featureDeg) {
+      const cosT = Math.cos((Math.max(0, Math.min(180, featureDeg)) * Math.PI) / 180);
+      const handle = new Ctor(points, polys, cosT);
+      try {
+        if (!handle.ok()) return computeFeatureNormalsTs(points, polys, featureDeg);
+        return {
+          points: handle.points(),
+          polys: handle.polys(),
+          normals: handle.normals(),
+          pointSource: handle.pointSource(),
+          splitCount: handle.splitCount(),
+        };
       } finally {
         try {
           handle.free();

@@ -1569,6 +1569,7 @@
     "bench:sections-wasm": "node scripts/bench/sections-wasm-bench.mjs",
     "bench:time-extrude-wasm": "node scripts/bench/time-extrude-wasm-bench.mjs",
     "bench:image-lattice-wasm": "node scripts/bench/image-lattice-wasm-bench.mjs",
+    "bench:feature-normals-wasm": "node scripts/bench/feature-normals-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",

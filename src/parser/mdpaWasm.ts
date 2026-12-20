@@ -462,6 +462,16 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmFeatureNormalsHandle {
+  ok(): boolean;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  normals(): Float32Array;
+  pointSource(): Uint32Array;
+  splitCount(): number;
+  free(): void;
+}
+
 interface WasmDetectLatticeHandle {
   ok(): boolean;
   dims(): Uint32Array;
@@ -1475,6 +1485,12 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Feature-angle smooth-shading normal splitter (roadmap item 87 follow-up); absent in older builds. */
+  WasmFeatureNormals?: new (
+    points: Float32Array,
+    polys: Uint32Array,
+    cosT: number
+  ) => WasmFeatureNormalsHandle;
   /** Dense regular-lattice detector (roadmap item 87 follow-up); absent in older builds. */
   WasmDetectLattice?: new (
     nodeCount: number,

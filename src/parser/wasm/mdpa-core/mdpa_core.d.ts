@@ -295,6 +295,18 @@ export class WasmElementMeasures {
     resultJson(): string;
 }
 
+export class WasmFeatureNormals {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(points: Float32Array | number[], polys: Uint32Array | number[], cos_t: number);
+    normals(): Float32Array;
+    ok(): boolean;
+    pointSource(): Uint32Array;
+    points(): Float32Array;
+    polys(): Uint32Array;
+    splitCount(): number;
+}
+
 export class WasmFieldCalc {
     free(): void;
     [Symbol.dispose](): void;

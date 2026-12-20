@@ -38,7 +38,29 @@ interface Cluster {
   index: number;
 }
 
-export function computeFeatureNormals(points: Float32Array, polys: Uint32Array, featureDeg: number): FeatureNormalsResult {
+export interface FeatureNormalsKernel {
+  compute(points: Float32Array, polys: Uint32Array, featureDeg: number): FeatureNormalsResult;
+}
+
+export function computeFeatureNormals(
+  points: Float32Array,
+  polys: Uint32Array,
+  featureDeg: number,
+  kernel?: FeatureNormalsKernel
+): FeatureNormalsResult {
+  if (!kernel) return computeFeatureNormalsTs(points, polys, featureDeg);
+  if (!points || !polys || points.length % 3 !== 0) {
+    return computeFeatureNormalsTs(points, polys, featureDeg);
+  }
+  return kernel.compute(points, polys, featureDeg);
+}
+
+/** Pure TypeScript oracle/fallback for `computeFeatureNormals`. */
+export function computeFeatureNormalsTs(
+  points: Float32Array,
+  polys: Uint32Array,
+  featureDeg: number
+): FeatureNormalsResult {
   const nPts = Math.floor(points.length / 3);
   const cosT = Math.cos((Math.max(0, Math.min(180, featureDeg)) * Math.PI) / 180);
 

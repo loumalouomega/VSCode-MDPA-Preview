@@ -295,6 +295,18 @@ export class WasmElementMeasures {
     resultJson(): string;
 }
 
+export class WasmFeatureNormals {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(points: Float32Array | number[], polys: Uint32Array | number[], cos_t: number);
+    normals(): Float32Array;
+    ok(): boolean;
+    pointSource(): Uint32Array;
+    points(): Float32Array;
+    polys(): Uint32Array;
+    splitCount(): number;
+}
+
 export class WasmFieldCalc {
     free(): void;
     [Symbol.dispose](): void;
@@ -1365,6 +1377,7 @@ export interface InitOutput {
     readonly __wbg_wasmdetectlattice_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
+    readonly __wbg_wasmfeaturenormals_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldconvertunits_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldhistogram_free: (a: number, b: number) => void;
@@ -1613,6 +1626,13 @@ export interface InitOutput {
     readonly wasmelementmeasures_measureValues: (a: number) => any;
     readonly wasmelementmeasures_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmelementmeasures_resultJson: (a: number) => [number, number];
+    readonly wasmfeaturenormals_new: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly wasmfeaturenormals_normals: (a: number) => any;
+    readonly wasmfeaturenormals_ok: (a: number) => number;
+    readonly wasmfeaturenormals_pointSource: (a: number) => any;
+    readonly wasmfeaturenormals_points: (a: number) => any;
+    readonly wasmfeaturenormals_polys: (a: number) => any;
+    readonly wasmfeaturenormals_splitCount: (a: number) => number;
     readonly wasmfieldcalc_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmfieldcalc_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmfieldcalc_finish: (a: number) => void;
