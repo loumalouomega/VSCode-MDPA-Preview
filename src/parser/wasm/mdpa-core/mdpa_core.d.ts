@@ -133,6 +133,15 @@ export class WasmCropMesh {
     setConstraints(json: string): void;
 }
 
+export class WasmDefaultSphereRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number);
+    result(): number;
+}
+
 export class WasmDeleteSubModelPart {
     free(): void;
     [Symbol.dispose](): void;

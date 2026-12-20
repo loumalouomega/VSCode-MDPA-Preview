@@ -12,6 +12,7 @@ pub mod apply_displacement;
 pub mod boundary_flux;
 pub mod components;
 pub mod constraints;
+pub mod default_sphere_radius;
 pub mod display;
 pub mod element_measures;
 pub mod fxhash;

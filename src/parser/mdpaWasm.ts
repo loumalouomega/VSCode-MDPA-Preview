@@ -395,6 +395,13 @@ interface WasmAleQualityHandle {
   free(): void;
 }
 
+interface WasmDefaultSphereRadiusHandle {
+  addBlock(count: number, connectivity: Int32Array): void;
+  finish(): void;
+  result(): number;
+  free(): void;
+}
+
 interface WasmSphereStatsHandle {
   addBlock(
     count: number,
@@ -1294,6 +1301,18 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Default sphere/particle display-radius builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDefaultSphereRadius?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number
+  ) => WasmDefaultSphereRadiusHandle;
   /** Sphere/particle block statistics builder (roadmap item 87 follow-up); absent in older builds. */
   WasmSphereStats?: new (
     metaJson: string,

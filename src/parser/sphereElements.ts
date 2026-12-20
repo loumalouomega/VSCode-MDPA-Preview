@@ -185,6 +185,10 @@ function cellKey(x: number, y: number, z: number): number {
   return ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
 }
 
+export interface DefaultSphereRadiusKernel {
+  compute(model: MdpaModel): number;
+}
+
 /**
  * A sensible drawn radius for a particle mesh that declares none.
  *
@@ -198,7 +202,16 @@ function cellKey(x: number, y: number, z: number): number {
  * Cost is O(n) via a uniform spatial hash over a bounded sample — a
  * million-particle DEM file must not turn a viewer default into an O(n^2) scan.
  */
-export function defaultSphereRadius(model: MdpaModel): number {
+export function defaultSphereRadius(
+  model: MdpaModel,
+  kernel?: DefaultSphereRadiusKernel
+): number {
+  if (!kernel) return defaultSphereRadiusTs(model);
+  return kernel.compute(model);
+}
+
+/** Pure TypeScript oracle/fallback for `defaultSphereRadius`. */
+export function defaultSphereRadiusTs(model: MdpaModel): number {
   const diag = Math.hypot(
     model.bounds.max[0] - model.bounds.min[0],
     model.bounds.max[1] - model.bounds.min[1],

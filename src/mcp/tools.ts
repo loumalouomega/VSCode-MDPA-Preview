@@ -203,8 +203,7 @@ import { watertightReport } from "../parser/watertight";
 import { integrateFields } from "../parser/fieldIntegrate";
 import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalanceHost";
 import { flowBalanceToCsv, flowSeriesToCsv } from "../parser/analysisExport";
-import { defaultSphereRadius } from "../parser/sphereElements";
-import { sphereStats } from "../parser/sphereElementsHost";
+import { defaultSphereRadius, sphereStats } from "../parser/sphereElementsHost";
 import { PropertySet } from "../parser/propertiesParser";
 import {
   ConstraintBlock,

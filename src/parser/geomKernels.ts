@@ -214,7 +214,7 @@ import type { ThresholdCellsKernel } from "./thresholdCells";
 import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
-import type { SphereStatsKernel } from "./sphereElements";
+import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -260,6 +260,7 @@ export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
+export type DefaultSphereRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultSphereRadius"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5359,6 +5360,41 @@ export function sphereStatsKernel(Ctor: SphereStatsCtor): SphereStatsKernel {
           radiusMin: handle.radiusMin(),
           radiusMax: handle.radiusMax(),
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Default particle display radius on a `WasmDefaultSphereRadius` handle (roadmap item 87 follow-up). */
+export function defaultSphereRadiusKernel(
+  Ctor: DefaultSphereRadiusCtor
+): DefaultSphereRadiusKernel {
+  return {
+    compute(model) {
+      const handle = new Ctor(
+        model.nodeCount,
+        model.nodeIds,
+        model.coords,
+        model.bounds.min[0],
+        model.bounds.min[1],
+        model.bounds.min[2],
+        model.bounds.max[0],
+        model.bounds.max[1],
+        model.bounds.max[2]
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 1) continue;
+          handle.addBlock(b.count, b.connectivity);
+        }
+        handle.finish();
+        return handle.result();
       } finally {
         try {
           handle.free();

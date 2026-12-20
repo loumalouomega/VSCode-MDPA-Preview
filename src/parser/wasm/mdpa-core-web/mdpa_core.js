@@ -1258,6 +1258,75 @@ export class WasmCropMesh {
 }
 if (Symbol.dispose) WasmCropMesh.prototype[Symbol.dispose] = WasmCropMesh.prototype.free;
 
+export class WasmDefaultSphereRadius {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmDefaultSphereRadiusFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmdefaultsphereradius_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(count, connectivity) {
+        const val2 = +count;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmdefaultsphereradius_addBlock(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    finish() {
+        wasm.wasmdefaultsphereradius_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {number} min_x
+     * @param {number} min_y
+     * @param {number} min_z
+     * @param {number} max_x
+     * @param {number} max_y
+     * @param {number} max_z
+     */
+    constructor(node_count, node_ids, coords, min_x, min_y, min_z, max_x, max_y, max_z) {
+        const val3 = +node_count;
+        const val4 = +min_x;
+        const val5 = +min_y;
+        const val6 = +min_z;
+        const val7 = +max_x;
+        const val8 = +max_y;
+        const val9 = +max_z;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmdefaultsphereradius_new(val3, ptr0, len0, ptr1, len1, val4, val5, val6, val7, val8, val9);
+        this.__wbg_ptr = ret;
+        WasmDefaultSphereRadiusFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    result() {
+        const ret = wasm.wasmdefaultsphereradius_result(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmDefaultSphereRadius.prototype[Symbol.dispose] = WasmDefaultSphereRadius.prototype.free;
+
 export class WasmDeleteSubModelPart {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -9803,6 +9872,9 @@ const WasmConnectedComponentsFinalization = (typeof FinalizationRegistry === 'un
 const WasmCropMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmcropmesh_free(ptr, 1));
+const WasmDefaultSphereRadiusFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmdefaultsphereradius_free(ptr, 1));
 const WasmDeleteSubModelPartFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdeletesubmodelpart_free(ptr, 1));

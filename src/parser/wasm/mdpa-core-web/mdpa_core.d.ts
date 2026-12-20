@@ -133,6 +133,15 @@ export class WasmCropMesh {
     setConstraints(json: string): void;
 }
 
+export class WasmDefaultSphereRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number);
+    result(): number;
+}
+
 export class WasmDeleteSubModelPart {
     free(): void;
     [Symbol.dispose](): void;
@@ -1209,6 +1218,7 @@ export interface InitOutput {
     readonly __wbg_wasmconditionfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdefaultsphereradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
@@ -1365,6 +1375,10 @@ export interface InitOutput {
     readonly wasmcropmesh_partNodeIds: (a: number, b: number) => any;
     readonly wasmcropmesh_resultJson: (a: number) => [number, number];
     readonly wasmcropmesh_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmdefaultsphereradius_addBlock: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmdefaultsphereradius_finish: (a: number) => void;
+    readonly wasmdefaultsphereradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly wasmdefaultsphereradius_result: (a: number) => number;
     readonly wasmdeletesubmodelpart_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
     readonly wasmdeletesubmodelpart_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmdeletesubmodelpart_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;

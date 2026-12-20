@@ -1562,6 +1562,7 @@
     "bench:field-convert-units-wasm": "node scripts/bench/field-convert-units-wasm-bench.mjs",
     "bench:set-element-radius-wasm": "node scripts/bench/set-element-radius-wasm-bench.mjs",
     "bench:sphere-stats-wasm": "node scripts/bench/sphere-stats-wasm-bench.mjs",
+    "bench:default-sphere-radius-wasm": "node scripts/bench/default-sphere-radius-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",
