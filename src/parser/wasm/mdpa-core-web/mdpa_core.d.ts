@@ -53,6 +53,32 @@ export class WasmConnectedComponents {
     constructor(node_ids: Int32Array | number[]);
 }
 
+export class WasmCropMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, _name: string, _vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -541,6 +567,23 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRemoveOrphanNodes {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    addField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[]): void;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    resultJson(): string;
+    setConstraintNodes(ids: Int32Array | number[]): void;
+}
+
 export class WasmRenumber {
     free(): void;
     [Symbol.dispose](): void;
@@ -825,6 +868,7 @@ export interface InitOutput {
     readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
@@ -855,6 +899,7 @@ export interface InitOutput {
     readonly __wbg_wasmrefineselective_free: (a: number, b: number) => void;
     readonly __wbg_wasmrefineuniform_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
+    readonly __wbg_wasmremoveorphannodes_free: (a: number, b: number) => void;
     readonly __wbg_wasmrenumber_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
@@ -905,6 +950,27 @@ export interface InitOutput {
     readonly wasmconnectedcomponents_finish: (a: number, b: number) => void;
     readonly wasmconnectedcomponents_looseNodes: (a: number) => number;
     readonly wasmconnectedcomponents_new: (a: number, b: number) => number;
+    readonly wasmcropmesh_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly wasmcropmesh_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmcropmesh_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmcropmesh_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmcropmesh_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_constraintsJson: (a: number) => [number, number];
+    readonly wasmcropmesh_coords: (a: number) => any;
+    readonly wasmcropmesh_fieldFixed: (a: number, b: number) => any;
+    readonly wasmcropmesh_fieldIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_fieldValues: (a: number, b: number) => any;
+    readonly wasmcropmesh_finish: (a: number) => void;
+    readonly wasmcropmesh_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmcropmesh_nodeIds: (a: number) => any;
+    readonly wasmcropmesh_partConditionIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_partConstraintIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_partElementIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_partGeometryIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_partNodeIds: (a: number, b: number) => any;
+    readonly wasmcropmesh_resultJson: (a: number) => [number, number];
+    readonly wasmcropmesh_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
     readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
     readonly wasmdisplaybuilder_finish: (a: number) => void;
@@ -1160,6 +1226,18 @@ export interface InitOutput {
     readonly wasmremeshfields_finish: (a: number) => void;
     readonly wasmremeshfields_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly wasmremeshfields_resultJson: (a: number) => [number, number];
+    readonly wasmremoveorphannodes_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmremoveorphannodes_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmremoveorphannodes_addPart: (a: number, b: number, c: number) => void;
+    readonly wasmremoveorphannodes_coords: (a: number) => any;
+    readonly wasmremoveorphannodes_fieldFixed: (a: number, b: number) => any;
+    readonly wasmremoveorphannodes_fieldIds: (a: number, b: number) => any;
+    readonly wasmremoveorphannodes_fieldValues: (a: number, b: number) => any;
+    readonly wasmremoveorphannodes_finish: (a: number) => void;
+    readonly wasmremoveorphannodes_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmremoveorphannodes_nodeIds: (a: number) => any;
+    readonly wasmremoveorphannodes_resultJson: (a: number) => [number, number];
+    readonly wasmremoveorphannodes_setConstraintNodes: (a: number, b: number, c: number) => void;
     readonly wasmrenumber_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmrenumber_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmrenumber_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;

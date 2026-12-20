@@ -72,6 +72,11 @@ import type {
   CollapseSliversOptions,
   CollapseSliversResult,
 } from "./collapseSlivers";
+import type { CropKernel, CropParams, CropResult } from "./cropMesh";
+import type {
+  RemoveOrphanNodesKernel,
+  RemoveOrphanNodesResult,
+} from "./removeOrphanNodes";
 import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
@@ -130,7 +135,7 @@ import {
 import { carryFieldMeta } from "./fieldDimensions";
 import { applyNodeMergeMap } from "./mergeNodes";
 import { sliceBlock, sliceField } from "./subModelPartExtract";
-import { definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
+import { constraintNodeIds, definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -154,6 +159,8 @@ export type RefineSelectiveCtor = NonNullable<MdpaWasmModule["WasmRefineSelectiv
 export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
 export type CollapseSliversCtor = NonNullable<MdpaWasmModule["WasmCollapseSlivers"]>;
+export type CropMeshCtor = NonNullable<MdpaWasmModule["WasmCropMesh"]>;
+export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -2691,6 +2698,299 @@ export function collapseSliversKernel(
           medianVolume: report.medianVolume,
           medianArea: report.medianArea,
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Crop-to-bbox/half-space with orphan cleanup on a `WasmCropMesh` handle (roadmap item 87 follow-up). */
+export function cropMeshKernel(Ctor: CropMeshCtor): CropKernel {
+  return {
+    cropModel(model: MdpaModel, params: CropParams): CropResult {
+      if (
+        params.kind === "plane" &&
+        params.normal.every((v) => v === 0)
+      ) {
+        throw new Error("cropPlane: normal must not be the zero vector.");
+      }
+      const hasConstraints = model.constraints !== undefined;
+      const meta = {
+        nodeCount: model.nodeCount,
+        kind: params.kind,
+        mode: params.mode ?? "all",
+        ...(params.kind === "bbox"
+          ? { lo: params.lo, hi: params.hi }
+          : { point: params.point, normal: params.normal }),
+        hasConstraints,
+      };
+      const handle = new Ctor(JSON.stringify(meta), model.nodeIds, model.coords);
+      try {
+        if (hasConstraints) handle.setConstraints(JSON.stringify(model.constraints));
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.name,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity,
+            b.propertyIds !== undefined,
+            b.propertyIds ?? new Int32Array(0)
+          );
+        }
+        const partIndex = new Map<SubModelPart, number>();
+        const flatParts: SubModelPart[] = [];
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            partIndex.set(p, flatParts.length);
+            flatParts.push(p);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        for (const p of flatParts) {
+          handle.addPart(
+            p.nodeIds,
+            p.elementIds,
+            p.conditionIds,
+            p.geometryIds,
+            p.constraintIds
+          );
+        }
+        for (const f of model.fields) {
+          const kind = f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2;
+          handle.addField(
+            kind,
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          keptCells: number;
+          droppedCells: number;
+          removedNodes: number;
+          droppedConstraints: number;
+          orphanEarly: boolean;
+          bounds: {
+            min: [number, number, number];
+            max: [number, number, number];
+          } | null;
+          blockCounts: number[];
+          fieldAlive: boolean[];
+          hasConstraintsOut: boolean;
+        };
+        if (report.keptCells === 0) {
+          throw new Error(
+            "crop: no cells survive — the box/plane does not intersect this mesh."
+          );
+        }
+        if (report.droppedCells === 0) {
+          return {
+            model,
+            keptCells: 0,
+            droppedCells: 0,
+            removedNodes: 0,
+            droppedConstraints: 0,
+          };
+        }
+        const blocks: EntityBlock[] = [];
+        for (let i = 0; i < model.blocks.length; i++) {
+          const count = report.blockCounts[i] ?? 0;
+          if (count === 0) continue;
+          const b = model.blocks[i];
+          blocks.push({
+            kind: b.kind,
+            name: b.name,
+            vtkCellType: b.vtkCellType,
+            count,
+            stride: b.stride,
+            entityIds: handle.blockEntityIds(i),
+            propertyIds:
+              b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
+            connectivity: handle.blockConnectivity(i),
+          });
+        }
+        const fields: FieldData[] = [];
+        for (let i = 0; i < model.fields.length; i++) {
+          if (!report.fieldAlive[i]) continue;
+          const f = model.fields[i];
+          if (f.kind === "Nodal" && report.orphanEarly) {
+            fields.push(f);
+            continue;
+          }
+          const ids = handle.fieldIds(i);
+          const values = handle.fieldValues(i);
+          const fixed = f.fixed !== undefined ? handle.fieldFixed(i) : undefined;
+          fields.push(
+            carryFieldMeta(f, {
+              kind: f.kind,
+              variable: f.variable,
+              components: f.components,
+              ids,
+              values,
+              fixed,
+            })
+          );
+        }
+        const constraints = report.hasConstraintsOut
+          ? (JSON.parse(handle.constraintsJson()) as ConstraintBlock[])
+          : undefined;
+        const rebuildPart = (p: SubModelPart): SubModelPart => {
+          const idx = partIndex.get(p)!;
+          return {
+            ...p,
+            nodeIds: handle.partNodeIds(idx),
+            elementIds: handle.partElementIds(idx),
+            conditionIds: handle.partConditionIds(idx),
+            geometryIds: handle.partGeometryIds(idx),
+            constraintIds: handle.partConstraintIds(idx),
+            children: p.children.map(rebuildPart),
+          };
+        };
+        const subModelParts = model.subModelParts.map(rebuildPart);
+        if (report.orphanEarly) {
+          const outModel: MdpaModel = {
+            ...model,
+            blocks,
+            fields,
+            constraints,
+            subModelParts,
+          };
+          return {
+            model: outModel,
+            keptCells: report.keptCells,
+            droppedCells: report.droppedCells,
+            removedNodes: 0,
+            droppedConstraints: report.droppedConstraints,
+          };
+        }
+        const nodeIds = handle.nodeIds();
+        const outModel: MdpaModel = {
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords: handle.coords(),
+          blocks,
+          subModelParts,
+          meta: model.meta,
+          properties: model.properties,
+          globals: model.globals,
+          constraints,
+          fields,
+          diagnostics: [],
+          is3D: model.is3D,
+          bounds: report.bounds!,
+        };
+        return {
+          model: outModel,
+          keptCells: report.keptCells,
+          droppedCells: report.droppedCells,
+          removedNodes: report.removedNodes,
+          droppedConstraints: report.droppedConstraints,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Standalone orphan-node removal on a `WasmRemoveOrphanNodes` handle (roadmap item 87 follow-up). */
+export function removeOrphanNodesKernel(
+  Ctor: RemoveOrphanNodesCtor
+): RemoveOrphanNodesKernel {
+  return {
+    removeOrphanNodes(model: MdpaModel): RemoveOrphanNodesResult {
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        for (const b of model.blocks) handle.addBlock(b.connectivity);
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            handle.addPart(p.nodeIds);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        if (model.constraints) {
+          const nodes: number[] = [];
+          for (const b of model.constraints) {
+            for (const row of b.rows) {
+              for (const id of constraintNodeIds(row)) nodes.push(id);
+            }
+          }
+          if (nodes.length > 0) handle.setConstraintNodes(Int32Array.from(nodes));
+        }
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal") continue;
+          handle.addField(
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          early: boolean;
+          removed: number;
+          bounds: {
+            min: [number, number, number];
+            max: [number, number, number];
+          } | null;
+        };
+        if (report.early) return { model, removed: 0 };
+        let nodalIndex = 0;
+        const fields: FieldData[] = model.fields.map((f) => {
+          if (f.kind !== "Nodal") return f;
+          const idx = nodalIndex++;
+          const ids = handle.fieldIds(idx);
+          const values = handle.fieldValues(idx);
+          const fixed = f.fixed !== undefined ? handle.fieldFixed(idx) : undefined;
+          return carryFieldMeta(f, {
+            kind: f.kind,
+            variable: f.variable,
+            components: f.components,
+            ids,
+            values,
+            fixed,
+          });
+        });
+        const nodeIds = handle.nodeIds();
+        const outModel: MdpaModel = {
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords: handle.coords(),
+          blocks: model.blocks,
+          subModelParts: model.subModelParts,
+          meta: model.meta,
+          properties: model.properties,
+          globals: model.globals,
+          constraints: model.constraints,
+          fields,
+          diagnostics: [],
+          is3D: model.is3D,
+          bounds: report.bounds!,
+        };
+        return { model: outModel, removed: report.removed };
       } finally {
         try {
           handle.free();

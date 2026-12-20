@@ -3,6 +3,7 @@
 pub mod cell_locator;
 pub mod collapse_slivers;
 pub mod compare_field;
+pub mod crop_mesh;
 pub mod average_field;
 pub mod boundary_flux;
 pub mod components;

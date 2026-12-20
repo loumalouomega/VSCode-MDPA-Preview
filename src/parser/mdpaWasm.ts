@@ -254,6 +254,74 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmCropMeshHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmRemoveOrphanNodesHandle {
+  addBlock(connectivity: Int32Array): void;
+  addPart(nodeIds: Int32Array): void;
+  setConstraintNodes(ids: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
 interface WasmCollapseSliversHandle {
   addBlock(
     kind: string,
@@ -726,6 +794,18 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Crop-to-region + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCropMesh?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmCropMeshHandle;
+  /** Standalone orphan-node removal builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemoveOrphanNodes?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRemoveOrphanNodesHandle;
   /** Sliver-collapse core builder (roadmap item 87 follow-up); absent in older builds. */
   WasmCollapseSlivers?: new (
     metaJson: string,

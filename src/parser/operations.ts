@@ -14,7 +14,7 @@ import { MdpaDiagnostic, MdpaModel, FieldBlockKind, EntityKind, SubModelPart } f
 import { meshExtname, meshStem } from "./meshFormats";
 import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
-import { removeOrphanNodes } from "./removeOrphanNodes";
+import { removeOrphanNodes } from "./removeOrphanNodesHost";
 import { mergeNodes } from "./mergeNodesHost";
 import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
@@ -60,7 +60,8 @@ import { linearize } from "./linearize";
 import { refineModel } from "./refineMeshHost";
 import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
-import { cropModel, CropParams } from "./cropMesh";
+import { CropParams } from "./cropMesh";
+import { cropModel } from "./cropMeshHost";
 import {
   FieldCalcParams,
   AverageFieldParams,
