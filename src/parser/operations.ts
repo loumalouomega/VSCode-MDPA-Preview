@@ -62,14 +62,13 @@ import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { cropModel, CropParams } from "./cropMesh";
 import {
-  fieldCalcModel,
   FieldCalcParams,
   AverageFieldParams,
   AverageDirection,
   CellBlockKind,
   scopeVariables as fieldScopeVariables,
 } from "./fieldCalc";
-import { averageField } from "./fieldCalcHost";
+import { averageField, fieldCalcModel } from "./fieldCalcHost";
 import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensions";
 import {
   renameFieldModel,

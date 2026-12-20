@@ -1537,6 +1537,7 @@
     "bench:remesh-fields-wasm": "node scripts/bench/remesh-fields-wasm-bench.mjs",
     "bench:nodal-sample-wasm": "node scripts/bench/nodal-sample-wasm-bench.mjs",
     "bench:average-field-wasm": "node scripts/bench/average-field-wasm-bench.mjs",
+    "bench:field-calc-wasm": "node scripts/bench/field-calc-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",

@@ -254,6 +254,26 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmFieldCalcHandle {
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addField(
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
 interface WasmAverageFieldHandle {
   addBlock(
     kind: string,
@@ -577,6 +597,13 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Expression field calculator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldCalc?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fallbacks: Float64Array
+  ) => WasmFieldCalcHandle;
   /** Nodal <-> elemental/conditional field averaging (roadmap item 87 follow-up); absent in older builds. */
   WasmAverageField?: new (
     metaJson: string,

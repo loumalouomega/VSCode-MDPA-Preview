@@ -19,7 +19,7 @@
  */
 
 import { FieldData, FieldBlockKind, MdpaModel } from "./types";
-import { parseSizeExpr } from "./sizeExpr";
+import { parseSizeExpr, type CompiledExpr, type ExprNode } from "./sizeExpr";
 import { globalScopeValues } from "./globalReduce";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
 import { nodeIndexMap } from "./writers/writerCommon";
@@ -143,7 +143,14 @@ function cellNodesById(model: MdpaModel, location: FieldBlockKind): Map<number, 
   return out;
 }
 
-export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): FieldCalcResult {
+interface ResolvedFieldCalc {
+  location: FieldBlockKind;
+  existing: FieldData[];
+  compiled: CompiledExpr;
+  globals: Map<string, number>;
+}
+
+function resolveFieldCalc(model: MdpaModel, params: FieldCalcParams): ResolvedFieldCalc {
   const location = params.location;
   const existing = fieldsAt(model, location);
   const globalNames = Object.keys(model.globals ?? {});
@@ -155,11 +162,38 @@ export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): Field
   // literals, so the parser below stays the one grammar (roadmap item 34).
   const expr = mayHaveRegionalScalars(params.expr) ? expandRegionalScalars(model, params.expr).expr : params.expr;
   const compiled = parseSizeExpr(expr, vars);
-  const values = valueMaps(existing);
   // Globals are location-independent constants: recomputed once from the
   // current fields (see globalReduce.ts — specs on the model, values derived
   // on read, so they can never go stale).
   const globals = globalScopeValues(model);
+  return { location, existing, compiled, globals };
+}
+
+export interface FieldCalcKernelInput {
+  location: FieldBlockKind;
+  variablesUsed: readonly string[];
+  program: ExprNode;
+  fallbacks: Float64Array;
+}
+
+export interface FieldCalcKernelOutput {
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface FieldCalcKernel {
+  fieldCalc(
+    model: MdpaModel,
+    existing: readonly FieldData[],
+    input: FieldCalcKernelInput
+  ): FieldCalcKernelOutput;
+}
+
+export function fieldCalcModelTs(model: MdpaModel, params: FieldCalcParams): FieldCalcResult {
+  const resolved = resolveFieldCalc(model, params);
+  const { location, existing, compiled, globals } = resolved;
+  const values = valueMaps(existing);
 
   const idx = nodeIndexMap(model);
   const centroidOf = (nodeIds: number[]): [number, number, number] => {
@@ -229,6 +263,53 @@ export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): Field
     },
     computed: ids.length,
   };
+}
+
+export function fieldCalcModelWithKernel(
+  model: MdpaModel,
+  params: FieldCalcParams,
+  kernel: FieldCalcKernel
+): FieldCalcResult {
+  const resolved = resolveFieldCalc(model, params);
+  const { location, existing, compiled, globals } = resolved;
+  const fallbacks = new Float64Array(compiled.variablesUsed.length);
+  for (let i = 0; i < compiled.variablesUsed.length; i++) {
+    const v = compiled.variablesUsed[i];
+    fallbacks[i] = v === "x" || v === "y" || v === "z" ? NaN : (globals.get(v) ?? NaN);
+  }
+  const out = kernel.fieldCalc(model, existing, {
+    location,
+    variablesUsed: compiled.variablesUsed,
+    program: compiled.program,
+    fallbacks,
+  });
+  if (out.ids.length === 0) return { model, computed: 0 };
+  const field: FieldData = {
+    kind: location,
+    variable: params.output,
+    components: 1,
+    ids: out.ids,
+    values: out.values,
+  };
+  return {
+    model: {
+      ...model,
+      fields: [
+        ...model.fields.filter((f) => !(f.kind === location && f.variable === params.output)),
+        field,
+      ],
+    },
+    computed: out.ids.length,
+  };
+}
+
+export function fieldCalcModel(
+  model: MdpaModel,
+  params: FieldCalcParams,
+  kernel?: FieldCalcKernel
+): FieldCalcResult {
+  if (!kernel) return fieldCalcModelTs(model, params);
+  return fieldCalcModelWithKernel(model, params, kernel);
 }
 
 // --- nodal <-> elemental averaging ------------------------------------------

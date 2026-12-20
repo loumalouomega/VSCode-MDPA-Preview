@@ -66,6 +66,17 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmFieldCalc {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], fallbacks: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmFlowBalance {
     free(): void;
     [Symbol.dispose](): void;

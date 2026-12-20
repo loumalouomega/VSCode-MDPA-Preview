@@ -66,6 +66,17 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmFieldCalc {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], fallbacks: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmFlowBalance {
     free(): void;
     [Symbol.dispose](): void;
@@ -708,6 +719,7 @@ export interface InitOutput {
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
@@ -790,6 +802,12 @@ export interface InitOutput {
     readonly wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
     readonly wasmdisplaybuilder_verts: (a: number) => any;
+    readonly wasmfieldcalc_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmfieldcalc_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmfieldcalc_finish: (a: number) => void;
+    readonly wasmfieldcalc_ids: (a: number) => any;
+    readonly wasmfieldcalc_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
+    readonly wasmfieldcalc_values: (a: number) => any;
     readonly wasmflowbalance_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmflowbalance_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmflowbalance_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

@@ -8,6 +8,7 @@ pub mod components;
 pub mod constraints;
 pub mod display;
 pub mod fxhash;
+pub mod field_calc;
 pub mod flow_balance;
 pub mod geom_kernel;
 pub mod iso;

@@ -47,6 +47,9 @@ import type {
   AverageFieldKernel,
   AverageFieldKernelInput,
   AverageFieldKernelOutput,
+  FieldCalcKernel,
+  FieldCalcKernelInput,
+  FieldCalcKernelOutput,
 } from "./fieldCalc";
 import type {
   LinearizedTensorSummary,
@@ -120,6 +123,7 @@ export type StressErrorCtor = NonNullable<MdpaWasmModule["WasmStressError"]>;
 export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
 export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
+export type FieldCalcCtor = NonNullable<MdpaWasmModule["WasmFieldCalc"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -1830,6 +1834,53 @@ export function averageFieldKernel(Ctor: AverageFieldCtor): AverageFieldKernel {
             b.entityIds.subarray(0, b.count),
             b.connectivity
           );
+        }
+        handle.finish();
+        return { ids: handle.ids(), values: handle.values() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Expression field calculator on a `WasmFieldCalc` handle (roadmap item 87 follow-up). */
+export function fieldCalcKernel(Ctor: FieldCalcCtor): FieldCalcKernel {
+  return {
+    fieldCalc(
+      model: MdpaModel,
+      existing: readonly FieldData[],
+      input: FieldCalcKernelInput
+    ): FieldCalcKernelOutput {
+      const meta = {
+        location: input.location,
+        variablesUsed: input.variablesUsed,
+        program: input.program,
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        input.fallbacks
+      );
+      try {
+        if (input.location !== "Nodal") {
+          for (const b of model.blocks) {
+            handle.addBlock(
+              b.kind,
+              b.count,
+              b.stride,
+              b.entityIds.subarray(0, b.count),
+              b.connectivity
+            );
+          }
+        }
+        for (const f of existing) {
+          handle.addField(f.variable, f.components, f.ids, f.values);
         }
         handle.finish();
         return { ids: handle.ids(), values: handle.values() };

@@ -21,6 +21,8 @@ export interface CompiledExpr {
   readonly source: string;
   /** Variable names the expression actually references (subset of the allowed set). */
   readonly variablesUsed: readonly string[];
+  /** Serializable AST used by the optional Rust/WASM evaluator. */
+  readonly program: ExprNode;
   /** Evaluates the expression; missing scope variables read as NaN. */
   evaluate(scope: Record<string, number>): number;
 }
@@ -174,13 +176,13 @@ function has(obj: object, key: string): boolean {
 
 // --- AST ----------------------------------------------------------------------
 
-type Node =
+export type ExprNode =
   | { t: "num"; v: number }
   | { t: "var"; name: string }
   | { t: "const"; v: number }
-  | { t: "unary"; op: "-" | "!"; e: Node }
-  | { t: "binary"; op: string; l: Node; r: Node }
-  | { t: "call"; name: string; args: Node[] };
+  | { t: "unary"; op: "-" | "!"; e: ExprNode }
+  | { t: "binary"; op: string; l: ExprNode; r: ExprNode }
+  | { t: "call"; name: string; args: ExprNode[] };
 
 // --- tokenizer ----------------------------------------------------------------
 
@@ -272,7 +274,7 @@ class Parser {
     private readonly predicate = false
   ) {}
 
-  parse(): Node {
+  parse(): ExprNode {
     if (this.tokens.length === 0) throw new Error("Empty expression.");
     const node = this.predicate ? this.parseOr() : this.parseExpr();
     if (this.pos < this.tokens.length) {
@@ -288,7 +290,7 @@ class Parser {
   // Predicate grammar, above the arithmetic one:
   //   or := and ('||' and)* ; and := not ('&&' not)* ; not := '!' not | cmp
   //   cmp := expr (('<'|'<='|'>'|'>='|'=='|'!=') expr)?
-  private parseOr(): Node {
+  private parseOr(): ExprNode {
     let node = this.parseAnd();
     for (let tok = this.peek(); tok?.k === "op" && tok.v === "||"; tok = this.peek()) {
       this.pos++;
@@ -297,7 +299,7 @@ class Parser {
     return node;
   }
 
-  private parseAnd(): Node {
+  private parseAnd(): ExprNode {
     let node = this.parseNot();
     for (let tok = this.peek(); tok?.k === "op" && tok.v === "&&"; tok = this.peek()) {
       this.pos++;
@@ -306,7 +308,7 @@ class Parser {
     return node;
   }
 
-  private parseNot(): Node {
+  private parseNot(): ExprNode {
     const tok = this.peek();
     if (tok?.k === "op" && tok.v === "!") {
       this.pos++;
@@ -315,7 +317,7 @@ class Parser {
     return this.parseCmp();
   }
 
-  private parseCmp(): Node {
+  private parseCmp(): ExprNode {
     const l = this.parseExpr();
     const tok = this.peek();
     if (tok?.k === "op" && ["<", "<=", ">", ">=", "==", "!="].includes(tok.v)) {
@@ -326,7 +328,7 @@ class Parser {
   }
 
   // expr := term (('+' | '-') term)*
-  private parseExpr(): Node {
+  private parseExpr(): ExprNode {
     let node = this.parseTerm();
     for (let tok = this.peek(); tok?.k === "op" && (tok.v === "+" || tok.v === "-"); tok = this.peek()) {
       this.pos++;
@@ -336,7 +338,7 @@ class Parser {
   }
 
   // term := unary (('*' | '/' | '%') unary)*
-  private parseTerm(): Node {
+  private parseTerm(): ExprNode {
     let node = this.parseUnary();
     for (
       let tok = this.peek();
@@ -351,7 +353,7 @@ class Parser {
 
   // unary := ('-' | '+') unary | power
   // Unary binds looser than '^' so that `-2^2` is `-(2^2)` (standard convention).
-  private parseUnary(): Node {
+  private parseUnary(): ExprNode {
     const tok = this.peek();
     if (tok?.k === "op" && (tok.v === "-" || tok.v === "+")) {
       this.pos++;
@@ -362,7 +364,7 @@ class Parser {
   }
 
   // power := primary ('^' unary)?    (right-associative; exponent may be unary)
-  private parsePower(): Node {
+  private parsePower(): ExprNode {
     const base = this.parsePrimary();
     const tok = this.peek();
     if (tok?.k === "op" && tok.v === "^") {
@@ -373,7 +375,7 @@ class Parser {
   }
 
   // primary := num | ident '(' args ')' | ident | '(' expr ')'
-  private parsePrimary(): Node {
+  private parsePrimary(): ExprNode {
     const tok = this.peek();
     if (!tok) throw new Error("Unexpected end of expression.");
     if (tok.k === "num") {
@@ -411,14 +413,14 @@ class Parser {
     throw new Error("Expected a number, name or parenthesis in the expression.");
   }
 
-  private parseCall(name: string): Node {
+  private parseCall(name: string): ExprNode {
     const fname = name.toLowerCase();
     const spec = has(FUNCTIONS, fname) ? FUNCTIONS[fname] : undefined;
     if (!spec) {
       throw new Error(`Unknown function "${name}()". Available: ${Object.keys(FUNCTIONS).join(", ")}.`);
     }
     this.pos++; // consume '('
-    const args: Node[] = [];
+    const args: ExprNode[] = [];
     if (this.peek()?.k !== "rparen") {
       args.push(this.parseExpr());
       while (this.peek()?.k === "comma") {
@@ -446,7 +448,7 @@ function truthy(v: number): boolean {
   return v !== 0 && !Number.isNaN(v);
 }
 
-function evalNode(node: Node, scope: Record<string, number>): number {
+function evalNode(node: ExprNode, scope: Record<string, number>): number {
   switch (node.t) {
     case "num":
     case "const":
@@ -481,7 +483,7 @@ function evalNode(node: Node, scope: Record<string, number>): number {
   }
 }
 
-function collectVars(node: Node, into: Set<string>): void {
+function collectVars(node: ExprNode, into: Set<string>): void {
   switch (node.t) {
     case "var":
       into.add(node.name);
@@ -518,6 +520,7 @@ export function parseSizeExpr(
   return {
     source: src,
     variablesUsed: [...used],
+    program: ast,
     evaluate: (scope) => evalNode(ast, scope),
   };
 }
@@ -540,6 +543,7 @@ export function parsePredicate(
   return {
     source: src,
     variablesUsed: [...used],
+    program: ast,
     evaluate: (scope) => (truthy(evalNode(ast, scope)) ? 1 : 0),
   };
 }
