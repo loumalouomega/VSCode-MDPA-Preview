@@ -1887,6 +1887,68 @@ class WasmFieldCalc {
 if (Symbol.dispose) WasmFieldCalc.prototype[Symbol.dispose] = WasmFieldCalc.prototype.free;
 exports.WasmFieldCalc = WasmFieldCalc;
 
+class WasmFieldConvertUnits {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmFieldConvertUnitsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmfieldconvertunits_free(ptr, 0);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    ids() {
+        const ret = wasm.wasmfieldconvertunits_ids(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {boolean} use_field
+     * @param {number} density
+     * @param {Int32Array | number[]} src_ids
+     * @param {Float64Array | number[]} src_values
+     * @param {Int32Array | number[]} density_ids
+     * @param {Float64Array | number[]} density_values
+     */
+    constructor(use_field, density, src_ids, src_values, density_ids, density_values) {
+        const val5 = +use_field;
+        const val6 = +density;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passArray32ToWasm0(src_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(src_values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(density_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(density_values, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmfieldconvertunits_new(val5, val6, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        this.__wbg_ptr = ret;
+        WasmFieldConvertUnitsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    values() {
+        const ret = wasm.wasmfieldconvertunits_values(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmFieldConvertUnits.prototype[Symbol.dispose] = WasmFieldConvertUnits.prototype.free;
+exports.WasmFieldConvertUnits = WasmFieldConvertUnits;
+
 class WasmFieldHistogram {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -9643,6 +9705,9 @@ const WasmElementMeasuresFinalization = (typeof FinalizationRegistry === 'undefi
 const WasmFieldCalcFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldcalc_free(ptr, 1));
+const WasmFieldConvertUnitsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldconvertunits_free(ptr, 1));
 const WasmFieldHistogramFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldhistogram_free(ptr, 1));

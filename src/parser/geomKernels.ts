@@ -212,6 +212,7 @@ import type { TemporalStatsKernel } from "./fieldSeriesStats";
 import type { GlobalReduceKernel } from "./globalReduce";
 import type { ThresholdCellsKernel } from "./thresholdCells";
 import type { AleQualityKernel } from "./aleQuality";
+import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -254,6 +255,7 @@ export type TemporalStatsCtor = NonNullable<MdpaWasmModule["WasmTemporalStats"]>
 export type FieldReduceFn = NonNullable<MdpaWasmModule["reduceFieldValues"]>;
 export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"]>;
 export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
+export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5262,6 +5264,31 @@ export function aleQualityKernel(Ctor: AleQualityCtor): AleQualityKernel {
           }
         },
       };
+    },
+  };
+}
+
+/** Kinematic-pressure unit conversion on a `WasmFieldConvertUnits` handle (roadmap item 87 follow-up). */
+export function fieldConvertUnitsKernel(Ctor: FieldConvertUnitsCtor): ConvertFieldUnitsKernel {
+  return {
+    convert(useField, density, srcIds, srcValues, densityIds, densityValues) {
+      const handle = new Ctor(
+        useField,
+        density,
+        srcIds,
+        srcValues,
+        densityIds,
+        densityValues
+      );
+      try {
+        return { ids: handle.ids(), values: handle.values() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
     },
   };
 }

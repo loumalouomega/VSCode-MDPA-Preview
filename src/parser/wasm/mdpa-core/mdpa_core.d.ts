@@ -202,6 +202,14 @@ export class WasmFieldCalc {
     values(): Float64Array;
 }
 
+export class WasmFieldConvertUnits {
+    free(): void;
+    [Symbol.dispose](): void;
+    ids(): Int32Array;
+    constructor(use_field: boolean, density: number, src_ids: Int32Array | number[], src_values: Float64Array | number[], density_ids: Int32Array | number[], density_values: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmFieldHistogram {
     free(): void;
     [Symbol.dispose](): void;

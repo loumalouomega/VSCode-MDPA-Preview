@@ -395,6 +395,12 @@ interface WasmAleQualityHandle {
   free(): void;
 }
 
+interface WasmFieldConvertUnitsHandle {
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
 interface WasmThresholdCellsHandle {
   addBlock(
     kind: number,
@@ -1264,6 +1270,15 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Kinematic-pressure unit conversion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldConvertUnits?: new (
+    useField: boolean,
+    density: number,
+    srcIds: Int32Array,
+    srcValues: Float64Array,
+    densityIds: Int32Array,
+    densityValues: Float64Array
+  ) => WasmFieldConvertUnitsHandle;
   /** Field histogram binning builder (roadmap item 87 follow-up); absent in older builds. */
   WasmFieldHistogram?: new (
     metaJson: string,

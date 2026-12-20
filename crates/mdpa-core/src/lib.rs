@@ -16,6 +16,7 @@ pub mod display;
 pub mod element_measures;
 pub mod fxhash;
 pub mod field_calc;
+pub mod field_convert_units;
 pub mod field_histogram;
 pub mod field_series_stats;
 pub mod flow_balance;

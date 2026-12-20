@@ -70,7 +70,7 @@ import {
   scopeVariables as fieldScopeVariables,
 } from "./fieldCalc";
 import { averageField, fieldCalcModel } from "./fieldCalcHost";
-import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensions";
+import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensionsHost";
 import { conditionFieldModel } from "./fieldManageHost";
 import {
   renameFieldModel,

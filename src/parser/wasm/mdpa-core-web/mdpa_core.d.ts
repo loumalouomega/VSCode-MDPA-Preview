@@ -202,6 +202,14 @@ export class WasmFieldCalc {
     values(): Float64Array;
 }
 
+export class WasmFieldConvertUnits {
+    free(): void;
+    [Symbol.dispose](): void;
+    ids(): Int32Array;
+    constructor(use_field: boolean, density: number, src_ids: Int32Array | number[], src_values: Float64Array | number[], density_ids: Int32Array | number[], density_values: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmFieldHistogram {
     free(): void;
     [Symbol.dispose](): void;
@@ -1181,6 +1189,7 @@ export interface InitOutput {
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
+    readonly __wbg_wasmfieldconvertunits_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldhistogram_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
@@ -1374,6 +1383,9 @@ export interface InitOutput {
     readonly wasmfieldcalc_ids: (a: number) => any;
     readonly wasmfieldcalc_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly wasmfieldcalc_values: (a: number) => any;
+    readonly wasmfieldconvertunits_ids: (a: number) => any;
+    readonly wasmfieldconvertunits_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly wasmfieldconvertunits_values: (a: number) => any;
     readonly wasmfieldhistogram_counts: (a: number) => any;
     readonly wasmfieldhistogram_edges: (a: number) => any;
     readonly wasmfieldhistogram_new: (a: number, b: number, c: number, d: number) => [number, number, number];

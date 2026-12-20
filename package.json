@@ -1559,6 +1559,7 @@
     "bench:global-reduce-wasm": "node scripts/bench/global-reduce-wasm-bench.mjs",
     "bench:threshold-cells-wasm": "node scripts/bench/threshold-cells-wasm-bench.mjs",
     "bench:ale-quality-wasm": "node scripts/bench/ale-quality-wasm-bench.mjs",
+    "bench:field-convert-units-wasm": "node scripts/bench/field-convert-units-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",
