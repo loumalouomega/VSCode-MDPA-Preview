@@ -23,6 +23,18 @@ export class WasmBoundaryFlux {
     resultJson(): string;
 }
 
+export class WasmCollapseSlivers {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    repFrom(): Int32Array;
+    repTo(): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmCompareField {
     free(): void;
     [Symbol.dispose](): void;
@@ -810,6 +822,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
@@ -877,6 +890,13 @@ export interface InitOutput {
     readonly wasmboundaryflux_finish: (a: number) => void;
     readonly wasmboundaryflux_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly wasmboundaryflux_resultJson: (a: number) => [number, number];
+    readonly wasmcollapseslivers_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmcollapseslivers_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_finish: (a: number) => void;
+    readonly wasmcollapseslivers_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmcollapseslivers_repFrom: (a: number) => any;
+    readonly wasmcollapseslivers_repTo: (a: number) => any;
+    readonly wasmcollapseslivers_resultJson: (a: number) => [number, number];
     readonly wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly wasmcomparefield_resultJson: (a: number) => [number, number];
     readonly wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

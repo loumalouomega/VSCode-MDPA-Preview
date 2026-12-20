@@ -68,6 +68,11 @@ import type {
   RenumberResult,
 } from "./renumberMesh";
 import type {
+  CollapseSliversKernel,
+  CollapseSliversOptions,
+  CollapseSliversResult,
+} from "./collapseSlivers";
+import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
   ResolvedSolidStress,
@@ -123,6 +128,8 @@ import {
   type TensorInvariantsParams,
 } from "./tensorInvariants";
 import { carryFieldMeta } from "./fieldDimensions";
+import { applyNodeMergeMap } from "./mergeNodes";
+import { sliceBlock, sliceField } from "./subModelPartExtract";
 import { definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -146,6 +153,7 @@ export type RefineUniformCtor = NonNullable<MdpaWasmModule["WasmRefineUniform"]>
 export type RefineSelectiveCtor = NonNullable<MdpaWasmModule["WasmRefineSelective"]>;
 export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
+export type CollapseSliversCtor = NonNullable<MdpaWasmModule["WasmCollapseSlivers"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -2522,6 +2530,166 @@ export function renumberMeshKernel(Ctor: RenumberCtor): RenumberKernel {
           constraintsDropped: report.constraintsDropped,
           danglingRefs: report.danglingRefs,
           diagnostics,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+function sliceCollapseField(
+  field: FieldData,
+  drop: Set<number> | undefined
+): FieldData | undefined {
+  const ids = field.ids;
+  if (ids.length === 0) return undefined;
+  if (!drop || drop.size === 0) {
+    if (
+      field.values.length === ids.length * field.components &&
+      (field.fixed === undefined || field.fixed.length === ids.length)
+    ) {
+      return carryFieldMeta(field, {
+        kind: field.kind,
+        variable: field.variable,
+        components: field.components,
+        ids: field.ids,
+        values: field.values,
+        fixed: field.fixed,
+      });
+    }
+    const keep = new Set<number>();
+    for (const id of ids) keep.add(id);
+    return sliceField(field, keep);
+  }
+  const keep = new Set<number>();
+  for (const id of ids) if (!drop.has(id)) keep.add(id);
+  return sliceField(field, keep);
+}
+
+/** Sliver collapse core on a `WasmCollapseSlivers` handle (roadmap item 87 follow-up). */
+export function collapseSliversKernel(
+  Ctor: CollapseSliversCtor
+): CollapseSliversKernel {
+  return {
+    collapseSlivers(
+      model: MdpaModel,
+      opts: CollapseSliversOptions
+    ): CollapseSliversResult | { problem: string } {
+      const fraction = opts.fraction ?? 0.05;
+      if (!Number.isFinite(fraction) || fraction <= 0) {
+        return { problem: "collapseSlivers needs a positive fraction." };
+      }
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount, fraction }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.name,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          medianVolume: number;
+          medianArea: number;
+          collapsed: {
+            kind: EntityKind;
+            id: number;
+            block: number;
+            index: number;
+          }[];
+          refused: { kind: EntityKind; id: number; reason: string }[];
+          merged: number;
+        };
+        const collapsedIds = report.collapsed.map(({ kind, id }) => ({ kind, id }));
+        const refusedIds = report.refused.map(({ kind, id, reason }) => ({
+          kind,
+          id,
+          reason,
+        }));
+        const working: Int32Array[] = model.blocks.map((_, i) =>
+          handle.blockConnectivity(i)
+        );
+        let dropByKind: Map<EntityKind, Set<number>> | undefined;
+        if (report.collapsed.length > 0) {
+          dropByKind = new Map();
+          for (const c of collapsedIds) {
+            let set = dropByKind.get(c.kind);
+            if (!set) {
+              set = new Set();
+              dropByKind.set(c.kind, set);
+            }
+            set.add(c.id);
+          }
+        }
+        let keptBlocks: EntityBlock[];
+        if (report.collapsed.length === 0) {
+          keptBlocks = model.blocks.map((b, i) => ({
+            ...b,
+            connectivity: working[i],
+          }));
+        } else {
+          const consumed = new Set<string>();
+          for (const c of report.collapsed) consumed.add(`${c.block}:${c.index}`);
+          keptBlocks = model.blocks.flatMap((b, bi) => {
+            const withWorking = { ...b, connectivity: working[bi] };
+            const drop = dropByKind!.get(b.kind);
+            if (!drop) return [withWorking];
+            const keep = new Set<number>();
+            for (let c = 0; c < b.count; c++) {
+              if (consumed.has(`${bi}:${c}`) && drop.has(b.entityIds[c])) continue;
+              keep.add(b.entityIds[c]);
+            }
+            const sliced = sliceBlock(withWorking, keep);
+            return sliced ? [sliced] : [];
+          });
+        }
+        const fields: FieldData[] = [];
+        for (const f of model.fields) {
+          if (f.kind !== "Elemental" && f.kind !== "Conditional") {
+            fields.push(f);
+            continue;
+          }
+          const drop = dropByKind?.get(
+            f.kind === "Elemental" ? "Elements" : "Conditions"
+          );
+          const sliced = sliceCollapseField(f, drop);
+          if (sliced) fields.push(sliced);
+        }
+        const passedModel: MdpaModel = { ...model, blocks: keptBlocks, fields };
+        let modelOut: MdpaModel = passedModel;
+        if (report.merged !== 0) {
+          const from = handle.repFrom();
+          const to = handle.repTo();
+          const repMap = new Map<number, number>();
+          for (let i = 0; i < from.length; i++) repMap.set(from[i], to[i]);
+          const resolve = (id: number): number => {
+            const r = repMap.get(id);
+            return r === undefined ? id : r;
+          };
+          modelOut = applyNodeMergeMap(passedModel, resolve).model;
+        }
+        return {
+          model: modelOut,
+          collapsed: collapsedIds.length,
+          collapsedIds,
+          refused: refusedIds.length,
+          refusedIds,
+          medianVolume: report.medianVolume,
+          medianArea: report.medianArea,
         };
       } finally {
         try {

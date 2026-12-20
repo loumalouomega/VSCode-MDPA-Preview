@@ -1542,6 +1542,7 @@
     "bench:refine-selective-wasm": "node scripts/bench/refine-selective-wasm-bench.mjs",
     "bench:merge-nodes-wasm": "node scripts/bench/merge-nodes-wasm-bench.mjs",
     "bench:renumber-mesh-wasm": "node scripts/bench/renumber-mesh-wasm-bench.mjs",
+    "bench:collapse-slivers-wasm": "node scripts/bench/collapse-slivers-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",

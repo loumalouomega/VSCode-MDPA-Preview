@@ -254,6 +254,24 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmCollapseSliversHandle {
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  blockConnectivity(index: number): Int32Array;
+  repFrom(): Int32Array;
+  repTo(): Int32Array;
+  free(): void;
+}
+
 interface WasmRenumberHandle {
   setConstraints(json: string): void;
   addBlock(kind: number, entityIds: Int32Array, connectivity: Int32Array): void;
@@ -708,6 +726,12 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Sliver-collapse core builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCollapseSlivers?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmCollapseSliversHandle;
   /** Gapless per-kind id relabeling builder (roadmap item 87 follow-up); absent in older builds. */
   WasmRenumber?: new (
     metaJson: string,

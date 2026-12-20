@@ -23,6 +23,18 @@ export class WasmBoundaryFlux {
     resultJson(): string;
 }
 
+export class WasmCollapseSlivers {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    repFrom(): Int32Array;
+    repTo(): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmCompareField {
     free(): void;
     [Symbol.dispose](): void;
