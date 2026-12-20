@@ -462,6 +462,48 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmBeamDrawingHandle {
+  addProperty(id: number, area: number, i22: number, i33: number, shape: number): void;
+  addBlock(
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  centers(): Float32Array;
+  axes(): Float32Array;
+  profileShape(): Uint8Array;
+  profileH(): Float64Array;
+  profileW(): Float64Array;
+  profileEquivalent(): Uint8Array;
+  equivalent(): number;
+  skipped(): number;
+  free(): void;
+}
+
+interface WasmBeamLocalAxesHandle {
+  addProperty(id: number, angle: number): void;
+  addBlock(
+    blockOrdinal: number,
+    isElements: boolean,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  x(): Float32Array;
+  y(): Float32Array;
+  z(): Float32Array;
+  orderBlock(): Uint32Array;
+  orderIndex(): Uint32Array;
+  unresolvable(): number;
+  free(): void;
+}
+
 interface WasmDefaultBeamRadiusHandle {
   addBlock(count: number, stride: number, connectivity: Int32Array): void;
   finish(): void;
@@ -1422,6 +1464,28 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Beam/line glyph drawing/profile builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamDrawing?: new (
+    metaJson: string,
+    fallbackDiameter: number,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamDrawingHandle;
+  /** Beam/line local-axes builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamLocalAxes?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    hasElementalAxis2: boolean,
+    elementalIds: Int32Array,
+    elementalValues: Float64Array,
+    hasConditionalAxis2: boolean,
+    conditionalIds: Int32Array,
+    conditionalValues: Float64Array
+  ) => WasmBeamLocalAxesHandle;
   /** Default beam/line display-radius builder (roadmap item 87 follow-up); absent in older builds. */
   WasmDefaultBeamRadius?: new (
     nodeCount: number,

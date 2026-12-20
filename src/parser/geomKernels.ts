@@ -216,6 +216,7 @@ import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
+import type { BeamDrawingKernel, BeamLocalAxesKernel } from "./render/sections";
 import type { FrequencyResponseKernel } from "./frequencyResponse";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
@@ -265,6 +266,8 @@ export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRad
 export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>;
 export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
 export type BeamSegmentsCtor = NonNullable<MdpaWasmModule["WasmBeamSegments"]>;
+export type BeamDrawingCtor = NonNullable<MdpaWasmModule["WasmBeamDrawing"]>;
+export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
@@ -5617,6 +5620,135 @@ export function beamSegmentsKernel(
           radii: handle.radii(),
           count: handle.count(),
           skipped: handle.skipped(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Beam/line glyph drawing and profile solving on a `WasmBeamDrawing` handle (roadmap item 87 follow-up). */
+export function beamDrawingKernel(Ctor: BeamDrawingCtor): BeamDrawingKernel {
+  const emptyI32 = new Int32Array(0);
+  const emptyF64 = new Float64Array(0);
+  return {
+    build(model, opts, field, propertyInfo) {
+      const meta = JSON.stringify({ hasField: field !== undefined });
+      const handle = new Ctor(
+        meta,
+        opts.fallbackDiameter,
+        model.nodeCount,
+        model.nodeIds,
+        model.coords,
+        field?.ids ?? emptyI32,
+        field?.values ?? emptyF64
+      );
+      try {
+        for (const [id, info] of propertyInfo) {
+          handle.addProperty(id, info.area, info.i22, info.i33, info.shape);
+        }
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 3 && b.vtkCellType !== 21) continue;
+          if (!opts.includeConditions && b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.propertyIds !== undefined,
+            b.connectivity,
+            b.propertyIds ?? emptyI32
+          );
+        }
+        const centers = handle.centers();
+        const axes = handle.axes();
+        const shapes = handle.profileShape();
+        const hs = handle.profileH();
+        const ws = handle.profileW();
+        const equivalents = handle.profileEquivalent();
+        const profiles = new Array(shapes.length);
+        for (let i = 0; i < shapes.length; i++) {
+          const s = shapes[i];
+          profiles[i] = {
+            shape: s === 1 ? 1 : s === 2 ? 2 : 0,
+            h: hs[i],
+            w: ws[i],
+            equivalent: equivalents[i] !== 0,
+          };
+        }
+        return {
+          centers,
+          axes,
+          profiles,
+          equivalent: handle.equivalent(),
+          skipped: handle.skipped(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Beam/line local-axis frames on a `WasmBeamLocalAxes` handle (roadmap item 87 follow-up). */
+export function beamLocalAxesKernel(Ctor: BeamLocalAxesCtor): BeamLocalAxesKernel {
+  const emptyI32 = new Int32Array(0);
+  const emptyF64 = new Float64Array(0);
+  return {
+    compute(model, opts, angByProperty, elementalAxis2, conditionalAxis2) {
+      const handle = new Ctor(
+        model.nodeCount,
+        model.nodeIds,
+        model.coords,
+        elementalAxis2 !== undefined,
+        elementalAxis2?.ids ?? emptyI32,
+        elementalAxis2?.values ?? emptyF64,
+        conditionalAxis2 !== undefined,
+        conditionalAxis2?.ids ?? emptyI32,
+        conditionalAxis2?.values ?? emptyF64
+      );
+      try {
+        for (const [id, angle] of angByProperty) handle.addProperty(id, angle);
+        const blocks: EntityBlock[] = [];
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 3 && b.vtkCellType !== 21) continue;
+          if (!opts.includeConditions && b.kind !== "Elements") continue;
+          const ordinal = blocks.length;
+          blocks.push(b);
+          handle.addBlock(
+            ordinal,
+            b.kind === "Elements",
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.propertyIds !== undefined,
+            b.connectivity,
+            b.propertyIds ?? emptyI32
+          );
+        }
+        const x = handle.x();
+        const y = handle.y();
+        const z = handle.z();
+        const orderBlock = handle.orderBlock();
+        const orderIndex = handle.orderIndex();
+        const order = new Array(orderBlock.length);
+        for (let i = 0; i < orderBlock.length; i++) {
+          order[i] = { block: blocks[orderBlock[i]], index: orderIndex[i] };
+        }
+        return {
+          x,
+          y,
+          z,
+          order,
+          unresolvable: handle.unresolvable(),
         };
       } finally {
         try {

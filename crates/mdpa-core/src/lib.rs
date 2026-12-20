@@ -8,6 +8,7 @@ pub mod condition_field;
 pub mod crop_mesh;
 pub mod average_field;
 pub mod beam_elements;
+pub mod beam_sections;
 pub mod ale_quality;
 pub mod apply_displacement;
 pub mod boundary_flux;

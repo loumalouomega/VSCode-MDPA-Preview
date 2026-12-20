@@ -33,6 +33,44 @@ export class WasmAverageField {
 }
 
 /**
+ * Glyph centers/axes plus per-cell section profile arrays, mirroring
+ * `buildBeamDrawing` in `src/parser/render/sections.ts`.
+ */
+export class WasmBeamDrawing {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, area: number, i22: number, i33: number, shape: number): void;
+    axes(): Float32Array;
+    centers(): Float32Array;
+    equivalent(): number;
+    constructor(meta_json: string, fallback_diameter: number, node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    profileEquivalent(): Uint8Array;
+    profileH(): Float64Array;
+    profileShape(): Uint8Array;
+    profileW(): Float64Array;
+    skipped(): number;
+}
+
+/**
+ * Per-cell local beam axes plus mapping back to source blocks/cells,
+ * mirroring `beamLocalAxes` in `src/parser/render/sections.ts`.
+ */
+export class WasmBeamLocalAxes {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_ordinal: number, is_elements: boolean, count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, angle: number): void;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], has_elemental_axis2: boolean, elemental_ids: Int32Array | number[], elemental_values: Float64Array | number[], has_conditional_axis2: boolean, conditional_ids: Int32Array | number[], conditional_values: Float64Array | number[]);
+    orderBlock(): Uint32Array;
+    orderIndex(): Uint32Array;
+    unresolvable(): number;
+    x(): Float32Array;
+    y(): Float32Array;
+    z(): Float32Array;
+}
+
+/**
  * Per-cell midpoint/axis/radius arrays for drawing beam glyphs, mirroring
  * `buildBeamSegments` in `src/parser/beamElements.ts` (roadmap item 87
  * follow-up). Blocks are pre-filtered to line cells by the caller; cells with

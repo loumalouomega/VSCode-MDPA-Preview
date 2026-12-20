@@ -214,7 +214,8 @@ import {
   undefinedConstraintIds,
 } from "../parser/constraintsParser";
 import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
-import { beamLocalAxes, sectionRecords, shellCells } from "../parser/render/sections";
+import { sectionRecords, shellCells } from "../parser/render/sections";
+import { beamLocalAxes } from "../parser/render/sectionsHost";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
 import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";

@@ -272,6 +272,302 @@ if (Symbol.dispose) WasmAverageField.prototype[Symbol.dispose] = WasmAverageFiel
 exports.WasmAverageField = WasmAverageField;
 
 /**
+ * Glyph centers/axes plus per-cell section profile arrays, mirroring
+ * `buildBeamDrawing` in `src/parser/render/sections.ts`.
+ */
+class WasmBeamDrawing {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmBeamDrawingFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmbeamdrawing_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(count, stride, entity_ids, has_property_ids, connectivity, property_ids) {
+        const val4 = +count;
+        const val5 = +stride;
+        const val6 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmbeamdrawing_addBlock(this.__wbg_ptr, val4, val5, ptr0, len0, val6, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} id
+     * @param {number} area
+     * @param {number} i22
+     * @param {number} i33
+     * @param {number} shape
+     */
+    addProperty(id, area, i22, i33, shape) {
+        wasm.wasmbeamdrawing_addProperty(this.__wbg_ptr, id, area, i22, i33, shape);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    axes() {
+        const ret = wasm.wasmbeamdrawing_axes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    centers() {
+        const ret = wasm.wasmbeamdrawing_centers(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    equivalent() {
+        const ret = wasm.wasmbeamdrawing_equivalent(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {number} fallback_diameter
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, fallback_diameter, node_count, node_ids, coords, field_ids, field_values) {
+        const val6 = +fallback_diameter;
+        const val7 = +node_count;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmbeamdrawing_new(ptr0, len0, val6, val7, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmBeamDrawingFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    profileEquivalent() {
+        const ret = wasm.wasmbeamdrawing_profileEquivalent(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    profileH() {
+        const ret = wasm.wasmbeamdrawing_profileH(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    profileShape() {
+        const ret = wasm.wasmbeamdrawing_profileShape(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    profileW() {
+        const ret = wasm.wasmbeamdrawing_profileW(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    skipped() {
+        const ret = wasm.wasmbeamdrawing_skipped(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmBeamDrawing.prototype[Symbol.dispose] = WasmBeamDrawing.prototype.free;
+exports.WasmBeamDrawing = WasmBeamDrawing;
+
+/**
+ * Per-cell local beam axes plus mapping back to source blocks/cells,
+ * mirroring `beamLocalAxes` in `src/parser/render/sections.ts`.
+ */
+class WasmBeamLocalAxes {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmBeamLocalAxesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmbeamlocalaxes_free(ptr, 0);
+    }
+    /**
+     * @param {number} block_ordinal
+     * @param {boolean} is_elements
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(block_ordinal, is_elements, count, stride, entity_ids, has_property_ids, connectivity, property_ids) {
+        const val4 = +block_ordinal;
+        const val5 = +is_elements;
+        const val6 = +count;
+        const val7 = +stride;
+        const val8 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmbeamlocalaxes_addBlock(this.__wbg_ptr, val4, val5, val6, val7, ptr0, len0, val8, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} id
+     * @param {number} angle
+     */
+    addProperty(id, angle) {
+        wasm.wasmbeamlocalaxes_addProperty(this.__wbg_ptr, id, angle);
+    }
+    /**
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {boolean} has_elemental_axis2
+     * @param {Int32Array | number[]} elemental_ids
+     * @param {Float64Array | number[]} elemental_values
+     * @param {boolean} has_conditional_axis2
+     * @param {Int32Array | number[]} conditional_ids
+     * @param {Float64Array | number[]} conditional_values
+     */
+    constructor(node_count, node_ids, coords, has_elemental_axis2, elemental_ids, elemental_values, has_conditional_axis2, conditional_ids, conditional_values) {
+        const val7 = +node_count;
+        const val8 = +has_elemental_axis2;
+        const val9 = +has_conditional_axis2;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(elemental_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(elemental_values, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArray32ToWasm0(conditional_ids, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArrayF64ToWasm0(conditional_values, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 8, 8); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 4, 4); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmbeamlocalaxes_new(val7, ptr0, len0, ptr1, len1, val8, ptr2, len2, ptr3, len3, val9, ptr4, len4, ptr5, len5);
+        this.__wbg_ptr = ret;
+        WasmBeamLocalAxesFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    orderBlock() {
+        const ret = wasm.wasmbeamlocalaxes_orderBlock(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    orderIndex() {
+        const ret = wasm.wasmbeamlocalaxes_orderIndex(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    unresolvable() {
+        const ret = wasm.wasmbeamlocalaxes_unresolvable(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    x() {
+        const ret = wasm.wasmbeamlocalaxes_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    y() {
+        const ret = wasm.wasmbeamlocalaxes_y(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    z() {
+        const ret = wasm.wasmbeamlocalaxes_z(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmBeamLocalAxes.prototype[Symbol.dispose] = WasmBeamLocalAxes.prototype.free;
+exports.WasmBeamLocalAxes = WasmBeamLocalAxes;
+
+/**
  * Per-cell midpoint/axis/radius arrays for drawing beam glyphs, mirroring
  * `buildBeamSegments` in `src/parser/beamElements.ts` (roadmap item 87
  * follow-up). Blocks are pre-filtered to line cells by the caller; cells with
@@ -10484,6 +10780,12 @@ const WasmApplyDisplacementFinalization = (typeof FinalizationRegistry === 'unde
 const WasmAverageFieldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmaveragefield_free(ptr, 1));
+const WasmBeamDrawingFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamdrawing_free(ptr, 1));
+const WasmBeamLocalAxesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamlocalaxes_free(ptr, 1));
 const WasmBeamSegmentsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamsegments_free(ptr, 1));
