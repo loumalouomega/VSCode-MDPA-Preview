@@ -4,6 +4,7 @@ pub mod cell_inversion;
 pub mod cell_locator;
 pub mod collapse_slivers;
 pub mod compare_field;
+pub mod condition_field;
 pub mod crop_mesh;
 pub mod average_field;
 pub mod apply_displacement;

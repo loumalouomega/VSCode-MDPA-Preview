@@ -736,6 +736,73 @@ export class WasmCompareField {
 }
 if (Symbol.dispose) WasmCompareField.prototype[Symbol.dispose] = WasmCompareField.prototype.free;
 
+export class WasmConditionField {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmConditionFieldFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmconditionfield_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    conditionedValues() {
+        const ret = wasm.wasmconditionfield_conditionedValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Float64Array | number[]} values
+     */
+    constructor(meta_json, values) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmconditionfield_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmConditionFieldFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    reportJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmconditionfield_reportJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    statsValues() {
+        const ret = wasm.wasmconditionfield_statsValues(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmConditionField.prototype[Symbol.dispose] = WasmConditionField.prototype.free;
+
 export class WasmConnectedComponents {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -8946,6 +9013,9 @@ const WasmCollapseSliversFinalization = (typeof FinalizationRegistry === 'undefi
 const WasmCompareFieldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmcomparefield_free(ptr, 1));
+const WasmConditionFieldFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmconditionfield_free(ptr, 1));
 const WasmConnectedComponentsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmconnectedcomponents_free(ptr, 1));

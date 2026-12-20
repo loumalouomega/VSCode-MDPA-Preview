@@ -77,6 +77,15 @@ export class WasmCompareField {
     resultJson(): string;
 }
 
+export class WasmConditionField {
+    free(): void;
+    [Symbol.dispose](): void;
+    conditionedValues(): Float64Array;
+    constructor(meta_json: string, values: Float64Array | number[]);
+    reportJson(): string;
+    statsValues(): Float64Array;
+}
+
 export class WasmConnectedComponents {
     free(): void;
     [Symbol.dispose](): void;

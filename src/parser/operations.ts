@@ -71,11 +71,11 @@ import {
 } from "./fieldCalc";
 import { averageField, fieldCalcModel } from "./fieldCalcHost";
 import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensions";
+import { conditionFieldModel } from "./fieldManageHost";
 import {
   renameFieldModel,
   dropFieldsModel,
   keepFieldsModel,
-  conditionFieldModel,
   isValidFieldName,
   CONDITION_MODES,
   CONDITION_SCOPES,

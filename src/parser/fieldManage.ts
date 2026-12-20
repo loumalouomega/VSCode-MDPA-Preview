@@ -229,7 +229,82 @@ function finish(values: number[]): { min: number; max: number; mean: number; std
   return { min: a.min, max: a.max, mean, std: Math.sqrt(ss / a.n) };
 }
 
-export function conditionFieldModel(model: MdpaModel, p: ConditionFieldParams): ConditionFieldResult {
+export interface ConditionFieldKernel {
+  compute(
+    field: FieldData,
+    params: ConditionFieldParams,
+    resolved: {
+      lo: number;
+      hi: number;
+      policy: NanPolicy;
+      repl: number;
+      c: number;
+      rows: number;
+      asMagnitude: boolean;
+    }
+  ): {
+    values: Float64Array;
+    stats: { min: number; max: number; mean: number; std: number }[];
+    notes: string[];
+    failIndex?: number;
+  };
+}
+
+export function conditionFieldModel(
+  model: MdpaModel,
+  p: ConditionFieldParams,
+  kernel?: ConditionFieldKernel
+): ConditionFieldResult {
+  if (!kernel) return conditionFieldModelTs(model, p);
+  const src = model.fields.find((f) => f.kind === p.kind && f.variable === p.variable);
+  if (!src) return { model, conditioned: 0, message: `No ${p.kind} field named "${p.variable}".` };
+  const lo = p.lo ?? 0;
+  const hi = p.hi ?? 1;
+  if (p.mode === "clamp" && !(lo <= hi)) return { model, conditioned: 0, message: "Clamp needs lo <= hi." };
+  if (p.mode === "normalize" && !(lo < hi)) return { model, conditioned: 0, message: "Normalize needs lo < hi." };
+  if (p.output !== undefined && !isValidFieldName(p.output)) {
+    return { model, conditioned: 0, message: `"${p.output}" is not a valid Kratos variable name.` };
+  }
+  const policy = p.nanPolicy ?? "ignore";
+  const repl = p.nanReplacement ?? 0;
+  const c = Math.max(1, src.components);
+  const rows = src.ids.length;
+  const asMagnitude = (p.scope ?? "component") === "magnitude" && c > 1;
+  const notes: string[] = [];
+  if ((p.scope ?? "component") === "magnitude" && c === 1) notes.push("A scalar has no direction, so the component scope was used.");
+  const out = kernel.compute(src, p, { lo, hi, policy, repl, c, rows, asMagnitude });
+  if (out.failIndex !== undefined) {
+    throw new Error(`Non-finite value at index ${out.failIndex} of "${p.variable}" (nanPolicy "fail").`);
+  }
+  notes.push(...out.notes);
+  const stats = out.stats;
+  const values = out.values;
+  const inPlace = p.output === undefined || p.output === p.variable;
+  const target = inPlace ? p.variable : (p.output as string);
+  const next: FieldData = {
+    kind: src.kind,
+    variable: target,
+    components: src.components,
+    ids: src.ids,
+    values,
+    ...(inPlace && src.fixed ? { fixed: src.fixed } : {}),
+    // Clamping leaves the units alone; normalize/standardize rescale to a scale the file does
+    // not name, so the result is left UNKNOWN rather than carrying units it no longer has.
+    ...(p.mode === "clamp" && src.dimensions ? { dimensions: src.dimensions } : {}),
+  };
+  const fields = model.fields
+    .filter((f) => !(f.kind === src.kind && f.variable === target && f !== src))
+    .map((f) => (f === src && inPlace ? next : f));
+  if (!inPlace) fields.push(next);
+  return {
+    model: { ...model, fields },
+    conditioned: rows,
+    stats,
+    message: notes.length ? notes.join(" ") : undefined,
+  };
+}
+
+export function conditionFieldModelTs(model: MdpaModel, p: ConditionFieldParams): ConditionFieldResult {
   const src = model.fields.find((f) => f.kind === p.kind && f.variable === p.variable);
   if (!src) return { model, conditioned: 0, message: `No ${p.kind} field named "${p.variable}".` };
   const lo = p.lo ?? 0;

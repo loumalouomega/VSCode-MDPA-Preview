@@ -374,6 +374,13 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmConditionFieldHandle {
+  conditionedValues(): Float64Array;
+  statsValues(): Float64Array;
+  reportJson(): string;
+  free(): void;
+}
+
 interface WasmPlyFailureHandle {
   finish(): void;
   maxValues(ply: number): Float64Array;
@@ -1154,6 +1161,11 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Field conditioning (clamp/normalize/standardize) builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmConditionField?: new (
+    metaJson: string,
+    values: Float64Array
+  ) => WasmConditionFieldHandle;
   /** Per-ply composite failure index builder (roadmap item 87 follow-up); absent in older builds. */
   WasmPlyFailure?: new (
     metaJson: string,

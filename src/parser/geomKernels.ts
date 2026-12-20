@@ -205,6 +205,7 @@ import type {
   PlyFailureKernel,
   PlyFailureParams,
 } from "./plyFailure";
+import type { ConditionFieldKernel } from "./fieldManage";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -239,6 +240,7 @@ export type ApplyDisplacementCtor = NonNullable<MdpaWasmModule["WasmApplyDisplac
 export type CellInversionCtor = NonNullable<MdpaWasmModule["WasmCellInversion"]>;
 export type LimitCheckCtor = NonNullable<MdpaWasmModule["WasmLimitCheck"]>;
 export type PlyFailureCtor = NonNullable<MdpaWasmModule["WasmPlyFailure"]>;
+export type ConditionFieldCtor = NonNullable<MdpaWasmModule["WasmConditionField"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4943,6 +4945,55 @@ export function plyFailureKernel(Ctor: PlyFailureCtor): PlyFailureKernel {
           max: params.angles.map((_, k) => handle.maxValues(k)),
           tw: params.angles.map((_, k) => handle.twaiwuValues(k)),
           rf: params.angles.map((_, k) => handle.reserveValues(k)),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Field conditioning (clamp/normalize/standardize) on a `WasmConditionField` handle (roadmap item 87 follow-up). */
+export function conditionFieldKernel(Ctor: ConditionFieldCtor): ConditionFieldKernel {
+  return {
+    compute(field, params, resolved) {
+      const meta = {
+        rows: resolved.rows,
+        components: resolved.c,
+        mode: params.mode === "clamp" ? 0 : params.mode === "normalize" ? 1 : 2,
+        lo: resolved.lo,
+        hi: resolved.hi,
+        asMagnitude: resolved.asMagnitude,
+        nanPolicy: resolved.policy === "ignore" ? 0 : resolved.policy === "replace" ? 1 : 2,
+        nanReplacement: resolved.repl,
+      };
+      const handle = new Ctor(JSON.stringify(meta), field.values);
+      try {
+        const report = JSON.parse(handle.reportJson()) as {
+          failIndex: number | null;
+          notes: string[];
+        };
+        if (report.failIndex !== null) {
+          return {
+            values: new Float64Array(0),
+            stats: [],
+            notes: [],
+            failIndex: report.failIndex,
+          };
+        }
+        const flat = handle.statsValues();
+        const stats: { min: number; max: number; mean: number; std: number }[] = [];
+        for (let i = 0; i + 3 < flat.length; i += 4) {
+          stats.push({ min: flat[i], max: flat[i + 1], mean: flat[i + 2], std: flat[i + 3] });
+        }
+        return {
+          values: handle.conditionedValues(),
+          stats,
+          notes: report.notes,
         };
       } finally {
         try {

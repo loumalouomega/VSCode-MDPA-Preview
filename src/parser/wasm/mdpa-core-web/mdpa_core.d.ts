@@ -77,6 +77,15 @@ export class WasmCompareField {
     resultJson(): string;
 }
 
+export class WasmConditionField {
+    free(): void;
+    [Symbol.dispose](): void;
+    conditionedValues(): Float64Array;
+    constructor(meta_json: string, values: Float64Array | number[]);
+    reportJson(): string;
+    statsValues(): Float64Array;
+}
+
 export class WasmConnectedComponents {
     free(): void;
     [Symbol.dispose](): void;
@@ -1100,6 +1109,7 @@ export interface InitOutput {
     readonly __wbg_wasmcellinversion_free: (a: number, b: number) => void;
     readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
+    readonly __wbg_wasmconditionfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
@@ -1213,6 +1223,10 @@ export interface InitOutput {
     readonly wasmcollapseslivers_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly wasmcomparefield_resultJson: (a: number) => [number, number];
+    readonly wasmconditionfield_conditionedValues: (a: number) => any;
+    readonly wasmconditionfield_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly wasmconditionfield_reportJson: (a: number) => [number, number];
+    readonly wasmconditionfield_statsValues: (a: number) => any;
     readonly wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmconnectedcomponents_componentsJson: (a: number) => [number, number];
     readonly wasmconnectedcomponents_elementIds: (a: number) => any;
