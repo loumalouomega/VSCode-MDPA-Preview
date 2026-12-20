@@ -374,6 +374,21 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmTransformFieldHandle {
+  setField(ids: Int32Array, values: Float64Array): void;
+  addBlock(
+    blockKind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  values(): Float64Array;
+  free(): void;
+}
+
 interface WasmTransformCoordsHandle {
   finish(): void;
   coords(): Float32Array;
@@ -1085,6 +1100,12 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Vector/tensor field frame-transform builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTransformField?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmTransformFieldHandle;
   /** Coordinate scale/translate/rotate builder (roadmap item 87 follow-up); absent in older builds. */
   WasmTransformCoords?: new (
     metaJson: string,

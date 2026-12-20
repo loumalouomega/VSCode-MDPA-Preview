@@ -185,6 +185,10 @@ import type {
   Staged,
   StagedCat,
 } from "./remesh";
+import type {
+  TransformFieldKernel,
+  TransformFieldParams,
+} from "./transformField";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -214,6 +218,7 @@ export type SelectCellsCtor = NonNullable<MdpaWasmModule["WasmSelectCells"]>;
 export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubModelPart"]>;
 export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
+export type TransformFieldCtor = NonNullable<MdpaWasmModule["WasmTransformField"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4526,6 +4531,113 @@ export function remeshRebuildKernel(
           subModelParts: [...survivors, ...mmgParts],
         });
         return { model: rebuilt, counts: report.counts };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Vector/tensor field frame transformation on a `WasmTransformField` handle (roadmap item 87 follow-up). */
+export function transformFieldKernel(Ctor: TransformFieldCtor): TransformFieldKernel {
+  return {
+    transform(model, field, params: TransformFieldParams, resolved) {
+      const kind = field.kind === "Nodal" ? 0 : field.kind === "Elemental" ? 1 : 2;
+      const layout = resolved.layout;
+      let layoutKind = 0;
+      let layoutName = "";
+      let indices = [-1, -1, -1, -1, -1, -1];
+      if (layout === "full3x3") {
+        layoutKind = 1;
+        layoutName = layout;
+        indices = [0, 4, 8, 1, 5, 2];
+      } else if (layout === "full2x2") {
+        layoutKind = 2;
+        layoutName = layout;
+        indices = [0, 3, -1, 1, -1, -1];
+      } else if (layout !== undefined && typeof layout === "object") {
+        const ix = layoutIndices(layout);
+        indices = [
+          ix.xx ?? -1,
+          ix.yy ?? -1,
+          ix.zz ?? -1,
+          ix.xy ?? -1,
+          ix.yz ?? -1,
+          ix.xz ?? -1,
+        ];
+      }
+      const frame =
+        params.frame.type === "cartesian"
+          ? {
+              type: 0,
+              basis: resolved.fixedBasis
+                ? [
+                    resolved.fixedBasis[0][0], resolved.fixedBasis[0][1], resolved.fixedBasis[0][2],
+                    resolved.fixedBasis[1][0], resolved.fixedBasis[1][1], resolved.fixedBasis[1][2],
+                    resolved.fixedBasis[2][0], resolved.fixedBasis[2][1], resolved.fixedBasis[2][2],
+                  ]
+                : [1, 0, 0, 0, 1, 0, 0, 0, 1],
+            }
+          : {
+              type: 1,
+              axis: params.frame.axis ?? [0, 0, 1],
+              origin: params.frame.origin ?? [0, 0, 0],
+              reference: params.frame.reference ?? null,
+            };
+      const meta = {
+        components: field.components,
+        outComponents: resolved.outComponents,
+        isTensor: resolved.isTensor,
+        shear: resolved.shear === "engineering" ? 0.5 : 1.0,
+        kind,
+        layoutKind,
+        layoutName,
+        indices,
+        frame,
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3)
+      );
+      try {
+        handle.setField(field.ids, field.values);
+        if (params.frame.type === "cylindrical" && kind !== 0) {
+          for (const b of model.blocks) {
+            const blockKind =
+              b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+            handle.addBlock(
+              blockKind,
+              b.count,
+              b.stride,
+              b.entityIds,
+              b.connectivity
+            );
+          }
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          problem: string | null;
+          transformed: number;
+          gaps: number;
+        };
+        if (typeof report.problem === "string") {
+          return {
+            values: new Float64Array(0),
+            transformed: 0,
+            gaps: 0,
+            problem: report.problem,
+          };
+        }
+        return {
+          values: handle.values(),
+          transformed: report.transformed,
+          gaps: report.gaps,
+        };
       } finally {
         try {
           handle.free();

@@ -21,7 +21,7 @@ import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoo
 import { applyDisplacementModel } from "./applyDisplacement";
 import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
 import { plyFailureModel } from "./plyFailure";
-import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformField";
+import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformFieldHost";
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
 import { skinDistanceSurface } from "./extractSkin";

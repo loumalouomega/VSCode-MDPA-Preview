@@ -31,6 +31,7 @@ pub mod streamlines;
 pub mod surface_tris;
 pub mod tensor_invariants;
 pub mod transform_coords;
+pub mod transform_field;
 pub mod nodal_sampling;
 pub mod obj;
 pub mod objply_writer;

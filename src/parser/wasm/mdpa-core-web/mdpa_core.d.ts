@@ -954,6 +954,17 @@ export class WasmTransformCoords {
     constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], selected_ids: Int32Array | number[], params_slice: Float64Array | number[]);
 }
 
+export class WasmTransformField {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+    setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
+    values(): Float64Array;
+}
+
 /**
  * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
  * meta JSON in the constructor, bulk arrays streamed in call order
@@ -1099,6 +1110,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformcoords_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtransformfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
@@ -1673,6 +1685,12 @@ export interface InitOutput {
     readonly wasmtransformcoords_coords: (a: number) => any;
     readonly wasmtransformcoords_finish: (a: number) => void;
     readonly wasmtransformcoords_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
+    readonly wasmtransformfield_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmtransformfield_finish: (a: number) => void;
+    readonly wasmtransformfield_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmtransformfield_resultJson: (a: number) => [number, number];
+    readonly wasmtransformfield_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmtransformfield_values: (a: number) => any;
     readonly wasmvtklegacywriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_build: (a: number) => [number, number];
