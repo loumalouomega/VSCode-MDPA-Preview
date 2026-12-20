@@ -12,9 +12,9 @@
  */
 
 import type { EntityBlock, MdpaModel, SubModelPart } from "../../parser/types";
-import { deleteSubModelPart } from "../../parser/deleteSubModelPart";
+import { deleteSubModelPart } from "../../parser/deleteSubModelPartHost";
 import { renameSubModelPart } from "../../parser/renameSubModelPart";
-import { deleteEntities } from "../../parser/selectCells";
+import { deleteEntities } from "../../parser/selectCellsHost";
 import { computeMeshQuality } from "../../parser/meshGeometryHost";
 import { VtkCellType } from "../../parser/geometryMap";
 

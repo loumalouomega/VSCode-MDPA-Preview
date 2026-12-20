@@ -37,7 +37,28 @@ export type CellSelection = Record<EntityKind, ReadonlySet<number>>;
  * kept cells use (plus, for a part, whatever it lists that is used) — a node
  * used by nothing kept is removed.
  */
-export function restrictToCells(model: MdpaModel, keep: CellSelection): SelectCellsResult {
+export interface SelectCellsKernel {
+  restrictToCells(model: MdpaModel, keep: CellSelection): SelectCellsResult;
+  restrictToElements(
+    model: MdpaModel,
+    keepElements: ReadonlySet<number>
+  ): SelectCellsResult;
+  deleteEntities(
+    model: MdpaModel,
+    ids: { Elements?: readonly number[]; Conditions?: readonly number[]; Geometries?: readonly number[] }
+  ): SelectCellsResult;
+}
+
+export function restrictToCells(
+  model: MdpaModel,
+  keep: CellSelection,
+  kernel?: SelectCellsKernel
+): SelectCellsResult {
+  if (!kernel) return restrictToCellsTs(model, keep);
+  return kernel.restrictToCells(model, keep);
+}
+
+export function restrictToCellsTs(model: MdpaModel, keep: CellSelection): SelectCellsResult {
   const usedNodes = new Set<number>();
   let droppedElements = 0;
   let keptElements = 0;
@@ -88,7 +109,16 @@ export function restrictToCells(model: MdpaModel, keep: CellSelection): SelectCe
  * (a boundary condition on the retained region stays; one on the discarded part
  * does not).
  */
-export function restrictToElements(model: MdpaModel, keepElements: ReadonlySet<number>): SelectCellsResult {
+export function restrictToElements(
+  model: MdpaModel,
+  keepElements: ReadonlySet<number>,
+  kernel?: SelectCellsKernel
+): SelectCellsResult {
+  if (!kernel) return restrictToElementsTs(model, keepElements);
+  return kernel.restrictToElements(model, keepElements);
+}
+
+export function restrictToElementsTs(model: MdpaModel, keepElements: ReadonlySet<number>): SelectCellsResult {
   const usedNodes = new Set<number>();
   for (const b of model.blocks) {
     if (b.kind !== "Elements") continue;
@@ -105,7 +135,7 @@ export function restrictToElements(model: MdpaModel, keepElements: ReadonlySet<n
       if (all) keep[b.kind].add(b.entityIds[c]);
     }
   }
-  return restrictToCells(model, keep);
+  return restrictToCellsTs(model, keep);
 }
 
 /**
@@ -118,6 +148,15 @@ export function restrictToElements(model: MdpaModel, keepElements: ReadonlySet<n
  * survive on the kept region, never the removed one, exactly as the selector
  * behaves. */
 export function deleteEntities(
+  model: MdpaModel,
+  ids: { Elements?: readonly number[]; Conditions?: readonly number[]; Geometries?: readonly number[] },
+  kernel?: SelectCellsKernel
+): SelectCellsResult {
+  if (!kernel) return deleteEntitiesTs(model, ids);
+  return kernel.deleteEntities(model, ids);
+}
+
+export function deleteEntitiesTs(
   model: MdpaModel,
   ids: { Elements?: readonly number[]; Conditions?: readonly number[]; Geometries?: readonly number[] }
 ): SelectCellsResult {
@@ -135,7 +174,7 @@ export function deleteEntities(
   for (const kind of ["Elements", "Conditions", "Geometries"] as EntityKind[]) {
     for (const id of universes[kind]) if (!dead[kind].has(id)) keep[kind].add(id);
   }
-  return restrictToCells(model, keep);
+  return restrictToCellsTs(model, keep);
 }
 
 /** Measure (length / area / volume) of every Element of the mesh's top dimension, by id. */

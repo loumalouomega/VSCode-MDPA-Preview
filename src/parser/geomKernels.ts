@@ -74,6 +74,15 @@ import type {
 } from "./collapseSlivers";
 import type { CropKernel, CropParams, CropResult } from "./cropMesh";
 import type {
+  DeleteSubModelPartKernel,
+  DeleteSubModelPartResult,
+} from "./deleteSubModelPart";
+import type {
+  CellSelection,
+  SelectCellsKernel,
+  SelectCellsResult,
+} from "./selectCells";
+import type {
   ElementMeasuresKernel,
   ElementMeasuresResult,
 } from "./selectCells";
@@ -138,7 +147,11 @@ import {
 } from "./tensorInvariants";
 import { carryFieldMeta } from "./fieldDimensions";
 import { applyNodeMergeMap } from "./mergeNodes";
-import { sliceBlock, sliceField } from "./subModelPartExtract";
+import {
+  findSubModelPart,
+  sliceBlock,
+  sliceField,
+} from "./subModelPartExtract";
 import { constraintNodeIds, definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -164,6 +177,8 @@ export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
 export type CollapseSliversCtor = NonNullable<MdpaWasmModule["WasmCollapseSlivers"]>;
 export type CropMeshCtor = NonNullable<MdpaWasmModule["WasmCropMesh"]>;
+export type SelectCellsCtor = NonNullable<MdpaWasmModule["WasmSelectCells"]>;
+export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubModelPart"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -3050,6 +3065,401 @@ export function elementMeasuresKernel(
         const measure = new Map<number, number>();
         for (let i = 0; i < ids.length; i++) measure.set(ids[i], values[i]);
         return { measure, dimension: report.dimension };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+function int32IdSet(values: Iterable<number>): Int32Array {
+  const out: number[] = [];
+  for (const v of values) {
+    if (
+      typeof v === "number" &&
+      Number.isInteger(v) &&
+      v >= -2_147_483_648 &&
+      v <= 2_147_483_647
+    ) {
+      out.push(v);
+    }
+  }
+  return Int32Array.from(out);
+}
+
+function runSelectCells(
+  Ctor: SelectCellsCtor,
+  model: MdpaModel,
+  mode: "cells" | "elements" | "delete",
+  payload: {
+    keep?: CellSelection;
+    keepElements?: ReadonlySet<number>;
+    dead?: {
+      Elements?: readonly number[];
+      Conditions?: readonly number[];
+      Geometries?: readonly number[];
+    };
+  }
+): SelectCellsResult {
+  const hasConstraints = model.constraints !== undefined;
+  const handle = new Ctor(
+    JSON.stringify({ nodeCount: model.nodeCount, mode, hasConstraints }),
+    model.nodeIds,
+    model.coords
+  );
+  try {
+    if (hasConstraints) handle.setConstraints(JSON.stringify(model.constraints));
+    if (mode === "cells") {
+      handle.setKeep(0, int32IdSet(payload.keep!.Elements));
+      handle.setKeep(1, int32IdSet(payload.keep!.Conditions));
+      handle.setKeep(2, int32IdSet(payload.keep!.Geometries));
+    } else if (mode === "elements") {
+      handle.setKeep(0, int32IdSet(payload.keepElements!));
+    } else {
+      handle.setDead(0, int32IdSet(payload.dead!.Elements ?? []));
+      handle.setDead(1, int32IdSet(payload.dead!.Conditions ?? []));
+      handle.setDead(2, int32IdSet(payload.dead!.Geometries ?? []));
+    }
+    for (const b of model.blocks) {
+      handle.addBlock(
+        b.kind,
+        b.name,
+        b.vtkCellType === undefined ? -1 : b.vtkCellType,
+        b.count,
+        b.stride,
+        b.entityIds,
+        b.connectivity,
+        b.propertyIds !== undefined,
+        b.propertyIds ?? new Int32Array(0)
+      );
+    }
+    const partIndex = new Map<SubModelPart, number>();
+    const flatParts: SubModelPart[] = [];
+    const walk = (parts: SubModelPart[]): void => {
+      for (const p of parts) {
+        partIndex.set(p, flatParts.length);
+        flatParts.push(p);
+        walk(p.children);
+      }
+    };
+    walk(model.subModelParts);
+    for (const p of flatParts) {
+      handle.addPart(
+        p.nodeIds,
+        p.elementIds,
+        p.conditionIds,
+        p.geometryIds,
+        p.constraintIds
+      );
+    }
+    for (const f of model.fields) {
+      const kind = f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2;
+      handle.addField(
+        kind,
+        f.components,
+        f.ids,
+        f.values,
+        f.fixed !== undefined,
+        f.fixed ?? new Uint8Array(0)
+      );
+    }
+    handle.finish();
+    const report = JSON.parse(handle.resultJson()) as {
+      keptElements: number;
+      keptConditions: number;
+      droppedElements: number;
+      droppedConstraints: number;
+      orphanEarly: boolean;
+      bounds: {
+        min: [number, number, number];
+        max: [number, number, number];
+      } | null;
+      blockCounts: number[];
+      fieldAlive: boolean[];
+      hasConstraintsOut: boolean;
+    };
+    const blocks: EntityBlock[] = [];
+    for (let i = 0; i < model.blocks.length; i++) {
+      const count = report.blockCounts[i] ?? 0;
+      if (count === 0) continue;
+      const b = model.blocks[i];
+      blocks.push({
+        kind: b.kind,
+        name: b.name,
+        vtkCellType: b.vtkCellType,
+        count,
+        stride: b.stride,
+        entityIds: handle.blockEntityIds(i),
+        propertyIds:
+          b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
+        connectivity: handle.blockConnectivity(i),
+      });
+    }
+    const fields: FieldData[] = [];
+    for (let i = 0; i < model.fields.length; i++) {
+      if (!report.fieldAlive[i]) continue;
+      const f = model.fields[i];
+      if (f.kind === "Nodal" && report.orphanEarly) {
+        fields.push(f);
+        continue;
+      }
+      const ids = handle.fieldIds(i);
+      const values = handle.fieldValues(i);
+      const fixed = f.fixed !== undefined ? handle.fieldFixed(i) : undefined;
+      fields.push(
+        carryFieldMeta(f, {
+          kind: f.kind,
+          variable: f.variable,
+          components: f.components,
+          ids,
+          values,
+          fixed,
+        })
+      );
+    }
+    const constraints = report.hasConstraintsOut
+      ? (JSON.parse(handle.constraintsJson()) as ConstraintBlock[])
+      : undefined;
+    const rebuildPart = (p: SubModelPart): SubModelPart => {
+      const idx = partIndex.get(p)!;
+      return {
+        ...p,
+        nodeIds: handle.partNodeIds(idx),
+        elementIds: handle.partElementIds(idx),
+        conditionIds: handle.partConditionIds(idx),
+        geometryIds: handle.partGeometryIds(idx),
+        constraintIds: handle.partConstraintIds(idx),
+        children: p.children.map(rebuildPart),
+      };
+    };
+    const subModelParts = model.subModelParts.map(rebuildPart);
+    let outModel: MdpaModel;
+    if (report.orphanEarly) {
+      outModel = { ...model, blocks, fields, constraints, subModelParts };
+    } else {
+      const nodeIds = handle.nodeIds();
+      outModel = {
+        nodeCount: nodeIds.length,
+        nodeIds,
+        coords: handle.coords(),
+        blocks,
+        subModelParts,
+        meta: model.meta,
+        properties: model.properties,
+        globals: model.globals,
+        constraints,
+        fields,
+        diagnostics: [],
+        is3D: model.is3D,
+        bounds: report.bounds!,
+      };
+    }
+    return {
+      model: outModel,
+      keptElements: report.keptElements,
+      keptConditions: report.keptConditions,
+      droppedElements: report.droppedElements,
+      droppedConstraints: report.droppedConstraints,
+    };
+  } finally {
+    try {
+      handle.free();
+    } catch {
+      /* a trapped handle stays borrowed */
+    }
+  }
+}
+
+/** Selection / deletion core on a `WasmSelectCells` handle (roadmap item 87 follow-up). */
+export function selectCellsKernel(Ctor: SelectCellsCtor): SelectCellsKernel {
+  return {
+    restrictToCells(model, keep) {
+      return runSelectCells(Ctor, model, "cells", { keep });
+    },
+    restrictToElements(model, keepElements) {
+      return runSelectCells(Ctor, model, "elements", { keepElements });
+    },
+    deleteEntities(model, ids) {
+      return runSelectCells(Ctor, model, "delete", { dead: ids });
+    },
+  };
+}
+
+/** SubModelPart subtree deletion on a `WasmDeleteSubModelPart` handle (roadmap item 87 follow-up). */
+export function deleteSubModelPartKernel(
+  Ctor: DeleteSubModelPartCtor
+): DeleteSubModelPartKernel {
+  return {
+    deleteSubModelPart(model: MdpaModel, path: string): DeleteSubModelPartResult {
+      if (!findSubModelPart(model, path)) {
+        return { model, deleted: false };
+      }
+      const hasConstraints = model.constraints !== undefined;
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount, hasConstraints }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        if (hasConstraints) handle.setConstraints(JSON.stringify(model.constraints));
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity,
+            b.propertyIds !== undefined,
+            b.propertyIds ?? new Int32Array(0)
+          );
+        }
+        const partIndex = new Map<SubModelPart, number>();
+        const walk = (parts: SubModelPart[], parentDeleted: boolean): void => {
+          for (const p of parts) {
+            const deleted = parentDeleted || p.path === path;
+            partIndex.set(p, partIndex.size);
+            handle.addPart(
+              p.nodeIds,
+              p.elementIds,
+              p.conditionIds,
+              p.geometryIds,
+              p.constraintIds,
+              deleted
+            );
+            walk(p.children, deleted);
+          }
+        };
+        walk(model.subModelParts, false);
+        for (const f of model.fields) {
+          const kind = f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2;
+          handle.addField(
+            kind,
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          blockModes: number[];
+          blockCounts: number[];
+          fieldChanged: boolean[];
+          orphanEarly: boolean;
+          bounds: {
+            min: [number, number, number];
+            max: [number, number, number];
+          } | null;
+          hasConstraintsOut: boolean;
+        };
+        const blocks: EntityBlock[] = [];
+        for (let i = 0; i < model.blocks.length; i++) {
+          const mode = report.blockModes[i] ?? 2;
+          if (mode === 2) continue;
+          const b = model.blocks[i];
+          if (mode === 0) {
+            blocks.push(b);
+          } else {
+            blocks.push({
+              ...b,
+              count: report.blockCounts[i],
+              entityIds: handle.blockEntityIds(i),
+              propertyIds:
+                b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
+              connectivity: handle.blockConnectivity(i),
+            });
+          }
+        }
+        const fields: FieldData[] = [];
+        for (let i = 0; i < model.fields.length; i++) {
+          const f = model.fields[i];
+          if (f.kind === "Nodal") {
+            if (report.orphanEarly) {
+              fields.push(f);
+            } else {
+              const ids = handle.fieldIds(i);
+              const values = handle.fieldValues(i);
+              const fixed = f.fixed !== undefined ? handle.fieldFixed(i) : undefined;
+              fields.push(
+                carryFieldMeta(f, {
+                  kind: f.kind,
+                  variable: f.variable,
+                  components: f.components,
+                  ids,
+                  values,
+                  fixed,
+                })
+              );
+            }
+          } else if (!report.fieldChanged[i]) {
+            fields.push(f);
+          } else {
+            const ids = handle.fieldIds(i);
+            const values = handle.fieldValues(i);
+            const fixed = f.fixed !== undefined ? handle.fieldFixed(i) : undefined;
+            fields.push(
+              carryFieldMeta(f, {
+                kind: f.kind,
+                variable: f.variable,
+                components: f.components,
+                ids,
+                values,
+                fixed,
+              })
+            );
+          }
+        }
+        const constraints = report.hasConstraintsOut
+          ? (JSON.parse(handle.constraintsJson()) as ConstraintBlock[])
+          : undefined;
+        const rebuildParts = (parts: SubModelPart[]): SubModelPart[] => {
+          const out: SubModelPart[] = [];
+          for (const p of parts) {
+            if (p.path === path) continue;
+            const idx = partIndex.get(p)!;
+            out.push({
+              ...p,
+              constraintIds: handle.partConstraintIds(idx),
+              children: rebuildParts(p.children),
+            });
+          }
+          return out;
+        };
+        const subModelParts = rebuildParts(model.subModelParts);
+        let outModel: MdpaModel;
+        if (report.orphanEarly) {
+          outModel = {
+            ...model,
+            blocks,
+            subModelParts,
+            fields,
+            constraints,
+            diagnostics: [],
+          };
+        } else {
+          const nodeIds = handle.nodeIds();
+          outModel = {
+            nodeCount: nodeIds.length,
+            nodeIds,
+            coords: handle.coords(),
+            blocks,
+            subModelParts,
+            meta: model.meta,
+            properties: model.properties,
+            globals: model.globals,
+            constraints,
+            fields,
+            diagnostics: [],
+            is3D: model.is3D,
+            bounds: report.bounds!,
+          };
+        }
+        return { model: outModel, deleted: true };
       } finally {
         try {
           handle.free();

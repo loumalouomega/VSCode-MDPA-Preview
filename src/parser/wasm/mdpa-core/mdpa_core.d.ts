@@ -79,6 +79,28 @@ export class WasmCropMesh {
     setConstraints(json: string): void;
 }
 
+export class WasmDeleteSubModelPart {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[], deleted: boolean): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -638,6 +660,34 @@ export class WasmSectionResultant {
     finish(): void;
     constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], f_ids: Int32Array | number[], f_values: Float64Array | number[], m_ids: Int32Array | number[], m_values: Float64Array | number[]);
     resultJson(): string;
+}
+
+export class WasmSelectCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, _name: string, _vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+    setDead(kind: number, ids: Int32Array | number[]): void;
+    setKeep(kind: number, ids: Int32Array | number[]): void;
 }
 
 export class WasmSimplexify {

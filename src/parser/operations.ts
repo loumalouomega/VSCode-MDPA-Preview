@@ -25,7 +25,7 @@ import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } fr
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
 import { skinDistanceSurface } from "./extractSkin";
-import { deleteSubModelPart } from "./deleteSubModelPart";
+import { deleteSubModelPart } from "./deleteSubModelPartHost";
 import {
   remeshModel,
   levelsetModel,
@@ -51,7 +51,7 @@ import { setElementRadius, RadiusMode } from "./setElementRadius";
 import { assignProperty, cloneProperty, createProperty, deleteProperty, setProperty } from "./propertyOps";
 import { SelectionSeed, ENTITY_KINDS, entityUniverses, resolveSeed } from "./selectionCore";
 import { PropertyValue } from "./propertiesParser";
-import { deleteEntities } from "./selectCells";
+import { deleteEntities } from "./selectCellsHost";
 import { smoothModel, SmoothMethod, SmoothParams } from "./smoothMesh";
 import { reorderModel, ReorderMethod, REORDER_METHODS } from "./reorderMesh";
 import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partitionMesh";

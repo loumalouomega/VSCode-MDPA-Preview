@@ -269,6 +269,97 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmDeleteSubModelPartHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array,
+    deleted: boolean
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmSelectCellsHandle {
+  setConstraints(json: string): void;
+  setKeep(kind: number, ids: Int32Array): void;
+  setDead(kind: number, ids: Int32Array): void;
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
 interface WasmCropMeshHandle {
   setConstraints(json: string): void;
   addBlock(
@@ -815,6 +906,18 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** SubModelPart subtree deletion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDeleteSubModelPart?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmDeleteSubModelPartHandle;
+  /** Explicit selection / element-derived / entity-deletion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSelectCells?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmSelectCellsHandle;
   /** Crop-to-region + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
   WasmCropMesh?: new (
     metaJson: string,

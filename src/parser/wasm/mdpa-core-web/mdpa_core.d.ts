@@ -79,6 +79,28 @@ export class WasmCropMesh {
     setConstraints(json: string): void;
 }
 
+export class WasmDeleteSubModelPart {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[], deleted: boolean): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -640,6 +662,34 @@ export class WasmSectionResultant {
     resultJson(): string;
 }
 
+export class WasmSelectCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, _name: string, _vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+    setDead(kind: number, ids: Int32Array | number[]): void;
+    setKeep(kind: number, ids: Int32Array | number[]): void;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;
@@ -880,6 +930,7 @@ export interface InitOutput {
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
@@ -915,6 +966,7 @@ export interface InitOutput {
     readonly __wbg_wasmrenumber_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
+    readonly __wbg_wasmselectcells_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
@@ -983,6 +1035,23 @@ export interface InitOutput {
     readonly wasmcropmesh_partNodeIds: (a: number, b: number) => any;
     readonly wasmcropmesh_resultJson: (a: number) => [number, number];
     readonly wasmcropmesh_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmdeletesubmodelpart_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmdeletesubmodelpart_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmdeletesubmodelpart_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmdeletesubmodelpart_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_constraintsJson: (a: number) => [number, number];
+    readonly wasmdeletesubmodelpart_coords: (a: number) => any;
+    readonly wasmdeletesubmodelpart_fieldFixed: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_fieldIds: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_fieldValues: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_finish: (a: number) => void;
+    readonly wasmdeletesubmodelpart_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmdeletesubmodelpart_nodeIds: (a: number) => any;
+    readonly wasmdeletesubmodelpart_partConstraintIds: (a: number, b: number) => any;
+    readonly wasmdeletesubmodelpart_resultJson: (a: number) => [number, number];
+    readonly wasmdeletesubmodelpart_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
     readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
     readonly wasmdisplaybuilder_finish: (a: number) => void;
@@ -1286,6 +1355,29 @@ export interface InitOutput {
     readonly wasmsectionresultant_finish: (a: number) => void;
     readonly wasmsectionresultant_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number];
     readonly wasmsectionresultant_resultJson: (a: number) => [number, number];
+    readonly wasmselectcells_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly wasmselectcells_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmselectcells_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmselectcells_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmselectcells_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmselectcells_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmselectcells_constraintsJson: (a: number) => [number, number];
+    readonly wasmselectcells_coords: (a: number) => any;
+    readonly wasmselectcells_fieldFixed: (a: number, b: number) => any;
+    readonly wasmselectcells_fieldIds: (a: number, b: number) => any;
+    readonly wasmselectcells_fieldValues: (a: number, b: number) => any;
+    readonly wasmselectcells_finish: (a: number) => void;
+    readonly wasmselectcells_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmselectcells_nodeIds: (a: number) => any;
+    readonly wasmselectcells_partConditionIds: (a: number, b: number) => any;
+    readonly wasmselectcells_partConstraintIds: (a: number, b: number) => any;
+    readonly wasmselectcells_partElementIds: (a: number, b: number) => any;
+    readonly wasmselectcells_partGeometryIds: (a: number, b: number) => any;
+    readonly wasmselectcells_partNodeIds: (a: number, b: number) => any;
+    readonly wasmselectcells_resultJson: (a: number) => [number, number];
+    readonly wasmselectcells_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmselectcells_setDead: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmselectcells_setKeep: (a: number, b: number, c: number, d: number) => void;
     readonly wasmsimplexify_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmsimplexify_blockConnectivity: (a: number, b: number) => any;
     readonly wasmsimplexify_blockEntityIds: (a: number, b: number) => any;
