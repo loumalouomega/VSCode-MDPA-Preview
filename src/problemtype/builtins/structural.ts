@@ -179,6 +179,9 @@ const IMPLICIT = { field: "timeIntegration", equals: "implicit" };
 const EXPLICIT = { field: "timeIntegration", equals: "explicit" };
 const NOT_EIGEN = { field: "solverType", oneOf: ["static", "dynamic"] as JsonValue[] };
 const STATIC_DYNAMIC_HARMONIC = { field: "solverType", oneOf: ["static", "dynamic", "harmonic_analysis"] as JsonValue[] };
+// Modal harmonic base excitation reads its damping off the material Properties, so
+// the same Rayleigh α/β fields (and the helper group) also serve harmonic analysis.
+const RAYLEIGH_DAMPING = { field: "solverType", oneOf: ["dynamic", "harmonic_analysis"] as JsonValue[] };
 const RESIDUAL = { field: "convergenceCriterion", oneOf: ["residual_criterion", "and_criterion", "or_criterion"] as JsonValue[] };
 const DISPLACEMENT = { field: "convergenceCriterion", oneOf: ["displacement_criterion", "and_criterion", "or_criterion"] as JsonValue[] };
 
@@ -475,8 +478,8 @@ export const structural = defineProblemtype(
           { id: "maxIteration", label: "Max iterations", type: "int", default: 10, min: 1, group: "nonlinear", visibleWhen: NONLINEAR },
           { id: "lineSearch", label: "Line search", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
           { id: "useOldStiffness", label: "Use old stiffness in first iteration", type: "bool", default: false, group: "nonlinear", visibleWhen: NONLINEAR },
-          { id: "rayleighAlpha", label: "Rayleigh α (mass)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: DYNAMIC },
-          { id: "rayleighBeta", label: "Rayleigh β (stiffness)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: DYNAMIC },
+          { id: "rayleighAlpha", label: "Rayleigh α (mass)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
+          { id: "rayleighBeta", label: "Rayleigh β (stiffness)", type: "number", default: 0, min: 0, group: "dynamic", visibleWhen: RAYLEIGH_DAMPING },
           { id: "eigenCount", label: "Number of eigenvalues", type: "int", default: 5, min: 1, group: "eigen", visibleWhen: EIGEN },
           { id: "eigenMaxIteration", label: "Max iterations", type: "int", default: 1000, min: 1, group: "eigen", visibleWhen: EIGEN },
           { id: "eigenTolerance", label: "Tolerance", type: "number", default: 1e-6, min: 0, group: "eigen", visibleWhen: EIGEN },

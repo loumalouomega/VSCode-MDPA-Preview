@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { parseMdpa } from "../parser/mdpaParser";
 import { structural } from "../problemtype/builtins/structural";
 import { defaultCaseState } from "../problemtype/api";
+import { isFieldVisible } from "../problemtype/layout";
 import { planCaseMesh } from "../problemtype/caseMesh";
 import { generateCase as genCase } from "../problemtype/generate";
 import { emitDiscreteConditions } from "../problemtype/emitDiscreteConditions";
@@ -124,6 +125,20 @@ test("base excitation refuses without harmonic analysis, damping, or a valid ran
     { conditionId: "baseExcitation", smpPath: "Parts", values: { axis: "z", amplitude: 1, frequencyMin: 10, frequencyMax: 5, frequencyPoints: 5 } },
   ]);
   await assert.rejects(() => genCase(structural as never, model, badRange, "case"), /frequency range/);
+});
+
+test("Rayleigh damping fields are visible for harmonic analysis as well as dynamic", () => {
+  const problem = structural.decl.sections.find((s) => s.id === "problem")!;
+  const alpha = problem.fields.find((f) => f.id === "rayleighAlpha")!;
+  const beta = problem.fields.find((f) => f.id === "rayleighBeta")!;
+  for (const solverType of ["dynamic", "harmonic_analysis"]) {
+    assert.equal(isFieldVisible(alpha, { solverType }), true, `${solverType} alpha`);
+    assert.equal(isFieldVisible(beta, { solverType }), true, `${solverType} beta`);
+  }
+  for (const solverType of ["static", "eigen_value"]) {
+    assert.equal(isFieldVisible(alpha, { solverType }), false, `${solverType} alpha`);
+    assert.equal(isFieldVisible(beta, { solverType }), false, `${solverType} beta`);
+  }
 });
 
 test("planCaseMesh forces a case copy carrying the base-excitation sibling", () => {
