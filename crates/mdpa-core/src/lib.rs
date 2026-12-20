@@ -12,6 +12,7 @@ pub mod beam_sections;
 pub mod time_extrude;
 pub mod image_lattice;
 pub mod feature_normals;
+pub mod shell_cells;
 pub mod ale_quality;
 pub mod apply_displacement;
 pub mod boundary_flux;

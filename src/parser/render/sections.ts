@@ -168,7 +168,54 @@ export function newellNormal(coords: Array<readonly [number, number, number]>): 
  * approximation; writers and ids are untouched). Cells with a missing node or
  * a degenerate (zero-area) winding are skipped and counted.
  */
-export function shellCells(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
+export interface ShellBlockPlan {
+  block: EntityBlock;
+  corners: 3 | 4;
+}
+
+export interface ShellCellsKernel {
+  compute(
+    model: MdpaModel,
+    blocks: readonly ShellBlockPlan[],
+    sections: ReadonlyMap<number, { thickness: number; offset: number }>
+  ): { cells: ShellCell[]; skipped: number };
+}
+
+function shellPropertySections(
+  model: MdpaModel
+): Map<number, { thickness: number; offset: number }> {
+  const byProperty = new Map<number, { thickness: number; offset: number }>();
+  for (const set of model.properties ?? []) {
+    const t = propertyNumber(set, "THICKNESS");
+    if (t !== undefined && Number.isFinite(t) && t > 0) {
+      const o = propertyNumber(set, "SHELL_OFFSET") ?? 0;
+      byProperty.set(set.id, { thickness: t, offset: Number.isFinite(o) ? o : 0 });
+    }
+  }
+  return byProperty;
+}
+
+export function shellCells(
+  model: MdpaModel,
+  kernel?: ShellCellsKernel
+): { cells: ShellCell[]; skipped: number } {
+  if (!kernel) return shellCellsTs(model);
+  if (model.nodeIds.length < model.nodeCount || model.coords.length < model.nodeCount * 3) {
+    return shellCellsTs(model);
+  }
+  const plans: ShellBlockPlan[] = [];
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements") continue;
+    const corners = shellCorners(block);
+    if (corners === undefined) continue;
+    if (!block.entityIds || block.entityIds.length < block.count) return shellCellsTs(model);
+    plans.push({ block, corners });
+  }
+  return kernel.compute(model, plans, shellPropertySections(model));
+}
+
+/** Pure TypeScript oracle/fallback for `shellCells`. */
+export function shellCellsTs(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
   const index = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) index.set(model.nodeIds[i], i);
   const byProperty = new Map<number, { thickness: number; offset: number }>();

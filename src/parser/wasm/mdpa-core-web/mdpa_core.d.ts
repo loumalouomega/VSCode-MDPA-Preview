@@ -1037,6 +1037,22 @@ export class WasmSetElementRadius {
     values(): Float64Array;
 }
 
+export class WasmShellCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_ordinal: number, count: number, stride: number, corner_count: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, thickness: number, offset: number): void;
+    blockOrdinals(): Uint32Array;
+    cellIndices(): Uint32Array;
+    corners(): Int32Array;
+    entityIds(): Int32Array;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    normals(): Float64Array;
+    offsets(): Float64Array;
+    skipped(): number;
+    thicknesses(): Float64Array;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;
@@ -1424,6 +1440,7 @@ export interface InitOutput {
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmselectcells_free: (a: number, b: number) => void;
     readonly __wbg_wasmsetelementradius_free: (a: number, b: number) => void;
+    readonly __wbg_wasmshellcells_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
@@ -2055,6 +2072,17 @@ export interface InitOutput {
     readonly wasmsetelementradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly wasmsetelementradius_resultJson: (a: number) => [number, number];
     readonly wasmsetelementradius_values: (a: number) => any;
+    readonly wasmshellcells_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmshellcells_addProperty: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmshellcells_blockOrdinals: (a: number) => any;
+    readonly wasmshellcells_cellIndices: (a: number) => any;
+    readonly wasmshellcells_corners: (a: number) => any;
+    readonly wasmshellcells_entityIds: (a: number) => any;
+    readonly wasmshellcells_new: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly wasmshellcells_normals: (a: number) => any;
+    readonly wasmshellcells_offsets: (a: number) => any;
+    readonly wasmshellcells_skipped: (a: number) => number;
+    readonly wasmshellcells_thicknesses: (a: number) => any;
     readonly wasmsimplexify_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmsimplexify_blockConnectivity: (a: number, b: number) => any;
     readonly wasmsimplexify_blockEntityIds: (a: number, b: number) => any;

@@ -1037,6 +1037,22 @@ export class WasmSetElementRadius {
     values(): Float64Array;
 }
 
+export class WasmShellCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_ordinal: number, count: number, stride: number, corner_count: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, thickness: number, offset: number): void;
+    blockOrdinals(): Uint32Array;
+    cellIndices(): Uint32Array;
+    corners(): Int32Array;
+    entityIds(): Int32Array;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    normals(): Float64Array;
+    offsets(): Float64Array;
+    skipped(): number;
+    thicknesses(): Float64Array;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;

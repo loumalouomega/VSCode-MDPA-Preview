@@ -8671,6 +8671,139 @@ export class WasmSetElementRadius {
 }
 if (Symbol.dispose) WasmSetElementRadius.prototype[Symbol.dispose] = WasmSetElementRadius.prototype.free;
 
+export class WasmShellCells {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmShellCellsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmshellcells_free(ptr, 0);
+    }
+    /**
+     * @param {number} block_ordinal
+     * @param {number} count
+     * @param {number} stride
+     * @param {number} corner_count
+     * @param {Int32Array | number[]} entity_ids
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(block_ordinal, count, stride, corner_count, entity_ids, has_property_ids, connectivity, property_ids) {
+        const val4 = +block_ordinal;
+        const val5 = +count;
+        const val6 = +stride;
+        const val7 = +corner_count;
+        const val8 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmshellcells_addBlock(this.__wbg_ptr, val4, val5, val6, val7, ptr0, len0, val8, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} id
+     * @param {number} thickness
+     * @param {number} offset
+     */
+    addProperty(id, thickness, offset) {
+        wasm.wasmshellcells_addProperty(this.__wbg_ptr, id, thickness, offset);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    blockOrdinals() {
+        const ret = wasm.wasmshellcells_blockOrdinals(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    cellIndices() {
+        const ret = wasm.wasmshellcells_cellIndices(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    corners() {
+        const ret = wasm.wasmshellcells_corners(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    entityIds() {
+        const ret = wasm.wasmshellcells_entityIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(node_count, node_ids, coords) {
+        const val3 = +node_count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmshellcells_new(val3, ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmShellCellsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    normals() {
+        const ret = wasm.wasmshellcells_normals(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    offsets() {
+        const ret = wasm.wasmshellcells_offsets(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    skipped() {
+        const ret = wasm.wasmshellcells_skipped(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    thicknesses() {
+        const ret = wasm.wasmshellcells_thicknesses(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmShellCells.prototype[Symbol.dispose] = WasmShellCells.prototype.free;
+
 export class WasmSimplexify {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -11237,6 +11370,9 @@ const WasmSelectCellsFinalization = (typeof FinalizationRegistry === 'undefined'
 const WasmSetElementRadiusFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsetelementradius_free(ptr, 1));
+const WasmShellCellsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmshellcells_free(ptr, 1));
 const WasmSimplexifyFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsimplexify_free(ptr, 1));

@@ -462,6 +462,29 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmShellCellsHandle {
+  addProperty(id: number, thickness: number, offset: number): void;
+  addBlock(
+    blockOrdinal: number,
+    count: number,
+    stride: number,
+    cornerCount: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  blockOrdinals(): Uint32Array;
+  cellIndices(): Uint32Array;
+  entityIds(): Int32Array;
+  corners(): Int32Array;
+  normals(): Float64Array;
+  thicknesses(): Float64Array;
+  offsets(): Float64Array;
+  skipped(): number;
+  free(): void;
+}
+
 interface WasmFeatureNormalsHandle {
   ok(): boolean;
   points(): Float32Array;
@@ -1485,6 +1508,12 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Shell surface cell extractor (roadmap item 87 follow-up); absent in older builds. */
+  WasmShellCells?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmShellCellsHandle;
   /** Feature-angle smooth-shading normal splitter (roadmap item 87 follow-up); absent in older builds. */
   WasmFeatureNormals?: new (
     points: Float32Array,

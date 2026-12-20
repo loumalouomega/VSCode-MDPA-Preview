@@ -216,7 +216,7 @@ import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
-import type { BeamDrawingKernel, BeamLocalAxesKernel } from "./render/sections";
+import type { BeamDrawingKernel, BeamLocalAxesKernel, ShellCellsKernel } from "./render/sections";
 import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
 import { computeFeatureNormalsTs } from "./render/featureNormals";
 import type { FeatureNormalsKernel } from "./render/featureNormals";
@@ -272,6 +272,7 @@ export type BeamSegmentsCtor = NonNullable<MdpaWasmModule["WasmBeamSegments"]>;
 export type BeamDrawingCtor = NonNullable<MdpaWasmModule["WasmBeamDrawing"]>;
 export type DetectLatticeCtor = NonNullable<MdpaWasmModule["WasmDetectLattice"]>;
 export type FeatureNormalsCtor = NonNullable<MdpaWasmModule["WasmFeatureNormals"]>;
+export type ShellCellsCtor = NonNullable<MdpaWasmModule["WasmShellCells"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -5823,6 +5824,66 @@ export function featureNormalsKernel(Ctor: FeatureNormalsCtor): FeatureNormalsKe
           pointSource: handle.pointSource(),
           splitCount: handle.splitCount(),
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Shell surface cell extraction on a `WasmShellCells` handle (roadmap item 87 follow-up). */
+export function shellCellsKernel(Ctor: ShellCellsCtor): ShellCellsKernel {
+  const emptyI32 = new Int32Array(0);
+  return {
+    compute(model, blocks, sections) {
+      const handle = new Ctor(model.nodeCount, model.nodeIds, model.coords);
+      try {
+        for (const [id, section] of sections) {
+          handle.addProperty(id, section.thickness, section.offset);
+        }
+        for (let bi = 0; bi < blocks.length; bi++) {
+          const plan = blocks[bi];
+          const b = plan.block;
+          handle.addBlock(
+            bi,
+            b.count,
+            b.stride,
+            plan.corners,
+            b.entityIds,
+            b.propertyIds !== undefined,
+            b.connectivity,
+            b.propertyIds ?? emptyI32
+          );
+        }
+        const blockOrdinals = handle.blockOrdinals();
+        const cellIndices = handle.cellIndices();
+        const entityIds = handle.entityIds();
+        const corners = handle.corners();
+        const normals = handle.normals();
+        const thicknesses = handle.thicknesses();
+        const offsets = handle.offsets();
+        const n = thicknesses.length;
+        const cells = new Array(n);
+        for (let i = 0; i < n; i++) {
+          const plan = blocks[blockOrdinals[i]];
+          const cornerCount = plan.corners;
+          const cellCorners = new Array(cornerCount);
+          for (let k = 0; k < cornerCount; k++) cellCorners[k] = corners[i * 4 + k];
+          cells[i] = {
+            block: plan.block,
+            index: cellIndices[i],
+            entityId: entityIds[i],
+            corners: cellCorners,
+            normal: [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]],
+            thickness: thicknesses[i],
+            offset: offsets[i],
+          };
+        }
+        return { cells, skipped: handle.skipped() };
       } finally {
         try {
           handle.free();

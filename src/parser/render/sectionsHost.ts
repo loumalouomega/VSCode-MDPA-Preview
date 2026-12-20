@@ -5,7 +5,7 @@
  * Custom `coordOf` callbacks (deformed-warp geometry) stay on the TS path.
  */
 import { loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
-import { beamDrawingKernel, beamLocalAxesKernel } from "../geomKernels";
+import { beamDrawingKernel, beamLocalAxesKernel, shellCellsKernel } from "../geomKernels";
 import {
   beamLocalAxes as beamLocalAxesWithKernel,
   beamLocalAxesTs,
@@ -17,11 +17,16 @@ import {
   type BeamDrawingOptions,
   type BeamLocalAxesKernel,
   type BeamLocalAxesResult,
+  shellCells as shellCellsWithKernel,
+  shellCellsTs,
   type BeamProfile,
+  type ShellBlockPlan,
+  type ShellCell,
+  type ShellCellsKernel,
 } from "./sections";
 import type { MdpaModel } from "../types";
 
-export { beamLocalAxesTs, buildBeamDrawingTs };
+export { beamLocalAxesTs, buildBeamDrawingTs, shellCellsTs };
 export type {
   BeamAxesOptions,
   BeamDrawing,
@@ -30,6 +35,9 @@ export type {
   BeamLocalAxesKernel,
   BeamLocalAxesResult,
   BeamProfile,
+  ShellBlockPlan,
+  ShellCell,
+  ShellCellsKernel,
 };
 
 export function buildBeamDrawing(
@@ -55,5 +63,14 @@ export function beamLocalAxes(
   return wasmOrFallback(
     () => beamLocalAxesWithKernel(model, opts, beamLocalAxesKernel(Ctor)),
     () => beamLocalAxesTs(model, opts)
+  );
+}
+
+export function shellCells(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
+  const Ctor = loadMdpaWasm()?.WasmShellCells;
+  if (!Ctor) return shellCellsTs(model);
+  return wasmOrFallback(
+    () => shellCellsWithKernel(model, shellCellsKernel(Ctor)),
+    () => shellCellsTs(model)
   );
 }
