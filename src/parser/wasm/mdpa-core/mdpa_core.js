@@ -2775,6 +2775,14 @@ class WasmMergeMesh {
         wasm.wasmmergemesh_addBaseField(this.__wbg_ptr, ptr0, len0, ptr1, len1, val4, ptr2, len2);
     }
     /**
+     * @param {Int32Array | number[]} ids
+     */
+    addGroupConstraintIds(ids) {
+        const ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmmergemesh_addGroupConstraintIds(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @param {number} kind
      * @param {Int32Array | number[]} entity_ids
      * @param {Int32Array | number[]} connectivity
@@ -2868,6 +2876,12 @@ class WasmMergeMesh {
         return ret;
     }
     /**
+     * @param {boolean} enabled
+     */
+    enableGroupUnion(enabled) {
+        wasm.wasmmergemesh_enableGroupUnion(this.__wbg_ptr, enabled);
+    }
+    /**
      * @param {number} index
      * @returns {Uint8Array}
      */
@@ -2901,6 +2915,28 @@ class WasmMergeMesh {
     }
     finish() {
         wasm.wasmmergemesh_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    groupConstraintIds() {
+        const ret = wasm.wasmmergemesh_groupConstraintIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} kind
+     * @returns {Int32Array}
+     */
+    groupKindIds(kind) {
+        const ret = wasm.wasmmergemesh_groupKindIds(this.__wbg_ptr, kind);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    groupNodeIds() {
+        const ret = wasm.wasmmergemesh_groupNodeIds(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @returns {Int32Array}

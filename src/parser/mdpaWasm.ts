@@ -305,6 +305,8 @@ interface WasmMergeMeshHandle {
   ): void;
   beginSource(nodeIds: Int32Array, coords: Float32Array): void;
   sourceNodeOffset(): number;
+  enableGroupUnion(enabled: boolean): void;
+  addGroupConstraintIds(ids: Int32Array): void;
   setPropertyMap(from: Int32Array, to: Int32Array): void;
   addSourceBlock(
     kind: number,
@@ -319,6 +321,9 @@ interface WasmMergeMeshHandle {
   sourceUnmappedPropertyIds(): Int32Array;
   sourceNodeIds(): Int32Array;
   sourceKindIds(kind: number): Int32Array;
+  groupNodeIds(): Int32Array;
+  groupKindIds(kind: number): Int32Array;
+  groupConstraintIds(): Int32Array;
   addSourceField(
     kind: number,
     ids: Int32Array,

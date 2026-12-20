@@ -664,3 +664,106 @@ test("mergeMesh WASM matches TS for empty-source early returns and grouped sourc
   assert.deepEqual(Array.from(group.conditionIds), [1]);
   assert.deepEqual(Array.from(group.constraintIds), []);
 });
+
+test("mergeMesh WASM grouped union matches TS for signed ids, duplicates and every wrapper id space", opts, () => {
+  const emptyBase = model({ coords: [] });
+  const s1 = model({
+    coords: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    nodeIds: [-2, 0, 3],
+    blocks: [
+      block(
+        "Elements",
+        "Tri",
+        5,
+        3,
+        [-2, 0, 3, 0, 3, -2],
+        [-1, 2]
+      ),
+      block("Conditions", "Line", 3, 2, [-2, 0, 0, 3], [-3, 1]),
+      block("Geometries", "Point", 1, 1, [3, 0], [5, 2]),
+    ],
+    fields: [
+      {
+        kind: "Nodal",
+        variable: "T",
+        components: 1,
+        ids: Int32Array.from([-2, 0, 3]),
+        values: Float64Array.from([1, 2, 3]),
+      },
+    ],
+    constraints: [
+      {
+        name: "LinearMasterSlaveConstraint",
+        variables: ["DISPLACEMENT_X"],
+        rows: [
+          {
+            kind: "linear",
+            id: 0,
+            constant: 0,
+            weights: [1],
+            slaveIds: [-2],
+            masterIds: [0],
+          },
+        ],
+      },
+    ],
+  });
+  const s2 = model({
+    coords: [2, 0, 0, 3, 0, 0, 2, 1, 0],
+    nodeIds: [-5, 0, 2],
+    blocks: [
+      block(
+        "Elements",
+        "Tri",
+        5,
+        3,
+        [-5, 0, 2, 0, 2, -5],
+        [-3, 2]
+      ),
+      block("Conditions", "Line", 3, 2, [-5, 0], [-2]),
+      block("Geometries", "Point", 1, 1, [2], [0]),
+    ],
+    fields: [
+      {
+        kind: "Nodal",
+        variable: "T",
+        components: 1,
+        ids: Int32Array.from([-5, 0, 2]),
+        values: Float64Array.from([4, 5, 6]),
+      },
+    ],
+    constraints: [
+      {
+        name: "LinearMasterSlaveConstraint",
+        variables: ["DISPLACEMENT_X"],
+        rows: [
+          {
+            kind: "linear",
+            id: 0,
+            constant: 0,
+            weights: [1],
+            slaveIds: [-5],
+            masterIds: [2],
+          },
+        ],
+      },
+    ],
+  });
+  const got = checkMany(
+    emptyBase,
+    [
+      { model: s1, name: "a" },
+      { model: s2, name: "b" },
+    ],
+    { name: "Group" }
+  );
+  assert.deepEqual(got.wrapperPaths, ["Group/a", "Group/b"]);
+  const group = got.model.subModelParts[0];
+  assert.equal(group.path, "Group");
+  assert.deepEqual(Array.from(group.nodeIds), [-2, 0, 3, 5]);
+  assert.deepEqual(Array.from(group.elementIds), [-1, 2, 4]);
+  assert.deepEqual(Array.from(group.conditionIds), [-3, -1, 1]);
+  assert.deepEqual(Array.from(group.geometryIds), [2, 5]);
+  assert.deepEqual(Array.from(group.constraintIds), [0]);
+  assert.deepEqual(Array.from(got.model.fields[0].ids), [-2, 0, 3, -2, 3, 5]);
+});

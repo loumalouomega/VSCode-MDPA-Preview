@@ -3804,15 +3804,6 @@ function mergeMeshUniqueFieldName(
   }
 }
 
-function mergeMeshUnionIds(
-  parts: SubModelPart[],
-  pick: (p: SubModelPart) => Int32Array
-): Int32Array {
-  const set = new Set<number>();
-  for (const p of parts) for (const id of pick(p)) set.add(id);
-  return Int32Array.from([...set].sort((a, b) => a - b));
-}
-
 function mergeMeshStripWrapperPrefix(
   part: SubModelPart,
   wrapperName: string
@@ -3916,6 +3907,7 @@ export function mergeMeshKernel(Ctor: MergeMeshCtor): MergeMeshKernel {
           : "";
         const childTaken = grouped ? new Set<string>() : taken;
         const wrappers: SubModelPart[] = [];
+        if (grouped) handle.enableGroupUnion(true);
 
         for (const source of usable) {
           const other = source.model;
@@ -4070,6 +4062,7 @@ export function mergeMeshKernel(Ctor: MergeMeshCtor): MergeMeshKernel {
           const incomingConstraintIds = Int32Array.from(
             definedConstraintIds(incomingConstraints)
           );
+          if (grouped) handle.addGroupConstraintIds(incomingConstraintIds);
 
           const offsetPartTree = (part: SubModelPart): SubModelPart => {
             handle.offsetPart(
@@ -4178,11 +4171,11 @@ export function mergeMeshKernel(Ctor: MergeMeshCtor): MergeMeshKernel {
             {
               name: params.name as string,
               path: groupPath,
-              nodeIds: mergeMeshUnionIds(wrappers, (p) => p.nodeIds),
-              elementIds: mergeMeshUnionIds(wrappers, (p) => p.elementIds),
-              conditionIds: mergeMeshUnionIds(wrappers, (p) => p.conditionIds),
-              geometryIds: mergeMeshUnionIds(wrappers, (p) => p.geometryIds),
-              constraintIds: mergeMeshUnionIds(wrappers, (p) => p.constraintIds),
+              nodeIds: handle.groupNodeIds(),
+              elementIds: handle.groupKindIds(0),
+              conditionIds: handle.groupKindIds(1),
+              geometryIds: handle.groupKindIds(2),
+              constraintIds: handle.groupConstraintIds(),
               children: wrappers,
             },
           ];

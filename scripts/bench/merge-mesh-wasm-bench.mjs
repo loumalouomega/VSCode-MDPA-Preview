@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const { mergeModels } = require(path.join(root, "out/parser/mergeMeshHost.js"));
-const { mergeModelsTs } = require(path.join(root, "out/parser/mergeMesh.js"));
+const { mergeModels, mergeManyModels } = require(path.join(root, "out/parser/mergeMeshHost.js"));
+const { mergeModelsTs, mergeManyModelsTs } = require(path.join(root, "out/parser/mergeMesh.js"));
 const wasm = require(path.join(root, "out/parser/mdpaWasm.js"));
 if (!wasm.loadMdpaWasm()?.WasmMergeMesh) {
   console.error("mdpa-core WASM (with WasmMergeMesh) is not built: npm run build:mdpa-wasm");
@@ -111,6 +111,51 @@ const summary = (r) => ({
 
 const [tWasm, rWasm] = run(() => mergeModels(base, other, { weld: false }));
 const [tTs, rTs] = run(() => mergeModelsTs(base, other, { weld: false }));
+
+// Grouped N-ary merge: exercises the Rust-side union of every wrapper id space.
+const emptyBase = {
+  nodeCount: 0,
+  nodeIds: new Int32Array(0),
+  coords: new Float32Array(0),
+  blocks: [],
+  subModelParts: [],
+  meta: [],
+  fields: [],
+  diagnostics: [],
+  is3D: true,
+  bounds: { min: [0, 0, 0], max: [0, 0, 0] },
+};
+const groupA = grid(43);
+const groupB = grid(43);
+const groupSources = [{ model: groupA, name: "a" }, { model: groupB, name: "b" }];
+const groupedRun = (f) => {
+  f();
+  const times = [];
+  let result;
+  for (let i = 0; i < 3; i++) {
+    const t = performance.now();
+    result = f();
+    times.push(performance.now() - t);
+  }
+  return [med(times), result];
+};
+const groupedSummary = (r) => ({
+  nodes: r.model.nodeCount,
+  cells: r.model.blocks.reduce((sum, b) => sum + b.count, 0),
+  wrapperPaths: r.wrapperPaths,
+  groupNodes: r.model.subModelParts[0]?.nodeIds.length,
+  groupElements: r.model.subModelParts[0]?.elementIds.length,
+  groupLastNode: r.model.subModelParts[0]?.nodeIds.at(-1),
+  groupLastElement: r.model.subModelParts[0]?.elementIds.at(-1),
+  lastConn: r.model.blocks.at(-1)?.connectivity.at(-1),
+  bounds: r.model.bounds,
+});
+const [gWasm, rgWasm] = groupedRun(() =>
+  mergeManyModels(emptyBase, groupSources, { name: "Group", weld: false })
+);
+const [gTs, rgTs] = groupedRun(() =>
+  mergeManyModelsTs(emptyBase, groupSources, { name: "Group", weld: false })
+);
 console.log(JSON.stringify({
   cells: base.blocks[0].count * 2,
   nodes: base.nodeCount * 2,
@@ -119,4 +164,13 @@ console.log(JSON.stringify({
   tsMs: Math.round(tTs),
   wasmMs: Math.round(tWasm),
   speedup: +(tTs / tWasm).toFixed(2),
+  grouped: {
+    cells: groupA.blocks[0].count * 2,
+    nodes: groupA.nodeCount * 2,
+    wasm: groupedSummary(rgWasm),
+    ts: groupedSummary(rgTs),
+    tsMs: Math.round(gTs),
+    wasmMs: Math.round(gWasm),
+    speedup: +(gTs / gWasm).toFixed(2),
+  },
 }, null, 2));

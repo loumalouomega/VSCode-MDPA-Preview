@@ -79,6 +79,10 @@ pub struct WasmMergeMesh {
     last_part_geometry_ids: Vec<i32>,
     last_part_constraint_ids: Vec<i32>,
     fields: Vec<MergeField>,
+    group_union_enabled: bool,
+    group_union_nodes: FxHashSet<i32>,
+    group_union_kinds: [FxHashSet<i32>; 3],
+    group_union_constraints: FxHashSet<i32>,
     finished: bool,
     bounds_min: [f64; 3],
     bounds_max: [f64; 3],
@@ -109,6 +113,10 @@ impl WasmMergeMesh {
             last_part_geometry_ids: Vec::new(),
             last_part_constraint_ids: Vec::new(),
             fields: Vec::new(),
+            group_union_enabled: false,
+            group_union_nodes: FxHashSet::default(),
+            group_union_kinds: std::array::from_fn(|_| FxHashSet::default()),
+            group_union_constraints: FxHashSet::default(),
             finished: false,
             bounds_min: [f64::INFINITY; 3],
             bounds_max: [f64::NEG_INFINITY; 3],
@@ -152,6 +160,9 @@ impl WasmMergeMesh {
             if v > self.node_max {
                 self.node_max = v;
             }
+            if self.group_union_enabled {
+                self.group_union_nodes.insert(v);
+            }
         }
         self.coords.extend_from_slice(coords);
         self.source_wrapper_kind_ids = std::array::from_fn(|_| Vec::new());
@@ -162,6 +173,27 @@ impl WasmMergeMesh {
     #[wasm_bindgen(js_name = sourceNodeOffset)]
     pub fn source_node_offset(&self) -> i32 {
         self.source_node_offset
+    }
+
+    #[wasm_bindgen(js_name = enableGroupUnion)]
+    pub fn enable_group_union(&mut self, enabled: bool) {
+        self.group_union_enabled = enabled;
+        if enabled {
+            self.group_union_nodes.clear();
+            for set in &mut self.group_union_kinds {
+                set.clear();
+            }
+            self.group_union_constraints.clear();
+        }
+    }
+
+    #[wasm_bindgen(js_name = addGroupConstraintIds)]
+    pub fn add_group_constraint_ids(&mut self, ids: &[i32]) {
+        if self.group_union_enabled {
+            for &id in ids {
+                self.group_union_constraints.insert(id);
+            }
+        }
     }
 
     #[wasm_bindgen(js_name = setPropertyMap)]
@@ -188,6 +220,11 @@ impl WasmMergeMesh {
             self.kind_max[k] = m;
         }
         self.source_wrapper_kind_ids[k].extend_from_slice(&entity_out);
+        if self.group_union_enabled {
+            for &id in &entity_out {
+                self.group_union_kinds[k].insert(id);
+            }
+        }
         let conn_out = shift_ids(connectivity, self.source_node_offset);
         let mut props_out = Vec::new();
         if has_property_ids {
@@ -241,6 +278,28 @@ impl WasmMergeMesh {
     pub fn source_kind_ids(&self, kind: u8) -> js_sys::Int32Array {
         let k = (kind as usize).min(2);
         js_sys::Int32Array::from(self.source_wrapper_kind_ids[k].as_slice())
+    }
+
+    #[wasm_bindgen(js_name = groupNodeIds)]
+    pub fn group_node_ids(&self) -> js_sys::Int32Array {
+        let mut ids: Vec<i32> = self.group_union_nodes.iter().copied().collect();
+        ids.sort_unstable();
+        js_sys::Int32Array::from(ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = groupKindIds)]
+    pub fn group_kind_ids(&self, kind: u8) -> js_sys::Int32Array {
+        let k = (kind as usize).min(2);
+        let mut ids: Vec<i32> = self.group_union_kinds[k].iter().copied().collect();
+        ids.sort_unstable();
+        js_sys::Int32Array::from(ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = groupConstraintIds)]
+    pub fn group_constraint_ids(&self) -> js_sys::Int32Array {
+        let mut ids: Vec<i32> = self.group_union_constraints.iter().copied().collect();
+        ids.sort_unstable();
+        js_sys::Int32Array::from(ids.as_slice())
     }
 
     #[wasm_bindgen(js_name = addSourceField)]
