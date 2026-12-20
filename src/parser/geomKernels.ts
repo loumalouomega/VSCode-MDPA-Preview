@@ -39,6 +39,7 @@ import type {
   FieldCompareStats,
   MeshCompareKernel,
   MeshStructuralResult,
+  SampleNodalFieldKernel,
 } from "./meshCompare";
 import type { RevolvedIntegrateKernel, RevolveAxis } from "./revolvedIntegrate";
 import type { FieldIntegral, IntegralTotals } from "./fieldIntegrate";
@@ -113,6 +114,7 @@ export type PolyhedronDecomposeCtor = NonNullable<MdpaWasmModule["WasmPolyhedron
 export type StressErrorCtor = NonNullable<MdpaWasmModule["WasmStressError"]>;
 export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
 export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
+export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
 export type PlaneCutCtor = NonNullable<MdpaWasmModule["WasmPlaneCut"]>;
@@ -1753,6 +1755,45 @@ export function remeshFieldKernel(Ctor: RemeshFieldsCtor): RemeshFieldsKernel {
           }
         }
         return { fields, nearestFallbacks: raw.nearestFallbacks };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Barycentric Nodal field sampling on a `WasmNodalFieldSample` handle (roadmap item 87 follow-up). */
+export function nodalSampleKernel(Ctor: NodalFieldSampleCtor): SampleNodalFieldKernel {
+  return {
+    sample(model: MdpaModel, field: FieldData, points: Float64Array) {
+      const meta = {
+        components: field.components,
+        blocks: model.blocks.map((b) => ({
+          vtkCellType: b.vtkCellType === undefined ? null : b.vtkCellType,
+          count: b.count,
+          stride: b.stride,
+        })),
+      };
+      const handle = new Ctor(
+        JSON.stringify(meta),
+        model.nodeIds.subarray(0, model.nodeCount),
+        model.coords.subarray(0, model.nodeCount * 3),
+        field.ids,
+        field.values,
+        points
+      );
+      try {
+        model.blocks.forEach((b, i) => {
+          handle.addBlock(i, b.connectivity);
+        });
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        return { values: handle.values(), covered: handle.covered() };
       } finally {
         try {
           handle.free();

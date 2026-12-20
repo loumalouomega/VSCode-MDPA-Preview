@@ -258,6 +258,17 @@ export class WasmModalMass {
     project(ids: Int32Array | number[], values: Float64Array | number[], width: number): Float64Array;
 }
 
+export class WasmNodalFieldSample {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    covered(): Uint8Array;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], points: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 /**
  * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
  * in the constructor (blocks pre-classified by TS, PLY scalar field names),
@@ -699,6 +710,7 @@ export interface InitOutput {
     readonly __wbg_wasmmeshnormals_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmmodalmass_free: (a: number, b: number) => void;
+    readonly __wbg_wasmnodalfieldsample_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjplywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmobjresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmparsedmdpa_free: (a: number, b: number) => void;
@@ -853,6 +865,12 @@ export interface InitOutput {
     readonly wasmmodalmass_finish: (a: number) => number;
     readonly wasmmodalmass_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmmodalmass_project: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly wasmnodalfieldsample_addBlock: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmnodalfieldsample_covered: (a: number) => any;
+    readonly wasmnodalfieldsample_errorMessage: (a: number) => [number, number];
+    readonly wasmnodalfieldsample_finish: (a: number) => void;
+    readonly wasmnodalfieldsample_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+    readonly wasmnodalfieldsample_values: (a: number) => any;
     readonly wasmobjplywriter_addBlock: (a: number, b: number, c: number) => void;
     readonly wasmobjplywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmobjplywriter_buildObj: (a: number) => [number, number];

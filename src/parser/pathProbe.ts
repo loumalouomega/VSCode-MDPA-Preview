@@ -13,7 +13,7 @@
  */
 
 import { FieldData, MdpaModel } from "./types";
-import { sampleNodalFieldAt } from "./meshCompare";
+import { sampleNodalFieldAt, sampleNodalFieldAtTs } from "./meshCompareHost";
 import { componentColumnNames } from "./dataTable";
 import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 import { fieldUnitLabel } from "./fieldDimensions";
@@ -101,10 +101,16 @@ function findNodalField(model: MdpaModel, variable: string): FieldData {
   return field;
 }
 
-export async function probeAlongPath(model: MdpaModel, params: ProbeParams): Promise<ProbeResult> {
+type NodalSampler = (
+  model: MdpaModel,
+  field: FieldData,
+  points: Float64Array
+) => Promise<{ values: Float64Array; covered: Uint8Array }>;
+
+async function probeAlongPathWith(model: MdpaModel, params: ProbeParams, sampler: NodalSampler): Promise<ProbeResult> {
   const field = findNodalField(model, params.variable);
   const { positions, distances, length } = samplePolyline(params.points, params.samples ?? 101);
-  const { values, covered } = await sampleNodalFieldAt(model, field, positions);
+  const { values, covered } = await sampler(model, field, positions);
   const c = Math.max(1, field.components);
   const rows: ProbeRow[] = [];
   let ok = 0;
@@ -124,6 +130,14 @@ export async function probeAlongPath(model: MdpaModel, params: ProbeParams): Pro
     covered: ok,
     uncovered: rows.length - ok,
   };
+}
+
+export async function probeAlongPathTs(model: MdpaModel, params: ProbeParams): Promise<ProbeResult> {
+  return probeAlongPathWith(model, params, sampleNodalFieldAtTs);
+}
+
+export async function probeAlongPath(model: MdpaModel, params: ProbeParams): Promise<ProbeResult> {
+  return probeAlongPathWith(model, params, sampleNodalFieldAt);
 }
 
 /** The probe as CSV: distance, x, y, z, then one column per component; a gap is an empty cell. */
@@ -202,11 +216,11 @@ export function revolvedCirclePositions(
 }
 
 /** A nodal field around a revolved circle: rows carry theta (deg) and arclength. */
-export async function probeAroundAxis(model: MdpaModel, params: RevolvedCircleParams): Promise<ProbeResult> {
+async function probeAroundAxisWith(model: MdpaModel, params: RevolvedCircleParams, sampler: NodalSampler): Promise<ProbeResult> {
   const field = findNodalField(model, params.variable);
   const samples = params.samples ?? 360;
   const { positions, anglesDegrees, length } = revolvedCirclePositions(params.circle, samples);
-  const { values, covered } = await sampleNodalFieldAt(model, field, positions);
+  const { values, covered } = await sampler(model, field, positions);
   const c = Math.max(1, field.components);
   const rows: ProbeRow[] = [];
   let ok = 0;
@@ -227,6 +241,14 @@ export async function probeAroundAxis(model: MdpaModel, params: RevolvedCirclePa
     covered: ok,
     uncovered: rows.length - ok,
   };
+}
+
+export async function probeAroundAxisTs(model: MdpaModel, params: RevolvedCircleParams): Promise<ProbeResult> {
+  return probeAroundAxisWith(model, params, sampleNodalFieldAtTs);
+}
+
+export async function probeAroundAxis(model: MdpaModel, params: RevolvedCircleParams): Promise<ProbeResult> {
+  return probeAroundAxisWith(model, params, sampleNodalFieldAt);
 }
 
 function rowScalar(row: ProbeRow): number | undefined {

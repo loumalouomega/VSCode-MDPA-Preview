@@ -258,6 +258,17 @@ export class WasmModalMass {
     project(ids: Int32Array | number[], values: Float64Array | number[], width: number): Float64Array;
 }
 
+export class WasmNodalFieldSample {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(index: number, connectivity: Int32Array | number[]): void;
+    covered(): Uint8Array;
+    errorMessage(): string;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], points: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 /**
  * OBJ/PLY writer builder (roadmap item 87, OBJ+PLY writer phase): meta JSON
  * in the constructor (blocks pre-classified by TS, PLY scalar field names),

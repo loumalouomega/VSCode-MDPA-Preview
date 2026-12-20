@@ -254,6 +254,15 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmNodalFieldSampleHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  values(): Float64Array;
+  covered(): Uint8Array;
+  free(): void;
+}
+
 interface WasmRemeshFieldsHandle {
   addSourceBlock(
     kind: string,
@@ -554,6 +563,15 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Barycentric Nodal field sampling at arbitrary points (roadmap item 87 follow-up); absent in older builds. */
+  WasmNodalFieldSample?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    points: Float64Array
+  ) => WasmNodalFieldSampleHandle;
   /** Mesh-remesh field transfer builder (roadmap item 87 follow-up); absent in older builds. */
   WasmRemeshFields?: new (
     metaJson: string,

@@ -30,6 +30,7 @@
 
 import { EntityKind, FieldBlockKind, FieldData, MdpaModel, SubModelPart } from "./types";
 import { modelToMeshio } from "./meshioConvert";
+import { VTK_TO_MESHIO_TYPE } from "./meshioFormats";
 import { loadMeshio } from "./meshio";
 import { attachCellField, attachNodalField } from "./meshioAdapter";
 import { isValidFieldName } from "./fieldManage";
@@ -553,7 +554,7 @@ export interface CompareFieldResult {
  *
  * Shared by the spatial comparison and the path probe.
  */
-export async function sampleNodalFieldAt(
+export async function sampleNodalFieldAtTs(
   source: MdpaModel,
   field: FieldData,
   points: Float64Array
@@ -599,11 +600,67 @@ export async function sampleNodalFieldAt(
   return { values, covered };
 }
 
+export interface SampleNodalFieldOutput {
+  values: Float64Array;
+  covered: Uint8Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface SampleNodalFieldKernel {
+  sample(model: MdpaModel, field: FieldData, points: Float64Array): SampleNodalFieldOutput;
+}
+
+const SAMPLE_SIMPLEXIFIABLE_TYPES = new Set([5, 9, 10, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 29]);
+
+/** The pre-sampling cell errors `meshio++ interpolate` raises after simplexification. */
+function checkNodalSampleModel(source: MdpaModel): void {
+  let hasMeshioCells = false;
+  let hasSimplexifiableCells = false;
+  for (const block of source.blocks) {
+    if (block.count <= 0) continue;
+    const t = block.vtkCellType;
+    if (t === undefined || VTK_TO_MESHIO_TYPE[t] === undefined) continue;
+    hasMeshioCells = true;
+    if (SAMPLE_SIMPLEXIFIABLE_TYPES.has(t)) hasSimplexifiableCells = true;
+  }
+  if (!hasMeshioCells) throw new Error("The mesh has no cells to sample from.");
+  if (!hasSimplexifiableCells) {
+    throw new Error("meshio++: interpolate: barycentric needs a source with triangle or tetrahedron cells after simplexification");
+  }
+}
+
+export async function sampleNodalFieldAtWithKernel(
+  source: MdpaModel,
+  field: FieldData,
+  points: Float64Array,
+  kernel: SampleNodalFieldKernel
+): Promise<SampleNodalFieldOutput> {
+  checkNodalSampleModel(source);
+  return kernel.sample(source, field, points);
+}
+
+export async function sampleNodalFieldAt(
+  source: MdpaModel,
+  field: FieldData,
+  points: Float64Array,
+  kernel?: SampleNodalFieldKernel
+): Promise<SampleNodalFieldOutput> {
+  if (!kernel) return sampleNodalFieldAtTs(source, field, points);
+  return sampleNodalFieldAtWithKernel(source, field, points, kernel);
+}
+
 /** The other mesh's values at THIS mesh's nodes, as a field on this mesh's ids; uncovered nodes are absent. */
-async function sampleNodalFrom(a: MdpaModel, b: MdpaModel, field: FieldData): Promise<FieldData> {
+async function sampleNodalFrom(
+  a: MdpaModel,
+  b: MdpaModel,
+  field: FieldData,
+  kernel?: SampleNodalFieldKernel
+): Promise<FieldData> {
   const pts = new Float64Array(a.nodeCount * 3);
   for (let i = 0; i < pts.length; i++) pts[i] = a.coords[i];
-  const { values, covered } = await sampleNodalFieldAt(b, field, pts);
+  const { values, covered } = kernel
+    ? await sampleNodalFieldAtWithKernel(b, field, pts, kernel)
+    : await sampleNodalFieldAtTs(b, field, pts);
   const c = Math.max(1, field.components);
   const ids: number[] = [];
   const out: number[] = [];
@@ -618,7 +675,8 @@ async function sampleNodalFrom(a: MdpaModel, b: MdpaModel, field: FieldData): Pr
 export async function compareFieldModel(
   a: MdpaModel,
   b: MdpaModel,
-  params: CompareFieldParams
+  params: CompareFieldParams,
+  kernel?: SampleNodalFieldKernel
 ): Promise<CompareFieldResult> {
   const none = (message: string): CompareFieldResult => ({ model: a, written: [], uncovered: 0, message });
   const mine = a.fields.find((f) => f.kind === params.kind && f.variable === params.variable);
@@ -644,7 +702,7 @@ export async function compareFieldModel(
   }
   const atol = params.atol ?? 0;
   const rtol = params.rtol ?? 0;
-  const other = correspondence === "spatial" ? await sampleNodalFrom(a, b, theirs) : theirs;
+  const other = correspondence === "spatial" ? await sampleNodalFrom(a, b, theirs, kernel) : theirs;
   const cmp = compareFieldData(mine, other, atol, rtol);
   if (cmp.compared === 0) {
     return { model: a, written: [], comparison: cmp, uncovered: mine.ids.length, message: "No entity carries a value in both meshes, so there is nothing to compare." };

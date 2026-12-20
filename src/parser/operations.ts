@@ -92,7 +92,8 @@ import { selectRegionModel, describeSelectRegion, hasSelectRegionCriterion, SELE
 import { curvatureModel, gaussBonnetResidual, CurvatureParams, CURVATURE_DUAL_AREAS, CurvatureDualArea } from "./curvature";
 import { projectToCadModel, describeProjectToCad, ProjectToCadParams } from "./projectCad";
 import { shrinkwrapModel, sobolevDeformModel, describeInverted, ShrinkwrapParams, SobolevParams } from "./deform";
-import { compareFieldModel, CompareFieldParams, CORRESPONDENCES, Correspondence } from "./meshCompare";
+import { CompareFieldParams, CORRESPONDENCES, Correspondence } from "./meshCompare";
+import { compareFieldModel } from "./meshCompareHost";
 import { markComponentsModel } from "./splitComponentsHost";
 import { MarkComponentsParams } from "./splitComponents";
 import {

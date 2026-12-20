@@ -73,7 +73,7 @@ import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequ
 import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes } from "../parser/meshCompareHost";
-import { compareFieldModel } from "../parser/meshCompare";
+import { compareFieldModel } from "../parser/meshCompareHost";
 import { fieldUnitLabel } from "../parser/fieldDimensions";
 import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParameters } from "../parser/deriveMesh";
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
