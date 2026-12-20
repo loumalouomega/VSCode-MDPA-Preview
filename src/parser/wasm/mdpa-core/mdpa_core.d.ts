@@ -261,6 +261,25 @@ export class WasmLayoutBuilder {
     setNodes(node_ids: Int32Array | number[]): void;
 }
 
+export class WasmLinearize {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, connectivity: Int32Array | number[]): void;
+    addField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 /**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */

@@ -2310,3 +2310,300 @@ impl WasmDeleteSubModelPart {
         )
     }
 }
+
+fn linear_meta(cell_type: i32) -> Option<(i32, usize)> {
+    match cell_type {
+        21 => Some((3, 2)),
+        22 => Some((5, 3)),
+        23 | 28 => Some((9, 4)),
+        24 => Some((10, 4)),
+        25 | 29 => Some((12, 8)),
+        26 => Some((13, 6)),
+        27 => Some((14, 5)),
+        _ => None,
+    }
+}
+
+struct LinBlock {
+    vtk_type: i32,
+    count: usize,
+    stride: usize,
+    connectivity: Vec<i32>,
+}
+
+#[wasm_bindgen]
+pub struct WasmLinearize {
+    node_count: usize,
+    node_ids: Vec<i32>,
+    coords: Vec<f32>,
+    has_constraints: bool,
+    constraints_json: String,
+    blocks: Vec<LinBlock>,
+    parts_node_ids: Vec<Vec<i32>>,
+    fields: Vec<SourceField>,
+    finished: bool,
+    report_json: String,
+    out_block_converted: Vec<bool>,
+    out_block_types: Vec<i32>,
+    out_block_corners: Vec<usize>,
+    out_block_conns: Vec<Option<Vec<i32>>>,
+    out_fields: Vec<OutField>,
+    out_constraints_json: String,
+    has_constraints_out: bool,
+    out_node_ids: Vec<i32>,
+    out_coords: Vec<f32>,
+}
+
+#[wasm_bindgen]
+impl WasmLinearize {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        meta_json: String,
+        node_ids: &[i32],
+        coords: &[f32],
+    ) -> Result<WasmLinearize, JsValue> {
+        let meta: Value =
+            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let node_count = meta["nodeCount"]
+            .as_u64()
+            .unwrap_or(node_ids.len() as u64) as usize;
+        let has_constraints = meta["hasConstraints"].as_bool().unwrap_or(false);
+        Ok(WasmLinearize {
+            node_count,
+            node_ids: node_ids.to_vec(),
+            coords: coords.to_vec(),
+            has_constraints,
+            constraints_json: "[]".to_string(),
+            blocks: Vec::new(),
+            parts_node_ids: Vec::new(),
+            fields: Vec::new(),
+            finished: false,
+            report_json: "{}".to_string(),
+            out_block_converted: Vec::new(),
+            out_block_types: Vec::new(),
+            out_block_corners: Vec::new(),
+            out_block_conns: Vec::new(),
+            out_fields: Vec::new(),
+            out_constraints_json: "null".to_string(),
+            has_constraints_out: false,
+            out_node_ids: Vec::new(),
+            out_coords: Vec::new(),
+        })
+    }
+
+    #[wasm_bindgen(js_name = setConstraints)]
+    pub fn set_constraints(&mut self, json: String) {
+        self.constraints_json = json;
+    }
+
+    #[wasm_bindgen(js_name = addBlock)]
+    pub fn add_block(
+        &mut self,
+        vtk_type: i32,
+        count: usize,
+        stride: usize,
+        connectivity: &[i32],
+    ) {
+        self.blocks.push(LinBlock {
+            vtk_type,
+            count,
+            stride,
+            connectivity: connectivity.to_vec(),
+        });
+    }
+
+    #[wasm_bindgen(js_name = addPart)]
+    pub fn add_part(&mut self, node_ids: &[i32]) {
+        self.parts_node_ids.push(node_ids.to_vec());
+    }
+
+    #[wasm_bindgen(js_name = addField)]
+    pub fn add_field(
+        &mut self,
+        components: usize,
+        ids: &[i32],
+        values: &[f64],
+        has_fixed: bool,
+        fixed: &[u8],
+    ) {
+        self.fields.push(SourceField {
+            kind: 0,
+            components,
+            ids: ids.to_vec(),
+            values: values.to_vec(),
+            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+        });
+    }
+
+    #[wasm_bindgen(js_name = finish)]
+    pub fn finish(&mut self) {
+        if self.finished {
+            return;
+        }
+        self.finished = true;
+        let mut used = IdSet::from_node_ids(&self.node_ids, self.node_count);
+        let mut converted_flags = Vec::with_capacity(self.blocks.len());
+        let mut linear_types = Vec::with_capacity(self.blocks.len());
+        let mut corners_out = Vec::with_capacity(self.blocks.len());
+        let mut conns: Vec<Option<Vec<i32>>> = Vec::with_capacity(self.blocks.len());
+        let mut converted_cells = 0u64;
+        for block in &self.blocks {
+            match linear_meta(block.vtk_type) {
+                Some((lin_type, corners)) => {
+                    let mut out = Vec::with_capacity(block.count.saturating_mul(corners));
+                    for c in 0..block.count {
+                        let base = c.saturating_mul(block.stride);
+                        for k in 0..corners {
+                            out.push(block.connectivity.get(base + k).copied().unwrap_or(0));
+                        }
+                    }
+                    for &id in &out {
+                        used.insert(id);
+                    }
+                    converted_cells += block.count as u64;
+                    converted_flags.push(true);
+                    linear_types.push(lin_type);
+                    corners_out.push(corners);
+                    conns.push(Some(out));
+                }
+                None => {
+                    for &id in &block.connectivity {
+                        used.insert(id);
+                    }
+                    converted_flags.push(false);
+                    linear_types.push(-1);
+                    corners_out.push(block.stride);
+                    conns.push(None);
+                }
+            }
+        }
+        for part in &self.parts_node_ids {
+            for &id in part {
+                used.insert(id);
+            }
+        }
+
+        let mut dropped_constraints = 0i64;
+        let mut constraints_out: Option<Vec<Value>> = None;
+        if self.has_constraints {
+            let parsed: Value =
+                serde_json::from_str(&self.constraints_json).unwrap_or(Value::Array(Vec::new()));
+            let blocks = parsed.as_array().cloned().unwrap_or_default();
+            let (kept, dropped) = filter_constraints_by_set(&blocks, &used);
+            dropped_constraints = dropped;
+            constraints_out = kept;
+        }
+        self.has_constraints_out = constraints_out.is_some();
+        self.out_constraints_json = if let Some(blocks) = &constraints_out {
+            serde_json::to_string(&Value::Array(blocks.clone()))
+                .unwrap_or_else(|_| "null".to_string())
+        } else {
+            "null".to_string()
+        };
+
+        let orphan_early = used.len() >= self.node_count;
+        let mut removed_nodes = 0i64;
+        let mut bounds_json: Option<Value> = None;
+        if !orphan_early {
+            let (out_ids, out_coords, min, max) = survivor_geometry(
+                &self.node_ids,
+                &self.coords,
+                self.node_count,
+                &used,
+            );
+            removed_nodes = self.node_count as i64 - out_ids.len() as i64;
+            bounds_json = Some(json!({ "min": min, "max": max }));
+            self.out_node_ids = out_ids;
+            self.out_coords = out_coords;
+            let mut out_fields = Vec::with_capacity(self.fields.len());
+            for field in &self.fields {
+                let mut rows = Vec::new();
+                for (i, &id) in field.ids.iter().enumerate() {
+                    if used.contains(id) {
+                        rows.push(i);
+                    }
+                }
+                out_fields.push(slice_rows(field, &rows));
+            }
+            self.out_fields = out_fields;
+        }
+        self.out_block_converted = converted_flags.clone();
+        self.out_block_types = linear_types.clone();
+        self.out_block_corners = corners_out.clone();
+        self.out_block_conns = conns;
+        self.report_json = json!({
+            "blockConverted": converted_flags,
+            "linearTypes": linear_types,
+            "blockCorners": corners_out,
+            "convertedCells": converted_cells,
+            "droppedConstraints": dropped_constraints,
+            "hasConstraintsOut": self.has_constraints_out,
+            "orphanEarly": orphan_early,
+            "removedNodes": removed_nodes,
+            "bounds": bounds_json,
+        })
+        .to_string();
+    }
+
+    #[wasm_bindgen(js_name = resultJson)]
+    pub fn result_json(&self) -> String {
+        self.report_json.clone()
+    }
+
+    #[wasm_bindgen(js_name = constraintsJson)]
+    pub fn constraints_json(&self) -> String {
+        self.out_constraints_json.clone()
+    }
+
+    #[wasm_bindgen(js_name = nodeIds)]
+    pub fn node_ids(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.out_node_ids.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = coords)]
+    pub fn coords(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.out_coords.as_slice())
+    }
+
+    #[wasm_bindgen(js_name = blockConnectivity)]
+    pub fn block_connectivity(&self, index: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(
+            self.out_block_conns
+                .get(index)
+                .and_then(|v| v.as_ref())
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]),
+        )
+    }
+
+    #[wasm_bindgen(js_name = fieldIds)]
+    pub fn field_ids(&self, index: usize) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(
+            self.out_fields
+                .get(index)
+                .map(|f| f.ids.as_slice())
+                .unwrap_or(&[]),
+        )
+    }
+
+    #[wasm_bindgen(js_name = fieldValues)]
+    pub fn field_values(&self, index: usize) -> js_sys::Float64Array {
+        js_sys::Float64Array::from(
+            self.out_fields
+                .get(index)
+                .map(|f| f.values.as_slice())
+                .unwrap_or(&[]),
+        )
+    }
+
+    #[wasm_bindgen(js_name = fieldFixed)]
+    pub fn field_fixed(&self, index: usize) -> js_sys::Uint8Array {
+        js_sys::Uint8Array::from(
+            self.out_fields
+                .get(index)
+                .and_then(|f| f.fixed.as_ref())
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]),
+        )
+    }
+}

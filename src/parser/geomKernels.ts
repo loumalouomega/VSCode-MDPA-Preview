@@ -74,6 +74,10 @@ import type {
 } from "./collapseSlivers";
 import type { CropKernel, CropParams, CropResult } from "./cropMesh";
 import type {
+  LinearizeKernel,
+  LinearizeResult,
+} from "./linearize";
+import type {
   DeleteSubModelPartKernel,
   DeleteSubModelPartResult,
 } from "./deleteSubModelPart";
@@ -179,6 +183,7 @@ export type CollapseSliversCtor = NonNullable<MdpaWasmModule["WasmCollapseSliver
 export type CropMeshCtor = NonNullable<MdpaWasmModule["WasmCropMesh"]>;
 export type SelectCellsCtor = NonNullable<MdpaWasmModule["WasmSelectCells"]>;
 export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubModelPart"]>;
+export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -3460,6 +3465,167 @@ export function deleteSubModelPartKernel(
           };
         }
         return { model: outModel, deleted: true };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+function renameLinearBlockName(name: string, newCount: number): string {
+  return name.replace(/(\d+)(N?)$/, (_m, _n, n) => `${newCount}${n}`);
+}
+
+/** Quadratic-to-linear conversion on a `WasmLinearize` handle (roadmap item 87 follow-up). */
+export function linearizeKernel(Ctor: LinearizeCtor): LinearizeKernel {
+  return {
+    linearize(model: MdpaModel): LinearizeResult {
+      const hasConstraints = !!model.constraints;
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount, hasConstraints }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        if (model.constraints) {
+          handle.setConstraints(JSON.stringify(model.constraints));
+        }
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.connectivity
+          );
+        }
+        const walkParts = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            handle.addPart(p.nodeIds);
+            walkParts(p.children);
+          }
+        };
+        walkParts(model.subModelParts);
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal") continue;
+          handle.addField(
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          blockConverted: boolean[];
+          linearTypes: number[];
+          blockCorners: number[];
+          convertedCells: number;
+          droppedConstraints: number;
+          hasConstraintsOut: boolean;
+          orphanEarly: boolean;
+          removedNodes: number;
+          bounds: {
+            min: [number, number, number];
+            max: [number, number, number];
+          } | null;
+        };
+        const skippedBlocks: string[] = [];
+        const blocks: EntityBlock[] = model.blocks.map((b, i) => {
+          if (!report.blockConverted[i]) {
+            skippedBlocks.push(b.name);
+            return b;
+          }
+          return {
+            kind: b.kind,
+            name: renameLinearBlockName(b.name, report.blockCorners[i]),
+            vtkCellType: report.linearTypes[i],
+            count: b.count,
+            stride: report.blockCorners[i],
+            entityIds: b.entityIds,
+            propertyIds: b.propertyIds,
+            connectivity: handle.blockConnectivity(i),
+          };
+        });
+        const constraintsOut = report.hasConstraintsOut
+          ? (JSON.parse(handle.constraintsJson()) as ConstraintBlock[])
+          : undefined;
+        let constraintsFinal: ConstraintBlock[] | undefined = model.constraints;
+        let subModelParts = model.subModelParts;
+        if (model.constraints) {
+          constraintsFinal = constraintsOut;
+          if (report.droppedConstraints > 0) {
+            subModelParts = pruneSubModelPartConstraints(
+              subModelParts,
+              new Set(definedConstraintIds(constraintsFinal))
+            ).parts;
+          }
+        }
+        if (report.orphanEarly) {
+          const outModel: MdpaModel = { ...model, blocks };
+          if (model.constraints) {
+            outModel.constraints = constraintsFinal;
+            if (report.droppedConstraints > 0) {
+              outModel.subModelParts = subModelParts;
+            }
+          }
+          return {
+            model: outModel,
+            convertedCells: report.convertedCells,
+            removedNodes: 0,
+            skippedBlocks,
+            droppedConstraints: report.droppedConstraints,
+          };
+        }
+        const fields: FieldData[] = [];
+        let nodalIndex = 0;
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal") {
+            fields.push(f);
+            continue;
+          }
+          const j = nodalIndex++;
+          const ids = handle.fieldIds(j);
+          const values = handle.fieldValues(j);
+          const fixed = f.fixed !== undefined ? handle.fieldFixed(j) : undefined;
+          fields.push(
+            carryFieldMeta(f, {
+              kind: f.kind,
+              variable: f.variable,
+              components: f.components,
+              ids,
+              values,
+              fixed,
+            })
+          );
+        }
+        const nodeIds = handle.nodeIds();
+        const outModel: MdpaModel = {
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords: handle.coords(),
+          blocks,
+          subModelParts,
+          meta: model.meta,
+          properties: model.properties,
+          globals: model.globals,
+          constraints: constraintsFinal,
+          fields,
+          diagnostics: [],
+          is3D: model.is3D,
+          bounds: report.bounds!,
+        };
+        return {
+          model: outModel,
+          convertedCells: report.convertedCells,
+          removedNodes: report.removedNodes,
+          skippedBlocks,
+          droppedConstraints: report.droppedConstraints,
+        };
       } finally {
         try {
           handle.free();

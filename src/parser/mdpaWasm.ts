@@ -269,6 +269,34 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmLinearizeHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    connectivity: Int32Array
+  ): void;
+  addPart(nodeIds: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
 interface WasmDeleteSubModelPartHandle {
   setConstraints(json: string): void;
   addBlock(
@@ -906,6 +934,12 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** Quadratic-to-linear conversion + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLinearize?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmLinearizeHandle;
   /** SubModelPart subtree deletion builder (roadmap item 87 follow-up); absent in older builds. */
   WasmDeleteSubModelPart?: new (
     metaJson: string,

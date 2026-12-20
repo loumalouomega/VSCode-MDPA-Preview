@@ -261,6 +261,25 @@ export class WasmLayoutBuilder {
     setNodes(node_ids: Int32Array | number[]): void;
 }
 
+export class WasmLinearize {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, connectivity: Int32Array | number[]): void;
+    addField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 /**
  * Streaming MDPA parser for `parseMdpaFile` (accepts raw UTF-8 byte chunks or lines).
  */
@@ -940,6 +959,7 @@ export interface InitOutput {
     readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
     readonly __wbg_wasmlabelpickresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlinearize_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
@@ -1136,6 +1156,20 @@ export interface InitOutput {
     readonly wasmlayoutbuilder_metaJson: (a: number) => [number, number];
     readonly wasmlayoutbuilder_new: (a: number, b: number) => [number, number, number];
     readonly wasmlayoutbuilder_setNodes: (a: number, b: number, c: number) => void;
+    readonly wasmlinearize_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmlinearize_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmlinearize_addPart: (a: number, b: number, c: number) => void;
+    readonly wasmlinearize_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmlinearize_constraintsJson: (a: number) => [number, number];
+    readonly wasmlinearize_coords: (a: number) => any;
+    readonly wasmlinearize_fieldFixed: (a: number, b: number) => any;
+    readonly wasmlinearize_fieldIds: (a: number, b: number) => any;
+    readonly wasmlinearize_fieldValues: (a: number, b: number) => any;
+    readonly wasmlinearize_finish: (a: number) => void;
+    readonly wasmlinearize_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmlinearize_nodeIds: (a: number) => any;
+    readonly wasmlinearize_resultJson: (a: number) => [number, number];
+    readonly wasmlinearize_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedChunk: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_feedLine: (a: number, b: number, c: number) => void;
     readonly wasmmdpastreamparser_finish: (a: number) => [number, number, number];
