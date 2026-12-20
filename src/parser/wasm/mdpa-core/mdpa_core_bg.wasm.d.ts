@@ -79,6 +79,7 @@ export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
+export const reduceFieldValues: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const wasmapplydisplacement_boundsMax: (a: number) => any;
 export const wasmapplydisplacement_boundsMin: (a: number) => any;
 export const wasmapplydisplacement_coords: (a: number) => any;

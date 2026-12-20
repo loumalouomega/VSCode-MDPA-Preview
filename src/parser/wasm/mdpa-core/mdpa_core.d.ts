@@ -1140,3 +1140,5 @@ export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | und
  * Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
  */
 export function parseVtkBytes(bytes: Uint8Array | number[]): WasmVtkResult | undefined;
+
+export function reduceFieldValues(rows: number, components: number, values: Float64Array | number[], reduction: string): number;

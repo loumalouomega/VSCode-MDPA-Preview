@@ -160,7 +160,7 @@ import {
   computeGlobal,
   globalValueCount,
   defaultGlobalName,
-} from "./globalReduce";
+} from "./globalReduceHost";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { trackEngine } from "../engineActivity";

@@ -197,7 +197,7 @@ import { computeMeshQuality } from "../parser/meshGeometryHost";
 import { computeSolverMetrics, SOLVER_METRIC_KEYS, SolverMetricKey } from "../parser/elementMetrics";
 import { SelectionSeed, describeSeed, resolveSeed } from "../parser/selectionCore";
 import { createSubModelPart } from "../parser/subModelPartTree";
-import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduce";
+import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduceHost";
 import { computeMeshSize } from "../parser/meshGeometryHost";
 import { watertightReport } from "../parser/watertight";
 import { integrateFields } from "../parser/fieldIntegrate";

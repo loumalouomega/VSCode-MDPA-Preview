@@ -209,6 +209,7 @@ import type { ConditionFieldKernel } from "./fieldManage";
 import type { FieldHistogramKernel } from "./fieldHistogram";
 import type { LoadCaseCombineKernel } from "./loadCaseCombine";
 import type { TemporalStatsKernel } from "./fieldSeriesStats";
+import type { GlobalReduceKernel } from "./globalReduce";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -248,6 +249,7 @@ export type FieldHistogramCtor = NonNullable<MdpaWasmModule["WasmFieldHistogram"
 export type MeshGeometryHashFn = NonNullable<MdpaWasmModule["meshGeometryHash"]>;
 export type LoadCaseTargetCtor = NonNullable<MdpaWasmModule["WasmLoadCaseTarget"]>;
 export type TemporalStatsCtor = NonNullable<MdpaWasmModule["WasmTemporalStats"]>;
+export type FieldReduceFn = NonNullable<MdpaWasmModule["reduceFieldValues"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5137,6 +5139,21 @@ export function temporalStatsKernel(Ctor: TemporalStatsCtor): TemporalStatsKerne
           }
         },
       };
+    },
+  };
+}
+
+/** Field global reductions via a `reduceFieldValues` free function (roadmap item 87 follow-up). */
+export function globalReduceKernel(fn: FieldReduceFn): GlobalReduceKernel {
+  const toTyped = (values: ArrayLike<number>): Float64Array =>
+    values instanceof Float64Array ? values : Float64Array.from(values);
+  return {
+    reduceValues(values, reduction) {
+      const typed = toTyped(values);
+      return fn(typed.length, 1, typed, reduction);
+    },
+    computeGlobal(rows, components, values, reduction) {
+      return fn(rows, components, toTyped(values), reduction);
     },
   };
 }

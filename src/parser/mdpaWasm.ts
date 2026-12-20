@@ -1171,6 +1171,13 @@ export interface MdpaWasmModule {
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
   /** Streaming temporal field-statistics accumulator (roadmap item 87 follow-up); absent in older builds. */
   WasmTemporalStats?: new (metaJson: string) => WasmTemporalStatsHandle;
+  /** Field global-reduction kernel (roadmap item 87 follow-up); absent in older builds. */
+  reduceFieldValues?: (
+    rows: number,
+    components: number,
+    values: Float64Array,
+    reduction: string
+  ) => number;
   /** Load-case geometry FNV-1a hash (roadmap item 87 follow-up); absent in older builds. */
   meshGeometryHash?: (
     nodeCount: number,

@@ -1556,6 +1556,7 @@
     "bench:field-histogram-wasm": "node scripts/bench/field-histogram-wasm-bench.mjs",
     "bench:load-case-combine-wasm": "node scripts/bench/load-case-combine-wasm-bench.mjs",
     "bench:field-series-stats-wasm": "node scripts/bench/field-series-stats-wasm-bench.mjs",
+    "bench:global-reduce-wasm": "node scripts/bench/global-reduce-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",

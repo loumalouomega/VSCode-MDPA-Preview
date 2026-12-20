@@ -23,6 +23,7 @@ pub mod iso;
 pub mod labels;
 pub mod limit_check;
 pub mod load_case_combine;
+pub mod global_reduce;
 pub mod geometry_map;
 pub mod metrics;
 pub mod merge_mesh;

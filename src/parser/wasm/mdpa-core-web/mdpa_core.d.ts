@@ -1141,6 +1141,8 @@ export function parseStlBytes(bytes: Uint8Array | number[]): WasmStlResult | und
  */
 export function parseVtkBytes(bytes: Uint8Array | number[]): WasmVtkResult | undefined;
 
+export function reduceFieldValues(rows: number, components: number, values: Float64Array | number[], reduction: string): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -1223,6 +1225,7 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly reduceFieldValues: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly wasmapplydisplacement_boundsMax: (a: number) => any;
     readonly wasmapplydisplacement_boundsMin: (a: number) => any;
     readonly wasmapplydisplacement_coords: (a: number) => any;

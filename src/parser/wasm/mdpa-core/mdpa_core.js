@@ -9330,6 +9330,32 @@ function parseVtkBytes(bytes) {
     return ret === 0 ? undefined : WasmVtkResult.__wrap(ret);
 }
 exports.parseVtkBytes = parseVtkBytes;
+
+/**
+ * @param {number} rows
+ * @param {number} components
+ * @param {Float64Array | number[]} values
+ * @param {string} reduction
+ * @returns {number}
+ */
+function reduceFieldValues(rows, components, values, reduction) {
+    const val3 = +rows;
+    const val4 = +components;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(reduction, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.reduceFieldValues(val3, val4, ptr0, len0, ptr1, len1);
+    return ret;
+}
+exports.reduceFieldValues = reduceFieldValues;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
