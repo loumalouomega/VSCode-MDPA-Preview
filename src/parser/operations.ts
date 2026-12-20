@@ -118,7 +118,8 @@ import {
 } from "./decimate";
 import { addHangingNodeConstraints } from "./hangingNodes";
 import { createConstraintModel, deleteConstraintsModel } from "./constraintOps";
-import { renumberModel, RenumberParams, RENUMBER_TARGETS, RenumberTarget } from "./renumberMesh";
+import { RENUMBER_TARGETS, RenumberParams, RenumberTarget } from "./renumberMesh";
+import { renumberModel } from "./renumberMeshHost";
 import {
   gradientFieldModel,
   GradientParams,

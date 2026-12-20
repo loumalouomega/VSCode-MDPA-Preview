@@ -503,6 +503,30 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRenumber {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    constraintsJson(): string;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 export class WasmRevolvedIntegrate {
     free(): void;
     [Symbol.dispose](): void;
@@ -791,6 +815,7 @@ export interface InitOutput {
     readonly __wbg_wasmquadraticbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmrefineuniform_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
+    readonly __wbg_wasmrenumber_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
@@ -1067,6 +1092,25 @@ export interface InitOutput {
     readonly wasmremeshfields_finish: (a: number) => void;
     readonly wasmremeshfields_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly wasmremeshfields_resultJson: (a: number) => [number, number];
+    readonly wasmrenumber_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmrenumber_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmrenumber_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmrenumber_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmrenumber_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmrenumber_constraintsJson: (a: number) => [number, number];
+    readonly wasmrenumber_fieldFixed: (a: number, b: number) => any;
+    readonly wasmrenumber_fieldIds: (a: number, b: number) => any;
+    readonly wasmrenumber_fieldValues: (a: number, b: number) => any;
+    readonly wasmrenumber_finish: (a: number) => void;
+    readonly wasmrenumber_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly wasmrenumber_nodeIds: (a: number) => any;
+    readonly wasmrenumber_partConditionIds: (a: number, b: number) => any;
+    readonly wasmrenumber_partConstraintIds: (a: number, b: number) => any;
+    readonly wasmrenumber_partElementIds: (a: number, b: number) => any;
+    readonly wasmrenumber_partGeometryIds: (a: number, b: number) => any;
+    readonly wasmrenumber_partNodeIds: (a: number, b: number) => any;
+    readonly wasmrenumber_resultJson: (a: number) => [number, number];
+    readonly wasmrenumber_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmrevolvedintegrate_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmrevolvedintegrate_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmrevolvedintegrate_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

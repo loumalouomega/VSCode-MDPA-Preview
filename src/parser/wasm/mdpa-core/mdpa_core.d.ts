@@ -503,6 +503,30 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRenumber {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    constraintsJson(): string;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[]);
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 export class WasmRevolvedIntegrate {
     free(): void;
     [Symbol.dispose](): void;

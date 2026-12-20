@@ -254,6 +254,41 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmRenumberHandle {
+  setConstraints(json: string): void;
+  addBlock(kind: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
 interface WasmMergeNodesHandle {
   setConstraints(json: string): void;
   addBlock(connectivity: Int32Array): void;
@@ -664,6 +699,11 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Gapless per-kind id relabeling builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRenumber?: new (
+    metaJson: string,
+    nodeIds: Int32Array
+  ) => WasmRenumberHandle;
   /** Coincident-node weld builder (roadmap item 87 follow-up); absent in older builds. */
   WasmMergeNodes?: new (
     metaJson: string,

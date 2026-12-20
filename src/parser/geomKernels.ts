@@ -22,7 +22,7 @@ import { SurfaceDefects } from "./surfaceDefects";
 import type { MeshNormals, MeshNormalsKernel } from "./meshNormals";
 import type { MeasureOptions, PartMeasures, PartMeasuresKernel } from "./partMeasures";
 import type { ComponentInfo, ComponentsResult, ConnectedComponentsKernel } from "./splitComponents";
-import type { EntityBlock, FieldData, SubModelPart } from "./types";
+import type { EntityBlock, FieldData, MdpaDiagnostic, SubModelPart } from "./types";
 import type { SimplexifyKernel, SimplexifyResult } from "./simplexify";
 import type {
   PolyhedronDecomposition,
@@ -59,6 +59,11 @@ import type {
   MergeNodesKernel,
   MergeNodesResult,
 } from "./mergeNodes";
+import type {
+  RenumberKernel,
+  RenumberParams,
+  RenumberResult,
+} from "./renumberMesh";
 import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
@@ -136,6 +141,7 @@ export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
 export type FieldCalcCtor = NonNullable<MdpaWasmModule["WasmFieldCalc"]>;
 export type RefineUniformCtor = NonNullable<MdpaWasmModule["WasmRefineUniform"]>;
 export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
+export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -2161,6 +2167,269 @@ export function mergeNodesKernel(Ctor: MergeNodesCtor): MergeNodesKernel {
           model: outModel,
           merged: report.merged,
           constraintsDropped: report.constraintsDropped,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+function renumberDiagnostics(
+  report: {
+    changed: boolean;
+    danglingRefs: number;
+    constraintIdsLeftUndefined: number;
+    constraintsDropped: number;
+    rawRows: number;
+    definedBeforeSize: number;
+    renumberConstraints: boolean;
+    duplicates: {
+      node: number[];
+      Elements: number[];
+      Conditions: number[];
+      Geometries: number[];
+    };
+  },
+  doEntities: boolean
+): MdpaDiagnostic[] {
+  const out: MdpaDiagnostic[] = [];
+  for (const dup of report.duplicates.node) {
+    out.push({
+      line: 0,
+      message: `Node id ${dup} appears more than once; the later occurrence was renumbered separately.`,
+    });
+  }
+  for (const kind of ["Elements", "Conditions", "Geometries"] as const) {
+    for (const dup of report.duplicates[kind]) {
+      out.push({
+        line: 0,
+        message: `${kind} id ${dup} appears more than once; the later occurrence was renumbered separately.`,
+      });
+    }
+  }
+  if (
+    !report.renumberConstraints &&
+    report.rawRows > 0 &&
+    doEntities &&
+    report.definedBeforeSize > 0
+  ) {
+    out.push({
+      line: 0,
+      message:
+        `${report.rawRows} constraint row(s) could not be parsed, so the constraint id space was left ` +
+        `as-is; renumbering around an unreadable id would break the SubModelPart lists.`,
+    });
+  }
+  if (!report.changed) return out;
+  if (report.danglingRefs > 0) {
+    out.push({
+      line: 0,
+      message:
+        `${report.danglingRefs} reference(s) pointed at ids no node or entity carries; ` +
+        `dropped from part/field lists, zeroed in connectivity.`,
+    });
+  }
+  if (report.constraintIdsLeftUndefined > 0) {
+    out.push({
+      line: 0,
+      message:
+        `${report.constraintIdsLeftUndefined} SubModelPart constraint id(s) were left as-is — ` +
+        `no Begin Constraints block defines them, so there is nothing to renumber them against.`,
+    });
+  }
+  if (report.constraintsDropped > 0) {
+    out.push({
+      line: 0,
+      message:
+        `${report.constraintsDropped} constraint(s) named a node that did not survive and were dropped.`,
+    });
+  }
+  return out;
+}
+
+/** Gapless per-kind id relabeling on a `WasmRenumber` handle (roadmap item 87 follow-up). */
+export function renumberMeshKernel(Ctor: RenumberCtor): RenumberKernel {
+  return {
+    renumber(model: MdpaModel, params: RenumberParams): RenumberResult {
+      const target = params.target ?? "all";
+      const doNodes = target === "all" || target === "nodes";
+      const doEntities = target === "all" || target === "entities";
+      const start =
+        Number.isInteger(params.start) && (params.start as number) >= 1
+          ? (params.start as number)
+          : 1;
+      const hasConstraints = model.constraints !== undefined;
+      const handle = new Ctor(
+        JSON.stringify({
+          nodeCount: model.nodeCount,
+          doNodes,
+          doEntities,
+          start,
+          hasConstraints,
+        }),
+        model.nodeIds
+      );
+      try {
+        if (hasConstraints) handle.setConstraints(JSON.stringify(model.constraints));
+        const kindIndex = (kind: EntityKind): number =>
+          kind === "Elements" ? 0 : kind === "Conditions" ? 1 : 2;
+        for (const b of model.blocks) {
+          handle.addBlock(kindIndex(b.kind), b.entityIds, b.connectivity);
+        }
+        const partIndex = new Map<SubModelPart, number>();
+        const flatParts: SubModelPart[] = [];
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            partIndex.set(p, flatParts.length);
+            flatParts.push(p);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        for (const p of flatParts) {
+          handle.addPart(
+            p.nodeIds,
+            p.elementIds,
+            p.conditionIds,
+            p.geometryIds,
+            p.constraintIds
+          );
+        }
+        for (const f of model.fields) {
+          const fieldKind = f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2;
+          handle.addField(
+            fieldKind,
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          changed: boolean;
+          nodesRenumbered: number;
+          entitiesRenumbered: [number, number, number];
+          spans: {
+            nodes: [number, number];
+            Elements: [number, number];
+            Conditions: [number, number];
+            Geometries: [number, number];
+          };
+          constraintsRenumbered: number;
+          constraintIdsRemapped: number;
+          constraintIdsLeftUndefined: number;
+          constraintsDropped: number;
+          danglingRefs: number;
+          duplicates: {
+            node: number[];
+            Elements: number[];
+            Conditions: number[];
+            Geometries: number[];
+          };
+          rawRows: number;
+          definedBeforeSize: number;
+          renumberConstraints: boolean;
+          nodeMapped: boolean;
+          entityMapped: [boolean, boolean, boolean];
+          fieldMapped: boolean[];
+          fieldAllKept: boolean[];
+          hasConstraintsOut: boolean;
+        };
+        const diagnostics = renumberDiagnostics(report, doEntities);
+        const spans: RenumberResult["spans"] = {
+          nodes: report.spans.nodes,
+          Elements: report.spans.Elements,
+          Conditions: report.spans.Conditions,
+          Geometries: report.spans.Geometries,
+        };
+        const entitiesRenumbered: Record<EntityKind, number> = {
+          Elements: report.entitiesRenumbered[0],
+          Conditions: report.entitiesRenumbered[1],
+          Geometries: report.entitiesRenumbered[2],
+        };
+        if (!report.changed) {
+          return {
+            model,
+            nodesRenumbered: report.nodesRenumbered,
+            entitiesRenumbered,
+            spans,
+            constraintsRenumbered: report.constraintsRenumbered,
+            constraintIdsRemapped: report.constraintIdsRemapped,
+            constraintIdsLeftUndefined: report.constraintIdsLeftUndefined,
+            constraintsDropped: report.constraintsDropped,
+            danglingRefs: report.danglingRefs,
+            diagnostics,
+          };
+        }
+        const nodeIds = doNodes ? handle.nodeIds() : model.nodeIds;
+        const blocks: EntityBlock[] = model.blocks.map((b, i) => {
+          const eMapped = report.entityMapped[kindIndex(b.kind)];
+          if (!doNodes && !eMapped) return b;
+          return {
+            ...b,
+            entityIds: eMapped ? handle.blockEntityIds(i) : b.entityIds,
+            connectivity: doNodes ? handle.blockConnectivity(i) : b.connectivity,
+          };
+        });
+        const fields: FieldData[] = model.fields.map((f, i) => {
+          if (!report.fieldMapped[i]) return f;
+          const ids = handle.fieldIds(i);
+          if (report.fieldAllKept[i]) return { ...f, ids };
+          return {
+            ...f,
+            ids,
+            values: handle.fieldValues(i),
+            fixed: f.fixed !== undefined ? handle.fieldFixed(i) : undefined,
+          };
+        });
+        const constraints = report.hasConstraintsOut
+          ? (JSON.parse(handle.constraintsJson()) as ConstraintBlock[])
+          : undefined;
+        const rebuildPart = (p: SubModelPart): SubModelPart => {
+          const idx = partIndex.get(p)!;
+          return {
+            ...p,
+            nodeIds: handle.partNodeIds(idx),
+            elementIds: handle.partElementIds(idx),
+            conditionIds: handle.partConditionIds(idx),
+            geometryIds: handle.partGeometryIds(idx),
+            constraintIds: handle.partConstraintIds(idx),
+            children: p.children.map(rebuildPart),
+          };
+        };
+        const outModel: MdpaModel = {
+          nodeCount: model.nodeCount,
+          nodeIds,
+          coords: model.coords,
+          blocks,
+          subModelParts: model.subModelParts.map(rebuildPart),
+          meta: model.meta,
+          properties: model.properties,
+          globals: model.globals,
+          constraints,
+          fields,
+          diagnostics: [...model.diagnostics, ...diagnostics],
+          is3D: model.is3D,
+          bounds: model.bounds,
+        };
+        return {
+          model: outModel,
+          nodesRenumbered: report.nodesRenumbered,
+          entitiesRenumbered,
+          spans,
+          constraintsRenumbered: report.constraintsRenumbered,
+          constraintIdsRemapped: report.constraintIdsRemapped,
+          constraintIdsLeftUndefined: report.constraintIdsLeftUndefined,
+          constraintsDropped: report.constraintsDropped,
+          danglingRefs: report.danglingRefs,
+          diagnostics,
         };
       } finally {
         try {

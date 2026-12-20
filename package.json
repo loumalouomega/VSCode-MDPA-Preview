@@ -1540,6 +1540,7 @@
     "bench:field-calc-wasm": "node scripts/bench/field-calc-wasm-bench.mjs",
     "bench:refine-uniform-wasm": "node scripts/bench/refine-uniform-wasm-bench.mjs",
     "bench:merge-nodes-wasm": "node scripts/bench/merge-nodes-wasm-bench.mjs",
+    "bench:renumber-mesh-wasm": "node scripts/bench/renumber-mesh-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",
