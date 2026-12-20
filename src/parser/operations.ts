@@ -19,7 +19,7 @@ import { mergeNodes } from "./mergeNodesHost";
 import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
 import { applyDisplacementModel } from "./applyDisplacementHost";
-import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
+import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheckHost";
 import { plyFailureModel } from "./plyFailure";
 import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformFieldHost";
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";

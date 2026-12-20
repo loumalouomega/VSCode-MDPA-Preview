@@ -296,6 +296,18 @@ export class WasmLayoutBuilder {
     setNodes(node_ids: Int32Array | number[]): void;
 }
 
+export class WasmLimitCheck {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addSmpAllowable(allow: number, node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    resultJson(): string;
+    safetyFactors(): Float64Array;
+    utilisations(): Float64Array;
+}
+
 export class WasmLinearize {
     free(): void;
     [Symbol.dispose](): void;

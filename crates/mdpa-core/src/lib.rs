@@ -18,6 +18,7 @@ pub mod flow_balance;
 pub mod geom_kernel;
 pub mod iso;
 pub mod labels;
+pub mod limit_check;
 pub mod geometry_map;
 pub mod metrics;
 pub mod merge_mesh;

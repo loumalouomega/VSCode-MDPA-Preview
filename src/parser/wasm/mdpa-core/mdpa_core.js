@@ -2505,6 +2505,137 @@ class WasmLayoutBuilder {
 if (Symbol.dispose) WasmLayoutBuilder.prototype[Symbol.dispose] = WasmLayoutBuilder.prototype.free;
 exports.WasmLayoutBuilder = WasmLayoutBuilder;
 
+class WasmLimitCheck {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmLimitCheckFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmlimitcheck_free(ptr, 0);
+    }
+    /**
+     * @param {number} block_kind
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(block_kind, count, stride, entity_ids, connectivity, property_ids) {
+        const val4 = +block_kind;
+        const val5 = +count;
+        const val6 = +stride;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmlimitcheck_addBlock(this.__wbg_ptr, val4, val5, val6, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} allow
+     * @param {Int32Array | number[]} node_ids
+     * @param {Int32Array | number[]} element_ids
+     * @param {Int32Array | number[]} condition_ids
+     * @param {Int32Array | number[]} geometry_ids
+     */
+    addSmpAllowable(allow, node_ids, element_ids, condition_ids, geometry_ids) {
+        const val5 = +allow;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(element_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(condition_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(geometry_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmlimitcheck_addSmpAllowable(this.__wbg_ptr, val5, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    finish() {
+        wasm.wasmlimitcheck_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, field_ids, field_values) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmlimitcheck_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmLimitCheckFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmlimitcheck_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    safetyFactors() {
+        const ret = wasm.wasmlimitcheck_safetyFactors(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    utilisations() {
+        const ret = wasm.wasmlimitcheck_utilisations(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmLimitCheck.prototype[Symbol.dispose] = WasmLimitCheck.prototype.free;
+exports.WasmLimitCheck = WasmLimitCheck;
+
 class WasmLinearize {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -8858,6 +8989,9 @@ const WasmLabelPickerFinalization = (typeof FinalizationRegistry === 'undefined'
 const WasmLayoutBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmlayoutbuilder_free(ptr, 1));
+const WasmLimitCheckFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmlimitcheck_free(ptr, 1));
 const WasmLinearizeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmlinearize_free(ptr, 1));

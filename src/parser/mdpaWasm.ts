@@ -374,6 +374,29 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmLimitCheckHandle {
+  addSmpAllowable(
+    allow: number,
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addBlock(
+    blockKind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  safetyFactors(): Float64Array;
+  utilisations(): Float64Array;
+  free(): void;
+}
+
 interface WasmCellInversionHandle {
   addBlock(
     kind: string,
@@ -1123,6 +1146,12 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Safety-factor / utilisation stress-check builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLimitCheck?: new (
+    metaJson: string,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmLimitCheckHandle;
   /** Cell inversion/fold comparison builder (roadmap item 87 follow-up); absent in older builds. */
   WasmCellInversion?: new (
     metaJson: string,

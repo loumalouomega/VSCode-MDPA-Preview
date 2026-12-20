@@ -197,6 +197,10 @@ import type {
   CellInversionKernel,
   InvertedCells,
 } from "./cellInversion";
+import type {
+  LimitCheckKernel,
+  LimitCheckParams,
+} from "./limitCheck";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -229,6 +233,7 @@ export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoord
 export type TransformFieldCtor = NonNullable<MdpaWasmModule["WasmTransformField"]>;
 export type ApplyDisplacementCtor = NonNullable<MdpaWasmModule["WasmApplyDisplacement"]>;
 export type CellInversionCtor = NonNullable<MdpaWasmModule["WasmCellInversion"]>;
+export type LimitCheckCtor = NonNullable<MdpaWasmModule["WasmLimitCheck"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4729,6 +4734,148 @@ export function cellInversionKernel(Ctor: CellInversionCtor): CellInversionKerne
         }
         handle.finish();
         return JSON.parse(handle.resultJson()) as InvertedCells;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Safety-factor / utilisation stress check on a `WasmLimitCheck` handle (roadmap item 87 follow-up). */
+export function limitCheckKernel(Ctor: LimitCheckCtor): LimitCheckKernel {
+  return {
+    compute(model, field, params: LimitCheckParams, resolved) {
+      const kind = field.kind === "Nodal" ? 0 : field.kind === "Elemental" ? 1 : 2;
+      let layoutKind = 0;
+      let layoutName = "";
+      let indices = [-1, -1, -1, -1, -1, -1];
+      if (params.layout === "full3x3") {
+        layoutKind = 1;
+        layoutName = params.layout;
+        indices = [0, 4, 8, 1, 5, 2];
+      } else if (params.layout === "full2x2") {
+        layoutKind = 2;
+        layoutName = params.layout;
+        indices = [0, 3, -1, 1, -1, -1];
+      } else if (typeof params.layout === "object") {
+        const ix = layoutIndices(params.layout);
+        indices = [
+          ix.xx ?? -1,
+          ix.yy ?? -1,
+          ix.zz ?? -1,
+          ix.xy ?? -1,
+          ix.yz ?? -1,
+          ix.xz ?? -1,
+        ];
+      }
+      const measureCode =
+        resolved.measure === "vonMises"
+          ? 0
+          : resolved.measure === "principalMax"
+            ? 1
+            : 2;
+      const propIds: number[] = [];
+      const propAllows: number[] = [];
+      for (const [k, v] of Object.entries(params.propertiesAllowables ?? {})) {
+        propIds.push(Number(k));
+        propAllows.push(v as number);
+      }
+      const meta = {
+        fieldKind: kind,
+        components: field.components,
+        layoutKind,
+        layoutName,
+        indices,
+        shear: resolved.shear === "engineering" ? 0.5 : 1.0,
+        measure: measureCode,
+        cap: resolved.cap,
+        propIds,
+        propAllows,
+      };
+      const handle = new Ctor(JSON.stringify(meta), field.ids, field.values);
+      try {
+        const byPath = new Map<string, SubModelPart>();
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            byPath.set(p.path, p);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        const empty = new Int32Array(0);
+        for (const [path, allow] of Object.entries(params.allowables ?? {})) {
+          const part = byPath.get(path) ?? findSubModelPart(model, path);
+          if (!part) continue;
+          handle.addSmpAllowable(
+            allow as number,
+            field.kind === "Nodal" ? part.nodeIds : empty,
+            field.kind === "Elemental" ? part.elementIds : empty,
+            field.kind === "Conditional" ? part.conditionIds : empty,
+            field.kind === "Elemental" ? part.geometryIds : empty
+          );
+        }
+        if (propIds.length > 0) {
+          for (const b of model.blocks) {
+            if (!b.propertyIds) continue;
+            if (
+              field.kind === "Elemental" &&
+              b.kind !== "Elements" &&
+              b.kind !== "Geometries"
+            ) {
+              continue;
+            }
+            if (field.kind === "Conditional" && b.kind !== "Conditions") continue;
+            const blockKind =
+              b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+            handle.addBlock(
+              blockKind,
+              b.count,
+              b.stride,
+              b.entityIds,
+              b.connectivity,
+              b.propertyIds
+            );
+          }
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          problem: string | null;
+          computed: number;
+          capped: number;
+          gaps: number;
+          exceeding: number;
+          minSafetyFactor: number | null;
+          maxUtilisation: number | null;
+        };
+        if (typeof report.problem === "string") {
+          return {
+            safetyFactors: new Float64Array(0),
+            utilisations: new Float64Array(0),
+            computed: 0,
+            capped: 0,
+            gaps: 0,
+            exceeding: 0,
+            problem: report.problem,
+          };
+        }
+        return {
+          safetyFactors: handle.safetyFactors(),
+          utilisations: handle.utilisations(),
+          computed: report.computed,
+          capped: report.capped,
+          gaps: report.gaps,
+          exceeding: report.exceeding,
+          ...(report.minSafetyFactor !== null
+            ? { minSafetyFactor: report.minSafetyFactor }
+            : {}),
+          ...(report.maxUtilisation !== null
+            ? { maxUtilisation: report.maxUtilisation }
+            : {}),
+        };
       } finally {
         try {
           handle.free();

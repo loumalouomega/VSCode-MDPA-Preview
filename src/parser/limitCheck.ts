@@ -112,7 +112,165 @@ function assignMin(map: Map<number, number>, id: number, val: number): void {
  * Validates and computes `SAFETY_FACTOR` and `UTILISATION` fields on `model`.
  * Never mutates `model`; returns a fresh `MdpaModel` with both fields attached.
  */
+export interface LimitCheckKernel {
+  compute(
+    model: MdpaModel,
+    field: FieldData,
+    params: LimitCheckParams,
+    resolved: { measure: LimitCheckMeasure; shear: TensorShear; cap: number }
+  ): {
+    safetyFactors: Float64Array;
+    utilisations: Float64Array;
+    computed: number;
+    capped: number;
+    gaps: number;
+    exceeding: number;
+    minSafetyFactor?: number;
+    maxUtilisation?: number;
+    problem?: string;
+  };
+}
+
 export function limitCheckModel(
+  model: MdpaModel,
+  params: LimitCheckParams,
+  kernel?: LimitCheckKernel
+): { model: MdpaModel; result: LimitCheckResult } | { problem: string } {
+  if (!kernel) return limitCheckModelTs(model, params);
+  if (!params.variable || typeof params.variable !== "string") {
+    return { problem: "limitCheck needs a stress field variable name." };
+  }
+  const measure: LimitCheckMeasure = params.measure ?? "vonMises";
+  if (!LIMIT_CHECK_MEASURES.includes(measure)) {
+    return {
+      problem: `Unknown limitCheck measure "${String(params.measure)}" (use ${LIMIT_CHECK_MEASURES.join(", ")}).`,
+    };
+  }
+  const shear: TensorShear = params.shear ?? "tensor";
+  const tensorErr = validateTensorSpec({ layout: params.layout, invariant: measure, shear });
+  if (tensorErr) return { problem: tensorErr };
+  const cap = params.cap ?? DEFAULT_SAFETY_FACTOR_CAP;
+  if (!Number.isFinite(cap) || cap <= 0) {
+    return { problem: "limitCheck cap must be a finite positive number." };
+  }
+  const safetyField = params.safetyField?.trim() || "SAFETY_FACTOR";
+  const utilisationField = params.utilisationField?.trim() || "UTILISATION";
+  if (safetyField === utilisationField) {
+    return {
+      problem: "limitCheck safetyField and utilisationField must have distinct names.",
+    };
+  }
+  const smpAllowables = params.allowables ?? {};
+  const propAllowables = params.propertiesAllowables ?? {};
+  const smpEntries = Object.entries(smpAllowables);
+  const propEntries = Object.entries(propAllowables);
+  if (smpEntries.length === 0 && propEntries.length === 0) {
+    return {
+      problem: "limitCheck needs at least one allowable (per SubModelPart or per Properties id).",
+    };
+  }
+  for (const [k, v] of smpEntries) {
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      return {
+        problem: `Allowable for SubModelPart "${k}" must be a finite positive number.`,
+      };
+    }
+  }
+  for (const [k, v] of propEntries) {
+    const id = Number(k);
+    if (!Number.isInteger(id) || id < 0) {
+      return { problem: `Properties id "${k}" must be a non-negative integer.` };
+    }
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      return {
+        problem: `Allowable for Properties ${k} must be a finite positive number.`,
+      };
+    }
+  }
+  const resolved = resolveField(model, params.variable, params.kind);
+  if ("problem" in resolved) return resolved;
+  const { field } = resolved;
+  if (field.kind !== "Nodal" && field.kind !== "Elemental" && field.kind !== "Conditional") {
+    return {
+      problem: `limitCheck supports Nodal, Elemental, or Conditional fields, not ${field.kind}.`,
+    };
+  }
+  const out = kernel.compute(model, field, params, { measure, shear, cap });
+  if (out.problem !== undefined) return { problem: out.problem };
+  const computed = out.computed;
+  const capped = out.capped;
+  const gaps = out.gaps;
+  const exceeding = out.exceeding;
+  const minSafetyFactor = out.minSafetyFactor;
+  const maxUtilisation = out.maxUtilisation;
+  const provenance =
+    `limitCheck(${params.variable}, ${measure}, cap=${cap}, ` +
+    `${smpEntries.length} part allowable(s), ${propEntries.length} property allowable(s))`;
+  const dims = field.dimensions ? { exponents: DIMENSIONLESS.slice() } : undefined;
+  const sfFieldData: FieldData = {
+    kind: field.kind,
+    variable: safetyField,
+    components: 1,
+    numericType: "float",
+    ...(dims ? { dimensions: dims } : {}),
+    provenance,
+    ids: new Int32Array(field.ids),
+    values: out.safetyFactors,
+  };
+  const utilFieldData: FieldData = {
+    kind: field.kind,
+    variable: utilisationField,
+    components: 1,
+    numericType: "float",
+    ...(dims ? { dimensions: dims } : {}),
+    provenance,
+    ids: new Int32Array(field.ids),
+    values: out.utilisations,
+  };
+  const fields = model.fields.filter(
+    (f) =>
+      !(
+        f.kind === field.kind &&
+        (f.variable === safetyField || f.variable === utilisationField)
+      )
+  );
+  fields.push(sfFieldData, utilFieldData);
+  const minStr =
+    minSafetyFactor !== undefined && Number.isFinite(minSafetyFactor)
+      ? minSafetyFactor.toFixed(3)
+      : "—";
+  const maxStr =
+    maxUtilisation !== undefined && Number.isFinite(maxUtilisation)
+      ? maxUtilisation.toFixed(3)
+      : "—";
+  const summary =
+    `Computed ${safetyField} (cap ${cap}) and ${utilisationField} (${measure}) on ${computed} ${field.kind} row(s)` +
+    ` (min SF ${minStr}, max util ${maxStr}, ${exceeding} exceeding, ${capped} capped, ${gaps} gap(s)).`;
+  return {
+    model: { ...model, fields, diagnostics: [] },
+    result: {
+      safetyField,
+      utilisationField,
+      kind: field.kind,
+      measure,
+      cap,
+      computed,
+      capped,
+      gaps,
+      exceeding,
+      ...(minSafetyFactor !== undefined && Number.isFinite(minSafetyFactor)
+        ? { minSafetyFactor }
+        : {}),
+      ...(maxUtilisation !== undefined && Number.isFinite(maxUtilisation)
+        ? { maxUtilisation }
+        : {}),
+      provenance,
+      summary,
+    },
+  };
+}
+
+export function limitCheckModelTs(
   model: MdpaModel,
   params: LimitCheckParams
 ): { model: MdpaModel; result: LimitCheckResult } | { problem: string } {

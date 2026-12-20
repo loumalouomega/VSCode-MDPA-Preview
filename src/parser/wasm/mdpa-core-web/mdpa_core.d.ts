@@ -296,6 +296,18 @@ export class WasmLayoutBuilder {
     setNodes(node_ids: Int32Array | number[]): void;
 }
 
+export class WasmLimitCheck {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(block_kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addSmpAllowable(allow: number, node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    resultJson(): string;
+    safetyFactors(): Float64Array;
+    utilisations(): Float64Array;
+}
+
 export class WasmLinearize {
     free(): void;
     [Symbol.dispose](): void;
@@ -1090,6 +1102,7 @@ export interface InitOutput {
     readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
     readonly __wbg_wasmlabelpickresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmlayoutbuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmlimitcheck_free: (a: number, b: number) => void;
     readonly __wbg_wasmlinearize_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
@@ -1317,6 +1330,13 @@ export interface InitOutput {
     readonly wasmlayoutbuilder_metaJson: (a: number) => [number, number];
     readonly wasmlayoutbuilder_new: (a: number, b: number) => [number, number, number];
     readonly wasmlayoutbuilder_setNodes: (a: number, b: number, c: number) => void;
+    readonly wasmlimitcheck_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmlimitcheck_addSmpAllowable: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmlimitcheck_finish: (a: number) => void;
+    readonly wasmlimitcheck_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmlimitcheck_resultJson: (a: number) => [number, number];
+    readonly wasmlimitcheck_safetyFactors: (a: number) => any;
+    readonly wasmlimitcheck_utilisations: (a: number) => any;
     readonly wasmlinearize_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmlinearize_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmlinearize_addPart: (a: number, b: number, c: number) => void;
