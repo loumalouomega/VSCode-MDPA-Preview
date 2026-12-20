@@ -93,7 +93,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, initWasmCore, surfaceDefectsW, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
+import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, initWasmCore, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -212,7 +212,6 @@ import { composeCaptureOverlays, CaptureOverlay } from "./captureCompositor";
 import { evaluateCaption } from "../src/parser/captionTokens";
 import { cycleIndex, withinPickRadius, pickStackLabel, stepDirection, PICK_STACK_MAX } from "../src/parser/pickStack";
 import { renderScreenshotPanel, setCaptionCompletionContext } from "./screenshotPanel";
-import { thresholdCells } from "../src/parser/thresholdCells";
 import { blockCentroids } from "../src/parser/render/hardwareSelection";
 import { resolveEntity, resolvePick } from "../src/parser/pickResolve";
 import { polyhedronOfElement } from "../src/parser/polyhedraTopology";

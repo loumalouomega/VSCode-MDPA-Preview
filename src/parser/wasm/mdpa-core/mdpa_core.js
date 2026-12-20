@@ -8659,6 +8659,96 @@ class WasmTensorInvariants {
 if (Symbol.dispose) WasmTensorInvariants.prototype[Symbol.dispose] = WasmTensorInvariants.prototype.free;
 exports.WasmTensorInvariants = WasmTensorInvariants;
 
+class WasmThresholdCells {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmThresholdCellsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmthresholdcells_free(ptr, 0);
+    }
+    /**
+     * @param {number} kind
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(kind, count, stride, entity_ids, connectivity) {
+        const val3 = +kind;
+        const val4 = +count;
+        const val5 = +stride;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmthresholdcells_addBlock(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    conditionIds() {
+        const ret = wasm.wasmthresholdcells_conditionIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    elementIds() {
+        const ret = wasm.wasmthresholdcells_elementIds(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmthresholdcells_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {number} components
+     * @param {number} lo
+     * @param {number} hi
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, components, lo, hi, field_ids, field_values) {
+        const val4 = +components;
+        const val5 = +lo;
+        const val6 = +hi;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmthresholdcells_new(ptr0, len0, val4, val5, val6, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmThresholdCellsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+}
+if (Symbol.dispose) WasmThresholdCells.prototype[Symbol.dispose] = WasmThresholdCells.prototype.free;
+exports.WasmThresholdCells = WasmThresholdCells;
+
 class WasmTransformCoords {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -9613,6 +9703,9 @@ const WasmTemporalStatsFinalization = (typeof FinalizationRegistry === 'undefine
 const WasmTensorInvariantsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmtensorinvariants_free(ptr, 1));
+const WasmThresholdCellsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmthresholdcells_free(ptr, 1));
 const WasmTransformCoordsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmtransformcoords_free(ptr, 1));

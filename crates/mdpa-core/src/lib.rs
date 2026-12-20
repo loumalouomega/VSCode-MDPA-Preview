@@ -38,6 +38,7 @@ pub mod simplexify;
 pub mod streamlines;
 pub mod surface_tris;
 pub mod tensor_invariants;
+pub mod threshold_cells;
 pub mod transform_coords;
 pub mod transform_field;
 pub mod nodal_sampling;

@@ -1032,6 +1032,16 @@ export class WasmTensorInvariants {
     setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
+export class WasmThresholdCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    conditionIds(): Int32Array;
+    elementIds(): Int32Array;
+    finish(): void;
+    constructor(meta_json: string, components: number, lo: number, hi: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+}
+
 export class WasmTransformCoords {
     free(): void;
     [Symbol.dispose](): void;
@@ -1212,6 +1222,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly __wbg_wasmtemporalstats_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
+    readonly __wbg_wasmthresholdcells_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformcoords_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
@@ -1833,6 +1844,11 @@ export interface InitOutput {
     readonly wasmtensorinvariants_invariantBuffer: (a: number, b: number) => any;
     readonly wasmtensorinvariants_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmtensorinvariants_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmthresholdcells_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmthresholdcells_conditionIds: (a: number) => any;
+    readonly wasmthresholdcells_elementIds: (a: number) => any;
+    readonly wasmthresholdcells_finish: (a: number) => void;
+    readonly wasmthresholdcells_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wasmtransformcoords_boundsMax: (a: number) => any;
     readonly wasmtransformcoords_boundsMin: (a: number) => any;
     readonly wasmtransformcoords_coords: (a: number) => any;

@@ -1032,6 +1032,16 @@ export class WasmTensorInvariants {
     setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
+export class WasmThresholdCells {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    conditionIds(): Int32Array;
+    elementIds(): Int32Array;
+    finish(): void;
+    constructor(meta_json: string, components: number, lo: number, hi: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+}
+
 export class WasmTransformCoords {
     free(): void;
     [Symbol.dispose](): void;

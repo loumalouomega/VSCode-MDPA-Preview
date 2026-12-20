@@ -37,6 +37,17 @@ function pushPassing(
   }
 }
 
+export interface ThresholdCellsKernel {
+  thresholdCells(
+    model: MdpaModel,
+    field: FieldData,
+    component: FieldComponent,
+    lo: number,
+    hi: number,
+    rule: ThresholdRule
+  ): ThresholdResult;
+}
+
 /**
  * Elements/Conditions passing the [lo, hi] window on `field`. Nodal fields
  * test each cell's nodes per `rule` ("all" in range = the default, or "any");
@@ -45,6 +56,32 @@ function pushPassing(
  * (sparse field) never passes.
  */
 export function thresholdCells(
+  model: MdpaModel,
+  field: FieldData,
+  component: FieldComponent,
+  range: [number, number],
+  rule: ThresholdRule = "all",
+  kernel?: ThresholdCellsKernel
+): ThresholdResult {
+  if (!kernel) return thresholdCellsTs(model, field, component, range, rule);
+  // Malformed block shapes (short entity id rows, odd strides/connectivity
+  // containers) follow the TS oracle's exact array semantics.
+  const malformed = model.blocks.some(
+    (b) =>
+      (b.kind === "Elements" || b.kind === "Conditions") &&
+      (b.entityIds.length < b.count ||
+        !Number.isInteger(b.stride) ||
+        b.stride < 0 ||
+        !b.connectivity ||
+        typeof b.connectivity.subarray !== "function")
+  );
+  if (malformed) return thresholdCellsTs(model, field, component, range, rule);
+  const [lo, hi] = range[0] <= range[1] ? range : [range[1], range[0]];
+  return kernel.thresholdCells(model, field, component, lo, hi, rule);
+}
+
+/** Pure TypeScript oracle/fallback for `thresholdCells`. */
+export function thresholdCellsTs(
   model: MdpaModel,
   field: FieldData,
   component: FieldComponent,

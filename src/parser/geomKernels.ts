@@ -210,6 +210,7 @@ import type { FieldHistogramKernel } from "./fieldHistogram";
 import type { LoadCaseCombineKernel } from "./loadCaseCombine";
 import type { TemporalStatsKernel } from "./fieldSeriesStats";
 import type { GlobalReduceKernel } from "./globalReduce";
+import type { ThresholdCellsKernel } from "./thresholdCells";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -250,6 +251,7 @@ export type MeshGeometryHashFn = NonNullable<MdpaWasmModule["meshGeometryHash"]>
 export type LoadCaseTargetCtor = NonNullable<MdpaWasmModule["WasmLoadCaseTarget"]>;
 export type TemporalStatsCtor = NonNullable<MdpaWasmModule["WasmTemporalStats"]>;
 export type FieldReduceFn = NonNullable<MdpaWasmModule["reduceFieldValues"]>;
+export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5154,6 +5156,43 @@ export function globalReduceKernel(fn: FieldReduceFn): GlobalReduceKernel {
     },
     computeGlobal(rows, components, values, reduction) {
       return fn(rows, components, toTyped(values), reduction);
+    },
+  };
+}
+
+/** Threshold cell selection on a `WasmThresholdCells` handle (roadmap item 87 follow-up). */
+export function thresholdCellsKernel(Ctor: ThresholdCellsCtor): ThresholdCellsKernel {
+  return {
+    thresholdCells(model, field, component, lo, hi, rule) {
+      const meta = JSON.stringify({
+        fieldKind: field.kind === "Nodal" ? 0 : field.kind === "Elemental" ? 1 : 2,
+        component: typeof component === "number" ? String(component) : "mag",
+        all: rule === "all",
+      });
+      const handle = new Ctor(meta, field.components, lo, hi, field.ids, field.values);
+      try {
+        for (const b of model.blocks) {
+          if (b.kind !== "Elements" && b.kind !== "Conditions") continue;
+          handle.addBlock(
+            b.kind === "Elements" ? 0 : 1,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity
+          );
+        }
+        handle.finish();
+        return {
+          elementIds: Array.from(handle.elementIds()),
+          conditionIds: Array.from(handle.conditionIds()),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
     },
   };
 }

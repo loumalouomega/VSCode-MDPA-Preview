@@ -374,6 +374,20 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmThresholdCellsHandle {
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  elementIds(): Int32Array;
+  conditionIds(): Int32Array;
+  free(): void;
+}
+
 interface WasmTemporalStatsHandle {
   addFrame(
     components: number,
@@ -1169,6 +1183,15 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Threshold cell-selection builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmThresholdCells?: new (
+    metaJson: string,
+    components: number,
+    lo: number,
+    hi: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmThresholdCellsHandle;
   /** Streaming temporal field-statistics accumulator (roadmap item 87 follow-up); absent in older builds. */
   WasmTemporalStats?: new (metaJson: string) => WasmTemporalStatsHandle;
   /** Field global-reduction kernel (roadmap item 87 follow-up); absent in older builds. */

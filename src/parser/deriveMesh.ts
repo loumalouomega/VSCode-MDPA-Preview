@@ -21,7 +21,7 @@ import { EntityKind, FieldBlockKind, FieldData, MdpaDiagnostic, MdpaModel } from
 import { modelToMeshio, meshioToModel, meshioBlockOrder, sanitizeVariable, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
 import { FieldComponent, computeFieldRange } from "./fieldScalars";
-import { thresholdCells, ThresholdRule } from "./thresholdCells";
+import { thresholdCells, ThresholdRule } from "./thresholdCellsHost";
 import { restrictToElements } from "./selectCellsHost";
 import { elementMeasures } from "./elementMeasuresHost";
 import { extractSkinModel } from "./extractSkin";
