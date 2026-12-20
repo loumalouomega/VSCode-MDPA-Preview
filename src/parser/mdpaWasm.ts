@@ -395,6 +395,15 @@ interface WasmAleQualityHandle {
   free(): void;
 }
 
+interface WasmSetElementRadiusHandle {
+  addBlock(entityIds: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
 interface WasmFieldConvertUnitsHandle {
   ids(): Int32Array;
   values(): Float64Array;
@@ -1270,6 +1279,16 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Sphere-element radius setter/rescaler builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSetElementRadius?: new (
+    metaJson: string,
+    value: number,
+    hasScope: boolean,
+    scopedIds: Int32Array,
+    hasExisting: boolean,
+    existingIds: Int32Array,
+    existingValues: Float64Array
+  ) => WasmSetElementRadiusHandle;
   /** Kinematic-pressure unit conversion builder (roadmap item 87 follow-up); absent in older builds. */
   WasmFieldConvertUnits?: new (
     useField: boolean,

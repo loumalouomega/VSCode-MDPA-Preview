@@ -213,6 +213,7 @@ import type { GlobalReduceKernel } from "./globalReduce";
 import type { ThresholdCellsKernel } from "./thresholdCells";
 import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
+import type { SetElementRadiusKernel } from "./setElementRadius";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -256,6 +257,7 @@ export type FieldReduceFn = NonNullable<MdpaWasmModule["reduceFieldValues"]>;
 export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"]>;
 export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
+export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5282,6 +5284,42 @@ export function fieldConvertUnitsKernel(Ctor: FieldConvertUnitsCtor): ConvertFie
       );
       try {
         return { ids: handle.ids(), values: handle.values() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Sphere-element radius setting/rescaling on a `WasmSetElementRadius` handle (roadmap item 87 follow-up). */
+export function setElementRadiusKernel(Ctor: SetElementRadiusCtor): SetElementRadiusKernel {
+  return {
+    compute(model, value, mode, existing, scopedIds) {
+      const meta = JSON.stringify({ multiply: mode === "multiply" });
+      const handle = new Ctor(
+        meta,
+        value,
+        scopedIds !== undefined,
+        scopedIds ?? new Int32Array(0),
+        existing !== undefined,
+        existing?.ids ?? new Int32Array(0),
+        existing?.values ?? new Float64Array(0)
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.vtkCellType === 1) handle.addBlock(b.entityIds);
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as { changed: number };
+        return {
+          ids: handle.ids(),
+          values: handle.values(),
+          changed: report.changed,
+        };
       } finally {
         try {
           handle.free();

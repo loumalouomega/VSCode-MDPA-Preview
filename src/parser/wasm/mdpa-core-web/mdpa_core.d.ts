@@ -886,6 +886,17 @@ export class WasmSelectCells {
     setKeep(kind: number, ids: Int32Array | number[]): void;
 }
 
+export class WasmSetElementRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, value: number, has_scope: boolean, scoped_ids: Int32Array | number[], has_existing: boolean, existing_ids: Int32Array | number[], existing_values: Float64Array | number[]);
+    resultJson(): string;
+    values(): Float64Array;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;
@@ -1231,6 +1242,7 @@ export interface InitOutput {
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
     readonly __wbg_wasmsectionresultant_free: (a: number, b: number) => void;
     readonly __wbg_wasmselectcells_free: (a: number, b: number) => void;
+    readonly __wbg_wasmsetelementradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
@@ -1779,6 +1791,12 @@ export interface InitOutput {
     readonly wasmselectcells_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmselectcells_setDead: (a: number, b: number, c: number, d: number) => void;
     readonly wasmselectcells_setKeep: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmsetelementradius_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmsetelementradius_finish: (a: number) => void;
+    readonly wasmsetelementradius_ids: (a: number) => any;
+    readonly wasmsetelementradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+    readonly wasmsetelementradius_resultJson: (a: number) => [number, number];
+    readonly wasmsetelementradius_values: (a: number) => any;
     readonly wasmsimplexify_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmsimplexify_blockConnectivity: (a: number, b: number) => any;
     readonly wasmsimplexify_blockEntityIds: (a: number, b: number) => any;

@@ -51,7 +51,68 @@ function subtreeElementIds(model: MdpaModel, path: string): Set<number> | undefi
   return out;
 }
 
+export interface SetElementRadiusKernel {
+  compute(
+    model: MdpaModel,
+    value: number,
+    mode: RadiusMode,
+    existing: FieldData | undefined,
+    scopedIds: Int32Array | undefined
+  ): { ids: Int32Array; values: Float64Array; changed: number };
+}
+
 export function setElementRadius(
+  model: MdpaModel,
+  value: number,
+  mode: RadiusMode,
+  target?: string,
+  kernel?: SetElementRadiusKernel
+): SetElementRadiusResult {
+  if (!kernel) return setElementRadiusTs(model, value, mode, target);
+  const noop = { model, changed: 0, created: false };
+  if (!Number.isFinite(value) || value <= 0) return noop;
+  let scopedIds: Int32Array | undefined;
+  if (target !== undefined && target.length > 0) {
+    const part = findSubModelPart(model, target);
+    if (!part) return noop;
+    const ids: number[] = [];
+    const walk = (p: typeof part): void => {
+      for (const id of p.elementIds) ids.push(id);
+      for (const id of p.conditionIds) ids.push(id);
+      for (const child of p.children) walk(child);
+    };
+    walk(part);
+    scopedIds = Int32Array.from(ids);
+  }
+  const existing = radiusField(model);
+  if (mode === "multiply" && !existing) return noop;
+  const kind: FieldData["kind"] = existing?.kind ?? "Elemental";
+  const out = kernel.compute(model, value, mode, existing, scopedIds);
+  if (out.changed === 0) return noop;
+  const field: FieldData = {
+    kind,
+    variable: RADIUS_VARIABLE,
+    components: 1,
+    ids: out.ids,
+    values: out.values,
+  };
+  return {
+    model: {
+      ...model,
+      fields: [
+        ...model.fields.filter(
+          (f) => !(f.kind === kind && f.variable === RADIUS_VARIABLE)
+        ),
+        field,
+      ],
+    },
+    changed: out.changed,
+    created: existing === undefined,
+  };
+}
+
+/** Pure TypeScript oracle/fallback for `setElementRadius`. */
+export function setElementRadiusTs(
   model: MdpaModel,
   value: number,
   mode: RadiusMode,

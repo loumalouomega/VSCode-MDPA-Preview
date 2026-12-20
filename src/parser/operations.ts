@@ -47,7 +47,7 @@ import {
   SMP_ENTITY_KINDS,
 } from "./subModelPartTree";
 import { writeMeshSizeFields, MeshSizeTarget } from "./meshSize";
-import { setElementRadius, RadiusMode } from "./setElementRadius";
+import { setElementRadius, RadiusMode } from "./setElementRadiusHost";
 import { assignProperty, cloneProperty, createProperty, deleteProperty, setProperty } from "./propertyOps";
 import { SelectionSeed, ENTITY_KINDS, entityUniverses, resolveSeed } from "./selectionCore";
 import { PropertyValue } from "./propertiesParser";

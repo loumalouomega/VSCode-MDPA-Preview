@@ -71,6 +71,7 @@ pub mod remesh_stage;
 pub mod renumber_mesh;
 pub mod revolved_integrate;
 pub mod section_resultant;
+pub mod set_element_radius;
 pub mod quadratic;
 pub mod types;
 pub mod writer;

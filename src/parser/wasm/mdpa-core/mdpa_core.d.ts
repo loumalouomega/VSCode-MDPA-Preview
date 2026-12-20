@@ -886,6 +886,17 @@ export class WasmSelectCells {
     setKeep(kind: number, ids: Int32Array | number[]): void;
 }
 
+export class WasmSetElementRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(entity_ids: Int32Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, value: number, has_scope: boolean, scoped_ids: Int32Array | number[], has_existing: boolean, existing_ids: Int32Array | number[], existing_values: Float64Array | number[]);
+    resultJson(): string;
+    values(): Float64Array;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;
