@@ -1572,6 +1572,7 @@
     "bench:feature-normals-wasm": "node scripts/bench/feature-normals-wasm-bench.mjs",
     "bench:shell-cells-wasm": "node scripts/bench/shell-cells-wasm-bench.mjs",
     "bench:shell-slab-wasm": "node scripts/bench/shell-slab-wasm-bench.mjs",
+    "bench:deform-outline-wasm": "node scripts/bench/deform-outline-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",

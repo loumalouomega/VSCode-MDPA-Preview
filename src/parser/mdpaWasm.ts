@@ -462,6 +462,14 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmDeformOutlineHandle {
+  lines(): Uint32Array;
+  segments(): number;
+  truncated(): boolean;
+  skippedCells(): number;
+  free(): void;
+}
+
 interface WasmShellSlabHandle {
   addCells(
     cornerCounts: Uint8Array,
@@ -1521,6 +1529,15 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Undeformed outline edge extractor (roadmap item 87 follow-up); absent in older builds. */
+  WasmDeformOutline?: new (
+    cellTypes: Int32Array,
+    cellOffsets: Uint32Array,
+    cellNodes: Int32Array,
+    coords: Float32Array,
+    cosFeature: number,
+    maxSegments: number
+  ) => WasmDeformOutlineHandle;
   /** Shell slab prism builder (roadmap item 87 follow-up); absent in older builds. */
   WasmShellSlab?: new (
     exaggeration: number,

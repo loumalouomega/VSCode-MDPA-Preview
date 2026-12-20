@@ -218,6 +218,8 @@ import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { BeamDrawingKernel, BeamLocalAxesKernel, ShellCellsKernel } from "./render/sections";
 import type { ShellSlabKernel } from "./render/shellSlab";
+import { deformOutlineLinesTs } from "./render/deformOutline";
+import type { DeformOutlineKernel } from "./render/deformOutline";
 import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
 import { computeFeatureNormalsTs } from "./render/featureNormals";
 import type { FeatureNormalsKernel } from "./render/featureNormals";
@@ -275,6 +277,7 @@ export type DetectLatticeCtor = NonNullable<MdpaWasmModule["WasmDetectLattice"]>
 export type FeatureNormalsCtor = NonNullable<MdpaWasmModule["WasmFeatureNormals"]>;
 export type ShellCellsCtor = NonNullable<MdpaWasmModule["WasmShellCells"]>;
 export type ShellSlabCtor = NonNullable<MdpaWasmModule["WasmShellSlab"]>;
+export type DeformOutlineCtor = NonNullable<MdpaWasmModule["WasmDeformOutline"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -5939,6 +5942,90 @@ export function shellSlabKernel(Ctor: ShellSlabCtor): ShellSlabKernel {
         return {
           geometry: { points: handle.points(), polys: handle.polys() },
           skipped: handle.skipped(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Undeformed outline extraction on a `WasmDeformOutline` handle (roadmap item 87 follow-up). */
+export function deformOutlineKernel(Ctor: DeformOutlineCtor): DeformOutlineKernel {
+  return {
+    compute(cells, prep, opts) {
+      for (const cell of cells) {
+        if (
+          cell.cellType !== undefined &&
+          (!Number.isInteger(cell.cellType) ||
+            cell.cellType < -2147483648 ||
+            cell.cellType > 2147483647)
+        ) {
+          return deformOutlineLinesTs(cells, prep, opts);
+        }
+      }
+      const cellCount = cells.length;
+      const types = new Int32Array(cellCount);
+      const offsets = new Uint32Array(cellCount + 1);
+      let total = 0;
+      for (let i = 0; i < cellCount; i++) {
+        const cell = cells[i];
+        types[i] = cell.cellType === undefined ? 0 : cell.cellType;
+        offsets[i] = total;
+        total += cell.nodeIds.length;
+      }
+      offsets[cellCount] = total;
+      const flat = new Int32Array(total);
+      const lookup = prep.lookup;
+      const index = prep.index;
+      const posOf =
+        lookup === undefined
+          ? (id: number): number => {
+              const at = index.get(id);
+              return at === undefined ? -1 : at;
+            }
+          : (id: number): number => {
+              if (typeof id === "number") {
+                const rel = id - lookup.min;
+                if (rel >= 0 && rel < lookup.table.length && Number.isInteger(rel)) {
+                  const v = lookup.table[rel];
+                  if (v !== 0) return v - 1;
+                  return index.has(id) ? (index.get(id) as number) : -1;
+                }
+              }
+              const at = index.get(id);
+              return at === undefined ? -1 : at;
+            };
+      let p = 0;
+      for (let i = 0; i < cellCount; i++) {
+        const ids = cells[i].nodeIds;
+        for (let k = 0; k < ids.length; k++) flat[p++] = posOf(ids[k]);
+      }
+      const cosFeature = Math.cos(
+        (Math.max(0, Math.min(180, opts.featureAngleDeg)) * Math.PI) / 180
+      );
+      const handle = new Ctor(
+        types,
+        offsets,
+        flat,
+        prep.coords,
+        cosFeature,
+        opts.maxSegments
+      );
+      try {
+        const lines = handle.lines();
+        return {
+          geometry: {
+            points: prep.coords,
+            ...(lines.length > 0 ? { lines } : {}),
+          },
+          segments: handle.segments(),
+          truncated: handle.truncated(),
+          skippedCells: handle.skippedCells(),
         };
       } finally {
         try {

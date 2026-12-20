@@ -224,6 +224,16 @@ export class WasmDefaultSphereRadius {
     result(): number;
 }
 
+export class WasmDeformOutline {
+    free(): void;
+    [Symbol.dispose](): void;
+    lines(): Uint32Array;
+    constructor(cell_types: Int32Array | number[], cell_offsets: Uint32Array | number[], cell_nodes: Int32Array | number[], coords: Float32Array | number[], cos_feature: number, max_segments: number);
+    segments(): number;
+    skippedCells(): number;
+    truncated(): boolean;
+}
+
 export class WasmDeleteSubModelPart {
     free(): void;
     [Symbol.dispose](): void;
@@ -1399,6 +1409,7 @@ export interface InitOutput {
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmdefaultbeamradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdefaultsphereradius_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdeformoutline_free: (a: number, b: number) => void;
     readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
     readonly __wbg_wasmdetectlattice_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
@@ -1608,6 +1619,11 @@ export interface InitOutput {
     readonly wasmdefaultsphereradius_finish: (a: number) => void;
     readonly wasmdefaultsphereradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly wasmdefaultsphereradius_result: (a: number) => number;
+    readonly wasmdeformoutline_lines: (a: number) => any;
+    readonly wasmdeformoutline_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
+    readonly wasmdeformoutline_segments: (a: number) => number;
+    readonly wasmdeformoutline_skippedCells: (a: number) => number;
+    readonly wasmdeformoutline_truncated: (a: number) => number;
     readonly wasmdeletesubmodelpart_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
     readonly wasmdeletesubmodelpart_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmdeletesubmodelpart_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;

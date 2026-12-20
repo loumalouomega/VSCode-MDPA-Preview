@@ -1957,6 +1957,82 @@ class WasmDefaultSphereRadius {
 if (Symbol.dispose) WasmDefaultSphereRadius.prototype[Symbol.dispose] = WasmDefaultSphereRadius.prototype.free;
 exports.WasmDefaultSphereRadius = WasmDefaultSphereRadius;
 
+class WasmDeformOutline {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmDeformOutlineFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmdeformoutline_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    lines() {
+        const ret = wasm.wasmdeformoutline_lines(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} cell_types
+     * @param {Uint32Array | number[]} cell_offsets
+     * @param {Int32Array | number[]} cell_nodes
+     * @param {Float32Array | number[]} coords
+     * @param {number} cos_feature
+     * @param {number} max_segments
+     */
+    constructor(cell_types, cell_offsets, cell_nodes, coords, cos_feature, max_segments) {
+        const val5 = +cos_feature;
+        const val6 = +max_segments;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passArray32ToWasm0(cell_types, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(cell_offsets, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(cell_nodes, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmdeformoutline_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, val5, val6);
+        this.__wbg_ptr = ret;
+        WasmDeformOutlineFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    segments() {
+        const ret = wasm.wasmdeformoutline_segments(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    skippedCells() {
+        const ret = wasm.wasmdeformoutline_skippedCells(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    truncated() {
+        const ret = wasm.wasmdeformoutline_truncated(this.__wbg_ptr);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) WasmDeformOutline.prototype[Symbol.dispose] = WasmDeformOutline.prototype.free;
+exports.WasmDeformOutline = WasmDeformOutline;
+
 class WasmDeleteSubModelPart {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -11398,6 +11474,9 @@ const WasmDefaultBeamRadiusFinalization = (typeof FinalizationRegistry === 'unde
 const WasmDefaultSphereRadiusFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdefaultsphereradius_free(ptr, 1));
+const WasmDeformOutlineFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmdeformoutline_free(ptr, 1));
 const WasmDeleteSubModelPartFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdeletesubmodelpart_free(ptr, 1));

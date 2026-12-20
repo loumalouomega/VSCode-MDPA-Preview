@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmBeamDrawing, WasmBeamLocalAxes, WasmBeamStats, WasmDefaultBeamRadius, WasmDefaultSphereRadius, WasmDetectLattice, WasmDisplayBuilder, WasmFeatureNormals, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmShellCells, WasmShellSlab, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { beamDrawingKernel, beamLocalAxesKernel, beamStatsKernel, defaultBeamRadiusKernel, defaultSphereRadiusKernel, detectLatticeKernel, displayKernel, featureNormalsKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, shellCellsKernel, shellSlabKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
-import type { BeamDrawingCtor, BeamLocalAxesCtor, BeamStatsCtor, DefaultBeamRadiusCtor, DefaultSphereRadiusCtor, DefectsWalkerCtor, DetectLatticeCtor, DisplayBuilderCtor, FeatureNormalsCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, ShellCellsCtor, ShellSlabCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmBeamDrawing, WasmBeamLocalAxes, WasmBeamStats, WasmDefaultBeamRadius, WasmDefaultSphereRadius, WasmDeformOutline, WasmDetectLattice, WasmDisplayBuilder, WasmFeatureNormals, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmShellCells, WasmShellSlab, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { beamDrawingKernel, beamLocalAxesKernel, beamStatsKernel, defaultBeamRadiusKernel, defaultSphereRadiusKernel, deformOutlineKernel, detectLatticeKernel, displayKernel, featureNormalsKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, shellCellsKernel, shellSlabKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
+import type { BeamDrawingCtor, BeamLocalAxesCtor, BeamStatsCtor, DefaultBeamRadiusCtor, DefaultSphereRadiusCtor, DefectsWalkerCtor, DeformOutlineCtor, DetectLatticeCtor, DisplayBuilderCtor, FeatureNormalsCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, ShellCellsCtor, ShellSlabCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -26,6 +26,7 @@ import { beamStats as beamStatsWithKernel, beamStatsTs, defaultBeamRadius as def
 import { beamLocalAxes as beamLocalAxesWithKernel, beamLocalAxesTs, buildBeamDrawing as buildBeamDrawingWithKernel, buildBeamDrawingTs, type BeamAxesOptions, type BeamDrawing, type BeamDrawingOptions, type BeamLocalAxesResult } from "../src/parser/render/sections";
 import { detectLattice as detectLatticeWithKernel, detectLatticeTs, type Lattice } from "../src/parser/render/imageLattice";
 import { computeFeatureNormals as computeFeatureNormalsWithKernel, computeFeatureNormalsTs, type FeatureNormalsResult } from "../src/parser/render/featureNormals";
+import { deformOutlineLines as deformOutlineLinesWithKernel, deformOutlineLinesTs, type DeformOutline, type DeformOutlineOptions } from "../src/parser/render/deformOutline";
 import { shellCells as shellCellsWithKernel, shellCellsTs, type ShellCell } from "../src/parser/render/sections";
 import { buildShellSlab as buildShellSlabWithKernel, buildShellSlabTs, type CoordOf as ShellSlabCoordOf, type SlabOptions } from "../src/parser/render/shellSlab";
 import type { DisplayGeometry } from "../src/parser/render/types";
@@ -452,5 +453,22 @@ export function buildShellSlabW(
         shellSlabKernel(WasmShellSlab as unknown as ShellSlabCtor)
       ),
     () => buildShellSlabTs(cells, fallbackCoordOf, opts)
+  );
+}
+
+export function deformOutlineLinesW(
+  cells: readonly Cell[],
+  prep: PreparedNodes,
+  opts: DeformOutlineOptions = {}
+): DeformOutline {
+  return guarded(
+    () =>
+      deformOutlineLinesWithKernel(
+        cells,
+        prep,
+        opts,
+        deformOutlineKernel(WasmDeformOutline as unknown as DeformOutlineCtor)
+      ),
+    () => deformOutlineLinesTs(cells, prep, opts)
   );
 }

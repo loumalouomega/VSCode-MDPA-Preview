@@ -224,6 +224,16 @@ export class WasmDefaultSphereRadius {
     result(): number;
 }
 
+export class WasmDeformOutline {
+    free(): void;
+    [Symbol.dispose](): void;
+    lines(): Uint32Array;
+    constructor(cell_types: Int32Array | number[], cell_offsets: Uint32Array | number[], cell_nodes: Int32Array | number[], coords: Float32Array | number[], cos_feature: number, max_segments: number);
+    segments(): number;
+    skippedCells(): number;
+    truncated(): boolean;
+}
+
 export class WasmDeleteSubModelPart {
     free(): void;
     [Symbol.dispose](): void;
