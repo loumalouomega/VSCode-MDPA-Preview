@@ -56,6 +56,10 @@ import type {
   RefineUniformLevelResult,
 } from "./refineMesh";
 import type {
+  MergeNodesKernel,
+  MergeNodesResult,
+} from "./mergeNodes";
+import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
   ResolvedSolidStress,
@@ -111,6 +115,7 @@ import {
   type TensorInvariantsParams,
 } from "./tensorInvariants";
 import { carryFieldMeta } from "./fieldDimensions";
+import { definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -130,6 +135,7 @@ export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
 export type FieldCalcCtor = NonNullable<MdpaWasmModule["WasmFieldCalc"]>;
 export type RefineUniformCtor = NonNullable<MdpaWasmModule["WasmRefineUniform"]>;
+export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -2031,6 +2037,130 @@ export function refineUniformKernel(Ctor: RefineUniformCtor): RefineUniformKerne
           producedCells: report.producedCells,
           addedNodes: report.addedNodes,
           skippedBlocks: report.skippedBlocks,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Coincident-node welding on a `WasmMergeNodes` handle (roadmap item 87 follow-up). */
+export function mergeNodesKernel(Ctor: MergeNodesCtor): MergeNodesKernel {
+  return {
+    mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResult {
+      const hasConstraints = model.constraints !== undefined;
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount, tolerance, hasConstraints }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        if (hasConstraints) handle.setConstraints(JSON.stringify(model.constraints));
+        for (const b of model.blocks) handle.addBlock(b.connectivity);
+        const partIndex = new Map<SubModelPart, number>();
+        const flatParts: SubModelPart[] = [];
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            partIndex.set(p, flatParts.length);
+            flatParts.push(p);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        for (const p of flatParts) handle.addPart(p.nodeIds);
+        const nodalIndices: number[] = [];
+        for (let i = 0; i < model.fields.length; i++) {
+          const f = model.fields[i];
+          if (f.kind !== "Nodal") continue;
+          nodalIndices.push(i);
+          handle.addField(
+            f.components,
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          merged: number;
+          constraintsDropped: number;
+          bounds: { min: [number, number, number]; max: [number, number, number] };
+        };
+        if (report.merged === 0) {
+          return { model, merged: 0, constraintsDropped: 0 };
+        }
+        const nodeIds = handle.nodeIds();
+        const coords = handle.coords();
+        const blocks: EntityBlock[] = model.blocks.map((b, i) => ({
+          ...b,
+          connectivity: handle.blockConnectivity(i),
+        }));
+        const parsedConstraints = JSON.parse(handle.constraintsJson()) as
+          | ConstraintBlock[]
+          | null;
+        const constraints = parsedConstraints ?? undefined;
+        const nodalResult = new Map<number, { ids: Int32Array; values: Float64Array; fixed?: Uint8Array }>();
+        for (let n = 0; n < nodalIndices.length; n++) {
+          nodalResult.set(nodalIndices[n], {
+            ids: handle.fieldIds(n),
+            values: handle.fieldValues(n),
+            ...(model.fields[nodalIndices[n]].fixed !== undefined
+              ? { fixed: handle.fieldFixed(n) }
+              : {}),
+          });
+        }
+        const fields: FieldData[] = model.fields.map((f, i) => {
+          if (f.kind !== "Nodal") return f;
+          const out = nodalResult.get(i)!;
+          return carryFieldMeta(f, {
+            kind: f.kind,
+            variable: f.variable,
+            components: f.components,
+            ids: out.ids,
+            values: out.values,
+            fixed: out.fixed,
+          });
+        });
+        const remappedParts = model.subModelParts.map(function rebuild(p): SubModelPart {
+          const idx = partIndex.get(p)!;
+          return {
+            ...p,
+            nodeIds: handle.partNodeIds(idx),
+            children: p.children.map(rebuild),
+          };
+        });
+        const subModelParts =
+          report.constraintsDropped > 0
+            ? pruneSubModelPartConstraints(
+                remappedParts,
+                new Set(definedConstraintIds(constraints))
+              ).parts
+            : remappedParts;
+        const outModel: MdpaModel = {
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords,
+          blocks,
+          subModelParts,
+          meta: model.meta,
+          properties: model.properties,
+          globals: model.globals,
+          constraints,
+          fields,
+          diagnostics: [],
+          is3D: model.is3D,
+          bounds: report.bounds,
+        };
+        return {
+          model: outModel,
+          merged: report.merged,
+          constraintsDropped: report.constraintsDropped,
         };
       } finally {
         try {

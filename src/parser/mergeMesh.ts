@@ -51,7 +51,7 @@ import {
   offsetConstraints,
 } from "./constraintsParser";
 import { PropertySet } from "./propertiesParser";
-import { mergeNodes } from "./mergeNodes";
+import { mergeNodes } from "./mergeNodesHost";
 import { rebasePaths } from "./subModelPartTree";
 
 export interface MergeMeshParams {

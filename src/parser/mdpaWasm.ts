@@ -254,6 +254,30 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmMergeNodesHandle {
+  setConstraints(json: string): void;
+  addBlock(connectivity: Int32Array): void;
+  addPart(nodeIds: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  free(): void;
+}
+
 interface WasmRefineUniformHandle {
   addBlock(
     kind: string,
@@ -640,6 +664,12 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Coincident-node weld builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMergeNodes?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmMergeNodesHandle;
   /** Uniform same-type mesh refinement builder (roadmap item 87 follow-up); absent in older builds. */
   WasmRefineUniform?: new (
     metaJson: string,

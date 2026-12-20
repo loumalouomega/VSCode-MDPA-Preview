@@ -15,7 +15,7 @@ import { meshExtname, meshStem } from "./meshFormats";
 import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodes";
-import { mergeNodes } from "./mergeNodes";
+import { mergeNodes } from "./mergeNodesHost";
 import { collapseSlivers } from "./collapseSlivers";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
 import { applyDisplacementModel } from "./applyDisplacement";

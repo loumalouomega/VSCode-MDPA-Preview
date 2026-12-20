@@ -233,6 +233,26 @@ export class WasmMdpaWriter {
     setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
 }
 
+export class WasmMergeNodes {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(connectivity: Int32Array | number[]): void;
+    addField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setConstraints(json: string): void;
+}
+
 export class WasmMeshCompare {
     free(): void;
     [Symbol.dispose](): void;
@@ -753,6 +773,7 @@ export interface InitOutput {
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmergenodes_free: (a: number, b: number) => void;
     readonly __wbg_wasmmeshcompare_free: (a: number, b: number) => void;
     readonly __wbg_wasmmeshnormals_free: (a: number, b: number) => void;
     readonly __wbg_wasmmetricsmesh_free: (a: number, b: number) => void;
@@ -905,6 +926,21 @@ export interface InitOutput {
     readonly wasmmdpawriter_buildBytes: (a: number) => any;
     readonly wasmmdpawriter_new: (a: number, b: number) => [number, number, number];
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmergenodes_addBlock: (a: number, b: number, c: number) => void;
+    readonly wasmmergenodes_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmmergenodes_addPart: (a: number, b: number, c: number) => void;
+    readonly wasmmergenodes_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmmergenodes_constraintsJson: (a: number) => [number, number];
+    readonly wasmmergenodes_coords: (a: number) => any;
+    readonly wasmmergenodes_fieldFixed: (a: number, b: number) => any;
+    readonly wasmmergenodes_fieldIds: (a: number, b: number) => any;
+    readonly wasmmergenodes_fieldValues: (a: number, b: number) => any;
+    readonly wasmmergenodes_finish: (a: number) => void;
+    readonly wasmmergenodes_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmmergenodes_nodeIds: (a: number) => any;
+    readonly wasmmergenodes_partNodeIds: (a: number, b: number) => any;
+    readonly wasmmergenodes_resultJson: (a: number) => [number, number];
+    readonly wasmmergenodes_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmmeshcompare_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmmeshcompare_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly wasmmeshcompare_finish: (a: number) => void;
