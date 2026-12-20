@@ -1,9 +1,9 @@
 /** Read-only regional FEM quantities. No viewport, mutations or implicit association conversion. */
 import { tensorFromTuple, invariantOf, layoutIndices, layoutWidth, invariantUnitPower } from "./tensorInvariants";
-import { boundaryQuadrature, exteriorQuadrature } from "../flowBalance";
+import { boundaryQuadrature, exteriorQuadrature, type FlowQuadratureKernel } from "../flowBalance";
 import { dimensionsEqual, exponentsForUnitName, fieldUnitLabel, KINEMATIC_PRESSURE, PRESSURE } from "../fieldDimensions";
 import { findSubModelPart } from "../subModelPartExtract";
-import { elementMeasures } from "../selectCells";
+import { elementMeasures, type ElementMeasuresKernel } from "../selectCells";
 import { nodeIndexMap } from "../writers/writerCommon";
 import type { MdpaModel, SubModelPart } from "../types";
 import type { PlotColumn, PlotOrigin, PlotRegionSource } from "./types";
@@ -22,7 +22,7 @@ export function regionEntityIds(model: MdpaModel, spec: Pick<PlotRegionSource,"k
 
 const pressureOps = new Set<string>(["pressureForce", "pressureMoment"]);
 
-export function sampleRegion(model: MdpaModel, spec: PlotRegionSource): RegionSample {
+export function sampleRegion(model: MdpaModel, spec: PlotRegionSource, kernel?: FlowQuadratureKernel, measureKernel?: ElementMeasuresKernel): RegionSample {
   const field = model.fields.find(f=>f.kind===spec.kind && f.variable===spec.variable);
   if (!field) throw new Error(`No ${spec.kind} field "${spec.variable}"; associations are not converted implicitly.`);
   const rows = new Map<number,number>(); for (let i=0;i<field.ids.length;i++) rows.set(field.ids[i],i);
@@ -50,7 +50,7 @@ export function sampleRegion(model: MdpaModel, spec: PlotRegionSource): RegionSa
   if (spec.operation === "measureIntegral") {
     if (spec.kind !== "Elemental") throw new Error("Measure-weighted totals need an Elemental field; a Nodal field has no per-cell value (convert it explicitly with Average field).");
     if (field.components !== 1) throw new Error("Measure-weighted totals need a scalar Elemental field; choose or compute one component.");
-    const { measure, dimension } = elementMeasures(model, spec.revolveAbout);
+    const { measure, dimension } = elementMeasures(model, spec.revolveAbout, measureKernel);
     if (dimension === 0) throw new Error("The mesh has no Elements with a length, area or volume.");
     let total = 0, covered = 0, coveredMeasure = 0, noValue = 0, noMeasure = 0;
     for (const id of ids) {
@@ -128,7 +128,7 @@ export function sampleRegion(model: MdpaModel, spec: PlotRegionSource): RegionSa
     scale=spec.pressureDensity;unit="Pa";dimensions=[1,-1,-2,0,0,0,0];diagnostics.push(`Kinematic pressure multiplied by supplied density ${scale} kg/m³.`);
   } else if(spec.pressureDensity!==undefined&&spec.operation!=="boundaryMean")throw new Error("Pressure density is only valid for recorded SI kinematic pressure, not an unknown or physical-pressure field.");
   const meanScale=spec.operation==="boundaryMean"?meanPressureScale():1;
-  const quadrature=exterior?exteriorQuadrature(model,spec.submodelpart,{interface:spec.interface}):boundaryQuadrature(model,spec.submodelpart!,pressure||flux?spec.orientation??"outward":undefined,spec.revolveAbout);
+  const quadrature=exterior?exteriorQuadrature(model,spec.submodelpart,{interface:spec.interface},kernel):boundaryQuadrature(model,spec.submodelpart!,pressure||flux?spec.orientation??"outward":undefined,spec.revolveAbout,kernel);
   if(spec.thickness!==undefined && quadrature.dimension!==2)throw new Error("Thickness is only used for 2D line boundaries.");
   diagnostics.push(...quadrature.warnings);
   const thickness=spec.thickness??1, vector=[0,0,0];let total=0,covered=0;

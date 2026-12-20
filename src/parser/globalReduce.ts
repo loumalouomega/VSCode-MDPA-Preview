@@ -55,13 +55,34 @@ export function defaultGlobalName(variable: string, reduction: GlobalReduction):
   return `${reduction}_${variable}`;
 }
 
+/** Runtime-agnostic kernel seam for field reductions / derived globals (roadmap item 87 follow-up). */
+export interface GlobalReduceKernel {
+  reduceValues(values: ArrayLike<number>, reduction: GlobalReduction): number;
+  computeGlobal(
+    rows: number,
+    components: number,
+    values: Float64Array,
+    reduction: GlobalReduction
+  ): number;
+}
+
 /**
  * Reduces raw values to a scalar. Non-finite entries are SKIPPED (a partly-NaN
  * field still has a meaningful max; fieldCalc drops NaN rows by the same
  * logic). Empty / all-skipped input yields NaN, which the expression
  * evaluator already treats as "could not be computed".
  */
-export function reduceValues(values: ArrayLike<number>, reduction: GlobalReduction): number {
+export function reduceValues(
+  values: ArrayLike<number>,
+  reduction: GlobalReduction,
+  kernel?: GlobalReduceKernel
+): number {
+  if (!kernel) return reduceValuesTs(values, reduction);
+  return kernel.reduceValues(values, reduction);
+}
+
+/** Pure TypeScript oracle/fallback for `reduceValues`. */
+export function reduceValuesTs(values: ArrayLike<number>, reduction: GlobalReduction): number {
   const finite: number[] = [];
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
@@ -146,24 +167,75 @@ function specSeries(model: MdpaModel, spec: GlobalSpec): ArrayLike<number> | und
  * scope). Scalar fields reduce directly; vector fields reduce over
  * magnitude.
  */
-export function computeGlobal(model: MdpaModel, spec: GlobalSpec): number {
+export function computeGlobal(
+  model: MdpaModel,
+  spec: GlobalSpec,
+  kernel?: GlobalReduceKernel
+): number {
+  if (!kernel) return computeGlobalTs(model, spec);
+  const field = model.fields.find(
+    (f) => f.kind === spec.kind && f.variable === spec.variable
+  );
+  if (!field || field.ids.length === 0) return NaN;
+  return kernel.computeGlobal(
+    field.ids.length,
+    field.components,
+    field.values,
+    spec.reduction
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `computeGlobal`. */
+export function computeGlobalTs(model: MdpaModel, spec: GlobalSpec): number {
   const series = specSeries(model, spec);
   if (!series) return NaN;
-  return reduceValues(series, spec.reduction);
+  return reduceValuesTs(series, spec.reduction);
 }
 
 /** Finite values feeding a spec — the `n=` behind a reported global. */
-export function globalValueCount(model: MdpaModel, spec: GlobalSpec): number {
+export function globalValueCount(
+  model: MdpaModel,
+  spec: GlobalSpec,
+  kernel?: GlobalReduceKernel
+): number {
+  if (!kernel) return globalValueCountTs(model, spec);
+  const field = model.fields.find(
+    (f) => f.kind === spec.kind && f.variable === spec.variable
+  );
+  if (!field || field.ids.length === 0) return 0;
+  return kernel.computeGlobal(
+    field.ids.length,
+    field.components,
+    field.values,
+    "count"
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `globalValueCount`. */
+export function globalValueCountTs(model: MdpaModel, spec: GlobalSpec): number {
   const series = specSeries(model, spec);
   if (!series) return 0;
-  return reduceValues(series, "count");
+  return reduceValuesTs(series, "count");
 }
 
 /** Every global name → its live value, for scope population. */
-export function globalScopeValues(model: MdpaModel): Map<string, number> {
+export function globalScopeValues(
+  model: MdpaModel,
+  kernel?: GlobalReduceKernel
+): Map<string, number> {
+  if (!kernel) return globalScopeValuesTs(model);
   const out = new Map<string, number>();
   for (const [name, spec] of Object.entries(model.globals ?? {})) {
-    out.set(name.toLowerCase(), computeGlobal(model, spec));
+    out.set(name.toLowerCase(), computeGlobal(model, spec, kernel));
+  }
+  return out;
+}
+
+/** Pure TypeScript oracle/fallback for `globalScopeValues`. */
+export function globalScopeValuesTs(model: MdpaModel): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [name, spec] of Object.entries(model.globals ?? {})) {
+    out.set(name.toLowerCase(), computeGlobalTs(model, spec));
   }
   return out;
 }

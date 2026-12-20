@@ -15,7 +15,7 @@ import { VtkCellType } from "./geometryMap";
 
 const C = VtkCellType;
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 
 export interface PlaneCutResult {
   /** Edge-crossing points, x,y,z triples in world coordinates, welded per mesh edge. */
@@ -98,7 +98,23 @@ export function planeBasis(nrm: Vec3): [Vec3, Vec3] {
   return [u, v];
 }
 
-export function computePlaneCut(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult {
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface PlaneCutKernel {
+  computePlaneCut(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult;
+}
+
+export function computePlaneCut(
+  model: MdpaModel,
+  origin: Vec3,
+  normal: Vec3,
+  kernel?: PlaneCutKernel
+): PlaneCutResult {
+  return kernel
+    ? kernel.computePlaneCut(model, origin, normal)
+    : computePlaneCutTs(model, origin, normal);
+}
+
+export function computePlaneCutTs(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult {
   const nodeIndex = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) nodeIndex.set(model.nodeIds[i], i);
 

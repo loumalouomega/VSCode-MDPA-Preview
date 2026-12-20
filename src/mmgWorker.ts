@@ -19,7 +19,7 @@ import {
   levelsetModel,
   RemeshParams,
   LevelsetParams,
-} from "./parser/remesh";
+} from "./parser/remeshHost";
 import type { MmgWorkRequest, MmgWorkResponse } from "./mmgWorkerClient";
 
 // Same wasm injection as extension.ts — the Emscripten loader cannot locate

@@ -21,15 +21,12 @@ import { integrateFields } from "./parser/fieldIntegrate";
 import { lodSurface } from "./parser/lodSurface";
 import { checkTetrahedraReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FeatureEdgeOptions, IntersectionOptions, PeriodicOptions, TetrahedraCheckParams } from "./parser/analysisOps";
-import { flowBalance } from "./parser/flowBalance";
-import type { FlowBalanceSpec } from "./parser/flowBalance";
-import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
-import type { RecoverFluxParams } from "./parser/boundaryFlux";
-import { computeTensorInvariants } from "./parser/tensorInvariants";
+import { flowBalance, type FlowBalanceSpec } from "./parser/flowBalanceHost";
+import { recoverBoundaryFluxField, type RecoverFluxParams } from "./parser/boundaryFluxHost";
+import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
 import type { TensorInvariantsParams } from "./parser/tensorInvariants";
-import { computeSectionResultant, linearizeStressAlongPath } from "./parser/sectionResultant";
-import type { SectionResultantOptions, StressLinearizationParams } from "./parser/sectionResultant";
-import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombine";
+import { computeSectionResultant, linearizeStressAlongPath, type SectionResultantOptions, type StressLinearizationParams } from "./parser/sectionResultantHost";
+import { combineLoadCases, computeLoadEnvelope } from "./parser/loadCaseCombineHost";
 import type {
   CombinationTerm,
   CombineResult,
@@ -37,7 +34,7 @@ import type {
   EnvelopeResult,
   LoadCombinationDef,
   LoadedLoadCase,
-} from "./parser/loadCaseCombine";
+} from "./parser/loadCaseCombineHost";
 import type { MdpaModel } from "./parser/types";
 import { markSingleOperationThread } from "./parser/meshio";
 

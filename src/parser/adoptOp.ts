@@ -25,7 +25,7 @@ import { MdpaDiagnostic, FieldData, MdpaModel } from "./types";
 import { modelToMeshio, MeshioMesh } from "./meshioConvert";
 import { loadMeshio, MeshioModule } from "./meshio";
 import { adoptMeshioMesh, FidelityReport } from "./meshioFidelity";
-import { remapFieldsOntoRemesh, RemapFieldsResult } from "./remeshFields";
+import { remapFieldsOntoRemesh, type RemapFieldsResult } from "./remeshFieldsHost";
 
 export interface AdoptingOpOptions<R extends { mesh: MeshioMesh }> {
   dim?: 2 | 3;

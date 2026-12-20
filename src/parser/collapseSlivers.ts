@@ -123,7 +123,23 @@ function orientedMeasures(
   return { volumes: [], normals: [] };
 }
 
+export interface CollapseSliversKernel {
+  collapseSlivers(
+    model: MdpaModel,
+    opts: CollapseSliversOptions
+  ): CollapseSliversResult | { problem: string };
+}
+
 export function collapseSlivers(
+  model: MdpaModel,
+  opts: CollapseSliversOptions = {},
+  kernel?: CollapseSliversKernel
+): CollapseSliversResult | { problem: string } {
+  if (!kernel) return collapseSliversTs(model, opts);
+  return kernel.collapseSlivers(model, opts);
+}
+
+export function collapseSliversTs(
   model: MdpaModel,
   opts: CollapseSliversOptions = {}
 ): CollapseSliversResult | { problem: string } {

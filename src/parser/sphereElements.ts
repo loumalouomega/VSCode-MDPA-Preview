@@ -74,6 +74,10 @@ export interface SphereStats {
   radiusMax: number;
 }
 
+export interface SphereStatsKernel {
+  compute(model: MdpaModel, field: FieldData | undefined): SphereStats;
+}
+
 /**
  * Counts and radius range of the model's particles.
  *
@@ -88,7 +92,13 @@ export interface SphereStats {
  * demanding full coverage would reject a mesh that is plainly a particle mesh.
  * The cells left over fall back to the viewer's constant.
  */
-export function sphereStats(model: MdpaModel): SphereStats {
+export function sphereStats(model: MdpaModel, kernel?: SphereStatsKernel): SphereStats {
+  if (!kernel) return sphereStatsTs(model);
+  return kernel.compute(model, radiusField(model));
+}
+
+/** Pure TypeScript oracle/fallback for `sphereStats`. */
+export function sphereStatsTs(model: MdpaModel): SphereStats {
   const blocks = sphereBlocks(model);
   const ids = new Set<number>();
   const nodeIds = new Set<number>();
@@ -175,6 +185,10 @@ function cellKey(x: number, y: number, z: number): number {
   return ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) >>> 0;
 }
 
+export interface DefaultSphereRadiusKernel {
+  compute(model: MdpaModel): number;
+}
+
 /**
  * A sensible drawn radius for a particle mesh that declares none.
  *
@@ -188,7 +202,16 @@ function cellKey(x: number, y: number, z: number): number {
  * Cost is O(n) via a uniform spatial hash over a bounded sample — a
  * million-particle DEM file must not turn a viewer default into an O(n^2) scan.
  */
-export function defaultSphereRadius(model: MdpaModel): number {
+export function defaultSphereRadius(
+  model: MdpaModel,
+  kernel?: DefaultSphereRadiusKernel
+): number {
+  if (!kernel) return defaultSphereRadiusTs(model);
+  return kernel.compute(model);
+}
+
+/** Pure TypeScript oracle/fallback for `defaultSphereRadius`. */
+export function defaultSphereRadiusTs(model: MdpaModel): number {
   const diag = Math.hypot(
     model.bounds.max[0] - model.bounds.min[0],
     model.bounds.max[1] - model.bounds.min[1],

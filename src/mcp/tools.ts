@@ -1,7 +1,8 @@
 import { fieldExtremes } from "../parser/fieldScalars";
 import { preparedRestart } from "../problemtype/preparation";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
-import { computePartMeasures, measureName, PartMeasures } from "../parser/partMeasures";
+import { computePartMeasures } from "../parser/partMeasuresHost";
+import { measureName, PartMeasures } from "../parser/partMeasures";
 import { discoverOutputs } from '../problemtype/outputDiscovery';
 import { exportCaseResults, normalizeExportFormats } from "../problemtype/resultExport";
 import { boundSteps, convergenceToCsv, summarizeConvergence, type ConvergenceStep } from '../problemtype/convergence';
@@ -66,12 +67,14 @@ import { curvatureModel, gaussBonnetResidual } from "../parser/curvature";
 import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, type GraphFormat } from "../parser/meshGraph";
 import { fitPrimitivesReport } from "../parser/primitiveReport";
 import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parser/scanTools";
-import { aleQualitySeries } from "../parser/aleQuality";
+import { aleQualitySeries } from "../parser/aleQualityHost";
 import { collectModalMass } from "../parser/modalMass";
-import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
-import { recoverBoundaryFlux } from "../parser/boundaryFlux";
+import { frequencyResponseRecipe } from "../parser/frequencyResponse";
+import { frequencyResponseTable } from "../parser/frequencyResponseHost";
+import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
-import { compareMeshes, compareFieldModel } from "../parser/meshCompare";
+import { compareMeshes } from "../parser/meshCompareHost";
+import { compareFieldModel } from "../parser/meshCompareHost";
 import { fieldUnitLabel } from "../parser/fieldDimensions";
 import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParameters } from "../parser/deriveMesh";
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
@@ -98,26 +101,26 @@ import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPoints
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
 import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
-import { comparePredictedField } from "../parser/predictedField";
+import { comparePredictedField } from "../parser/predictedFieldHost";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
   sectionResultantToCsv,
   stressLinearizationToCsv,
-} from "../parser/sectionResultant";
+} from "../parser/sectionResultantHost";
 import {
   combineLoadCases,
   computeLoadEnvelope,
   type EnvelopeMode,
-} from "../parser/loadCaseCombine";
+} from "../parser/loadCaseCombineHost";
 import { loadCaseFromFile } from "../loadCaseHost";
 import { integrationFieldMeanPerElement } from "../parser/gaussPoints";
 import { partitionManifest } from "../parser/partitionExport";
 import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedRunner";
-import { splitModel } from "../parser/splitComponents";
-import { resolveDerivedTensorForProbe } from "../parser/tensorInvariants";
+import { splitModel } from "../parser/splitComponentsHost";
+import { resolveDerivedTensorForProbe } from "../parser/tensorInvariantsHost";
 import type { CylindricalFrame, TensorInvariant, TensorLayout, TensorShear } from "../parser/tensorInvariants";
-import { temporalStatisticsSeries } from "../parser/fieldSeriesStats";
+import { temporalStatisticsSeries } from "../parser/fieldSeriesStatsHost";
 import {
   parseMeshFile,
   readMeshMetadata,
@@ -193,15 +196,16 @@ import { getRuntimeWiring } from "../parser/runtimeWiring";
 import { writeXlsx } from "../parser/writers/xlsxWriter";
 import { computeMeshQuality } from "../parser/meshGeometryHost";
 import { computeSolverMetrics, SOLVER_METRIC_KEYS, SolverMetricKey } from "../parser/elementMetrics";
-import { SelectionSeed, describeSeed, resolveSeed } from "../parser/selectionCore";
+import { SelectionSeed, describeSeed } from "../parser/selectionCore";
+import { resolveSeed } from "../parser/selectionCoreHost";
 import { createSubModelPart } from "../parser/subModelPartTree";
-import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduce";
+import { computeGlobal, GLOBAL_REDUCTIONS, reduceValues, type GlobalReduction } from "../parser/globalReduceHost";
 import { computeMeshSize } from "../parser/meshGeometryHost";
 import { watertightReport } from "../parser/watertight";
 import { integrateFields } from "../parser/fieldIntegrate";
-import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalance";
+import { describeFlowBalance, flowBalance, flowBalanceSeries, FlowBalanceSpec } from "../parser/flowBalanceHost";
 import { flowBalanceToCsv, flowSeriesToCsv } from "../parser/analysisExport";
-import { defaultSphereRadius, sphereStats } from "../parser/sphereElements";
+import { defaultSphereRadius, sphereStats } from "../parser/sphereElementsHost";
 import { PropertySet } from "../parser/propertiesParser";
 import {
   ConstraintBlock,
@@ -209,8 +213,9 @@ import {
   definedConstraintIds,
   undefinedConstraintIds,
 } from "../parser/constraintsParser";
-import { beamStats, defaultBeamRadius } from "../parser/beamElements";
-import { beamLocalAxes, sectionRecords, shellCells } from "../parser/render/sections";
+import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
+import { sectionRecords } from "../parser/render/sections";
+import { beamLocalAxes, shellCells } from "../parser/render/sectionsHost";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
 import { CONTACT_FORMULATIONS, supportsContact } from "../problemtype/contact";

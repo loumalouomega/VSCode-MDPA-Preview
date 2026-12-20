@@ -35,7 +35,36 @@ export interface SlabOptions {
  * approximation; the model is untouched). Cells with a missing node are
  * skipped and counted.
  */
+export interface ShellSlabKernel {
+  build(
+    cells: readonly ShellCell[],
+    opts: { exaggeration: number },
+    coordOf: CoordOf
+  ): { geometry: DisplayGeometry; skipped: number };
+}
+
 export function buildShellSlab(
+  cells: readonly ShellCell[],
+  fallbackCoordOf: CoordOf,
+  opts: SlabOptions = {},
+  kernel?: ShellSlabKernel
+): { geometry: DisplayGeometry; skipped: number } {
+  if (!kernel) return buildShellSlabTs(cells, fallbackCoordOf, opts);
+  for (const cell of cells) {
+    if (cell.corners.length !== 3 && cell.corners.length !== 4) {
+      return buildShellSlabTs(cells, fallbackCoordOf, opts);
+    }
+  }
+  const ex =
+    opts.exaggeration !== undefined && Number.isFinite(opts.exaggeration) && opts.exaggeration > 0
+      ? opts.exaggeration
+      : 1;
+  const coordOf = opts.coordOf ?? fallbackCoordOf;
+  return kernel.build(cells, { exaggeration: ex }, coordOf);
+}
+
+/** Pure TypeScript oracle/fallback for `buildShellSlab`. */
+export function buildShellSlabTs(
   cells: readonly ShellCell[],
   fallbackCoordOf: CoordOf,
   opts: SlabOptions = {}

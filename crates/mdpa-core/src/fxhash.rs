@@ -65,3 +65,54 @@ impl Hasher for FxHasher {
 pub type FxBuild = BuildHasherDefault<FxHasher>;
 pub type FxHashMap<K, V> = HashMap<K, V, FxBuild>;
 pub type FxHashSet<K> = HashSet<K, FxBuild>;
+
+/// Node-id to 0-based index lookup. Dense id spaces (the common 1..N Kratos
+/// case) use a direct table; sparse/negative ids fall back to an FxHashMap.
+/// Duplicate ids follow Map insertion semantics: the last row wins.
+pub enum NodeIndex {
+    Dense { min: i32, table: Vec<u32> },
+    Sparse(FxHashMap<i32, u32>),
+}
+
+impl NodeIndex {
+    pub fn new(ids: &[i32]) -> Self {
+        if ids.is_empty() {
+            return NodeIndex::Sparse(FxHashMap::with_capacity_and_hasher(0, Default::default()));
+        }
+        let mut min = i32::MAX;
+        let mut max = i32::MIN;
+        for &id in ids {
+            if id < min { min = id; }
+            if id > max { max = id; }
+        }
+        let span = (max as i64 - min as i64 + 1) as u64;
+        if span <= (ids.len() as u64).saturating_mul(2).saturating_add(16) {
+            let mut table = vec![u32::MAX; span as usize];
+            for (i, &id) in ids.iter().enumerate() {
+                table[(id as i64 - min as i64) as usize] = i as u32;
+            }
+            NodeIndex::Dense { min, table }
+        } else {
+            let mut map = FxHashMap::with_capacity_and_hasher(ids.len(), Default::default());
+            for (i, &id) in ids.iter().enumerate() {
+                map.insert(id, i as u32);
+            }
+            NodeIndex::Sparse(map)
+        }
+    }
+
+    #[inline]
+    pub fn get(&self, id: i32) -> Option<u32> {
+        match self {
+            NodeIndex::Dense { min, table } => {
+                let rel = id as i64 - *min as i64;
+                if rel < 0 || rel as usize >= table.len() {
+                    return None;
+                }
+                let v = table[rel as usize];
+                if v == u32::MAX { None } else { Some(v) }
+            }
+            NodeIndex::Sparse(map) => map.get(&id).copied(),
+        }
+    }
+}

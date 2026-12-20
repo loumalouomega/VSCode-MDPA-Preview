@@ -101,7 +101,20 @@ function pruneTree(parts: SubModelPart[], path: string): SubModelPart[] {
   return out;
 }
 
-export function deleteSubModelPart(model: MdpaModel, path: string): DeleteSubModelPartResult {
+export interface DeleteSubModelPartKernel {
+  deleteSubModelPart(model: MdpaModel, path: string): DeleteSubModelPartResult;
+}
+
+export function deleteSubModelPart(
+  model: MdpaModel,
+  path: string,
+  kernel?: DeleteSubModelPartKernel
+): DeleteSubModelPartResult {
+  if (!kernel) return deleteSubModelPartTs(model, path);
+  return kernel.deleteSubModelPart(model, path);
+}
+
+export function deleteSubModelPartTs(model: MdpaModel, path: string): DeleteSubModelPartResult {
   const part = findSubModelPart(model, path);
   if (!part) return { model, deleted: false };
 

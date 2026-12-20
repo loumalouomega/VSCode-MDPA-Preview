@@ -75,12 +75,51 @@ export interface EnvelopeResult {
   summary: string;
 }
 
+export interface GeometryHashKernel {
+  geometryHash(nodeCount: number, nodeIds: Int32Array, coords: Float32Array): string;
+}
+
+export interface CombineKernelSource {
+  ids: Int32Array;
+  values: Float64Array;
+  factor: number;
+}
+
+export interface EnvelopeKernelSource {
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+export interface LoadCaseCombineKernel extends GeometryHashKernel {
+  combineTarget(
+    refIds: Int32Array,
+    components: number,
+    sources: readonly CombineKernelSource[]
+  ): { values: Float64Array; gaps: number };
+  envelopeTarget(
+    refIds: Int32Array,
+    components: number,
+    mode: EnvelopeMode,
+    sources: readonly EnvelopeKernelSource[]
+  ): { values: Float64Array; governing: Float64Array; gaps: number };
+}
+
 /**
  * Computes a deterministic 64-bit FNV-1a hex hash of the mesh's node count,
- * sorted/ordered node IDs, and node coordinates. Pure JS so it works in
- * Node, workers, and the webview with identical output.
+ * sorted/ordered node IDs, and node coordinates.
  */
-export function computeMeshGeometryHash(model: MdpaModel): string {
+export function computeMeshGeometryHash(
+  model: MdpaModel,
+  kernel?: GeometryHashKernel
+): string {
+  if (!kernel) return computeMeshGeometryHashTs(model);
+  return kernel.geometryHash(model.nodeCount, model.nodeIds, model.coords);
+}
+
+/**
+ * Pure TypeScript oracle/fallback for `computeMeshGeometryHash`.
+ */
+export function computeMeshGeometryHashTs(model: MdpaModel): string {
   let h1 = 0xcbf29ce484222325n;
   const prime = 0x100000001b3n;
   const mask = 0xffffffffffffffffn;
@@ -209,12 +248,74 @@ function selectCommonFields(
 export function combineLoadCases(
   baseModel: MdpaModel,
   loadedTerms: readonly { term: CombinationTerm; caseData: LoadedLoadCase }[],
+  def: LoadCombinationDef,
+  kernel?: LoadCaseCombineKernel
+): CombineResult {
+  if (!kernel) return combineLoadCasesTs(baseModel, loadedTerms, def);
+  if (loadedTerms.length === 0) {
+    throw new Error(`Combination "${def.name}" must have at least one term.`);
+  }
+  const baseHash = computeMeshGeometryHash(baseModel, kernel);
+  const cases = loadedTerms.map((t) => t.caseData);
+  verifyMatchingMeshes(baseHash, cases[0].label, cases);
+
+  const linearityWarnings = collectLinearityWarnings(cases);
+  const targets = selectCommonFields(cases, def.fields);
+  const fields: FieldData[] = [];
+  let totalGaps = 0;
+
+  for (const target of targets) {
+    const refField = cases[0].model.fields.find(
+      (f) => f.kind === target.kind && f.variable === target.variable && f.components === target.components
+    )!;
+    const ids = new Int32Array(refField.ids);
+    const comp = target.components;
+    const sources: CombineKernelSource[] = loadedTerms.map(({ term, caseData }) => {
+      const f = caseData.model.fields.find(
+        (cf) => cf.kind === target.kind && cf.variable === target.variable && cf.components === comp
+      )!;
+      return { ids: f.ids, values: f.values, factor: term.factor };
+    });
+    const out = kernel.combineTarget(ids, comp, sources);
+    totalGaps += out.gaps;
+    fields.push({
+      kind: target.kind,
+      variable: target.variable,
+      components: comp,
+      ids,
+      values: out.values,
+    });
+  }
+
+  const sources: LoadCaseHashInfo[] = cases.map((c) => ({
+    label: c.label,
+    path: c.path,
+    hash: c.meshHash,
+  }));
+
+  const termDesc = loadedTerms.map((t) => `${t.term.factor}×${t.caseData.label}`).join(" + ");
+  const summary = `${def.name}: ${termDesc} (${fields.length} field(s))`;
+
+  return {
+    name: def.name,
+    fields,
+    baseHash,
+    sources,
+    linearityWarnings,
+    gaps: totalGaps,
+    summary,
+  };
+}
+
+export function combineLoadCasesTs(
+  baseModel: MdpaModel,
+  loadedTerms: readonly { term: CombinationTerm; caseData: LoadedLoadCase }[],
   def: LoadCombinationDef
 ): CombineResult {
   if (loadedTerms.length === 0) {
     throw new Error(`Combination "${def.name}" must have at least one term.`);
   }
-  const baseHash = computeMeshGeometryHash(baseModel);
+  const baseHash = computeMeshGeometryHashTs(baseModel);
   const cases = loadedTerms.map((t) => t.caseData);
   verifyMatchingMeshes(baseHash, cases[0].label, cases);
 
@@ -302,12 +403,82 @@ export function combineLoadCases(
 export function computeLoadEnvelope(
   baseModel: MdpaModel,
   loadedSources: readonly LoadedLoadCase[],
+  def: EnvelopeDef,
+  kernel?: LoadCaseCombineKernel
+): EnvelopeResult {
+  if (!kernel) return computeLoadEnvelopeTs(baseModel, loadedSources, def);
+  if (loadedSources.length === 0) {
+    throw new Error(`Envelope "${def.name}" must have at least one source.`);
+  }
+  const baseHash = computeMeshGeometryHash(baseModel, kernel);
+  verifyMatchingMeshes(baseHash, loadedSources[0].label, loadedSources);
+
+  const linearityWarnings = collectLinearityWarnings(loadedSources);
+  const targets = selectCommonFields(loadedSources, def.fields);
+  const fields: FieldData[] = [];
+  const governingFields: FieldData[] = [];
+  let totalGaps = 0;
+
+  for (const target of targets) {
+    const refField = loadedSources[0].model.fields.find(
+      (f) => f.kind === target.kind && f.variable === target.variable && f.components === target.components
+    )!;
+    const ids = new Int32Array(refField.ids);
+    const comp = target.components;
+    const sources: EnvelopeKernelSource[] = loadedSources.map((src) => {
+      const f = src.model.fields.find(
+        (cf) => cf.kind === target.kind && cf.variable === target.variable && cf.components === comp
+      )!;
+      return { ids: f.ids, values: f.values };
+    });
+    const out = kernel.envelopeTarget(ids, comp, def.mode, sources);
+    totalGaps += out.gaps;
+    fields.push({
+      kind: target.kind,
+      variable: target.variable,
+      components: comp,
+      ids,
+      values: out.values,
+    });
+    governingFields.push({
+      kind: target.kind,
+      variable: `${target.variable}_GOVERNING`,
+      components: 1,
+      ids: new Int32Array(ids),
+      values: out.governing,
+    });
+  }
+
+  const sources: LoadCaseHashInfo[] = loadedSources.map((c) => ({
+    label: c.label,
+    path: c.path,
+    hash: c.meshHash,
+  }));
+
+  const summary = `${def.name} (${def.mode}): ${loadedSources.length} source(s), ${fields.length} field(s)`;
+
+  return {
+    name: def.name,
+    mode: def.mode,
+    fields,
+    governingFields,
+    baseHash,
+    sources,
+    linearityWarnings,
+    gaps: totalGaps,
+    summary,
+  };
+}
+
+export function computeLoadEnvelopeTs(
+  baseModel: MdpaModel,
+  loadedSources: readonly LoadedLoadCase[],
   def: EnvelopeDef
 ): EnvelopeResult {
   if (loadedSources.length === 0) {
     throw new Error(`Envelope "${def.name}" must have at least one source.`);
   }
-  const baseHash = computeMeshGeometryHash(baseModel);
+  const baseHash = computeMeshGeometryHashTs(baseModel);
   verifyMatchingMeshes(baseHash, loadedSources[0].label, loadedSources);
 
   const linearityWarnings = collectLinearityWarnings(loadedSources);

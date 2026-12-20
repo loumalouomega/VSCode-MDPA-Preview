@@ -49,7 +49,7 @@ import { interfacePairProblems, contactPairProblems } from "./interfaceCheck";
 import { resolveStateExpressions } from "./caseExpressions";
 import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
-import { computePartMeasures } from "../parser/partMeasures";
+import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";

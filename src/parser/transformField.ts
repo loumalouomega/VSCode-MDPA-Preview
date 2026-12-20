@@ -225,7 +225,126 @@ function rotateTensorBasis(
   return out;
 }
 
+export type TransformBasis = [
+  [number, number, number],
+  [number, number, number],
+  [number, number, number],
+];
+
+export interface TransformFieldResolved {
+  isTensor: boolean;
+  outComponents: number;
+  layout?: TensorLayout;
+  shear: TensorShear;
+  fixedBasis?: TransformBasis;
+}
+
+export interface TransformFieldKernel {
+  transform(
+    model: MdpaModel,
+    field: FieldData,
+    params: TransformFieldParams,
+    resolved: TransformFieldResolved
+  ): {
+    values: Float64Array;
+    transformed: number;
+    gaps: number;
+    problem?: string;
+  };
+}
+
 export function transformFieldModel(
+  model: MdpaModel,
+  params: TransformFieldParams,
+  kernel?: TransformFieldKernel
+): { model: MdpaModel; result: TransformFieldResult } | { problem: string } {
+  if (!kernel) return transformFieldModelTs(model, params);
+  if (!params.variable || typeof params.variable !== "string") {
+    return { problem: "transformField needs a field variable name." };
+  }
+  const frameErr = validateCoordinateFrame(params.frame);
+  if (frameErr) return { problem: frameErr };
+  const resolved = resolveField(model, params.variable, params.kind);
+  if ("problem" in resolved) return resolved;
+  const { field } = resolved;
+  const isTensor = params.layout !== undefined;
+  if (isTensor) {
+    const tErr = validateTensorSpec({
+      layout: params.layout,
+      invariant: "vonMises",
+      ...(params.shear ? { shear: params.shear } : {}),
+    });
+    if (tErr) return { problem: tErr };
+  } else if (field.components !== 2 && field.components !== 3) {
+    if (field.components === 4 || field.components === 6 || field.components === 9) {
+      return {
+        problem: `Field "${field.variable}" has ${field.components} components; supply tensor layout explicitly for transformField (never inferred).`,
+      };
+    }
+    return {
+      problem: `transformField supports 2- or 3-component vectors or tensor fields with an explicit layout, not ${field.components} component(s).`,
+    };
+  }
+  const outComponents = isTensor ? (params.layout === "full3x3" ? 9 : 6) : 3;
+  const frameLabel = params.frame.name?.trim() || params.frame.type;
+  const output = params.output?.trim() || `${field.variable}_${frameLabel}`;
+  const fixedBasis =
+    params.frame.type === "cartesian" ? cartesianBasis(params.frame) : undefined;
+  const shear: TensorShear = params.shear ?? "tensor";
+  const out = kernel.transform(model, field, params, {
+    isTensor,
+    outComponents,
+    layout: params.layout,
+    shear,
+    fixedBasis,
+  });
+  if (out.problem !== undefined) return { problem: out.problem };
+  const provenance =
+    params.frame.type === "cartesian"
+      ? `transformField(${field.variable}, cartesian x=[${params.frame.xAxis.join(",")}] y=[${params.frame.yAxis.join(",")}])`
+      : `transformField(${field.variable}, cylindrical origin=[${(params.frame.origin ?? [0, 0, 0]).join(",")}] axis=[${(params.frame.axis ?? [0, 0, 1]).join(",")}])`;
+  const outField: FieldData = {
+    kind: field.kind,
+    variable: output,
+    components: outComponents,
+    numericType: field.numericType ?? "float",
+    ...(field.dimensions
+      ? {
+          dimensions: {
+            exponents: field.dimensions.exponents.slice(),
+            ...(field.dimensions.reference
+              ? { reference: field.dimensions.reference }
+              : {}),
+            ...(field.dimensions.convertedFrom
+              ? { convertedFrom: field.dimensions.convertedFrom }
+              : {}),
+          },
+        }
+      : {}),
+    provenance,
+    ids: new Int32Array(field.ids),
+    values: out.values,
+  };
+  const fields = model.fields.filter(
+    (f) => !(f.kind === field.kind && f.variable === output)
+  );
+  fields.push(outField);
+  const summary = `Transformed ${out.transformed} ${field.kind} row(s) of "${field.variable}" into ${params.frame.type} frame "${output}" (${out.gaps} gap(s)).`;
+  return {
+    model: { ...model, fields, diagnostics: [] },
+    result: {
+      output,
+      kind: field.kind,
+      components: outComponents,
+      transformed: out.transformed,
+      gaps: out.gaps,
+      provenance,
+      summary,
+    },
+  };
+}
+
+export function transformFieldModelTs(
   model: MdpaModel,
   params: TransformFieldParams
 ): { model: MdpaModel; result: TransformFieldResult } | { problem: string } {

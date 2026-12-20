@@ -29,6 +29,14 @@ export interface FieldHistogram {
   gaps: number;
 }
 
+export interface FieldHistogramKernel {
+  compute(field: FieldData, component: FieldComponent, nBins: number): FieldHistogram;
+}
+
+function histogramBinCount(bins: number): number {
+  return Math.max(1, Math.min(200, Math.floor(bins) || 40));
+}
+
 /**
  * Bins one component of a field into `bins` equal-width bins over its data
  * range. A constant (or empty) range yields a single bin holding every finite
@@ -37,9 +45,19 @@ export interface FieldHistogram {
 export function computeFieldHistogram(
   field: FieldData,
   component: FieldComponent = "mag",
+  bins = 40,
+  kernel?: FieldHistogramKernel
+): FieldHistogram {
+  if (!kernel) return computeFieldHistogramTs(field, component, bins);
+  return kernel.compute(field, component, histogramBinCount(bins));
+}
+
+export function computeFieldHistogramTs(
+  field: FieldData,
+  component: FieldComponent = "mag",
   bins = 40
 ): FieldHistogram {
-  const nBins = Math.max(1, Math.min(200, Math.floor(bins) || 40));
+  const nBins = histogramBinCount(bins);
   const [min, max] = computeFieldRange(field, component);
   let total = 0;
   let gaps = 0;

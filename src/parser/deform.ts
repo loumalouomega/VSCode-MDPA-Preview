@@ -25,7 +25,7 @@ import { expectCount, requireTriangulatedSurface } from "./meshioAdapter";
 import { findSubModelPart } from "./subModelPartExtract";
 import { cellCategory } from "./writers/writerCommon";
 import { VtkCellType } from "./geometryMap";
-import { invertedCells, describeInverted, InvertedCells } from "./cellInversion";
+import { invertedCells, describeInverted, InvertedCells } from "./cellInversionHost";
 
 export const SHRINKWRAP_DISTANCE_VARIABLE = "SHRINKWRAP_DISTANCE";
 

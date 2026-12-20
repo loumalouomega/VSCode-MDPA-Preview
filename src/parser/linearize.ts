@@ -62,7 +62,19 @@ export interface LinearizeResult {
   droppedConstraints: number;
 }
 
-export function linearize(model: MdpaModel): LinearizeResult {
+export interface LinearizeKernel {
+  linearize(model: MdpaModel): LinearizeResult;
+}
+
+export function linearize(
+  model: MdpaModel,
+  kernel?: LinearizeKernel
+): LinearizeResult {
+  if (!kernel) return linearizeTs(model);
+  return kernel.linearize(model);
+}
+
+export function linearizeTs(model: MdpaModel): LinearizeResult {
   let convertedCells = 0;
   const skippedBlocks: string[] = [];
 

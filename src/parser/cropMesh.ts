@@ -63,7 +63,20 @@ function insideTest(params: CropParams): (x: number, y: number, z: number) => bo
   return (x, y, z) => (x - px) * nx + (y - py) * ny + (z - pz) * nz >= 0;
 }
 
-export function cropModel(model: MdpaModel, params: CropParams): CropResult {
+export interface CropKernel {
+  cropModel(model: MdpaModel, params: CropParams): CropResult;
+}
+
+export function cropModel(
+  model: MdpaModel,
+  params: CropParams,
+  kernel?: CropKernel
+): CropResult {
+  if (!kernel) return cropModelTs(model, params);
+  return kernel.cropModel(model, params);
+}
+
+export function cropModelTs(model: MdpaModel, params: CropParams): CropResult {
   const noop: CropResult = {
     model,
     keptCells: 0,

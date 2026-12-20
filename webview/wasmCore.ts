@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { displayKernel, isoKernel, newGeomMesh, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmBeamDrawing, WasmBeamLocalAxes, WasmBeamStats, WasmDefaultBeamRadius, WasmDefaultSphereRadius, WasmDeformOutline, WasmDetectLattice, WasmDisplayBuilder, WasmExplode, WasmFeatureNormals, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmShellCells, WasmShellSlab, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { beamDrawingKernel, beamLocalAxesKernel, beamStatsKernel, defaultBeamRadiusKernel, defaultSphereRadiusKernel, deformOutlineKernel, detectLatticeKernel, displayKernel, explodeKernel, featureNormalsKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, shellCellsKernel, shellSlabKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
+import type { BeamDrawingCtor, BeamLocalAxesCtor, BeamStatsCtor, DefaultBeamRadiusCtor, DefaultSphereRadiusCtor, DefectsWalkerCtor, DeformOutlineCtor, DetectLatticeCtor, DisplayBuilderCtor, ExplodeCtor, FeatureNormalsCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, ShellCellsCtor, ShellSlabCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -16,6 +16,22 @@ import { MeshSizeResult, computeMeshSize } from "../src/parser/meshSize";
 import { SurfaceDefects, surfaceDefects } from "../src/parser/surfaceDefects";
 import { IsoSurfaceResult, computeIsoSurface } from "../src/parser/isoSurface";
 import { PickScreenLabelsOptions, ScreenLabelPick, TileRect, pickScreenLabels } from "../src/parser/render/labelLayout";
+import { computeMeshNormals, type MeshNormals } from "../src/parser/meshNormals";
+import { computePartMeasures, type MeasureOptions, type PartMeasures } from "../src/parser/partMeasures";
+import { computeFieldHistogram as computeFieldHistogramWithKernel, computeFieldHistogramTs, type FieldHistogram } from "../src/parser/fieldHistogram";
+import { thresholdCells as thresholdCellsWithKernel, thresholdCellsTs, type ThresholdResult, type ThresholdRule } from "../src/parser/thresholdCells";
+import { sphereStats as sphereStatsWithKernel, sphereStatsTs, type SphereStats } from "../src/parser/sphereElements";
+import { defaultSphereRadius as defaultSphereRadiusWithKernel, defaultSphereRadiusTs } from "../src/parser/sphereElements";
+import { beamStats as beamStatsWithKernel, beamStatsTs, defaultBeamRadius as defaultBeamRadiusWithKernel, defaultBeamRadiusTs, type BeamStats } from "../src/parser/beamElements";
+import { beamLocalAxes as beamLocalAxesWithKernel, beamLocalAxesTs, buildBeamDrawing as buildBeamDrawingWithKernel, buildBeamDrawingTs, type BeamAxesOptions, type BeamDrawing, type BeamDrawingOptions, type BeamLocalAxesResult } from "../src/parser/render/sections";
+import { detectLattice as detectLatticeWithKernel, detectLatticeTs, type Lattice } from "../src/parser/render/imageLattice";
+import { computeFeatureNormals as computeFeatureNormalsWithKernel, computeFeatureNormalsTs, type FeatureNormalsResult } from "../src/parser/render/featureNormals";
+import { deformOutlineLines as deformOutlineLinesWithKernel, deformOutlineLinesTs, type DeformOutline, type DeformOutlineOptions } from "../src/parser/render/deformOutline";
+import { explodeExpand as explodeExpandWithKernel, explodeExpandTs, type ExplodeResult, type ExplodeSpec } from "../src/parser/render/explodeDisplay";
+import { shellCells as shellCellsWithKernel, shellCellsTs, type ShellCell } from "../src/parser/render/sections";
+import { buildShellSlab as buildShellSlabWithKernel, buildShellSlabTs, type CoordOf as ShellSlabCoordOf, type SlabOptions } from "../src/parser/render/shellSlab";
+import type { DisplayGeometry } from "../src/parser/render/types";
+import type { FieldComponent } from "../src/parser/fieldScalars";
 
 void initWasm; // default export is the async initializer we deliberately do not use
 
@@ -249,4 +265,223 @@ export function createScreenLabelPickerStreamW(totalValues: number): ScreenLabel
     console.warn("[mdpa-core] label picker stream unavailable, using TypeScript:", err instanceof Error ? err.message : err);
     return null;
   }
+}
+
+export function computeMeshNormalsW(model: MdpaModel): MeshNormals {
+  return guarded(
+    () => computeMeshNormals(model, meshNormalsKernel(WasmMeshNormals as unknown as MeshNormalsCtor)),
+    () => computeMeshNormals(model)
+  );
+}
+
+export function computePartMeasuresW(model: MdpaModel, options: MeasureOptions = {}): PartMeasures {
+  return guarded(
+    () => computePartMeasures(model, options, partMeasuresKernel(WasmPartMeasures as unknown as PartMeasuresCtor)),
+    () => computePartMeasures(model, options)
+  );
+}
+
+export function computeFieldHistogramW(
+  field: FieldData,
+  component: FieldComponent = "mag",
+  bins = 40
+): FieldHistogram {
+  return guarded(
+    () =>
+      computeFieldHistogramWithKernel(
+        field,
+        component,
+        bins,
+        fieldHistogramKernel(WasmFieldHistogram as unknown as FieldHistogramCtor)
+      ),
+    () => computeFieldHistogramTs(field, component, bins)
+  );
+}
+
+export function thresholdCellsW(
+  model: MdpaModel,
+  field: FieldData,
+  component: FieldComponent,
+  range: [number, number],
+  rule: ThresholdRule = "all"
+): ThresholdResult {
+  return guarded(
+    () =>
+      thresholdCellsWithKernel(
+        model,
+        field,
+        component,
+        range,
+        rule,
+        thresholdCellsKernel(WasmThresholdCells as unknown as ThresholdCellsCtor)
+      ),
+    () => thresholdCellsTs(model, field, component, range, rule)
+  );
+}
+
+export function sphereStatsW(model: MdpaModel): SphereStats {
+  return guarded(
+    () =>
+      sphereStatsWithKernel(
+        model,
+        sphereStatsKernel(WasmSphereStats as unknown as SphereStatsCtor)
+      ),
+    () => sphereStatsTs(model)
+  );
+}
+
+export function defaultSphereRadiusW(model: MdpaModel): number {
+  return guarded(
+    () =>
+      defaultSphereRadiusWithKernel(
+        model,
+        defaultSphereRadiusKernel(
+          WasmDefaultSphereRadius as unknown as DefaultSphereRadiusCtor
+        )
+      ),
+    () => defaultSphereRadiusTs(model)
+  );
+}
+
+export function beamStatsW(model: MdpaModel): BeamStats {
+  return guarded(
+    () =>
+      beamStatsWithKernel(
+        model,
+        beamStatsKernel(WasmBeamStats as unknown as BeamStatsCtor)
+      ),
+    () => beamStatsTs(model)
+  );
+}
+
+export function defaultBeamRadiusW(model: MdpaModel): number {
+  return guarded(
+    () =>
+      defaultBeamRadiusWithKernel(
+        model,
+        defaultBeamRadiusKernel(
+          WasmDefaultBeamRadius as unknown as DefaultBeamRadiusCtor
+        )
+      ),
+    () => defaultBeamRadiusTs(model)
+  );
+}
+
+export function buildBeamDrawingW(
+  model: MdpaModel,
+  opts: BeamDrawingOptions = {}
+): BeamDrawing {
+  return guarded(
+    () =>
+      buildBeamDrawingWithKernel(
+        model,
+        opts,
+        beamDrawingKernel(WasmBeamDrawing as unknown as BeamDrawingCtor)
+      ),
+    () => buildBeamDrawingTs(model, opts)
+  );
+}
+
+export function beamLocalAxesW(
+  model: MdpaModel,
+  opts: BeamAxesOptions = {}
+): BeamLocalAxesResult {
+  return guarded(
+    () =>
+      beamLocalAxesWithKernel(
+        model,
+        opts,
+        beamLocalAxesKernel(WasmBeamLocalAxes as unknown as BeamLocalAxesCtor)
+      ),
+    () => beamLocalAxesTs(model, opts)
+  );
+}
+
+export function detectLatticeW(
+  model: MdpaModel,
+  maxPoints = 64_000_000
+): Lattice | undefined {
+  return guarded(
+    () =>
+      detectLatticeWithKernel(
+        model,
+        maxPoints,
+        detectLatticeKernel(WasmDetectLattice as unknown as DetectLatticeCtor)
+      ),
+    () => detectLatticeTs(model, maxPoints)
+  );
+}
+
+export function computeFeatureNormalsW(
+  points: Float32Array,
+  polys: Uint32Array,
+  featureDeg: number
+): FeatureNormalsResult {
+  return guarded(
+    () =>
+      computeFeatureNormalsWithKernel(
+        points,
+        polys,
+        featureDeg,
+        featureNormalsKernel(WasmFeatureNormals as unknown as FeatureNormalsCtor)
+      ),
+    () => computeFeatureNormalsTs(points, polys, featureDeg)
+  );
+}
+
+export function shellCellsW(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
+  return guarded(
+    () =>
+      shellCellsWithKernel(
+        model,
+        shellCellsKernel(WasmShellCells as unknown as ShellCellsCtor)
+      ),
+    () => shellCellsTs(model)
+  );
+}
+
+export function buildShellSlabW(
+  cells: readonly ShellCell[],
+  fallbackCoordOf: ShellSlabCoordOf,
+  opts: SlabOptions = {}
+): { geometry: DisplayGeometry; skipped: number } {
+  return guarded(
+    () =>
+      buildShellSlabWithKernel(
+        cells,
+        fallbackCoordOf,
+        opts,
+        shellSlabKernel(WasmShellSlab as unknown as ShellSlabCtor)
+      ),
+    () => buildShellSlabTs(cells, fallbackCoordOf, opts)
+  );
+}
+
+export function deformOutlineLinesW(
+  cells: readonly Cell[],
+  prep: PreparedNodes,
+  opts: DeformOutlineOptions = {}
+): DeformOutline {
+  return guarded(
+    () =>
+      deformOutlineLinesWithKernel(
+        cells,
+        prep,
+        opts,
+        deformOutlineKernel(WasmDeformOutline as unknown as DeformOutlineCtor)
+      ),
+    () => deformOutlineLinesTs(cells, prep, opts)
+  );
+}
+
+export function explodeExpandW(model: MdpaModel, spec: ExplodeSpec): ExplodeResult {
+  return guarded(
+    () =>
+      explodeExpandWithKernel(
+        model,
+        spec,
+        explodeKernel(WasmExplode as unknown as ExplodeCtor)
+      ),
+    () => explodeExpandTs(model, spec)
+  );
 }

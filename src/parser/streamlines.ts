@@ -339,7 +339,52 @@ const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(res
 
 type Status = "ok" | "outside" | "missing";
 
-export async function traceStreamlines(model: MdpaModel, params: StreamlineParams, opts: StreamlineOptions = {}): Promise<StreamlineResult> {
+export interface StreamlineKernelField {
+  components: number;
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+export interface StreamlineKernelInput {
+  field: StreamlineKernelField;
+  maxSteps: number;
+  maxLength: number;
+  stepFraction: number;
+  speedTolerance: number;
+}
+
+export interface StreamlineKernelResult {
+  /** The emitted line's arrays, or null when the seed gave no segment. */
+  line: {
+    points: Float64Array;
+    speed: Float64Array;
+    velocity: Float64Array;
+    arclength: Float64Array;
+  } | null;
+  termination: StreamTermination;
+}
+
+export interface StreamlineTracer {
+  traceSeed(sign: 1 | -1, seed: Vec3): StreamlineKernelResult;
+  free?(): void;
+}
+
+/** Runtime-agnostic streamline-tracing kernel seam (roadmap item 87 follow-up). */
+export interface StreamlineKernel {
+  createTracer(model: MdpaModel, input: StreamlineKernelInput): StreamlineTracer;
+}
+
+interface PreparedStreamlineTrace {
+  field: FieldData;
+  seeds: Vec3[];
+  maxLength: number;
+  maxSteps: number;
+  stepFraction: number;
+  speedTolerance: number;
+  direction: "forward" | "backward" | "both";
+}
+
+function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): PreparedStreamlineTrace {
   const field = requireVelocityField(model, params.variable);
   const maxSteps = params.maxSteps ?? STREAM_DEFAULT_MAX_STEPS;
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > STREAM_MAX_STEPS_LIMIT) {
@@ -364,33 +409,74 @@ export async function traceStreamlines(model: MdpaModel, params: StreamlineParam
   if (direction !== "forward" && direction !== "backward" && direction !== "both") throw new Error(`Unknown direction "${direction}".`);
 
   const seeds = resolveSeeds(model, params.seeds, maxSeeds);
-  const locator: CellLocator | null = buildCellLocator(model);
-  if (!locator) throw new Error("The mesh has no cell with an interior (triangle, quad or volume cell) to interpolate in.");
-
   const c = field.components;
-  const rowOf = new Map<number, number>();
-  for (let r = 0; r < field.ids.length; r++) rowOf.set(field.ids[r], r);
   let maxMag = 0;
   for (let r = 0; r < field.ids.length; r++) {
     const m = Math.hypot(field.values[r * c], field.values[r * c + 1], c === 3 ? field.values[r * c + 2] : 0);
     if (Number.isFinite(m) && m > maxMag) maxMag = m;
   }
   const speedTolerance = minSpeed * maxMag;
+  return { field, seeds, maxLength, maxSteps, stepFraction, speedTolerance, direction };
+}
 
-  const result: StreamlineResult = {
+function initialStreamlineResult(params: StreamlineParams, prepared: PreparedStreamlineTrace): StreamlineResult {
+  return {
     variable: params.variable,
-    components: c,
-    seeds,
+    components: prepared.field.components,
+    seeds: prepared.seeds,
     lines: [],
     rejected: [],
     terminationCounts: {},
     cancelled: false,
     truncated: false,
-    maxLength,
-    maxSteps,
-    stepFraction,
-    speedTolerance,
+    maxLength: prepared.maxLength,
+    maxSteps: prepared.maxSteps,
+    stepFraction: prepared.stepFraction,
+    speedTolerance: prepared.speedTolerance,
   };
+}
+
+async function runStreamlineLoop(
+  result: StreamlineResult,
+  prepared: PreparedStreamlineTrace,
+  trace: (seedIndex: number, seed: Vec3, sign: 1 | -1) => void,
+  opts: StreamlineOptions
+): Promise<void> {
+  const signs: (1 | -1)[] = prepared.direction === "forward" ? [1] : prepared.direction === "backward" ? [-1] : [1, -1];
+  let vertices = 0;
+  let lastYield = Date.now();
+  for (let i = 0; i < result.seeds.length; i++) {
+    if (opts.signal?.aborted) { result.cancelled = true; break; }
+    if (vertices >= STREAM_MAX_POINTS) { result.truncated = true; break; }
+    for (const sign of signs) {
+      const before = result.lines.length;
+      trace(i, result.seeds[i], sign);
+      if (result.lines.length > before) vertices += result.lines[result.lines.length - 1].speed.length;
+    }
+    opts.onProgress?.(i + 1, result.seeds.length);
+    if (Date.now() - lastYield > 40 || (i + 1) % 64 === 0) {
+      await yieldToLoop();
+      lastYield = Date.now();
+    }
+  }
+}
+
+export async function traceStreamlinesTs(
+  model: MdpaModel,
+  params: StreamlineParams,
+  opts: StreamlineOptions = {}
+): Promise<StreamlineResult> {
+  const prepared = prepareStreamlineTrace(model, params);
+  const locator: CellLocator | null = buildCellLocator(model);
+  if (!locator) throw new Error("The mesh has no cell with an interior (triangle, quad or volume cell) to interpolate in.");
+
+  const field = prepared.field;
+  const { seeds, maxSteps, maxLength, stepFraction, speedTolerance } = prepared;
+  const c = field.components;
+  const rowOf = new Map<number, number>();
+  for (let r = 0; r < field.ids.length; r++) rowOf.set(field.ids[r], r);
+
+  const result = initialStreamlineResult(params, prepared);
 
   // Field value at p into `v`; `cellSize` is left at the containing simplex's size.
   let cellSize = 0;
@@ -524,27 +610,69 @@ export async function traceStreamlines(model: MdpaModel, params: StreamlineParam
     result.terminationCounts[termination] = (result.terminationCounts[termination] ?? 0) + 1;
   };
 
-  const signs: (1 | -1)[] = direction === "forward" ? [1] : direction === "backward" ? [-1] : [1, -1];
-  let vertices = 0;
-  let lastYield = Date.now();
-  for (let i = 0; i < seeds.length; i++) {
-    if (opts.signal?.aborted) { result.cancelled = true; break; }
-    if (vertices >= STREAM_MAX_POINTS) { result.truncated = true; break; }
-    for (const sign of signs) {
-      const before = result.lines.length;
-      trace(i, seeds[i], sign);
-      if (result.lines.length > before) vertices += result.lines[result.lines.length - 1].speed.length;
-    }
-    opts.onProgress?.(i + 1, seeds.length);
-    if (Date.now() - lastYield > 40) {
-      await yieldToLoop();
-      lastYield = Date.now();
-    }
-  }
+  await runStreamlineLoop(result, prepared, trace, opts);
   return result;
 }
 
-/** One sentence per fact: how many lines, how they ended, which seeds gave none. */
+export async function traceStreamlinesWithKernel(
+  model: MdpaModel,
+  params: StreamlineParams,
+  opts: StreamlineOptions,
+  kernel: StreamlineKernel
+): Promise<StreamlineResult> {
+  const prepared = prepareStreamlineTrace(model, params);
+  const tracer = kernel.createTracer(model, {
+    field: {
+      components: prepared.field.components,
+      ids: prepared.field.ids,
+      values: prepared.field.values,
+    },
+    maxSteps: prepared.maxSteps,
+    maxLength: prepared.maxLength,
+    stepFraction: prepared.stepFraction,
+    speedTolerance: prepared.speedTolerance,
+  });
+  try {
+    const result = initialStreamlineResult(params, prepared);
+    await runStreamlineLoop(
+      result,
+      prepared,
+      (seedIndex, seed, sign) => {
+        const out = tracer.traceSeed(sign, seed);
+        const termination = out.termination;
+        if (out.line) {
+          result.lines.push({
+            seedIndex,
+            direction: sign,
+            termination,
+            points: out.line.points,
+            speed: out.line.speed,
+            velocity: out.line.velocity,
+            arclength: out.line.arclength,
+          });
+          result.terminationCounts[termination] = (result.terminationCounts[termination] ?? 0) + 1;
+        } else {
+          result.rejected.push({ seedIndex, direction: sign, point: seed, termination });
+        }
+      },
+      opts
+    );
+    return result;
+  } finally {
+    tracer.free?.();
+  }
+}
+
+export async function traceStreamlines(
+  model: MdpaModel,
+  params: StreamlineParams,
+  opts: StreamlineOptions = {},
+  kernel?: StreamlineKernel
+): Promise<StreamlineResult> {
+  if (!kernel) return traceStreamlinesTs(model, params, opts);
+  return traceStreamlinesWithKernel(model, params, opts, kernel);
+}
+
 export function describeStreamlines(r: StreamlineResult): string {
   const parts: string[] = [`${r.lines.length} streamline${r.lines.length === 1 ? "" : "s"} of "${r.variable}" from ${r.seeds.length} seed${r.seeds.length === 1 ? "" : "s"}`];
   const ends = Object.entries(r.terminationCounts)

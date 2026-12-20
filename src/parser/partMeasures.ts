@@ -70,7 +70,13 @@ export function formatMeasure(m: Measure): string {
   return `${v} (units${m.dimension === 3 ? "³" : m.dimension === 2 ? "²" : ""})`;
 }
 
-export function computePartMeasures(model: MdpaModel, options: MeasureOptions = {}): PartMeasures {
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface PartMeasuresKernel {
+  compute(model: MdpaModel, options: MeasureOptions): PartMeasures;
+}
+
+/** Validates `revolveAbout`, returning it for the geometry pass. */
+function validateMeasureAxis(model: MdpaModel, options: MeasureOptions): RevolveAxis | undefined {
   const axis = options.revolveAbout;
   if (axis !== undefined) {
     if (axis !== "x" && axis !== "y") throw new Error(`Revolved measures need an in-plane axis "x" or "y"; a tilted or out-of-plane axis is not supported (got "${String(axis)}").`);
@@ -83,6 +89,21 @@ export function computePartMeasures(model: MdpaModel, options: MeasureOptions = 
       throw new Error("Revolved measures need a planar mesh in the xy plane (z constant); this mesh spans z.");
     }
   }
+  return axis;
+}
+
+export function computePartMeasures(
+  model: MdpaModel,
+  options: MeasureOptions = {},
+  kernel?: PartMeasuresKernel
+): PartMeasures {
+  if (!kernel) return computePartMeasuresTs(model, options);
+  validateMeasureAxis(model, options);
+  return kernel.compute(model, options);
+}
+
+export function computePartMeasuresTs(model: MdpaModel, options: MeasureOptions = {}): PartMeasures {
+  const axis = validateMeasureAxis(model, options);
   // Radius of a point set's centroid from the revolution axis (x axis: |y|, y axis: |x|).
   const radiusOf = (pts: number[][]): number => {
     let sum = 0;

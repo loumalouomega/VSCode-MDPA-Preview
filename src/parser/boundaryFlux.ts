@@ -110,7 +110,7 @@ function quadShapes(n: 8 | 9, xi: number, eta: number): number[] {
 
 const cross = (a: number[], b: number[]): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-export function recoverBoundaryFlux(model: MdpaModel, params: RecoverFluxParams): RecoverFluxResult {
+export function recoverBoundaryFluxTs(model: MdpaModel, params: RecoverFluxParams): RecoverFluxResult {
   const part = findSubModelPart(model, params.part);
   if (!part) throw new Error(`No SubModelPart "${params.part}".`);
   const load = model.fields.find((f) => f.kind === "Nodal" && f.variable === params.variable);
@@ -288,5 +288,89 @@ export function recoverBoundaryFlux(model: MdpaModel, params: RecoverFluxParams)
       `Recovered ${output} on ${faces.length} face(s) of "${params.part}" (consistent boundary-mass projection of ${params.variable}; a derived field, labelled as recovered). ` +
       `Integral over the part equals the reaction sum to ${integralError.toExponential(1)} relative (${iterations} CG iterations).` +
       (nodesWithoutLoad > 0 ? ` ${nodesWithoutLoad} node(s) had no ${params.variable} value and carry zero load.` : ""),
+  };
+}
+
+export interface RecoverFluxKernelLoad {
+  components: number;
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+export interface RecoverFluxKernelInput {
+  partPath: string;
+  conditionIds: Int32Array;
+  load: RecoverFluxKernelLoad;
+}
+
+export interface RecoverFluxKernelOutput {
+  fieldIds: Int32Array;
+  fieldValues: Float64Array;
+  faces: number;
+  nodes: number;
+  area: number;
+  reactionSum: number[];
+  integral: number[];
+  integralError: number;
+  iterations: number;
+  residual: number;
+  range: { min: number; max: number }[];
+  nodesWithoutLoad: number;
+}
+
+/** Runtime-agnostic boundary-flux recovery kernel seam (roadmap item 87 follow-up). */
+export interface RecoverBoundaryFluxKernel {
+  recoverBoundaryFlux(model: MdpaModel, input: RecoverFluxKernelInput): RecoverFluxKernelOutput;
+}
+
+export function recoverBoundaryFlux(
+  model: MdpaModel,
+  params: RecoverFluxParams,
+  kernel?: RecoverBoundaryFluxKernel
+): RecoverFluxResult {
+  if (!kernel) return recoverBoundaryFluxTs(model, params);
+  const part = findSubModelPart(model, params.part);
+  if (!part) throw new Error(`No SubModelPart "${params.part}".`);
+  const load = model.fields.find((f) => f.kind === "Nodal" && f.variable === params.variable);
+  if (!load) throw new Error(`No Nodal field "${params.variable}" (the nodal reactions to recover a flux from).`);
+  const wanted = params.output ?? `${params.variable}_RECOVERED`;
+  if (params.refuseExisting && model.fields.some((f) => f.kind === "Nodal" && f.variable === wanted)) {
+    throw new Error(`A Nodal field named "${wanted}" already exists; choose another output name.`);
+  }
+  const sets = { elements: new Set<number>(), conditions: new Set<number>(), geometries: new Set<number>(), nodes: new Set<number>() };
+  collectIds(part, sets);
+  const out = kernel.recoverBoundaryFlux(model, {
+    partPath: params.part,
+    conditionIds: Int32Array.from(sets.conditions),
+    load: { components: load.components, ids: load.ids, values: load.values },
+  });
+  const field: FieldData = {
+    kind: "Nodal",
+    variable: wanted,
+    components: load.components,
+    ids: out.fieldIds,
+    values: out.fieldValues,
+  };
+  const outModel: MdpaModel = {
+    ...model,
+    fields: [...model.fields.filter((f) => !(f.kind === "Nodal" && f.variable === wanted)), field],
+  };
+  return {
+    model: outModel,
+    output: wanted,
+    faces: out.faces,
+    nodes: out.nodes,
+    area: out.area,
+    reactionSum: out.reactionSum,
+    integral: out.integral,
+    integralError: out.integralError,
+    iterations: out.iterations,
+    residual: out.residual,
+    range: out.range,
+    nodesWithoutLoad: out.nodesWithoutLoad,
+    message:
+      `Recovered ${wanted} on ${out.faces} face(s) of "${params.part}" (consistent boundary-mass projection of ${params.variable}; a derived field, labelled as recovered). ` +
+      `Integral over the part equals the reaction sum to ${out.integralError.toExponential(1)} relative (${out.iterations} CG iterations).` +
+      (out.nodesWithoutLoad > 0 ? ` ${out.nodesWithoutLoad} node(s) had no ${params.variable} value and carry zero load.` : ""),
   };
 }

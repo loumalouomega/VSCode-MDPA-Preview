@@ -18,7 +18,7 @@
  * or element count differs from the reference is recorded as an error, never
  * compared by index.
  */
-import type { MdpaModel } from "./types";
+import type { FieldData, MdpaModel } from "./types";
 import type { SeriesStep } from "./fieldSeries";
 import { decompositionFor } from "./cellDecomposition";
 import { cellCategory } from "./writers/writerCommon";
@@ -54,6 +54,26 @@ interface Measured {
   ids: Int32Array;
   measure: Float64Array;
   quality: Float64Array;
+}
+
+export type AleMeasureOutcome =
+  | { error: string }
+  | {
+      elements: number;
+      inverted: number;
+      invertedIds: number[];
+      minMeasureRatio: number;
+      minShapeRatio: number;
+      worstElementId: number | undefined;
+    };
+
+export interface AleQualitySession {
+  measureAndCompare(model: MdpaModel, field: FieldData): AleMeasureOutcome;
+  free(): void;
+}
+
+export interface AleQualityKernel {
+  open(variable: string): AleQualitySession;
 }
 
 const sub = (a: number[], b: number[]): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -150,6 +170,16 @@ export function compareToReference(ref: Measured, cur: Measured, label: string, 
 
 export async function aleQualitySeries(
   steps: SeriesStep[],
+  opts: { variable?: string; signal?: AbortSignal; onProgress?(done: number, total: number, label: string): void } = {},
+  kernel?: AleQualityKernel
+): Promise<AleSeries> {
+  if (!kernel) return aleQualitySeriesTs(steps, opts);
+  return runAleQualitySeriesWithKernel(steps, opts, kernel);
+}
+
+/** Pure TypeScript oracle/fallback for `aleQualitySeries`. */
+export async function aleQualitySeriesTs(
+  steps: SeriesStep[],
   opts: { variable?: string; signal?: AbortSignal; onProgress?(done: number, total: number, label: string): void } = {}
 ): Promise<AleSeries> {
   const variable = opts.variable ?? ALE_DEFAULT_VARIABLE;
@@ -180,6 +210,76 @@ export async function aleQualitySeries(
     }
   }
   opts.onProgress?.(frames.length, steps.length, "");
+  let worstFrame: number | undefined;
+  frames.forEach((f, i) => {
+    if (f.minShapeRatio !== undefined && (worstFrame === undefined || f.minShapeRatio < frames[worstFrame].minShapeRatio!)) worstFrame = i;
+  });
+  return { variable, frames, ...(worstFrame !== undefined ? { worstFrame } : {}), ...(referenceLabel ? { referenceLabel } : {}), cancelled };
+}
+
+async function runAleQualitySeriesWithKernel(
+  steps: SeriesStep[],
+  opts: { variable?: string; signal?: AbortSignal; onProgress?(done: number, total: number, label: string): void },
+  kernel: AleQualityKernel
+): Promise<AleSeries> {
+  const variable = opts.variable ?? ALE_DEFAULT_VARIABLE;
+  const frames: AleFrame[] = [];
+  let referenceSeen = false;
+  let referenceLabel: string | undefined;
+  let cancelled = false;
+  const session = kernel.open(variable);
+  try {
+    for (let i = 0; i < steps.length; i++) {
+      if (opts.signal?.aborted) {
+        cancelled = true;
+        break;
+      }
+      const step = steps[i];
+      opts.onProgress?.(i, steps.length, step.label);
+      let model: MdpaModel;
+      try {
+        model = await step.load(opts.signal);
+      } catch (err) {
+        if (opts.signal?.aborted && err instanceof Error && err.message === "cancelled") {
+          cancelled = true;
+          break;
+        }
+        frames.push({ label: step.label, frameIndex: step.frameIndex, error: err instanceof Error ? err.message : String(err) });
+        continue;
+      }
+      const field = model.fields.find((f) => f.kind === "Nodal" && f.variable === variable);
+      if (!field || field.components < 2) {
+        frames.push({
+          label: step.label,
+          frameIndex: step.frameIndex,
+          error: `No nodal vector field "${variable}" in this frame.`,
+        });
+        continue;
+      }
+      const out = session.measureAndCompare(model, field);
+      if ("error" in out) {
+        frames.push({ label: step.label, frameIndex: step.frameIndex, error: out.error });
+        continue;
+      }
+      if (!referenceSeen) {
+        referenceSeen = true;
+        referenceLabel = step.label;
+      }
+      frames.push({
+        label: step.label,
+        frameIndex: step.frameIndex,
+        elements: out.elements,
+        inverted: out.inverted,
+        invertedIds: out.invertedIds,
+        minMeasureRatio: out.minMeasureRatio,
+        minShapeRatio: out.minShapeRatio,
+        worstElementId: out.worstElementId,
+        });
+    }
+    opts.onProgress?.(frames.length, steps.length, "");
+  } finally {
+    session.free();
+  }
   let worstFrame: number | undefined;
   frames.forEach((f, i) => {
     if (f.minShapeRatio !== undefined && (worstFrame === undefined || f.minShapeRatio < frames[worstFrame].minShapeRatio!)) worstFrame = i;

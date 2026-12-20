@@ -19,7 +19,7 @@
 import { MdpaModel } from "./types";
 import { cellCategory } from "./writers/writerCommon";
 import { extractSkinModel } from "./extractSkin";
-import { simplexifyModel } from "./simplexify";
+import { simplexifyModel } from "./simplexifyHost";
 import { decimateModel } from "./decimate";
 
 export interface LodSurface {

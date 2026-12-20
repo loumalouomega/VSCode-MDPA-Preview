@@ -13,7 +13,7 @@
  * not zero, and a silent zero would fold the mesh where the field is missing.
  */
 
-import { describeInverted, invertedCells } from "./cellInversion";
+import { describeInverted, invertedCells } from "./cellInversionHost";
 import type { FieldData, MdpaModel } from "./types";
 
 export interface ApplyDisplacementParams {
@@ -59,7 +59,50 @@ export function checkApplyDisplacement(
  * the input is never mutated, a fresh MdpaModel is returned, and only the
  * coordinates (plus the recomputed bounds) differ.
  */
+export interface ApplyDisplacementKernel {
+  displace(
+    model: MdpaModel,
+    field: FieldData,
+    scale: number
+  ): {
+    coords: Float32Array;
+    bounds: { min: [number, number, number]; max: [number, number, number] };
+    missingCount: number;
+    firstMissing: number[];
+  };
+}
+
 export function applyDisplacementModel(
+  model: MdpaModel,
+  params: ApplyDisplacementParams,
+  kernel?: ApplyDisplacementKernel
+): { model: MdpaModel; result: ApplyDisplacementResult } | { problem: string } {
+  if (!kernel) return applyDisplacementModelTs(model, params);
+  const checked = checkApplyDisplacement(model, params);
+  if ("problem" in checked) return checked;
+  const { field, scale } = checked;
+  const out = kernel.displace(model, field, scale);
+  if (out.missingCount > 0) {
+    return {
+      problem:
+        `${out.missingCount} node(s) have no "${field.variable}" value` +
+        ` (first: ${out.firstMissing.join(", ")}${out.missingCount > 5 ? ", …" : ""}); refusing rather than folding them to zero.`,
+    };
+  }
+  const moved = { ...model, coords: out.coords, bounds: out.bounds, diagnostics: [] };
+  const inv = invertedCells(model, moved);
+  const invNote = inv.volume + inv.surface > 0 ? ` ${describeInverted(inv)}` : "";
+  return {
+    model: moved,
+    result: {
+      moved: model.nodeCount,
+      missing: [],
+      summary: `Moved ${model.nodeCount} node(s) by ${scale} × "${field.variable}".${invNote}`,
+    },
+  };
+}
+
+export function applyDisplacementModelTs(
   model: MdpaModel,
   params: ApplyDisplacementParams
 ): { model: MdpaModel; result: ApplyDisplacementResult } | { problem: string } {

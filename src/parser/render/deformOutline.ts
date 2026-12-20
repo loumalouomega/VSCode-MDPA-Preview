@@ -192,10 +192,36 @@ function newellNormal(xs: number[], ys: number[], zs: number[]): [number, number
  * The base layers' outline at the ORIGINAL coordinates: `2,a,b` line cells
  * over the prep's own point table (shared by reference, never copied).
  */
+export interface DeformOutlineOptions {
+  featureAngleDeg?: number;
+  maxSegments?: number;
+}
+
+export interface DeformOutlineKernel {
+  compute(
+    cells: readonly Cell[],
+    prep: PreparedNodes,
+    opts: { featureAngleDeg: number; maxSegments: number }
+  ): DeformOutline;
+}
+
 export function deformOutlineLines(
   cells: readonly Cell[],
   prep: PreparedNodes,
-  opts: { featureAngleDeg?: number; maxSegments?: number } = {}
+  opts: DeformOutlineOptions = {},
+  kernel?: DeformOutlineKernel
+): DeformOutline {
+  if (!kernel) return deformOutlineLinesTs(cells, prep, opts);
+  const featureAngleDeg = opts.featureAngleDeg ?? DEFORM_OUTLINE_FEATURE_DEG;
+  const maxSegments = opts.maxSegments ?? DEFORM_OUTLINE_MAX_SEGMENTS;
+  return kernel.compute(cells, prep, { featureAngleDeg, maxSegments });
+}
+
+/** Pure TypeScript oracle/fallback for `deformOutlineLines`. */
+export function deformOutlineLinesTs(
+  cells: readonly Cell[],
+  prep: PreparedNodes,
+  opts: DeformOutlineOptions = {}
 ): DeformOutline {
   const featureAngleDeg = opts.featureAngleDeg ?? DEFORM_OUTLINE_FEATURE_DEG;
   const maxSegments = opts.maxSegments ?? DEFORM_OUTLINE_MAX_SEGMENTS;
