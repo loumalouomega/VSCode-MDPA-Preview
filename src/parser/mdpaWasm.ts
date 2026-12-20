@@ -269,6 +269,23 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmRemeshRebuildHandle {
+  addHarvestCat(cat: number, conn: Int32Array, refs: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  mmgPartNodeIds(index: number): Int32Array;
+  mmgPartElementIds(index: number): Int32Array;
+  mmgPartConditionIds(index: number): Int32Array;
+  mmgPartGeometryIds(index: number): Int32Array;
+  free(): void;
+}
+
 interface WasmRemeshStageHandle {
   addPart(
     path: string,
@@ -1054,6 +1071,8 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** MMG harvest regrouping/rebuild builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshRebuild?: new (metaJson: string) => WasmRemeshRebuildHandle;
   /** MMG staging + local-edge-size builder (roadmap item 87 follow-up); absent in older builds. */
   WasmRemeshStage?: new (
     metaJson: string,

@@ -673,6 +673,25 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRemeshRebuild {
+    free(): void;
+    [Symbol.dispose](): void;
+    addHarvestCat(cat: number, conn: Int32Array | number[], refs: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    finish(): void;
+    mmgPartConditionIds(index: number): Int32Array;
+    mmgPartElementIds(index: number): Int32Array;
+    mmgPartGeometryIds(index: number): Int32Array;
+    mmgPartNodeIds(index: number): Int32Array;
+    constructor(meta_json: string);
+    partConditionIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmRemeshStage {
     free(): void;
     [Symbol.dispose](): void;
@@ -1062,6 +1081,7 @@ export interface InitOutput {
     readonly __wbg_wasmrefineselective_free: (a: number, b: number) => void;
     readonly __wbg_wasmrefineuniform_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
+    readonly __wbg_wasmremeshrebuild_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshstage_free: (a: number, b: number) => void;
     readonly __wbg_wasmremoveorphannodes_free: (a: number, b: number) => void;
     readonly __wbg_wasmrenumber_free: (a: number, b: number) => void;
@@ -1478,6 +1498,20 @@ export interface InitOutput {
     readonly wasmremeshfields_finish: (a: number) => void;
     readonly wasmremeshfields_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly wasmremeshfields_resultJson: (a: number) => [number, number];
+    readonly wasmremeshrebuild_addHarvestCat: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasmremeshrebuild_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_finish: (a: number) => void;
+    readonly wasmremeshrebuild_mmgPartConditionIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_mmgPartElementIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_mmgPartGeometryIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_mmgPartNodeIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_new: (a: number, b: number) => [number, number, number];
+    readonly wasmremeshrebuild_partConditionIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_partElementIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_partGeometryIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_partNodeIds: (a: number, b: number) => any;
+    readonly wasmremeshrebuild_resultJson: (a: number) => [number, number];
     readonly wasmremeshstage_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly wasmremeshstage_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmremeshstage_catConn: (a: number, b: number) => any;

@@ -175,13 +175,17 @@ import type {
 } from "./mergeMesh";
 import type {
   Cat,
+  Harvest,
   MmgKind,
   MmgModuleChoice,
   RefInfo,
+  RemeshRebuildKernel,
   RemeshStageKernel,
+  SideInfo,
   Staged,
   StagedCat,
 } from "./remesh";
+import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -212,6 +216,7 @@ export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
+export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -4344,6 +4349,190 @@ export function remeshStageKernel(Ctor: RemeshStageCtor): RemeshStageKernel {
         throw new Error("remesh stage edge-size cache miss");
       }
       return cached.slice();
+    },
+  };
+}
+
+/** MMG harvest regrouping on a `WasmRemeshRebuild` handle (roadmap item 87 follow-up). */
+export function remeshRebuildKernel(
+  Ctor: RemeshRebuildCtor
+): RemeshRebuildKernel {
+  return {
+    rebuildModel(
+      model: MdpaModel,
+      staged: Staged,
+      harvest: Harvest,
+      isoref?: number,
+      sides?: Map<number, SideInfo>
+    ): { model: MdpaModel; counts: Record<Cat, number> } {
+      const blockIndex = new Map<EntityBlock, number>();
+      model.blocks.forEach((b, i) => {
+        if (!blockIndex.has(b)) blockIndex.set(b, i);
+      });
+      const blockIndexOf = (b: EntityBlock): number =>
+        blockIndex.get(b) ?? model.blocks.indexOf(b);
+      const partPaths: string[] = [];
+      const pathSet = new Set<string>();
+      const addPath = (p: string): void => {
+        if (!pathSet.has(p)) {
+          pathSet.add(p);
+          partPaths.push(p);
+        }
+      };
+      const walkPaths = (parts: SubModelPart[]): void => {
+        for (const p of parts) {
+          addPath(p.path);
+          walkPaths(p.children);
+        }
+      };
+      walkPaths(model.subModelParts);
+      const refs: {
+        ref: number;
+        blockIndex: number;
+        smpPaths: string[];
+      }[] = [];
+      for (const [ref, info] of staged.refInfo) {
+        for (const p of info.smpPaths) addPath(p);
+        refs.push({
+          ref,
+          blockIndex: blockIndexOf(info.block),
+          smpPaths: info.smpPaths,
+        });
+      }
+      const sideEntries: {
+        ref: number;
+        side: number;
+        blockIndex: number;
+        smpPaths: string[];
+      }[] = [];
+      if (sides) {
+        for (const [ref, side] of sides) {
+          for (const p of side.info.smpPaths) addPath(p);
+          sideEntries.push({
+            ref,
+            side: side.side === "Inside" ? 0 : 1,
+            blockIndex: blockIndexOf(side.info.block),
+            smpPaths: side.info.smpPaths,
+          });
+        }
+      }
+      const meta = {
+        np: harvest.np,
+        stagedKind: staged.kind,
+        isoref: isoref === undefined ? null : isoref,
+        blocks: model.blocks.map((b) => ({
+          kind: b.kind,
+          name: b.name,
+          vtkType: b.vtkCellType === undefined ? -1 : b.vtkCellType,
+        })),
+        partPaths,
+        survivorTopPaths: model.subModelParts.map((p) => p.path),
+        refs,
+        sides: sideEntries,
+      };
+      const handle = new Ctor(JSON.stringify(meta));
+      try {
+        const catIndex: Record<Cat, number> = {
+          tets: 0,
+          tris: 1,
+          quads: 2,
+          edges: 3,
+          prisms: 4,
+        };
+        for (const cat of Object.keys(catIndex) as Cat[]) {
+          const data = harvest.cats[cat];
+          if (data) {
+            handle.addHarvestCat(catIndex[cat], data.conn, data.refs);
+          }
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          blocks: {
+            kind: EntityKind;
+            name: string;
+            vtkCellType: number;
+            stride: number;
+          }[];
+          counts: Record<Cat, number>;
+          mmgParts: { name: string; path: string }[];
+        };
+        const blocks: EntityBlock[] = report.blocks.map((b, i) => {
+          const entityIds = handle.blockEntityIds(i);
+          const connectivity = handle.blockConnectivity(i);
+          return {
+            kind: b.kind,
+            name: b.name,
+            vtkCellType: b.vtkCellType,
+            count: entityIds.length,
+            stride: b.stride,
+            entityIds,
+            connectivity,
+          };
+        });
+        const pathIndex = new Map<string, number>();
+        partPaths.forEach((p, i) => pathIndex.set(p, i));
+        const partData = (path: string) => {
+          const idx = pathIndex.get(path);
+          if (idx === undefined) {
+            return {
+              nodeIds: new Int32Array(0),
+              elementIds: new Int32Array(0),
+              conditionIds: new Int32Array(0),
+              geometryIds: new Int32Array(0),
+            };
+          }
+          return {
+            nodeIds: handle.partNodeIds(idx),
+            elementIds: handle.partElementIds(idx),
+            conditionIds: handle.partConditionIds(idx),
+            geometryIds: handle.partGeometryIds(idx),
+          };
+        };
+        const rebuildParts = (parts: SubModelPart[]): SubModelPart[] =>
+          parts.map((part) => {
+            const children = rebuildParts(part.children);
+            const data = partData(part.path);
+            return {
+              name: part.name,
+              path: part.path,
+              nodeIds: data.nodeIds,
+              elementIds: data.elementIds,
+              conditionIds: data.conditionIds,
+              geometryIds: data.geometryIds,
+              constraintIds: new Int32Array(0),
+              children,
+            };
+          });
+        const survivors = rebuildParts(model.subModelParts);
+        const mmgParts: SubModelPart[] = report.mmgParts.map((p, i) => ({
+          name: p.name,
+          path: p.path,
+          nodeIds: handle.mmgPartNodeIds(i),
+          elementIds: handle.mmgPartElementIds(i),
+          conditionIds: handle.mmgPartConditionIds(i),
+          geometryIds: handle.mmgPartGeometryIds(i),
+          constraintIds: new Int32Array(0),
+          children: [],
+        }));
+        const coords = new Float32Array(harvest.np * 3);
+        coords.set(harvest.coords.subarray(0, harvest.np * 3));
+        const rebuilt = finalizeModel({
+          nodeCount: harvest.np,
+          coords,
+          blocks,
+          fields: [],
+          globals: model.globals,
+          diagnostics: [],
+          subModelParts: [...survivors, ...mmgParts],
+        });
+        return { model: rebuilt, counts: report.counts };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
     },
   };
 }

@@ -322,6 +322,20 @@ export interface RemeshStageKernel {
   localEdgeSizes(s: Staged): Float64Array;
 }
 
+export interface RemeshRebuildKernel {
+  rebuildModel(
+    model: MdpaModel,
+    s: Staged,
+    harvest: Harvest,
+    isoref?: number,
+    sides?: Map<number, SideInfo>
+  ): { model: MdpaModel; counts: Record<Cat, number> };
+}
+
+export interface RemeshModelKernel extends RemeshStageKernel {
+  rebuildModel?: RemeshRebuildKernel["rebuildModel"];
+}
+
 /** Depth-first per-kind entity-id → SubModelPart-path membership lookup. */
 function smpMembership(parts: SubModelPart[]): Record<EntityKind, Map<number, string[]>> {
   const out: Record<EntityKind, Map<number, string[]>> = {
@@ -1089,7 +1103,7 @@ async function wallTensorMetric(
 
 // --- run + harvest ----------------------------------------------------------------
 
-interface Harvest {
+export interface Harvest {
   np: number;
   coords: Float64Array; // xyz per vertex
   cats: Partial<Record<Cat, { conn: Int32Array; refs: Int32Array }>>;
@@ -1301,12 +1315,12 @@ const CAT_WORD: Record<Cat, string> = {
  * kind (never for plain remeshing of a volume whose boundary wasn't modelled).
  */
 /** Where a multi-material output ref came from: its input material and its side. */
-interface SideInfo {
+export interface SideInfo {
   info: RefInfo;
   side: "Inside" | "Outside";
 }
 
-function rebuildModel(
+export function rebuildModelTs(
   model: MdpaModel,
   s: Staged,
   harvest: Harvest,
@@ -1550,6 +1564,18 @@ function rebuildModel(
   return { model: rebuilt, counts };
 }
 
+export function rebuildModel(
+  model: MdpaModel,
+  s: Staged,
+  harvest: Harvest,
+  isoref?: number,
+  sides?: Map<number, SideInfo>,
+  kernel?: { rebuildModel?: RemeshRebuildKernel["rebuildModel"] }
+): { model: MdpaModel; counts: Record<Cat, number> } {
+  if (!kernel?.rebuildModel) return rebuildModelTs(model, s, harvest, isoref, sides);
+  return kernel.rebuildModel(model, s, harvest, isoref, sides);
+}
+
 // --- shared parameter application ---------------------------------------------
 
 function applyCommonParams(
@@ -1639,7 +1665,7 @@ export async function remeshModel(
   model: MdpaModel,
   params: RemeshParams,
   onProgress?: MmgProgress,
-  kernel?: RemeshStageKernel
+  kernel?: RemeshModelKernel
 ): Promise<RemeshResult> {
   onProgress?.("Preparing the MMG input mesh…");
   const staged = stageModel(model, params.module ?? "auto", 1, kernel);
@@ -1771,7 +1797,7 @@ export async function remeshModel(
       false,
       onProgress
     );
-    const result = rebuildModel(model, staged, harvest, undefined);
+    const result = rebuildModel(model, staged, harvest, undefined, undefined, kernel);
     const verb = params.mode === "aniso" ? "Remeshed (anisotropic)" : params.mode === "wall" ? "Remeshed (wall layer)" : "Remeshed";
     const extra = [...staged.warnings, ...exprWarnings, ...extraSetupWarnings, ...fieldWarning(model)];
     if (lowFailure) extra.push("MMG reported a low failure (result usable but not fully conforming).");
@@ -1796,7 +1822,7 @@ export async function levelsetModel(
   model: MdpaModel,
   params: LevelsetParams,
   onProgress?: MmgProgress,
-  kernel?: RemeshStageKernel
+  kernel?: RemeshModelKernel
 ): Promise<RemeshResult> {
   onProgress?.("Preparing the MMG input mesh…");
   // Level-set mode rewrites domain-cell refs to MMG's reserved MG_MINUS/MG_PLUS
@@ -1933,7 +1959,7 @@ export async function levelsetModel(
       true,
       onProgress
     );
-    const result = rebuildModel(model, staged, harvest, isoref, sides);
+    const result = rebuildModel(model, staged, harvest, isoref, sides, kernel);
     const extra = [...staged.warnings, ...setupWarnings, ...fieldWarning(model)];
     if (materials.length > 0) {
       const uncut = materials.filter((e) => e.split === MMAT_NOSPLIT).length;

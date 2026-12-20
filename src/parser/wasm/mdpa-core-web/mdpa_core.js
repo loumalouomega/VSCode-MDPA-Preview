@@ -5506,6 +5506,152 @@ export class WasmRemeshFields {
 }
 if (Symbol.dispose) WasmRemeshFields.prototype[Symbol.dispose] = WasmRemeshFields.prototype.free;
 
+export class WasmRemeshRebuild {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmRemeshRebuildFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmremeshrebuild_free(ptr, 0);
+    }
+    /**
+     * @param {number} cat
+     * @param {Int32Array | number[]} conn
+     * @param {Int32Array | number[]} refs
+     */
+    addHarvestCat(cat, conn, refs) {
+        const val3 = +cat;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(conn, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(refs, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmremeshrebuild_addHarvestCat(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    blockConnectivity(index) {
+        const ret = wasm.wasmremeshrebuild_blockConnectivity(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    blockEntityIds(index) {
+        const ret = wasm.wasmremeshrebuild_blockEntityIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    finish() {
+        wasm.wasmremeshrebuild_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    mmgPartConditionIds(index) {
+        const ret = wasm.wasmremeshrebuild_mmgPartConditionIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    mmgPartElementIds(index) {
+        const ret = wasm.wasmremeshrebuild_mmgPartElementIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    mmgPartGeometryIds(index) {
+        const ret = wasm.wasmremeshrebuild_mmgPartGeometryIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    mmgPartNodeIds(index) {
+        const ret = wasm.wasmremeshrebuild_mmgPartNodeIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     */
+    constructor(meta_json) {
+        const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmremeshrebuild_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmRemeshRebuildFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partConditionIds(index) {
+        const ret = wasm.wasmremeshrebuild_partConditionIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partElementIds(index) {
+        const ret = wasm.wasmremeshrebuild_partElementIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partGeometryIds(index) {
+        const ret = wasm.wasmremeshrebuild_partGeometryIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partNodeIds(index) {
+        const ret = wasm.wasmremeshrebuild_partNodeIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmremeshrebuild_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmRemeshRebuild.prototype[Symbol.dispose] = WasmRemeshRebuild.prototype.free;
+
 export class WasmRemeshStage {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -8413,6 +8559,9 @@ const WasmRefineUniformFinalization = (typeof FinalizationRegistry === 'undefine
 const WasmRemeshFieldsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmremeshfields_free(ptr, 1));
+const WasmRemeshRebuildFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmremeshrebuild_free(ptr, 1));
 const WasmRemeshStageFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmremeshstage_free(ptr, 1));

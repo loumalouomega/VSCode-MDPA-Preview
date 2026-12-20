@@ -673,6 +673,25 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRemeshRebuild {
+    free(): void;
+    [Symbol.dispose](): void;
+    addHarvestCat(cat: number, conn: Int32Array | number[], refs: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    finish(): void;
+    mmgPartConditionIds(index: number): Int32Array;
+    mmgPartElementIds(index: number): Int32Array;
+    mmgPartGeometryIds(index: number): Int32Array;
+    mmgPartNodeIds(index: number): Int32Array;
+    constructor(meta_json: string);
+    partConditionIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmRemeshStage {
     free(): void;
     [Symbol.dispose](): void;
