@@ -93,7 +93,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, buildShellSlabW as buildShellSlab, deformOutlineLinesW as deformOutlineLines, detectLatticeW as detectLattice, shellCellsW as shellCells, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
+import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, buildShellSlabW as buildShellSlab, deformOutlineLinesW as deformOutlineLines, detectLatticeW as detectLattice, explodeExpandW as explodeExpand, shellCellsW as shellCells, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -136,7 +136,7 @@ import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";
 import { revolveExpand, type RevolveSpec } from "../src/parser/render/revolveDisplay";
 import { sectorExpand, type SectorSpec } from "../src/parser/render/sectorDisplay";
-import { explodeExpand, type ExplodeSpec } from "../src/parser/render/explodeDisplay";
+import type { ExplodeSpec } from "../src/parser/render/explodeDisplay";
 import { Cell, prepareNodes, PreparedNodes } from "../src/parser/render/displayGeometry";
 import {
   hideSummaryOverlay,

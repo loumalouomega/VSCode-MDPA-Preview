@@ -2642,6 +2642,205 @@ class WasmElementMeasures {
 if (Symbol.dispose) WasmElementMeasures.prototype[Symbol.dispose] = WasmElementMeasures.prototype.free;
 exports.WasmElementMeasures = WasmElementMeasures;
 
+class WasmExplode {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmExplodeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmexplode_free(ptr, 0);
+    }
+    /**
+     * @param {number} kind
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(kind, count, stride, entity_ids, connectivity) {
+        const val3 = +kind;
+        const val4 = +count;
+        const val5 = +stride;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmexplode_addBlock(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {number} components
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @param {boolean} has_fixed
+     * @param {Uint8Array | number[]} fixed
+     */
+    addNodalField(components, ids, values, has_fixed, fixed) {
+        const val4 = +components;
+        const val5 = +has_fixed;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(fixed, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmexplode_addNodalField(this.__wbg_ptr, val4, ptr0, len0, ptr1, len1, val5, ptr2, len2);
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    blockConnectivity(index) {
+        const ret = wasm.wasmexplode_blockConnectivity(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMax() {
+        const ret = wasm.wasmexplode_boundsMax(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMin() {
+        const ret = wasm.wasmexplode_boundsMin(this.__wbg_ptr);
+        return ret;
+    }
+    compute() {
+        wasm.wasmexplode_compute(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmexplode_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Uint8Array}
+     */
+    fieldFixed(index) {
+        const ret = wasm.wasmexplode_fieldFixed(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    fieldIds(index) {
+        const ret = wasm.wasmexplode_fieldIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    fieldValues(index) {
+        const ret = wasm.wasmexplode_fieldValues(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    liveCount() {
+        const ret = wasm.wasmexplode_liveCount(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(meta_json, node_count, node_ids, coords) {
+        const val4 = +node_count;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmexplode_new(ptr0, len0, val4, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmExplodeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    nodeIds() {
+        const ret = wasm.wasmexplode_nodeIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    separation() {
+        const ret = wasm.wasmexplode_separation(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} part_index
+     * @param {number} kind
+     * @param {Int32Array | number[]} ids
+     */
+    setPartIds(part_index, kind, ids) {
+        const val2 = +part_index;
+        const val3 = +kind;
+        const ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmexplode_setPartIds(this.__wbg_ptr, val2, val3, ptr0, len0);
+    }
+    /**
+     * @returns {string}
+     */
+    unseparableJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmexplode_unseparableJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmExplode.prototype[Symbol.dispose] = WasmExplode.prototype.free;
+exports.WasmExplode = WasmExplode;
+
 class WasmFeatureNormals {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -11489,6 +11688,9 @@ const WasmDisplayBuilderFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmElementMeasuresFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmelementmeasures_free(ptr, 1));
+const WasmExplodeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmexplode_free(ptr, 1));
 const WasmFeatureNormalsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfeaturenormals_free(ptr, 1));

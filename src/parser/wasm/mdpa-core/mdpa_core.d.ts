@@ -305,6 +305,27 @@ export class WasmElementMeasures {
     resultJson(): string;
 }
 
+export class WasmExplode {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addNodalField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    compute(): void;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    liveCount(): number;
+    constructor(meta_json: string, node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    separation(): number;
+    setPartIds(part_index: number, kind: number, ids: Int32Array | number[]): void;
+    unseparableJson(): string;
+}
+
 export class WasmFeatureNormals {
     free(): void;
     [Symbol.dispose](): void;

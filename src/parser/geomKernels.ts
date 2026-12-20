@@ -220,6 +220,7 @@ import type { BeamDrawingKernel, BeamLocalAxesKernel, ShellCellsKernel } from ".
 import type { ShellSlabKernel } from "./render/shellSlab";
 import { deformOutlineLinesTs } from "./render/deformOutline";
 import type { DeformOutlineKernel } from "./render/deformOutline";
+import type { ExplodeKernel } from "./render/explodeDisplay";
 import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
 import { computeFeatureNormalsTs } from "./render/featureNormals";
 import type { FeatureNormalsKernel } from "./render/featureNormals";
@@ -278,6 +279,7 @@ export type FeatureNormalsCtor = NonNullable<MdpaWasmModule["WasmFeatureNormals"
 export type ShellCellsCtor = NonNullable<MdpaWasmModule["WasmShellCells"]>;
 export type ShellSlabCtor = NonNullable<MdpaWasmModule["WasmShellSlab"]>;
 export type DeformOutlineCtor = NonNullable<MdpaWasmModule["WasmDeformOutline"]>;
+export type ExplodeCtor = NonNullable<MdpaWasmModule["WasmExplode"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -6026,6 +6028,108 @@ export function deformOutlineKernel(Ctor: DeformOutlineCtor): DeformOutlineKerne
           segments: handle.segments(),
           truncated: handle.truncated(),
           skippedCells: handle.skippedCells(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Exploded-view expansion on a `WasmExplode` handle (roadmap item 87 follow-up). */
+export function explodeKernel(Ctor: ExplodeCtor): ExplodeKernel {
+  const emptyU8 = new Uint8Array(0);
+  return {
+    compute(model, spec, nodeStride, top) {
+      const bmin = model.bounds.min;
+      const bmax = model.bounds.max;
+      const free = spec.axis
+        ? [spec.axis === "x", spec.axis === "y", spec.axis === "z"]
+        : [true, true, true];
+      const meta = JSON.stringify({
+        factor: spec.factor,
+        nodeStride,
+        centre: [(bmin[0] + bmax[0]) / 2, (bmin[1] + bmax[1]) / 2, (bmin[2] + bmax[2]) / 2],
+        free,
+        partCount: top.length,
+      });
+      const handle = new Ctor(meta, model.nodeCount, model.nodeIds, model.coords);
+      try {
+        for (let pi = 0; pi < top.length; pi++) {
+          const p = top[pi];
+          handle.setPartIds(pi, 0, p.elementIds);
+          handle.setPartIds(pi, 1, p.conditionIds);
+          handle.setPartIds(pi, 2, p.geometryIds);
+        }
+        for (const b of model.blocks) {
+          const kind = b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+          handle.addBlock(kind, b.count, b.stride, b.entityIds, b.connectivity);
+        }
+        for (const f of model.fields) {
+          if (f.kind === "Nodal") {
+            handle.addNodalField(f.components, f.ids, f.values, f.fixed !== undefined, f.fixed ?? emptyU8);
+          }
+        }
+        handle.compute();
+        const live = handle.liveCount();
+        if (live === 0) {
+          return {
+            model,
+            nodeStride,
+            parts: 0,
+            separation: 1,
+            sourceNodeId: (id) => id,
+            sourceEntityId: (id) => id,
+            diagnostics: ["Explode: no top-level SubModelPart holds a cell."],
+          };
+        }
+        const diagnostics: string[] = [];
+        const pairs = JSON.parse(handle.unseparableJson()) as [number, number][];
+        for (const [p, q] of pairs) {
+          diagnostics.push(
+            `Explode: "${top[p].name}" and "${top[q].name}" share a centre${spec.axis ? " along the chosen axis" : ""} and cannot be separated.`
+          );
+        }
+        const nodeIds = handle.nodeIds();
+        const coords = handle.coords();
+        const blocks = model.blocks.map((b, i) => ({
+          ...b,
+          connectivity: handle.blockConnectivity(i),
+        }));
+        let fieldIndex = 0;
+        const fields = model.fields.map((f) => {
+          if (f.kind !== "Nodal") return f;
+          const ids = handle.fieldIds(fieldIndex);
+          const values = handle.fieldValues(fieldIndex);
+          const out: FieldData = { ...f, ids, values };
+          if (f.fixed) out.fixed = handle.fieldFixed(fieldIndex);
+          else delete out.fixed;
+          fieldIndex++;
+          return carryFieldMeta(f, out);
+        });
+        const lo = handle.boundsMin();
+        const hi = handle.boundsMax();
+        return {
+          model: {
+            ...model,
+            nodeCount: nodeIds.length,
+            nodeIds,
+            coords,
+            blocks,
+            fields,
+            bounds: { min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] },
+            derived: undefined,
+          },
+          nodeStride,
+          parts: live,
+          separation: handle.separation(),
+          sourceNodeId: (id) => (id > nodeStride && nodeStride > 0 ? ((id - 1) % nodeStride) + 1 : id),
+          sourceEntityId: (id) => id,
+          diagnostics,
         };
       } finally {
         try {

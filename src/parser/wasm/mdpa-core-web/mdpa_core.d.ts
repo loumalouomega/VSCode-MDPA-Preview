@@ -305,6 +305,27 @@ export class WasmElementMeasures {
     resultJson(): string;
 }
 
+export class WasmExplode {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addNodalField(components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    compute(): void;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    liveCount(): number;
+    constructor(meta_json: string, node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    separation(): number;
+    setPartIds(part_index: number, kind: number, ids: Int32Array | number[]): void;
+    unseparableJson(): string;
+}
+
 export class WasmFeatureNormals {
     free(): void;
     [Symbol.dispose](): void;
@@ -1414,6 +1435,7 @@ export interface InitOutput {
     readonly __wbg_wasmdetectlattice_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
+    readonly __wbg_wasmexplode_free: (a: number, b: number) => void;
     readonly __wbg_wasmfeaturenormals_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldconvertunits_free: (a: number, b: number) => void;
@@ -1670,6 +1692,22 @@ export interface InitOutput {
     readonly wasmelementmeasures_measureValues: (a: number) => any;
     readonly wasmelementmeasures_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmelementmeasures_resultJson: (a: number) => [number, number];
+    readonly wasmexplode_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmexplode_addNodalField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmexplode_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmexplode_boundsMax: (a: number) => any;
+    readonly wasmexplode_boundsMin: (a: number) => any;
+    readonly wasmexplode_compute: (a: number) => void;
+    readonly wasmexplode_coords: (a: number) => any;
+    readonly wasmexplode_fieldFixed: (a: number, b: number) => any;
+    readonly wasmexplode_fieldIds: (a: number, b: number) => any;
+    readonly wasmexplode_fieldValues: (a: number, b: number) => any;
+    readonly wasmexplode_liveCount: (a: number) => number;
+    readonly wasmexplode_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly wasmexplode_nodeIds: (a: number) => any;
+    readonly wasmexplode_separation: (a: number) => number;
+    readonly wasmexplode_setPartIds: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmexplode_unseparableJson: (a: number) => [number, number];
     readonly wasmfeaturenormals_new: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmfeaturenormals_normals: (a: number) => any;
     readonly wasmfeaturenormals_ok: (a: number) => number;

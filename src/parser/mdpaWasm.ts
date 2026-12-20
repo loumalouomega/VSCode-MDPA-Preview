@@ -462,6 +462,37 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmExplodeHandle {
+  setPartIds(partIndex: number, kind: number, ids: Int32Array): void;
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addNodalField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  compute(): void;
+  liveCount(): number;
+  separation(): number;
+  unseparableJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
 interface WasmDeformOutlineHandle {
   lines(): Uint32Array;
   segments(): number;
@@ -1529,6 +1560,13 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Exploded-view model expander (roadmap item 87 follow-up); absent in older builds. */
+  WasmExplode?: new (
+    metaJson: string,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmExplodeHandle;
   /** Undeformed outline edge extractor (roadmap item 87 follow-up); absent in older builds. */
   WasmDeformOutline?: new (
     cellTypes: Int32Array,

@@ -15,6 +15,7 @@ pub mod feature_normals;
 pub mod shell_cells;
 pub mod shell_slab;
 pub mod deform_outline;
+pub mod explode_display;
 pub mod ale_quality;
 pub mod apply_displacement;
 pub mod boundary_flux;
