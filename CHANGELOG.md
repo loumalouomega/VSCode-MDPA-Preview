@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.8.0] - 2026-12-20
+
 ### Added
 
 - **Rust/WASM exploded-view expansion (roadmap item 87 follow-up).** Added `crates/mdpa-core/src/explode_display.rs` (`WasmExplode`, `explodeKernel`, `explodeDisplayHost.ts`) implementing `explodeExpand`: per-kind first-listing SubModelPart entity maps, per-part node coverage/boxes, free-axis separation lambda and unseparable-part diagnostics, part-sorted shared-node variant emission with translated coordinates/bounds, re-mapped block connectivity, and Nodal scalar/vector field expansion including fixed flags. `explodeDisplay.ts` keeps `explodeExpandTs` as oracle/fallback plus `ExplodeKernel`, and `explodeDisplayHost.ts` dispatches through optional `WasmExplode` with WASM-fault retirement/fallback; webview `main.ts`/`wasmCore.ts` route through `explodeExpandW`. Added 2 parity tests in `explodeDisplayWasmParity.test.ts` (strip parts/duplicate listings/unassigned cells/fields/conditions/geometries/axes/identity/errors, overlapping diagnostics/shared variants/short-array/many-part fallbacks) and `bench:explode-display-wasm`; measured on 1,000,000 nodes / 998,001 quad Elements split across two parts: TS 2,453 → WASM 253 ms (9.68×), outputs matched TS. Full Node suite 4,333/4,333 passes; `npm run build:mdpa-wasm`, `npm run build:tests`, `npm run typecheck` and `npm run compile` pass.
@@ -2423,7 +2425,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.7.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...HEAD
+[6.8.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.7.0...v6.8.0
 [6.7.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.6.0...v6.7.0
 [6.6.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.5.0...v6.6.0
 [6.5.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.4.0...v6.5.0
