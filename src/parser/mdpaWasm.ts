@@ -254,6 +254,21 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmElementMeasuresHandle {
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  entityIds(): Int32Array;
+  measureValues(): Float64Array;
+  free(): void;
+}
+
 interface WasmCropMeshHandle {
   setConstraints(json: string): void;
   addBlock(
@@ -794,6 +809,12 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Per-element length/area/volume measures builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmElementMeasures?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmElementMeasuresHandle;
   /** Crop-to-region + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
   WasmCropMesh?: new (
     metaJson: string,

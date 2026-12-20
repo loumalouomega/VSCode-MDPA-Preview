@@ -22,7 +22,8 @@ import { modelToMeshio, meshioToModel, meshioBlockOrder, sanitizeVariable, Meshi
 import { loadMeshio } from "./meshio";
 import { FieldComponent, computeFieldRange } from "./fieldScalars";
 import { thresholdCells, ThresholdRule } from "./thresholdCells";
-import { restrictToElements, elementMeasures } from "./selectCells";
+import { restrictToElements } from "./selectCells";
+import { elementMeasures } from "./elementMeasuresHost";
 import { extractSkinModel } from "./extractSkin";
 import { decimateModel, decimateVolumeModel, DecimateParams } from "./decimate";
 import { tessellateModel, withTessellateSourceFields, TessellateParams, TessellateParents, TESSELLATE_MAX_LEVELS } from "./tessellate";

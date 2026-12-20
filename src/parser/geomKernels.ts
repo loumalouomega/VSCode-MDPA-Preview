@@ -74,6 +74,10 @@ import type {
 } from "./collapseSlivers";
 import type { CropKernel, CropParams, CropResult } from "./cropMesh";
 import type {
+  ElementMeasuresKernel,
+  ElementMeasuresResult,
+} from "./selectCells";
+import type {
   RemoveOrphanNodesKernel,
   RemoveOrphanNodesResult,
 } from "./removeOrphanNodes";
@@ -160,6 +164,7 @@ export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
 export type CollapseSliversCtor = NonNullable<MdpaWasmModule["WasmCollapseSlivers"]>;
 export type CropMeshCtor = NonNullable<MdpaWasmModule["WasmCropMesh"]>;
+export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
@@ -2991,6 +2996,60 @@ export function removeOrphanNodesKernel(
           bounds: report.bounds!,
         };
         return { model: outModel, removed: report.removed };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Per-element measures on a `WasmElementMeasures` handle (roadmap item 87 follow-up). */
+export function elementMeasuresKernel(
+  Ctor: ElementMeasuresCtor
+): ElementMeasuresKernel {
+  return {
+    elementMeasures(
+      model: MdpaModel,
+      revolveAbout?: "x" | "y"
+    ): ElementMeasuresResult {
+      if (revolveAbout) {
+        for (const b of model.blocks) {
+          if (b.kind === "Elements" && cellCategory(b.vtkCellType) === "volume") {
+            throw new Error(
+              "Revolved measures need a planar mesh of line or surface Elements; a volume cannot be revolved."
+            );
+          }
+        }
+      }
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount, revolve: revolveAbout ?? null }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          dimension: 1 | 2 | 3 | 0;
+        };
+        const ids = handle.entityIds();
+        const values = handle.measureValues();
+        const measure = new Map<number, number>();
+        for (let i = 0; i < ids.length; i++) measure.set(ids[i], values[i]);
+        return { measure, dimension: report.dimension };
       } finally {
         try {
           handle.free();

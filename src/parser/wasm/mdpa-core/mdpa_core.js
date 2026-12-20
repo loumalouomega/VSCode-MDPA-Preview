@@ -921,6 +921,105 @@ class WasmDisplayBuilder {
 if (Symbol.dispose) WasmDisplayBuilder.prototype[Symbol.dispose] = WasmDisplayBuilder.prototype.free;
 exports.WasmDisplayBuilder = WasmDisplayBuilder;
 
+class WasmElementMeasures {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmElementMeasuresFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmelementmeasures_free(ptr, 0);
+    }
+    /**
+     * @param {number} vtk_type
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(vtk_type, count, stride, entity_ids, connectivity) {
+        const val3 = +vtk_type;
+        const val4 = +count;
+        const val5 = +stride;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmelementmeasures_addBlock(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    entityIds() {
+        const ret = wasm.wasmelementmeasures_entityIds(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmelementmeasures_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    measureValues() {
+        const ret = wasm.wasmelementmeasures_measureValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    constructor(meta_json, node_ids, coords) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmelementmeasures_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmElementMeasuresFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmelementmeasures_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmElementMeasures.prototype[Symbol.dispose] = WasmElementMeasures.prototype.free;
+exports.WasmElementMeasures = WasmElementMeasures;
+
 class WasmFieldCalc {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -6790,6 +6889,9 @@ const WasmCropMeshFinalization = (typeof FinalizationRegistry === 'undefined')
 const WasmDisplayBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdisplaybuilder_free(ptr, 1));
+const WasmElementMeasuresFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmelementmeasures_free(ptr, 1));
 const WasmFieldCalcFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldcalc_free(ptr, 1));

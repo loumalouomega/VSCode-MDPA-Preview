@@ -104,6 +104,17 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmElementMeasures {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    entityIds(): Int32Array;
+    finish(): void;
+    measureValues(): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmFieldCalc {
     free(): void;
     [Symbol.dispose](): void;

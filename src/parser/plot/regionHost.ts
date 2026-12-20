@@ -5,15 +5,23 @@
  */
 import { MdpaModel } from "../types";
 import { loadMdpaWasm, wasmOrFallback } from "../mdpaWasm";
-import { flowQuadratureKernel } from "../geomKernels";
+import { elementMeasuresKernel, flowQuadratureKernel } from "../geomKernels";
 import { sampleRegion as sampleRegionTs, type RegionSample } from "./region";
 import type { PlotRegionSource } from "./types";
 
 export function sampleRegion(model: MdpaModel, spec: PlotRegionSource): RegionSample {
-  const Ctor = loadMdpaWasm()?.WasmFlowBalance;
-  if (!Ctor) return sampleRegionTs(model, spec);
+  const mod = loadMdpaWasm();
+  const FlowCtor = mod?.WasmFlowBalance;
+  const MeasureCtor = mod?.WasmElementMeasures;
+  if (!FlowCtor && !MeasureCtor) return sampleRegionTs(model, spec);
   return wasmOrFallback(
-    () => sampleRegionTs(model, spec, flowQuadratureKernel(Ctor)),
+    () =>
+      sampleRegionTs(
+        model,
+        spec,
+        FlowCtor ? flowQuadratureKernel(FlowCtor) : undefined,
+        MeasureCtor ? elementMeasuresKernel(MeasureCtor) : undefined
+      ),
     () => sampleRegionTs(model, spec)
   );
 }

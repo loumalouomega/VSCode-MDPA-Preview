@@ -139,10 +139,28 @@ export function deleteEntities(
 }
 
 /** Measure (length / area / volume) of every Element of the mesh's top dimension, by id. */
+export interface ElementMeasuresResult {
+  measure: Map<number, number>;
+  dimension: 1 | 2 | 3 | 0;
+}
+
+export interface ElementMeasuresKernel {
+  elementMeasures(model: MdpaModel, revolveAbout?: "x" | "y"): ElementMeasuresResult;
+}
+
 export function elementMeasures(
   model: MdpaModel,
+  revolveAbout?: "x" | "y",
+  kernel?: ElementMeasuresKernel
+): ElementMeasuresResult {
+  if (!kernel) return elementMeasuresTs(model, revolveAbout);
+  return kernel.elementMeasures(model, revolveAbout);
+}
+
+export function elementMeasuresTs(
+  model: MdpaModel,
   revolveAbout?: "x" | "y"
-): { measure: Map<number, number>; dimension: 1 | 2 | 3 | 0 } {
+): ElementMeasuresResult {
   // Explicit revolution (roadmap item 44): Pappus per piece, measure x 2 pi x centroid radius.
   const radius = (pts: number[][]): number =>
     Math.abs(pts.reduce((sum, q) => sum + (revolveAbout === "x" ? q[1] : q[0]), 0) / pts.length);

@@ -104,6 +104,17 @@ export class WasmDisplayBuilder {
     verts(): Uint32Array;
 }
 
+export class WasmElementMeasures {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    entityIds(): Int32Array;
+    finish(): void;
+    measureValues(): Float64Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmFieldCalc {
     free(): void;
     [Symbol.dispose](): void;
@@ -870,6 +881,7 @@ export interface InitOutput {
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
+    readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
@@ -986,6 +998,12 @@ export interface InitOutput {
     readonly wasmdisplaybuilder_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmdisplaybuilder_setPointScalars: (a: number, b: number, c: number) => void;
     readonly wasmdisplaybuilder_verts: (a: number) => any;
+    readonly wasmelementmeasures_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmelementmeasures_entityIds: (a: number) => any;
+    readonly wasmelementmeasures_finish: (a: number) => void;
+    readonly wasmelementmeasures_measureValues: (a: number) => any;
+    readonly wasmelementmeasures_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmelementmeasures_resultJson: (a: number) => [number, number];
     readonly wasmfieldcalc_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmfieldcalc_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmfieldcalc_finish: (a: number) => void;
