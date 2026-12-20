@@ -338,6 +338,40 @@ export class WasmMdpaWriter {
     setNodes(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
 }
 
+export class WasmMergeMesh {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBaseBlock(kind: number, entity_ids: Int32Array | number[]): void;
+    addBaseField(ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addSourceBlock(kind: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addSourceField(kind: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[], merge_target: number): void;
+    beginSource(node_ids: Int32Array | number[], coords: Float32Array | number[]): void;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldHasFixed(index: number): boolean;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    lastBlockConnectivity(): Int32Array;
+    lastBlockEntityIds(): Int32Array;
+    lastBlockPropertyIds(): Int32Array;
+    lastPartConditionIds(): Int32Array;
+    lastPartConstraintIds(): Int32Array;
+    lastPartElementIds(): Int32Array;
+    lastPartGeometryIds(): Int32Array;
+    lastPartNodeIds(): Int32Array;
+    constructor(base_node_ids: Int32Array | number[], base_coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    offsetPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[], constraint_offset: number): void;
+    setPropertyMap(from: Int32Array | number[], to: Int32Array | number[]): void;
+    sourceKindIds(kind: number): Int32Array;
+    sourceNodeIds(): Int32Array;
+    sourceNodeOffset(): number;
+    sourceUnmappedPropertyIds(): Int32Array;
+}
+
 export class WasmMergeNodes {
     free(): void;
     [Symbol.dispose](): void;
@@ -988,6 +1022,7 @@ export interface InitOutput {
     readonly __wbg_wasmmdpastreamparser_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpasummaryscanner_free: (a: number, b: number) => void;
     readonly __wbg_wasmmdpawriter_free: (a: number, b: number) => void;
+    readonly __wbg_wasmmergemesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmmergenodes_free: (a: number, b: number) => void;
     readonly __wbg_wasmmeshcompare_free: (a: number, b: number) => void;
     readonly __wbg_wasmmeshnormals_free: (a: number, b: number) => void;
@@ -1226,6 +1261,35 @@ export interface InitOutput {
     readonly wasmmdpawriter_buildBytes: (a: number) => any;
     readonly wasmmdpawriter_new: (a: number, b: number) => [number, number, number];
     readonly wasmmdpawriter_setNodes: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmergemesh_addBaseBlock: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmmergemesh_addBaseField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmmergemesh_addSourceBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmmergemesh_addSourceField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmmergemesh_beginSource: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmergemesh_boundsMax: (a: number) => any;
+    readonly wasmmergemesh_boundsMin: (a: number) => any;
+    readonly wasmmergemesh_coords: (a: number) => any;
+    readonly wasmmergemesh_fieldFixed: (a: number, b: number) => any;
+    readonly wasmmergemesh_fieldHasFixed: (a: number, b: number) => number;
+    readonly wasmmergemesh_fieldIds: (a: number, b: number) => any;
+    readonly wasmmergemesh_fieldValues: (a: number, b: number) => any;
+    readonly wasmmergemesh_finish: (a: number) => void;
+    readonly wasmmergemesh_lastBlockConnectivity: (a: number) => any;
+    readonly wasmmergemesh_lastBlockEntityIds: (a: number) => any;
+    readonly wasmmergemesh_lastBlockPropertyIds: (a: number) => any;
+    readonly wasmmergemesh_lastPartConditionIds: (a: number) => any;
+    readonly wasmmergemesh_lastPartConstraintIds: (a: number) => any;
+    readonly wasmmergemesh_lastPartElementIds: (a: number) => any;
+    readonly wasmmergemesh_lastPartGeometryIds: (a: number) => any;
+    readonly wasmmergemesh_lastPartNodeIds: (a: number) => any;
+    readonly wasmmergemesh_new: (a: number, b: number, c: number, d: number) => number;
+    readonly wasmmergemesh_nodeIds: (a: number) => any;
+    readonly wasmmergemesh_offsetPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmmergemesh_setPropertyMap: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmmergemesh_sourceKindIds: (a: number, b: number) => any;
+    readonly wasmmergemesh_sourceNodeIds: (a: number) => any;
+    readonly wasmmergemesh_sourceNodeOffset: (a: number) => number;
+    readonly wasmmergemesh_sourceUnmappedPropertyIds: (a: number) => any;
     readonly wasmmergenodes_addBlock: (a: number, b: number, c: number) => void;
     readonly wasmmergenodes_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmmergenodes_addPart: (a: number, b: number, c: number) => void;

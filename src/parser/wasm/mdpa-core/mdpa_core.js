@@ -2729,6 +2729,346 @@ class WasmMdpaWriter {
 if (Symbol.dispose) WasmMdpaWriter.prototype[Symbol.dispose] = WasmMdpaWriter.prototype.free;
 exports.WasmMdpaWriter = WasmMdpaWriter;
 
+class WasmMergeMesh {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmMergeMeshFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmmergemesh_free(ptr, 0);
+    }
+    /**
+     * @param {number} kind
+     * @param {Int32Array | number[]} entity_ids
+     */
+    addBaseBlock(kind, entity_ids) {
+        const val2 = +kind;
+        const ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmmergemesh_addBaseBlock(this.__wbg_ptr, val2, ptr0, len0);
+    }
+    /**
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @param {boolean} has_fixed
+     * @param {Uint8Array | number[]} fixed
+     */
+    addBaseField(ids, values, has_fixed, fixed) {
+        const val4 = +has_fixed;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(fixed, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_addBaseField(this.__wbg_ptr, ptr0, len0, ptr1, len1, val4, ptr2, len2);
+    }
+    /**
+     * @param {number} kind
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} property_ids
+     */
+    addSourceBlock(kind, entity_ids, connectivity, has_property_ids, property_ids) {
+        const val4 = +kind;
+        const val5 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_addSourceBlock(this.__wbg_ptr, val4, ptr0, len0, ptr1, len1, val5, ptr2, len2);
+    }
+    /**
+     * @param {number} kind
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @param {boolean} has_fixed
+     * @param {Uint8Array | number[]} fixed
+     * @param {number} merge_target
+     */
+    addSourceField(kind, ids, values, has_fixed, fixed, merge_target) {
+        const val4 = +kind;
+        const val5 = +has_fixed;
+        const val6 = +merge_target;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(fixed, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_addSourceField(this.__wbg_ptr, val4, ptr0, len0, ptr1, len1, val5, ptr2, len2, val6);
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     */
+    beginSource(node_ids, coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_beginSource(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMax() {
+        const ret = wasm.wasmmergemesh_boundsMax(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMin() {
+        const ret = wasm.wasmmergemesh_boundsMin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmmergemesh_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Uint8Array}
+     */
+    fieldFixed(index) {
+        const ret = wasm.wasmmergemesh_fieldFixed(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {boolean}
+     */
+    fieldHasFixed(index) {
+        const ret = wasm.wasmmergemesh_fieldHasFixed(this.__wbg_ptr, index);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    fieldIds(index) {
+        const ret = wasm.wasmmergemesh_fieldIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    fieldValues(index) {
+        const ret = wasm.wasmmergemesh_fieldValues(this.__wbg_ptr, index);
+        return ret;
+    }
+    finish() {
+        wasm.wasmmergemesh_finish(this.__wbg_ptr);
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastBlockConnectivity() {
+        const ret = wasm.wasmmergemesh_lastBlockConnectivity(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastBlockEntityIds() {
+        const ret = wasm.wasmmergemesh_lastBlockEntityIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastBlockPropertyIds() {
+        const ret = wasm.wasmmergemesh_lastBlockPropertyIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastPartConditionIds() {
+        const ret = wasm.wasmmergemesh_lastPartConditionIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastPartConstraintIds() {
+        const ret = wasm.wasmmergemesh_lastPartConstraintIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastPartElementIds() {
+        const ret = wasm.wasmmergemesh_lastPartElementIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastPartGeometryIds() {
+        const ret = wasm.wasmmergemesh_lastPartGeometryIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    lastPartNodeIds() {
+        const ret = wasm.wasmmergemesh_lastPartNodeIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} base_node_ids
+     * @param {Float32Array | number[]} base_coords
+     */
+    constructor(base_node_ids, base_coords) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(base_node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(base_coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmmergemesh_new(ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmMergeMeshFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    nodeIds() {
+        const ret = wasm.wasmmergemesh_nodeIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Int32Array | number[]} element_ids
+     * @param {Int32Array | number[]} condition_ids
+     * @param {Int32Array | number[]} geometry_ids
+     * @param {Int32Array | number[]} constraint_ids
+     * @param {number} constraint_offset
+     */
+    offsetPart(node_ids, element_ids, condition_ids, geometry_ids, constraint_ids, constraint_offset) {
+        const val6 = +constraint_offset;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(element_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(condition_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(geometry_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArray32ToWasm0(constraint_ids, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 4, 4); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_offsetPart(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, val6);
+    }
+    /**
+     * @param {Int32Array | number[]} from
+     * @param {Int32Array | number[]} to
+     */
+    setPropertyMap(from, to) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(from, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(to, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmmergemesh_setPropertyMap(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {number} kind
+     * @returns {Int32Array}
+     */
+    sourceKindIds(kind) {
+        const ret = wasm.wasmmergemesh_sourceKindIds(this.__wbg_ptr, kind);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    sourceNodeIds() {
+        const ret = wasm.wasmmergemesh_sourceNodeIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    sourceNodeOffset() {
+        const ret = wasm.wasmmergemesh_sourceNodeOffset(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    sourceUnmappedPropertyIds() {
+        const ret = wasm.wasmmergemesh_sourceUnmappedPropertyIds(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmMergeMesh.prototype[Symbol.dispose] = WasmMergeMesh.prototype.free;
+exports.WasmMergeMesh = WasmMergeMesh;
+
 class WasmMergeNodes {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -7888,6 +8228,9 @@ const WasmMdpaSummaryScannerFinalization = (typeof FinalizationRegistry === 'und
 const WasmMdpaWriterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmdpawriter_free(ptr, 1));
+const WasmMergeMeshFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmmergemesh_free(ptr, 1));
 const WasmMergeNodesFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmmergenodes_free(ptr, 1));

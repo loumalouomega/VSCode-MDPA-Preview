@@ -18,6 +18,7 @@ pub mod iso;
 pub mod labels;
 pub mod geometry_map;
 pub mod metrics;
+pub mod merge_mesh;
 pub mod merge_nodes;
 pub mod mesh_compare;
 pub mod mesh_normals;

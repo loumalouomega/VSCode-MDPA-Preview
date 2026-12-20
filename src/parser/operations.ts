@@ -109,7 +109,7 @@ import {
   OptimizeVolumeParams,
   SURFACE_REMESH_METRICS,
 } from "./meshing";
-import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMesh";
+import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMeshHost";
 import {
   decimateModel,
   decimateVolumeModel,

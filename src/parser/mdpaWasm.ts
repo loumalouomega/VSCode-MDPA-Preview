@@ -269,6 +269,63 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmMergeMeshHandle {
+  addBaseBlock(kind: number, entityIds: Int32Array): void;
+  addBaseField(
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  beginSource(nodeIds: Int32Array, coords: Float32Array): void;
+  sourceNodeOffset(): number;
+  setPropertyMap(from: Int32Array, to: Int32Array): void;
+  addSourceBlock(
+    kind: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  lastBlockEntityIds(): Int32Array;
+  lastBlockConnectivity(): Int32Array;
+  lastBlockPropertyIds(): Int32Array;
+  sourceUnmappedPropertyIds(): Int32Array;
+  sourceNodeIds(): Int32Array;
+  sourceKindIds(kind: number): Int32Array;
+  addSourceField(
+    kind: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array,
+    mergeTarget: number
+  ): void;
+  offsetPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array,
+    constraintOffset: number
+  ): void;
+  lastPartNodeIds(): Int32Array;
+  lastPartElementIds(): Int32Array;
+  lastPartConditionIds(): Int32Array;
+  lastPartGeometryIds(): Int32Array;
+  lastPartConstraintIds(): Int32Array;
+  finish(): void;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  fieldHasFixed(index: number): boolean;
+  free(): void;
+}
+
 interface WasmTransformCoordsHandle {
   finish(): void;
   coords(): Float32Array;
@@ -966,6 +1023,11 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** No-weld multi-mesh merge builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMergeMesh?: new (
+    baseNodeIds: Int32Array,
+    baseCoords: Float32Array
+  ) => WasmMergeMeshHandle;
   /** Coordinate scale/translate/rotate builder (roadmap item 87 follow-up); absent in older builds. */
   WasmTransformCoords?: new (
     metaJson: string,

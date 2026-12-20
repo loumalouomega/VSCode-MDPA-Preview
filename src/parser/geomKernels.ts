@@ -153,9 +153,26 @@ import {
   type TensorInvariantsKernelOutput,
   type TensorInvariantsParams,
 } from "./tensorInvariants";
-import { carryFieldMeta } from "./fieldDimensions";
+import { carryFieldMeta, checkCompatible } from "./fieldDimensions";
 import { findSubModelPart } from "./subModelPartExtract";
-import { constraintNodeIds, definedConstraintIds, pruneSubModelPartConstraints, type ConstraintBlock } from "./constraintsParser";
+import {
+  constraintNodeIds,
+  countConstraints,
+  definedConstraintIds,
+  maxDefinedConstraintId,
+  offsetConstraints,
+  pruneSubModelPartConstraints,
+  type ConstraintBlock,
+} from "./constraintsParser";
+import { rebasePaths } from "./subModelPartTree";
+import type { PropertySet } from "./propertiesParser";
+import type { GlobalSpec } from "./globalReduce";
+import type {
+  MergeManyResult,
+  MergeMeshKernel,
+  MergeMeshParams,
+  MergeSource,
+} from "./mergeMesh";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -184,6 +201,7 @@ export type SelectCellsCtor = NonNullable<MdpaWasmModule["WasmSelectCells"]>;
 export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubModelPart"]>;
 export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
+export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -3716,6 +3734,513 @@ export function transformCoordsKernel(
       const s = Math.sin(a);
       const axisIndex = axis === "x" ? 0 : axis === "y" ? 1 : 2;
       return run(model, 2, [c, s, cx, cy, cz], axisIndex, nodeIds);
+    },
+  };
+}
+
+interface MergeFieldSpec {
+  meta: FieldData;
+  merged: boolean;
+  sourceNew: boolean;
+}
+
+function mergeMeshKindIndex(kind: EntityKind): number {
+  return kind === "Elements" ? 0 : kind === "Conditions" ? 1 : 2;
+}
+
+function mergeMeshMaxPartConstraintId(parts: SubModelPart[]): number {
+  let max = 0;
+  for (const p of parts) {
+    for (const id of p.constraintIds) if (id > max) max = id;
+    const child = mergeMeshMaxPartConstraintId(p.children);
+    if (child > max) max = child;
+  }
+  return max;
+}
+
+function mergeMeshCountConstraintIds(parts: SubModelPart[]): number {
+  let n = 0;
+  for (const p of parts) {
+    n += p.constraintIds.length + mergeMeshCountConstraintIds(p.children);
+  }
+  return n;
+}
+
+function mergeMeshUniquePath(taken: Set<string>, base: string): string {
+  if (!taken.has(base)) {
+    taken.add(base);
+    return base;
+  }
+  for (let n = 2; ; n++) {
+    const candidate = `${base}_${n}`;
+    if (!taken.has(candidate)) {
+      taken.add(candidate);
+      return candidate;
+    }
+  }
+}
+
+function mergeMeshUniqueFieldName(
+  fields: MergeFieldSpec[],
+  kind: FieldData["kind"],
+  base: string
+): string {
+  const taken = new Set<string>();
+  for (const f of fields) if (f.meta.kind === kind) taken.add(f.meta.variable);
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}_${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+function mergeMeshUnionIds(
+  parts: SubModelPart[],
+  pick: (p: SubModelPart) => Int32Array
+): Int32Array {
+  const set = new Set<number>();
+  for (const p of parts) for (const id of pick(p)) set.add(id);
+  return Int32Array.from([...set].sort((a, b) => a - b));
+}
+
+function mergeMeshStripWrapperPrefix(
+  part: SubModelPart,
+  wrapperName: string
+): SubModelPart {
+  const prefix = `${wrapperName}.`;
+  if (!part.name.startsWith(prefix) || part.name.length === prefix.length) {
+    return part;
+  }
+  return { ...part, name: part.name.slice(prefix.length) };
+}
+
+function mergeMeshIsEmpty(model: MdpaModel): boolean {
+  return model.nodeCount === 0 && model.blocks.every((b) => b.count === 0);
+}
+
+function mergeMeshGlobals(
+  base: MdpaModel,
+  usable: MergeSource[],
+  diagnostics: MdpaDiagnostic[]
+): Record<string, GlobalSpec> | undefined {
+  const out: Record<string, GlobalSpec> = { ...(base.globals ?? {}) };
+  let any = Object.keys(out).length > 0;
+  for (const s of usable) {
+    for (const [name, spec] of Object.entries(s.model.globals ?? {})) {
+      const kept = out[name];
+      if (!kept) {
+        out[name] = spec;
+        any = true;
+        continue;
+      }
+      if (
+        kept.variable !== spec.variable ||
+        kept.kind !== spec.kind ||
+        kept.reduction !== spec.reduction
+      ) {
+        diagnostics.push({
+          line: 0,
+          message:
+            `Global "${name}" from "${s.name}" was skipped: the base mesh already ` +
+            `defines it differently (kept the base definition).`,
+        });
+      }
+    }
+  }
+  return any ? out : undefined;
+}
+
+/** No-weld multi-mesh merge on a `WasmMergeMesh` handle (roadmap item 87 follow-up). */
+export function mergeMeshKernel(Ctor: MergeMeshCtor): MergeMeshKernel {
+  return {
+    mergeManyModels(
+      base: MdpaModel,
+      sources: MergeSource[],
+      params: MergeMeshParams
+    ): MergeManyResult {
+      const usable = sources.filter((s) => !mergeMeshIsEmpty(s.model));
+      const skipped = sources.length - usable.length;
+      const baseDiagnostics = [...base.diagnostics];
+      if (usable.length === 0) {
+        return {
+          model: base,
+          addedNodes: 0,
+          addedCells: 0,
+          welded: 0,
+          wrapperPaths: [],
+          skipped,
+          diagnostics: baseDiagnostics,
+        };
+      }
+      const diagnostics: MdpaDiagnostic[] = [...baseDiagnostics];
+      for (const s of usable) {
+        for (const d of s.model.diagnostics) {
+          diagnostics.push({ ...d, message: `[${s.name}] ${d.message}` });
+        }
+      }
+      const handle = new Ctor(base.nodeIds, base.coords);
+      try {
+        for (const b of base.blocks) {
+          handle.addBaseBlock(mergeMeshKindIndex(b.kind), b.entityIds);
+        }
+        const fieldSpecs: MergeFieldSpec[] = [];
+        for (const f of base.fields) {
+          handle.addBaseField(
+            f.ids,
+            f.values,
+            f.fixed !== undefined,
+            f.fixed ?? new Uint8Array(0)
+          );
+          fieldSpecs.push({ meta: f, merged: false, sourceNew: false });
+        }
+        const accBlocks: EntityBlock[] = [...base.blocks];
+        const accConstraints: ConstraintBlock[] = [...(base.constraints ?? [])];
+        const accProperties: PropertySet[] = [...(base.properties ?? [])];
+        let accIs3D = base.is3D;
+        const basePartConstraintMax = mergeMeshMaxPartConstraintId(base.subModelParts);
+
+        const taken = new Set(base.subModelParts.map((p) => p.path));
+        const grouped = params.name !== undefined && usable.length > 1;
+        const groupPath = grouped
+          ? mergeMeshUniquePath(taken, params.name as string)
+          : "";
+        const childTaken = grouped ? new Set<string>() : taken;
+        const wrappers: SubModelPart[] = [];
+
+        for (const source of usable) {
+          const other = source.model;
+          const offConstraint = Math.max(
+            basePartConstraintMax,
+            maxDefinedConstraintId(accConstraints)
+          );
+          const desired =
+            usable.length === 1 && params.name !== undefined
+              ? params.name
+              : source.name;
+          const wrapperName = mergeMeshUniquePath(childTaken, desired);
+
+          const propMap = new Map<number, number>();
+          {
+            const propTaken = new Set(accProperties.map((s) => s.id));
+            let propMax = 0;
+            for (const s of accProperties) if (s.id > propMax) propMax = s.id;
+            for (const set of other.properties ?? []) {
+              let id = set.id;
+              if (propTaken.has(id)) id = ++propMax;
+              else if (id > propMax) propMax = id;
+              propMap.set(set.id, id);
+              propTaken.add(id);
+              accProperties.push({ id, variables: set.variables, tables: set.tables });
+            }
+          }
+
+          handle.beginSource(other.nodeIds, other.coords);
+          const offNode = handle.sourceNodeOffset();
+          accIs3D = accIs3D || other.is3D;
+          handle.setPropertyMap(
+            Int32Array.from(propMap.keys()),
+            Int32Array.from(propMap.values())
+          );
+
+          for (const b of other.blocks) {
+            handle.addSourceBlock(
+              mergeMeshKindIndex(b.kind),
+              b.entityIds,
+              b.connectivity,
+              !!b.propertyIds,
+              b.propertyIds ?? new Int32Array(0)
+            );
+            const entityIds = handle.lastBlockEntityIds();
+            const connectivity = handle.lastBlockConnectivity();
+            accBlocks.push({
+              ...b,
+              entityIds,
+              connectivity,
+              ...(b.propertyIds
+                ? { propertyIds: handle.lastBlockPropertyIds() }
+                : {}),
+            });
+          }
+          const unmappedPropIds = Array.from(handle.sourceUnmappedPropertyIds());
+
+          for (const f of other.fields) {
+            const kind = f.kind === "Nodal" ? 0 : f.kind === "Elemental" ? 1 : 2;
+            const idx = fieldSpecs.findIndex(
+              (s) => s.meta.kind === f.kind && s.meta.variable === f.variable
+            );
+            if (idx < 0) {
+              handle.addSourceField(
+                kind,
+                f.ids,
+                f.values,
+                f.fixed !== undefined,
+                f.fixed ?? new Uint8Array(0),
+                -1
+              );
+              fieldSpecs.push({ meta: { ...f }, merged: false, sourceNew: true });
+              continue;
+            }
+            const existingSpec = fieldSpecs[idx];
+            const existingMeta = existingSpec.meta;
+            if (existingMeta.components !== f.components) {
+              const renamed = mergeMeshUniqueFieldName(
+                fieldSpecs,
+                f.kind,
+                f.variable
+              );
+              diagnostics.push({
+                line: 0,
+                message:
+                  `Field "${f.variable}" from "${source.name}" has inconsistent component counts ` +
+                  `(${existingMeta.components} vs ${f.components}); renamed the imported field to "${renamed}".`,
+              });
+              handle.addSourceField(
+                kind,
+                f.ids,
+                f.values,
+                f.fixed !== undefined,
+                f.fixed ?? new Uint8Array(0),
+                -1
+              );
+              fieldSpecs.push({
+                meta: { ...f, variable: renamed },
+                merged: false,
+                sourceNew: true,
+              });
+              continue;
+            }
+            const dimCheck = checkCompatible(existingMeta, f);
+            if (dimCheck.status === "mismatch") {
+              const renamed = mergeMeshUniqueFieldName(
+                fieldSpecs,
+                f.kind,
+                f.variable
+              );
+              diagnostics.push({
+                line: 0,
+                message:
+                  `Field "${f.variable}" from "${source.name}" has different dimensions ` +
+                  `([${dimCheck.a}] vs [${dimCheck.b}]); renamed the imported field to "${renamed}".`,
+              });
+              handle.addSourceField(
+                kind,
+                f.ids,
+                f.values,
+                f.fixed !== undefined,
+                f.fixed ?? new Uint8Array(0),
+                -1
+              );
+              fieldSpecs.push({
+                meta: { ...f, variable: renamed },
+                merged: false,
+                sourceNew: true,
+              });
+              continue;
+            }
+            handle.addSourceField(
+              kind,
+              f.ids,
+              f.values,
+              f.fixed !== undefined,
+              f.fixed ?? new Uint8Array(0),
+              idx
+            );
+            if (!(existingMeta.dimensions && f.dimensions)) {
+              const nextMeta = { ...existingMeta };
+              delete nextMeta.dimensions;
+              existingSpec.meta = nextMeta;
+            }
+            existingSpec.merged = true;
+          }
+
+          const incomingConstraints = other.constraints
+            ? offsetConstraints(other.constraints, offConstraint, offNode)
+            : [];
+          accConstraints.push(...incomingConstraints);
+          const incomingConstraintIds = Int32Array.from(
+            definedConstraintIds(incomingConstraints)
+          );
+
+          const offsetPartTree = (part: SubModelPart): SubModelPart => {
+            handle.offsetPart(
+              part.nodeIds,
+              part.elementIds,
+              part.conditionIds,
+              part.geometryIds,
+              part.constraintIds,
+              offConstraint
+            );
+            const nodeIds = handle.lastPartNodeIds();
+            const elementIds = handle.lastPartElementIds();
+            const conditionIds = handle.lastPartConditionIds();
+            const geometryIds = handle.lastPartGeometryIds();
+            const constraintIds = handle.lastPartConstraintIds();
+            const children = part.children.map(offsetPartTree);
+            return {
+              ...part,
+              nodeIds,
+              elementIds,
+              conditionIds,
+              geometryIds,
+              constraintIds,
+              children,
+            };
+          };
+          const childParts = other.subModelParts.map((p) => {
+            const stripped = mergeMeshStripWrapperPrefix(p, wrapperName);
+            return rebasePaths(offsetPartTree(stripped), wrapperName);
+          });
+          const wrapper: SubModelPart = {
+            name: wrapperName,
+            path: wrapperName,
+            nodeIds: handle.sourceNodeIds(),
+            elementIds: handle.sourceKindIds(0),
+            conditionIds: handle.sourceKindIds(1),
+            geometryIds: handle.sourceKindIds(2),
+            constraintIds: incomingConstraintIds,
+            children: childParts,
+          };
+          wrappers.push(grouped ? rebasePaths(wrapper, groupPath) : wrapper);
+
+          const droppedMeta = other.meta.filter((m) =>
+            /^(ModelPartData|Table)/i.test(m.label)
+          );
+          if (droppedMeta.length > 0) {
+            diagnostics.push({
+              line: 0,
+              message:
+                `${droppedMeta.length} ModelPartData / Table block(s) from "${source.name}" ` +
+                `were not merged — the writer copies the base file's ModelPartData/Table verbatim.`,
+            });
+          }
+          const rebased: string[] = [];
+          for (const [from, to] of propMap) {
+            if (from !== to) rebased.push(`${from}→${to}`);
+          }
+          if (rebased.length > 0) {
+            const shown =
+              rebased.slice(0, 8).join(", ") +
+              (rebased.length > 8 ? ", …" : "");
+            diagnostics.push({
+              line: 0,
+              message:
+                `${rebased.length} Properties set(s) from "${source.name}" were merged with ` +
+                `rebased id(s) (${shown}) to avoid colliding with the base mesh's Properties.`,
+            });
+          }
+          if (unmappedPropIds.length > 0) {
+            const shown =
+              unmappedPropIds.slice(0, 8).join(", ") +
+              (unmappedPropIds.length > 8 ? ", …" : "");
+            diagnostics.push({
+              line: 0,
+              message:
+                `Cells merged from "${source.name}" keep property id(s) ${shown}, which now resolve ` +
+                `against the base mesh's Properties.`,
+            });
+          }
+          const rawRows = countConstraints(other.constraints).raw;
+          if (rawRows > 0) {
+            diagnostics.push({
+              line: 0,
+              message:
+                `${rawRows} constraint row(s) from "${source.name}" could not be parsed, so their node ` +
+                `ids were not offset and now resolve against the base mesh's nodes.`,
+            });
+          }
+          const listedOnly = other.constraints
+            ? 0
+            : mergeMeshCountConstraintIds(other.subModelParts);
+          if (listedOnly > 0) {
+            diagnostics.push({
+              line: 0,
+              message:
+                `${listedOnly} SubModelPart constraint id(s) from "${source.name}" were offset, but the ` +
+                `file defines no Constraints block for them.`,
+            });
+          }
+        }
+
+        let subModelParts: SubModelPart[];
+        if (grouped) {
+          subModelParts = [
+            ...base.subModelParts,
+            {
+              name: params.name as string,
+              path: groupPath,
+              nodeIds: mergeMeshUnionIds(wrappers, (p) => p.nodeIds),
+              elementIds: mergeMeshUnionIds(wrappers, (p) => p.elementIds),
+              conditionIds: mergeMeshUnionIds(wrappers, (p) => p.conditionIds),
+              geometryIds: mergeMeshUnionIds(wrappers, (p) => p.geometryIds),
+              constraintIds: mergeMeshUnionIds(wrappers, (p) => p.constraintIds),
+              children: wrappers,
+            },
+          ];
+        } else {
+          subModelParts = [...base.subModelParts, ...wrappers];
+        }
+        const wrapperPaths = wrappers.map((w) => w.path);
+
+        handle.finish();
+        const nodeIds = handle.nodeIds();
+        const coords = handle.coords();
+        const bounds = {
+          min: Array.from(handle.boundsMin()) as [number, number, number],
+          max: Array.from(handle.boundsMax()) as [number, number, number],
+        };
+        const fields: FieldData[] = fieldSpecs.map((spec, slot) => {
+          if (!spec.sourceNew && !spec.merged) return spec.meta;
+          if (!spec.merged) {
+            return { ...spec.meta, ids: handle.fieldIds(slot) };
+          }
+          const fixed = handle.fieldHasFixed(slot)
+            ? handle.fieldFixed(slot)
+            : undefined;
+          return {
+            ...spec.meta,
+            ids: handle.fieldIds(slot),
+            values: handle.fieldValues(slot),
+            fixed,
+          };
+        });
+        const globals = mergeMeshGlobals(base, usable, diagnostics);
+        const addedNodes = usable.reduce((n, s) => n + s.model.nodeCount, 0);
+        const addedCells = usable.reduce(
+          (n, s) =>
+            n + s.model.blocks.reduce((c, b) => c + b.count, 0),
+          0
+        );
+        const merged: MdpaModel = {
+          nodeCount: nodeIds.length,
+          nodeIds,
+          coords,
+          blocks: accBlocks,
+          subModelParts,
+          meta: base.meta,
+          properties: accProperties.length > 0 ? accProperties : undefined,
+          constraints: accConstraints.length > 0 ? accConstraints : undefined,
+          globals,
+          fields,
+          diagnostics,
+          is3D: accIs3D,
+          bounds,
+        };
+        return {
+          model: merged,
+          addedNodes,
+          addedCells,
+          welded: 0,
+          wrapperPaths,
+          skipped,
+          diagnostics,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
     },
   };
 }

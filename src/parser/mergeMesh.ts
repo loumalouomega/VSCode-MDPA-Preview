@@ -522,7 +522,7 @@ function appendModel(
   return wrapper;
 }
 
-export function mergeManyModels(
+export function mergeManyModelsTs(
   base: MdpaModel,
   sources: MergeSource[],
   params: MergeMeshParams = {}
@@ -654,16 +654,71 @@ export function mergeManyModels(
   };
 }
 
+export interface MergeMeshKernel {
+  /** No-weld multi-mesh merge; the shared wrapper applies the optional weld tail. */
+  mergeManyModels(
+    base: MdpaModel,
+    sources: MergeSource[],
+    params: MergeMeshParams
+  ): MergeManyResult;
+}
+
+function applyMergeWeldTail(
+  result: MergeManyResult,
+  params: MergeMeshParams
+): MergeManyResult {
+  if (!params.weld || result.wrapperPaths.length === 0) return result;
+  const { model: welded, merged: weldedCount } = mergeNodes(
+    result.model,
+    params.tolerance ?? 1e-6
+  );
+  return {
+    model: { ...welded, diagnostics: result.diagnostics },
+    addedNodes: result.addedNodes - weldedCount,
+    addedCells: result.addedCells,
+    welded: weldedCount,
+    wrapperPaths: result.wrapperPaths,
+    skipped: result.skipped,
+    diagnostics: result.diagnostics,
+  };
+}
+
+export function mergeManyModels(
+  base: MdpaModel,
+  sources: MergeSource[],
+  params: MergeMeshParams = {},
+  kernel?: MergeMeshKernel
+): MergeManyResult {
+  if (!kernel) return mergeManyModelsTs(base, sources, params);
+  return applyMergeWeldTail(kernel.mergeManyModels(base, sources, params), params);
+}
+
 /** Binary merge — the one-source case, kept as its own entry point. */
-export function mergeModels(
+export function mergeModelsTs(
   base: MdpaModel,
   other: MdpaModel,
   params: MergeMeshParams = {}
 ): MergeMeshResult {
-  const { model, addedNodes, addedCells, welded } = mergeManyModels(
+  const { model, addedNodes, addedCells, welded } = mergeManyModelsTs(
     base,
     [{ model: other, name: params.name ?? "MergedMesh" }],
     params
+  );
+  return { model, addedNodes, addedCells, welded };
+}
+
+export function mergeModels(
+  base: MdpaModel,
+  other: MdpaModel,
+  params: MergeMeshParams = {},
+  kernel?: MergeMeshKernel
+): MergeMeshResult {
+  if (!kernel) return mergeModelsTs(base, other, params);
+  const { model, addedNodes, addedCells, welded } = mergeManyModels(
+    base,
+    [{ model: other, name: params.name ?? "MergedMesh" }],
+    params,
+    kernel
   );
   return { model, addedNodes, addedCells, welded };
 }
