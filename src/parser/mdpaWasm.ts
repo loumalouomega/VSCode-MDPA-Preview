@@ -374,6 +374,27 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmAleQualityHandle {
+  beginFrame(
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldComponents: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ): void;
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finishFrame(): void;
+  resultJson(): string;
+  free(): void;
+}
+
 interface WasmThresholdCellsHandle {
   addBlock(
     kind: number,
@@ -1183,6 +1204,8 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** ALE temporal element-quality builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmAleQuality?: new () => WasmAleQualityHandle;
   /** Threshold cell-selection builder (roadmap item 87 follow-up); absent in older builds. */
   WasmThresholdCells?: new (
     metaJson: string,

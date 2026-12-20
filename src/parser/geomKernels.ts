@@ -211,6 +211,7 @@ import type { LoadCaseCombineKernel } from "./loadCaseCombine";
 import type { TemporalStatsKernel } from "./fieldSeriesStats";
 import type { GlobalReduceKernel } from "./globalReduce";
 import type { ThresholdCellsKernel } from "./thresholdCells";
+import type { AleQualityKernel } from "./aleQuality";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -252,6 +253,7 @@ export type LoadCaseTargetCtor = NonNullable<MdpaWasmModule["WasmLoadCaseTarget"
 export type TemporalStatsCtor = NonNullable<MdpaWasmModule["WasmTemporalStats"]>;
 export type FieldReduceFn = NonNullable<MdpaWasmModule["reduceFieldValues"]>;
 export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"]>;
+export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5193,6 +5195,73 @@ export function thresholdCellsKernel(Ctor: ThresholdCellsCtor): ThresholdCellsKe
           /* a trapped handle stays borrowed */
         }
       }
+    },
+  };
+}
+
+/** ALE temporal element-quality measurement/comparison on a `WasmAleQuality` session (roadmap item 87 follow-up). */
+export function aleQualityKernel(Ctor: AleQualityCtor): AleQualityKernel {
+  return {
+    open() {
+      const handle = new Ctor();
+      return {
+        measureAndCompare(model, field) {
+          handle.beginFrame(
+            model.nodeCount,
+            model.nodeIds,
+            model.coords,
+            field.components,
+            field.ids,
+            field.values
+          );
+          for (const b of model.blocks) {
+            if (b.kind !== "Elements") continue;
+            handle.addBlock(
+              b.vtkCellType === undefined ? -1 : b.vtkCellType,
+              b.count,
+              b.stride,
+              b.entityIds,
+              b.connectivity
+            );
+          }
+          handle.finishFrame();
+          const report = JSON.parse(handle.resultJson()) as {
+            error?: string;
+            elements?: number;
+            inverted?: number;
+            invertedIds?: number[];
+            minMeasureRatio?: number | null;
+            minShapeRatio?: number | null;
+            worstElementId?: number | null;
+          };
+          if (typeof report.error === "string") return { error: report.error };
+          return {
+            elements: report.elements ?? 0,
+            inverted: report.inverted ?? 0,
+            invertedIds: report.invertedIds ?? [],
+            minMeasureRatio:
+              report.minMeasureRatio === null
+                ? Infinity
+                : (report.minMeasureRatio ?? Infinity),
+            minShapeRatio:
+              report.minShapeRatio === null
+                ? Infinity
+                : (report.minShapeRatio ?? Infinity),
+            worstElementId:
+              report.worstElementId === null ||
+              report.worstElementId === undefined
+                ? undefined
+                : report.worstElementId,
+          };
+        },
+        free() {
+          try {
+            handle.free();
+          } catch {
+            /* a trapped handle stays borrowed */
+          }
+        },
+      };
     },
   };
 }

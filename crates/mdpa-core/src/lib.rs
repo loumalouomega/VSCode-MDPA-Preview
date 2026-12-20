@@ -7,6 +7,7 @@ pub mod compare_field;
 pub mod condition_field;
 pub mod crop_mesh;
 pub mod average_field;
+pub mod ale_quality;
 pub mod apply_displacement;
 pub mod boundary_flux;
 pub mod components;

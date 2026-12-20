@@ -1,6 +1,16 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmAleQuality {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    beginFrame(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_components: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]): void;
+    finishFrame(): void;
+    constructor();
+    resultJson(): string;
+}
+
 export class WasmApplyDisplacement {
     free(): void;
     [Symbol.dispose](): void;

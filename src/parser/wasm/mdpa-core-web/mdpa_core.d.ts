@@ -1,6 +1,16 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmAleQuality {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    beginFrame(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_components: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]): void;
+    finishFrame(): void;
+    constructor();
+    resultJson(): string;
+}
+
 export class WasmApplyDisplacement {
     free(): void;
     [Symbol.dispose](): void;
@@ -1157,6 +1167,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmalequality_free: (a: number, b: number) => void;
     readonly __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
@@ -1237,6 +1248,11 @@ export interface InitOutput {
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
     readonly reduceFieldValues: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmalequality_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmalequality_beginFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmalequality_finishFrame: (a: number) => void;
+    readonly wasmalequality_new: () => number;
+    readonly wasmalequality_resultJson: (a: number) => [number, number];
     readonly wasmapplydisplacement_boundsMax: (a: number) => any;
     readonly wasmapplydisplacement_boundsMin: (a: number) => any;
     readonly wasmapplydisplacement_coords: (a: number) => any;

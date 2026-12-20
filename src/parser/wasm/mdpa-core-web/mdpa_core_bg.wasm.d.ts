@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmalequality_free: (a: number, b: number) => void;
 export const __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
 export const __wbg_wasmaveragefield_free: (a: number, b: number) => void;
 export const __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
@@ -81,6 +82,11 @@ export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
 export const reduceFieldValues: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const wasmalequality_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+export const wasmalequality_beginFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const wasmalequality_finishFrame: (a: number) => void;
+export const wasmalequality_new: () => number;
+export const wasmalequality_resultJson: (a: number) => [number, number];
 export const wasmapplydisplacement_boundsMax: (a: number) => any;
 export const wasmapplydisplacement_boundsMin: (a: number) => any;
 export const wasmapplydisplacement_coords: (a: number) => any;

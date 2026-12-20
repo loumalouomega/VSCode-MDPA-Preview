@@ -67,7 +67,7 @@ import { curvatureModel, gaussBonnetResidual } from "../parser/curvature";
 import { meshGraph, graphFormatOf, GRAPH_KINDS, GRAPH_FORMATS, type GraphKind, type GraphFormat } from "../parser/meshGraph";
 import { fitPrimitivesReport } from "../parser/primitiveReport";
 import { measureReport, symmetryPlaneReport, fitCadIterateModel } from "../parser/scanTools";
-import { aleQualitySeries } from "../parser/aleQuality";
+import { aleQualitySeries } from "../parser/aleQualityHost";
 import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe, frequencyResponseTable } from "../parser/frequencyResponse";
 import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
