@@ -26,13 +26,28 @@ export class WasmBoundaryFlux {
 export class WasmCollapseSlivers {
     free(): void;
     [Symbol.dispose](): void;
-    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
     blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
     finish(): void;
     constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
     repFrom(): Int32Array;
     repTo(): Int32Array;
     resultJson(): string;
+    setConstraints(json: string): void;
 }
 
 export class WasmCompareField {
@@ -1019,13 +1034,28 @@ export interface InitOutput {
     readonly wasmboundaryflux_finish: (a: number) => void;
     readonly wasmboundaryflux_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly wasmboundaryflux_resultJson: (a: number) => [number, number];
-    readonly wasmcollapseslivers_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly wasmcollapseslivers_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
+    readonly wasmcollapseslivers_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmcollapseslivers_addPart: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmcollapseslivers_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_boundsMax: (a: number) => any;
+    readonly wasmcollapseslivers_boundsMin: (a: number) => any;
+    readonly wasmcollapseslivers_constraintsJson: (a: number) => [number, number];
+    readonly wasmcollapseslivers_coords: (a: number) => any;
+    readonly wasmcollapseslivers_fieldFixed: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_fieldIds: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_fieldValues: (a: number, b: number) => any;
     readonly wasmcollapseslivers_finish: (a: number) => void;
     readonly wasmcollapseslivers_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmcollapseslivers_nodeIds: (a: number) => any;
+    readonly wasmcollapseslivers_partConstraintIds: (a: number, b: number) => any;
+    readonly wasmcollapseslivers_partNodeIds: (a: number, b: number) => any;
     readonly wasmcollapseslivers_repFrom: (a: number) => any;
     readonly wasmcollapseslivers_repTo: (a: number) => any;
     readonly wasmcollapseslivers_resultJson: (a: number) => [number, number];
+    readonly wasmcollapseslivers_setConstraints: (a: number, b: number, c: number) => void;
     readonly wasmcomparefield_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly wasmcomparefield_resultJson: (a: number) => [number, number];
     readonly wasmconnectedcomponents_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

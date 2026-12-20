@@ -447,3 +447,272 @@ test("collapseSlivers WASM matches TS for sparse adjacency ids, invalid fraction
   };
   check(empty);
 });
+
+test("collapseSlivers WASM matches TS when whole blocks drop, conditions collapse and constraints prune parts", opts, () => {
+  // Two disjoint slivers (one Element, one Condition) plus ten healthy
+  // triangles set the per-kind medians. Each sliver block loses its only cell,
+  // so sliceBlock returns undefined and those blocks disappear.
+  const big = bigTriangles(7);
+  const nodes = [
+    [0, 0], [1, 0], [1, 0.0001],
+    [10, 0], [11, 0], [11, 0.0001],
+    ...big.nodes,
+  ];
+  const nodeIds = nodes.map((_, i) => i + 1);
+  const bigTris = big.tris;
+  const blocks: EntityBlock[] = [
+    block("Elements", "SliverOnly", 5, 3, [1, 2, 3], [1], [9]),
+    block(
+      "Elements",
+      "Big",
+      5,
+      3,
+      bigTris.flat(),
+      bigTris.map((_, i) => i + 2),
+      bigTris.map((_, i) => i + 1)
+    ),
+    block("Conditions", "CondSliver", 5, 3, [4, 5, 6], [11], [3]),
+    block(
+      "Conditions",
+      "CondBig",
+      5,
+      3,
+      bigTris.flat(),
+      bigTris.map((_, i) => i + 12),
+      undefined
+    ),
+  ];
+  const fields: FieldData[] = [
+    {
+      kind: "Nodal",
+      variable: "REVERSED",
+      components: 2,
+      // Put the loser (3) before its representative (2) to exercise
+      // representative-wins Map ordering.
+      ids: Int32Array.from([1, 3, 2, ...nodeIds.slice(3)]),
+      values: Float64Array.from(
+        [1, 3, 2, ...nodeIds.slice(3)].flatMap((id) => [id, -id])
+      ),
+      fixed: Uint8Array.from([1, 0, 1, ...nodeIds.slice(3).map(() => 0)]),
+      dimensions: { exponents: [0, 0, 0, 1, 0, 0, 0] },
+      numericType: "float",
+      provenance: "source",
+    },
+    {
+      kind: "Elemental",
+      variable: "E2",
+      components: 2,
+      ids: Int32Array.from([1, ...bigTris.map((_, i) => i + 2)]),
+      values: Float64Array.from(
+        [1, ...bigTris.map((_, i) => i + 2)].flatMap((id) => [id, id * 10])
+      ),
+      fixed: Uint8Array.from([1, ...bigTris.map(() => 0)]),
+      dimensions: { exponents: [1, 0, 0, 0, 0, 0, 0] },
+      numericType: "integer",
+    },
+    {
+      kind: "Elemental",
+      variable: "DROPPED",
+      components: 1,
+      ids: Int32Array.from([1]),
+      values: Float64Array.from([42]),
+    },
+    {
+      kind: "Conditional",
+      variable: "C2",
+      components: 1,
+      ids: Int32Array.from([11, ...bigTris.map((_, i) => i + 12)]),
+      values: Float64Array.from([11, ...bigTris.map((_, i) => i + 12)]),
+      fixed: Uint8Array.from([1, ...bigTris.map(() => 1)]),
+      provenance: "condition",
+    },
+  ];
+  const constraints: ConstraintBlock[] = [
+    {
+      name: "LinearMasterSlaveConstraint",
+      variables: ["DISPLACEMENT_X"],
+      rows: [
+        { kind: "linear", id: 5, constant: 0, weights: [1], slaveIds: [3], masterIds: [4] },
+        { kind: "linear", id: 6, constant: 0, weights: [1], slaveIds: [2], masterIds: [3] },
+        { kind: "raw", text: "raw kept row" },
+      ],
+    },
+  ];
+  const parts: SubModelPart[] = [
+    {
+      name: "Body",
+      path: "Body",
+      nodeIds: Int32Array.from([3, 2, 4, 6, 5, 3, 1]),
+      elementIds: Int32Array.from([1, 2]),
+      conditionIds: Int32Array.from([11]),
+      geometryIds: Int32Array.from([]),
+      constraintIds: Int32Array.from([5, 6, 7, 999]),
+      children: [
+        {
+          name: "Inner",
+          path: "Body/Inner",
+          nodeIds: Int32Array.from([6, 5, 6]),
+          elementIds: Int32Array.from([2]),
+          conditionIds: Int32Array.from([]),
+          geometryIds: Int32Array.from([]),
+          constraintIds: Int32Array.from([6, 5, 5]),
+          children: [],
+        },
+      ],
+    },
+  ];
+  const make = (
+    c: ConstraintBlock[] | undefined,
+    f: FieldData[] = fields
+  ): MdpaModel => {
+    const coords = new Float32Array(nodes.length * 3);
+    nodes.forEach((p, i) => coords.set([p[0], p[1], p[2] ?? 0], i * 3));
+    return {
+      nodeCount: nodeIds.length,
+      nodeIds: Int32Array.from(nodeIds),
+      coords,
+      blocks,
+      subModelParts: parts,
+      meta: [{ label: "Begin ModelPartData", lineCount: 2 }],
+      properties: [{ id: 0, variables: {}, tables: [] }],
+      globals: { max_T: { variable: "T", kind: "Nodal", reduction: "max" } },
+      constraints: c,
+      fields: f,
+      diagnostics: [{ line: 1, message: "source" }],
+      derived: {
+        nodalH: {
+          kind: "Nodal",
+          variable: "NODAL_H",
+          components: 1,
+          ids: Int32Array.from([1]),
+          values: Float64Array.from([1]),
+        },
+      },
+      is3D: true,
+      bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+    };
+  };
+
+  const withConstraints = check(make(constraints)) as CollapseSliversResult;
+  assert.equal(withConstraints.collapsed, 2);
+  assert.equal(withConstraints.model.blocks.length, 2);
+  assert.deepEqual(
+    withConstraints.model.blocks.map((b) => b.name),
+    ["Big", "CondBig"]
+  );
+  assert.deepStrictEqual(withConstraints.model.blocks[0].propertyIds, Int32Array.from([1, 2, 3, 4, 5]));
+  assert.equal(withConstraints.model.blocks[1].propertyIds, undefined);
+  assert.deepStrictEqual(withConstraints.model.subModelParts[0].constraintIds, Int32Array.from([5]));
+  assert.deepStrictEqual(withConstraints.model.subModelParts[0].children[0].constraintIds, Int32Array.from([5, 5]));
+  assert.equal(withConstraints.model.fields.some((f) => f.variable === "DROPPED"), false);
+  assert.equal(withConstraints.model.fields[0].numericType, undefined);
+
+  const withoutConstraints = check(make(undefined)) as CollapseSliversResult;
+  assert.equal(withoutConstraints.model.constraints, undefined);
+  assert.deepStrictEqual(
+    withoutConstraints.model.subModelParts[0].constraintIds,
+    Int32Array.from([5, 6, 7, 999])
+  );
+
+  const emptyConstraints = check(make([])) as CollapseSliversResult;
+  assert.equal(emptyConstraints.model.constraints, undefined);
+  assert.deepStrictEqual(
+    emptyConstraints.model.subModelParts[0].constraintIds,
+    Int32Array.from([5, 6, 7, 999])
+  );
+
+  const rawOnly = check(
+    make([
+      { name: "", variables: [], rows: [{ kind: "raw", text: "raw only" }] },
+    ])
+  ) as CollapseSliversResult;
+  assert.deepEqual(rawOnly.model.constraints, [
+    { name: "", variables: [], rows: [{ kind: "raw", text: "raw only" }] },
+  ]);
+  assert.deepStrictEqual(
+    rawOnly.model.subModelParts[0].constraintIds,
+    Int32Array.from([5, 6, 7, 999])
+  );
+});
+
+test("collapseSlivers WASM matches TS on a no-collapse merge-free run with metadata and part pass-through", opts, () => {
+  const big = bigTriangles(4);
+  const nodes = [...big.nodes];
+  const nodeIds = nodes.map((_, i) => i + 1);
+  const tris = big.tris;
+  const coords = new Float32Array(nodes.length * 3);
+  nodes.forEach((p, i) => coords.set([p[0], p[1], p[2] ?? 0], i * 3));
+  const model: MdpaModel = {
+    nodeCount: nodeIds.length,
+    nodeIds: Int32Array.from(nodeIds),
+    coords,
+    blocks: [{
+      kind: "Elements",
+      name: "Big",
+      vtkCellType: 5,
+      count: tris.length,
+      stride: 3,
+      entityIds: Int32Array.from(tris.map((_, i) => i + 1)),
+      propertyIds: Int32Array.from(tris.map((_, i) => i + 1)),
+      connectivity: Int32Array.from(tris.flat()),
+    }],
+    subModelParts: [{
+      name: "All",
+      path: "All",
+      nodeIds: Int32Array.from(nodeIds),
+      elementIds: Int32Array.from(tris.map((_, i) => i + 1)),
+      conditionIds: Int32Array.from([]),
+      geometryIds: Int32Array.from([]),
+      constraintIds: Int32Array.from([77]),
+      children: [],
+    }],
+    meta: [],
+    fields: [
+      {
+        kind: "Nodal",
+        variable: "T",
+        components: 1,
+        ids: Int32Array.from(nodeIds),
+        values: Float64Array.from(nodeIds),
+        fixed: Uint8Array.from(nodeIds.map(() => 1)),
+        dimensions: { exponents: [0, 0, 0, 1, 0, 0, 0] },
+        numericType: "float",
+        provenance: "source",
+      },
+      {
+        kind: "Elemental",
+        variable: "E",
+        components: 1,
+        ids: Int32Array.from(tris.map((_, i) => i + 1)),
+        values: Float64Array.from(tris.map((_, i) => i + 1)),
+        fixed: Uint8Array.from(tris.map((_, i) => i % 2)),
+        dimensions: { exponents: [1, 0, 0, 0, 0, 0, 0] },
+        numericType: "integer",
+        provenance: "source",
+      },
+    ],
+    constraints: [{ name: "Raw", variables: [], rows: [{ kind: "raw", text: "carried" }] }],
+    diagnostics: [{ line: 1, message: "source" }],
+    derived: {
+      nodalH: {
+        kind: "Nodal",
+        variable: "NODAL_H",
+        components: 1,
+        ids: Int32Array.from([1]),
+        values: Float64Array.from([1]),
+      },
+    },
+    is3D: false,
+    bounds: { min: [0, 0, 0], max: [1, 1, 0] },
+  };
+  const r = check(model) as CollapseSliversResult;
+  assert.equal(r.collapsed, 0);
+  assert.equal(r.refused, 0);
+  assert.equal("derived" in r.model, true);
+  assert.equal(r.model.diagnostics.length, 1);
+  // Nodal field untouched by the merge-free path keeps its numericType.
+  assert.equal(r.model.fields[0].numericType, "float");
+  // Elemental field is reconstructed by sliceField (dimensions only).
+  assert.equal(r.model.fields[1].numericType, undefined);
+  assert.equal(r.model.fields[1].provenance, undefined);
+});

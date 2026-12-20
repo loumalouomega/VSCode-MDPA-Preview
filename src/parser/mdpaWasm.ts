@@ -457,6 +457,7 @@ interface WasmRemoveOrphanNodesHandle {
 }
 
 interface WasmCollapseSliversHandle {
+  setConstraints(json: string): void;
   addBlock(
     kind: string,
     name: string,
@@ -464,11 +465,34 @@ interface WasmCollapseSliversHandle {
     count: number,
     stride: number,
     entityIds: Int32Array,
-    connectivity: Int32Array
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(nodeIds: Int32Array, constraintIds: Int32Array): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
   ): void;
   finish(): void;
   resultJson(): string;
   blockConnectivity(index: number): Int32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  constraintsJson(): string;
+  partNodeIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
   repFrom(): Int32Array;
   repTo(): Int32Array;
   free(): void;

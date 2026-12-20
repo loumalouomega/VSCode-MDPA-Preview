@@ -233,12 +233,15 @@ export class WasmCollapseSlivers {
      * @param {number} stride
      * @param {Int32Array | number[]} entity_ids
      * @param {Int32Array | number[]} connectivity
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} property_ids
      */
-    addBlock(kind, name, vtk_type, count, stride, entity_ids, connectivity) {
-        const val5 = +vtk_type;
-        const val6 = +count;
-        const val7 = +stride;
-        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    addBlock(kind, name, vtk_type, count, stride, entity_ids, connectivity, has_property_ids, property_ids) {
+        const val6 = +vtk_type;
+        const val7 = +count;
+        const val8 = +stride;
+        const val9 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
         try {
             ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len0 = WASM_VECTOR_LEN;
@@ -248,14 +251,63 @@ export class WasmCollapseSlivers {
             len2 = WASM_VECTOR_LEN;
             ptr3 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
             len3 = WASM_VECTOR_LEN;
+            ptr4 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
         } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 4, 4); }
             if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
             if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
             if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        wasm.wasmcollapseslivers_addBlock(this.__wbg_ptr, ptr0, len0, ptr1, len1, val5, val6, val7, ptr2, len2, ptr3, len3);
+        wasm.wasmcollapseslivers_addBlock(this.__wbg_ptr, ptr0, len0, ptr1, len1, val6, val7, val8, ptr2, len2, ptr3, len3, val9, ptr4, len4);
+    }
+    /**
+     * @param {number} kind
+     * @param {number} components
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @param {boolean} has_fixed
+     * @param {Uint8Array | number[]} fixed
+     */
+    addField(kind, components, ids, values, has_fixed, fixed) {
+        const val4 = +kind;
+        const val5 = +components;
+        const val6 = +has_fixed;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray8ToWasm0(fixed, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmcollapseslivers_addField(this.__wbg_ptr, val4, val5, ptr0, len0, ptr1, len1, val6, ptr2, len2);
+    }
+    /**
+     * @param {Int32Array | number[]} node_ids
+     * @param {Int32Array | number[]} constraint_ids
+     */
+    addPart(node_ids, constraint_ids) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(constraint_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmcollapseslivers_addPart(this.__wbg_ptr, ptr0, len0, ptr1, len1);
     }
     /**
      * @param {number} index
@@ -263,6 +315,82 @@ export class WasmCollapseSlivers {
      */
     blockConnectivity(index) {
         const ret = wasm.wasmcollapseslivers_blockConnectivity(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    blockEntityIds(index) {
+        const ret = wasm.wasmcollapseslivers_blockEntityIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    blockPropertyIds(index) {
+        const ret = wasm.wasmcollapseslivers_blockPropertyIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMax() {
+        const ret = wasm.wasmcollapseslivers_boundsMax(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    boundsMin() {
+        const ret = wasm.wasmcollapseslivers_boundsMin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {string}
+     */
+    constraintsJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmcollapseslivers_constraintsJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    coords() {
+        const ret = wasm.wasmcollapseslivers_coords(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Uint8Array}
+     */
+    fieldFixed(index) {
+        const ret = wasm.wasmcollapseslivers_fieldFixed(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    fieldIds(index) {
+        const ret = wasm.wasmcollapseslivers_fieldIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    fieldValues(index) {
+        const ret = wasm.wasmcollapseslivers_fieldValues(this.__wbg_ptr, index);
         return ret;
     }
     finish() {
@@ -299,6 +427,29 @@ export class WasmCollapseSlivers {
     /**
      * @returns {Int32Array}
      */
+    nodeIds() {
+        const ret = wasm.wasmcollapseslivers_nodeIds(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partConstraintIds(index) {
+        const ret = wasm.wasmcollapseslivers_partConstraintIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Int32Array}
+     */
+    partNodeIds(index) {
+        const ret = wasm.wasmcollapseslivers_partNodeIds(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
     repFrom() {
         const ret = wasm.wasmcollapseslivers_repFrom(this.__wbg_ptr);
         return ret;
@@ -324,6 +475,14 @@ export class WasmCollapseSlivers {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * @param {string} json
+     */
+    setConstraints(json) {
+        const ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmcollapseslivers_setConstraints(this.__wbg_ptr, ptr0, len0);
     }
 }
 if (Symbol.dispose) WasmCollapseSlivers.prototype[Symbol.dispose] = WasmCollapseSlivers.prototype.free;

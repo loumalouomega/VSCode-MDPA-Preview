@@ -26,13 +26,28 @@ export class WasmBoundaryFlux {
 export class WasmCollapseSlivers {
     free(): void;
     [Symbol.dispose](): void;
-    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
     blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    constraintsJson(): string;
+    coords(): Float32Array;
+    fieldFixed(index: number): Uint8Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
     finish(): void;
     constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+    partConstraintIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
     repFrom(): Int32Array;
     repTo(): Int32Array;
     resultJson(): string;
+    setConstraints(json: string): void;
 }
 
 export class WasmCompareField {

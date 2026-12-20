@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Benchmark for roadmap item 87 follow-up: sliver collapse candidate medians,
- * adjacency walk and shortest-edge collapse loop (`collapseSlivers`),
- * TypeScript vs Rust/WASM, on a 998,250-tetrahedron mesh (55^3 cubes,
- * 175,616 nodes) with Nodal + Elemental fields.
+ * adjacency walk, shortest-edge collapse loop and the model rewire tail
+ * (`collapseSlivers`), TypeScript vs Rust/WASM, on a 998,250-tetrahedron mesh
+ * (55^3 cubes, 175,616 nodes) plus 10 triangles (5 slivers collapse, merging 5
+ * nodes), a SubModelPart covering every node and Nodal + Elemental fields.
  *
  * Usage: npm run build:tests && node scripts/bench/collapse-slivers-wasm-bench.mjs
  */
@@ -54,20 +55,57 @@ for (let k = 0; k < n; k++)
         c++;
       }
     }
+const extraNodes = [];
+const triConn = [];
+const triIds = [];
+let nextNode = np + 1;
+let nextTri = nc + 1;
+for (let k = 0; k < 5; k++) {
+  const ox = 10 + k * 5;
+  extraNodes.push([ox, 10, 0], [ox + 0.2, 10, 0], [ox, 10.2, 0]);
+  triIds.push(nextTri++);
+  triConn.push(nextNode, nextNode + 1, nextNode + 2);
+  nextNode += 3;
+}
+for (let k = 0; k < 5; k++) {
+  const ox = 50 + k * 5;
+  extraNodes.push([ox, 0, 0], [ox + 1, 0, 0], [ox + 1, 0.0001, 0]);
+  triIds.push(nextTri++);
+  triConn.push(nextNode, nextNode + 1, nextNode + 2);
+  nextNode += 3;
+}
+const totalNodes = np + extraNodes.length;
+const allNodeIds = Int32Array.from({ length: totalNodes }, (_, i) => i + 1);
+const allCoords = new Float32Array(totalNodes * 3);
+allCoords.set(coords);
+extraNodes.forEach((p, i) => allCoords.set(p, (np + i) * 3));
 const model = {
-  nodeCount: np,
-  nodeIds,
-  coords,
-  blocks: [{
-    kind: "Elements", name: "Tet4", vtkCellType: 10, count: nc, stride: 4,
-    entityIds, connectivity,
+  nodeCount: totalNodes,
+  nodeIds: allNodeIds,
+  coords: allCoords,
+  blocks: [
+    {
+      kind: "Elements", name: "Tet4", vtkCellType: 10, count: nc, stride: 4,
+      entityIds, connectivity,
+    },
+    {
+      kind: "Elements", name: "Tri3", vtkCellType: 5, count: triIds.length,
+      stride: 3, entityIds: Int32Array.from(triIds),
+      propertyIds: Int32Array.from(triIds),
+      connectivity: Int32Array.from(triConn),
+    },
+  ],
+  subModelParts: [{
+    name: "All", path: "All", nodeIds: allNodeIds,
+    elementIds: Int32Array.from([...entityIds, ...triIds]),
+    conditionIds: new Int32Array(0), geometryIds: new Int32Array(0),
+    constraintIds: new Int32Array(0), children: [],
   }],
-  subModelParts: [],
   meta: [],
   fields: [
     {
-      kind: "Nodal", variable: "T", components: 1, ids: nodeIds,
-      values: Float64Array.from({ length: np }, (_, i) => i * 0.01),
+      kind: "Nodal", variable: "T", components: 1, ids: allNodeIds,
+      values: Float64Array.from({ length: totalNodes }, (_, i) => i * 0.01),
     },
     {
       kind: "Elemental", variable: "E", components: 1, ids: entityIds,
@@ -97,17 +135,21 @@ const summary = (r) => ({
   medianVolume: r.medianVolume,
   medianArea: r.medianArea,
   nodes: r.model.nodeCount,
+  blocks: r.model.blocks.length,
   cells: r.model.blocks[0].count,
+  triCells: r.model.blocks[1]?.count,
   lastConn: r.model.blocks[0].connectivity.at(-1),
   nodalLength: r.model.fields[0].values.length,
   elemLast: r.model.fields[1].values.at(-1),
+  partNodes: r.model.subModelParts[0]?.nodeIds.length,
 });
 
 const [tWasm, rWasm] = run(() => collapseSlivers(model, { fraction: 0.05 }));
 const [tTs, rTs] = run(() => collapseSliversTs(model, { fraction: 0.05 }));
 console.log(JSON.stringify({
   cells: nc,
-  nodes: np,
+  extraTriangles: triIds.length,
+  nodes: totalNodes,
   wasm: summary(rWasm),
   ts: summary(rTs),
   tsMs: Math.round(tTs),

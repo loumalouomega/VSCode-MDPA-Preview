@@ -1,8 +1,9 @@
 /**
  * Host-only dispatcher over `collapseSlivers.ts`: the sliver candidate
- * medians, adjacency walk and shortest-edge collapse loop run in the
- * Rust/WASM core when present (roadmap item 87 follow-up), with the pure
- * TypeScript implementation as oracle and fallback.
+ * medians, adjacency walk, shortest-edge collapse loop and the full model
+ * rewire tail (drop/slice, merge-map blocks/parts/fields/constraints, survivor
+ * coordinates/bounds) run in the Rust/WASM core when present (roadmap item 87
+ * follow-up), with the pure TypeScript implementation as oracle and fallback.
  */
 import { MdpaModel } from "./types";
 import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
