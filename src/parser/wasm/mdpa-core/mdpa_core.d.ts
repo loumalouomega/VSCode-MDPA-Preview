@@ -246,6 +246,19 @@ export class WasmDeleteSubModelPart {
     setConstraints(json: string): void;
 }
 
+export class WasmDetectLattice {
+    free(): void;
+    [Symbol.dispose](): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): boolean;
+    dims(): Uint32Array;
+    constructor(node_count: number, cells: number, coords: Float32Array | number[], node_ids: Int32Array | number[]);
+    ok(): boolean;
+    origin(): Float64Array;
+    scalarRange(index: number): Float64Array;
+    scalarValues(index: number): Float32Array;
+    spacing(): Float64Array;
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`

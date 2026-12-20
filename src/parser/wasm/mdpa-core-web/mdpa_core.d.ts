@@ -246,6 +246,19 @@ export class WasmDeleteSubModelPart {
     setConstraints(json: string): void;
 }
 
+export class WasmDetectLattice {
+    free(): void;
+    [Symbol.dispose](): void;
+    addField(ids: Int32Array | number[], values: Float64Array | number[]): boolean;
+    dims(): Uint32Array;
+    constructor(node_count: number, cells: number, coords: Float32Array | number[], node_ids: Int32Array | number[]);
+    ok(): boolean;
+    origin(): Float64Array;
+    scalarRange(index: number): Float64Array;
+    scalarValues(index: number): Float32Array;
+    spacing(): Float64Array;
+}
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -1349,6 +1362,7 @@ export interface InitOutput {
     readonly __wbg_wasmdefaultbeamradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdefaultsphereradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdetectlattice_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
@@ -1570,6 +1584,14 @@ export interface InitOutput {
     readonly wasmdeletesubmodelpart_partConstraintIds: (a: number, b: number) => any;
     readonly wasmdeletesubmodelpart_resultJson: (a: number) => [number, number];
     readonly wasmdeletesubmodelpart_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmdetectlattice_addField: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly wasmdetectlattice_dims: (a: number) => any;
+    readonly wasmdetectlattice_new: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly wasmdetectlattice_ok: (a: number) => number;
+    readonly wasmdetectlattice_origin: (a: number) => any;
+    readonly wasmdetectlattice_scalarRange: (a: number, b: number) => any;
+    readonly wasmdetectlattice_scalarValues: (a: number, b: number) => any;
+    readonly wasmdetectlattice_spacing: (a: number) => any;
     readonly wasmdisplaybuilder_cellEntityIds: (a: number) => any;
     readonly wasmdisplaybuilder_cellScalars: (a: number) => any;
     readonly wasmdisplaybuilder_finish: (a: number) => void;

@@ -2186,6 +2186,109 @@ export class WasmDeleteSubModelPart {
 }
 if (Symbol.dispose) WasmDeleteSubModelPart.prototype[Symbol.dispose] = WasmDeleteSubModelPart.prototype.free;
 
+export class WasmDetectLattice {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmDetectLatticeFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmdetectlattice_free(ptr, 0);
+    }
+    /**
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     * @returns {boolean}
+     */
+    addField(ids, values) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmdetectlattice_addField(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        return ret !== 0;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    dims() {
+        const ret = wasm.wasmdetectlattice_dims(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} node_count
+     * @param {number} cells
+     * @param {Float32Array | number[]} coords
+     * @param {Int32Array | number[]} node_ids
+     */
+    constructor(node_count, cells, coords, node_ids) {
+        const val3 = +node_count;
+        const val4 = +cells;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmdetectlattice_new(val3, val4, ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmDetectLatticeFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {boolean}
+     */
+    ok() {
+        const ret = wasm.wasmdetectlattice_ok(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    origin() {
+        const ret = wasm.wasmdetectlattice_origin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float64Array}
+     */
+    scalarRange(index) {
+        const ret = wasm.wasmdetectlattice_scalarRange(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @param {number} index
+     * @returns {Float32Array}
+     */
+    scalarValues(index) {
+        const ret = wasm.wasmdetectlattice_scalarValues(this.__wbg_ptr, index);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    spacing() {
+        const ret = wasm.wasmdetectlattice_spacing(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmDetectLattice.prototype[Symbol.dispose] = WasmDetectLattice.prototype.free;
+
 /**
  * Display-geometry builder, linear path (roadmap item 87, display phase):
  * meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -10905,6 +11008,9 @@ const WasmDefaultSphereRadiusFinalization = (typeof FinalizationRegistry === 'un
 const WasmDeleteSubModelPartFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdeletesubmodelpart_free(ptr, 1));
+const WasmDetectLatticeFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmdetectlattice_free(ptr, 1));
 const WasmDisplayBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdisplaybuilder_free(ptr, 1));

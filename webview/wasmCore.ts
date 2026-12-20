@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmBeamDrawing, WasmBeamLocalAxes, WasmBeamStats, WasmDefaultBeamRadius, WasmDefaultSphereRadius, WasmDisplayBuilder, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { beamDrawingKernel, beamLocalAxesKernel, beamStatsKernel, defaultBeamRadiusKernel, defaultSphereRadiusKernel, displayKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
-import type { BeamDrawingCtor, BeamLocalAxesCtor, BeamStatsCtor, DefaultBeamRadiusCtor, DefaultSphereRadiusCtor, DefectsWalkerCtor, DisplayBuilderCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmBeamDrawing, WasmBeamLocalAxes, WasmBeamStats, WasmDefaultBeamRadius, WasmDefaultSphereRadius, WasmDetectLattice, WasmDisplayBuilder, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { beamDrawingKernel, beamLocalAxesKernel, beamStatsKernel, defaultBeamRadiusKernel, defaultSphereRadiusKernel, detectLatticeKernel, displayKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
+import type { BeamDrawingCtor, BeamLocalAxesCtor, BeamStatsCtor, DefaultBeamRadiusCtor, DefaultSphereRadiusCtor, DefectsWalkerCtor, DetectLatticeCtor, DisplayBuilderCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -24,6 +24,7 @@ import { sphereStats as sphereStatsWithKernel, sphereStatsTs, type SphereStats }
 import { defaultSphereRadius as defaultSphereRadiusWithKernel, defaultSphereRadiusTs } from "../src/parser/sphereElements";
 import { beamStats as beamStatsWithKernel, beamStatsTs, defaultBeamRadius as defaultBeamRadiusWithKernel, defaultBeamRadiusTs, type BeamStats } from "../src/parser/beamElements";
 import { beamLocalAxes as beamLocalAxesWithKernel, beamLocalAxesTs, buildBeamDrawing as buildBeamDrawingWithKernel, buildBeamDrawingTs, type BeamAxesOptions, type BeamDrawing, type BeamDrawingOptions, type BeamLocalAxesResult } from "../src/parser/render/sections";
+import { detectLattice as detectLatticeWithKernel, detectLatticeTs, type Lattice } from "../src/parser/render/imageLattice";
 import type { FieldComponent } from "../src/parser/fieldScalars";
 
 void initWasm; // default export is the async initializer we deliberately do not use
@@ -387,5 +388,20 @@ export function beamLocalAxesW(
         beamLocalAxesKernel(WasmBeamLocalAxes as unknown as BeamLocalAxesCtor)
       ),
     () => beamLocalAxesTs(model, opts)
+  );
+}
+
+export function detectLatticeW(
+  model: MdpaModel,
+  maxPoints = 64_000_000
+): Lattice | undefined {
+  return guarded(
+    () =>
+      detectLatticeWithKernel(
+        model,
+        maxPoints,
+        detectLatticeKernel(WasmDetectLattice as unknown as DetectLatticeCtor)
+      ),
+    () => detectLatticeTs(model, maxPoints)
   );
 }

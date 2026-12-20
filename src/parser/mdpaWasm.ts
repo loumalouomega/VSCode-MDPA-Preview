@@ -462,6 +462,17 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmDetectLatticeHandle {
+  ok(): boolean;
+  dims(): Uint32Array;
+  origin(): Float64Array;
+  spacing(): Float64Array;
+  addField(ids: Int32Array, values: Float64Array): boolean;
+  scalarValues(index: number): Float32Array;
+  scalarRange(index: number): Float64Array;
+  free(): void;
+}
+
 interface WasmBeamDrawingHandle {
   addProperty(id: number, area: number, i22: number, i33: number, shape: number): void;
   addBlock(
@@ -1464,6 +1475,13 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Dense regular-lattice detector (roadmap item 87 follow-up); absent in older builds. */
+  WasmDetectLattice?: new (
+    nodeCount: number,
+    cells: number,
+    coords: Float32Array,
+    nodeIds: Int32Array
+  ) => WasmDetectLatticeHandle;
   /** Beam/line glyph drawing/profile builder (roadmap item 87 follow-up); absent in older builds. */
   WasmBeamDrawing?: new (
     metaJson: string,

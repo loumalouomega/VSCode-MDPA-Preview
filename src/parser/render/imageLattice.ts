@@ -50,7 +50,33 @@ function axisOf(values: ArrayLike<number>, stride: number, offset: number, count
   return { origin: distinct[0], step, n };
 }
 
-export function detectLattice(model: MdpaModel, maxPoints = 64_000_000): Lattice | undefined {
+export interface DetectLatticeKernel {
+  compute(model: MdpaModel, cells: number): Lattice | undefined;
+}
+
+export function detectLattice(
+  model: MdpaModel,
+  maxPoints = 64_000_000,
+  kernel?: DetectLatticeKernel
+): Lattice | undefined {
+  if (!kernel) return detectLatticeTs(model, maxPoints);
+  const count = model.nodeCount;
+  if (count < 8 || count > maxPoints) return undefined;
+  if (model.blocks.length === 0) return undefined;
+  let cells = 0;
+  for (const b of model.blocks) {
+    if (b.vtkCellType !== HEXAHEDRON && b.vtkCellType !== VOXEL) return undefined;
+    if (b.stride !== 8) return undefined;
+    cells += b.count;
+  }
+  if (!model.coords || model.coords.length < count * 3) {
+    return detectLatticeTs(model, maxPoints);
+  }
+  return kernel.compute(model, cells);
+}
+
+/** Pure TypeScript oracle/fallback for `detectLattice`. */
+export function detectLatticeTs(model: MdpaModel, maxPoints = 64_000_000): Lattice | undefined {
   const count = model.nodeCount;
   if (count < 8 || count > maxPoints) return undefined;
   if (model.blocks.length === 0) return undefined;

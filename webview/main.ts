@@ -93,7 +93,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
+import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, detectLatticeW as detectLattice, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -175,7 +175,7 @@ import { BeamPanelInfo, BeamPanelState, renderBeamPanel } from "./beamPanel";
 import { ShellPanelInfo, ShellPanelState, renderShellPanel } from "./shellPanel";
 import { AxesPanelInfo, AxesPanelState, renderAxesPanel } from "./axesPanel";
 import { renderVolumePanel, type VolumePanelState, type VolumeViewMode } from "./volumePanel";
-import { detectLattice, type Lattice } from "../src/parser/render/imageLattice";
+import type { Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
 import {
   BeamStats,

@@ -217,6 +217,7 @@ import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { BeamDrawingKernel, BeamLocalAxesKernel } from "./render/sections";
+import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
 import type { FrequencyResponseKernel } from "./frequencyResponse";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
@@ -267,6 +268,7 @@ export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>
 export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
 export type BeamSegmentsCtor = NonNullable<MdpaWasmModule["WasmBeamSegments"]>;
 export type BeamDrawingCtor = NonNullable<MdpaWasmModule["WasmBeamDrawing"]>;
+export type DetectLatticeCtor = NonNullable<MdpaWasmModule["WasmDetectLattice"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -5750,6 +5752,48 @@ export function beamLocalAxesKernel(Ctor: BeamLocalAxesCtor): BeamLocalAxesKerne
           order,
           unresolvable: handle.unresolvable(),
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Dense regular-lattice detection on a `WasmDetectLattice` handle (roadmap item 87 follow-up). */
+export function detectLatticeKernel(Ctor: DetectLatticeCtor): DetectLatticeKernel {
+  return {
+    compute(model, cells) {
+      const handle = new Ctor(model.nodeCount, cells, model.coords, model.nodeIds);
+      try {
+        if (!handle.ok()) return undefined;
+        const names: string[] = [];
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal" || f.components !== 1 || f.ids.length !== model.nodeCount) continue;
+          if (handle.addField(f.ids, f.values)) names.push(f.variable);
+        }
+        if (names.length === 0) return undefined;
+        const dims = handle.dims();
+        const origin = handle.origin();
+        const spacing = handle.spacing();
+        const scalars = names.map((name, i) => {
+          const range = handle.scalarRange(i);
+          return {
+            name,
+            values: handle.scalarValues(i),
+            range: [range[0], range[1]] as [number, number],
+          };
+        });
+        const result: Lattice = {
+          dims: [dims[0], dims[1], dims[2]],
+          origin: [origin[0], origin[1], origin[2]],
+          spacing: [spacing[0], spacing[1], spacing[2]],
+          scalars,
+        };
+        return result;
       } finally {
         try {
           handle.free();
