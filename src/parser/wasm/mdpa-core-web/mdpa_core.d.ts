@@ -1199,6 +1199,24 @@ export class WasmThresholdCells {
     constructor(meta_json: string, components: number, lo: number, hi: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
 }
 
+export class WasmTimeExtrude {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addFieldFrame(field_index: number, k: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addField(row_count: number, components: number): number;
+    addFrameCoords(k: number, coords: Float32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    coords(): Float32Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    constructor(frame_count: number, node_count: number, node_stride: number, entity_stride: number, times: Float64Array | number[], scale: number, base_node_ids: Int32Array | number[]);
+    nodeIds(): Int32Array;
+    timeValues(): Float64Array;
+}
+
 export class WasmTransformCoords {
     free(): void;
     [Symbol.dispose](): void;
@@ -1392,6 +1410,7 @@ export interface InitOutput {
     readonly __wbg_wasmtemporalstats_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
     readonly __wbg_wasmthresholdcells_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtimeextrude_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformcoords_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
@@ -2100,6 +2119,19 @@ export interface InitOutput {
     readonly wasmthresholdcells_elementIds: (a: number) => any;
     readonly wasmthresholdcells_finish: (a: number) => void;
     readonly wasmthresholdcells_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
+    readonly wasmtimeextrude_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmtimeextrude_addField: (a: number, b: number, c: number) => number;
+    readonly wasmtimeextrude_addFieldFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmtimeextrude_addFrameCoords: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmtimeextrude_blockConnectivity: (a: number, b: number) => any;
+    readonly wasmtimeextrude_blockEntityIds: (a: number, b: number) => any;
+    readonly wasmtimeextrude_blockPropertyIds: (a: number, b: number) => any;
+    readonly wasmtimeextrude_coords: (a: number) => any;
+    readonly wasmtimeextrude_fieldIds: (a: number, b: number) => any;
+    readonly wasmtimeextrude_fieldValues: (a: number, b: number) => any;
+    readonly wasmtimeextrude_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly wasmtimeextrude_nodeIds: (a: number) => any;
+    readonly wasmtimeextrude_timeValues: (a: number) => any;
     readonly wasmtransformcoords_boundsMax: (a: number) => any;
     readonly wasmtransformcoords_boundsMin: (a: number) => any;
     readonly wasmtransformcoords_coords: (a: number) => any;

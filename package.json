@@ -1567,6 +1567,7 @@
     "bench:beam-elements-wasm": "node scripts/bench/beam-elements-wasm-bench.mjs",
     "bench:frequency-response-wasm": "node scripts/bench/frequency-response-wasm-bench.mjs",
     "bench:sections-wasm": "node scripts/bench/sections-wasm-bench.mjs",
+    "bench:time-extrude-wasm": "node scripts/bench/time-extrude-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",

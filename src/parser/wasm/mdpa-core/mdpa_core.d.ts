@@ -1199,6 +1199,24 @@ export class WasmThresholdCells {
     constructor(meta_json: string, components: number, lo: number, hi: number, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
 }
 
+export class WasmTimeExtrude {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addFieldFrame(field_index: number, k: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addField(row_count: number, components: number): number;
+    addFrameCoords(k: number, coords: Float32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    coords(): Float32Array;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    constructor(frame_count: number, node_count: number, node_stride: number, entity_stride: number, times: Float64Array | number[], scale: number, base_node_ids: Int32Array | number[]);
+    nodeIds(): Int32Array;
+    timeValues(): Float64Array;
+}
+
 export class WasmTransformCoords {
     free(): void;
     [Symbol.dispose](): void;
