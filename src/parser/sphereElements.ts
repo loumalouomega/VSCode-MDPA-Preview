@@ -74,6 +74,10 @@ export interface SphereStats {
   radiusMax: number;
 }
 
+export interface SphereStatsKernel {
+  compute(model: MdpaModel, field: FieldData | undefined): SphereStats;
+}
+
 /**
  * Counts and radius range of the model's particles.
  *
@@ -88,7 +92,13 @@ export interface SphereStats {
  * demanding full coverage would reject a mesh that is plainly a particle mesh.
  * The cells left over fall back to the viewer's constant.
  */
-export function sphereStats(model: MdpaModel): SphereStats {
+export function sphereStats(model: MdpaModel, kernel?: SphereStatsKernel): SphereStats {
+  if (!kernel) return sphereStatsTs(model);
+  return kernel.compute(model, radiusField(model));
+}
+
+/** Pure TypeScript oracle/fallback for `sphereStats`. */
+export function sphereStatsTs(model: MdpaModel): SphereStats {
   const blocks = sphereBlocks(model);
   const ids = new Set<number>();
   const nodeIds = new Set<number>();

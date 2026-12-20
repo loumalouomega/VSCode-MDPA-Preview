@@ -34,6 +34,7 @@ pub mod mesh_compare;
 pub mod mesh_normals;
 pub mod modal_probe;
 pub mod skin;
+pub mod sphere_stats;
 pub mod solid_section_resultant;
 pub mod surface_defects;
 pub mod simplexify;

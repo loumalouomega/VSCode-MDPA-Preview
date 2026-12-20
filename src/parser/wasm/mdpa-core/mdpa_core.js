@@ -8042,6 +8042,107 @@ class WasmSolidSectionResultant {
 if (Symbol.dispose) WasmSolidSectionResultant.prototype[Symbol.dispose] = WasmSolidSectionResultant.prototype.free;
 exports.WasmSolidSectionResultant = WasmSolidSectionResultant;
 
+class WasmSphereStats {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmSphereStatsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmspherestats_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @param {Int32Array | number[]} entity_ids
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(count, entity_ids, connectivity) {
+        const val3 = +count;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmspherestats_addBlock(this.__wbg_ptr, val3, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @returns {number}
+     */
+    blockCount() {
+        const ret = wasm.wasmspherestats_blockCount(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    cells() {
+        const ret = wasm.wasmspherestats_cells(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmspherestats_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, field_ids, field_values) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmspherestats_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmSphereStatsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    radiusMax() {
+        const ret = wasm.wasmspherestats_radiusMax(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    radiusMin() {
+        const ret = wasm.wasmspherestats_radiusMin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    withRadius() {
+        const ret = wasm.wasmspherestats_withRadius(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmSphereStats.prototype[Symbol.dispose] = WasmSphereStats.prototype.free;
+exports.WasmSphereStats = WasmSphereStats;
+
 /**
  * STL parse result (roadmap item 87, Phase 3a).
  */
@@ -9936,6 +10037,9 @@ const WasmSkinExtractorFinalization = (typeof FinalizationRegistry === 'undefine
 const WasmSolidSectionResultantFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsolidsectionresultant_free(ptr, 1));
+const WasmSphereStatsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmspherestats_free(ptr, 1));
 const WasmStlResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmstlresult_free(ptr, 1));

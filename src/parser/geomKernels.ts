@@ -214,6 +214,7 @@ import type { ThresholdCellsKernel } from "./thresholdCells";
 import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
+import type { SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -258,6 +259,7 @@ export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"
 export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
+export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5319,6 +5321,43 @@ export function setElementRadiusKernel(Ctor: SetElementRadiusCtor): SetElementRa
           ids: handle.ids(),
           values: handle.values(),
           changed: report.changed,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Sphere/particle block statistics on a `WasmSphereStats` handle (roadmap item 87 follow-up). */
+export function sphereStatsKernel(Ctor: SphereStatsCtor): SphereStatsKernel {
+  return {
+    compute(model, field) {
+      const meta = JSON.stringify({
+        hasField: field !== undefined,
+        isNodal: field?.kind === "Nodal",
+      });
+      const handle = new Ctor(
+        meta,
+        field?.ids ?? new Int32Array(0),
+        field?.values ?? new Float64Array(0)
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 1) continue;
+          handle.addBlock(b.count, b.entityIds, b.connectivity);
+        }
+        handle.finish();
+        return {
+          blocks: handle.blockCount(),
+          cells: handle.cells(),
+          withRadius: handle.withRadius(),
+          radiusMin: handle.radiusMin(),
+          radiusMax: handle.radiusMax(),
         };
       } finally {
         try {

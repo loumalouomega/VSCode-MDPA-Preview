@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmDisplayBuilder, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { displayKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, DisplayBuilderCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmDisplayBuilder, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSphereStats, WasmSurfaceDefects, WasmThresholdCells } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { displayKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, sphereStatsKernel, surfaceDefectsWith, thresholdCellsKernel } from "../src/parser/geomKernels";
+import type { DefectsWalkerCtor, DisplayBuilderCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor, SphereStatsCtor, ThresholdCellsCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -20,6 +20,7 @@ import { computeMeshNormals, type MeshNormals } from "../src/parser/meshNormals"
 import { computePartMeasures, type MeasureOptions, type PartMeasures } from "../src/parser/partMeasures";
 import { computeFieldHistogram as computeFieldHistogramWithKernel, computeFieldHistogramTs, type FieldHistogram } from "../src/parser/fieldHistogram";
 import { thresholdCells as thresholdCellsWithKernel, thresholdCellsTs, type ThresholdResult, type ThresholdRule } from "../src/parser/thresholdCells";
+import { sphereStats as sphereStatsWithKernel, sphereStatsTs, type SphereStats } from "../src/parser/sphereElements";
 import type { FieldComponent } from "../src/parser/fieldScalars";
 
 void initWasm; // default export is the async initializer we deliberately do not use
@@ -305,5 +306,16 @@ export function thresholdCellsW(
         thresholdCellsKernel(WasmThresholdCells as unknown as ThresholdCellsCtor)
       ),
     () => thresholdCellsTs(model, field, component, range, rule)
+  );
+}
+
+export function sphereStatsW(model: MdpaModel): SphereStats {
+  return guarded(
+    () =>
+      sphereStatsWithKernel(
+        model,
+        sphereStatsKernel(WasmSphereStats as unknown as SphereStatsCtor)
+      ),
+    () => sphereStatsTs(model)
   );
 }

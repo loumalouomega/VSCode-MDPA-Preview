@@ -944,6 +944,19 @@ export class WasmSolidSectionResultant {
     resultJson(): string;
 }
 
+export class WasmSphereStats {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    blockCount(): number;
+    cells(): number;
+    finish(): void;
+    constructor(meta_json: string, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    radiusMax(): number;
+    radiusMin(): number;
+    withRadius(): number;
+}
+
 /**
  * STL parse result (roadmap item 87, Phase 3a).
  */
