@@ -15,7 +15,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const host = require(path.join(root, "out/parser/beamElementsHost.js"));
 const ts = require(path.join(root, "out/parser/beamElements.js"));
 const wasm = require(path.join(root, "out/parser/mdpaWasm.js"));
-if (!wasm.loadMdpaWasm()?.WasmBeamStats || !wasm.loadMdpaWasm()?.WasmDefaultBeamRadius) {
+if (
+  !wasm.loadMdpaWasm()?.WasmBeamStats ||
+  !wasm.loadMdpaWasm()?.WasmBeamSegments ||
+  !wasm.loadMdpaWasm()?.WasmDefaultBeamRadius
+) {
   console.error("mdpa-core WASM (with beam kernels) is not built: npm run build:mdpa-wasm");
   process.exit(2);
 }
@@ -126,6 +130,25 @@ for (const [name, model] of [
   results["defaultBeamRadius"] = {
     wasm: wasmResult,
     ts: tsResult,
+    tsMs: Math.round(tsMs),
+    wasmMs: Math.round(wasmMs),
+    speedup: +(tsMs / wasmMs).toFixed(2),
+  };
+}
+{
+  const [wasmMs, wasmResult] = run(() => host.buildBeamSegments(withProperty, { fallbackRadius: 1 }));
+  const [tsMs, tsResult] = run(() => ts.buildBeamSegmentsTs(withProperty, { fallbackRadius: 1 }));
+  const segOut = (r) => ({
+    count: r.count,
+    skipped: r.skipped,
+    firstCenter: Array.from(r.centers.subarray(0, 3)),
+    lastAxis: Array.from(r.axes.subarray(r.axes.length - 3)),
+    firstRadius: r.radii[0],
+    lastRadius: r.radii[r.radii.length - 1],
+  });
+  results["buildBeamSegments"] = {
+    wasm: segOut(wasmResult),
+    ts: segOut(tsResult),
     tsMs: Math.round(tsMs),
     wasmMs: Math.round(wasmMs),
     speedup: +(tsMs / wasmMs).toFixed(2),

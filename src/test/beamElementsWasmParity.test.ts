@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {
   beamStats,
   beamStatsTs,
+  buildBeamSegments,
+  buildBeamSegmentsTs,
   defaultBeamRadius,
   defaultBeamRadiusTs,
+  type BeamSegments,
   type BeamStats,
 } from "../parser/beamElementsHost";
 import type { EntityBlock, FieldData, MdpaModel } from "../parser/types";
@@ -14,6 +17,7 @@ import { isMdpaWasmAvailable, loadMdpaWasm } from "../parser/mdpaWasm";
 const available =
   isMdpaWasmAvailable() &&
   !!loadMdpaWasm()?.WasmBeamStats &&
+  !!loadMdpaWasm()?.WasmBeamSegments &&
   !!loadMdpaWasm()?.WasmDefaultBeamRadius;
 const opts = {
   skip: available ? false : "mdpa-core WASM with beam kernels not built",
@@ -339,5 +343,150 @@ test("beam kernels match TS refusal/empty kinds and leave inputs untouched", opt
       fields: [field("Elemental", "CROSS_AREA", [1, 2], [0.04, 0.09, 0.16])],
     }),
     "extra field values"
+  );
+});
+
+function compareSegments(got: BeamSegments, want: BeamSegments, label: string): void {
+  assert.equal(got.count, want.count, `${label}: count`);
+  assert.equal(got.skipped, want.skipped, `${label}: skipped`);
+  assert.equal(got.centers.length, want.centers.length, `${label}: centers length`);
+  assert.equal(got.axes.length, want.axes.length, `${label}: axes length`);
+  assert.equal(got.radii.length, want.radii.length, `${label}: radii length`);
+  for (let i = 0; i < want.centers.length; i++) {
+    equalNumber(got.centers[i], want.centers[i], `${label}: center[${i}]`);
+  }
+  for (let i = 0; i < want.axes.length; i++) {
+    equalNumber(got.axes[i], want.axes[i], `${label}: axis[${i}]`);
+  }
+  for (let i = 0; i < want.radii.length; i++) {
+    equalNumber(got.radii[i], want.radii[i], `${label}: radius[${i}]`);
+  }
+}
+
+function checkSegments(
+  m: MdpaModel,
+  opts: Parameters<typeof buildBeamSegments>[1],
+  label: string
+): BeamSegments {
+  const before = snapshot(m);
+  const got = buildBeamSegments(m, opts);
+  const want = buildBeamSegmentsTs(m, opts);
+  compareSegments(got, want, label);
+  assert.equal(snapshot(m), before, `${label}: input mutated`);
+  return got;
+}
+
+test("buildBeamSegments WASM matches TS for sections, conditions, fallback radii, filtering and immutability", opts, () => {
+  const m = model({
+    nodeCount: 5,
+    coords: [0, 0, 0, 2, 0, 0, 2, 3, 0, 0, 3, 0, 10, 0, 0],
+    blocks: [
+      block("Elements", 3, [1, 2, 3], [1, 2, 2, 3, 4], 2, 3, [1, 2, 3]),
+      block("Conditions", 21, [4, 5], [1, 3, 4, 5], 2, 2, [1]),
+      block("Geometries", 3, [6], [5, 1], 2, 1, [2]),
+      block("Elements", 9, [7], [1, 2, 3, 4], 4, 1),
+    ],
+    fields: [
+      field("Conditional", "CROSS_AREA", [1, 4, 5], [0.16, 0.25, 0]),
+      field("Elemental", "CROSS_AREA", [1, 2, 3], [0.04, 0, Number.NaN]),
+    ],
+    properties: [prop(1, 0.09), prop(2, -1), prop(3, 0)],
+  });
+  const elements = checkSegments(m, { fallbackRadius: 0.5 }, "elements only");
+  assert.equal(elements.count, 2);
+  assert.equal(elements.skipped, 1);
+  const all = checkSegments(m, { fallbackRadius: 0.5, includeConditions: true }, "with conditions");
+  assert.equal(all.count, 5);
+  assert.equal(all.skipped, 1);
+  // Property CROSS_AREA precedence over Elemental field, and fallback kind
+  // when only Conditional exists.
+  checkSegments(
+    model({
+      nodeCount: 2,
+      coords: [0, 0, 0, 3, 4, 0],
+      blocks: [block("Elements", 3, [1], [1, 2], 2, 1, [1])],
+      fields: [field("Conditional", "CROSS_AREA", [1], [0.25])],
+      properties: [prop(1, 0.04)],
+    }),
+    { fallbackRadius: 0.1 },
+    "property precedence conditional fallback"
+  );
+  checkSegments(
+    model({
+      nodeCount: 2,
+      coords: [0, 0, 0, 3, 4, 0],
+      blocks: [block("Elements", 3, [1], [1, 2], 2, 1)],
+      fields: [field("Elemental", "CROSS_AREA", [1], [0.25], 3)],
+    }),
+    { fallbackRadius: 0.1 },
+    "vector field ignored"
+  );
+});
+
+test("buildBeamSegments WASM matches TS for skips, malformed arrays, duplicates, stride and coordOf fallback", opts, () => {
+  // Zero-length, dangling/missing node, missing/partial coords and nonfinite
+  // coordinates all follow the TS skip rule.
+  checkSegments(
+    model({
+      nodeCount: 6,
+      nodeIds: [1, 2, 3, 3, -1, 5],
+      coords: [0, 0, 0, 0, 0, 0, 1, 0, 0, 4, 0, 0, Number.NaN, 0, 0, Number.POSITIVE_INFINITY, 0, 0],
+      blocks: [
+        block("Elements", 3, [1, 2, 3, 4, 5, 6], [1, 2, 1, 99, 3, 4, 3, 5, -1, 1, 5, 4], 2, 6),
+      ],
+    }),
+    { fallbackRadius: 1 },
+    "skip edge cases"
+  );
+
+  // Short entity/connectivity arrays, stride 0/3, missing propertyIds, duplicate
+  // property/field ids and negative ids.
+  checkSegments(
+    model({
+      nodeCount: 4,
+      coords: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0],
+      blocks: [
+        block("Elements", 3, [1, 2], [1, 2, 3, 4, 2, 3], 3, 5, [1, 2]),
+        block("Elements", 3, [3], [1, 2, 3, 4], 0, 2, [5]),
+        block("Elements", 3, [-2, -1], [1, 4], -1, 2),
+      ],
+      fields: [field("Elemental", "CROSS_AREA", [1, 1, -2], [0.01, 0.09, 0.25])],
+      properties: [prop(1, 0.04), prop(1, 0.16)],
+    }),
+    { fallbackRadius: 0.7 },
+    "malformed arrays and duplicates"
+  );
+
+  // Short node/coords arrays: missing rows behave as skipped/NaN rather than
+  // panicking in the kernel.
+  checkSegments(
+    model({
+      nodeCount: 5,
+      nodeIds: [1, 2, 3],
+      coords: [0, 0, 0, 1, 0],
+      blocks: [block("Elements", 3, [1, 2], [1, 2, 3, 1], 2, 2)],
+    }),
+    { fallbackRadius: 1 },
+    "short nodes and coords"
+  );
+
+  // Custom coordOf keeps the TypeScript path (deformed-warp behaviour).
+  const base = model({
+    nodeCount: 3,
+    coords: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    blocks: [block("Elements", 3, [1, 2], [1, 2, 2, 3], 2, 2)],
+  });
+  const coordOf = (id: number): readonly [number, number, number] | undefined =>
+    id === 2 ? [0, 0, 10] : id === 1 ? [0, 0, 0] : [0, 0, 3];
+  const got = buildBeamSegments(base, { fallbackRadius: 1, coordOf });
+  const want = buildBeamSegmentsTs(base, { fallbackRadius: 1, coordOf });
+  compareSegments(got, want, "coordOf");
+
+  // Empty model and no line blocks.
+  checkSegments(model({ nodeCount: 0, coords: [], blocks: [] }), { fallbackRadius: 1 }, "empty");
+  checkSegments(
+    model({ nodeCount: 2, blocks: [block("Elements", 5, [1], [1, 2], 2, 1)] }),
+    { fallbackRadius: 1 },
+    "no line blocks"
   );
 });

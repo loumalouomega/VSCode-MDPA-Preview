@@ -215,7 +215,7 @@ import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
-import type { BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
+import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { FrequencyResponseKernel } from "./frequencyResponse";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
@@ -264,6 +264,7 @@ export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvert
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
 export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>;
 export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
+export type BeamSegmentsCtor = NonNullable<MdpaWasmModule["WasmBeamSegments"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
@@ -5566,6 +5567,56 @@ export function frequencyResponseKernel(
           disp: handle.disp(),
           accel: handle.accel(),
           ...(handle.hasPhase() ? { phaseRad: handle.phaseRad() } : {}),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Beam/line glyph segment construction on a `WasmBeamSegments` handle (roadmap item 87 follow-up). */
+export function beamSegmentsKernel(
+  Ctor: BeamSegmentsCtor
+): BeamSegmentsKernel {
+  const emptyI32 = new Int32Array(0);
+  const emptyF64 = new Float64Array(0);
+  return {
+    build(model, opts, field, propertyAreas) {
+      const meta = JSON.stringify({ hasField: field !== undefined });
+      const handle = new Ctor(
+        meta,
+        opts.fallbackRadius,
+        model.nodeCount,
+        model.nodeIds,
+        model.coords,
+        field?.ids ?? emptyI32,
+        field?.values ?? emptyF64
+      );
+      try {
+        for (const [id, area] of propertyAreas) handle.addProperty(id, area);
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 3 && b.vtkCellType !== 21) continue;
+          if (!opts.includeConditions && b.kind !== "Elements") continue;
+          handle.addBlock(
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.propertyIds !== undefined,
+            b.connectivity,
+            b.propertyIds ?? emptyI32
+          );
+        }
+        return {
+          centers: handle.centers(),
+          axes: handle.axes(),
+          radii: handle.radii(),
+          count: handle.count(),
+          skipped: handle.skipped(),
         };
       } finally {
         try {

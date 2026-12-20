@@ -32,6 +32,26 @@ export class WasmAverageField {
     values(): Float64Array;
 }
 
+/**
+ * Per-cell midpoint/axis/radius arrays for drawing beam glyphs, mirroring
+ * `buildBeamSegments` in `src/parser/beamElements.ts` (roadmap item 87
+ * follow-up). Blocks are pre-filtered to line cells by the caller; cells with
+ * missing endpoints or zero length are skipped. The custom `coordOf` callback
+ * and deformed-warp path stay in TypeScript.
+ */
+export class WasmBeamSegments {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, area: number): void;
+    axes(): Float32Array;
+    centers(): Float32Array;
+    count(): number;
+    constructor(meta_json: string, fallback_radius: number, node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    radii(): Float32Array;
+    skipped(): number;
+}
+
 export class WasmBeamStats {
     free(): void;
     [Symbol.dispose](): void;

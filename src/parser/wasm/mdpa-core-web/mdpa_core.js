@@ -268,6 +268,137 @@ export class WasmAverageField {
 }
 if (Symbol.dispose) WasmAverageField.prototype[Symbol.dispose] = WasmAverageField.prototype.free;
 
+/**
+ * Per-cell midpoint/axis/radius arrays for drawing beam glyphs, mirroring
+ * `buildBeamSegments` in `src/parser/beamElements.ts` (roadmap item 87
+ * follow-up). Blocks are pre-filtered to line cells by the caller; cells with
+ * missing endpoints or zero length are skipped. The custom `coordOf` callback
+ * and deformed-warp path stay in TypeScript.
+ */
+export class WasmBeamSegments {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmBeamSegmentsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmbeamsegments_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} entity_ids
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} connectivity
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(count, stride, entity_ids, has_property_ids, connectivity, property_ids) {
+        const val4 = +count;
+        const val5 = +stride;
+        const val6 = +has_property_ids;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmbeamsegments_addBlock(this.__wbg_ptr, val4, val5, ptr0, len0, val6, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * @param {number} id
+     * @param {number} area
+     */
+    addProperty(id, area) {
+        wasm.wasmbeamsegments_addProperty(this.__wbg_ptr, id, area);
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    axes() {
+        const ret = wasm.wasmbeamsegments_axes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    centers() {
+        const ret = wasm.wasmbeamsegments_centers(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    count() {
+        const ret = wasm.wasmbeamsegments_count(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {number} fallback_radius
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, fallback_radius, node_count, node_ids, coords, field_ids, field_values) {
+        const val6 = +fallback_radius;
+        const val7 = +node_count;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmbeamsegments_new(ptr0, len0, val6, val7, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmBeamSegmentsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    radii() {
+        const ret = wasm.wasmbeamsegments_radii(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    skipped() {
+        const ret = wasm.wasmbeamsegments_skipped(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmBeamSegments.prototype[Symbol.dispose] = WasmBeamSegments.prototype.free;
+
 export class WasmBeamStats {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -10263,6 +10394,9 @@ const WasmApplyDisplacementFinalization = (typeof FinalizationRegistry === 'unde
 const WasmAverageFieldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmaveragefield_free(ptr, 1));
+const WasmBeamSegmentsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamsegments_free(ptr, 1));
 const WasmBeamStatsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamstats_free(ptr, 1));

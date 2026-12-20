@@ -322,6 +322,15 @@ export interface BeamSegments {
   skipped: number;
 }
 
+export interface BeamSegmentsKernel {
+  build(
+    model: MdpaModel,
+    opts: { includeConditions: boolean; fallbackRadius: number },
+    field: FieldData | undefined,
+    propertyAreas: ReadonlyMap<number, number>
+  ): BeamSegments;
+}
+
 export interface BeamSegmentOptions {
   /** Draw line cells that are Conditions/Geometries too. Default false. */
   includeConditions?: boolean;
@@ -345,7 +354,25 @@ export interface BeamSegmentOptions {
  * mid node is dropped, matching how meshBuilder already draws it as a straight
  * segment. A curved `Line3` therefore renders as a chord.
  */
-export function buildBeamSegments(model: MdpaModel, opts: BeamSegmentOptions): BeamSegments {
+export function buildBeamSegments(
+  model: MdpaModel,
+  opts: BeamSegmentOptions,
+  kernel?: BeamSegmentsKernel
+): BeamSegments {
+  if (!kernel || opts.coordOf) return buildBeamSegmentsTs(model, opts);
+  return kernel.build(
+    model,
+    {
+      includeConditions: opts.includeConditions === true,
+      fallbackRadius: opts.fallbackRadius,
+    },
+    crossAreaScalarField(model),
+    sectionPropertyAreas(model)
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `buildBeamSegments`. */
+export function buildBeamSegmentsTs(model: MdpaModel, opts: BeamSegmentOptions): BeamSegments {
   const blocks = beamBlocks(model).filter(
     (b) => opts.includeConditions || b.kind === "Elements"
   );

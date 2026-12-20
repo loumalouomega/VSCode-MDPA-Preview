@@ -444,6 +444,24 @@ interface WasmBeamStatsHandle {
   free(): void;
 }
 
+interface WasmBeamSegmentsHandle {
+  addProperty(id: number, area: number): void;
+  addBlock(
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  centers(): Float32Array;
+  axes(): Float32Array;
+  radii(): Float32Array;
+  count(): number;
+  skipped(): number;
+  free(): void;
+}
+
 interface WasmDefaultBeamRadiusHandle {
   addBlock(count: number, stride: number, connectivity: Int32Array): void;
   finish(): void;
@@ -1394,6 +1412,16 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamStatsHandle;
+  /** Beam/line glyph segment builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamSegments?: new (
+    metaJson: string,
+    fallbackRadius: number,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamSegmentsHandle;
   /** Default beam/line display-radius builder (roadmap item 87 follow-up); absent in older builds. */
   WasmDefaultBeamRadius?: new (
     nodeCount: number,

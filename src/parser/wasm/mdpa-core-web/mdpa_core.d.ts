@@ -32,6 +32,26 @@ export class WasmAverageField {
     values(): Float64Array;
 }
 
+/**
+ * Per-cell midpoint/axis/radius arrays for drawing beam glyphs, mirroring
+ * `buildBeamSegments` in `src/parser/beamElements.ts` (roadmap item 87
+ * follow-up). Blocks are pre-filtered to line cells by the caller; cells with
+ * missing endpoints or zero length are skipped. The custom `coordOf` callback
+ * and deformed-warp path stay in TypeScript.
+ */
+export class WasmBeamSegments {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, entity_ids: Int32Array | number[], has_property_ids: boolean, connectivity: Int32Array | number[], property_ids: Int32Array | number[]): void;
+    addProperty(id: number, area: number): void;
+    axes(): Float32Array;
+    centers(): Float32Array;
+    count(): number;
+    constructor(meta_json: string, fallback_radius: number, node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    radii(): Float32Array;
+    skipped(): number;
+}
+
 export class WasmBeamStats {
     free(): void;
     [Symbol.dispose](): void;
@@ -1259,6 +1279,7 @@ export interface InitOutput {
     readonly __wbg_wasmalequality_free: (a: number, b: number) => void;
     readonly __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
+    readonly __wbg_wasmbeamsegments_free: (a: number, b: number) => void;
     readonly __wbg_wasmbeamstats_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
     readonly __wbg_wasmcellinversion_free: (a: number, b: number) => void;
@@ -1361,6 +1382,14 @@ export interface InitOutput {
     readonly wasmaveragefield_ids: (a: number) => any;
     readonly wasmaveragefield_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmaveragefield_values: (a: number) => any;
+    readonly wasmbeamsegments_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmbeamsegments_addProperty: (a: number, b: number, c: number) => void;
+    readonly wasmbeamsegments_axes: (a: number) => any;
+    readonly wasmbeamsegments_centers: (a: number) => any;
+    readonly wasmbeamsegments_count: (a: number) => number;
+    readonly wasmbeamsegments_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+    readonly wasmbeamsegments_radii: (a: number) => any;
+    readonly wasmbeamsegments_skipped: (a: number) => number;
     readonly wasmbeamstats_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmbeamstats_addProperty: (a: number, b: number, c: number) => void;
     readonly wasmbeamstats_blockCount: (a: number) => number;
