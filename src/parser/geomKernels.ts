@@ -214,6 +214,7 @@ import type { ThresholdCellsKernel } from "./thresholdCells";
 import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
+import type { FormulaCellsKernel } from "./formulaSelect";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
@@ -259,6 +260,7 @@ export type ThresholdCellsCtor = NonNullable<MdpaWasmModule["WasmThresholdCells"
 export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
+export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
 export type DefaultSphereRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultSphereRadius"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
@@ -5395,6 +5397,49 @@ export function defaultSphereRadiusKernel(
         }
         handle.finish();
         return handle.result();
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Formula cell-selection kernel on a `WasmFormulaSelect` handle (roadmap item 87 follow-up). */
+export function formulaCellsKernel(Ctor: FormulaSelectCtor): FormulaCellsKernel {
+  return {
+    compute(model, compiled, globals, rule) {
+      const meta = JSON.stringify({
+        nodeCount: model.nodeCount,
+        variablesUsed: compiled.variablesUsed,
+        program: compiled.program,
+        rule,
+      });
+      const nodeIds = model.nodeIds.subarray(0, model.nodeCount);
+      const coords = model.coords.subarray(0, model.nodeCount * 3);
+      const handle = new Ctor(meta, nodeIds, coords);
+      try {
+        for (const f of model.fields) {
+          if (f.kind !== "Nodal") continue;
+          handle.addField(f.variable, f.components, f.ids, f.values);
+        }
+        for (const [name, value] of globals) {
+          handle.addGlobal(name, value);
+        }
+        for (const b of model.blocks) {
+          const kind = b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+          handle.addBlock(kind, b.count, b.stride, b.entityIds, b.connectivity);
+        }
+        handle.finish();
+        return {
+          nodeIds: handle.nodeIds(),
+          elementIds: handle.elementIds(),
+          conditionIds: handle.conditionIds(),
+          geometryIds: handle.geometryIds(),
+        };
       } finally {
         try {
           handle.free();

@@ -253,6 +253,20 @@ export class WasmFlowBalance {
     warningsJson(): string;
 }
 
+export class WasmFormulaSelect {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addGlobal(name: string, value: number): void;
+    conditionIds(): Int32Array;
+    elementIds(): Int32Array;
+    finish(): void;
+    geometryIds(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
@@ -1226,6 +1240,7 @@ export interface InitOutput {
     readonly __wbg_wasmfieldconvertunits_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldhistogram_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
+    readonly __wbg_wasmformulaselect_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
@@ -1450,6 +1465,15 @@ export interface InitOutput {
     readonly wasmflowbalance_sampleWeights: (a: number) => any;
     readonly wasmflowbalance_setPolyhedra: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
     readonly wasmflowbalance_warningsJson: (a: number) => [number, number];
+    readonly wasmformulaselect_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmformulaselect_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmformulaselect_addGlobal: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmformulaselect_conditionIds: (a: number) => any;
+    readonly wasmformulaselect_elementIds: (a: number) => any;
+    readonly wasmformulaselect_finish: (a: number) => void;
+    readonly wasmformulaselect_geometryIds: (a: number) => any;
+    readonly wasmformulaselect_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmformulaselect_nodeIds: (a: number) => any;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;

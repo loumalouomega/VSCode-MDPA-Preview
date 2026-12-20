@@ -253,6 +253,20 @@ export class WasmFlowBalance {
     warningsJson(): string;
 }
 
+export class WasmFormulaSelect {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addField(variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addGlobal(name: string, value: number): void;
+    conditionIds(): Int32Array;
+    elementIds(): Int32Array;
+    finish(): void;
+    geometryIds(): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nodeIds(): Int32Array;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */

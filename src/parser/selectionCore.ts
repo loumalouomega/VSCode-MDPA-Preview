@@ -35,7 +35,7 @@ import { FieldComponent } from "./fieldScalars";
 import { findSubModelPart } from "./subModelPartExtract";
 import { findPropertySet } from "./propertiesParser";
 import { QualityReport } from "./meshQuality";
-import { formulaCells, FormulaRule } from "./formulaSelect";
+import { formulaCells, type FormulaCellsKernel, type FormulaRule } from "./formulaSelect";
 
 export const ENTITY_KINDS: EntityKind[] = ["Elements", "Conditions", "Geometries"];
 
@@ -104,7 +104,8 @@ function fieldFor(model: MdpaModel, variable: string, blockKind: FieldData["kind
 export function resolveSeed(
   model: MdpaModel,
   seed: SelectionSeed,
-  qualityReport?: QualityReport
+  qualityReport?: QualityReport,
+  formulaKernel?: FormulaCellsKernel
 ): SeedResolution {
   const kinds = {
     Elements: new Set<number>(),
@@ -155,7 +156,7 @@ export function resolveSeed(
     }
 
     case "formula": {
-      const r = formulaCells(model, seed.expr, seed.rule ?? "all");
+      const r = formulaCells(model, seed.expr, seed.rule ?? "all", formulaKernel);
       return r.reason ? { kinds: r.kinds, reason: r.reason } : { kinds: r.kinds };
     }
 
@@ -243,7 +244,8 @@ export interface SelectionPruneReport {
 export function refreshSelection(
   model: MdpaModel,
   sets: readonly SelectionSet[],
-  qualityReport?: QualityReport
+  qualityReport?: QualityReport,
+  formulaKernel?: FormulaCellsKernel
 ): { sets: SelectionSet[]; changed: boolean; reports: SelectionPruneReport[] } {
   const universes = entityUniverses(model);
   const out: SelectionSet[] = [];
@@ -267,7 +269,7 @@ export function refreshSelection(
       out.push({ ...s, kinds });
       continue;
     }
-    const r = resolveSeed(model, s.seed, qualityReport);
+    const r = resolveSeed(model, s.seed, qualityReport, formulaKernel);
     const kinds = { Elements: idsOfSorted(r.kinds.Elements), Conditions: idsOfSorted(r.kinds.Conditions), Geometries: idsOfSorted(r.kinds.Geometries) };
     if (!sameIds(kinds.Elements, s.kinds.Elements) || !sameIds(kinds.Conditions, s.kinds.Conditions) || !sameIds(kinds.Geometries, s.kinds.Geometries))
       changed = true;

@@ -417,6 +417,29 @@ interface WasmSphereStatsHandle {
   free(): void;
 }
 
+interface WasmFormulaSelectHandle {
+  addField(
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  addGlobal(name: string, value: number): void;
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  nodeIds(): Int32Array;
+  elementIds(): Int32Array;
+  conditionIds(): Int32Array;
+  geometryIds(): Int32Array;
+  free(): void;
+}
+
 interface WasmSetElementRadiusHandle {
   addBlock(entityIds: Int32Array): void;
   finish(): void;
@@ -1319,6 +1342,12 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmSphereStatsHandle;
+  /** Formula cell-selection evaluator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFormulaSelect?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmFormulaSelectHandle;
   /** Sphere-element radius setter/rescaler builder (roadmap item 87 follow-up); absent in older builds. */
   WasmSetElementRadius?: new (
     metaJson: string,

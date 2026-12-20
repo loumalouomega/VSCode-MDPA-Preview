@@ -49,7 +49,8 @@ import {
 import { writeMeshSizeFields, MeshSizeTarget } from "./meshSize";
 import { setElementRadius, RadiusMode } from "./setElementRadiusHost";
 import { assignProperty, cloneProperty, createProperty, deleteProperty, setProperty } from "./propertyOps";
-import { SelectionSeed, ENTITY_KINDS, entityUniverses, resolveSeed } from "./selectionCore";
+import { SelectionSeed, ENTITY_KINDS, entityUniverses } from "./selectionCore";
+import { resolveSeed } from "./selectionCoreHost";
 import { PropertyValue } from "./propertiesParser";
 import { deleteEntities } from "./selectCellsHost";
 import { smoothModel, SmoothMethod, SmoothParams } from "./smoothMesh";

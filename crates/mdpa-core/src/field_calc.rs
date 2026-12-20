@@ -6,7 +6,7 @@ use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 use wasm_bindgen::prelude::*;
 
 #[derive(Clone)]
-enum Expr {
+pub(crate) enum Expr {
     Num(f64),
     Var(usize),
     Unary { not: bool, e: Box<Expr> },
@@ -15,7 +15,7 @@ enum Expr {
 }
 
 #[derive(Clone, Copy)]
-enum BinOp {
+pub(crate) enum BinOp {
     Lt,
     Le,
     Gt,
@@ -33,7 +33,7 @@ enum BinOp {
 }
 
 #[derive(Clone, Copy)]
-enum Func {
+pub(crate) enum Func {
     Min,
     Max,
     Clamp,
@@ -50,7 +50,7 @@ enum Func {
     Round,
 }
 
-fn parse_expr(
+pub(crate) fn parse_expr(
     v: &serde_json::Value,
     var_slots: &FxHashMap<String, usize>,
 ) -> Result<Expr, String> {
@@ -126,7 +126,7 @@ fn parse_expr(
     }
 }
 
-fn truthy(v: f64) -> bool {
+pub(crate) fn truthy(v: f64) -> bool {
     v != 0.0 && !v.is_nan()
 }
 
@@ -143,7 +143,7 @@ fn js_round(x: f64) -> f64 {
     }
 }
 
-fn eval_expr(e: &Expr, slots: &[f64]) -> f64 {
+pub(crate) fn eval_expr(e: &Expr, slots: &[f64]) -> f64 {
     match e {
         Expr::Num(v) => *v,
         Expr::Var(i) => slots.get(*i).copied().unwrap_or(f64::NAN),
