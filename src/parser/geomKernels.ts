@@ -217,6 +217,7 @@ import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamSegmentsKernel, BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { BeamDrawingKernel, BeamLocalAxesKernel, ShellCellsKernel } from "./render/sections";
+import type { ShellSlabKernel } from "./render/shellSlab";
 import type { DetectLatticeKernel, Lattice } from "./render/imageLattice";
 import { computeFeatureNormalsTs } from "./render/featureNormals";
 import type { FeatureNormalsKernel } from "./render/featureNormals";
@@ -273,6 +274,7 @@ export type BeamDrawingCtor = NonNullable<MdpaWasmModule["WasmBeamDrawing"]>;
 export type DetectLatticeCtor = NonNullable<MdpaWasmModule["WasmDetectLattice"]>;
 export type FeatureNormalsCtor = NonNullable<MdpaWasmModule["WasmFeatureNormals"]>;
 export type ShellCellsCtor = NonNullable<MdpaWasmModule["WasmShellCells"]>;
+export type ShellSlabCtor = NonNullable<MdpaWasmModule["WasmShellSlab"]>;
 export type BeamLocalAxesCtor = NonNullable<MdpaWasmModule["WasmBeamLocalAxes"]>;
 export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
@@ -5884,6 +5886,60 @@ export function shellCellsKernel(Ctor: ShellCellsCtor): ShellCellsKernel {
           };
         }
         return { cells, skipped: handle.skipped() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Shell slab prism construction on a `WasmShellSlab` handle (roadmap item 87 follow-up). */
+export function shellSlabKernel(Ctor: ShellSlabCtor): ShellSlabKernel {
+  return {
+    build(cells, opts, coordOf) {
+      const seen = new Map<number, number>();
+      const nodeIds: number[] = [];
+      const nodeCoords: number[] = [];
+      const counts = new Uint8Array(cells.length);
+      const flat = new Int32Array(cells.length * 4);
+      const thicknesses = new Float64Array(cells.length);
+      const offsets = new Float64Array(cells.length);
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const m = cell.corners.length;
+        counts[i] = m;
+        thicknesses[i] = cell.thickness;
+        offsets[i] = cell.offset;
+        for (let k = 0; k < m; k++) {
+          const id = cell.corners[k];
+          flat[i * 4 + k] = id;
+          if (!seen.has(id)) {
+            const p = coordOf(id);
+            if (p === undefined) {
+              seen.set(id, -1);
+            } else {
+              seen.set(id, nodeIds.length);
+              nodeIds.push(id);
+              nodeCoords.push(p[0], p[1], p[2]);
+            }
+          }
+        }
+      }
+      const handle = new Ctor(
+        opts.exaggeration,
+        Int32Array.from(nodeIds),
+        Float64Array.from(nodeCoords)
+      );
+      try {
+        handle.addCells(counts, flat, thicknesses, offsets);
+        return {
+          geometry: { points: handle.points(), polys: handle.polys() },
+          skipped: handle.skipped(),
+        };
       } finally {
         try {
           handle.free();

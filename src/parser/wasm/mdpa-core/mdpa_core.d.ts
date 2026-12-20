@@ -1053,6 +1053,16 @@ export class WasmShellCells {
     thicknesses(): Float64Array;
 }
 
+export class WasmShellSlab {
+    free(): void;
+    [Symbol.dispose](): void;
+    addCells(corner_counts: Uint8Array | number[], corners: Int32Array | number[], thicknesses: Float64Array | number[], offsets: Float64Array | number[]): void;
+    constructor(exaggeration: number, node_ids: Int32Array | number[], node_coords: Float64Array | number[]);
+    points(): Float32Array;
+    polys(): Uint32Array;
+    skipped(): number;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;

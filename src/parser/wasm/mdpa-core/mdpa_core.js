@@ -8872,6 +8872,91 @@ class WasmShellCells {
 if (Symbol.dispose) WasmShellCells.prototype[Symbol.dispose] = WasmShellCells.prototype.free;
 exports.WasmShellCells = WasmShellCells;
 
+class WasmShellSlab {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmShellSlabFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmshellslab_free(ptr, 0);
+    }
+    /**
+     * @param {Uint8Array | number[]} corner_counts
+     * @param {Int32Array | number[]} corners
+     * @param {Float64Array | number[]} thicknesses
+     * @param {Float64Array | number[]} offsets
+     */
+    addCells(corner_counts, corners, thicknesses, offsets) {
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passArray8ToWasm0(corner_counts, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(corners, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(thicknesses, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(offsets, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        wasm.wasmshellslab_addCells(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * @param {number} exaggeration
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float64Array | number[]} node_coords
+     */
+    constructor(exaggeration, node_ids, node_coords) {
+        const val3 = +exaggeration;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(node_coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmshellslab_new(val3, ptr0, len0, ptr1, len1);
+        this.__wbg_ptr = ret;
+        WasmShellSlabFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {Float32Array}
+     */
+    points() {
+        const ret = wasm.wasmshellslab_points(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint32Array}
+     */
+    polys() {
+        const ret = wasm.wasmshellslab_polys(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    skipped() {
+        const ret = wasm.wasmshellslab_skipped(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmShellSlab.prototype[Symbol.dispose] = WasmShellSlab.prototype.free;
+exports.WasmShellSlab = WasmShellSlab;
+
 class WasmSimplexify {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -11469,6 +11554,9 @@ const WasmSetElementRadiusFinalization = (typeof FinalizationRegistry === 'undef
 const WasmShellCellsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmshellcells_free(ptr, 1));
+const WasmShellSlabFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmshellslab_free(ptr, 1));
 const WasmSimplexifyFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsimplexify_free(ptr, 1));

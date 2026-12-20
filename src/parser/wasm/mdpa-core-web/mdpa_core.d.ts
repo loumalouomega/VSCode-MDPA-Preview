@@ -1053,6 +1053,16 @@ export class WasmShellCells {
     thicknesses(): Float64Array;
 }
 
+export class WasmShellSlab {
+    free(): void;
+    [Symbol.dispose](): void;
+    addCells(corner_counts: Uint8Array | number[], corners: Int32Array | number[], thicknesses: Float64Array | number[], offsets: Float64Array | number[]): void;
+    constructor(exaggeration: number, node_ids: Int32Array | number[], node_coords: Float64Array | number[]);
+    points(): Float32Array;
+    polys(): Uint32Array;
+    skipped(): number;
+}
+
 export class WasmSimplexify {
     free(): void;
     [Symbol.dispose](): void;
@@ -1441,6 +1451,7 @@ export interface InitOutput {
     readonly __wbg_wasmselectcells_free: (a: number, b: number) => void;
     readonly __wbg_wasmsetelementradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmshellcells_free: (a: number, b: number) => void;
+    readonly __wbg_wasmshellslab_free: (a: number, b: number) => void;
     readonly __wbg_wasmsimplexify_free: (a: number, b: number) => void;
     readonly __wbg_wasmskinextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsolidsectionresultant_free: (a: number, b: number) => void;
@@ -2083,6 +2094,11 @@ export interface InitOutput {
     readonly wasmshellcells_offsets: (a: number) => any;
     readonly wasmshellcells_skipped: (a: number) => number;
     readonly wasmshellcells_thicknesses: (a: number) => any;
+    readonly wasmshellslab_addCells: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmshellslab_new: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly wasmshellslab_points: (a: number) => any;
+    readonly wasmshellslab_polys: (a: number) => any;
+    readonly wasmshellslab_skipped: (a: number) => number;
     readonly wasmsimplexify_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmsimplexify_blockConnectivity: (a: number, b: number) => any;
     readonly wasmsimplexify_blockEntityIds: (a: number, b: number) => any;

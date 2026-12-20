@@ -462,6 +462,19 @@ interface WasmBeamSegmentsHandle {
   free(): void;
 }
 
+interface WasmShellSlabHandle {
+  addCells(
+    cornerCounts: Uint8Array,
+    corners: Int32Array,
+    thicknesses: Float64Array,
+    offsets: Float64Array
+  ): void;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  skipped(): number;
+  free(): void;
+}
+
 interface WasmShellCellsHandle {
   addProperty(id: number, thickness: number, offset: number): void;
   addBlock(
@@ -1508,6 +1521,12 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmBeamSegmentsHandle;
+  /** Shell slab prism builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmShellSlab?: new (
+    exaggeration: number,
+    nodeIds: Int32Array,
+    nodeCoords: Float64Array
+  ) => WasmShellSlabHandle;
   /** Shell surface cell extractor (roadmap item 87 follow-up); absent in older builds. */
   WasmShellCells?: new (
     nodeCount: number,
