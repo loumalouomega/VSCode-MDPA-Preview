@@ -417,6 +417,32 @@ interface WasmSphereStatsHandle {
   free(): void;
 }
 
+interface WasmBeamStatsHandle {
+  addProperty(id: number, area: number): void;
+  addBlock(
+    isElements: boolean,
+    count: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  finish(): void;
+  blockCount(): number;
+  cells(): number;
+  withSection(): number;
+  elementsWithSection(): number;
+  radiusMin(): number;
+  radiusMax(): number;
+  free(): void;
+}
+
+interface WasmDefaultBeamRadiusHandle {
+  addBlock(count: number, stride: number, connectivity: Int32Array): void;
+  finish(): void;
+  result(): number;
+  free(): void;
+}
+
 interface WasmFormulaSelectHandle {
   addField(
     variable: string,
@@ -1342,6 +1368,24 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmSphereStatsHandle;
+  /** Beam/line section statistics builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamStats?: new (
+    metaJson: string,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamStatsHandle;
+  /** Default beam/line display-radius builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDefaultBeamRadius?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number
+  ) => WasmDefaultBeamRadiusHandle;
   /** Formula cell-selection evaluator (roadmap item 87 follow-up); absent in older builds. */
   WasmFormulaSelect?: new (
     metaJson: string,

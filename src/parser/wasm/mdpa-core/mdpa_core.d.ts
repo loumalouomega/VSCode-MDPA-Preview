@@ -32,6 +32,21 @@ export class WasmAverageField {
     values(): Float64Array;
 }
 
+export class WasmBeamStats {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(is_elements: boolean, count: number, entity_ids: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addProperty(id: number, area: number): void;
+    blockCount(): number;
+    cells(): number;
+    elementsWithSection(): number;
+    finish(): void;
+    constructor(meta_json: string, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    radiusMax(): number;
+    radiusMin(): number;
+    withSection(): number;
+}
+
 export class WasmBoundaryFlux {
     free(): void;
     [Symbol.dispose](): void;
@@ -131,6 +146,15 @@ export class WasmCropMesh {
     partNodeIds(index: number): Int32Array;
     resultJson(): string;
     setConstraints(json: string): void;
+}
+
+export class WasmDefaultBeamRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number);
+    result(): number;
 }
 
 export class WasmDefaultSphereRadius {

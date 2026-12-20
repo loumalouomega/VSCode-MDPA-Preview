@@ -215,6 +215,7 @@ import type { AleQualityKernel } from "./aleQuality";
 import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
+import type { BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
@@ -261,6 +262,8 @@ export type AleQualityCtor = NonNullable<MdpaWasmModule["WasmAleQuality"]>;
 export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvertUnits"]>;
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
 export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>;
+export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
+export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
 export type DefaultSphereRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultSphereRadius"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
@@ -5440,6 +5443,83 @@ export function formulaCellsKernel(Ctor: FormulaSelectCtor): FormulaCellsKernel 
           conditionIds: handle.conditionIds(),
           geometryIds: handle.geometryIds(),
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Beam/line section statistics on a `WasmBeamStats` handle (roadmap item 87 follow-up). */
+export function beamStatsKernel(Ctor: BeamStatsCtor): BeamStatsKernel {
+  return {
+    compute(model, field, propertyAreas) {
+      const meta = JSON.stringify({ hasField: field !== undefined });
+      const handle = new Ctor(
+        meta,
+        field?.ids ?? new Int32Array(0),
+        field?.values ?? new Float64Array(0)
+      );
+      try {
+        for (const [id, area] of propertyAreas) handle.addProperty(id, area);
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 3 && b.vtkCellType !== 21) continue;
+          handle.addBlock(
+            b.kind === "Elements",
+            b.count,
+            b.entityIds,
+            b.propertyIds !== undefined,
+            b.propertyIds ?? new Int32Array(0)
+          );
+        }
+        handle.finish();
+        return {
+          blocks: handle.blockCount(),
+          cells: handle.cells(),
+          withSection: handle.withSection(),
+          elementsWithSection: handle.elementsWithSection(),
+          radiusMin: handle.radiusMin(),
+          radiusMax: handle.radiusMax(),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Default beam/line display radius on a `WasmDefaultBeamRadius` handle (roadmap item 87 follow-up). */
+export function defaultBeamRadiusKernel(
+  Ctor: DefaultBeamRadiusCtor
+): DefaultBeamRadiusKernel {
+  return {
+    compute(model) {
+      const handle = new Ctor(
+        model.nodeCount,
+        model.nodeIds,
+        model.coords,
+        model.bounds.min[0],
+        model.bounds.min[1],
+        model.bounds.min[2],
+        model.bounds.max[0],
+        model.bounds.max[1],
+        model.bounds.max[2]
+      );
+      try {
+        for (const b of model.blocks) {
+          if (b.vtkCellType !== 3 && b.vtkCellType !== 21) continue;
+          handle.addBlock(b.count, b.stride, b.connectivity);
+        }
+        handle.finish();
+        return handle.result();
       } finally {
         try {
           handle.free();

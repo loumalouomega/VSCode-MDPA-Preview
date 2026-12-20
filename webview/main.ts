@@ -93,7 +93,7 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
+import { beamStatsW as beamStats, buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
@@ -179,8 +179,6 @@ import { detectLattice, type Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
 import {
   BeamStats,
-  beamStats,
-  defaultBeamRadius,
 } from "../src/parser/beamElements";
 import {
   beamLocalAxes,

@@ -1564,6 +1564,7 @@
     "bench:sphere-stats-wasm": "node scripts/bench/sphere-stats-wasm-bench.mjs",
     "bench:default-sphere-radius-wasm": "node scripts/bench/default-sphere-radius-wasm-bench.mjs",
     "bench:formula-select-wasm": "node scripts/bench/formula-select-wasm-bench.mjs",
+    "bench:beam-elements-wasm": "node scripts/bench/beam-elements-wasm-bench.mjs",
     "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",

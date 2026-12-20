@@ -271,6 +271,125 @@ class WasmAverageField {
 if (Symbol.dispose) WasmAverageField.prototype[Symbol.dispose] = WasmAverageField.prototype.free;
 exports.WasmAverageField = WasmAverageField;
 
+class WasmBeamStats {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmBeamStatsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmbeamstats_free(ptr, 0);
+    }
+    /**
+     * @param {boolean} is_elements
+     * @param {number} count
+     * @param {Int32Array | number[]} entity_ids
+     * @param {boolean} has_property_ids
+     * @param {Int32Array | number[]} property_ids
+     */
+    addBlock(is_elements, count, entity_ids, has_property_ids, property_ids) {
+        const val3 = +is_elements;
+        const val4 = +count;
+        const val5 = +has_property_ids;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(property_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmbeamstats_addBlock(this.__wbg_ptr, val3, val4, ptr0, len0, val5, ptr1, len1);
+    }
+    /**
+     * @param {number} id
+     * @param {number} area
+     */
+    addProperty(id, area) {
+        wasm.wasmbeamstats_addProperty(this.__wbg_ptr, id, area);
+    }
+    /**
+     * @returns {number}
+     */
+    blockCount() {
+        const ret = wasm.wasmbeamstats_blockCount(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    cells() {
+        const ret = wasm.wasmbeamstats_cells(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    elementsWithSection() {
+        const ret = wasm.wasmbeamstats_elementsWithSection(this.__wbg_ptr);
+        return ret;
+    }
+    finish() {
+        wasm.wasmbeamstats_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Int32Array | number[]} field_ids
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, field_ids, field_values) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(field_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmbeamstats_new(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmBeamStatsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    radiusMax() {
+        const ret = wasm.wasmbeamstats_radiusMax(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    radiusMin() {
+        const ret = wasm.wasmbeamstats_radiusMin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    withSection() {
+        const ret = wasm.wasmbeamstats_withSection(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmBeamStats.prototype[Symbol.dispose] = WasmBeamStats.prototype.free;
+exports.WasmBeamStats = WasmBeamStats;
+
 class WasmBoundaryFlux {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -1267,6 +1386,78 @@ class WasmCropMesh {
 }
 if (Symbol.dispose) WasmCropMesh.prototype[Symbol.dispose] = WasmCropMesh.prototype.free;
 exports.WasmCropMesh = WasmCropMesh;
+
+class WasmDefaultBeamRadius {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmDefaultBeamRadiusFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmdefaultbeamradius_free(ptr, 0);
+    }
+    /**
+     * @param {number} count
+     * @param {number} stride
+     * @param {Int32Array | number[]} connectivity
+     */
+    addBlock(count, stride, connectivity) {
+        const val2 = +count;
+        const val3 = +stride;
+        const ptr0 = passArray32ToWasm0(connectivity, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasmdefaultbeamradius_addBlock(this.__wbg_ptr, val2, val3, ptr0, len0);
+    }
+    finish() {
+        wasm.wasmdefaultbeamradius_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} node_count
+     * @param {Int32Array | number[]} node_ids
+     * @param {Float32Array | number[]} coords
+     * @param {number} min_x
+     * @param {number} min_y
+     * @param {number} min_z
+     * @param {number} max_x
+     * @param {number} max_y
+     * @param {number} max_z
+     */
+    constructor(node_count, node_ids, coords, min_x, min_y, min_z, max_x, max_y, max_z) {
+        const val3 = +node_count;
+        const val4 = +min_x;
+        const val5 = +min_y;
+        const val6 = +min_z;
+        const val7 = +max_x;
+        const val8 = +max_y;
+        const val9 = +max_z;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(node_ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(coords, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.wasmdefaultbeamradius_new(val3, ptr0, len0, ptr1, len1, val4, val5, val6, val7, val8, val9);
+        this.__wbg_ptr = ret;
+        WasmDefaultBeamRadiusFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    result() {
+        const ret = wasm.wasmdefaultbeamradius_result(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmDefaultBeamRadius.prototype[Symbol.dispose] = WasmDefaultBeamRadius.prototype.free;
+exports.WasmDefaultBeamRadius = WasmDefaultBeamRadius;
 
 class WasmDefaultSphereRadius {
     __destroy_into_raw() {
@@ -10068,6 +10259,9 @@ const WasmApplyDisplacementFinalization = (typeof FinalizationRegistry === 'unde
 const WasmAverageFieldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmaveragefield_free(ptr, 1));
+const WasmBeamStatsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmbeamstats_free(ptr, 1));
 const WasmBoundaryFluxFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmboundaryflux_free(ptr, 1));
@@ -10089,6 +10283,9 @@ const WasmConnectedComponentsFinalization = (typeof FinalizationRegistry === 'un
 const WasmCropMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmcropmesh_free(ptr, 1));
+const WasmDefaultBeamRadiusFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmdefaultbeamradius_free(ptr, 1));
 const WasmDefaultSphereRadiusFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmdefaultsphereradius_free(ptr, 1));

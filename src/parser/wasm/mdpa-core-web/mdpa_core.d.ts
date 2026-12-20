@@ -32,6 +32,21 @@ export class WasmAverageField {
     values(): Float64Array;
 }
 
+export class WasmBeamStats {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(is_elements: boolean, count: number, entity_ids: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addProperty(id: number, area: number): void;
+    blockCount(): number;
+    cells(): number;
+    elementsWithSection(): number;
+    finish(): void;
+    constructor(meta_json: string, field_ids: Int32Array | number[], field_values: Float64Array | number[]);
+    radiusMax(): number;
+    radiusMin(): number;
+    withSection(): number;
+}
+
 export class WasmBoundaryFlux {
     free(): void;
     [Symbol.dispose](): void;
@@ -131,6 +146,15 @@ export class WasmCropMesh {
     partNodeIds(index: number): Int32Array;
     resultJson(): string;
     setConstraints(json: string): void;
+}
+
+export class WasmDefaultBeamRadius {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(count: number, stride: number, connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(node_count: number, node_ids: Int32Array | number[], coords: Float32Array | number[], min_x: number, min_y: number, min_z: number, max_x: number, max_y: number, max_z: number);
+    result(): number;
 }
 
 export class WasmDefaultSphereRadius {
@@ -1225,6 +1249,7 @@ export interface InitOutput {
     readonly __wbg_wasmalequality_free: (a: number, b: number) => void;
     readonly __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
+    readonly __wbg_wasmbeamstats_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
     readonly __wbg_wasmcellinversion_free: (a: number, b: number) => void;
     readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
@@ -1232,6 +1257,7 @@ export interface InitOutput {
     readonly __wbg_wasmconditionfield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
     readonly __wbg_wasmcropmesh_free: (a: number, b: number) => void;
+    readonly __wbg_wasmdefaultbeamradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdefaultsphereradius_free: (a: number, b: number) => void;
     readonly __wbg_wasmdeletesubmodelpart_free: (a: number, b: number) => void;
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
@@ -1324,6 +1350,16 @@ export interface InitOutput {
     readonly wasmaveragefield_ids: (a: number) => any;
     readonly wasmaveragefield_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmaveragefield_values: (a: number) => any;
+    readonly wasmbeamstats_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmbeamstats_addProperty: (a: number, b: number, c: number) => void;
+    readonly wasmbeamstats_blockCount: (a: number) => number;
+    readonly wasmbeamstats_cells: (a: number) => number;
+    readonly wasmbeamstats_elementsWithSection: (a: number) => number;
+    readonly wasmbeamstats_finish: (a: number) => void;
+    readonly wasmbeamstats_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmbeamstats_radiusMax: (a: number) => number;
+    readonly wasmbeamstats_radiusMin: (a: number) => number;
+    readonly wasmbeamstats_withSection: (a: number) => number;
     readonly wasmboundaryflux_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmboundaryflux_errorMessage: (a: number) => [number, number];
     readonly wasmboundaryflux_fieldIds: (a: number) => any;
@@ -1390,6 +1426,10 @@ export interface InitOutput {
     readonly wasmcropmesh_partNodeIds: (a: number, b: number) => any;
     readonly wasmcropmesh_resultJson: (a: number) => [number, number];
     readonly wasmcropmesh_setConstraints: (a: number, b: number, c: number) => void;
+    readonly wasmdefaultbeamradius_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmdefaultbeamradius_finish: (a: number) => void;
+    readonly wasmdefaultbeamradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly wasmdefaultbeamradius_result: (a: number) => number;
     readonly wasmdefaultsphereradius_addBlock: (a: number, b: number, c: number, d: number) => void;
     readonly wasmdefaultsphereradius_finish: (a: number) => void;
     readonly wasmdefaultsphereradius_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;

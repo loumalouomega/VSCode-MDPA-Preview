@@ -36,7 +36,7 @@
  * I-beams.
  */
 
-import { EntityBlock, MdpaModel } from "./types";
+import { EntityBlock, FieldData, MdpaModel } from "./types";
 import { findPropertySet, propertyNumber } from "./propertiesParser";
 
 /** The Kratos variable holding a beam/truss section area. */
@@ -80,17 +80,15 @@ export function beamCellCount(model: MdpaModel): number {
  * undefined), so they skip straight to step 2. That is a fact of the format,
  * not an oversight.
  */
-function sectionAreaResolver(model: MdpaModel): (block: EntityBlock, i: number) => number | undefined {
+function crossAreaScalarField(model: MdpaModel): FieldData | undefined {
   const scalarField = (kind: "Elemental" | "Conditional") =>
     model.fields.find(
       (f) => f.kind === kind && f.variable === CROSS_AREA_VARIABLE && f.components === 1
     );
-  const field = scalarField("Elemental") ?? scalarField("Conditional");
-  const byId = new Map<number, number>();
-  if (field) {
-    for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i]);
-  }
+  return scalarField("Elemental") ?? scalarField("Conditional");
+}
 
+function sectionPropertyAreas(model: MdpaModel): Map<number, number> {
   // Property id -> area, resolved once. A mesh has a handful of Properties and
   // may have millions of cells, so the lookup must not re-walk the sets.
   const areaByProperty = new Map<number, number>();
@@ -98,6 +96,16 @@ function sectionAreaResolver(model: MdpaModel): (block: EntityBlock, i: number) 
     const a = propertyNumber(set, CROSS_AREA_VARIABLE);
     if (a !== undefined) areaByProperty.set(set.id, a);
   }
+  return areaByProperty;
+}
+
+function sectionAreaResolver(model: MdpaModel): (block: EntityBlock, i: number) => number | undefined {
+  const field = crossAreaScalarField(model);
+  const byId = new Map<number, number>();
+  if (field) {
+    for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i]);
+  }
+  const areaByProperty = sectionPropertyAreas(model);
 
   return (block, i) => {
     const pid = block.propertyIds?.[i];
@@ -140,7 +148,25 @@ export interface BeamStats {
  * sphereStats gives: the panel re-renders on every control change and each
  * would otherwise re-walk the blocks and the field.
  */
-export function beamStats(model: MdpaModel): BeamStats {
+export interface BeamStatsKernel {
+  compute(
+    model: MdpaModel,
+    field: FieldData | undefined,
+    propertyAreas: ReadonlyMap<number, number>
+  ): BeamStats;
+}
+
+export function beamStats(model: MdpaModel, kernel?: BeamStatsKernel): BeamStats {
+  if (!kernel) return beamStatsTs(model);
+  return kernel.compute(
+    model,
+    crossAreaScalarField(model),
+    sectionPropertyAreas(model)
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `beamStats`. */
+export function beamStatsTs(model: MdpaModel): BeamStats {
   const blocks = beamBlocks(model);
   const areaOf = sectionAreaResolver(model);
   let cells = 0;
@@ -180,8 +206,8 @@ export function beamStats(model: MdpaModel): BeamStats {
  * three known line meshes in the repo drawing as plain lines: none of them
  * declares a `CROSS_AREA` anywhere.
  */
-export function hasBeamSection(model: MdpaModel): boolean {
-  return beamStats(model).elementsWithSection > 0;
+export function hasBeamSection(model: MdpaModel, kernel?: BeamStatsKernel): boolean {
+  return beamStats(model, kernel).elementsWithSection > 0;
 }
 
 /** Fraction of the median line length used when a mesh declares no section. */
@@ -204,7 +230,35 @@ const DIAGONAL_FRACTION = 0.01;
  * Like defaultSphereRadius, it may **never** return 0, NaN or Infinity — the
  * renderer would draw nothing at all.
  */
-export function defaultBeamRadius(model: MdpaModel): number {
+export interface DefaultBeamRadiusKernel {
+  compute(model: MdpaModel): number;
+}
+
+export function defaultBeamRadius(
+  model: MdpaModel,
+  kernel?: DefaultBeamRadiusKernel
+): number {
+  if (!kernel) return defaultBeamRadiusTs(model);
+  const malformed = model.blocks.some(
+    (b) =>
+      (b.vtkCellType === VTK_LINE || b.vtkCellType === VTK_QUADRATIC_EDGE) &&
+      (!Number.isInteger(b.stride) ||
+        b.stride < 0 ||
+        !b.connectivity ||
+        typeof b.connectivity.subarray !== "function")
+  );
+  if (
+    malformed ||
+    model.nodeCount > model.nodeIds.length ||
+    model.nodeCount * 3 > model.coords.length
+  ) {
+    return defaultBeamRadiusTs(model);
+  }
+  return kernel.compute(model);
+}
+
+/** Pure TypeScript oracle/fallback for `defaultBeamRadius`. */
+export function defaultBeamRadiusTs(model: MdpaModel): number {
   const diag = Math.hypot(
     model.bounds.max[0] - model.bounds.min[0],
     model.bounds.max[1] - model.bounds.min[1],

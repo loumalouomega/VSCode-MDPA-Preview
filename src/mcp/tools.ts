@@ -212,7 +212,7 @@ import {
   definedConstraintIds,
   undefinedConstraintIds,
 } from "../parser/constraintsParser";
-import { beamStats, defaultBeamRadius } from "../parser/beamElements";
+import { beamStats, defaultBeamRadius } from "../parser/beamElementsHost";
 import { beamLocalAxes, sectionRecords, shellCells } from "../parser/render/sections";
 import { findIsolatedNodeIds } from "../parser/isolatedNodes";
 import { CaseState, FieldSpec, JsonValue, MaterialAssignment, ProblemtypeRuntime, ProblemtypeSource } from "../problemtype/types";
