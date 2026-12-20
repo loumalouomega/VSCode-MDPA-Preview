@@ -192,6 +192,15 @@ export class WasmFieldCalc {
     values(): Float64Array;
 }
 
+export class WasmFieldHistogram {
+    free(): void;
+    [Symbol.dispose](): void;
+    counts(): Float64Array;
+    edges(): Float64Array;
+    constructor(meta_json: string, values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmFlowBalance {
     free(): void;
     [Symbol.dispose](): void;

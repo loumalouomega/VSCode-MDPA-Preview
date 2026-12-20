@@ -15,6 +15,7 @@ pub mod display;
 pub mod element_measures;
 pub mod fxhash;
 pub mod field_calc;
+pub mod field_histogram;
 pub mod flow_balance;
 pub mod geom_kernel;
 pub mod iso;

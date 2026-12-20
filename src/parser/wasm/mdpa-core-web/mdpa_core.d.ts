@@ -192,6 +192,15 @@ export class WasmFieldCalc {
     values(): Float64Array;
 }
 
+export class WasmFieldHistogram {
+    free(): void;
+    [Symbol.dispose](): void;
+    counts(): Float64Array;
+    edges(): Float64Array;
+    constructor(meta_json: string, values: Float64Array | number[]);
+    resultJson(): string;
+}
+
 export class WasmFlowBalance {
     free(): void;
     [Symbol.dispose](): void;
@@ -1116,6 +1125,7 @@ export interface InitOutput {
     readonly __wbg_wasmdisplaybuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmelementmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmfieldcalc_free: (a: number, b: number) => void;
+    readonly __wbg_wasmfieldhistogram_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
@@ -1298,6 +1308,10 @@ export interface InitOutput {
     readonly wasmfieldcalc_ids: (a: number) => any;
     readonly wasmfieldcalc_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly wasmfieldcalc_values: (a: number) => any;
+    readonly wasmfieldhistogram_counts: (a: number) => any;
+    readonly wasmfieldhistogram_edges: (a: number) => any;
+    readonly wasmfieldhistogram_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly wasmfieldhistogram_resultJson: (a: number) => [number, number];
     readonly wasmflowbalance_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmflowbalance_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmflowbalance_addPart: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

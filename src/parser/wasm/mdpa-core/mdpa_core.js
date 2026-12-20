@@ -1794,6 +1794,74 @@ class WasmFieldCalc {
 if (Symbol.dispose) WasmFieldCalc.prototype[Symbol.dispose] = WasmFieldCalc.prototype.free;
 exports.WasmFieldCalc = WasmFieldCalc;
 
+class WasmFieldHistogram {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmFieldHistogramFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmfieldhistogram_free(ptr, 0);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    counts() {
+        const ret = wasm.wasmfieldhistogram_counts(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    edges() {
+        const ret = wasm.wasmfieldhistogram_edges(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Float64Array | number[]} values
+     */
+    constructor(meta_json, values) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmfieldhistogram_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmFieldHistogramFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmfieldhistogram_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmFieldHistogram.prototype[Symbol.dispose] = WasmFieldHistogram.prototype.free;
+exports.WasmFieldHistogram = WasmFieldHistogram;
+
 class WasmFlowBalance {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -9108,6 +9176,9 @@ const WasmElementMeasuresFinalization = (typeof FinalizationRegistry === 'undefi
 const WasmFieldCalcFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldcalc_free(ptr, 1));
+const WasmFieldHistogramFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmfieldhistogram_free(ptr, 1));
 const WasmFlowBalanceFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmflowbalance_free(ptr, 1));

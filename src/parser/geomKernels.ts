@@ -206,6 +206,7 @@ import type {
   PlyFailureParams,
 } from "./plyFailure";
 import type { ConditionFieldKernel } from "./fieldManage";
+import type { FieldHistogramKernel } from "./fieldHistogram";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -241,6 +242,7 @@ export type CellInversionCtor = NonNullable<MdpaWasmModule["WasmCellInversion"]>
 export type LimitCheckCtor = NonNullable<MdpaWasmModule["WasmLimitCheck"]>;
 export type PlyFailureCtor = NonNullable<MdpaWasmModule["WasmPlyFailure"]>;
 export type ConditionFieldCtor = NonNullable<MdpaWasmModule["WasmConditionField"]>;
+export type FieldHistogramCtor = NonNullable<MdpaWasmModule["WasmFieldHistogram"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4994,6 +4996,43 @@ export function conditionFieldKernel(Ctor: ConditionFieldCtor): ConditionFieldKe
           values: handle.conditionedValues(),
           stats,
           notes: report.notes,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Field histogram binning on a `WasmFieldHistogram` handle (roadmap item 87 follow-up). */
+export function fieldHistogramKernel(Ctor: FieldHistogramCtor): FieldHistogramKernel {
+  return {
+    compute(field, component, nBins) {
+      const meta = JSON.stringify({
+        rows: field.ids.length,
+        components: field.components,
+        component: typeof component === "number" ? String(component) : "mag",
+        nBins,
+      });
+      const handle = new Ctor(meta, field.values);
+      try {
+        const report = JSON.parse(handle.resultJson()) as {
+          min: number;
+          max: number;
+          total: number;
+          gaps: number;
+        };
+        return {
+          edges: Array.from(handle.edges()),
+          counts: Array.from(handle.counts()),
+          min: report.min,
+          max: report.max,
+          total: report.total,
+          gaps: report.gaps,
         };
       } finally {
         try {

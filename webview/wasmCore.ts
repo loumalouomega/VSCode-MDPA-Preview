@@ -5,9 +5,9 @@
  * refuses, or a call traps — every wrapper below runs the TypeScript path.
  */
 
-import initWasm, { initSync, WasmDisplayBuilder, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
-import { displayKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
-import type { DefectsWalkerCtor, DisplayBuilderCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor } from "../src/parser/geomKernels";
+import initWasm, { initSync, WasmDisplayBuilder, WasmFieldHistogram, WasmGeomMesh, WasmIsoExtractor, WasmLabelPicker, WasmMeshNormals, WasmPartMeasures, WasmSurfaceDefects } from "../src/parser/wasm/mdpa-core-web/mdpa_core";
+import { displayKernel, fieldHistogramKernel, isoKernel, meshNormalsKernel, newGeomMesh, partMeasuresKernel, qualityKernel, sizeKernel, surfaceDefectsWith } from "../src/parser/geomKernels";
+import type { DefectsWalkerCtor, DisplayBuilderCtor, FieldHistogramCtor, GeomMeshCtor, IsoExtractorCtor, MeshNormalsCtor, PartMeasuresCtor } from "../src/parser/geomKernels";
 import { BuildDisplayGeometryOptions, Cell, FieldAttach, PreparedNodes, buildDisplayGeometry } from "../src/parser/render/displayGeometry";
 import { BuiltDisplayGeometry } from "../src/parser/render/types";
 import { FieldData, MdpaModel } from "../src/parser/types";
@@ -18,6 +18,8 @@ import { IsoSurfaceResult, computeIsoSurface } from "../src/parser/isoSurface";
 import { PickScreenLabelsOptions, ScreenLabelPick, TileRect, pickScreenLabels } from "../src/parser/render/labelLayout";
 import { computeMeshNormals, type MeshNormals } from "../src/parser/meshNormals";
 import { computePartMeasures, type MeasureOptions, type PartMeasures } from "../src/parser/partMeasures";
+import { computeFieldHistogram as computeFieldHistogramWithKernel, computeFieldHistogramTs, type FieldHistogram } from "../src/parser/fieldHistogram";
+import type { FieldComponent } from "../src/parser/fieldScalars";
 
 void initWasm; // default export is the async initializer we deliberately do not use
 
@@ -264,5 +266,22 @@ export function computePartMeasuresW(model: MdpaModel, options: MeasureOptions =
   return guarded(
     () => computePartMeasures(model, options, partMeasuresKernel(WasmPartMeasures as unknown as PartMeasuresCtor)),
     () => computePartMeasures(model, options)
+  );
+}
+
+export function computeFieldHistogramW(
+  field: FieldData,
+  component: FieldComponent = "mag",
+  bins = 40
+): FieldHistogram {
+  return guarded(
+    () =>
+      computeFieldHistogramWithKernel(
+        field,
+        component,
+        bins,
+        fieldHistogramKernel(WasmFieldHistogram as unknown as FieldHistogramCtor)
+      ),
+    () => computeFieldHistogramTs(field, component, bins)
   );
 }

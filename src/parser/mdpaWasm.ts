@@ -374,6 +374,13 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmFieldHistogramHandle {
+  resultJson(): string;
+  edges(): Float64Array;
+  counts(): Float64Array;
+  free(): void;
+}
+
 interface WasmConditionFieldHandle {
   conditionedValues(): Float64Array;
   statsValues(): Float64Array;
@@ -1161,6 +1168,11 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Field histogram binning builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldHistogram?: new (
+    metaJson: string,
+    values: Float64Array
+  ) => WasmFieldHistogramHandle;
   /** Field conditioning (clamp/normalize/standardize) builder (roadmap item 87 follow-up); absent in older builds. */
   WasmConditionField?: new (
     metaJson: string,
