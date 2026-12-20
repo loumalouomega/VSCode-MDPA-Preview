@@ -374,6 +374,27 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmTemporalStatsHandle {
+  addFrame(
+    components: number,
+    time: number,
+    weight: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(framesProcessed: number, missingFieldFrames: number): void;
+  resultJson(): string;
+  ids(): Int32Array;
+  minValues(): Float64Array;
+  maxValues(): Float64Array;
+  timeOfMaxValues(): Float64Array;
+  meanValues(): Float64Array;
+  stdValues(): Float64Array;
+  rmsValues(): Float64Array;
+  gapsValues(): Float64Array;
+  free(): void;
+}
+
 interface WasmLoadCaseTargetHandle {
   addSource(ids: Int32Array, values: Float64Array, factor: number): void;
   finish(): void;
@@ -1148,6 +1169,8 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** Streaming temporal field-statistics accumulator (roadmap item 87 follow-up); absent in older builds. */
+  WasmTemporalStats?: new (metaJson: string) => WasmTemporalStatsHandle;
   /** Load-case geometry FNV-1a hash (roadmap item 87 follow-up); absent in older builds. */
   meshGeometryHash?: (
     nodeCount: number,

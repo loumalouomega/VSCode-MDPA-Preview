@@ -119,7 +119,7 @@ import { deriveMeshOffThread, partitionPartsOffThread } from "../parser/derivedR
 import { splitModel } from "../parser/splitComponentsHost";
 import { resolveDerivedTensorForProbe } from "../parser/tensorInvariantsHost";
 import type { CylindricalFrame, TensorInvariant, TensorLayout, TensorShear } from "../parser/tensorInvariants";
-import { temporalStatisticsSeries } from "../parser/fieldSeriesStats";
+import { temporalStatisticsSeries } from "../parser/fieldSeriesStatsHost";
 import {
   parseMeshFile,
   readMeshMetadata,

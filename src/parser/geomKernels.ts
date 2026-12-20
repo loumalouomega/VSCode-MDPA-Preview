@@ -208,6 +208,7 @@ import type {
 import type { ConditionFieldKernel } from "./fieldManage";
 import type { FieldHistogramKernel } from "./fieldHistogram";
 import type { LoadCaseCombineKernel } from "./loadCaseCombine";
+import type { TemporalStatsKernel } from "./fieldSeriesStats";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -246,6 +247,7 @@ export type ConditionFieldCtor = NonNullable<MdpaWasmModule["WasmConditionField"
 export type FieldHistogramCtor = NonNullable<MdpaWasmModule["WasmFieldHistogram"]>;
 export type MeshGeometryHashFn = NonNullable<MdpaWasmModule["meshGeometryHash"]>;
 export type LoadCaseTargetCtor = NonNullable<MdpaWasmModule["WasmLoadCaseTarget"]>;
+export type TemporalStatsCtor = NonNullable<MdpaWasmModule["WasmTemporalStats"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -5096,6 +5098,45 @@ export function loadCaseCombineKernel(
           /* a trapped handle stays borrowed */
         }
       }
+    },
+  };
+}
+
+/** Streaming temporal field-statistics accumulator on a `WasmTemporalStats` handle (roadmap item 87 follow-up). */
+export function temporalStatsKernel(Ctor: TemporalStatsCtor): TemporalStatsKernel {
+  return {
+    open(component) {
+      const meta = JSON.stringify({
+        component: typeof component === "number" ? String(component) : "mag",
+      });
+      const handle = new Ctor(meta);
+      return {
+        addFrame(components, time, weight, ids, values) {
+          handle.addFrame(components, time, weight, ids, values);
+        },
+        finish(framesProcessed, missingFieldFrames) {
+          handle.finish(framesProcessed, missingFieldFrames);
+          const report = JSON.parse(handle.resultJson()) as { gapCount: number };
+          return {
+            ids: handle.ids(),
+            min: handle.minValues(),
+            max: handle.maxValues(),
+            timeOfMax: handle.timeOfMaxValues(),
+            mean: handle.meanValues(),
+            std: handle.stdValues(),
+            rms: handle.rmsValues(),
+            gaps: handle.gapsValues(),
+            gapCount: report.gapCount,
+          };
+        },
+        free() {
+          try {
+            handle.free();
+          } catch {
+            /* a trapped handle stays borrowed */
+          }
+        },
+      };
     },
   };
 }

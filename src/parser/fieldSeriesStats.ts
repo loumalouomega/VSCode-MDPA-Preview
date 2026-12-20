@@ -38,6 +38,34 @@ export interface TemporalStatsResult {
   summary: string;
 }
 
+export interface TemporalStatsArrays {
+  ids: Int32Array;
+  min: Float64Array;
+  max: Float64Array;
+  timeOfMax: Float64Array;
+  mean: Float64Array;
+  std: Float64Array;
+  rms: Float64Array;
+  gaps: Float64Array;
+  gapCount: number;
+}
+
+export interface TemporalStatsSession {
+  addFrame(
+    components: number,
+    time: number,
+    weight: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(framesProcessed: number, missingFieldFrames: number): TemporalStatsArrays;
+  free(): void;
+}
+
+export interface TemporalStatsKernel {
+  open(component: FieldComponent): TemporalStatsSession;
+}
+
 function stepTime(step: SeriesStep, fallbackIndex: number): number {
   const parsed = Number(step.label);
   if (step.label !== "" && Number.isFinite(parsed)) return parsed;
@@ -87,7 +115,32 @@ export async function temporalStatisticsSeries(
   opts: {
     signal?: AbortSignal;
     onProgress?(done: number, total: number, label: string): void;
+  } = {},
+  kernel?: TemporalStatsKernel
+): Promise<TemporalStatsResult> {
+  return runTemporalStatisticsSeries(steps, spec, opts, kernel);
+}
+
+/** Pure TypeScript oracle/fallback for `temporalStatisticsSeries`. */
+export function temporalStatisticsSeriesTs(
+  steps: SeriesStep[],
+  spec: TemporalStatsSpec,
+  opts: {
+    signal?: AbortSignal;
+    onProgress?(done: number, total: number, label: string): void;
   } = {}
+): Promise<TemporalStatsResult> {
+  return runTemporalStatisticsSeries(steps, spec, opts);
+}
+
+async function runTemporalStatisticsSeries(
+  steps: SeriesStep[],
+  spec: TemporalStatsSpec,
+  opts: {
+    signal?: AbortSignal;
+    onProgress?(done: number, total: number, label: string): void;
+  },
+  kernel?: TemporalStatsKernel
 ): Promise<TemporalStatsResult> {
   if (steps.length === 0) throw new Error("No steps in series.");
   const start = Math.max(0, Math.floor(spec.startFrame ?? 0));
@@ -104,87 +157,120 @@ export async function temporalStatisticsSeries(
   let dims: FieldDimensions | undefined;
   let missingFieldFrames = 0;
   let framesProcessed = 0;
+  let kernelArrays: TemporalStatsArrays | undefined;
+  const session = kernel?.open(component);
 
-  for (let f = 0; f < window.length; f++) {
-    if (opts.signal?.aborted) break;
-    const step = window[f];
-    opts.onProgress?.(f, window.length, step.label);
-    const model = await step.load(opts.signal);
-    framesProcessed++;
-    const t = times[f];
-    const w = weights[f];
-    const field = model.fields.find((x) => x.kind === spec.kind && x.variable === spec.variable);
-    if (!field) {
-      missingFieldFrames++;
-      continue;
-    }
-    if (!dims && field.dimensions) dims = field.dimensions;
-
-    for (let i = 0; i < field.ids.length; i++) {
-      const id = field.ids[i];
-      const val = componentScalar(field, i, component);
-      if (!Number.isFinite(val)) continue;
-      let acc = accums.get(id);
-      if (!acc) {
-        acc = {
-          min: val,
-          max: val,
-          timeOfMax: t,
-          wSum: 0,
-          wValSum: 0,
-          wValSqSum: 0,
-          present: 0,
-        };
-        accums.set(id, acc);
-        entityOrder.push(id);
+  try {
+    for (let f = 0; f < window.length; f++) {
+      if (opts.signal?.aborted) break;
+      const step = window[f];
+      opts.onProgress?.(f, window.length, step.label);
+      const model = await step.load(opts.signal);
+      framesProcessed++;
+      const t = times[f];
+      const w = weights[f];
+      const field = model.fields.find((x) => x.kind === spec.kind && x.variable === spec.variable);
+      if (!field) {
+        missingFieldFrames++;
+        continue;
       }
-      if (val < acc.min) acc.min = val;
-      if (val > acc.max) {
-        acc.max = val;
-        acc.timeOfMax = t;
+      if (!dims && field.dimensions) dims = field.dimensions;
+      if (session) {
+        session.addFrame(field.components, t, w, field.ids, field.values);
+      } else {
+        for (let i = 0; i < field.ids.length; i++) {
+          const id = field.ids[i];
+          const val = componentScalar(field, i, component);
+          if (!Number.isFinite(val)) continue;
+          let acc = accums.get(id);
+          if (!acc) {
+            acc = {
+              min: val,
+              max: val,
+              timeOfMax: t,
+              wSum: 0,
+              wValSum: 0,
+              wValSqSum: 0,
+              present: 0,
+            };
+            accums.set(id, acc);
+            entityOrder.push(id);
+          }
+          if (val < acc.min) acc.min = val;
+          if (val > acc.max) {
+            acc.max = val;
+            acc.timeOfMax = t;
+          }
+          acc.wSum += w;
+          acc.wValSum += w * val;
+          acc.wValSqSum += w * val * val;
+          acc.present++;
+        }
       }
-      acc.wSum += w;
-      acc.wValSum += w * val;
-      acc.wValSqSum += w * val * val;
-      acc.present++;
     }
+    opts.onProgress?.(framesProcessed, window.length, window[framesProcessed - 1]?.label ?? "");
+    if (session) {
+      kernelArrays = session.finish(framesProcessed, missingFieldFrames);
+    }
+  } finally {
+    session?.free();
   }
-  opts.onProgress?.(framesProcessed, window.length, window[framesProcessed - 1]?.label ?? "");
 
-  const n = entityOrder.length;
-  const ids = Int32Array.from(entityOrder);
-  const minArr = new Float64Array(n);
-  const maxArr = new Float64Array(n);
-  const timeOfMaxArr = new Float64Array(n);
-  const meanArr = new Float64Array(n);
-  const stdArr = new Float64Array(n);
-  const rmsArr = new Float64Array(n);
-  const gapsArr = new Float64Array(n);
+  let ids: Int32Array;
+  let minArr: Float64Array;
+  let maxArr: Float64Array;
+  let timeOfMaxArr: Float64Array;
+  let meanArr: Float64Array;
+  let stdArr: Float64Array;
+  let rmsArr: Float64Array;
+  let gapsArr: Float64Array;
+  let totalGaps: number;
 
-  let totalGaps = missingFieldFrames * n;
-  for (let i = 0; i < n; i++) {
-    const acc = accums.get(entityOrder[i])!;
-    const entityGaps = Math.max(0, framesProcessed - acc.present);
-    totalGaps += Math.max(0, framesProcessed - missingFieldFrames - acc.present);
-    gapsArr[i] = entityGaps;
-    if (acc.present === 0 || !(acc.wSum > 0)) {
-      minArr[i] = NaN;
-      maxArr[i] = NaN;
-      timeOfMaxArr[i] = NaN;
-      meanArr[i] = NaN;
-      stdArr[i] = NaN;
-      rmsArr[i] = NaN;
-      continue;
+  if (kernelArrays) {
+    ids = kernelArrays.ids;
+    minArr = kernelArrays.min;
+    maxArr = kernelArrays.max;
+    timeOfMaxArr = kernelArrays.timeOfMax;
+    meanArr = kernelArrays.mean;
+    stdArr = kernelArrays.std;
+    rmsArr = kernelArrays.rms;
+    gapsArr = kernelArrays.gaps;
+    totalGaps = kernelArrays.gapCount;
+  } else {
+    const n = entityOrder.length;
+    ids = Int32Array.from(entityOrder);
+    minArr = new Float64Array(n);
+    maxArr = new Float64Array(n);
+    timeOfMaxArr = new Float64Array(n);
+    meanArr = new Float64Array(n);
+    stdArr = new Float64Array(n);
+    rmsArr = new Float64Array(n);
+    gapsArr = new Float64Array(n);
+    totalGaps = missingFieldFrames * n;
+    for (let i = 0; i < n; i++) {
+      const acc = accums.get(entityOrder[i])!;
+      const entityGaps = Math.max(0, framesProcessed - acc.present);
+      totalGaps += Math.max(0, framesProcessed - missingFieldFrames - acc.present);
+      gapsArr[i] = entityGaps;
+      if (acc.present === 0 || !(acc.wSum > 0)) {
+        minArr[i] = NaN;
+        maxArr[i] = NaN;
+        timeOfMaxArr[i] = NaN;
+        meanArr[i] = NaN;
+        stdArr[i] = NaN;
+        rmsArr[i] = NaN;
+        continue;
+      }
+      const mean = acc.wValSum / acc.wSum;
+      const meanSq = acc.wValSqSum / acc.wSum;
+      const variance = Math.max(0, meanSq - mean * mean);
+      minArr[i] = acc.min;
+      maxArr[i] = acc.max;
+      timeOfMaxArr[i] = acc.timeOfMax;
+      meanArr[i] = mean;
+      stdArr[i] = Math.sqrt(variance);
+      rmsArr[i] = Math.sqrt(Math.max(0, meanSq));
     }
-    const mean = acc.wValSum / acc.wSum;
-    const meanSq = acc.wValSqSum / acc.wSum;
-    const variance = Math.max(0, meanSq - mean * mean);
-    minArr[i] = acc.min;
-    maxArr[i] = acc.max;
-    timeOfMaxArr[i] = acc.timeOfMax;
-    meanArr[i] = mean;
-    stdArr[i] = Math.sqrt(variance);
-    rmsArr[i] = Math.sqrt(Math.max(0, meanSq));
   }
 
   const prefix = spec.prefix ?? `${spec.variable}_`;

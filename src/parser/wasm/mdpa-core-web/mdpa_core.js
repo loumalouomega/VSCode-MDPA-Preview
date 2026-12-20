@@ -8331,6 +8331,136 @@ export class WasmSurfaceTris {
 }
 if (Symbol.dispose) WasmSurfaceTris.prototype[Symbol.dispose] = WasmSurfaceTris.prototype.free;
 
+export class WasmTemporalStats {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmTemporalStatsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmtemporalstats_free(ptr, 0);
+    }
+    /**
+     * @param {number} components
+     * @param {number} time
+     * @param {number} weight
+     * @param {Int32Array | number[]} ids
+     * @param {Float64Array | number[]} values
+     */
+    addFrame(components, time, weight, ids, values) {
+        const val3 = +components;
+        const val4 = +time;
+        const val5 = +weight;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray32ToWasm0(ids, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        wasm.wasmtemporalstats_addFrame(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {number} frames_processed
+     * @param {number} missing_field_frames
+     */
+    finish(frames_processed, missing_field_frames) {
+        wasm.wasmtemporalstats_finish(this.__wbg_ptr, frames_processed, missing_field_frames);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    gapsValues() {
+        const ret = wasm.wasmtemporalstats_gapsValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Int32Array}
+     */
+    ids() {
+        const ret = wasm.wasmtemporalstats_ids(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    maxValues() {
+        const ret = wasm.wasmtemporalstats_maxValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    meanValues() {
+        const ret = wasm.wasmtemporalstats_meanValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    minValues() {
+        const ret = wasm.wasmtemporalstats_minValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     */
+    constructor(meta_json) {
+        const ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmtemporalstats_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmTemporalStatsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {string}
+     */
+    resultJson() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmtemporalstats_resultJson(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    rmsValues() {
+        const ret = wasm.wasmtemporalstats_rmsValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    stdValues() {
+        const ret = wasm.wasmtemporalstats_stdValues(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    timeOfMaxValues() {
+        const ret = wasm.wasmtemporalstats_timeOfMaxValues(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmTemporalStats.prototype[Symbol.dispose] = WasmTemporalStats.prototype.free;
+
 export class WasmTensorInvariants {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
@@ -9373,6 +9503,9 @@ const WasmSurfaceDefectsFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmSurfaceTrisFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsurfacetris_free(ptr, 1));
+const WasmTemporalStatsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmtemporalstats_free(ptr, 1));
 const WasmTensorInvariantsFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmtensorinvariants_free(ptr, 1));

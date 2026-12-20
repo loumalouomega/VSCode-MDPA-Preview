@@ -1000,6 +1000,23 @@ export class WasmSurfaceTris {
     constructor(node_ids: Int32Array | number[]);
 }
 
+export class WasmTemporalStats {
+    free(): void;
+    [Symbol.dispose](): void;
+    addFrame(components: number, time: number, weight: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    finish(frames_processed: number, missing_field_frames: number): void;
+    gapsValues(): Float64Array;
+    ids(): Int32Array;
+    maxValues(): Float64Array;
+    meanValues(): Float64Array;
+    minValues(): Float64Array;
+    constructor(meta_json: string);
+    resultJson(): string;
+    rmsValues(): Float64Array;
+    stdValues(): Float64Array;
+    timeOfMaxValues(): Float64Array;
+}
+
 export class WasmTensorInvariants {
     free(): void;
     [Symbol.dispose](): void;

@@ -1000,6 +1000,23 @@ export class WasmSurfaceTris {
     constructor(node_ids: Int32Array | number[]);
 }
 
+export class WasmTemporalStats {
+    free(): void;
+    [Symbol.dispose](): void;
+    addFrame(components: number, time: number, weight: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    finish(frames_processed: number, missing_field_frames: number): void;
+    gapsValues(): Float64Array;
+    ids(): Int32Array;
+    maxValues(): Float64Array;
+    meanValues(): Float64Array;
+    minValues(): Float64Array;
+    constructor(meta_json: string);
+    resultJson(): string;
+    rmsValues(): Float64Array;
+    stdValues(): Float64Array;
+    timeOfMaxValues(): Float64Array;
+}
+
 export class WasmTensorInvariants {
     free(): void;
     [Symbol.dispose](): void;
@@ -1191,6 +1208,7 @@ export interface InitOutput {
     readonly __wbg_wasmstresslinearization_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtemporalstats_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformcoords_free: (a: number, b: number) => void;
     readonly __wbg_wasmtransformfield_free: (a: number, b: number) => void;
@@ -1790,6 +1808,18 @@ export interface InitOutput {
     readonly wasmsurfacetris_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmsurfacetris_finish: (a: number, b: number) => any;
     readonly wasmsurfacetris_new: (a: number, b: number) => number;
+    readonly wasmtemporalstats_addFrame: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmtemporalstats_finish: (a: number, b: number, c: number) => void;
+    readonly wasmtemporalstats_gapsValues: (a: number) => any;
+    readonly wasmtemporalstats_ids: (a: number) => any;
+    readonly wasmtemporalstats_maxValues: (a: number) => any;
+    readonly wasmtemporalstats_meanValues: (a: number) => any;
+    readonly wasmtemporalstats_minValues: (a: number) => any;
+    readonly wasmtemporalstats_new: (a: number, b: number) => [number, number, number];
+    readonly wasmtemporalstats_resultJson: (a: number) => [number, number];
+    readonly wasmtemporalstats_rmsValues: (a: number) => any;
+    readonly wasmtemporalstats_stdValues: (a: number) => any;
+    readonly wasmtemporalstats_timeOfMaxValues: (a: number) => any;
     readonly wasmtensorinvariants_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmtensorinvariants_cylindricalBuffer: (a: number) => any;
     readonly wasmtensorinvariants_finish: (a: number) => [number, number];
