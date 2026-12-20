@@ -1552,6 +1552,7 @@
     "bench:apply-displacement-wasm": "node scripts/bench/apply-displacement-wasm-bench.mjs",
     "bench:cell-inversion-wasm": "node scripts/bench/cell-inversion-wasm-bench.mjs",
     "bench:limit-check-wasm": "node scripts/bench/limit-check-wasm-bench.mjs",
+    "bench:ply-failure-wasm": "node scripts/bench/ply-failure-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
     "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",
     "bench:remesh-rebuild-wasm": "node scripts/bench/remesh-rebuild-wasm-bench.mjs",

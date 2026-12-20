@@ -374,6 +374,14 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmPlyFailureHandle {
+  finish(): void;
+  maxValues(ply: number): Float64Array;
+  twaiwuValues(ply: number): Float64Array;
+  reserveValues(ply: number): Float64Array;
+  free(): void;
+}
+
 interface WasmLimitCheckHandle {
   addSmpAllowable(
     allow: number,
@@ -1146,6 +1154,11 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Per-ply composite failure index builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPlyFailure?: new (
+    metaJson: string,
+    fieldValues: Float64Array
+  ) => WasmPlyFailureHandle;
   /** Safety-factor / utilisation stress-check builder (roadmap item 87 follow-up); absent in older builds. */
   WasmLimitCheck?: new (
     metaJson: string,

@@ -20,7 +20,7 @@ import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
 import { applyDisplacementModel } from "./applyDisplacementHost";
 import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheckHost";
-import { plyFailureModel } from "./plyFailure";
+import { plyFailureModel } from "./plyFailureHost";
 import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformFieldHost";
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";

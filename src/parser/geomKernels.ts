@@ -201,6 +201,10 @@ import type {
   LimitCheckKernel,
   LimitCheckParams,
 } from "./limitCheck";
+import type {
+  PlyFailureKernel,
+  PlyFailureParams,
+} from "./plyFailure";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -234,6 +238,7 @@ export type TransformFieldCtor = NonNullable<MdpaWasmModule["WasmTransformField"
 export type ApplyDisplacementCtor = NonNullable<MdpaWasmModule["WasmApplyDisplacement"]>;
 export type CellInversionCtor = NonNullable<MdpaWasmModule["WasmCellInversion"]>;
 export type LimitCheckCtor = NonNullable<MdpaWasmModule["WasmLimitCheck"]>;
+export type PlyFailureCtor = NonNullable<MdpaWasmModule["WasmPlyFailure"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4875,6 +4880,69 @@ export function limitCheckKernel(Ctor: LimitCheckCtor): LimitCheckKernel {
           ...(report.maxUtilisation !== null
             ? { maxUtilisation: report.maxUtilisation }
             : {}),
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Per-ply composite failure indices on a `WasmPlyFailure` handle (roadmap item 87 follow-up). */
+export function plyFailureKernel(Ctor: PlyFailureCtor): PlyFailureKernel {
+  return {
+    compute(model, field, params: PlyFailureParams, resolved) {
+      let layoutKind = 0;
+      let indices = [-1, -1, -1, -1, -1, -1];
+      if (params.layout === "full3x3") {
+        layoutKind = 1;
+        indices = [0, 4, 8, 1, 5, 2];
+      } else if (params.layout === "full2x2") {
+        layoutKind = 2;
+        indices = [0, 3, -1, 1, -1, -1];
+      } else if (typeof params.layout === "object") {
+        const ix = layoutIndices(params.layout);
+        indices = [
+          ix.xx ?? -1,
+          ix.yy ?? -1,
+          ix.zz ?? -1,
+          ix.xy ?? -1,
+          ix.yz ?? -1,
+          ix.xz ?? -1,
+        ];
+      }
+      const plies = params.angles.map((angle, k) => {
+        const th = (angle * Math.PI) / 180;
+        const st = params.strengths[k];
+        return {
+          c: Math.cos(th),
+          s: Math.sin(th),
+          Xt: st.Xt,
+          Xc: st.Xc,
+          Yt: st.Yt,
+          Yc: st.Yc,
+          S: st.S,
+        };
+      });
+      const meta = {
+        components: field.components,
+        layoutKind,
+        indices,
+        shear: resolved.shear === "engineering" ? 0.5 : 1.0,
+        rowCount: field.ids.length,
+        plies,
+      };
+      const handle = new Ctor(JSON.stringify(meta), field.values);
+      try {
+        handle.finish();
+        return {
+          max: params.angles.map((_, k) => handle.maxValues(k)),
+          tw: params.angles.map((_, k) => handle.twaiwuValues(k)),
+          rf: params.angles.map((_, k) => handle.reserveValues(k)),
         };
       } finally {
         try {

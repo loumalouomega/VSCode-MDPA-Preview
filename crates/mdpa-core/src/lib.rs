@@ -50,6 +50,7 @@ pub mod num_fmt;
 pub mod particle_trace;
 pub mod parser;
 pub mod plane_cut;
+pub mod ply_failure;
 pub mod polyhedron_decompose;
 pub mod predicted_compare;
 pub mod part_measures;

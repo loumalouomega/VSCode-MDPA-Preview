@@ -589,6 +589,16 @@ export class WasmPlaneCut {
     polys(): Uint32Array;
 }
 
+export class WasmPlyFailure {
+    free(): void;
+    [Symbol.dispose](): void;
+    finish(): void;
+    maxValues(ply: number): Float64Array;
+    constructor(meta_json: string, field_values: Float64Array | number[]);
+    reserveValues(ply: number): Float64Array;
+    twaiwuValues(ply: number): Float64Array;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -1120,6 +1130,7 @@ export interface InitOutput {
     readonly __wbg_wasmparticletracer_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartmeasures_free: (a: number, b: number) => void;
     readonly __wbg_wasmplanecut_free: (a: number, b: number) => void;
+    readonly __wbg_wasmplyfailure_free: (a: number, b: number) => void;
     readonly __wbg_wasmplyresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmpolyhedrondecompose_free: (a: number, b: number) => void;
     readonly __wbg_wasmpredictioncompare_free: (a: number, b: number) => void;
@@ -1495,6 +1506,11 @@ export interface InitOutput {
     readonly wasmplanecut_points: (a: number) => any;
     readonly wasmplanecut_polyCount: (a: number) => number;
     readonly wasmplanecut_polys: (a: number) => any;
+    readonly wasmplyfailure_finish: (a: number) => void;
+    readonly wasmplyfailure_maxValues: (a: number, b: number) => any;
+    readonly wasmplyfailure_new: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly wasmplyfailure_reserveValues: (a: number, b: number) => any;
+    readonly wasmplyfailure_twaiwuValues: (a: number, b: number) => any;
     readonly wasmplyresult_blockConnectivity: (a: number, b: number) => any;
     readonly wasmplyresult_blockEntityIds: (a: number, b: number) => any;
     readonly wasmplyresult_coords: (a: number) => any;

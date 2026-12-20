@@ -4801,6 +4801,71 @@ export class WasmPlaneCut {
 }
 if (Symbol.dispose) WasmPlaneCut.prototype[Symbol.dispose] = WasmPlaneCut.prototype.free;
 
+export class WasmPlyFailure {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPlyFailureFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmplyfailure_free(ptr, 0);
+    }
+    finish() {
+        wasm.wasmplyfailure_finish(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} ply
+     * @returns {Float64Array}
+     */
+    maxValues(ply) {
+        const ret = wasm.wasmplyfailure_maxValues(this.__wbg_ptr, ply);
+        return ret;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {Float64Array | number[]} field_values
+     */
+    constructor(meta_json, field_values) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(field_values, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmplyfailure_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmPlyFailureFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} ply
+     * @returns {Float64Array}
+     */
+    reserveValues(ply) {
+        const ret = wasm.wasmplyfailure_reserveValues(this.__wbg_ptr, ply);
+        return ret;
+    }
+    /**
+     * @param {number} ply
+     * @returns {Float64Array}
+     */
+    twaiwuValues(ply) {
+        const ret = wasm.wasmplyfailure_twaiwuValues(this.__wbg_ptr, ply);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmPlyFailure.prototype[Symbol.dispose] = WasmPlyFailure.prototype.free;
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
@@ -8971,6 +9036,9 @@ const WasmParticleTracerFinalization = (typeof FinalizationRegistry === 'undefin
 const WasmPlaneCutFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmplanecut_free(ptr, 1));
+const WasmPlyFailureFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmplyfailure_free(ptr, 1));
 const WasmPlyResultFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmplyresult_free(ptr, 1));

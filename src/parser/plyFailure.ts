@@ -54,7 +54,107 @@ function resolveField(model: MdpaModel, variable: string, kind?: FieldBlockKind)
   return { field: matches[0] };
 }
 
+export interface PlyFailureKernel {
+  compute(
+    model: MdpaModel,
+    field: FieldData,
+    params: PlyFailureParams,
+    resolved: { shear: TensorShear }
+  ): {
+    max: Float64Array[];
+    tw: Float64Array[];
+    rf: Float64Array[];
+  };
+}
+
 export function plyFailureModel(
+  model: MdpaModel,
+  params: PlyFailureParams,
+  kernel?: PlyFailureKernel
+): { model: MdpaModel; result: PlyFailureResult } | { problem: string } {
+  if (!kernel) return plyFailureModelTs(model, params);
+  if (!params.variable) return { problem: "plyFailure needs a stress field variable name." };
+  const tErr = validateTensorSpec({
+    layout: params.layout,
+    invariant: "vonMises",
+    ...(params.shear ? { shear: params.shear } : {}),
+  });
+  if (tErr) return { problem: tErr };
+  if (
+    !Array.isArray(params.angles) ||
+    params.angles.length === 0 ||
+    !params.angles.every((a) => Number.isFinite(a))
+  ) {
+    return { problem: "plyFailure needs at least one finite ply angle (degrees)." };
+  }
+  if (!Array.isArray(params.strengths) || params.strengths.length !== params.angles.length) {
+    return {
+      problem: `plyFailure needs one strength set per ply (${params.angles.length} angle(s) given, ${params.strengths?.length ?? 0} strength set(s)).`,
+    };
+  }
+  for (let k = 0; k < params.strengths.length; k++) {
+    const s = params.strengths[k];
+    for (const key of ["Xt", "Xc", "Yt", "Yc", "S"] as const) {
+      if (!(s[key] > 0) || !Number.isFinite(s[key])) {
+        return {
+          problem: `Ply ${k + 1}: strength ${key} must be a positive finite number (strengths are always supplied, never inferred).`,
+        };
+      }
+    }
+  }
+  const resolved = resolveField(model, params.variable, params.kind);
+  if ("problem" in resolved) return resolved;
+  const field = resolved.field;
+  const prefix = (params.prefix?.trim() || "PLY").replace(/[^A-Za-z0-9_]/g, "_");
+  const shear: TensorShear = params.shear ?? "tensor";
+  const vals = kernel.compute(model, field, params, { shear });
+  const outputs: string[] = [];
+  const fresh: FieldData[] = [];
+  params.angles.forEach((_, k) => {
+    const mk = (suffix: string, values: Float64Array): void => {
+      const variable = `${prefix}_${suffix}_${k + 1}`;
+      outputs.push(variable);
+      fresh.push({
+        kind: field.kind,
+        variable,
+        components: 1,
+        numericType: "float",
+        ...(field.dimensions
+          ? {
+              dimensions: {
+                exponents: DIMENSIONLESS.slice(),
+                ...(field.dimensions.reference
+                  ? { reference: field.dimensions.reference }
+                  : {}),
+              },
+            }
+          : {}),
+        provenance: `plyFailure(${field.variable}, ply ${k + 1} angle=${params.angles[k]}°)`,
+        ids: new Int32Array(field.ids),
+        values,
+      });
+    };
+    mk("MAX", vals.max[k]);
+    mk("TSAIWU", vals.tw[k]);
+    mk("RESERVE", vals.rf[k]);
+  });
+  const replaced = new Set(outputs);
+  const fields = [
+    ...model.fields.filter(
+      (f) => !(f.kind === field.kind && replaced.has(f.variable))
+    ),
+    ...fresh,
+  ];
+  return {
+    model: { ...model, fields },
+    result: {
+      outputs,
+      summary: `Wrote ${outputs.length} ply-failure field(s) (${params.angles.length} plies) from "${field.variable}".`,
+    },
+  };
+}
+
+export function plyFailureModelTs(
   model: MdpaModel,
   params: PlyFailureParams
 ): { model: MdpaModel; result: PlyFailureResult } | { problem: string } {

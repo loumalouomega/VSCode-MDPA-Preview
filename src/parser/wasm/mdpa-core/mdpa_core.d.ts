@@ -589,6 +589,16 @@ export class WasmPlaneCut {
     polys(): Uint32Array;
 }
 
+export class WasmPlyFailure {
+    free(): void;
+    [Symbol.dispose](): void;
+    finish(): void;
+    maxValues(ply: number): Float64Array;
+    constructor(meta_json: string, field_values: Float64Array | number[]);
+    reserveValues(ply: number): Float64Array;
+    twaiwuValues(ply: number): Float64Array;
+}
+
 /**
  * PLY parse result (roadmap item 87, PLY phase).
  */
