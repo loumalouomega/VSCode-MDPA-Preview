@@ -2198,6 +2198,7 @@ export async function parseMdpaFileWasm(
   if (signal?.aborted) throw new Error("cancelled");
 
   const stat = await fs.promises.stat(fsPath);
+  if (signal?.aborted) throw new Error("cancelled");
   const totalBytes = stat.size;
   const partial = options?.partial?.onPartial ? options.partial : undefined;
   const partialFractions = [...(partial?.fractions ?? PARTIAL_PARSE_FRACTIONS)]
@@ -2212,6 +2213,7 @@ export async function parseMdpaFileWasm(
     let bytesRead = 0;
     let lastProgressBytes = 0;
     let settled = false;
+    let aborting = false;
     let freed = false;
 
     const freeParser = (): void => {
@@ -2223,18 +2225,31 @@ export async function parseMdpaFileWasm(
 
     const stream = fs.createReadStream(fsPath, { highWaterMark: 256 * 1024 });
 
-    const onAbort = (): void => {
-      if (!settled) {
+    // Wait for the read descriptor to close before settling a failure so a
+    // caller's finally block can delete the file (Windows keeps the directory
+    // entry delete-pending until the handle is released).
+    const failAfterClose = (err: Error): void => {
+      const settle = (): void => {
+        if (settled) return;
         settled = true;
-        signal?.removeEventListener("abort", onAbort);
-        stream.destroy(new Error("cancelled"));
-        freeParser();
-        reject(new Error("cancelled"));
-      }
+        reject(err);
+      };
+      stream.destroy();
+      if (stream.closed) settle();
+      else stream.once("close", settle);
+    };
+
+    const onAbort = (): void => {
+      if (settled || aborting) return;
+      aborting = true;
+      signal?.removeEventListener("abort", onAbort);
+      freeParser();
+      failAfterClose(new Error("cancelled"));
     };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
 
     stream.on("data", (chunk: Buffer | string) => {
+      if (settled || aborting) return;
       if (signal?.aborted) {
         onAbort();
         return;
@@ -2244,12 +2259,11 @@ export async function parseMdpaFileWasm(
         parser.feedChunk(buf);
       } catch (err) {
         // A throw here would escape the stream as an uncaught exception.
-        if (settled) return;
-        settled = true;
+        if (settled || aborting) return;
+        aborting = true;
         signal?.removeEventListener("abort", onAbort);
-        stream.destroy();
         freeParser();
-        reject(err);
+        failAfterClose(err instanceof Error ? err : new Error(String(err)));
         return;
       }
       bytesRead += buf.length;
@@ -2296,12 +2310,12 @@ export async function parseMdpaFileWasm(
     });
 
     stream.on("end", () => {
-      if (settled) return;
+      if (settled || aborting) return;
       signal?.removeEventListener("abort", onAbort);
       if (signal?.aborted) {
-        settled = true;
+        aborting = true;
         freeParser();
-        reject(new Error("cancelled"));
+        failAfterClose(new Error("cancelled"));
         return;
       }
       if (onProgress) {
@@ -2313,9 +2327,9 @@ export async function parseMdpaFileWasm(
         freeParser();
         model = hydrateModel(handle);
       } catch (err) {
-        settled = true;
+        aborting = true;
         freeParser();
-        reject(err);
+        failAfterClose(err instanceof Error ? err : new Error(String(err)));
         return;
       }
       const done = (): void => {
@@ -2328,11 +2342,11 @@ export async function parseMdpaFileWasm(
     });
 
     stream.on("error", (err) => {
-      if (settled) return;
-      settled = true;
+      if (settled || aborting) return;
+      aborting = true;
       signal?.removeEventListener("abort", onAbort);
       freeParser();
-      reject(err);
+      failAfterClose(err instanceof Error ? err : new Error(String(err)));
     });
   });
 }
