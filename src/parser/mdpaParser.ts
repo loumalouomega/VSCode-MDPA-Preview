@@ -786,19 +786,31 @@ export async function parseMdpaFileTs(
     let lineCount = 0;
     let bytesProcessed = 0;
     let settled = false;
+    let aborting = false;
 
     const stream = fs.createReadStream(fsPath, { encoding: "utf8" });
     const onAbort = (): void => {
-      if (!settled) {
+      if (settled || aborting) return;
+      aborting = true;
+      signal?.removeEventListener("abort", onAbort);
+      try {
+        rl.close();
+      } catch {
+        /* already closing */
+      }
+      stream.destroy();
+      const rejectCancelled = (): void => {
+        if (settled) return;
         settled = true;
-        signal?.removeEventListener("abort", onAbort);
-        stream.destroy(new Error("cancelled"));
-        try {
-          rl.close();
-        } catch {
-          /* already closing */
-        }
         reject(new Error("cancelled"));
+      };
+      if (stream.closed) {
+        rejectCancelled();
+      } else {
+        // Wait for the read descriptor to close before rejecting so a caller's
+        // finally block can delete the file (Windows keeps the directory entry
+        // delete-pending until the handle is released).
+        stream.once("close", rejectCancelled);
       }
     };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
@@ -843,7 +855,7 @@ export async function parseMdpaFileTs(
     });
 
     rl.on("close", () => {
-      if (settled) return;
+      if (settled || aborting) return;
       signal?.removeEventListener("abort", onAbort);
       if (signal?.aborted) {
         settled = true;
@@ -876,13 +888,13 @@ export async function parseMdpaFileTs(
     });
 
     rl.on("error", (err) => {
-      if (settled) return;
+      if (settled || aborting) return;
       settled = true;
       signal?.removeEventListener("abort", onAbort);
       reject(err);
     });
     stream.on("error", (err) => {
-      if (settled) return;
+      if (settled || aborting) return;
       settled = true;
       signal?.removeEventListener("abort", onAbort);
       reject(err);
