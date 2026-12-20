@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
 export const __wbg_wasmaveragefield_free: (a: number, b: number) => void;
 export const __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
 export const __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
@@ -70,6 +71,12 @@ export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
+export const wasmapplydisplacement_boundsMax: (a: number) => any;
+export const wasmapplydisplacement_boundsMin: (a: number) => any;
+export const wasmapplydisplacement_coords: (a: number) => any;
+export const wasmapplydisplacement_finish: (a: number) => void;
+export const wasmapplydisplacement_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+export const wasmapplydisplacement_resultJson: (a: number) => [number, number];
 export const wasmaveragefield_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
 export const wasmaveragefield_finish: (a: number) => void;
 export const wasmaveragefield_ids: (a: number) => any;

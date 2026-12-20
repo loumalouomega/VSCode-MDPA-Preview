@@ -374,6 +374,15 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmApplyDisplacementHandle {
+  finish(): void;
+  resultJson(): string;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  free(): void;
+}
+
 interface WasmTransformFieldHandle {
   setField(ids: Int32Array, values: Float64Array): void;
   addBlock(
@@ -1100,6 +1109,15 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Nodal displacement application builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmApplyDisplacement?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    scale: number
+  ) => WasmApplyDisplacementHandle;
   /** Vector/tensor field frame-transform builder (roadmap item 87 follow-up); absent in older builds. */
   WasmTransformField?: new (
     metaJson: string,

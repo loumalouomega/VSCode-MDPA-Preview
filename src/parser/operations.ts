@@ -18,7 +18,7 @@ import { removeOrphanNodes } from "./removeOrphanNodesHost";
 import { mergeNodes } from "./mergeNodesHost";
 import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
-import { applyDisplacementModel } from "./applyDisplacement";
+import { applyDisplacementModel } from "./applyDisplacementHost";
 import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
 import { plyFailureModel } from "./plyFailure";
 import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformFieldHost";

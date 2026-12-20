@@ -5,6 +5,7 @@ pub mod collapse_slivers;
 pub mod compare_field;
 pub mod crop_mesh;
 pub mod average_field;
+pub mod apply_displacement;
 pub mod boundary_flux;
 pub mod components;
 pub mod constraints;

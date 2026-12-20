@@ -1,6 +1,17 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmApplyDisplacement {
+    free(): void;
+    [Symbol.dispose](): void;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    coords(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], scale: number);
+    resultJson(): string;
+}
+
 export class WasmAverageField {
     free(): void;
     [Symbol.dispose](): void;
@@ -1052,6 +1063,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
     readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
@@ -1121,6 +1133,12 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmapplydisplacement_boundsMax: (a: number) => any;
+    readonly wasmapplydisplacement_boundsMin: (a: number) => any;
+    readonly wasmapplydisplacement_coords: (a: number) => any;
+    readonly wasmapplydisplacement_finish: (a: number) => void;
+    readonly wasmapplydisplacement_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+    readonly wasmapplydisplacement_resultJson: (a: number) => [number, number];
     readonly wasmaveragefield_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmaveragefield_finish: (a: number) => void;
     readonly wasmaveragefield_ids: (a: number) => any;

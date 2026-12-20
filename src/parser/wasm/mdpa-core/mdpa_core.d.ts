@@ -1,6 +1,17 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmApplyDisplacement {
+    free(): void;
+    [Symbol.dispose](): void;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    coords(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], field_ids: Int32Array | number[], field_values: Float64Array | number[], scale: number);
+    resultJson(): string;
+}
+
 export class WasmAverageField {
     free(): void;
     [Symbol.dispose](): void;

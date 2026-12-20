@@ -189,6 +189,10 @@ import type {
   TransformFieldKernel,
   TransformFieldParams,
 } from "./transformField";
+import type {
+  ApplyDisplacementKernel,
+  ApplyDisplacementParams,
+} from "./applyDisplacement";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -219,6 +223,7 @@ export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubMo
 export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
 export type TransformFieldCtor = NonNullable<MdpaWasmModule["WasmTransformField"]>;
+export type ApplyDisplacementCtor = NonNullable<MdpaWasmModule["WasmApplyDisplacement"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4637,6 +4642,49 @@ export function transformFieldKernel(Ctor: TransformFieldCtor): TransformFieldKe
           values: handle.values(),
           transformed: report.transformed,
           gaps: report.gaps,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Nodal displacement + bounds pass on a `WasmApplyDisplacement` handle (roadmap item 87 follow-up). */
+export function applyDisplacementKernel(
+  Ctor: ApplyDisplacementCtor
+): ApplyDisplacementKernel {
+  return {
+    displace(model, field, scale) {
+      const handle = new Ctor(
+        JSON.stringify({
+          nodeCount: model.nodeCount,
+          components: field.components,
+        }),
+        model.nodeIds,
+        model.coords,
+        field.ids,
+        field.values,
+        scale
+      );
+      try {
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          missingCount: number;
+          firstMissing: number[];
+        };
+        return {
+          coords: handle.coords(),
+          bounds: {
+            min: Array.from(handle.boundsMin()) as [number, number, number],
+            max: Array.from(handle.boundsMax()) as [number, number, number],
+          },
+          missingCount: report.missingCount,
+          firstMissing: report.firstMissing,
         };
       } finally {
         try {
