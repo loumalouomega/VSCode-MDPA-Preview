@@ -173,6 +173,15 @@ import type {
   MergeMeshParams,
   MergeSource,
 } from "./mergeMesh";
+import type {
+  Cat,
+  MmgKind,
+  MmgModuleChoice,
+  RefInfo,
+  RemeshStageKernel,
+  Staged,
+  StagedCat,
+} from "./remesh";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
 export type GeomMeshHandle = InstanceType<NonNullable<MdpaWasmModule["WasmGeomMesh"]>>;
@@ -202,6 +211,7 @@ export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubMo
 export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
+export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -4241,6 +4251,106 @@ export function mergeMeshKernel(Ctor: MergeMeshCtor): MergeMeshKernel {
           /* a trapped handle stays borrowed */
         }
       }
+    },
+  };
+}
+
+const remeshStageEdgeSizes = new WeakMap<Staged, Float64Array>();
+
+/** MMG staging + local-edge-size core on a `WasmRemeshStage` handle (roadmap item 87 follow-up). */
+export function remeshStageKernel(Ctor: RemeshStageCtor): RemeshStageKernel {
+  return {
+    stageModel(
+      model: MdpaModel,
+      choice: MmgModuleChoice,
+      refBase = 1
+    ): Staged | string {
+      const dx = model.bounds.max[0] - model.bounds.min[0];
+      const dy = model.bounds.max[1] - model.bounds.min[1];
+      const dz = model.bounds.max[2] - model.bounds.min[2];
+      const handle = new Ctor(
+        JSON.stringify({
+          choice: choice ?? "auto",
+          refBase,
+          nodeCount: model.nodeCount,
+        }),
+        model.nodeIds,
+        model.coords,
+        Math.hypot(dx, dy, dz)
+      );
+      try {
+        const walk = (parts: SubModelPart[]): void => {
+          for (const p of parts) {
+            handle.addPart(p.path, p.elementIds, p.conditionIds, p.geometryIds);
+            walk(p.children);
+          }
+        };
+        walk(model.subModelParts);
+        for (const b of model.blocks) {
+          const kind =
+            b.kind === "Elements" ? 0 : b.kind === "Conditions" ? 1 : 2;
+          handle.addBlock(
+            kind,
+            b.name,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity
+          );
+        }
+        handle.finish();
+        const report = JSON.parse(handle.resultJson()) as {
+          error?: string | null;
+          warnings?: string[];
+          kind?: MmgKind;
+          np?: number;
+          maxRef?: number;
+          z0?: number;
+          refs?: { ref: number; blockIndex: number; smpPaths: string[] }[];
+        };
+        if (typeof report.error === "string") return report.error;
+        const refInfo = new Map<number, RefInfo>();
+        for (const r of report.refs ?? []) {
+          refInfo.set(r.ref, {
+            block: model.blocks[r.blockIndex],
+            smpPaths: r.smpPaths,
+          });
+        }
+        const cats: Record<Cat, StagedCat> = {
+          tets: { conn: handle.catConn(0), refs: handle.catRefs(0) },
+          tris: { conn: handle.catConn(1), refs: handle.catRefs(1) },
+          quads: { conn: handle.catConn(2), refs: handle.catRefs(2) },
+          edges: { conn: handle.catConn(3), refs: handle.catRefs(3) },
+          prisms: { conn: handle.catConn(4), refs: handle.catRefs(4) },
+        };
+        const staged: Staged = {
+          kind: report.kind as MmgKind,
+          np: report.np ?? 0,
+          coords: handle.coords(),
+          origIds: handle.origIds(),
+          cats,
+          refInfo,
+          maxRef: report.maxRef ?? 0,
+          z0: report.z0 ?? 0,
+          warnings: report.warnings ?? [],
+        };
+        remeshStageEdgeSizes.set(staged, handle.edgeSizes());
+        return staged;
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+    localEdgeSizes(s: Staged): Float64Array {
+      const cached = remeshStageEdgeSizes.get(s);
+      if (!cached) {
+        throw new Error("remesh stage edge-size cache miss");
+      }
+      return cached.slice();
     },
   };
 }

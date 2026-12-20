@@ -668,6 +668,21 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRemeshStage {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path: string, element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    catConn(cat: number): Int32Array;
+    catRefs(cat: number): Int32Array;
+    coords(): Float64Array;
+    edgeSizes(): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], diag: number);
+    origIds(): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmRemoveOrphanNodes {
     free(): void;
     [Symbol.dispose](): void;

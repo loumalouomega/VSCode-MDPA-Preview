@@ -668,6 +668,21 @@ export class WasmRemeshFields {
     resultJson(): string;
 }
 
+export class WasmRemeshStage {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: number, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    addPart(path: string, element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    catConn(cat: number): Int32Array;
+    catRefs(cat: number): Int32Array;
+    coords(): Float64Array;
+    edgeSizes(): Float64Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], diag: number);
+    origIds(): Int32Array;
+    resultJson(): string;
+}
+
 export class WasmRemoveOrphanNodes {
     free(): void;
     [Symbol.dispose](): void;
@@ -1042,6 +1057,7 @@ export interface InitOutput {
     readonly __wbg_wasmrefineselective_free: (a: number, b: number) => void;
     readonly __wbg_wasmrefineuniform_free: (a: number, b: number) => void;
     readonly __wbg_wasmremeshfields_free: (a: number, b: number) => void;
+    readonly __wbg_wasmremeshstage_free: (a: number, b: number) => void;
     readonly __wbg_wasmremoveorphannodes_free: (a: number, b: number) => void;
     readonly __wbg_wasmrenumber_free: (a: number, b: number) => void;
     readonly __wbg_wasmrevolvedintegrate_free: (a: number, b: number) => void;
@@ -1452,6 +1468,16 @@ export interface InitOutput {
     readonly wasmremeshfields_finish: (a: number) => void;
     readonly wasmremeshfields_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly wasmremeshfields_resultJson: (a: number) => [number, number];
+    readonly wasmremeshstage_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly wasmremeshstage_addPart: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmremeshstage_catConn: (a: number, b: number) => any;
+    readonly wasmremeshstage_catRefs: (a: number, b: number) => any;
+    readonly wasmremeshstage_coords: (a: number) => any;
+    readonly wasmremeshstage_edgeSizes: (a: number) => any;
+    readonly wasmremeshstage_finish: (a: number) => void;
+    readonly wasmremeshstage_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly wasmremeshstage_origIds: (a: number) => any;
+    readonly wasmremeshstage_resultJson: (a: number) => [number, number];
     readonly wasmremoveorphannodes_addBlock: (a: number, b: number, c: number) => void;
     readonly wasmremoveorphannodes_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly wasmremoveorphannodes_addPart: (a: number, b: number, c: number) => void;

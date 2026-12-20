@@ -53,6 +53,7 @@ pub mod properties;
 pub mod refine_selective;
 pub mod refine_uniform;
 pub mod remesh_fields;
+pub mod remesh_stage;
 pub mod renumber_mesh;
 pub mod revolved_integrate;
 pub mod section_resultant;

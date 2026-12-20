@@ -269,6 +269,32 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmRemeshStageHandle {
+  addPart(
+    path: string,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addBlock(
+    kind: number,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  coords(): Float64Array;
+  origIds(): Int32Array;
+  catConn(cat: number): Int32Array;
+  catRefs(cat: number): Int32Array;
+  edgeSizes(): Float64Array;
+  free(): void;
+}
+
 interface WasmMergeMeshHandle {
   addBaseBlock(kind: number, entityIds: Int32Array): void;
   addBaseField(
@@ -1023,6 +1049,13 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** MMG staging + local-edge-size builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshStage?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    diag: number
+  ) => WasmRemeshStageHandle;
   /** No-weld multi-mesh merge builder (roadmap item 87 follow-up); absent in older builds. */
   WasmMergeMesh?: new (
     baseNodeIds: Int32Array,

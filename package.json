@@ -1549,6 +1549,7 @@
     "bench:linearize-wasm": "node scripts/bench/linearize-wasm-bench.mjs",
     "bench:transform-coords-wasm": "node scripts/bench/transform-coords-wasm-bench.mjs",
     "bench:merge-mesh-wasm": "node scripts/bench/merge-mesh-wasm-bench.mjs",
+    "bench:remesh-stage-wasm": "node scripts/bench/remesh-stage-wasm-bench.mjs",
     "bench:mdpa-wasm": "node scripts/bench/mdpa-wasm-bench.mjs",
     "bench:obj-wasm": "node scripts/bench/obj-wasm-bench.mjs",
     "bench:ply-wasm": "node scripts/bench/ply-wasm-bench.mjs",

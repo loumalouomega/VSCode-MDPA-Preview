@@ -35,7 +35,7 @@ import {
   MmgProgress,
   FrozenSelector,
   LocalSizeOverride,
-} from "./remesh";
+} from "./remeshHost";
 import { renameSubModelPart } from "./renameSubModelPart";
 import {
   addSubModelPartEntities,

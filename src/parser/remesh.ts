@@ -265,8 +265,8 @@ export interface RemeshResult {
 
 // --- cell staging ---------------------------------------------------------------
 
-type MmgKind = "mmg3d" | "mmgs" | "mmg2d";
-type Cat = "tets" | "tris" | "quads" | "edges" | "prisms";
+export type MmgKind = "mmg3d" | "mmgs" | "mmg2d";
+export type Cat = "tets" | "tris" | "quads" | "edges" | "prisms";
 
 const CAT_OF_TYPE: Partial<Record<number, Cat>> = {
   [C.TETRA]: "tets",
@@ -286,19 +286,19 @@ const CAT_EDGES: Record<Cat, number[][]> = {
   prisms: [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3], [0, 3], [1, 4], [2, 5]],
 };
 
-interface RefInfo {
+export interface RefInfo {
   /** Original block the tagged cells came from (undefined for MMG-created refs). */
   block: EntityBlock;
   smpPaths: string[];
 }
 
-interface StagedCat {
+export interface StagedCat {
   /** 1-based local vertex indices, CAT_STRIDE[cat] per cell. */
-  conn: number[];
-  refs: number[];
+  conn: Int32Array;
+  refs: Int32Array;
 }
 
-interface Staged {
+export interface Staged {
   kind: MmgKind;
   np: number;
   /** xyz per local vertex (model coords are Float32; MMG wants doubles). */
@@ -311,6 +311,15 @@ interface Staged {
   /** z of the plane for mmg2d (restored on output). */
   z0: number;
   warnings: string[];
+}
+
+export interface RemeshStageKernel {
+  stageModel(
+    model: MdpaModel,
+    choice: MmgModuleChoice,
+    refBase?: number
+  ): Staged | string;
+  localEdgeSizes(s: Staged): Float64Array;
 }
 
 /** Depth-first per-kind entity-id → SubModelPart-path membership lookup. */
@@ -345,7 +354,7 @@ const UNSUPPORTED_MSG =
  * staged cells' vertices and tags every cell with a (block, SubModelPart
  * signature) ref. Returns a string error message when the mesh is ineligible.
  */
-function stageModel(model: MdpaModel, choice: MmgModuleChoice, refBase = 1): Staged | string {
+export function stageModelTs(model: MdpaModel, choice: MmgModuleChoice, refBase = 1): Staged | string {
   const warnings: string[] = [];
   const staged: { block: EntityBlock; cat: Cat }[] = [];
   for (const block of model.blocks) {
@@ -424,7 +433,7 @@ function stageModel(model: MdpaModel, choice: MmgModuleChoice, refBase = 1): Sta
   const refInfo = new Map<number, RefInfo>();
   const refOfSig = new Map<string, number>();
   let nextRef = refBase;
-  const cats: Record<Cat, StagedCat> = {
+  const cats: Record<Cat, { conn: number[]; refs: number[] }> = {
     tets: { conn: [], refs: [] },
     tris: { conn: [], refs: [] },
     quads: { conn: [], refs: [] },
@@ -453,12 +462,19 @@ function stageModel(model: MdpaModel, choice: MmgModuleChoice, refBase = 1): Sta
     }
   }
 
+  const typedCats = {
+    tets: { conn: Int32Array.from(cats.tets.conn), refs: Int32Array.from(cats.tets.refs) },
+    tris: { conn: Int32Array.from(cats.tris.conn), refs: Int32Array.from(cats.tris.refs) },
+    quads: { conn: Int32Array.from(cats.quads.conn), refs: Int32Array.from(cats.quads.refs) },
+    edges: { conn: Int32Array.from(cats.edges.conn), refs: Int32Array.from(cats.edges.refs) },
+    prisms: { conn: Int32Array.from(cats.prisms.conn), refs: Int32Array.from(cats.prisms.refs) },
+  };
   return {
     kind,
     np,
     coords,
     origIds: Int32Array.from(localIds),
-    cats,
+    cats: typedCats,
     refInfo,
     maxRef: nextRef - 1,
     z0: np > 0 ? zMin : 0,
@@ -466,10 +482,20 @@ function stageModel(model: MdpaModel, choice: MmgModuleChoice, refBase = 1): Sta
   };
 }
 
+export function stageModel(
+  model: MdpaModel,
+  choice: MmgModuleChoice,
+  refBase = 1,
+  kernel?: RemeshStageKernel
+): Staged | string {
+  if (!kernel) return stageModelTs(model, choice, refBase);
+  return kernel.stageModel(model, choice, refBase);
+}
+
 // --- metric ---------------------------------------------------------------------
 
 /** Per-vertex current size = mean length of the incident staged-cell edges. */
-function localEdgeSizes(s: Staged): Float64Array {
+export function localEdgeSizesTs(s: Staged): Float64Array {
   const sum = new Float64Array(s.np);
   const cnt = new Float64Array(s.np);
   for (const cat of Object.keys(s.cats) as Cat[]) {
@@ -497,6 +523,14 @@ function localEdgeSizes(s: Staged): Float64Array {
   mean = n > 0 ? mean / n : 1;
   for (let i = 0; i < s.np; i++) if (sizes[i] === 0) sizes[i] = mean;
   return sizes;
+}
+
+export function localEdgeSizes(
+  s: Staged,
+  kernel?: RemeshStageKernel
+): Float64Array {
+  if (!kernel) return localEdgeSizesTs(s);
+  return kernel.localEdgeSizes(s);
 }
 
 /** Node ids belonging to the SubModelPart at `path` and its whole subtree. */
@@ -572,7 +606,8 @@ async function distanceToSurface(model: MdpaModel, surface: MdpaModel): Promise<
 async function expressionSizes(
   s: Staged,
   model: MdpaModel,
-  params: RemeshParams
+  params: RemeshParams,
+  kernel?: RemeshStageKernel
 ): Promise<{ sizes: Float64Array; warnings: string[] }> {
   const warnings: string[] = [];
   const hasDistance = params.distanceSurface !== undefined;
@@ -612,7 +647,7 @@ async function expressionSizes(
 
   // Per-node nodal size (NODAL_H), falling back to the local mean-edge size for
   // any staged vertex NODAL_H did not cover (e.g. a lone edge cell).
-  const local = localEdgeSizes(s);
+  const local = localEdgeSizes(s, kernel);
   const ms = computeMeshSize(model);
   const hById = new Map<number, number>();
   for (let i = 0; i < ms.nodalH.ids.length; i++) hById.set(ms.nodalH.ids[i], ms.nodalH.values[i]);
@@ -931,7 +966,8 @@ function resolveLocalSizes(
 async function anisoTensorMetric(
   s: Staged,
   model: MdpaModel,
-  params: RemeshParams
+  params: RemeshParams,
+  kernel?: RemeshStageKernel
 ): Promise<{ sols: Float64Array; hmin: number; hmax: number; warnings: string[] } | { error: string }> {
   const variable = params.variable?.trim() ?? "";
   if (!variable) return { error: "Anisotropic remesh needs a nodal field variable." };
@@ -947,7 +983,7 @@ async function anisoTensorMetric(
   if (hess.numSkipped > 0) {
     warnings.push(`${hess.numSkipped} node(s) came back NaN from the Hessian and keep their current size.`);
   }
-  const local = localEdgeSizes(s);
+  const local = localEdgeSizes(s, kernel);
   let mean = 0;
   for (let i = 0; i < local.length; i++) mean += local[i];
   mean = local.length > 0 ? mean / local.length : 1;
@@ -993,7 +1029,8 @@ async function wallTensorMetric(
   s: Staged,
   model: MdpaModel,
   params: RemeshParams,
-  cap?: Float64Array
+  cap?: Float64Array,
+  kernel?: RemeshStageKernel
 ): Promise<{ sols: Float64Array; warnings: string[] } | { error: string }> {
   const variable = params.variable?.trim() ?? "";
   if (!variable) return { error: "A wall-layer remesh needs a nodal distance field." };
@@ -1009,7 +1046,7 @@ async function wallTensorMetric(
   }
   const gradField = grad.model.fields.find((f) => f.kind === "Nodal" && f.variable === grad.output);
   if (!gradField || gradField.components !== 3) return { error: `Gradient of "${variable}" produced no usable field.` };
-  const local = localEdgeSizes(s);
+  const local = localEdgeSizes(s, kernel);
   let mean = 0;
   for (let i = 0; i < local.length; i++) mean += local[i];
   mean = local.length > 0 ? mean / local.length : 1;
@@ -1178,11 +1215,11 @@ interface MmgAny {
   free(h: MmgHandles): void;
   setMeshSize(...args: number[]): void;
   setVertices(mesh: number, v: Float64Array, refs: null): void;
-  setTetrahedra(mesh: number, t: number[], refs: number[]): void;
-  setPrisms(mesh: number, p: number[], refs: number[]): void;
-  setTriangles(mesh: number, t: number[], refs: number[]): void;
-  setQuadrilaterals(mesh: number, q: number[], refs: number[]): void;
-  setEdges(mesh: number, e: number[], refs: number[]): void;
+  setTetrahedra(mesh: number, t: number[] | Int32Array, refs: number[] | Int32Array): void;
+  setPrisms(mesh: number, p: number[] | Int32Array, refs: number[] | Int32Array): void;
+  setTriangles(mesh: number, t: number[] | Int32Array, refs: number[] | Int32Array): void;
+  setQuadrilaterals(mesh: number, q: number[] | Int32Array, refs: number[] | Int32Array): void;
+  setEdges(mesh: number, e: number[] | Int32Array, refs: number[] | Int32Array): void;
   setSolSize(mesh: number, sol: number, typEntity: number, np: number, typSol: number): void;
   setScalarSols(sol: number, s: Float64Array): void;
   setTensorSols(sol: number, sols: Float64Array): void;
@@ -1601,10 +1638,11 @@ function fieldWarning(model: MdpaModel): string[] {
 export async function remeshModel(
   model: MdpaModel,
   params: RemeshParams,
-  onProgress?: MmgProgress
+  onProgress?: MmgProgress,
+  kernel?: RemeshStageKernel
 ): Promise<RemeshResult> {
   onProgress?.("Preparing the MMG input mesh…");
-  const staged = stageModel(model, params.module ?? "auto");
+  const staged = stageModel(model, params.module ?? "auto", 1, kernel);
   if (typeof staged === "string") return { model, noop: true, message: staged };
 
   // Compute the expression-driven metric up front so a bad formula fails fast
@@ -1613,7 +1651,7 @@ export async function remeshModel(
   const exprWarnings: string[] = [];
   if (params.mode === "expr") {
     try {
-      const r = await expressionSizes(staged, model, params);
+      const r = await expressionSizes(staged, model, params, kernel);
       exprSizes = r.sizes;
       exprWarnings.push(...r.warnings);
     } catch (err) {
@@ -1636,7 +1674,7 @@ export async function remeshModel(
         message: "Anisotropic remesh needs a 3D (mmg3d) or surface (mmgs) mesh — the planar tensor layout is not supported.",
       };
     }
-    const r = await anisoTensorMetric(staged, model, params);
+    const r = await anisoTensorMetric(staged, model, params, kernel);
     if ("error" in r) {
       return { model, noop: true, message: r.error };
     }
@@ -1657,14 +1695,14 @@ export async function remeshModel(
     let cap: Float64Array | undefined;
     if (params.sizeExpr) {
       try {
-        const c = await expressionSizes(staged, model, params);
+        const c = await expressionSizes(staged, model, params, kernel);
         cap = c.sizes;
         exprWarnings.push(...c.warnings);
       } catch (err) {
         return { model, noop: true, message: `Invalid sizing expression: ${err instanceof Error ? err.message : String(err)}` };
       }
     }
-    const r = await wallTensorMetric(staged, model, params, cap);
+    const r = await wallTensorMetric(staged, model, params, cap, kernel);
     if ("error" in r) return { model, noop: true, message: r.error };
     aniso = r;
     exprWarnings.push(...r.warnings);
@@ -1692,7 +1730,7 @@ export async function remeshModel(
       mod.setDparameter(h.mesh, h.met, mod.DPARAM_hsiz, params.hsiz ?? 1);
     } else if (params.mode === "expr") {
       mod.setSolSize(h.mesh, h.met, mmg.MMG5_Vertex, staged.np, mmg.MMG5_Scalar);
-      mod.setScalarSols(h.met, exprSizes ?? localEdgeSizes(staged));
+      mod.setScalarSols(h.met, exprSizes ?? localEdgeSizes(staged, kernel));
     } else if ((params.mode === "aniso" || params.mode === "wall") && aniso) {
       if (!mod.setTensorSols) throw new Error("This MMG module has no tensor-metric entry point.");
       mod.setIparameter(h.mesh, h.met, mod.IPARAM_anisosize, 1);
@@ -1700,7 +1738,7 @@ export async function remeshModel(
       mod.setTensorSols(h.met, aniso.sols);
     } else {
       const factor = params.factor ?? 1;
-      const sizes = localEdgeSizes(staged);
+      const sizes = localEdgeSizes(staged, kernel);
       for (let i = 0; i < sizes.length; i++) sizes[i] *= factor;
       mod.setSolSize(h.mesh, h.met, mmg.MMG5_Vertex, staged.np, mmg.MMG5_Scalar);
       mod.setScalarSols(h.met, sizes);
@@ -1757,12 +1795,13 @@ export async function remeshModel(
 export async function levelsetModel(
   model: MdpaModel,
   params: LevelsetParams,
-  onProgress?: MmgProgress
+  onProgress?: MmgProgress,
+  kernel?: RemeshStageKernel
 ): Promise<RemeshResult> {
   onProgress?.("Preparing the MMG input mesh…");
   // Level-set mode rewrites domain-cell refs to MMG's reserved MG_MINUS/MG_PLUS
   // (2/3), so our signature refs start above them to avoid misattribution.
-  const staged = stageModel(model, params.module ?? "auto", 100);
+  const staged = stageModel(model, params.module ?? "auto", 100, kernel);
   if (typeof staged === "string") return { model, noop: true, message: staged };
 
   const field = model.fields.find((f) => f.kind === "Nodal" && f.variable === params.variable);
@@ -1851,7 +1890,7 @@ export async function levelsetModel(
     mod.setScalarSols(ls as unknown as number, phi);
     // Size-preserving metric: without one, the split re-densifies the whole
     // mesh to MMG's defaults; with the current local edge sizes it only cuts.
-    const sizes = localEdgeSizes(staged);
+    const sizes = localEdgeSizes(staged, kernel);
     mod.setSolSize(h.mesh, h.met, mmg.MMG5_Vertex, staged.np, mmg.MMG5_Scalar);
     mod.setScalarSols(h.met, sizes);
     if (params.isosurf && staged.kind === "mmg3d" && mod.IPARAM_isosurf !== undefined) {
