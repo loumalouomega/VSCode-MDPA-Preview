@@ -871,6 +871,16 @@ export class WasmTensorInvariants {
     setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
+export class WasmTransformCoords {
+    free(): void;
+    [Symbol.dispose](): void;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    coords(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], selected_ids: Int32Array | number[], params_slice: Float64Array | number[]);
+}
+
 /**
  * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
  * meta JSON in the constructor, bulk arrays streamed in call order
@@ -1012,6 +1022,7 @@ export interface InitOutput {
     readonly __wbg_wasmsurfacedefects_free: (a: number, b: number) => void;
     readonly __wbg_wasmsurfacetris_free: (a: number, b: number) => void;
     readonly __wbg_wasmtensorinvariants_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtransformcoords_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtklegacywriter_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkresult_free: (a: number, b: number) => void;
     readonly __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
@@ -1523,6 +1534,11 @@ export interface InitOutput {
     readonly wasmtensorinvariants_invariantBuffer: (a: number, b: number) => any;
     readonly wasmtensorinvariants_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmtensorinvariants_setField: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmtransformcoords_boundsMax: (a: number) => any;
+    readonly wasmtransformcoords_boundsMin: (a: number) => any;
+    readonly wasmtransformcoords_coords: (a: number) => any;
+    readonly wasmtransformcoords_finish: (a: number) => void;
+    readonly wasmtransformcoords_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number];
     readonly wasmvtklegacywriter_addBlock: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_addField: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmvtklegacywriter_build: (a: number) => [number, number];

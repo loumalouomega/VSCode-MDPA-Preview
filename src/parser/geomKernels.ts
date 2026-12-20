@@ -74,6 +74,10 @@ import type {
 } from "./collapseSlivers";
 import type { CropKernel, CropParams, CropResult } from "./cropMesh";
 import type {
+  Axis as CoordsAxis,
+  TransformCoordsKernel,
+} from "./transformCoords";
+import type {
   LinearizeKernel,
   LinearizeResult,
 } from "./linearize";
@@ -179,6 +183,7 @@ export type CropMeshCtor = NonNullable<MdpaWasmModule["WasmCropMesh"]>;
 export type SelectCellsCtor = NonNullable<MdpaWasmModule["WasmSelectCells"]>;
 export type DeleteSubModelPartCtor = NonNullable<MdpaWasmModule["WasmDeleteSubModelPart"]>;
 export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
+export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
 export type ElementMeasuresCtor = NonNullable<MdpaWasmModule["WasmElementMeasures"]>;
 export type RemoveOrphanNodesCtor = NonNullable<MdpaWasmModule["WasmRemoveOrphanNodes"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -3653,6 +3658,64 @@ export function linearizeKernel(Ctor: LinearizeCtor): LinearizeKernel {
           /* a trapped handle stays borrowed */
         }
       }
+    },
+  };
+}
+
+/** Coordinate transforms on a `WasmTransformCoords` handle (roadmap item 87 follow-up). */
+export function transformCoordsKernel(
+  Ctor: TransformCoordsCtor
+): TransformCoordsKernel {
+  const run = (
+    model: MdpaModel,
+    kind: number,
+    params: number[],
+    axis: number,
+    nodeIds?: ReadonlySet<number>
+  ): MdpaModel => {
+    const hasSelection = nodeIds !== undefined;
+    const selectedIds = hasSelection
+      ? Int32Array.from(nodeIds)
+      : new Int32Array(0);
+    const handle = new Ctor(
+      JSON.stringify({ nodeCount: model.nodeCount, kind, axis, hasSelection }),
+      model.nodeIds,
+      model.coords,
+      selectedIds,
+      Float64Array.from(params)
+    );
+    try {
+      handle.finish();
+      return {
+        ...model,
+        coords: handle.coords(),
+        diagnostics: [],
+        bounds: {
+          min: Array.from(handle.boundsMin()) as [number, number, number],
+          max: Array.from(handle.boundsMax()) as [number, number, number],
+        },
+      };
+    } finally {
+      try {
+        handle.free();
+      } catch {
+        /* a trapped handle stays borrowed */
+      }
+    }
+  };
+  return {
+    scaleCoords(model, sx, sy, sz, nodeIds) {
+      return run(model, 0, [sx, sy, sz], 0, nodeIds);
+    },
+    translateCoords(model, dx, dy, dz, nodeIds) {
+      return run(model, 1, [dx, dy, dz], 0, nodeIds);
+    },
+    rotateCoords(model, axis: CoordsAxis, angleDeg, cx, cy, cz, nodeIds) {
+      const a = (angleDeg * Math.PI) / 180;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const axisIndex = axis === "x" ? 0 : axis === "y" ? 1 : 2;
+      return run(model, 2, [c, s, cx, cy, cz], axisIndex, nodeIds);
     },
   };
 }

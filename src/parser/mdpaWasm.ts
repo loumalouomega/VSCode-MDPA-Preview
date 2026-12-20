@@ -269,6 +269,14 @@ interface WasmElementMeasuresHandle {
   free(): void;
 }
 
+interface WasmTransformCoordsHandle {
+  finish(): void;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  free(): void;
+}
+
 interface WasmLinearizeHandle {
   setConstraints(json: string): void;
   addBlock(
@@ -958,6 +966,14 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmElementMeasuresHandle;
+  /** Coordinate scale/translate/rotate builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTransformCoords?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    selectedIds: Int32Array,
+    params: Float64Array
+  ) => WasmTransformCoordsHandle;
   /** Quadratic-to-linear conversion + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
   WasmLinearize?: new (
     metaJson: string,

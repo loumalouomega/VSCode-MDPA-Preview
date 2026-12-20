@@ -17,7 +17,7 @@
 import { bodyMetrics, placeBody } from "./body";
 import type { BodyMetrics, Vec3 } from "./body";
 import { triangleSurfaceOf } from "../../parser/gridSample";
-import { translateCoords } from "../../parser/transformCoords";
+import { translateCoords } from "../../parser/transformCoordsHost";
 import { VtkCellType } from "../../parser/geometryMap";
 import type { MdpaModel, SubModelPart } from "../../parser/types";
 import { finalizeModel } from "../../parser/modelBuilder";

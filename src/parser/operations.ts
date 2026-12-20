@@ -17,7 +17,7 @@ import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodesHost";
 import { mergeNodes } from "./mergeNodesHost";
 import { collapseSlivers } from "./collapseSliversHost";
-import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
+import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
 import { applyDisplacementModel } from "./applyDisplacement";
 import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
 import { plyFailureModel } from "./plyFailure";

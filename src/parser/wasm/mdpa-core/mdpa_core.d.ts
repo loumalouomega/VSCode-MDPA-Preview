@@ -871,6 +871,16 @@ export class WasmTensorInvariants {
     setField(ids: Int32Array | number[], values: Float64Array | number[]): void;
 }
 
+export class WasmTransformCoords {
+    free(): void;
+    [Symbol.dispose](): void;
+    boundsMax(): Float64Array;
+    boundsMin(): Float64Array;
+    coords(): Float32Array;
+    finish(): void;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[], selected_ids: Int32Array | number[], params_slice: Float64Array | number[]);
+}
+
 /**
  * Legacy VTK writer builder (roadmap item 87, legacy-VTK writer phase):
  * meta JSON in the constructor, bulk arrays streamed in call order
