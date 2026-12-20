@@ -103,6 +103,20 @@ gh release view vX.Y.Z
 
 Check that the tag matches `package.json` (`v` prefix) and that the workflow finished green.
 
+## 7. Sync `kkss.dev`
+
+As the final step of every release, merge `master` into `kkss.dev` and push:
+
+```bash
+git switch kkss.dev
+git pull --ff-only
+git merge --no-edit master
+git push origin kkss.dev
+git switch master
+```
+
+Keep `master` checked out when you finish, and never force-push `kkss.dev`.
+
 ## Safety
 
 - Never force-push, move, or delete a published tag.
