@@ -5,12 +5,15 @@
  * Pure module (no vscode/DOM/fs) — runs in Node, workers, and the webview.
  */
 
-import { computePlaneCut, planeBasis } from "./planeCut";
+import { computePlaneCutTs, planeBasis, type PlaneCutResult } from "./planeCut";
+import { VTK_TO_MESHIO_TYPE } from "./meshioFormats";
 import { sampleNodalFieldAt } from "./meshCompare";
 import { samplePolyline, Vec3 } from "./pathProbe";
 import {
   defaultTensorLayout,
   invariantOf,
+  layoutIndices,
+  layoutWidth,
   tensorFromTuple,
   TensorLayout,
   TensorShear,
@@ -133,9 +136,110 @@ function finalizeBucket(
  * section force and moment about `referencePoint` (cut centroid by default),
  * or sums beam/shell section forces directly when `sectionForceField` is used.
  */
+/** Resolved section-force inputs shared by the kernel and the TS oracle. */
+export interface ResolvedSectionForces {
+  nrm: Vec3;
+  origin: Vec3;
+  fField: FieldData;
+  mField?: FieldData;
+  wantedParts?: string[];
+  referencePoint?: Vec3;
+}
+
+/** Resolved solid-stress inputs shared by the WASM kernel and the TS oracle. */
+export interface ResolvedSolidStress {
+  nrm: Vec3;
+  origin: Vec3;
+  stressField: FieldData;
+  layout: TensorLayout;
+  shear: TensorShear;
+  wantedParts?: string[];
+  referencePoint?: Vec3;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface SectionResultantKernel {
+  computeSectionForces?(model: MdpaModel, resolved: ResolvedSectionForces): SectionResultantReport | undefined;
+  computeSolidStress?(model: MdpaModel, resolved: ResolvedSolidStress): SectionResultantReport;
+  computePlaneCut?(model: MdpaModel, origin: Vec3, normal: Vec3): PlaneCutResult;
+}
+
 export function computeSectionResultant(
   model: MdpaModel,
-  opts: SectionResultantOptions
+  opts: SectionResultantOptions,
+  kernel?: SectionResultantKernel
+): SectionResultantReport {
+  if (opts.sectionForceField) {
+    if (!kernel?.computeSectionForces) return computeSectionResultantTs(model, opts);
+    const nrm = normalize3(opts.normal, "Section normal");
+    const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
+    const fField = model.fields.find(
+      (f) => f.variable === opts.sectionForceField && (f.kind === "Elemental" || f.kind === "Nodal")
+    );
+    if (!fField) throw new Error(`No section force field named "${opts.sectionForceField}".`);
+    const mField = opts.sectionMomentField
+      ? model.fields.find(
+          (f) => f.variable === opts.sectionMomentField && (f.kind === "Elemental" || f.kind === "Nodal")
+        )
+      : undefined;
+    const report = kernel.computeSectionForces(model, {
+      nrm,
+      origin,
+      fField,
+      mField,
+      ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
+      ...(opts.referencePoint
+        ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
+        : {}),
+    });
+    if (!report) {
+      throw new Error("The section plane does not intersect any structural elements carrying section forces.");
+    }
+    return report;
+  }
+  if (!kernel?.computeSolidStress) {
+    if (!kernel?.computePlaneCut) return computeSectionResultantTs(model, opts);
+    const planeCut = kernel.computePlaneCut;
+    return computeSectionResultantTs(model, opts, (m, origin, normal) => planeCut(m, origin, normal));
+  }
+  const nrm = normalize3(opts.normal, "Section normal");
+  const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
+  const stressField = findTensorField(model, opts.stressField);
+  if (!stressField) {
+    throw new Error("No stress tensor field (4, 6 or 9 components) found on the model.");
+  }
+  const layout = opts.layout ?? defaultTensorLayout(stressField.components);
+  if (!layout) {
+    throw new Error(`Field "${stressField.variable}" has ${stressField.components} components; a 4-, 6- or 9-component tensor is required.`);
+  }
+  const shear: TensorShear = opts.shear ?? "tensor";
+  const ix = layoutIndices(layout);
+  const width = layoutWidth(layout);
+  if (width !== undefined && stressField.components !== width) {
+    throw new Error(`Tensor layout ${layout} needs a ${width}-component field; this field has ${stressField.components}.`);
+  }
+  for (const i of [ix.xx, ix.yy, ix.zz, ix.xy, ix.yz, ix.xz]) {
+    if (i !== undefined && i >= stressField.components) {
+      throw new Error(`Tensor component index ${i} is outside this ${stressField.components}-component field.`);
+    }
+  }
+  return kernel.computeSolidStress(model, {
+    nrm,
+    origin,
+    stressField,
+    layout,
+    shear,
+    ...(opts.parts?.length ? { wantedParts: opts.parts } : {}),
+    ...(opts.referencePoint
+      ? { referencePoint: [opts.referencePoint[0], opts.referencePoint[1], opts.referencePoint[2]] as Vec3 }
+      : {}),
+  });
+}
+
+export function computeSectionResultantTs(
+  model: MdpaModel,
+  opts: SectionResultantOptions,
+  planeCut: (model: MdpaModel, origin: Vec3, normal: Vec3) => PlaneCutResult = computePlaneCutTs
 ): SectionResultantReport {
   const nrm = normalize3(opts.normal, "Section normal");
   const origin: Vec3 = [opts.origin[0], opts.origin[1], opts.origin[2]];
@@ -257,7 +361,7 @@ export function computeSectionResultant(
   }
   const shear: TensorShear = opts.shear ?? "tensor";
 
-  const cut = computePlaneCut(model, origin, nrm);
+  const cut = planeCut(model, origin, nrm);
   if (cut.polyCount === 0) {
     throw new Error("The section plane does not intersect any volume cells.");
   }
@@ -447,14 +551,51 @@ function sym6From3x3(t: readonly number[]): [number, number, number, number, num
   return [t[0], t[4], t[8], t[1], t[5], t[2]];
 }
 
-/**
- * Samples a Nodal stress tensor along the two-point path A -> B and decomposes
- * it into membrane, bending (linear with zero mean) and peak (residual) parts.
- */
-export async function linearizeStressAlongPath(
+const STRESS_SIMPLEXIFIABLE_TYPES = new Set([5, 9, 10, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 29]);
+
+/** The pre-sampling errors `sampleNodalFieldAt` can raise for a model's cells. */
+function checkStressSampleModel(model: MdpaModel): void {
+  let hasMeshioCells = false;
+  let hasSimplexifiableCells = false;
+  for (const block of model.blocks) {
+    if (block.count <= 0) continue;
+    const t = block.vtkCellType;
+    if (t === undefined || VTK_TO_MESHIO_TYPE[t] === undefined) continue;
+    hasMeshioCells = true;
+    if (STRESS_SIMPLEXIFIABLE_TYPES.has(t)) hasSimplexifiableCells = true;
+  }
+  if (!hasMeshioCells) throw new Error("The mesh has no cells to sample from.");
+  if (!hasSimplexifiableCells) {
+    throw new Error("meshio++: interpolate: barycentric needs a source with triangle or tetrahedron cells after simplexification");
+  }
+}
+
+/** Resolved path, field and tensor options shared by the TS oracle and the WASM kernel. */
+export interface ResolvedStressLinearization {
+  variable: string;
+  field: FieldData;
+  layout: TensorLayout;
+  shear: TensorShear;
+  a: Vec3;
+  b: Vec3;
+  length: number;
+  e1: Vec3;
+  e2: Vec3;
+  e3: Vec3;
+  positions: Float64Array;
+  distances: Float64Array;
+  sampleCount: number;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface StressLinearizationKernel {
+  linearizeStress(model: MdpaModel, resolved: ResolvedStressLinearization): StressLinearizationReport;
+}
+
+function resolveStressLinearization(
   model: MdpaModel,
   params: StressLinearizationParams
-): Promise<StressLinearizationReport> {
+): ResolvedStressLinearization {
   const [a, b] = params.points;
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
   const length = Math.hypot(dx, dy, dz);
@@ -473,6 +614,35 @@ export async function linearizeStressAlongPath(
 
   const count = params.samples ?? 101;
   const { positions, distances } = samplePolyline([a, b], count);
+  checkStressSampleModel(model);
+
+  return {
+    variable: field.variable,
+    field,
+    layout,
+    shear,
+    a: [a[0], a[1], a[2]],
+    b: [b[0], b[1], b[2]],
+    length,
+    e1,
+    e2,
+    e3,
+    positions,
+    distances: Float64Array.from(distances),
+    sampleCount: distances.length,
+  };
+}
+
+/**
+ * Samples a Nodal stress tensor along the two-point path A -> B and decomposes
+ * it into membrane, bending (linear with zero mean) and peak (residual) parts.
+ */
+export async function linearizeStressAlongPathTs(
+  model: MdpaModel,
+  params: StressLinearizationParams
+): Promise<StressLinearizationReport> {
+  const resolved = resolveStressLinearization(model, params);
+  const { field, layout, shear, a, b, length, e1, e2, e3, positions, distances } = resolved;
   const { values, covered } = await sampleNodalFieldAt(model, field, positions);
   const c = field.components;
 
@@ -558,4 +728,22 @@ export async function linearizeStressAlongPath(
     totalMaxVonMises,
     samples,
   };
+}
+
+export async function linearizeStressAlongPathWithKernel(
+  model: MdpaModel,
+  params: StressLinearizationParams,
+  kernel: StressLinearizationKernel
+): Promise<StressLinearizationReport> {
+  const resolved = resolveStressLinearization(model, params);
+  return kernel.linearizeStress(model, resolved);
+}
+
+export async function linearizeStressAlongPath(
+  model: MdpaModel,
+  params: StressLinearizationParams,
+  kernel?: StressLinearizationKernel
+): Promise<StressLinearizationReport> {
+  if (!kernel) return linearizeStressAlongPathTs(model, params);
+  return linearizeStressAlongPathWithKernel(model, params, kernel);
 }

@@ -151,7 +151,20 @@ export function applyNodeMergeMap(
   };
 }
 
-export function mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResult {
+export interface MergeNodesKernel {
+  mergeNodes(model: MdpaModel, tolerance: number): MergeNodesResult;
+}
+
+export function mergeNodes(
+  model: MdpaModel,
+  tolerance: number,
+  kernel?: MergeNodesKernel
+): MergeNodesResult {
+  if (!kernel) return mergeNodesTs(model, tolerance);
+  return kernel.mergeNodes(model, tolerance);
+}
+
+export function mergeNodesTs(model: MdpaModel, tolerance: number): MergeNodesResult {
   const tol = tolerance > 0 ? tolerance : 1e-6;
 
   // Group nodes by rounded-coordinate key; representative = lowest id in group.

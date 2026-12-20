@@ -14,7 +14,7 @@ import {
   fieldFromTuples,
   finalizeModel,
 } from "./modelBuilder";
-import { decomposePolyhedronBlock } from "./polyhedronDecompose";
+import { decomposePolyhedronBlock } from "./polyhedronDecomposeHost";
 import { PolyhedraCollector } from "./polyhedraTopology";
 import {
   decodeDataArray,

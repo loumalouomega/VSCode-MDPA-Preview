@@ -237,6 +237,1191 @@ export interface WasmLabelPickerHandle {
   free(): void;
 }
 
+interface WasmBoundaryFluxHandle {
+  addBlock(
+    vtkType: number,
+    name: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  fieldIds(): Int32Array;
+  fieldValues(): Float64Array;
+  free(): void;
+}
+
+interface WasmElementMeasuresHandle {
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  entityIds(): Int32Array;
+  measureValues(): Float64Array;
+  free(): void;
+}
+
+interface WasmRemeshRebuildHandle {
+  addHarvestCat(cat: number, conn: Int32Array, refs: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  mmgPartNodeIds(index: number): Int32Array;
+  mmgPartElementIds(index: number): Int32Array;
+  mmgPartConditionIds(index: number): Int32Array;
+  mmgPartGeometryIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmRemeshStageHandle {
+  addPart(
+    path: string,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addBlock(
+    kind: number,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  coords(): Float64Array;
+  origIds(): Int32Array;
+  catConn(cat: number): Int32Array;
+  catRefs(cat: number): Int32Array;
+  edgeSizes(): Float64Array;
+  free(): void;
+}
+
+interface WasmMergeMeshHandle {
+  addBaseBlock(kind: number, entityIds: Int32Array): void;
+  addBaseField(
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  beginSource(nodeIds: Int32Array, coords: Float32Array): void;
+  sourceNodeOffset(): number;
+  enableGroupUnion(enabled: boolean): void;
+  addGroupConstraintIds(ids: Int32Array): void;
+  setPropertyMap(from: Int32Array, to: Int32Array): void;
+  addSourceBlock(
+    kind: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  lastBlockEntityIds(): Int32Array;
+  lastBlockConnectivity(): Int32Array;
+  lastBlockPropertyIds(): Int32Array;
+  sourceUnmappedPropertyIds(): Int32Array;
+  sourceNodeIds(): Int32Array;
+  sourceKindIds(kind: number): Int32Array;
+  groupNodeIds(): Int32Array;
+  groupKindIds(kind: number): Int32Array;
+  groupConstraintIds(): Int32Array;
+  addSourceField(
+    kind: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array,
+    mergeTarget: number
+  ): void;
+  offsetPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array,
+    constraintOffset: number
+  ): void;
+  lastPartNodeIds(): Int32Array;
+  lastPartElementIds(): Int32Array;
+  lastPartConditionIds(): Int32Array;
+  lastPartGeometryIds(): Int32Array;
+  lastPartConstraintIds(): Int32Array;
+  finish(): void;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  fieldHasFixed(index: number): boolean;
+  free(): void;
+}
+
+interface WasmAleQualityHandle {
+  beginFrame(
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldComponents: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ): void;
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finishFrame(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmDefaultSphereRadiusHandle {
+  addBlock(count: number, connectivity: Int32Array): void;
+  finish(): void;
+  result(): number;
+  free(): void;
+}
+
+interface WasmSphereStatsHandle {
+  addBlock(
+    count: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  blockCount(): number;
+  cells(): number;
+  withRadius(): number;
+  radiusMin(): number;
+  radiusMax(): number;
+  free(): void;
+}
+
+interface WasmFrequencyPeakHandle {
+  disp(): number;
+  accel(): number;
+  hasPhase(): boolean;
+  phaseRad(): number;
+  free(): void;
+}
+
+interface WasmBeamStatsHandle {
+  addProperty(id: number, area: number): void;
+  addBlock(
+    isElements: boolean,
+    count: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  finish(): void;
+  blockCount(): number;
+  cells(): number;
+  withSection(): number;
+  elementsWithSection(): number;
+  radiusMin(): number;
+  radiusMax(): number;
+  free(): void;
+}
+
+interface WasmBeamSegmentsHandle {
+  addProperty(id: number, area: number): void;
+  addBlock(
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  centers(): Float32Array;
+  axes(): Float32Array;
+  radii(): Float32Array;
+  count(): number;
+  skipped(): number;
+  free(): void;
+}
+
+interface WasmExplodeHandle {
+  setPartIds(partIndex: number, kind: number, ids: Int32Array): void;
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addNodalField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  compute(): void;
+  liveCount(): number;
+  separation(): number;
+  unseparableJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
+interface WasmDeformOutlineHandle {
+  lines(): Uint32Array;
+  segments(): number;
+  truncated(): boolean;
+  skippedCells(): number;
+  free(): void;
+}
+
+interface WasmShellSlabHandle {
+  addCells(
+    cornerCounts: Uint8Array,
+    corners: Int32Array,
+    thicknesses: Float64Array,
+    offsets: Float64Array
+  ): void;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  skipped(): number;
+  free(): void;
+}
+
+interface WasmShellCellsHandle {
+  addProperty(id: number, thickness: number, offset: number): void;
+  addBlock(
+    blockOrdinal: number,
+    count: number,
+    stride: number,
+    cornerCount: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  blockOrdinals(): Uint32Array;
+  cellIndices(): Uint32Array;
+  entityIds(): Int32Array;
+  corners(): Int32Array;
+  normals(): Float64Array;
+  thicknesses(): Float64Array;
+  offsets(): Float64Array;
+  skipped(): number;
+  free(): void;
+}
+
+interface WasmFeatureNormalsHandle {
+  ok(): boolean;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  normals(): Float32Array;
+  pointSource(): Uint32Array;
+  splitCount(): number;
+  free(): void;
+}
+
+interface WasmDetectLatticeHandle {
+  ok(): boolean;
+  dims(): Uint32Array;
+  origin(): Float64Array;
+  spacing(): Float64Array;
+  addField(ids: Int32Array, values: Float64Array): boolean;
+  scalarValues(index: number): Float32Array;
+  scalarRange(index: number): Float64Array;
+  free(): void;
+}
+
+interface WasmBeamDrawingHandle {
+  addProperty(id: number, area: number, i22: number, i33: number, shape: number): void;
+  addBlock(
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  centers(): Float32Array;
+  axes(): Float32Array;
+  profileShape(): Uint8Array;
+  profileH(): Float64Array;
+  profileW(): Float64Array;
+  profileEquivalent(): Uint8Array;
+  equivalent(): number;
+  skipped(): number;
+  free(): void;
+}
+
+interface WasmBeamLocalAxesHandle {
+  addProperty(id: number, angle: number): void;
+  addBlock(
+    blockOrdinal: number,
+    isElements: boolean,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    hasPropertyIds: boolean,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  x(): Float32Array;
+  y(): Float32Array;
+  z(): Float32Array;
+  orderBlock(): Uint32Array;
+  orderIndex(): Uint32Array;
+  unresolvable(): number;
+  free(): void;
+}
+
+interface WasmDefaultBeamRadiusHandle {
+  addBlock(count: number, stride: number, connectivity: Int32Array): void;
+  finish(): void;
+  result(): number;
+  free(): void;
+}
+
+interface WasmFormulaSelectHandle {
+  addField(
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  addGlobal(name: string, value: number): void;
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  nodeIds(): Int32Array;
+  elementIds(): Int32Array;
+  conditionIds(): Int32Array;
+  geometryIds(): Int32Array;
+  free(): void;
+}
+
+interface WasmSetElementRadiusHandle {
+  addBlock(entityIds: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
+interface WasmFieldConvertUnitsHandle {
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
+interface WasmThresholdCellsHandle {
+  addBlock(
+    kind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  elementIds(): Int32Array;
+  conditionIds(): Int32Array;
+  free(): void;
+}
+
+interface WasmTemporalStatsHandle {
+  addFrame(
+    components: number,
+    time: number,
+    weight: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(framesProcessed: number, missingFieldFrames: number): void;
+  resultJson(): string;
+  ids(): Int32Array;
+  minValues(): Float64Array;
+  maxValues(): Float64Array;
+  timeOfMaxValues(): Float64Array;
+  meanValues(): Float64Array;
+  stdValues(): Float64Array;
+  rmsValues(): Float64Array;
+  gapsValues(): Float64Array;
+  free(): void;
+}
+
+interface WasmLoadCaseTargetHandle {
+  addSource(ids: Int32Array, values: Float64Array, factor: number): void;
+  finish(): void;
+  resultJson(): string;
+  values(): Float64Array;
+  governing(): Float64Array;
+  free(): void;
+}
+
+interface WasmFieldHistogramHandle {
+  resultJson(): string;
+  edges(): Float64Array;
+  counts(): Float64Array;
+  free(): void;
+}
+
+interface WasmConditionFieldHandle {
+  conditionedValues(): Float64Array;
+  statsValues(): Float64Array;
+  reportJson(): string;
+  free(): void;
+}
+
+interface WasmPlyFailureHandle {
+  finish(): void;
+  maxValues(ply: number): Float64Array;
+  twaiwuValues(ply: number): Float64Array;
+  reserveValues(ply: number): Float64Array;
+  free(): void;
+}
+
+interface WasmLimitCheckHandle {
+  addSmpAllowable(
+    allow: number,
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addBlock(
+    blockKind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    propertyIds: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  safetyFactors(): Float64Array;
+  utilisations(): Float64Array;
+  free(): void;
+}
+
+interface WasmCellInversionHandle {
+  addBlock(
+    kind: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmApplyDisplacementHandle {
+  finish(): void;
+  resultJson(): string;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  free(): void;
+}
+
+interface WasmTransformFieldHandle {
+  setField(ids: Int32Array, values: Float64Array): void;
+  addBlock(
+    blockKind: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  values(): Float64Array;
+  free(): void;
+}
+
+interface WasmTransformCoordsHandle {
+  finish(): void;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  free(): void;
+}
+
+interface WasmLinearizeHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    vtkType: number,
+    count: number,
+    stride: number,
+    connectivity: Int32Array
+  ): void;
+  addPart(nodeIds: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
+interface WasmDeleteSubModelPartHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array,
+    deleted: boolean
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmSelectCellsHandle {
+  setConstraints(json: string): void;
+  setKeep(kind: number, ids: Int32Array): void;
+  setDead(kind: number, ids: Int32Array): void;
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmCropMeshHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmRemoveOrphanNodesHandle {
+  addBlock(connectivity: Int32Array): void;
+  addPart(nodeIds: Int32Array): void;
+  setConstraintNodes(ids: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  free(): void;
+}
+
+interface WasmCollapseSliversHandle {
+  setConstraints(json: string): void;
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(nodeIds: Int32Array, constraintIds: Int32Array): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  blockConnectivity(index: number): Int32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  constraintsJson(): string;
+  partNodeIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  boundsMin(): Float64Array;
+  boundsMax(): Float64Array;
+  repFrom(): Int32Array;
+  repTo(): Int32Array;
+  free(): void;
+}
+
+interface WasmRenumberHandle {
+  setConstraints(json: string): void;
+  addBlock(kind: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  addField(
+    kind: number,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  partConstraintIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmRefineSelectiveHandle extends WasmRefineUniformHandle {
+  setSelection(
+    elements: Int32Array,
+    conditions: Int32Array,
+    geometries: Int32Array
+  ): void;
+  nextSelected(kindIndex: number): Int32Array;
+}
+
+interface WasmMergeNodesHandle {
+  setConstraints(json: string): void;
+  addBlock(connectivity: Int32Array): void;
+  addPart(nodeIds: Int32Array): void;
+  addField(
+    components: number,
+    ids: Int32Array,
+    values: Float64Array,
+    hasFixed: boolean,
+    fixed: Uint8Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  constraintsJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockConnectivity(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  fieldFixed(index: number): Uint8Array;
+  partNodeIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmRefineUniformHandle {
+  addBlock(
+    kind: string,
+    name: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array,
+    hasPropertyIds: boolean,
+    propertyIds: Int32Array
+  ): void;
+  addPart(
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array
+  ): void;
+  addField(
+    kind: string,
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  nodeIds(): Int32Array;
+  coords(): Float32Array;
+  blockEntityIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  greenIds(index: number): Int32Array;
+  partNodeIds(index: number): Int32Array;
+  partElementIds(index: number): Int32Array;
+  partConditionIds(index: number): Int32Array;
+  partGeometryIds(index: number): Int32Array;
+  free(): void;
+}
+
+interface WasmFieldCalcHandle {
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addField(
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
+interface WasmAverageFieldHandle {
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
+interface WasmNodalFieldSampleHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  values(): Float64Array;
+  covered(): Uint8Array;
+  free(): void;
+}
+
+interface WasmRemeshFieldsHandle {
+  addSourceBlock(
+    kind: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addTargetBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  addField(
+    kind: string,
+    variable: string,
+    components: number,
+    ids: Int32Array,
+    values: Float64Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  free(): void;
+}
+
+interface WasmStressLinearizationHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  reportJson(): string;
+  sampleData(): Float64Array;
+  free(): void;
+}
+
+interface WasmParticleTracerHandle {
+  beginFrame(
+    slot: number,
+    time: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldComponents: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    blocksJson: string
+  ): void;
+  addBlock(slot: number, index: number, connectivity: Int32Array): void;
+  finishFrame(slot: number): string;
+  advanceFrame(): void;
+  initPathline(seeds: Float64Array, t0: number): void;
+  stepPathline(tCur: number, tNext: number, dt: number): void;
+  collectPathline(): void;
+  initStreakline(seeds: Float64Array, tStart: number, tEnd: number, releaseCount: number): void;
+  stepStreakline(tCur: number, tNext: number, dt: number): void;
+  collectStreakline(lastT: number): void;
+  lineCount(): number;
+  lineSeedIndex(index: number): number;
+  lineTermination(index: number): number;
+  linePoints(index: number): Float64Array;
+  lineReleaseTime(index: number): Float64Array;
+  lineAge(index: number): Float64Array;
+  lineSpeed(index: number): Float64Array;
+  lineVelocity(index: number): Float64Array;
+  free(): void;
+}
+
+interface WasmStreamlineTracerHandle {
+  addBlock(index: number, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  traceSeed(sign: number, sx: number, sy: number, sz: number): number;
+  lastTermination(): number;
+  linePoints(): Float64Array;
+  lineSpeed(): Float64Array;
+  lineVelocity(): Float64Array;
+  lineArclength(): Float64Array;
+  free(): void;
+}
+
+interface WasmPredictionCompareHandle {
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmFlowBalanceHandle {
+  addBlock(index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array): void;
+  addField(role: number, components: number, ids: Int32Array, values: Float64Array): void;
+  setPolyhedra(
+    count: number,
+    nodes: Int32Array,
+    faceOffsets: Int32Array,
+    cellOffsets: Int32Array,
+    childOffsets: Int32Array,
+    childIds: Int32Array
+  ): void;
+  finish(): void;
+  errorMessage(): string;
+  dimension(): number;
+  measure(): number;
+  excludedMeasure(): number;
+  incomplete(): boolean;
+  warningsJson(): string;
+  sampleCount(): number;
+  sampleConditionIds(): Int32Array;
+  sampleNodes(): Int32Array;
+  sampleShape(): Float64Array;
+  samplePositions(): Float64Array;
+  sampleNormals(): Float64Array;
+  sampleWeights(): Float64Array;
+  reportJson(): string;
+  free(): void;
+}
+
+interface WasmSolidSectionResultantHandle {
+  addPart(pathId: number, elementIds: Int32Array): void;
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  errorMessage(): string;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmPlaneCutHandle {
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  points(): Float32Array;
+  polys(): Uint32Array;
+  polyCount(): number;
+  cellIds(): Int32Array;
+  edgeNodeA(): Int32Array;
+  edgeNodeB(): Int32Array;
+  edgeT(): Float32Array;
+  free(): void;
+}
+
+interface WasmSectionResultantHandle {
+  addPart(pathId: number, elementIds: Int32Array): void;
+  addBlock(count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmRevolvedIntegrateHandle {
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array): void;
+  addField(kind: number, variable: string, components: number, ids: Int32Array, values: Float64Array): void;
+  addBlock(index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmCompareFieldHandle {
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmMeshCompareHandle {
+  addBlock(side: number, index: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(
+    side: number,
+    index: number,
+    nodeIds: Int32Array,
+    elementIds: Int32Array,
+    conditionIds: Int32Array,
+    geometryIds: Int32Array,
+    constraintIds: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmStressErrorHandle {
+  addPart(groupId: number, elementIds: Int32Array): void;
+  addBlock(name: string, stride: number, count: number, entityIds: Int32Array, propertyIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  elementIds(): Int32Array;
+  values(): Float64Array;
+  flaggedIds(): Int32Array;
+  relativeErrorPercent(): number;
+  energyError(): number;
+  strainEnergyNorm(): number;
+  numEvaluated(): number;
+  numSkipped(): number;
+  free(): void;
+}
+
+interface WasmPolyhedronDecomposeHandle {
+  tets(): Int32Array;
+  tetRow(): Int32Array;
+  addedPoints(): Float64Array;
+  addedParentsFlat(): Int32Array;
+  addedParentOffsets(): Int32Array;
+  skippedRows(): number;
+  free(): void;
+}
+
+interface WasmSimplexifyHandle {
+  addBlock(index: number, entityIds: Int32Array, propertyIds: Int32Array, connectivity: Int32Array): void;
+  splitCells(): number;
+  producedSimplices(): number;
+  blockMetaJson(): string;
+  skippedJson(): string;
+  blockEntityIds(index: number): Int32Array;
+  blockPropertyIds(index: number): Int32Array;
+  blockConnectivity(index: number): Int32Array;
+  replicateIds(kind: number, ids: Int32Array): Int32Array;
+  replicateField(kind: number, components: number, ids: Int32Array, values: Float64Array): number;
+  fieldIds(index: number): Int32Array;
+  fieldValues(index: number): Float64Array;
+  free(): void;
+}
+
+interface WasmTensorInvariantsHandle {
+  setField(ids: Int32Array, values: Float64Array): void;
+  addBlock(blockKind: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  invariantBuffer(k: number): Float64Array;
+  cylindricalBuffer(): Float64Array;
+  glyphPoints(): Float32Array;
+  glyphAxes(): Float32Array;
+  glyphValues(): Float32Array;
+  glyphCount(): number;
+  free(): void;
+}
+
+interface WasmConnectedComponentsHandle {
+  addBlock(count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(fragmentFraction: number): void;
+  componentsJson(): string;
+  elementIds(): Int32Array;
+  looseNodes(): number;
+  free(): void;
+}
+
+interface WasmPartMeasuresHandle {
+  addBlock(kind: number, vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  addPart(index: number, elementIds: Int32Array, conditionIds: Int32Array, geometryIds: Int32Array): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
+interface WasmMeshNormalsHandle {
+  addBlock(vtkType: number, count: number, stride: number, entityIds: Int32Array, connectivity: Int32Array): void;
+  finish(): void;
+  centroids(): Float64Array;
+  normals(): Float64Array;
+  inconsistentIds(): Int32Array;
+  statsJson(): string;
+  free(): void;
+}
+
 interface WasmSurfaceTrisHandle {
   addBlock(volume: boolean, corners: number, faces: Int32Array, stride: number, connectivity: Int32Array, count: number): void;
   finish(volumeOnly: boolean): Uint32Array;
@@ -269,6 +1454,454 @@ export interface WasmLabelPickerCtor {
 export interface MdpaWasmModule {
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
+  /** ALE temporal element-quality builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmAleQuality?: new () => WasmAleQualityHandle;
+  /** Threshold cell-selection builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmThresholdCells?: new (
+    metaJson: string,
+    components: number,
+    lo: number,
+    hi: number,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmThresholdCellsHandle;
+  /** Streaming temporal field-statistics accumulator (roadmap item 87 follow-up); absent in older builds. */
+  WasmTemporalStats?: new (metaJson: string) => WasmTemporalStatsHandle;
+  /** Field global-reduction kernel (roadmap item 87 follow-up); absent in older builds. */
+  reduceFieldValues?: (
+    rows: number,
+    components: number,
+    values: Float64Array,
+    reduction: string
+  ) => number;
+  /** Load-case geometry FNV-1a hash (roadmap item 87 follow-up); absent in older builds. */
+  meshGeometryHash?: (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => string;
+  /** Load-case combination/envelope target builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLoadCaseTarget?: new (
+    metaJson: string,
+    refIds: Int32Array
+  ) => WasmLoadCaseTargetHandle;
+  /** Boundary flux recovery kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmBoundaryFlux?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    conditionIds: Int32Array,
+    loadIds: Int32Array,
+    loadValues: Float64Array
+  ) => WasmBoundaryFluxHandle;
+  /** Per-element length/area/volume measures builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmElementMeasures?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmElementMeasuresHandle;
+  /** MMG harvest regrouping/rebuild builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshRebuild?: new (metaJson: string) => WasmRemeshRebuildHandle;
+  /** MMG staging + local-edge-size builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshStage?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    diag: number
+  ) => WasmRemeshStageHandle;
+  /** No-weld multi-mesh merge builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMergeMesh?: new (
+    baseNodeIds: Int32Array,
+    baseCoords: Float32Array
+  ) => WasmMergeMeshHandle;
+  /** Default sphere/particle display-radius builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDefaultSphereRadius?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number
+  ) => WasmDefaultSphereRadiusHandle;
+  /** Sphere/particle block statistics builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSphereStats?: new (
+    metaJson: string,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmSphereStatsHandle;
+  /** Frequency-response peak evaluator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFrequencyPeak?: new (
+    metaJson: string,
+    omega: number,
+    reIds: Int32Array,
+    reValues: Float64Array,
+    imIds: Int32Array,
+    imValues: Float64Array,
+    phaseIds: Int32Array,
+    phaseValues: Float64Array,
+    scopeIds: Int32Array
+  ) => WasmFrequencyPeakHandle;
+  /** Beam/line section statistics builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamStats?: new (
+    metaJson: string,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamStatsHandle;
+  /** Beam/line glyph segment builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamSegments?: new (
+    metaJson: string,
+    fallbackRadius: number,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamSegmentsHandle;
+  /** Exploded-view model expander (roadmap item 87 follow-up); absent in older builds. */
+  WasmExplode?: new (
+    metaJson: string,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmExplodeHandle;
+  /** Undeformed outline edge extractor (roadmap item 87 follow-up); absent in older builds. */
+  WasmDeformOutline?: new (
+    cellTypes: Int32Array,
+    cellOffsets: Uint32Array,
+    cellNodes: Int32Array,
+    coords: Float32Array,
+    cosFeature: number,
+    maxSegments: number
+  ) => WasmDeformOutlineHandle;
+  /** Shell slab prism builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmShellSlab?: new (
+    exaggeration: number,
+    nodeIds: Int32Array,
+    nodeCoords: Float64Array
+  ) => WasmShellSlabHandle;
+  /** Shell surface cell extractor (roadmap item 87 follow-up); absent in older builds. */
+  WasmShellCells?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmShellCellsHandle;
+  /** Feature-angle smooth-shading normal splitter (roadmap item 87 follow-up); absent in older builds. */
+  WasmFeatureNormals?: new (
+    points: Float32Array,
+    polys: Uint32Array,
+    cosT: number
+  ) => WasmFeatureNormalsHandle;
+  /** Dense regular-lattice detector (roadmap item 87 follow-up); absent in older builds. */
+  WasmDetectLattice?: new (
+    nodeCount: number,
+    cells: number,
+    coords: Float32Array,
+    nodeIds: Int32Array
+  ) => WasmDetectLatticeHandle;
+  /** Beam/line glyph drawing/profile builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamDrawing?: new (
+    metaJson: string,
+    fallbackDiameter: number,
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmBeamDrawingHandle;
+  /** Beam/line local-axes builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmBeamLocalAxes?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    hasElementalAxis2: boolean,
+    elementalIds: Int32Array,
+    elementalValues: Float64Array,
+    hasConditionalAxis2: boolean,
+    conditionalIds: Int32Array,
+    conditionalValues: Float64Array
+  ) => WasmBeamLocalAxesHandle;
+  /** Default beam/line display-radius builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDefaultBeamRadius?: new (
+    nodeCount: number,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number
+  ) => WasmDefaultBeamRadiusHandle;
+  /** Formula cell-selection evaluator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFormulaSelect?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmFormulaSelectHandle;
+  /** Sphere-element radius setter/rescaler builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSetElementRadius?: new (
+    metaJson: string,
+    value: number,
+    hasScope: boolean,
+    scopedIds: Int32Array,
+    hasExisting: boolean,
+    existingIds: Int32Array,
+    existingValues: Float64Array
+  ) => WasmSetElementRadiusHandle;
+  /** Kinematic-pressure unit conversion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldConvertUnits?: new (
+    useField: boolean,
+    density: number,
+    srcIds: Int32Array,
+    srcValues: Float64Array,
+    densityIds: Int32Array,
+    densityValues: Float64Array
+  ) => WasmFieldConvertUnitsHandle;
+  /** Field histogram binning builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldHistogram?: new (
+    metaJson: string,
+    values: Float64Array
+  ) => WasmFieldHistogramHandle;
+  /** Field conditioning (clamp/normalize/standardize) builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmConditionField?: new (
+    metaJson: string,
+    values: Float64Array
+  ) => WasmConditionFieldHandle;
+  /** Per-ply composite failure index builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPlyFailure?: new (
+    metaJson: string,
+    fieldValues: Float64Array
+  ) => WasmPlyFailureHandle;
+  /** Safety-factor / utilisation stress-check builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLimitCheck?: new (
+    metaJson: string,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmLimitCheckHandle;
+  /** Cell inversion/fold comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCellInversion?: new (
+    metaJson: string,
+    beforeNodeIds: Int32Array,
+    beforeCoords: Float32Array,
+    afterCoords: Float32Array,
+    limit: number
+  ) => WasmCellInversionHandle;
+  /** Nodal displacement application builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmApplyDisplacement?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    scale: number
+  ) => WasmApplyDisplacementHandle;
+  /** Vector/tensor field frame-transform builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTransformField?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmTransformFieldHandle;
+  /** Coordinate scale/translate/rotate builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTransformCoords?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    selectedIds: Int32Array,
+    params: Float64Array
+  ) => WasmTransformCoordsHandle;
+  /** Quadratic-to-linear conversion + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmLinearize?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmLinearizeHandle;
+  /** SubModelPart subtree deletion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmDeleteSubModelPart?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmDeleteSubModelPartHandle;
+  /** Explicit selection / element-derived / entity-deletion builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSelectCells?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmSelectCellsHandle;
+  /** Crop-to-region + orphan cleanup builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCropMesh?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmCropMeshHandle;
+  /** Standalone orphan-node removal builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemoveOrphanNodes?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRemoveOrphanNodesHandle;
+  /** Sliver-collapse core builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCollapseSlivers?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmCollapseSliversHandle;
+  /** Gapless per-kind id relabeling builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRenumber?: new (
+    metaJson: string,
+    nodeIds: Int32Array
+  ) => WasmRenumberHandle;
+  /** Coincident-node weld builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMergeNodes?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmMergeNodesHandle;
+  /** Uniform same-type mesh refinement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRefineUniform?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRefineUniformHandle;
+  /** Selective simplex refinement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRefineSelective?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRefineSelectiveHandle;
+  /** Expression field calculator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFieldCalc?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fallbacks: Float64Array
+  ) => WasmFieldCalcHandle;
+  /** Nodal <-> elemental/conditional field averaging (roadmap item 87 follow-up); absent in older builds. */
+  WasmAverageField?: new (
+    metaJson: string,
+    sourceIds: Int32Array,
+    sourceValues: Float64Array
+  ) => WasmAverageFieldHandle;
+  /** Barycentric Nodal field sampling at arbitrary points (roadmap item 87 follow-up); absent in older builds. */
+  WasmNodalFieldSample?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    points: Float64Array
+  ) => WasmNodalFieldSampleHandle;
+  /** Mesh-remesh field transfer builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRemeshFields?: new (
+    metaJson: string,
+    sourceNodeIds: Int32Array,
+    sourceCoords: Float32Array,
+    targetNodeIds: Int32Array,
+    targetCoords: Float32Array
+  ) => WasmRemeshFieldsHandle;
+  /** ASME stress linearisation along a two-point path (roadmap item 87 follow-up); absent in older builds. */
+  WasmStressLinearization?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array,
+    positions: Float64Array,
+    distances: Float64Array
+  ) => WasmStressLinearizationHandle;
+  /** Transient particle pathline/streakline tracer (roadmap item 87 follow-up); absent in older builds. */
+  WasmParticleTracer?: new () => WasmParticleTracerHandle;
+  /** Stable streamline cell-locator + RK4 tracer (roadmap item 87 follow-up); absent in older builds. */
+  WasmStreamlineTracer?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fieldIds: Int32Array,
+    fieldValues: Float64Array
+  ) => WasmStreamlineTracerHandle;
+  /** Prediction-field comparison kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmPredictionCompare?: new (
+    components: number,
+    limit: number,
+    refIds: Int32Array,
+    refValues: Float64Array,
+    predIds: Int32Array,
+    predValues: Float64Array
+  ) => WasmPredictionCompareHandle;
+  /** Boundary/exterior quadrature and flow-balance section kernel (roadmap item 87 follow-up); absent in older builds. */
+  WasmFlowBalance?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmFlowBalanceHandle;
+  /** Solid-stress plane-cut + Gauss-integration builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSolidSectionResultant?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    stressIds: Int32Array,
+    stressValues: Float64Array
+  ) => WasmSolidSectionResultantHandle;
+  /** Plane cross-section extraction builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPlaneCut?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPlaneCutHandle;
+  /** Section-force/moment resultant builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSectionResultant?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    fIds: Int32Array,
+    fValues: Float64Array,
+    mIds: Int32Array,
+    mValues: Float64Array
+  ) => WasmSectionResultantHandle;
+  /** Axisymmetric field integration builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRevolvedIntegrate?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmRevolvedIntegrateHandle;
+  /** Shared-id field comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCompareField?: new (
+    components: number,
+    atol: number,
+    rtol: number,
+    aIds: Int32Array,
+    aValues: Float64Array,
+    bIds: Int32Array,
+    bValues: Float64Array
+  ) => WasmCompareFieldHandle;
+  /** Structural mesh comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmMeshCompare?: new (
+    metaJson: string,
+    aNodeIds: Int32Array,
+    aCoords: Float32Array,
+    bNodeIds: Int32Array,
+    bCoords: Float32Array,
+    atol: number,
+    rtol: number
+  ) => WasmMeshCompareHandle;
+  /** Structural stress-error recovery builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmStressError?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array,
+    dispIds: Int32Array,
+    dispValues: Float64Array,
+    dispComponents: number
+  ) => WasmStressErrorHandle;
+  /** Polyhedron fan decomposition builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPolyhedronDecompose?: new (
+    data: Int32Array,
+    faceOffsets: Int32Array,
+    cellOffsets: Int32Array,
+    points: Float64Array,
+    dim: number,
+    firstNewIndex: number
+  ) => WasmPolyhedronDecomposeHandle;
+  /** Simplexification/replication builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmSimplexify?: new (metaJson: string) => WasmSimplexifyHandle;
+  /** Tensor-invariant/cylindrical/glyph builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmTensorInvariants?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmTensorInvariantsHandle;
+  /** Connected-components union-find builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmConnectedComponents?: new (nodeIds: Int32Array) => WasmConnectedComponentsHandle;
+  /** Cell/part measurement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmPartMeasures?: new (metaJson: string, nodeIds: Int32Array, coords: Float32Array) => WasmPartMeasuresHandle;
+  /** Face-normal/winding pass (roadmap item 87 follow-up); absent in older builds. */
+  WasmMeshNormals?: new (nodeIds: Int32Array, coords: Float32Array) => WasmMeshNormalsHandle;
   /** Surface-defect walk (roadmap item 87, Phase 3d); absent in older builds. */
   WasmSurfaceDefects?: new (nodeIds: Int32Array, coords: Float32Array) => WasmSurfaceDefectsHandle;
   /** Boundary triangles for the STL/OBJ/PLY writers (roadmap item 87, Phase 3d); absent in older builds. */

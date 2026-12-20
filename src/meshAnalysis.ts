@@ -22,9 +22,8 @@ import * as fs from "node:fs/promises";
 
 import { watertightReport, watertightSummary } from "./parser/watertight";
 import { integrateFields } from "./parser/fieldIntegrate";
-import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
-import { recoverBoundaryFluxField } from "./parser/boundaryFlux";
-import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
+import { describeFlowBalance, flowBalance, FlowBalance, FlowBalanceSpec } from "./parser/flowBalanceHost";
+import { recoverBoundaryFluxField, type RecoverFluxParams, type RecoveredFlux } from "./parser/boundaryFluxHost";
 import { lodSurface } from "./parser/lodSurface";
 import { downsampleProbeResult, probeAlongPath } from "./parser/pathProbe";
 import type { ProbeParams, ProbeResult } from "./parser/pathProbe";
@@ -32,19 +31,20 @@ import { ANALYSIS_CANCELLED } from "./analysisWorkerClient";
 import type { WatertightReport } from "./parser/watertight";
 import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
-import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlines";
-import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlinesHost";
+import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlinesHost";
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
-import { computeTensorInvariants, TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
+import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
+import { TensorInvariantsParams, TensorInvariantsResult } from "./parser/tensorInvariants";
 import {
   computeSectionResultant,
   linearizeStressAlongPath,
-  SectionResultantOptions,
-  SectionResultantReport,
-  StressLinearizationParams,
-  StressLinearizationReport,
-} from "./parser/sectionResultant";
+  type SectionResultantOptions,
+  type SectionResultantReport,
+  type StressLinearizationParams,
+  type StressLinearizationReport,
+} from "./parser/sectionResultantHost";
 import {
   combineLoadCases,
   computeLoadEnvelope,
@@ -54,7 +54,7 @@ import {
   type EnvelopeResult,
   type LoadCombinationDef,
   type LoadedLoadCase,
-} from "./parser/loadCaseCombine";
+} from "./parser/loadCaseCombineHost";
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";

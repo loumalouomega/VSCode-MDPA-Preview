@@ -15,7 +15,7 @@ import {
   computeMeshGeometryHash,
   detectNonlinearAnalysisType,
   LoadedLoadCase,
-} from "./parser/loadCaseCombine";
+} from "./parser/loadCaseCombineHost";
 import type { MdpaModel } from "./parser/types";
 
 async function readModelAtFrame(

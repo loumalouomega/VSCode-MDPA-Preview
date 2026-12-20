@@ -93,11 +93,10 @@ import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../
 import { constraintNodeIds } from "../src/parser/constraintsParser";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
-import { buildDisplayGeometryW as buildDisplayGeometry, computeIsoSurfaceW as computeIsoSurface, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, initWasmCore, surfaceDefectsW, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
+import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, buildShellSlabW as buildShellSlab, deformOutlineLinesW as deformOutlineLines, detectLatticeW as detectLattice, explodeExpandW as explodeExpand, shellCellsW as shellCells, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
 import { computeSolverMetricField, computeSolverMetricsTs, SOLVER_METRIC_KEYS, SolverMetricKey } from "../src/parser/elementMetricsCore";
 import { MeshSizeResult } from "../src/parser/meshSize";
 import {
-  computePartMeasures,
   formatMeasure,
   measureKey,
   measureName,
@@ -105,7 +104,7 @@ import {
   PartMeasures,
   validateMeasuresCache,
 } from "../src/parser/partMeasures";
-import { computeMeshNormals, MeshNormals } from "../src/parser/meshNormals";
+import { MeshNormals } from "../src/parser/meshNormals";
 import { SurfaceDefects } from "../src/parser/surfaceDefects";
 import { pointInPolygon, SelectionSet, SelectionSeed, describeSeed, refreshSelection, resolveSeed } from "../src/parser/selectionCore";
 import { renderSelectionPanel, updateSelectionPanel, SelectionPanelState, SelectionMode } from "./selectionPanel";
@@ -137,7 +136,7 @@ import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";
 import { revolveExpand, type RevolveSpec } from "../src/parser/render/revolveDisplay";
 import { sectorExpand, type SectorSpec } from "../src/parser/render/sectorDisplay";
-import { explodeExpand, type ExplodeSpec } from "../src/parser/render/explodeDisplay";
+import type { ExplodeSpec } from "../src/parser/render/explodeDisplay";
 import { Cell, prepareNodes, PreparedNodes } from "../src/parser/render/displayGeometry";
 import {
   hideSummaryOverlay,
@@ -168,34 +167,26 @@ import {
   renderSpherePanel,
 } from "./spherePanel";
 import {
-  defaultSphereRadius,
   radiusField,
   sphereBlocks,
   SphereStats,
-  sphereStats,
 } from "../src/parser/sphereElements";
 import { BeamPanelInfo, BeamPanelState, renderBeamPanel } from "./beamPanel";
 import { ShellPanelInfo, ShellPanelState, renderShellPanel } from "./shellPanel";
 import { AxesPanelInfo, AxesPanelState, renderAxesPanel } from "./axesPanel";
 import { renderVolumePanel, type VolumePanelState, type VolumeViewMode } from "./volumePanel";
-import { detectLattice, type Lattice } from "../src/parser/render/imageLattice";
+import type { Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
 import {
   BeamStats,
-  beamStats,
-  defaultBeamRadius,
 } from "../src/parser/beamElements";
 import {
-  beamLocalAxes,
-  buildBeamDrawing,
   decimateAnchors,
   newellNormal,
-  shellCells,
 } from "../src/parser/render/sections";
-import { buildShellSlab } from "../src/parser/render/shellSlab";
 import { reviewComponent, type ReviewContour } from "../src/parser/reviewContour";
 import { buildFieldInfo, FieldInfo, isDeformable, rangeForComponent, scalarAt, vectorAt } from "./fieldData";
-import { deformOutlineLines, measureBothWays, warpReliefPoint, warpVectorPoint } from "../src/parser/render/deformOutline";
+import { measureBothWays, warpReliefPoint, warpVectorPoint } from "../src/parser/render/deformOutline";
 import {
   contourAttach,
   cutCapEdgeGeometry,
@@ -213,7 +204,6 @@ import { composeCaptureOverlays, CaptureOverlay } from "./captureCompositor";
 import { evaluateCaption } from "../src/parser/captionTokens";
 import { cycleIndex, withinPickRadius, pickStackLabel, stepDirection, PICK_STACK_MAX } from "../src/parser/pickStack";
 import { renderScreenshotPanel, setCaptionCompletionContext } from "./screenshotPanel";
-import { thresholdCells } from "../src/parser/thresholdCells";
 import { blockCentroids } from "../src/parser/render/hardwareSelection";
 import { resolveEntity, resolvePick } from "../src/parser/pickResolve";
 import { polyhedronOfElement } from "../src/parser/polyhedraTopology";

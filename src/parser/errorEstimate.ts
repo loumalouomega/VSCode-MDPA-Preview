@@ -41,7 +41,8 @@
 
 import { MdpaModel, MdpaDiagnostic } from "./types";
 import { sanitizeVariable } from "./meshioConvert";
-import { estimateStressErrorModel, type ElasticMaterial } from "./stressError";
+import { estimateStressErrorModel } from "./stressErrorHost";
+import type { ElasticMaterial } from "./stressError";
 import {
   prepareMeshioOp,
   meshioCorrespondence,

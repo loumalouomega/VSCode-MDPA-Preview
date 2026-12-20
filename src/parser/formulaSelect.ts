@@ -17,7 +17,7 @@
  */
 
 import { EntityKind, MdpaModel } from "./types";
-import { parsePredicate } from "./sizeExpr";
+import { parsePredicate, type ExprNode } from "./sizeExpr";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
 import { scopeVariables, valueMaps } from "./fieldCalc";
 import { globalScopeValues } from "./globalReduce";
@@ -30,6 +30,20 @@ export interface FormulaSelection {
   nodes: Set<number>;
   /** Set when nothing was selected, or the formula is invalid. */
   reason?: string;
+}
+
+export interface FormulaCellsKernel {
+  compute(
+    model: MdpaModel,
+    compiled: { variablesUsed: readonly string[]; program: ExprNode },
+    globals: ReadonlyMap<string, number>,
+    rule: FormulaRule
+  ): {
+    nodeIds: Int32Array;
+    elementIds: Int32Array;
+    conditionIds: Int32Array;
+    geometryIds: Int32Array;
+  };
 }
 
 /** Names a formula may use: x, y, z, every nodal field (scalar or `_x/_y/_z`) and the globals. */
@@ -48,7 +62,73 @@ export function validateFormula(model: MdpaModel, expr: string): string | undefi
   }
 }
 
-export function formulaCells(model: MdpaModel, expr: string, rule: FormulaRule = "all"): FormulaSelection {
+export function formulaCells(
+  model: MdpaModel,
+  expr: string,
+  rule: FormulaRule = "all",
+  kernel?: FormulaCellsKernel
+): FormulaSelection {
+  if (!kernel) return formulaCellsTs(model, expr, rule);
+  const empty = (reason: string): FormulaSelection => ({
+    kinds: { Elements: new Set(), Conditions: new Set(), Geometries: new Set() },
+    nodes: new Set(),
+    reason,
+  });
+  if (!expr.trim()) return empty("The formula is empty.");
+  let compiled;
+  try {
+    compiled = parsePredicate(
+      mayHaveRegionalScalars(expr) ? expandRegionalScalars(model, expr).expr : expr,
+      formulaVariables(model)
+    );
+  } catch (err) {
+    return empty(err instanceof Error ? err.message : String(err));
+  }
+  const malformed = model.blocks.some(
+    (b) =>
+      b.count > b.entityIds.length ||
+      !Number.isInteger(b.stride) ||
+      b.stride < 0 ||
+      !b.connectivity ||
+      typeof b.connectivity.subarray !== "function" ||
+      (b.kind !== "Elements" && b.kind !== "Conditions" && b.kind !== "Geometries")
+  );
+  if (
+    malformed ||
+    model.nodeCount > model.nodeIds.length ||
+    model.nodeCount * 3 > model.coords.length
+  ) {
+    return formulaCellsTs(model, expr, rule);
+  }
+  const globals = globalScopeValues(model);
+  const out = kernel.compute(
+    model,
+    { variablesUsed: compiled.variablesUsed, program: compiled.program },
+    globals,
+    rule
+  );
+  const selection: FormulaSelection = {
+    kinds: {
+      Elements: new Set<number>(Array.from(out.elementIds)),
+      Conditions: new Set<number>(Array.from(out.conditionIds)),
+      Geometries: new Set<number>(Array.from(out.geometryIds)),
+    },
+    nodes: new Set<number>(Array.from(out.nodeIds)),
+  };
+  const total =
+    selection.kinds.Elements.size +
+    selection.kinds.Conditions.size +
+    selection.kinds.Geometries.size;
+  if (total === 0) selection.reason = `No cell satisfies "${expr.trim()}" (${rule}).`;
+  return selection;
+}
+
+/** Pure TypeScript oracle/fallback for `formulaCells`. */
+export function formulaCellsTs(
+  model: MdpaModel,
+  expr: string,
+  rule: FormulaRule = "all"
+): FormulaSelection {
   const empty = (reason: string): FormulaSelection => ({
     kinds: { Elements: new Set(), Conditions: new Set(), Geometries: new Set() },
     nodes: new Set(),

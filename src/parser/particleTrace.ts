@@ -51,6 +51,23 @@ export interface ParticleTraceOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
+export interface ParticleTraceSession {
+  setFrame(slot: 0 | 1, model: MdpaModel, field: FieldData, time: number): void;
+  advanceFrame(): void;
+  initPathline(seeds: Vec3[], t0: number): void;
+  stepPathline(tCur: number, tNext: number, dt: number): void;
+  collectPathline(): ParticleTraceLine[];
+  initStreakline(seeds: Vec3[], tStart: number, tEnd: number, releaseCount: number): void;
+  stepStreakline(tCur: number, tNext: number, dt: number): void;
+  collectStreakline(lastT: number): ParticleTraceLine[];
+  free?(): void;
+}
+
+/** Runtime-agnostic transient particle-tracing kernel seam (roadmap item 87 follow-up). */
+export interface ParticleTraceKernel {
+  createSession(): ParticleTraceSession;
+}
+
 export interface ParticleTraceLine {
   seedIndex: number;
   termination: StreamTermination;
@@ -121,16 +138,35 @@ function displaceModelIfPresent(model: MdpaModel): { model: MdpaModel; moved: bo
   return { model: { ...model, coords, bounds }, moved: true };
 }
 
-function prepareFrame(raw: MdpaModel, time: number, variable: string): PreparedFrame {
+interface PreparedParticleFrameMeta {
+  time: number;
+  model: MdpaModel;
+  field: FieldData;
+  usedMovingMesh: boolean;
+}
+
+function prepareParticleFrameMeta(raw: MdpaModel, time: number, variable: string): PreparedParticleFrameMeta {
   const { model, moved } = displaceModelIfPresent(raw);
   const field = requireVelocityField(model, variable);
-  const locator = buildCellLocator(model);
+  return { time, model, field, usedMovingMesh: moved };
+}
+
+function prepareFrame(raw: MdpaModel, time: number, variable: string): PreparedFrame {
+  const meta = prepareParticleFrameMeta(raw, time, variable);
+  const locator = buildCellLocator(meta.model);
   if (!locator) {
     throw new Error("The mesh has no cell with an interior (triangle, quad or volume cell) to interpolate in.");
   }
   const rowOf = new Map<number, number>();
-  for (let i = 0; i < field.ids.length; i++) rowOf.set(field.ids[i], i);
-  return { time, model, locator, field, rowOf, usedMovingMesh: moved };
+  for (let i = 0; i < meta.field.ids.length; i++) rowOf.set(meta.field.ids[i], i);
+  return {
+    time,
+    model: meta.model,
+    locator,
+    field: meta.field,
+    rowOf,
+    usedMovingMesh: meta.usedMovingMesh,
+  };
 }
 
 function sampleVelocityInFrame(
@@ -227,7 +263,7 @@ const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(res
  * Traces transient pathlines or streaklines across a time series using RK4 and
  * linear velocity interpolation between adjacent frames.
  */
-export async function traceParticles(
+export async function traceParticlesTs(
   provider: ParticleFrameProvider,
   params: ParticleTraceParams,
   opts: ParticleTraceOptions = {}
@@ -505,6 +541,141 @@ export async function traceParticles(
     usedMovingMesh,
     times: [tStart, lastT],
   };
+}
+
+export async function traceParticlesWithKernel(
+  provider: ParticleFrameProvider,
+  params: ParticleTraceParams,
+  opts: ParticleTraceOptions,
+  kernel: ParticleTraceKernel
+): Promise<ParticleTraceResult> {
+  const times = provider.times;
+  if (times.length < 2) {
+    throw new Error("Pathlines and streaklines require a time series with at least 2 frames.");
+  }
+  for (let i = 1; i < times.length; i++) {
+    if (!(times[i] > times[i - 1])) {
+      throw new Error("Frame times must be strictly increasing for particle tracing.");
+    }
+  }
+  const substeps = params.substepsPerFrame ?? 10;
+  if (!Number.isInteger(substeps) || substeps < 1 || substeps > 1000) {
+    throw new Error("substepsPerFrame must be an integer from 1 to 1000.");
+  }
+  const maxSeeds = params.maxSeeds ?? STREAM_DEFAULT_MAX_SEEDS;
+  if (!Number.isInteger(maxSeeds) || maxSeeds < 1 || maxSeeds > STREAM_MAX_SEEDS_LIMIT) {
+    throw new Error(`maxSeeds must be an integer from 1 to ${STREAM_MAX_SEEDS_LIMIT}.`);
+  }
+
+  const session = kernel.createSession();
+  try {
+    let frameMeta = prepareParticleFrameMeta(await provider.loadFrame(0, opts.signal), times[0], params.variable);
+    session.setFrame(0, frameMeta.model, frameMeta.field, frameMeta.time);
+    const seeds = resolveSeeds(frameMeta.model, params.seeds, maxSeeds);
+    let usedMovingMesh = frameMeta.usedMovingMesh;
+    const totalSteps = (times.length - 1) * substeps;
+    let cancelled = false;
+
+    if (params.mode === "pathline") {
+      session.initPathline(seeds, times[0]);
+      let done = 0;
+      for (let k = 0; k < times.length - 1; k++) {
+        if (opts.signal?.aborted) {
+          cancelled = true;
+          break;
+        }
+        const frameB = prepareParticleFrameMeta(await provider.loadFrame(k + 1, opts.signal), times[k + 1], params.variable);
+        session.setFrame(1, frameB.model, frameB.field, frameB.time);
+        if (frameB.usedMovingMesh) usedMovingMesh = true;
+        const dt = (frameB.time - frameMeta.time) / substeps;
+        for (let s = 0; s < substeps; s++) {
+          if (opts.signal?.aborted) {
+            cancelled = true;
+            break;
+          }
+          const tCur = frameMeta.time + s * dt;
+          const tNext = frameMeta.time + (s + 1) * dt;
+          session.stepPathline(tCur, tNext, dt);
+          done++;
+          opts.onProgress?.(done, totalSteps);
+          await yieldToLoop();
+        }
+        if (cancelled) break;
+        session.advanceFrame();
+        frameMeta = frameB;
+      }
+      const lines = session.collectPathline();
+      return {
+        mode: "pathline",
+        variable: params.variable,
+        components: frameMeta.field.components,
+        seeds,
+        lines,
+        cancelled,
+        usedMovingMesh,
+        times: [times[0], times[times.length - 1]],
+      };
+    }
+
+    const releaseCount = params.releaseCount ?? Math.max(8, times.length * 2);
+    if (!Number.isInteger(releaseCount) || releaseCount < 2) {
+      throw new Error("releaseCount must be an integer of at least 2.");
+    }
+    const tStart = times[0];
+    const tEnd = times[times.length - 1];
+    session.initStreakline(seeds, tStart, tEnd, releaseCount);
+    let done = 0;
+    let lastT = tStart;
+    for (let k = 0; k < times.length - 1; k++) {
+      if (opts.signal?.aborted) {
+        cancelled = true;
+        break;
+      }
+      const frameB = prepareParticleFrameMeta(await provider.loadFrame(k + 1, opts.signal), times[k + 1], params.variable);
+      session.setFrame(1, frameB.model, frameB.field, frameB.time);
+      if (frameB.usedMovingMesh) usedMovingMesh = true;
+      const dt = (frameB.time - frameMeta.time) / substeps;
+      for (let s = 0; s < substeps; s++) {
+        if (opts.signal?.aborted) {
+          cancelled = true;
+          break;
+        }
+        const tCur = frameMeta.time + s * dt;
+        const tNext = frameMeta.time + (s + 1) * dt;
+        session.stepStreakline(tCur, tNext, dt);
+        lastT = tNext;
+        done++;
+        opts.onProgress?.(done, totalSteps);
+        await yieldToLoop();
+      }
+      if (cancelled) break;
+      session.advanceFrame();
+      frameMeta = frameB;
+    }
+    const lines = session.collectStreakline(lastT);
+    return {
+      mode: "streakline",
+      variable: params.variable,
+      components: frameMeta.field.components,
+      seeds,
+      lines,
+      cancelled,
+      usedMovingMesh,
+      times: [tStart, lastT],
+    };
+  } finally {
+    session.free?.();
+  }
+}
+
+export async function traceParticles(
+  provider: ParticleFrameProvider,
+  params: ParticleTraceParams,
+  opts: ParticleTraceOptions = {},
+  kernel?: ParticleTraceKernel
+): Promise<ParticleTraceResult> {
+  if (!kernel) return traceParticlesTs(provider, params, opts);
+  return traceParticlesWithKernel(provider, params, opts, kernel);
 }
 
 /**

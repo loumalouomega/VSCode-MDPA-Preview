@@ -23,7 +23,7 @@ import { meshioDataToNumbers, MeshioDataArray } from "./meshioConvert";
 const flat1 = (a: unknown): ArrayLike<number> => (a ? meshioDataToNumbers(a as MeshioDataArray) : new Float64Array(0));
 import { findSubModelPart } from "./subModelPartExtract";
 import { movedModel, partNodeIds } from "./deform";
-import { invertedCells, describeInverted } from "./cellInversion";
+import { invertedCells, describeInverted } from "./cellInversionHost";
 import { cellCategory } from "./writers/writerCommon";
 import { isValidFieldName } from "./fieldManage";
 import { runAdoptingOp, describeFidelity } from "./adoptOp";

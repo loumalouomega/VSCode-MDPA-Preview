@@ -24,7 +24,7 @@ import { buildTunnelBackground, gradedAxis } from "./backgroundMesh";
 import { finishCarvedMesh, checkFluidMesh } from "./finish";
 import type { MeshCheck } from "./finish";
 import { splitWallByBodies } from "./bodies";
-import { invertedCells } from "../../parser/cellInversion";
+import { invertedCells } from "../../parser/cellInversionHost";
 import { WIND_TUNNEL_VERSION } from "./plan";
 import type { WindTunnelPlan } from "./plan";
 import { yPlusAt } from "./estimate";

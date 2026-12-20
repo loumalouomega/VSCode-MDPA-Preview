@@ -20,7 +20,7 @@
  *   the equivalent circle), never written back.
  */
 
-import { EntityBlock, MdpaModel } from "../types";
+import { EntityBlock, FieldData, MdpaModel } from "../types";
 import { findPropertySet, propertyNumber, propertyValue, PropertySet } from "../propertiesParser";
 
 /** A Properties string naming a beam profile. Kratos defines none; this item reads it. */
@@ -168,7 +168,54 @@ export function newellNormal(coords: Array<readonly [number, number, number]>): 
  * approximation; writers and ids are untouched). Cells with a missing node or
  * a degenerate (zero-area) winding are skipped and counted.
  */
-export function shellCells(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
+export interface ShellBlockPlan {
+  block: EntityBlock;
+  corners: 3 | 4;
+}
+
+export interface ShellCellsKernel {
+  compute(
+    model: MdpaModel,
+    blocks: readonly ShellBlockPlan[],
+    sections: ReadonlyMap<number, { thickness: number; offset: number }>
+  ): { cells: ShellCell[]; skipped: number };
+}
+
+function shellPropertySections(
+  model: MdpaModel
+): Map<number, { thickness: number; offset: number }> {
+  const byProperty = new Map<number, { thickness: number; offset: number }>();
+  for (const set of model.properties ?? []) {
+    const t = propertyNumber(set, "THICKNESS");
+    if (t !== undefined && Number.isFinite(t) && t > 0) {
+      const o = propertyNumber(set, "SHELL_OFFSET") ?? 0;
+      byProperty.set(set.id, { thickness: t, offset: Number.isFinite(o) ? o : 0 });
+    }
+  }
+  return byProperty;
+}
+
+export function shellCells(
+  model: MdpaModel,
+  kernel?: ShellCellsKernel
+): { cells: ShellCell[]; skipped: number } {
+  if (!kernel) return shellCellsTs(model);
+  if (model.nodeIds.length < model.nodeCount || model.coords.length < model.nodeCount * 3) {
+    return shellCellsTs(model);
+  }
+  const plans: ShellBlockPlan[] = [];
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements") continue;
+    const corners = shellCorners(block);
+    if (corners === undefined) continue;
+    if (!block.entityIds || block.entityIds.length < block.count) return shellCellsTs(model);
+    plans.push({ block, corners });
+  }
+  return kernel.compute(model, plans, shellPropertySections(model));
+}
+
+/** Pure TypeScript oracle/fallback for `shellCells`. */
+export function shellCellsTs(model: MdpaModel): { cells: ShellCell[]; skipped: number } {
   const index = new Map<number, number>();
   for (let i = 0; i < model.nodeCount; i++) index.set(model.nodeIds[i], i);
   const byProperty = new Map<number, { thickness: number; offset: number }>();
@@ -303,6 +350,39 @@ export interface BeamAxesOptions {
   coordOf?: CoordOf;
 }
 
+export interface BeamLocalAxesResult {
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  order: { block: EntityBlock; index: number }[];
+  unresolvable: number;
+}
+
+export interface BeamLocalAxesKernel {
+  compute(
+    model: MdpaModel,
+    opts: { includeConditions: boolean },
+    angByProperty: ReadonlyMap<number, number>,
+    elementalAxis2: FieldData | undefined,
+    conditionalAxis2: FieldData | undefined
+  ): BeamLocalAxesResult;
+}
+
+function localAxis2Field(model: MdpaModel, kind: "Elemental" | "Conditional"): FieldData | undefined {
+  return model.fields.find(
+    (f) => f.kind === kind && f.variable === LOCAL_AXIS_2_VARIABLE && f.components === 3
+  );
+}
+
+function beamAngByProperty(model: MdpaModel): Map<number, number> {
+  const angByProperty = new Map<number, number>();
+  for (const set of model.properties ?? []) {
+    const a = propertyNumber(set, ANG_ROT_VARIABLE);
+    if (a !== undefined && Number.isFinite(a) && a !== 0) angByProperty.set(set.id, a);
+  }
+  return angByProperty;
+}
+
 /**
  * The local frame of every drawn line cell: x along the endpoints, y from an
  * Elemental/Conditional `LOCAL_AXIS_2` field at the cell's id (orthonormalised
@@ -315,8 +395,24 @@ export interface BeamAxesOptions {
  */
 export function beamLocalAxes(
   model: MdpaModel,
+  opts: BeamAxesOptions = {},
+  kernel?: BeamLocalAxesKernel
+): BeamLocalAxesResult {
+  if (!kernel || opts.coordOf) return beamLocalAxesTs(model, opts);
+  return kernel.compute(
+    model,
+    { includeConditions: !!opts.includeConditions },
+    beamAngByProperty(model),
+    localAxis2Field(model, "Elemental"),
+    localAxis2Field(model, "Conditional")
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `beamLocalAxes`. */
+export function beamLocalAxesTs(
+  model: MdpaModel,
   opts: BeamAxesOptions = {}
-): { x: Float32Array; y: Float32Array; z: Float32Array; order: { block: EntityBlock; index: number }[]; unresolvable: number } {
+): BeamLocalAxesResult {
   const coordOf = opts.coordOf ?? modelCoordOf(model);
   const angByProperty = new Map<number, number>();
   for (const set of model.properties ?? []) {
@@ -495,6 +591,67 @@ export interface BeamProfile {
   equivalent: boolean;
 }
 
+export interface BeamDrawingOptions {
+  includeConditions?: boolean;
+  fallbackDiameter?: number;
+  coordOf?: CoordOf;
+}
+
+/** Per-Properties inputs for the drawing kernel. */
+export interface BeamPropertyProfile {
+  /** CROSS_AREA (last matching set wins, like the Map oracle). NaN when absent. */
+  area: number;
+  /** I22 from the first matching set; NaN when absent or invalid. */
+  i22: number;
+  /** I33 from the first matching set; NaN when absent or invalid. */
+  i33: number;
+  /** SECTION_TYPE from the first matching set: 0 circle, 1 rect, 2 I-beam. */
+  shape: 0 | 1 | 2;
+}
+
+export interface BeamDrawingKernel {
+  build(
+    model: MdpaModel,
+    opts: { includeConditions: boolean; fallbackDiameter: number },
+    field: FieldData | undefined,
+    propertyInfo: ReadonlyMap<number, BeamPropertyProfile>
+  ): BeamDrawing;
+}
+
+function fallbackDiameterOf(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+function drawingAreaField(model: MdpaModel): FieldData | undefined {
+  return (
+    model.fields.find((f) => f.kind === "Elemental" && f.variable === "CROSS_AREA" && f.components === 1) ??
+    model.fields.find((f) => f.kind === "Conditional" && f.variable === "CROSS_AREA" && f.components === 1)
+  );
+}
+
+function drawingPropertyInfo(model: MdpaModel): Map<number, BeamPropertyProfile> {
+  const out = new Map<number, BeamPropertyProfile>();
+  const shapeCode = (shape: BeamProfileShape): 0 | 1 | 2 =>
+    shape === "rect" ? 1 : shape === "ibeam" ? 2 : 0;
+  for (const set of model.properties ?? []) {
+    const area = propertyNumber(set, "CROSS_AREA");
+    const existing = out.get(set.id);
+    if (!existing) {
+      const i22 = propertyNumber(set, "I22");
+      const i33 = propertyNumber(set, "I33");
+      out.set(set.id, {
+        area: area !== undefined ? area : Number.NaN,
+        i22: i22 !== undefined && Number.isFinite(i22) && i22 > 0 ? i22 : Number.NaN,
+        i33: i33 !== undefined && Number.isFinite(i33) && i33 > 0 ? i33 : Number.NaN,
+        shape: shapeCode(sectionShapeOf(set)),
+      });
+    } else if (area !== undefined) {
+      existing.area = area;
+    }
+  }
+  return out;
+}
+
 /**
  * Everything one drawn line cell needs, in `buildBeamSegments` order (same
  * block walk, same `includeConditions` gate, same zero-length/missing skips):
@@ -520,7 +677,25 @@ export interface BeamDrawing {
 
 export function buildBeamDrawing(
   model: MdpaModel,
-  opts: { includeConditions?: boolean; fallbackDiameter?: number; coordOf?: CoordOf } = {}
+  opts: BeamDrawingOptions = {},
+  kernel?: BeamDrawingKernel
+): BeamDrawing {
+  if (!kernel || opts.coordOf) return buildBeamDrawingTs(model, opts);
+  return kernel.build(
+    model,
+    {
+      includeConditions: !!opts.includeConditions,
+      fallbackDiameter: fallbackDiameterOf(opts.fallbackDiameter),
+    },
+    drawingAreaField(model),
+    drawingPropertyInfo(model)
+  );
+}
+
+/** Pure TypeScript oracle/fallback for `buildBeamDrawing`. */
+export function buildBeamDrawingTs(
+  model: MdpaModel,
+  opts: BeamDrawingOptions = {}
 ): BeamDrawing {
   const fallbackDiameter =
     opts.fallbackDiameter !== undefined && Number.isFinite(opts.fallbackDiameter) && opts.fallbackDiameter > 0
@@ -619,9 +794,10 @@ export function buildBeamDrawing(
  */
 export function beamProfiles(
   model: MdpaModel,
-  opts: { includeConditions?: boolean; fallbackDiameter?: number; coordOf?: CoordOf } = {}
+  opts: BeamDrawingOptions = {},
+  kernel?: BeamDrawingKernel
 ): { profiles: BeamProfile[]; equivalent: number } {
-  const { profiles, equivalent } = buildBeamDrawing(model, opts);
+  const { profiles, equivalent } = buildBeamDrawing(model, opts, kernel);
   return { profiles, equivalent };
 }
 

@@ -11,12 +11,13 @@
  * arriving before its trace arms a pending flag, so a pre-aborted request
  * still validates its parameters and then stops at the first seed.
  *
- * Bundled by esbuild as its own entry (dist/streamlineWorker.js). No vscode,
- * no wasm imports — the core is pure JS.
+ * Bundled by esbuild as its own entry (dist/streamlineWorker.js). No vscode;
+ * the host dispatcher uses the Rust/WASM core when present and falls back to
+ * the pure TypeScript tracer.
  */
 
 import { parentPort } from "node:worker_threads";
-import { traceStreamlines, StreamlineParams, StreamlineResult } from "./parser/streamlines";
+import { traceStreamlines, StreamlineParams, StreamlineResult } from "./parser/streamlinesHost";
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import type { MdpaModel } from "./parser/types";

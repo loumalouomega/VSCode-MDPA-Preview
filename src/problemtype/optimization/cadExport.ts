@@ -28,7 +28,7 @@ import * as path from "node:path";
 
 import type { FitCadOptions } from "@meshioplusplus/wasm";
 
-import { averageField } from "../../parser/fieldCalc";
+import { averageField } from "../../parser/fieldCalcHost";
 import { loadMeshio, writeMeshioBytes } from "../../parser/meshio";
 import { meshioToModel, modelToMeshio, sanitizeVariable } from "../../parser/meshioConvert";
 import type { MdpaDiagnostic, MdpaModel } from "../../parser/types";

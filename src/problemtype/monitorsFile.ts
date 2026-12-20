@@ -17,7 +17,7 @@ import { discoverSeriesSteps } from "../parser/fieldSeriesScan";
 import { componentColumnNames } from "../parser/dataTable";
 import type { SeriesStep } from "../parser/fieldSeries";
 import type { MdpaModel } from "../parser/types";
-import { sampleNodalFieldAt } from "../parser/meshCompare";
+import { sampleNodalFieldAt } from "../parser/meshCompareHost";
 import { strainFromDisplacement } from "../parser/strainGauge";
 import { verifyPlotRun } from "../parser/plot/runs";
 import type { PlotColumn, PlotExecution, PlotRunBinding, PlotTable } from "../parser/plot/types";

@@ -53,7 +53,7 @@ import {
   readFoamFile,
 } from "./openfoamCase";
 import { finalizeModel } from "./modelBuilder";
-import { mergeManyModels, MergeSource } from "./mergeMesh";
+import { mergeManyModels, MergeSource } from "./mergeMeshHost";
 import { parseFoamField, OpenFoamParsedField } from "./openfoamFields";
 import { MeshioCadReadOptions, MeshioInputFile, MeshioMetadata, readMeshioMetadata, readMeshioModel, readMeshioTimeValues } from "./meshio";
 

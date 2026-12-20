@@ -43,8 +43,47 @@ function mapCoords(
   };
 }
 
+export interface TransformCoordsKernel {
+  scaleCoords(
+    model: MdpaModel,
+    sx: number,
+    sy: number,
+    sz: number,
+    nodeIds?: ReadonlySet<number>
+  ): MdpaModel;
+  translateCoords(
+    model: MdpaModel,
+    dx: number,
+    dy: number,
+    dz: number,
+    nodeIds?: ReadonlySet<number>
+  ): MdpaModel;
+  rotateCoords(
+    model: MdpaModel,
+    axis: Axis,
+    angleDeg: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    nodeIds?: ReadonlySet<number>
+  ): MdpaModel;
+}
+
 /** Per-axis scale about the origin. */
 export function scaleCoords(
+  model: MdpaModel,
+  sx: number,
+  sy: number,
+  sz: number,
+  nodeIds?: ReadonlySet<number>,
+  kernel?: TransformCoordsKernel
+): MdpaModel {
+  if (!kernel) return scaleCoordsTs(model, sx, sy, sz, nodeIds);
+  return kernel.scaleCoords(model, sx, sy, sz, nodeIds);
+}
+
+/** Per-axis scale about the origin (oracle/fallback). */
+export function scaleCoordsTs(
   model: MdpaModel,
   sx: number,
   sy: number,
@@ -60,6 +99,19 @@ export function translateCoords(
   dx: number,
   dy: number,
   dz: number,
+  nodeIds?: ReadonlySet<number>,
+  kernel?: TransformCoordsKernel
+): MdpaModel {
+  if (!kernel) return translateCoordsTs(model, dx, dy, dz, nodeIds);
+  return kernel.translateCoords(model, dx, dy, dz, nodeIds);
+}
+
+/** Translation by (dx, dy, dz) (oracle/fallback). */
+export function translateCoordsTs(
+  model: MdpaModel,
+  dx: number,
+  dy: number,
+  dz: number,
   nodeIds?: ReadonlySet<number>
 ): MdpaModel {
   return mapCoords(model, (x, y, z) => [x + dx, y + dy, z + dz], nodeIds);
@@ -70,6 +122,21 @@ export function translateCoords(
  * that passes through the center point (cx, cy, cz) — defaults to the origin.
  */
 export function rotateCoords(
+  model: MdpaModel,
+  axis: Axis,
+  angleDeg: number,
+  cx = 0,
+  cy = 0,
+  cz = 0,
+  nodeIds?: ReadonlySet<number>,
+  kernel?: TransformCoordsKernel
+): MdpaModel {
+  if (!kernel) return rotateCoordsTs(model, axis, angleDeg, cx, cy, cz, nodeIds);
+  return kernel.rotateCoords(model, axis, angleDeg, cx, cy, cz, nodeIds);
+}
+
+/** Rotation about a coordinate-axis line (oracle/fallback). */
+export function rotateCoordsTs(
   model: MdpaModel,
   axis: Axis,
   angleDeg: number,

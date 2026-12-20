@@ -13,11 +13,11 @@ import * as path from "node:path";
 
 import type { FieldSeries, FieldSeriesSpec, SeriesStep } from "./parser/fieldSeries";
 import { collectFieldSeries, stepsFromGroup, stepsFromInFile } from "./parser/fieldSeriesScan";
-import { temporalStatisticsSeries } from "./parser/fieldSeriesStats";
-import type { TemporalStatsResult, TemporalStatsSpec } from "./parser/fieldSeriesStats";
-import { flowBalanceSeries } from "./parser/flowBalance";
-import { aleQualitySeries } from "./parser/aleQuality";
-import type { AleSeries } from "./parser/aleQuality";
+import { temporalStatisticsSeries } from "./parser/fieldSeriesStatsHost";
+import type { TemporalStatsResult, TemporalStatsSpec } from "./parser/fieldSeriesStatsHost";
+import { flowBalanceSeries } from "./parser/flowBalanceHost";
+import { aleQualitySeries } from "./parser/aleQualityHost";
+import type { AleSeries } from "./parser/aleQualityHost";
 import { collectTimeExtrudeSeries } from "./parser/timeExtrudeSeries";
 import type { TimeExtrudeSeriesResult, TimeExtrudeSpec } from "./parser/timeExtrudeSeries";
 import { collectShapeHistory } from "./parser/shapeHistory";

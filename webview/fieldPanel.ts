@@ -27,7 +27,8 @@ import {
   transformStops,
 } from "../src/parser/fieldScalars";
 import { ThresholdRule } from "../src/parser/thresholdCells";
-import { computeFieldHistogram, outsideCounts } from "../src/parser/fieldHistogram";
+import { outsideCounts } from "../src/parser/fieldHistogram";
+import { computeFieldHistogramW as computeFieldHistogram } from "./wasmCore";
 import { setupChartCanvas } from "./panelWidgets";
 import { FieldMode, GaussDisplayMode, ScalarBarOrientation } from "../src/parser/paneView";
 import {

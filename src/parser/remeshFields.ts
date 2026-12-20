@@ -97,6 +97,23 @@ export interface RemapFieldsResult {
   nearestFallbacks: number;
 }
 
+export interface RemeshMappedFieldResult {
+  transferred: boolean;
+  droppedReason?: string;
+  ids?: Int32Array;
+  values?: Float64Array;
+}
+
+export interface RemeshFieldOutput {
+  fields: RemeshMappedFieldResult[];
+  nearestFallbacks: number;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface RemeshFieldsKernel {
+  remapFields(target: MdpaModel, source: MdpaModel): RemeshFieldOutput;
+}
+
 
 /** One enumerated source cell: geometry + owning block/entity. */
 interface SourceCell {
@@ -143,7 +160,7 @@ function dist2(a: Vec3, b: Vec3): number {
  * A field-less source passes through untouched; unmappable fields land in
  * `dropped` with their reason instead of corrupting the output.
  */
-export async function remapFieldsOntoRemesh(
+export async function remapFieldsOntoRemeshTs(
   target: MdpaModel,
   source: MdpaModel,
   diagnostics: MdpaDiagnostic[] = []
@@ -541,4 +558,67 @@ export async function remapFieldsOntoRemesh(
     diagnostics.push({ line: 0, message: `Field "${d.name}" was not carried across the remesh: ${d.reason}.` });
   }
   return { model, transferred, dropped, fixedDropped, nearestFallbacks };
+}
+
+export async function remapFieldsOntoRemeshWithKernel(
+  target: MdpaModel,
+  source: MdpaModel,
+  diagnostics: MdpaDiagnostic[],
+  kernel: RemeshFieldsKernel
+): Promise<RemapFieldsResult> {
+  if (source.fields.length === 0) {
+    return { model: target, transferred: [], dropped: [], fixedDropped: false, nearestFallbacks: 0 };
+  }
+  const out = kernel.remapFields(target, source);
+  const transferred: RemappedField[] = [];
+  const dropped: DroppedField[] = [];
+  let model = target;
+  let fixedDropped = false;
+  for (let i = 0; i < source.fields.length; i++) {
+    const f = source.fields[i];
+    const display = `${f.kind}:${f.variable}`;
+    const res = out.fields[i];
+    if (!res || !res.transferred) {
+      dropped.push({ name: display, reason: res?.droppedReason ?? "" });
+      continue;
+    }
+    if (f.kind === "Nodal") {
+      const ids = nodeIdsOf(target);
+      const attached = attachNodalField(model, {
+        variable: f.variable,
+        components: f.components,
+        ids,
+        values: res.values ?? new Float64Array(0),
+        dimensions: f.dimensions,
+      });
+      model = attached.model;
+      transferred.push({ name: display });
+      if (f.fixed && f.fixed.some((v) => v !== 0)) fixedDropped = true;
+    } else {
+      const attached = attachCellField(model, {
+        kind: f.kind as "Elemental" | "Conditional",
+        variable: f.variable,
+        components: f.components,
+        ids: res.ids ?? new Int32Array(0),
+        values: res.values ?? new Float64Array(0),
+        dimensions: f.dimensions,
+      });
+      model = attached.model;
+      transferred.push({ name: display });
+    }
+  }
+  for (const d of dropped) {
+    diagnostics.push({ line: 0, message: `Field "${d.name}" was not carried across the remesh: ${d.reason}.` });
+  }
+  return { model, transferred, dropped, fixedDropped, nearestFallbacks: out.nearestFallbacks };
+}
+
+export async function remapFieldsOntoRemesh(
+  target: MdpaModel,
+  source: MdpaModel,
+  diagnostics: MdpaDiagnostic[] = [],
+  kernel?: RemeshFieldsKernel
+): Promise<RemapFieldsResult> {
+  if (!kernel) return remapFieldsOntoRemeshTs(target, source, diagnostics);
+  return remapFieldsOntoRemeshWithKernel(target, source, diagnostics, kernel);
 }

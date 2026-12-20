@@ -39,7 +39,41 @@ export const EXPLODE_MAX_FACTOR = 5;
 
 type Box = { min: [number, number, number]; max: [number, number, number] };
 
-export function explodeExpand(model: MdpaModel, spec: ExplodeSpec): ExplodeResult {
+export interface ExplodeKernel {
+  compute(
+    model: MdpaModel,
+    spec: ExplodeSpec,
+    nodeStride: number,
+    top: SubModelPart[]
+  ): ExplodeResult;
+}
+
+export function explodeExpand(
+  model: MdpaModel,
+  spec: ExplodeSpec,
+  kernel?: ExplodeKernel
+): ExplodeResult {
+  if (!kernel) return explodeExpandTs(model, spec);
+  const factor = spec.factor;
+  if (!Number.isFinite(factor) || factor < 0 || factor > EXPLODE_MAX_FACTOR) {
+    throw new Error(`Explode: factor must be between 0 and ${EXPLODE_MAX_FACTOR}.`);
+  }
+  const top = model.subModelParts ?? [];
+  if (
+    factor === 0 ||
+    top.length === 0 ||
+    top.length > 63 ||
+    model.nodeIds.length < model.nodeCount ||
+    model.coords.length < model.nodeCount * 3
+  ) {
+    return explodeExpandTs(model, spec);
+  }
+  const nodeStride = model.nodeIds.reduce((m, id) => Math.max(m, id), 0);
+  return kernel.compute(model, spec, nodeStride, top);
+}
+
+/** Pure TypeScript oracle/fallback for `explodeExpand`. */
+export function explodeExpandTs(model: MdpaModel, spec: ExplodeSpec): ExplodeResult {
   const diagnostics: string[] = [];
   const factor = spec.factor;
   if (!Number.isFinite(factor) || factor < 0 || factor > EXPLODE_MAX_FACTOR) throw new Error(`Explode: factor must be between 0 and ${EXPLODE_MAX_FACTOR}.`);

@@ -36,7 +36,7 @@ import vtkHardwareSelector from "@kitware/vtk.js/Rendering/OpenGL/HardwareSelect
 import * as HardwareSelectorConstants from "@kitware/vtk.js/Rendering/OpenGL/HardwareSelector/Constants";
 import { FieldAssociations } from "@kitware/vtk.js/Common/DataModel/DataSet/Constants";
 import vtkPolyDataNormals from "@kitware/vtk.js/Filters/Core/PolyDataNormals";
-import { computeFeatureNormals } from "../../../src/parser/render/featureNormals";
+import { computeFeatureNormalsW as computeFeatureNormals } from "../../wasmCore";
 import vtkCellPicker from "@kitware/vtk.js/Rendering/Core/CellPicker";
 import vtkArrowSource from "@kitware/vtk.js/Filters/Sources/ArrowSource";
 import vtkSphereSource from "@kitware/vtk.js/Filters/Sources/SphereSource";

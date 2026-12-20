@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { FieldData, MdpaModel } from "../parser/types";
 import { parseMdpa } from "../parser/mdpaParser";
 import { parseMeshFile } from "../parser/meshFileParser";
-import { sampleNodalFieldAt } from "../parser/meshCompare";
+import { sampleNodalFieldAt } from "../parser/meshCompareHost";
 import { subModelPartNodeIds } from "../parser/subModelPartExtract";
 import type { CaseState, ProblemtypeDeclaration } from "./types";
 import { collectFieldSources, type FieldSourceUse } from "./fieldSource";

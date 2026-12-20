@@ -35,7 +35,7 @@ import { sanitizeVariable } from "./meshioConvert";
 import { MeshioFieldIntegral } from "./meshio";
 import { MdpaDiagnostic, MdpaModel } from "./types";
 import { prepareMeshioOp } from "./meshioAdapter";
-import { integrateRevolved } from "./revolvedIntegrate";
+import { integrateRevolved } from "./revolvedIntegrateHost";
 
 export interface IntegralTotals {
   numCells: number;

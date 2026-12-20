@@ -163,7 +163,20 @@ function* entityIdsOfKind(model: MdpaModel, kind: EntityKind): Generator<number>
   }
 }
 
-export function renumberModel(model: MdpaModel, params: RenumberParams = {}): RenumberResult {
+export interface RenumberKernel {
+  renumber(model: MdpaModel, params: RenumberParams): RenumberResult;
+}
+
+export function renumberModel(
+  model: MdpaModel,
+  params: RenumberParams = {},
+  kernel?: RenumberKernel
+): RenumberResult {
+  if (!kernel) return renumberModelTs(model, params);
+  return kernel.renumber(model, params);
+}
+
+export function renumberModelTs(model: MdpaModel, params: RenumberParams = {}): RenumberResult {
   const target: RenumberTarget = params.target ?? "all";
   const start = Number.isInteger(params.start) && (params.start as number) >= 1 ? (params.start as number) : 1;
   const doNodes = target === "all" || target === "nodes";

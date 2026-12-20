@@ -31,7 +31,7 @@ import { EntityBlock, FieldData, MdpaModel, SubModelPart } from "./types";
 import { VtkCellType } from "./geometryMap";
 import { cellCategory, cornerCount, volumeFaces, nodeIndexMap } from "./writers/writerCommon";
 import { rebuildNodeArrays } from "./subModelPartExtract";
-import { simplexifyModel } from "./simplexify";
+import { simplexifyModel } from "./simplexifyHost";
 import { carryFieldMeta } from "./fieldDimensions";
 import { freeQuietly, loadMdpaWasm, wasmOrFallback, type MdpaWasmModule } from "./mdpaWasm";
 

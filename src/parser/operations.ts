@@ -14,18 +14,18 @@ import { MdpaDiagnostic, MdpaModel, FieldBlockKind, EntityKind, SubModelPart } f
 import { meshExtname, meshStem } from "./meshFormats";
 import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
-import { removeOrphanNodes } from "./removeOrphanNodes";
-import { mergeNodes } from "./mergeNodes";
-import { collapseSlivers } from "./collapseSlivers";
-import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoords";
-import { applyDisplacementModel } from "./applyDisplacement";
-import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheck";
-import { plyFailureModel } from "./plyFailure";
-import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformField";
+import { removeOrphanNodes } from "./removeOrphanNodesHost";
+import { mergeNodes } from "./mergeNodesHost";
+import { collapseSlivers } from "./collapseSliversHost";
+import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
+import { applyDisplacementModel } from "./applyDisplacementHost";
+import { limitCheckModel, LIMIT_CHECK_MEASURES, type LimitCheckMeasure } from "./limitCheckHost";
+import { plyFailureModel } from "./plyFailureHost";
+import { transformFieldModel, validateCoordinateFrame, type CoordinateFrame } from "./transformFieldHost";
 import { validateTensorSpec, type TensorLayout, type TensorShear } from "./tensorInvariants";
 import { extractSubModelPart, findSubModelPart, subModelPartNodeIds } from "./subModelPartExtract";
 import { skinDistanceSurface } from "./extractSkin";
-import { deleteSubModelPart } from "./deleteSubModelPart";
+import { deleteSubModelPart } from "./deleteSubModelPartHost";
 import {
   remeshModel,
   levelsetModel,
@@ -35,7 +35,7 @@ import {
   MmgProgress,
   FrozenSelector,
   LocalSizeOverride,
-} from "./remesh";
+} from "./remeshHost";
 import { renameSubModelPart } from "./renameSubModelPart";
 import {
   addSubModelPartEntities,
@@ -47,35 +47,36 @@ import {
   SMP_ENTITY_KINDS,
 } from "./subModelPartTree";
 import { writeMeshSizeFields, MeshSizeTarget } from "./meshSize";
-import { setElementRadius, RadiusMode } from "./setElementRadius";
+import { setElementRadius, RadiusMode } from "./setElementRadiusHost";
 import { assignProperty, cloneProperty, createProperty, deleteProperty, setProperty } from "./propertyOps";
-import { SelectionSeed, ENTITY_KINDS, entityUniverses, resolveSeed } from "./selectionCore";
+import { SelectionSeed, ENTITY_KINDS, entityUniverses } from "./selectionCore";
+import { resolveSeed } from "./selectionCoreHost";
 import { PropertyValue } from "./propertiesParser";
-import { deleteEntities } from "./selectCells";
+import { deleteEntities } from "./selectCellsHost";
 import { smoothModel, SmoothMethod, SmoothParams } from "./smoothMesh";
 import { reorderModel, ReorderMethod, REORDER_METHODS } from "./reorderMesh";
 import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partitionMesh";
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
-import { linearize } from "./linearize";
-import { refineModel } from "./refineMesh";
+import { linearize } from "./linearizeHost";
+import { refineModel } from "./refineMeshHost";
 import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
-import { simplexifyModel } from "./simplexify";
-import { cropModel, CropParams } from "./cropMesh";
+import { simplexifyModel } from "./simplexifyHost";
+import { CropParams } from "./cropMesh";
+import { cropModel } from "./cropMeshHost";
 import {
-  fieldCalcModel,
-  averageField,
   FieldCalcParams,
   AverageFieldParams,
   AverageDirection,
   CellBlockKind,
   scopeVariables as fieldScopeVariables,
 } from "./fieldCalc";
-import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensions";
+import { averageField, fieldCalcModel } from "./fieldCalcHost";
+import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensionsHost";
+import { conditionFieldModel } from "./fieldManageHost";
 import {
   renameFieldModel,
   dropFieldsModel,
   keepFieldsModel,
-  conditionFieldModel,
   isValidFieldName,
   CONDITION_MODES,
   CONDITION_SCOPES,
@@ -92,8 +93,10 @@ import { selectRegionModel, describeSelectRegion, hasSelectRegionCriterion, SELE
 import { curvatureModel, gaussBonnetResidual, CurvatureParams, CURVATURE_DUAL_AREAS, CurvatureDualArea } from "./curvature";
 import { projectToCadModel, describeProjectToCad, ProjectToCadParams } from "./projectCad";
 import { shrinkwrapModel, sobolevDeformModel, describeInverted, ShrinkwrapParams, SobolevParams } from "./deform";
-import { compareFieldModel, CompareFieldParams, CORRESPONDENCES, Correspondence } from "./meshCompare";
-import { markComponentsModel, MarkComponentsParams } from "./splitComponents";
+import { CompareFieldParams, CORRESPONDENCES, Correspondence } from "./meshCompare";
+import { compareFieldModel } from "./meshCompareHost";
+import { markComponentsModel } from "./splitComponentsHost";
+import { MarkComponentsParams } from "./splitComponents";
 import {
   surfaceRemeshModel,
   volumeMeshModel,
@@ -107,7 +110,7 @@ import {
   OptimizeVolumeParams,
   SURFACE_REMESH_METRICS,
 } from "./meshing";
-import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMesh";
+import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMeshHost";
 import {
   decimateModel,
   decimateVolumeModel,
@@ -117,7 +120,8 @@ import {
 } from "./decimate";
 import { addHangingNodeConstraints } from "./hangingNodes";
 import { createConstraintModel, deleteConstraintsModel } from "./constraintOps";
-import { renumberModel, RenumberParams, RENUMBER_TARGETS, RenumberTarget } from "./renumberMesh";
+import { RENUMBER_TARGETS, RenumberParams, RenumberTarget } from "./renumberMesh";
+import { renumberModel } from "./renumberMeshHost";
 import {
   gradientFieldModel,
   GradientParams,
@@ -128,7 +132,7 @@ import {
 } from "./gradientField";
 import { HessianParams, hessianFieldModel } from "./hessianField";
 import { SdfParams, SDF_SIGNS, SdfSign, sdfFieldModel } from "./sdfField";
-import { remapFieldsOntoRemesh } from "./remeshFields";
+import { remapFieldsOntoRemesh } from "./remeshFieldsHost";
 import {
   TransferFieldParams,
   TRANSFER_CONFLICTS,
@@ -157,7 +161,7 @@ import {
   computeGlobal,
   globalValueCount,
   defaultGlobalName,
-} from "./globalReduce";
+} from "./globalReduceHost";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { trackEngine } from "../engineActivity";

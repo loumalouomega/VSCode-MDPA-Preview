@@ -297,7 +297,177 @@ const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * non-density dimensions is refused; an undimensioned one is taken on the caller's word
  * and the message says so.
  */
+export interface ConvertFieldUnitsKernel {
+  convert(
+    useField: boolean,
+    density: number,
+    srcIds: Int32Array,
+    srcValues: Float64Array,
+    densityIds: Int32Array,
+    densityValues: Float64Array
+  ): { ids: Int32Array; values: Float64Array };
+}
+
 export function convertFieldUnits(
+  fields: readonly FieldData[],
+  params: ConvertFieldUnitsParams,
+  kernel?: ConvertFieldUnitsKernel
+): ConvertFieldUnitsOutcome {
+  if (!kernel) return convertFieldUnitsTs(fields, params);
+  const same = (f: FieldData) =>
+    f.variable === params.variable && (!params.kind || f.kind === params.kind);
+  const matches = fields.filter(same);
+  if (matches.length === 0) {
+    return { fields: fields.slice(), changed: false, message: `No field named "${params.variable}"${params.kind ? ` (${params.kind})` : ""}.` };
+  }
+  if (matches.length > 1) {
+    return {
+      fields: fields.slice(),
+      changed: false,
+      message: `"${params.variable}" exists on several entity kinds; pass kind to choose one.`,
+    };
+  }
+  const src = matches[0];
+  const useField = params.densityField !== undefined;
+  if (useField && params.density !== undefined) {
+    return { fields: fields.slice(), changed: false, message: "Pass either a density or a density field, not both." };
+  }
+  let denForKernel: FieldData | undefined;
+  let rhoNote: string;
+  if (useField) {
+    const df = params.densityField!;
+    const dmatches = fields.filter((f) => f.variable === df.variable && (!df.kind || f.kind === df.kind));
+    if (dmatches.length === 0) {
+      return { fields: fields.slice(), changed: false, message: `No density field named "${df.variable}"${df.kind ? ` (${df.kind})` : ""}.` };
+    }
+    if (dmatches.length > 1) {
+      return {
+        fields: fields.slice(),
+        changed: false,
+        message: `"${df.variable}" exists on several entity kinds; pass kind to choose one.`,
+      };
+    }
+    const den = dmatches[0];
+    if (den.components !== 1) {
+      return { fields: fields.slice(), changed: false, message: `Density field "${den.variable}" has ${den.components} components; a density is a scalar.` };
+    }
+    if (den.kind !== src.kind) {
+      return {
+        fields: fields.slice(),
+        changed: false,
+        message: `Density field "${den.variable}" is ${den.kind} but "${src.variable}" is ${src.kind}; a per-entity product needs the same entity kind.`,
+      };
+    }
+    if (den.dimensions && !dimensionsEqual(den.dimensions.exponents, [1, -3, 0, 0, 0, 0, 0])) {
+      return {
+        fields: fields.slice(),
+        changed: false,
+        message: `Density field "${den.variable}" is [${describeExponents(den.dimensions.exponents)}], not a density [kg/m³].`,
+      };
+    }
+    denForKernel = den;
+    rhoNote = den.dimensions
+      ? `with density field "${den.variable}"`
+      : `with density field "${den.variable}" (whose dimensions are unknown, taken on your word)`;
+  } else {
+    if (!(Number.isFinite(params.density) && (params.density as number) > 0)) {
+      return { fields: fields.slice(), changed: false, message: "Density must be a finite positive number (kg/m³); it is never inferred. Pass densityField to use a density field instead." };
+    }
+    rhoNote = `with density ${params.density} kg/m³`;
+  }
+  const output = params.output?.trim() || `${src.variable}_Pa`;
+  if (!FIELD_NAME.test(output)) {
+    return { fields: fields.slice(), changed: false, message: `"${output}" is not a valid field name (letters, digits, underscore; not starting with a digit).` };
+  }
+  if (output === src.variable) {
+    return { fields: fields.slice(), changed: false, message: "The output must be a new field: the original samples are never overwritten." };
+  }
+  const dims = src.dimensions;
+  if (!dims) {
+    return {
+      fields: fields.slice(),
+      changed: false,
+      message:
+        `"${src.variable}" has no recorded dimensions, so it is not converted (a name such as p or PRESSURE is not evidence of its units). ` +
+        `Only fields read from an OpenFOAM case carry them.`,
+    };
+  }
+  if (dimensionsEqual(dims.exponents, PRESSURE)) {
+    return { fields: fields.slice(), changed: false, message: `"${src.variable}" is already [Pa]; nothing to convert.` };
+  }
+  if (!dimensionsEqual(dims.exponents, KINEMATIC_PRESSURE)) {
+    return {
+      fields: fields.slice(),
+      changed: false,
+      message: `"${src.variable}" is [${describeExponents(dims.exponents)}], not a kinematic pressure [m²/s²]; only that converts to Pa.`,
+    };
+  }
+  if (src.components !== 1) {
+    return { fields: fields.slice(), changed: false, message: `"${src.variable}" has ${src.components} components; a pressure is a scalar.` };
+  }
+  const existing = fields.find((f) => f.kind === src.kind && f.variable === output);
+  const prior = existing?.dimensions?.convertedFrom;
+  const sameSource = (p: NonNullable<typeof prior>): boolean =>
+    useField
+      ? p.densityField === params.densityField!.variable
+      : p.density === params.density;
+  if (existing && prior && !sameSource(prior)) {
+    const was = prior.densityField ? `density field "${prior.densityField}"` : `density ${prior.density} kg/m³`;
+    const now = useField ? `density field "${params.densityField!.variable}"` : `density ${params.density}`;
+    return {
+      fields: fields.slice(),
+      changed: false,
+      message:
+        `"${output}" was already converted with ${was}; refusing to replace it with ${now}. ` +
+        `Choose a different output name, or drop the field first.`,
+    };
+  }
+  if (existing && !prior) {
+    return { fields: fields.slice(), changed: false, message: `"${output}" already exists and was not produced by this conversion; choose another output name.` };
+  }
+
+  const out = kernel.convert(
+    useField,
+    useField ? 0 : (params.density as number),
+    src.ids,
+    src.values,
+    useField ? denForKernel!.ids : new Int32Array(0),
+    useField ? denForKernel!.values : new Float64Array(0)
+  );
+  if (out.ids.length === 0) {
+    return { fields: fields.slice(), changed: false, message: `No entity carries both "${src.variable}" and density field "${params.densityField!.variable}".` };
+  }
+  const ids = out.ids;
+  const values = out.values;
+  const derived: FieldData = {
+    kind: src.kind,
+    variable: output,
+    components: 1,
+    ids,
+    values,
+    dimensions: {
+      exponents: PRESSURE.slice(),
+      ...(params.reference ? { reference: params.reference } : {}),
+      convertedFrom: useField
+        ? { variable: src.variable, densityField: params.densityField!.variable }
+        : { variable: src.variable, density: params.density as number },
+    } satisfies FieldDimensions,
+  };
+  const next = fields.filter((f) => f !== existing);
+  next.push(derived);
+  const ref = params.reference ? `, ${params.reference}` : ", reference (gauge/absolute) not stated";
+  const uncovered = src.ids.length - ids.length;
+  return {
+    fields: next,
+    changed: true,
+    message:
+      `Converted "${src.variable}" [m²/s²] to "${output}" [Pa] ${rhoNote}${ref}. The original is unchanged.` +
+      (uncovered > 0 ? ` ${uncovered} entit${uncovered === 1 ? "y" : "ies"} without a usable density on both sides stayed gaps.` : ""),
+  };
+}
+
+
+export function convertFieldUnitsTs(
   fields: readonly FieldData[],
   params: ConvertFieldUnitsParams
 ): ConvertFieldUnitsOutcome {

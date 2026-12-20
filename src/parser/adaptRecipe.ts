@@ -10,7 +10,7 @@
 import { estimateErrorModel } from "./errorEstimate";
 import { hessianFieldModel } from "./hessianField";
 import { computeMeshSize } from "./meshGeometryHost";
-import { remeshModel } from "./remesh";
+import { remeshModel } from "./remeshHost";
 import { applyRuleParts, type RuleChange, type SavedRulePart } from "./ruleParts";
 import type { MdpaModel } from "./types";
 

@@ -30,6 +30,7 @@
 
 import { EntityKind, FieldBlockKind, FieldData, MdpaModel, SubModelPart } from "./types";
 import { modelToMeshio } from "./meshioConvert";
+import { VTK_TO_MESHIO_TYPE } from "./meshioFormats";
 import { loadMeshio } from "./meshio";
 import { attachCellField, attachNodalField } from "./meshioAdapter";
 import { isValidFieldName } from "./fieldManage";
@@ -164,8 +165,57 @@ const PART_LISTS: [string, (p: SubModelPart) => ArrayLike<number>][] = [
   ["constraints", (p) => p.constraintIds],
 ];
 
+/** Numeric statistics from a field comparison kernel (the dimension/shape checks stay in TS). */
+export interface FieldCompareStats {
+  compared: number;
+  onlyInAIds: number;
+  onlyInBIds: number;
+  maxAbs: number;
+  worstId?: number;
+  meanAbs: number;
+  rms: number;
+  maxRel: number;
+  exceeding: number;
+  exact: boolean;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface FieldCompareKernel {
+  compareFields(a: FieldData, b: FieldData, atol: number, rtol: number): FieldCompareStats;
+}
+
 /** Row difference statistics between two fields' shared ids; a vector row's difference is its Euclidean norm. */
-export function compareFieldData(a: FieldData, b: FieldData, atol: number, rtol: number): FieldComparison {
+export function compareFieldData(
+  a: FieldData,
+  b: FieldData,
+  atol: number,
+  rtol: number,
+  kernel?: FieldCompareKernel
+): FieldComparison {
+  if (!kernel) return compareFieldDataTs(a, b, atol, rtol);
+  const base: FieldComparison = {
+    kind: a.kind,
+    variable: a.variable,
+    components: a.components,
+    compared: 0,
+    onlyInAIds: 0,
+    onlyInBIds: 0,
+    maxAbs: 0,
+    meanAbs: 0,
+    rms: 0,
+    maxRel: 0,
+    exceeding: 0,
+    exact: true,
+  };
+  if (a.components !== b.components) return { ...base, shapeMismatch: { a: a.components, b: b.components } };
+  const dimCheck = checkCompatible(a, b);
+  if (dimCheck.status === "mismatch") return { ...base, dimensionMismatch: { a: dimCheck.a, b: dimCheck.b } };
+  if (dimCheck.status === "unverified") base.dimensionNote = dimCheck.note;
+  const stats = kernel.compareFields(a, b, atol, rtol);
+  return { ...base, ...stats };
+}
+
+export function compareFieldDataTs(a: FieldData, b: FieldData, atol: number, rtol: number): FieldComparison {
   const base: FieldComparison = {
     kind: a.kind,
     variable: a.variable,
@@ -243,7 +293,7 @@ export function compareFieldData(a: FieldData, b: FieldData, atol: number, rtol:
   return base;
 }
 
-export function compareMeshes(a: MdpaModel, b: MdpaModel, opts: CompareOptions = {}): MeshComparison {
+export function compareMeshesTs(a: MdpaModel, b: MdpaModel, opts: CompareOptions = {}): MeshComparison {
   const atol = opts.atol ?? 0;
   const rtol = opts.rtol ?? 0;
   const messages: string[] = [];
@@ -394,6 +444,74 @@ export function compareMeshes(a: MdpaModel, b: MdpaModel, opts: CompareOptions =
   return { verdict, nodes, entities, blocks, subModelParts, fields, messages };
 }
 
+/** The structural half of a mesh comparison, produced by either kernel. */
+export interface MeshStructuralResult {
+  nodes: MeshComparison["nodes"];
+  entities: Record<EntityKind, EntityComparison>;
+  blocks: MeshComparison["blocks"];
+  subModelParts: MeshComparison["subModelParts"];
+  structureExact: boolean;
+  structureWithin: boolean;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface MeshCompareKernel extends FieldCompareKernel {
+  compareMesh(a: MdpaModel, b: MdpaModel, atol: number, rtol: number): MeshStructuralResult;
+}
+
+export function compareMeshes(
+  a: MdpaModel,
+  b: MdpaModel,
+  opts: CompareOptions = {},
+  kernel?: MeshCompareKernel
+): MeshComparison {
+  if (!kernel) return compareMeshesTs(a, b, opts);
+  const atol = opts.atol ?? 0;
+  const rtol = opts.rtol ?? 0;
+  const messages: string[] = [];
+  const structural = kernel.compareMesh(a, b, atol, rtol);
+  const { nodes, entities, blocks, subModelParts } = structural;
+  let structureExact = structural.structureExact;
+  let structureWithin = structural.structureWithin;
+
+  const fields: FieldComparison[] = [];
+  const keyOf = (f: FieldData): string => `${f.kind}:${f.variable}`;
+  const fa = new Map(a.fields.map((f) => [keyOf(f), f]));
+  const fb = new Map(b.fields.map((f) => [keyOf(f), f]));
+  let fieldsExact = true;
+  let fieldsWithin = true;
+  for (const [key, f] of fa) {
+    const g = fb.get(key);
+    if (!g) {
+      fields.push({ kind: f.kind, variable: f.variable, onlyIn: "A", components: f.components, compared: 0, onlyInAIds: f.ids.length, onlyInBIds: 0, maxAbs: 0, meanAbs: 0, rms: 0, maxRel: 0, exceeding: 0, exact: false });
+      fieldsExact = false;
+      fieldsWithin = false;
+      continue;
+    }
+    const r = compareFieldData(f, g, atol, rtol, kernel);
+    fields.push(r);
+    if (r.shapeMismatch || r.dimensionMismatch || r.onlyInAIds || r.onlyInBIds) {
+      fieldsExact = false;
+      fieldsWithin = false;
+    } else {
+      if (!r.exact) fieldsExact = false;
+      if (r.exceeding > 0) fieldsWithin = false;
+    }
+  }
+  for (const [key, g] of fb) {
+    if (fa.has(key)) continue;
+    fields.push({ kind: g.kind, variable: g.variable, onlyIn: "B", components: g.components, compared: 0, onlyInAIds: 0, onlyInBIds: g.ids.length, maxAbs: 0, meanAbs: 0, rms: 0, maxRel: 0, exceeding: 0, exact: false });
+    fieldsExact = false;
+    fieldsWithin = false;
+  }
+  if (nodes.onlyInA || nodes.onlyInB) {
+    messages.push(`${nodes.onlyInA} node id(s) only in A and ${nodes.onlyInB} only in B — the two meshes do not share an id space there.`);
+  }
+  const verdict: MeshComparison["verdict"] =
+    structureExact && fieldsExact ? "identical" : structureWithin && fieldsWithin ? "equal within tolerance" : "different";
+  return { verdict, nodes, entities, blocks, subModelParts, fields, messages };
+}
+
 // --- the comparison as an OPERATION: difference fields -------------------------------
 
 export type Correspondence = "id" | "spatial";
@@ -436,7 +554,7 @@ export interface CompareFieldResult {
  *
  * Shared by the spatial comparison and the path probe.
  */
-export async function sampleNodalFieldAt(
+export async function sampleNodalFieldAtTs(
   source: MdpaModel,
   field: FieldData,
   points: Float64Array
@@ -482,11 +600,67 @@ export async function sampleNodalFieldAt(
   return { values, covered };
 }
 
+export interface SampleNodalFieldOutput {
+  values: Float64Array;
+  covered: Uint8Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface SampleNodalFieldKernel {
+  sample(model: MdpaModel, field: FieldData, points: Float64Array): SampleNodalFieldOutput;
+}
+
+const SAMPLE_SIMPLEXIFIABLE_TYPES = new Set([5, 9, 10, 12, 13, 14, 22, 23, 24, 25, 26, 27, 28, 29]);
+
+/** The pre-sampling cell errors `meshio++ interpolate` raises after simplexification. */
+function checkNodalSampleModel(source: MdpaModel): void {
+  let hasMeshioCells = false;
+  let hasSimplexifiableCells = false;
+  for (const block of source.blocks) {
+    if (block.count <= 0) continue;
+    const t = block.vtkCellType;
+    if (t === undefined || VTK_TO_MESHIO_TYPE[t] === undefined) continue;
+    hasMeshioCells = true;
+    if (SAMPLE_SIMPLEXIFIABLE_TYPES.has(t)) hasSimplexifiableCells = true;
+  }
+  if (!hasMeshioCells) throw new Error("The mesh has no cells to sample from.");
+  if (!hasSimplexifiableCells) {
+    throw new Error("meshio++: interpolate: barycentric needs a source with triangle or tetrahedron cells after simplexification");
+  }
+}
+
+export async function sampleNodalFieldAtWithKernel(
+  source: MdpaModel,
+  field: FieldData,
+  points: Float64Array,
+  kernel: SampleNodalFieldKernel
+): Promise<SampleNodalFieldOutput> {
+  checkNodalSampleModel(source);
+  return kernel.sample(source, field, points);
+}
+
+export async function sampleNodalFieldAt(
+  source: MdpaModel,
+  field: FieldData,
+  points: Float64Array,
+  kernel?: SampleNodalFieldKernel
+): Promise<SampleNodalFieldOutput> {
+  if (!kernel) return sampleNodalFieldAtTs(source, field, points);
+  return sampleNodalFieldAtWithKernel(source, field, points, kernel);
+}
+
 /** The other mesh's values at THIS mesh's nodes, as a field on this mesh's ids; uncovered nodes are absent. */
-async function sampleNodalFrom(a: MdpaModel, b: MdpaModel, field: FieldData): Promise<FieldData> {
+async function sampleNodalFrom(
+  a: MdpaModel,
+  b: MdpaModel,
+  field: FieldData,
+  kernel?: SampleNodalFieldKernel
+): Promise<FieldData> {
   const pts = new Float64Array(a.nodeCount * 3);
   for (let i = 0; i < pts.length; i++) pts[i] = a.coords[i];
-  const { values, covered } = await sampleNodalFieldAt(b, field, pts);
+  const { values, covered } = kernel
+    ? await sampleNodalFieldAtWithKernel(b, field, pts, kernel)
+    : await sampleNodalFieldAtTs(b, field, pts);
   const c = Math.max(1, field.components);
   const ids: number[] = [];
   const out: number[] = [];
@@ -501,7 +675,8 @@ async function sampleNodalFrom(a: MdpaModel, b: MdpaModel, field: FieldData): Pr
 export async function compareFieldModel(
   a: MdpaModel,
   b: MdpaModel,
-  params: CompareFieldParams
+  params: CompareFieldParams,
+  kernel?: SampleNodalFieldKernel
 ): Promise<CompareFieldResult> {
   const none = (message: string): CompareFieldResult => ({ model: a, written: [], uncovered: 0, message });
   const mine = a.fields.find((f) => f.kind === params.kind && f.variable === params.variable);
@@ -527,7 +702,7 @@ export async function compareFieldModel(
   }
   const atol = params.atol ?? 0;
   const rtol = params.rtol ?? 0;
-  const other = correspondence === "spatial" ? await sampleNodalFrom(a, b, theirs) : theirs;
+  const other = correspondence === "spatial" ? await sampleNodalFrom(a, b, theirs, kernel) : theirs;
   const cmp = compareFieldData(mine, other, atol, rtol);
   if (cmp.compared === 0) {
     return { model: a, written: [], comparison: cmp, uncovered: mine.ids.length, message: "No entity carries a value in both meshes, so there is nothing to compare." };

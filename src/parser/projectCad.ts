@@ -21,7 +21,7 @@ import { modelToMeshio, meshioBlockOrder, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
 import { expectCount } from "./meshioAdapter";
 import { findSubModelPart } from "./subModelPartExtract";
-import { invertedCells, describeInverted, InvertedCells } from "./cellInversion";
+import { invertedCells, describeInverted, InvertedCells } from "./cellInversionHost";
 import { movedModel, partNodeIds } from "./deform";
 
 export const CAD_FACE_VARIABLE = "CAD_FACE";

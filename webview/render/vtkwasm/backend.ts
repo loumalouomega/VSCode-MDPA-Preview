@@ -33,7 +33,7 @@ import { validateRenderCapture } from "../captureLimits";
 import type { PaneViewport } from "../../../src/parser/paneLayout";
 import type { ScalarBarOrientation } from "../../../src/parser/paneView";
 import { legacyToOffsets } from "../../../src/parser/render/cellArrays";
-import { computeFeatureNormals } from "../../../src/parser/render/featureNormals";
+import { computeFeatureNormalsW as computeFeatureNormals } from "../../wasmCore";
 import { unitBoxX, unitCylinderX, unitIBeamX } from "../../../src/parser/render/glyphSources";
 import type { TileRect } from "../../../src/parser/render/labelLayout";
 import type { LightPlacement } from "../../../src/parser/render/lightMode";

@@ -19,7 +19,7 @@
  */
 
 import { FieldData, FieldBlockKind, MdpaModel } from "./types";
-import { parseSizeExpr } from "./sizeExpr";
+import { parseSizeExpr, type CompiledExpr, type ExprNode } from "./sizeExpr";
 import { globalScopeValues } from "./globalReduce";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
 import { nodeIndexMap } from "./writers/writerCommon";
@@ -27,7 +27,7 @@ import { nodeIndexMap } from "./writers/writerCommon";
 /** Only Elements/Conditions carry cell data worth targeting here (Geometries have none in practice). */
 export type CellBlockKind = "Elements" | "Conditions";
 
-function fieldKindFor(target: CellBlockKind): FieldBlockKind {
+function fieldKindFor(target: CellBlockKind): "Elemental" | "Conditional" {
   return target === "Elements" ? "Elemental" : "Conditional";
 }
 
@@ -143,7 +143,14 @@ function cellNodesById(model: MdpaModel, location: FieldBlockKind): Map<number, 
   return out;
 }
 
-export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): FieldCalcResult {
+interface ResolvedFieldCalc {
+  location: FieldBlockKind;
+  existing: FieldData[];
+  compiled: CompiledExpr;
+  globals: Map<string, number>;
+}
+
+function resolveFieldCalc(model: MdpaModel, params: FieldCalcParams): ResolvedFieldCalc {
   const location = params.location;
   const existing = fieldsAt(model, location);
   const globalNames = Object.keys(model.globals ?? {});
@@ -155,11 +162,38 @@ export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): Field
   // literals, so the parser below stays the one grammar (roadmap item 34).
   const expr = mayHaveRegionalScalars(params.expr) ? expandRegionalScalars(model, params.expr).expr : params.expr;
   const compiled = parseSizeExpr(expr, vars);
-  const values = valueMaps(existing);
   // Globals are location-independent constants: recomputed once from the
   // current fields (see globalReduce.ts — specs on the model, values derived
   // on read, so they can never go stale).
   const globals = globalScopeValues(model);
+  return { location, existing, compiled, globals };
+}
+
+export interface FieldCalcKernelInput {
+  location: FieldBlockKind;
+  variablesUsed: readonly string[];
+  program: ExprNode;
+  fallbacks: Float64Array;
+}
+
+export interface FieldCalcKernelOutput {
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface FieldCalcKernel {
+  fieldCalc(
+    model: MdpaModel,
+    existing: readonly FieldData[],
+    input: FieldCalcKernelInput
+  ): FieldCalcKernelOutput;
+}
+
+export function fieldCalcModelTs(model: MdpaModel, params: FieldCalcParams): FieldCalcResult {
+  const resolved = resolveFieldCalc(model, params);
+  const { location, existing, compiled, globals } = resolved;
+  const values = valueMaps(existing);
 
   const idx = nodeIndexMap(model);
   const centroidOf = (nodeIds: number[]): [number, number, number] => {
@@ -231,6 +265,53 @@ export function fieldCalcModel(model: MdpaModel, params: FieldCalcParams): Field
   };
 }
 
+export function fieldCalcModelWithKernel(
+  model: MdpaModel,
+  params: FieldCalcParams,
+  kernel: FieldCalcKernel
+): FieldCalcResult {
+  const resolved = resolveFieldCalc(model, params);
+  const { location, existing, compiled, globals } = resolved;
+  const fallbacks = new Float64Array(compiled.variablesUsed.length);
+  for (let i = 0; i < compiled.variablesUsed.length; i++) {
+    const v = compiled.variablesUsed[i];
+    fallbacks[i] = v === "x" || v === "y" || v === "z" ? NaN : (globals.get(v) ?? NaN);
+  }
+  const out = kernel.fieldCalc(model, existing, {
+    location,
+    variablesUsed: compiled.variablesUsed,
+    program: compiled.program,
+    fallbacks,
+  });
+  if (out.ids.length === 0) return { model, computed: 0 };
+  const field: FieldData = {
+    kind: location,
+    variable: params.output,
+    components: 1,
+    ids: out.ids,
+    values: out.values,
+  };
+  return {
+    model: {
+      ...model,
+      fields: [
+        ...model.fields.filter((f) => !(f.kind === location && f.variable === params.output)),
+        field,
+      ],
+    },
+    computed: out.ids.length,
+  };
+}
+
+export function fieldCalcModel(
+  model: MdpaModel,
+  params: FieldCalcParams,
+  kernel?: FieldCalcKernel
+): FieldCalcResult {
+  if (!kernel) return fieldCalcModelTs(model, params);
+  return fieldCalcModelWithKernel(model, params, kernel);
+}
+
 // --- nodal <-> elemental averaging ------------------------------------------
 
 export type AverageDirection = "nodalToElemental" | "elementalToNodal";
@@ -248,7 +329,25 @@ export interface AverageFieldResult {
   computed: number;
 }
 
-export function averageField(model: MdpaModel, params: AverageFieldParams): AverageFieldResult {
+export interface AverageFieldKernelInput {
+  direction: "nodalToElemental" | "elementalToNodal";
+  cellKind: "Elemental" | "Conditional";
+  components: number;
+  sourceIds: Int32Array;
+  sourceValues: Float64Array;
+}
+
+export interface AverageFieldKernelOutput {
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface AverageFieldKernel {
+  averageField(model: MdpaModel, input: AverageFieldKernelInput): AverageFieldKernelOutput;
+}
+
+export function averageFieldTs(model: MdpaModel, params: AverageFieldParams): AverageFieldResult {
   const target = params.target ?? "Elements";
   const cellKind = fieldKindFor(target);
   const outputName = params.output ?? params.variable;
@@ -341,4 +440,81 @@ export function averageField(model: MdpaModel, params: AverageFieldParams): Aver
     },
     computed: ids.length,
   };
+}
+
+export function averageFieldWithKernel(
+  model: MdpaModel,
+  params: AverageFieldParams,
+  kernel: AverageFieldKernel
+): AverageFieldResult {
+  const target = params.target ?? "Elements";
+  const cellKind = fieldKindFor(target);
+  const outputName = params.output ?? params.variable;
+
+  if (params.direction === "nodalToElemental") {
+    const nodal = model.fields.find((f) => f.kind === "Nodal" && f.variable === params.variable);
+    if (!nodal) return { model, computed: 0 };
+    const out = kernel.averageField(model, {
+      direction: "nodalToElemental",
+      cellKind,
+      components: nodal.components,
+      sourceIds: nodal.ids,
+      sourceValues: nodal.values,
+    });
+    if (out.ids.length === 0) return { model, computed: 0 };
+    const field: FieldData = {
+      kind: cellKind,
+      variable: outputName,
+      components: nodal.components,
+      ids: out.ids,
+      values: out.values,
+    };
+    return {
+      model: {
+        ...model,
+        fields: [
+          ...model.fields.filter((f) => !(f.kind === cellKind && f.variable === outputName)),
+          field,
+        ],
+      },
+      computed: out.ids.length,
+    };
+  }
+
+  const cellField = model.fields.find((f) => f.kind === cellKind && f.variable === params.variable);
+  if (!cellField) return { model, computed: 0 };
+  const out = kernel.averageField(model, {
+    direction: "elementalToNodal",
+    cellKind,
+    components: cellField.components,
+    sourceIds: cellField.ids,
+    sourceValues: cellField.values,
+  });
+  if (out.ids.length === 0) return { model, computed: 0 };
+  const field: FieldData = {
+    kind: "Nodal",
+    variable: outputName,
+    components: cellField.components,
+    ids: out.ids,
+    values: out.values,
+  };
+  return {
+    model: {
+      ...model,
+      fields: [
+        ...model.fields.filter((f) => !(f.kind === "Nodal" && f.variable === outputName)),
+        field,
+      ],
+    },
+    computed: out.ids.length,
+  };
+}
+
+export function averageField(
+  model: MdpaModel,
+  params: AverageFieldParams,
+  kernel?: AverageFieldKernel
+): AverageFieldResult {
+  if (!kernel) return averageFieldTs(model, params);
+  return averageFieldWithKernel(model, params, kernel);
 }

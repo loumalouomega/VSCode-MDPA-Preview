@@ -87,7 +87,19 @@ function sliceNodalField(field: FieldData, keep: Set<number>): FieldData {
   return carryFieldMeta(field, { kind: field.kind, variable: field.variable, components: comps, ids, values, fixed });
 }
 
-export function removeOrphanNodes(model: MdpaModel): RemoveOrphanNodesResult {
+export interface RemoveOrphanNodesKernel {
+  removeOrphanNodes(model: MdpaModel): RemoveOrphanNodesResult;
+}
+
+export function removeOrphanNodes(
+  model: MdpaModel,
+  kernel?: RemoveOrphanNodesKernel
+): RemoveOrphanNodesResult {
+  if (!kernel) return removeOrphanNodesTs(model);
+  return kernel.removeOrphanNodes(model);
+}
+
+export function removeOrphanNodesTs(model: MdpaModel): RemoveOrphanNodesResult {
   const used = usedNodeIds(model);
   if (used.size >= model.nodeCount) {
     return { model, removed: 0 };

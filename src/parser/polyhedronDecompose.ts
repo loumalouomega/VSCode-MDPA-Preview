@@ -120,7 +120,29 @@ function signedVolume6(
  * `firstNewIndex` is the point index the first invented apex takes (i.e. the
  * mesh's current point count, including apexes an earlier block already added).
  */
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface PolyhedronDecomposeKernel {
+  decompose(
+    block: RaggedPolyhedronBlock,
+    points: Float64Array,
+    dim: number,
+    firstNewIndex: number
+  ): PolyhedronDecomposition;
+}
+
 export function decomposePolyhedronBlock(
+  block: RaggedPolyhedronBlock,
+  points: Float64Array,
+  dim: number,
+  firstNewIndex: number,
+  kernel?: PolyhedronDecomposeKernel
+): PolyhedronDecomposition {
+  return kernel
+    ? kernel.decompose(block, points, dim, firstNewIndex)
+    : decomposePolyhedronBlockTs(block, points, dim, firstNewIndex);
+}
+
+export function decomposePolyhedronBlockTs(
   block: RaggedPolyhedronBlock,
   points: Float64Array,
   dim: number,
