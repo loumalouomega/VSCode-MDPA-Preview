@@ -1,6 +1,16 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmAverageField {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, source_ids: Int32Array | number[], source_values: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmBoundaryFlux {
     free(): void;
     [Symbol.dispose](): void;
@@ -693,6 +703,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
@@ -744,6 +755,11 @@ export interface InitOutput {
     readonly parsePlyBytes: (a: number, b: number) => number;
     readonly parseStlBytes: (a: number, b: number) => number;
     readonly parseVtkBytes: (a: number, b: number) => number;
+    readonly wasmaveragefield_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly wasmaveragefield_finish: (a: number) => void;
+    readonly wasmaveragefield_ids: (a: number) => any;
+    readonly wasmaveragefield_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly wasmaveragefield_values: (a: number) => any;
     readonly wasmboundaryflux_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmboundaryflux_errorMessage: (a: number) => [number, number];
     readonly wasmboundaryflux_fieldIds: (a: number) => any;

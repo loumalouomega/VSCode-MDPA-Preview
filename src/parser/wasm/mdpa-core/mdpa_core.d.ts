@@ -1,6 +1,16 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export class WasmAverageField {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    finish(): void;
+    ids(): Int32Array;
+    constructor(meta_json: string, source_ids: Int32Array | number[], source_values: Float64Array | number[]);
+    values(): Float64Array;
+}
+
 export class WasmBoundaryFlux {
     free(): void;
     [Symbol.dispose](): void;

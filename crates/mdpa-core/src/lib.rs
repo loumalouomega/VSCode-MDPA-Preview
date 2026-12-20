@@ -2,6 +2,7 @@
 
 pub mod cell_locator;
 pub mod compare_field;
+pub mod average_field;
 pub mod boundary_flux;
 pub mod components;
 pub mod constraints;

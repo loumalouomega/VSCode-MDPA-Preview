@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_wasmaveragefield_free: (a: number, b: number) => void;
 export const __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
 export const __wbg_wasmcomparefield_free: (a: number, b: number) => void;
 export const __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
@@ -52,6 +53,11 @@ export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;
 export const parseStlBytes: (a: number, b: number) => number;
 export const parseVtkBytes: (a: number, b: number) => number;
+export const wasmaveragefield_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const wasmaveragefield_finish: (a: number) => void;
+export const wasmaveragefield_ids: (a: number) => any;
+export const wasmaveragefield_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+export const wasmaveragefield_values: (a: number) => any;
 export const wasmboundaryflux_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
 export const wasmboundaryflux_errorMessage: (a: number) => [number, number];
 export const wasmboundaryflux_fieldIds: (a: number) => any;

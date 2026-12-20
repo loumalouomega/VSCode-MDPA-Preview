@@ -44,6 +44,11 @@ import type {
 import type { RevolvedIntegrateKernel, RevolveAxis } from "./revolvedIntegrate";
 import type { FieldIntegral, IntegralTotals } from "./fieldIntegrate";
 import type {
+  AverageFieldKernel,
+  AverageFieldKernelInput,
+  AverageFieldKernelOutput,
+} from "./fieldCalc";
+import type {
   LinearizedTensorSummary,
   ResolvedSectionForces,
   ResolvedSolidStress,
@@ -114,6 +119,7 @@ export type PolyhedronDecomposeCtor = NonNullable<MdpaWasmModule["WasmPolyhedron
 export type StressErrorCtor = NonNullable<MdpaWasmModule["WasmStressError"]>;
 export type MeshCompareCtor = NonNullable<MdpaWasmModule["WasmMeshCompare"]>;
 export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
+export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
 export type RevolvedIntegrateCtor = NonNullable<MdpaWasmModule["WasmRevolvedIntegrate"]>;
 export type SectionResultantCtor = NonNullable<MdpaWasmModule["WasmSectionResultant"]>;
@@ -1794,6 +1800,39 @@ export function nodalSampleKernel(Ctor: NodalFieldSampleCtor): SampleNodalFieldK
         const err = handle.errorMessage();
         if (err) throw new Error(err);
         return { values: handle.values(), covered: handle.covered() };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Nodal <-> elemental/conditional field averaging on a `WasmAverageField` handle (roadmap item 87 follow-up). */
+export function averageFieldKernel(Ctor: AverageFieldCtor): AverageFieldKernel {
+  return {
+    averageField(model: MdpaModel, input: AverageFieldKernelInput): AverageFieldKernelOutput {
+      const meta = {
+        direction: input.direction,
+        cellKind: input.cellKind,
+        components: input.components,
+      };
+      const handle = new Ctor(JSON.stringify(meta), input.sourceIds, input.sourceValues);
+      try {
+        for (const b of model.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.count,
+            b.stride,
+            b.entityIds.subarray(0, b.count),
+            b.connectivity
+          );
+        }
+        handle.finish();
+        return { ids: handle.ids(), values: handle.values() };
       } finally {
         try {
           handle.free();

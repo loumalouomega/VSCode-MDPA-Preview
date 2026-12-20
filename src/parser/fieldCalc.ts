@@ -27,7 +27,7 @@ import { nodeIndexMap } from "./writers/writerCommon";
 /** Only Elements/Conditions carry cell data worth targeting here (Geometries have none in practice). */
 export type CellBlockKind = "Elements" | "Conditions";
 
-function fieldKindFor(target: CellBlockKind): FieldBlockKind {
+function fieldKindFor(target: CellBlockKind): "Elemental" | "Conditional" {
   return target === "Elements" ? "Elemental" : "Conditional";
 }
 
@@ -248,7 +248,25 @@ export interface AverageFieldResult {
   computed: number;
 }
 
-export function averageField(model: MdpaModel, params: AverageFieldParams): AverageFieldResult {
+export interface AverageFieldKernelInput {
+  direction: "nodalToElemental" | "elementalToNodal";
+  cellKind: "Elemental" | "Conditional";
+  components: number;
+  sourceIds: Int32Array;
+  sourceValues: Float64Array;
+}
+
+export interface AverageFieldKernelOutput {
+  ids: Int32Array;
+  values: Float64Array;
+}
+
+/** Runtime-agnostic kernel seam (roadmap item 87 follow-up): the Rust/WASM builder implements this. */
+export interface AverageFieldKernel {
+  averageField(model: MdpaModel, input: AverageFieldKernelInput): AverageFieldKernelOutput;
+}
+
+export function averageFieldTs(model: MdpaModel, params: AverageFieldParams): AverageFieldResult {
   const target = params.target ?? "Elements";
   const cellKind = fieldKindFor(target);
   const outputName = params.output ?? params.variable;
@@ -341,4 +359,81 @@ export function averageField(model: MdpaModel, params: AverageFieldParams): Aver
     },
     computed: ids.length,
   };
+}
+
+export function averageFieldWithKernel(
+  model: MdpaModel,
+  params: AverageFieldParams,
+  kernel: AverageFieldKernel
+): AverageFieldResult {
+  const target = params.target ?? "Elements";
+  const cellKind = fieldKindFor(target);
+  const outputName = params.output ?? params.variable;
+
+  if (params.direction === "nodalToElemental") {
+    const nodal = model.fields.find((f) => f.kind === "Nodal" && f.variable === params.variable);
+    if (!nodal) return { model, computed: 0 };
+    const out = kernel.averageField(model, {
+      direction: "nodalToElemental",
+      cellKind,
+      components: nodal.components,
+      sourceIds: nodal.ids,
+      sourceValues: nodal.values,
+    });
+    if (out.ids.length === 0) return { model, computed: 0 };
+    const field: FieldData = {
+      kind: cellKind,
+      variable: outputName,
+      components: nodal.components,
+      ids: out.ids,
+      values: out.values,
+    };
+    return {
+      model: {
+        ...model,
+        fields: [
+          ...model.fields.filter((f) => !(f.kind === cellKind && f.variable === outputName)),
+          field,
+        ],
+      },
+      computed: out.ids.length,
+    };
+  }
+
+  const cellField = model.fields.find((f) => f.kind === cellKind && f.variable === params.variable);
+  if (!cellField) return { model, computed: 0 };
+  const out = kernel.averageField(model, {
+    direction: "elementalToNodal",
+    cellKind,
+    components: cellField.components,
+    sourceIds: cellField.ids,
+    sourceValues: cellField.values,
+  });
+  if (out.ids.length === 0) return { model, computed: 0 };
+  const field: FieldData = {
+    kind: "Nodal",
+    variable: outputName,
+    components: cellField.components,
+    ids: out.ids,
+    values: out.values,
+  };
+  return {
+    model: {
+      ...model,
+      fields: [
+        ...model.fields.filter((f) => !(f.kind === "Nodal" && f.variable === outputName)),
+        field,
+      ],
+    },
+    computed: out.ids.length,
+  };
+}
+
+export function averageField(
+  model: MdpaModel,
+  params: AverageFieldParams,
+  kernel?: AverageFieldKernel
+): AverageFieldResult {
+  if (!kernel) return averageFieldTs(model, params);
+  return averageFieldWithKernel(model, params, kernel);
 }

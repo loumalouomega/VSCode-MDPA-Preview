@@ -254,6 +254,20 @@ interface WasmBoundaryFluxHandle {
   free(): void;
 }
 
+interface WasmAverageFieldHandle {
+  addBlock(
+    kind: string,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  ids(): Int32Array;
+  values(): Float64Array;
+  free(): void;
+}
+
 interface WasmNodalFieldSampleHandle {
   addBlock(index: number, connectivity: Int32Array): void;
   finish(): void;
@@ -563,6 +577,12 @@ export interface MdpaWasmModule {
     loadIds: Int32Array,
     loadValues: Float64Array
   ) => WasmBoundaryFluxHandle;
+  /** Nodal <-> elemental/conditional field averaging (roadmap item 87 follow-up); absent in older builds. */
+  WasmAverageField?: new (
+    metaJson: string,
+    sourceIds: Int32Array,
+    sourceValues: Float64Array
+  ) => WasmAverageFieldHandle;
   /** Barycentric Nodal field sampling at arbitrary points (roadmap item 87 follow-up); absent in older builds. */
   WasmNodalFieldSample?: new (
     metaJson: string,

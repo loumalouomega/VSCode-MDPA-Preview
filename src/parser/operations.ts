@@ -63,13 +63,13 @@ import { simplexifyModel } from "./simplexifyHost";
 import { cropModel, CropParams } from "./cropMesh";
 import {
   fieldCalcModel,
-  averageField,
   FieldCalcParams,
   AverageFieldParams,
   AverageDirection,
   CellBlockKind,
   scopeVariables as fieldScopeVariables,
 } from "./fieldCalc";
+import { averageField } from "./fieldCalcHost";
 import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensions";
 import {
   renameFieldModel,
