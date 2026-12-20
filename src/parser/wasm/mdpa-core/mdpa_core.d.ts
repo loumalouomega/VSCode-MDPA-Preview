@@ -34,6 +34,15 @@ export class WasmBoundaryFlux {
     resultJson(): string;
 }
 
+export class WasmCellInversion {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, before_node_ids: Int32Array | number[], before_coords: Float32Array | number[], after_coords: Float32Array | number[], limit: number);
+    resultJson(): string;
+}
+
 export class WasmCollapseSlivers {
     free(): void;
     [Symbol.dispose](): void;

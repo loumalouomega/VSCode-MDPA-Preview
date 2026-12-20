@@ -13,7 +13,7 @@
  * not zero, and a silent zero would fold the mesh where the field is missing.
  */
 
-import { describeInverted, invertedCells } from "./cellInversion";
+import { describeInverted, invertedCells } from "./cellInversionHost";
 import type { FieldData, MdpaModel } from "./types";
 
 export interface ApplyDisplacementParams {

@@ -44,7 +44,29 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * `before` and `after` must be the same mesh with moved coordinates (same node
  * order and connectivity), which is what both deformation ops produce.
  */
-export function invertedCells(before: MdpaModel, after: MdpaModel, limit = 1000): InvertedCells {
+export interface CellInversionKernel {
+  invertedCells(
+    before: MdpaModel,
+    after: MdpaModel,
+    limit: number
+  ): InvertedCells;
+}
+
+export function invertedCells(
+  before: MdpaModel,
+  after: MdpaModel,
+  limit = 1000,
+  kernel?: CellInversionKernel
+): InvertedCells {
+  if (!kernel) return invertedCellsTs(before, after, limit);
+  return kernel.invertedCells(before, after, limit);
+}
+
+export function invertedCellsTs(
+  before: MdpaModel,
+  after: MdpaModel,
+  limit = 1000
+): InvertedCells {
   const out: InvertedCells = { volume: 0, surface: 0, cells: [] };
   if (before.nodeCount !== after.nodeCount) return out;
   const index = new Map<number, number>();

@@ -374,6 +374,20 @@ interface WasmMergeMeshHandle {
   free(): void;
 }
 
+interface WasmCellInversionHandle {
+  addBlock(
+    kind: string,
+    vtkType: number,
+    count: number,
+    stride: number,
+    entityIds: Int32Array,
+    connectivity: Int32Array
+  ): void;
+  finish(): void;
+  resultJson(): string;
+  free(): void;
+}
+
 interface WasmApplyDisplacementHandle {
   finish(): void;
   resultJson(): string;
@@ -1109,6 +1123,14 @@ export interface MdpaWasmModule {
     baseNodeIds: Int32Array,
     baseCoords: Float32Array
   ) => WasmMergeMeshHandle;
+  /** Cell inversion/fold comparison builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmCellInversion?: new (
+    metaJson: string,
+    beforeNodeIds: Int32Array,
+    beforeCoords: Float32Array,
+    afterCoords: Float32Array,
+    limit: number
+  ) => WasmCellInversionHandle;
   /** Nodal displacement application builder (roadmap item 87 follow-up); absent in older builds. */
   WasmApplyDisplacement?: new (
     metaJson: string,

@@ -193,6 +193,10 @@ import type {
   ApplyDisplacementKernel,
   ApplyDisplacementParams,
 } from "./applyDisplacement";
+import type {
+  CellInversionKernel,
+  InvertedCells,
+} from "./cellInversion";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
 
@@ -224,6 +228,7 @@ export type LinearizeCtor = NonNullable<MdpaWasmModule["WasmLinearize"]>;
 export type TransformCoordsCtor = NonNullable<MdpaWasmModule["WasmTransformCoords"]>;
 export type TransformFieldCtor = NonNullable<MdpaWasmModule["WasmTransformField"]>;
 export type ApplyDisplacementCtor = NonNullable<MdpaWasmModule["WasmApplyDisplacement"]>;
+export type CellInversionCtor = NonNullable<MdpaWasmModule["WasmCellInversion"]>;
 export type MergeMeshCtor = NonNullable<MdpaWasmModule["WasmMergeMesh"]>;
 export type RemeshStageCtor = NonNullable<MdpaWasmModule["WasmRemeshStage"]>;
 export type RemeshRebuildCtor = NonNullable<MdpaWasmModule["WasmRemeshRebuild"]>;
@@ -4686,6 +4691,44 @@ export function applyDisplacementKernel(
           missingCount: report.missingCount,
           firstMissing: report.firstMissing,
         };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Cell inversion/fold detection on a `WasmCellInversion` handle (roadmap item 87 follow-up). */
+export function cellInversionKernel(Ctor: CellInversionCtor): CellInversionKernel {
+  return {
+    invertedCells(before, after, limit) {
+      const handle = new Ctor(
+        JSON.stringify({
+          beforeNodeCount: before.nodeCount,
+          afterNodeCount: after.nodeCount,
+        }),
+        before.nodeIds.subarray(0, before.nodeCount),
+        before.coords.subarray(0, before.nodeCount * 3),
+        after.coords.subarray(0, after.nodeCount * 3),
+        limit
+      );
+      try {
+        for (const b of before.blocks) {
+          handle.addBlock(
+            b.kind,
+            b.vtkCellType === undefined ? -1 : b.vtkCellType,
+            b.count,
+            b.stride,
+            b.entityIds,
+            b.connectivity
+          );
+        }
+        handle.finish();
+        return JSON.parse(handle.resultJson()) as InvertedCells;
       } finally {
         try {
           handle.free();

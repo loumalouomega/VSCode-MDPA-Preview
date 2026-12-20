@@ -34,6 +34,15 @@ export class WasmBoundaryFlux {
     resultJson(): string;
 }
 
+export class WasmCellInversion {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[]): void;
+    finish(): void;
+    constructor(meta_json: string, before_node_ids: Int32Array | number[], before_coords: Float32Array | number[], after_coords: Float32Array | number[], limit: number);
+    resultJson(): string;
+}
+
 export class WasmCollapseSlivers {
     free(): void;
     [Symbol.dispose](): void;
@@ -1066,6 +1075,7 @@ export interface InitOutput {
     readonly __wbg_wasmapplydisplacement_free: (a: number, b: number) => void;
     readonly __wbg_wasmaveragefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmboundaryflux_free: (a: number, b: number) => void;
+    readonly __wbg_wasmcellinversion_free: (a: number, b: number) => void;
     readonly __wbg_wasmcollapseslivers_free: (a: number, b: number) => void;
     readonly __wbg_wasmcomparefield_free: (a: number, b: number) => void;
     readonly __wbg_wasmconnectedcomponents_free: (a: number, b: number) => void;
@@ -1151,6 +1161,10 @@ export interface InitOutput {
     readonly wasmboundaryflux_finish: (a: number) => void;
     readonly wasmboundaryflux_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
     readonly wasmboundaryflux_resultJson: (a: number) => [number, number];
+    readonly wasmcellinversion_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmcellinversion_finish: (a: number) => void;
+    readonly wasmcellinversion_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
+    readonly wasmcellinversion_resultJson: (a: number) => [number, number];
     readonly wasmcollapseslivers_addBlock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
     readonly wasmcollapseslivers_addField: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly wasmcollapseslivers_addPart: (a: number, b: number, c: number, d: number, e: number) => void;

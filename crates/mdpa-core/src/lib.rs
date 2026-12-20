@@ -1,5 +1,6 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
+pub mod cell_inversion;
 pub mod cell_locator;
 pub mod collapse_slivers;
 pub mod compare_field;
