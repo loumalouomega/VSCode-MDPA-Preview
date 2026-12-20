@@ -49,6 +49,16 @@ export interface FrequencyResponseOptions {
   frequencies?: number[];
 }
 
+export interface FrequencyResponseKernel {
+  displacementPeak(
+    re: FieldData,
+    im: FieldData | undefined,
+    nodeSet: Set<number> | null,
+    omega: number,
+    phaseField?: FieldData
+  ): { disp: number; accel: number; phaseRad?: number };
+}
+
 export interface FrequencyPeakRow {
   label: string;
   frameIndex: number;
@@ -178,7 +188,24 @@ function vonMisesPeak(
 /** Per-region peak tables over a harmonic sweep's frames. */
 export function frequencyResponseTable(
   frames: FrequencyFrame[],
+  opts: FrequencyResponseOptions = {},
+  kernel?: FrequencyResponseKernel
+): FrequencyRegionResult[] {
+  return runFrequencyResponseTable(frames, opts, kernel);
+}
+
+/** Pure TypeScript oracle/fallback for `frequencyResponseTable`. */
+export function frequencyResponseTableTs(
+  frames: FrequencyFrame[],
   opts: FrequencyResponseOptions = {}
+): FrequencyRegionResult[] {
+  return runFrequencyResponseTable(frames, opts);
+}
+
+function runFrequencyResponseTable(
+  frames: FrequencyFrame[],
+  opts: FrequencyResponseOptions = {},
+  kernel?: FrequencyResponseKernel
 ): FrequencyRegionResult[] {
   if (frames.length === 0) throw new Error("frequency response needs at least one frame.");
   const first = frames[0].model;
@@ -225,7 +252,10 @@ export function frequencyResponseTable(
         if (Number.isFinite(bare) && !Number.isInteger(bare)) freq = bare / (2 * Math.PI);
       }
       const nodeSet = region ? (subModelPartNodeIds(fr.model, region) ?? new Set<number>()) : null;
-      const { disp, accel, phaseRad } = displacementPeak(re, im, nodeSet, freq !== undefined ? 2 * Math.PI * freq : 0, phaseField);
+      const omega = freq !== undefined ? 2 * Math.PI * freq : 0;
+      const { disp, accel, phaseRad } = kernel
+        ? kernel.displacementPeak(re, im, nodeSet, omega, phaseField)
+        : displacementPeak(re, im, nodeSet, omega, phaseField);
       let nearest: number | undefined;
       if (opts.eigenFrequencies?.length && freq !== undefined) {
         nearest = opts.eigenFrequencies.reduce((best, f) => (Math.abs(f - freq) < Math.abs(best - freq) ? f : best), opts.eigenFrequencies[0]);

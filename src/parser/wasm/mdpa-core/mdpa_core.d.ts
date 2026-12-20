@@ -291,6 +291,16 @@ export class WasmFormulaSelect {
     nodeIds(): Int32Array;
 }
 
+export class WasmFrequencyPeak {
+    free(): void;
+    [Symbol.dispose](): void;
+    accel(): number;
+    disp(): number;
+    hasPhase(): boolean;
+    constructor(meta_json: string, omega: number, re_ids: Int32Array | number[], re_values: Float64Array | number[], im_ids: Int32Array | number[], im_values: Float64Array | number[], phase_ids: Int32Array | number[], phase_values: Float64Array | number[], scope_ids: Int32Array | number[]);
+    phaseRad(): number;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */

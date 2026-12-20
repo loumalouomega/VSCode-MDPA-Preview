@@ -216,6 +216,7 @@ import type { ConvertFieldUnitsKernel } from "./fieldDimensions";
 import type { SetElementRadiusKernel } from "./setElementRadius";
 import type { FormulaCellsKernel } from "./formulaSelect";
 import type { BeamStatsKernel, DefaultBeamRadiusKernel } from "./beamElements";
+import type { FrequencyResponseKernel } from "./frequencyResponse";
 import type { DefaultSphereRadiusKernel, SphereStatsKernel } from "./sphereElements";
 import { finalizeModel } from "./modelBuilder";
 import { cellCategory, cornerCount } from "./writers/writerCommon";
@@ -263,6 +264,7 @@ export type FieldConvertUnitsCtor = NonNullable<MdpaWasmModule["WasmFieldConvert
 export type SetElementRadiusCtor = NonNullable<MdpaWasmModule["WasmSetElementRadius"]>;
 export type FormulaSelectCtor = NonNullable<MdpaWasmModule["WasmFormulaSelect"]>;
 export type BeamStatsCtor = NonNullable<MdpaWasmModule["WasmBeamStats"]>;
+export type FrequencyPeakCtor = NonNullable<MdpaWasmModule["WasmFrequencyPeak"]>;
 export type DefaultBeamRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultBeamRadius"]>;
 export type SphereStatsCtor = NonNullable<MdpaWasmModule["WasmSphereStats"]>;
 export type DefaultSphereRadiusCtor = NonNullable<MdpaWasmModule["WasmDefaultSphereRadius"]>;
@@ -5520,6 +5522,51 @@ export function defaultBeamRadiusKernel(
         }
         handle.finish();
         return handle.result();
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** Frequency-response peak evaluation on a `WasmFrequencyPeak` handle (roadmap item 87 follow-up). */
+export function frequencyResponseKernel(
+  Ctor: FrequencyPeakCtor
+): FrequencyResponseKernel {
+  const emptyI32 = new Int32Array(0);
+  const emptyF64 = new Float64Array(0);
+  return {
+    displacementPeak(re, im, nodeSet, omega, phaseField) {
+      const meta = JSON.stringify({
+        reComponents: re.components,
+        imComponents: im?.components ?? re.components,
+        phaseComponents: phaseField?.components ?? 0,
+        hasIm: im !== undefined,
+        hasPhase: phaseField !== undefined,
+        hasNodeSet: nodeSet !== null,
+      });
+      const scopeIds = nodeSet ? Int32Array.from(nodeSet) : emptyI32;
+      const handle = new Ctor(
+        meta,
+        omega,
+        re.ids,
+        re.values,
+        im?.ids ?? emptyI32,
+        im?.values ?? emptyF64,
+        phaseField?.ids ?? emptyI32,
+        phaseField?.values ?? emptyF64,
+        scopeIds
+      );
+      try {
+        return {
+          disp: handle.disp(),
+          accel: handle.accel(),
+          ...(handle.hasPhase() ? { phaseRad: handle.phaseRad() } : {}),
+        };
       } finally {
         try {
           handle.free();

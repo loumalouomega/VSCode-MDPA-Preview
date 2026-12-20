@@ -2651,6 +2651,98 @@ export class WasmFormulaSelect {
 }
 if (Symbol.dispose) WasmFormulaSelect.prototype[Symbol.dispose] = WasmFormulaSelect.prototype.free;
 
+export class WasmFrequencyPeak {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmFrequencyPeakFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmfrequencypeak_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    accel() {
+        const ret = wasm.wasmfrequencypeak_accel(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    disp() {
+        const ret = wasm.wasmfrequencypeak_disp(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    hasPhase() {
+        const ret = wasm.wasmfrequencypeak_hasPhase(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {string} meta_json
+     * @param {number} omega
+     * @param {Int32Array | number[]} re_ids
+     * @param {Float64Array | number[]} re_values
+     * @param {Int32Array | number[]} im_ids
+     * @param {Float64Array | number[]} im_values
+     * @param {Int32Array | number[]} phase_ids
+     * @param {Float64Array | number[]} phase_values
+     * @param {Int32Array | number[]} scope_ids
+     */
+    constructor(meta_json, omega, re_ids, re_values, im_ids, im_values, phase_ids, phase_values, scope_ids) {
+        const val9 = +omega;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7;
+        try {
+            ptr0 = passStringToWasm0(meta_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(re_ids, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(re_values, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArray32ToWasm0(im_ids, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(im_values, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArray32ToWasm0(phase_ids, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+            ptr6 = passArrayF64ToWasm0(phase_values, wasm.__wbindgen_malloc);
+            len6 = WASM_VECTOR_LEN;
+            ptr7 = passArray32ToWasm0(scope_ids, wasm.__wbindgen_malloc);
+            len7 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr7) { wasm.__wbindgen_free(ptr7, len7 * 4, 4); }
+            if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 8, 8); }
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 4, 4); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmfrequencypeak_new(ptr0, len0, val9, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        WasmFrequencyPeakFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    phaseRad() {
+        const ret = wasm.wasmfrequencypeak_phaseRad(this.__wbg_ptr);
+        return ret;
+    }
+}
+if (Symbol.dispose) WasmFrequencyPeak.prototype[Symbol.dispose] = WasmFrequencyPeak.prototype.free;
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
@@ -10225,6 +10317,9 @@ const WasmFlowBalanceFinalization = (typeof FinalizationRegistry === 'undefined'
 const WasmFormulaSelectFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmformulaselect_free(ptr, 1));
+const WasmFrequencyPeakFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmfrequencypeak_free(ptr, 1));
 const WasmGeomMeshFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmgeommesh_free(ptr, 1));

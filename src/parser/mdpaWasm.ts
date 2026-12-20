@@ -417,6 +417,14 @@ interface WasmSphereStatsHandle {
   free(): void;
 }
 
+interface WasmFrequencyPeakHandle {
+  disp(): number;
+  accel(): number;
+  hasPhase(): boolean;
+  phaseRad(): number;
+  free(): void;
+}
+
 interface WasmBeamStatsHandle {
   addProperty(id: number, area: number): void;
   addBlock(
@@ -1368,6 +1376,18 @@ export interface MdpaWasmModule {
     fieldIds: Int32Array,
     fieldValues: Float64Array
   ) => WasmSphereStatsHandle;
+  /** Frequency-response peak evaluator (roadmap item 87 follow-up); absent in older builds. */
+  WasmFrequencyPeak?: new (
+    metaJson: string,
+    omega: number,
+    reIds: Int32Array,
+    reValues: Float64Array,
+    imIds: Int32Array,
+    imValues: Float64Array,
+    phaseIds: Int32Array,
+    phaseValues: Float64Array,
+    scopeIds: Int32Array
+  ) => WasmFrequencyPeakHandle;
   /** Beam/line section statistics builder (roadmap item 87 follow-up); absent in older builds. */
   WasmBeamStats?: new (
     metaJson: string,

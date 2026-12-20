@@ -291,6 +291,16 @@ export class WasmFormulaSelect {
     nodeIds(): Int32Array;
 }
 
+export class WasmFrequencyPeak {
+    free(): void;
+    [Symbol.dispose](): void;
+    accel(): number;
+    disp(): number;
+    hasPhase(): boolean;
+    constructor(meta_json: string, omega: number, re_ids: Int32Array | number[], re_values: Float64Array | number[], im_ids: Int32Array | number[], im_values: Float64Array | number[], phase_ids: Int32Array | number[], phase_values: Float64Array | number[], scope_ids: Int32Array | number[]);
+    phaseRad(): number;
+}
+
 /**
  * Per-cell geometry kernels behind meshQuality.ts / meshSize.ts (roadmap item 87, Phase 3c).
  */
@@ -1267,6 +1277,7 @@ export interface InitOutput {
     readonly __wbg_wasmfieldhistogram_free: (a: number, b: number) => void;
     readonly __wbg_wasmflowbalance_free: (a: number, b: number) => void;
     readonly __wbg_wasmformulaselect_free: (a: number, b: number) => void;
+    readonly __wbg_wasmfrequencypeak_free: (a: number, b: number) => void;
     readonly __wbg_wasmgeommesh_free: (a: number, b: number) => void;
     readonly __wbg_wasmisoextractor_free: (a: number, b: number) => void;
     readonly __wbg_wasmlabelpicker_free: (a: number, b: number) => void;
@@ -1514,6 +1525,11 @@ export interface InitOutput {
     readonly wasmformulaselect_geometryIds: (a: number) => any;
     readonly wasmformulaselect_new: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmformulaselect_nodeIds: (a: number) => any;
+    readonly wasmfrequencypeak_accel: (a: number) => number;
+    readonly wasmfrequencypeak_disp: (a: number) => number;
+    readonly wasmfrequencypeak_hasPhase: (a: number) => number;
+    readonly wasmfrequencypeak_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number) => [number, number, number];
+    readonly wasmfrequencypeak_phaseRad: (a: number) => number;
     readonly wasmgeommesh_gradation: (a: number) => any;
     readonly wasmgeommesh_new: (a: number, b: number, c: number, d: number) => number;
     readonly wasmgeommesh_nodalHByPosition: (a: number) => any;

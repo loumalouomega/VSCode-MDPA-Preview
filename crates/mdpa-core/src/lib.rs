@@ -29,6 +29,7 @@ pub mod limit_check;
 pub mod load_case_combine;
 pub mod global_reduce;
 pub mod formula_select;
+pub mod frequency_response;
 pub mod geometry_map;
 pub mod metrics;
 pub mod merge_mesh;
