@@ -8,9 +8,12 @@ import {
 } from "../parser/refineMeshHost";
 import type { EntityBlock, FieldData, MdpaModel, SubModelPart } from "../parser/types";
 import { isMdpaWasmAvailable, loadMdpaWasm } from "../parser/mdpaWasm";
+import { parseMdpa } from "../parser/mdpaParser";
 
 const available = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmRefineUniform;
 const opts = { skip: available ? false : "mdpa-core WASM with WasmRefineUniform not built" };
+const selectiveAvailable = isMdpaWasmAvailable() && !!loadMdpaWasm()?.WasmRefineSelective;
+const selectiveOpts = { skip: selectiveAvailable ? false : "mdpa-core WASM with WasmRefineSelective not built" };
 
 function near(a: number, b: number, label: string, tol = 1e-8): void {
   if (Number.isNaN(a) && Number.isNaN(b)) return;
@@ -347,4 +350,367 @@ test("uniform refine WASM matches TS levels/selection validation and selective f
   const missing = check(model, { select: { by: "field", variable: "NOPE" } }, "selective missing field noop");
   assert.equal(missing.refinedCells, 0);
   assert.match(missing.problem ?? "", /NOPE/);
+});
+
+function tetBarSrc(n = 4): string {
+  const lines = ["Begin Properties 0", "End Properties", "", "Begin Nodes"];
+  const id = new Map<string, number>();
+  let next = 1;
+  for (let k = 0; k < 2; k++)
+    for (let j = 0; j < 2; j++)
+      for (let i = 0; i <= n; i++) {
+        id.set(`${i},${j},${k}`, next);
+        lines.push(` ${next++} ${i} ${j} ${k}`);
+      }
+  lines.push("End Nodes", "", "Begin Elements Element3D4N");
+  const HEX = [
+    [0, 1, 3, 4], [1, 2, 3, 4], [2, 3, 4, 7], [1, 2, 4, 5], [2, 4, 5, 6], [2, 4, 6, 7],
+  ];
+  let e = 1;
+  for (let i = 0; i < n; i++) {
+    const corners = [
+      [i, 0, 0], [i + 1, 0, 0], [i + 1, 1, 0], [i, 1, 0],
+      [i, 0, 1], [i + 1, 0, 1], [i + 1, 1, 1], [i, 1, 1],
+    ].map(([a, b, c]) => id.get(`${a},${b},${c}`)!);
+    for (const t of HEX) lines.push(` ${e++} 0 ${t.map((x) => corners[x]).join(" ")}`);
+  }
+  lines.push("End Elements", "");
+  return lines.join("\n");
+}
+
+test("selective refine WASM matches TS on scattered tet selections, fields, parts and green carry", selectiveOpts, () => {
+  const base = parseMdpa(tetBarSrc(4));
+  const nodeIds = base.nodeIds.slice();
+  const elemIds = base.blocks[0].entityIds.slice();
+  const fields: FieldData[] = [
+    {
+      kind: "Nodal",
+      variable: "T",
+      components: 1,
+      ids: nodeIds,
+      values: Float64Array.from(nodeIds, (id) => id * 0.25 + 1),
+      dimensions: { exponents: [0, 0, 0, 1, 0, 0, 0] },
+      fixed: Uint8Array.from({ length: nodeIds.length }, (_, i) => i % 2),
+    },
+    {
+      kind: "Elemental",
+      variable: "E",
+      components: 2,
+      ids: elemIds,
+      values: Float64Array.from({ length: elemIds.length * 2 }, (_, i) => i * 0.5),
+    },
+    {
+      kind: "Conditional",
+      variable: "C",
+      components: 1,
+      ids: Int32Array.from([7]),
+      values: Float64Array.from([42]),
+    },
+  ];
+  const parts: SubModelPart[] = [
+    {
+      name: "Body",
+      path: "Body",
+      nodeIds: Int32Array.from(Array.from(nodeIds).slice(0, 12)),
+      elementIds: Int32Array.from(Array.from(elemIds).slice(0, 8)),
+      conditionIds: Int32Array.from([7]),
+      geometryIds: Int32Array.from([]),
+      constraintIds: Int32Array.from([3]),
+      data: [{ key: "k", value: "v" }],
+      children: [
+        {
+          name: "Inner",
+          path: "Body/Inner",
+          nodeIds: Int32Array.from(Array.from(nodeIds).slice(2, 7)),
+          elementIds: Int32Array.from(Array.from(elemIds).slice(1, 4)),
+          conditionIds: Int32Array.from([]),
+          geometryIds: Int32Array.from([]),
+          constraintIds: Int32Array.from([3]),
+          children: [],
+        },
+      ],
+    },
+  ];
+  const model: MdpaModel = {
+    ...base,
+    fields,
+    subModelParts: parts,
+    blocks: base.blocks.map((b) => ({
+      ...b,
+      propertyIds: Int32Array.from({ length: b.count }, (_, i) => (i % 3) + 1),
+    })),
+  };
+  const ids: number[] = [];
+  for (let i = 0; i < model.blocks[0].count; i += 3) {
+    ids.push(model.blocks[0].entityIds[i]);
+  }
+  const r = check(model, { select: { by: "ids", kind: "Elements", ids } }, "scattered selective fields");
+  assert.ok(r.redCells > 0 && r.greenCells > 0);
+  assert.ok(r.closurePasses >= 1);
+  assert.ok(r.addedNodes > 0);
+
+  // Green flags survive and a flagged cell is promoted to red next time.
+  const flags = r.model.fields.find(
+    (f) => f.kind === "Elemental" && f.variable === "REFINE_GREEN"
+  );
+  assert.ok(flags && flags.ids.length > 0);
+  const again = check(
+    r.model,
+    { select: { by: "ids", kind: "Elements", ids: [flags!.ids[0]] } },
+    "green promotion"
+  );
+  assert.ok(again.redCells >= 1);
+
+  // Two selective levels carry the level-0 selection through the new children.
+  const two = check(model, { levels: 2, select: { by: "ids", kind: "Elements", ids: [ids[0], ids[1]] } }, "selective two levels");
+  assert.ok(two.refinedCells > 0);
+});
+
+test("selective refine WASM matches TS on triangle diagonals, line cells, mixed kinds and selectors", selectiveOpts, () => {
+  const square = (cx: number, cy: number): MdpaModel =>
+    parseMdpa(`Begin Properties 0
+End Properties
+
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 1.0 1.0 0.0
+4 0.0 1.0 0.0
+5 ${cx} ${cy} 0.0
+End Nodes
+
+Begin Elements Element2D3N
+1 0 1 2 5
+2 0 2 3 5
+3 0 3 4 5
+4 0 4 1 5
+End Elements
+`);
+  for (const [cx, cy] of [[0.2, 0.3], [0.8, 0.1], [0.5, 0.5]]) {
+    const model = square(cx, cy);
+    // Selecting triangles 2 and 4 leaves triangle 1 with two refined edges
+    // (an interior diagonal choice) and triangle 3 with two refined edges.
+    const r = check(
+      model,
+      { select: { by: "ids", kind: "Elements", ids: [2, 4] } },
+      `tri two-edge ${cx},${cy}`
+    );
+    assert.equal(r.closurePasses, 1);
+    assert.ok(r.greenCells > 0);
+  }
+
+  const lines: MdpaModel = {
+    nodeCount: 3,
+    nodeIds: Int32Array.from([1, 2, 3]),
+    coords: Float32Array.from([0, 0, 1, 0, 2, 0]),
+    blocks: [
+      {
+        kind: "Elements",
+        name: "Line",
+        vtkCellType: 3,
+        count: 2,
+        stride: 2,
+        entityIds: Int32Array.from([1, 2]),
+        connectivity: Int32Array.from([1, 2, 2, 3]),
+      },
+      {
+        kind: "Geometries",
+        name: "Geo",
+        vtkCellType: 3,
+        count: 1,
+        stride: 2,
+        entityIds: Int32Array.from([1]),
+        connectivity: Int32Array.from([1, 2]),
+      },
+    ],
+    subModelParts: [],
+    meta: [],
+    fields: [],
+    diagnostics: [],
+    is3D: false,
+    bounds: { min: [0, 0, 0], max: [2, 0, 0] },
+  };
+  check(lines, { select: { by: "ids", kind: "Elements", ids: [1] } }, "select line");
+
+  const mixed = parseMdpa(`Begin Properties 0
+End Properties
+
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 0.0 1.0 0.0
+4 0.0 0.0 1.0
+End Nodes
+
+Begin Elements Element3D4N
+1 0 1 2 3 4
+End Elements
+
+Begin Conditions Condition3D3N
+7 0 1 2 3
+End Conditions
+
+Begin Geometries Element2D3N
+5 0 1 2 4
+End Geometries
+
+Begin ElementalData TEMP
+1 100.0
+End ElementalData
+
+Begin ConditionalData FLUX
+7 7.0
+End ConditionalData
+
+Begin SubModelPart Mixed
+  Begin SubModelPartElements
+  1
+  End SubModelPartElements
+  Begin SubModelPartConditions
+  7
+  End SubModelPartConditions
+  Begin SubModelPartGeometries
+  5
+  End SubModelPartGeometries
+End SubModelPart
+`);
+  const rm = check(mixed, { select: { by: "ids", kind: "Conditions", ids: [7] } }, "select condition mixed kinds");
+  assert.ok(rm.model.blocks.find((b) => b.kind === "Geometries")!.count > 1);
+  check(mixed, { select: { by: "part", path: "Mixed" } }, "select by part");
+
+  const fielded = parseMdpa(`Begin Nodes
+1 0 0 0
+2 1 0 0
+3 0 1 0
+4 0 0 1
+5 1 1 1
+End Nodes
+Begin Elements Element3D4N
+1 0 1 2 3 4
+2 0 2 3 4 5
+End Elements
+Begin ElementalData ERROR_MARKED
+1 1.0
+2 0.0
+End ElementalData
+`);
+  check(fielded, { select: { by: "field" } }, "select by default field");
+  const nanField: MdpaModel = {
+    ...fielded,
+    fields: [
+      {
+        kind: "Elemental",
+        variable: "ERROR_MARKED",
+        components: 1,
+        ids: Int32Array.from([1, 2]),
+        values: Float64Array.from([Number.NaN, 1]),
+      },
+    ],
+  };
+  check(nanField, { select: { by: "field" } }, "select field skips NaN");
+});
+
+test("selective refine WASM matches TS for errors, string-key ids and degenerated/noop cases", selectiveOpts, () => {
+  const hex = parseMdpa(`Begin Properties 0
+End Properties
+
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 1.0 1.0 0.0
+4 0.0 1.0 0.0
+5 0.0 0.0 1.0
+6 1.0 0.0 1.0
+7 1.0 1.0 1.0
+8 0.0 1.0 1.0
+End Nodes
+
+Begin Elements Element3D8N
+1 0 1 2 3 4 5 6 7 8
+End Elements
+`);
+  let hostMsg = "";
+  let tsMsg = "";
+  try { refineModel(hex, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("host did not throw"); }
+  catch (err) { hostMsg = err instanceof Error ? err.message : String(err); }
+  try { refineModelTs(hex, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("TS did not throw"); }
+  catch (err) { tsMsg = err instanceof Error ? err.message : String(err); }
+  assert.match(hostMsg, /Simplexify/);
+  assert.equal(hostMsg, tsMsg);
+
+  const stranded = parseMdpa(`Begin Properties 0
+End Properties
+
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 0.0 1.0 0.0
+4 0.0 0.0 1.0
+5 1.0 1.0 0.0
+End Nodes
+
+Begin Elements Element3D4N
+1 0 1 2 3 4
+End Elements
+
+Begin Elements Element3D5N
+2 0 1 2 5 3 4
+End Elements
+`);
+  hostMsg = "";
+  tsMsg = "";
+  try { refineModel(stranded, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("host did not throw"); }
+  catch (err) { hostMsg = err instanceof Error ? err.message : String(err); }
+  try { refineModelTs(stranded, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("TS did not throw"); }
+  catch (err) { tsMsg = err instanceof Error ? err.message : String(err); }
+  assert.match(hostMsg, /hanging node/);
+  assert.equal(hostMsg, tsMsg);
+
+  const small = parseMdpa(tetBarSrc(2));
+  const OFFSET = 100_000_000;
+  const shifted: MdpaModel = {
+    ...small,
+    nodeIds: small.nodeIds.map((v) => v + OFFSET),
+    blocks: small.blocks.map((b) => ({
+      ...b,
+      connectivity: b.connectivity.map((v) => v + OFFSET),
+    })),
+  };
+  const sel = { by: "ids" as const, kind: "Elements" as const, ids: [small.blocks[0].entityIds[0]] };
+  check(shifted, { select: sel }, "selective string-key ids");
+
+  // Selecting every refinable cell reports degeneratedToUniform, unlike a
+  // proper subset, and a no-match field selector is a no-op with the reason.
+  const square = parseMdpa(`Begin Properties 0
+End Properties
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 0.0 1.0 0.0
+4 1.0 1.0 0.0
+End Nodes
+Begin Elements Element2D3N
+1 0 1 2 3
+2 0 2 4 3
+End Elements
+`);
+  const all = check(square, { select: { by: "ids", kind: "Elements", ids: [1, 2] } }, "all selected");
+  assert.equal(all.degeneratedToUniform, false);
+  // One triangle's edge closure splits the sharing neighbour too: a strict
+  // selection that ended up splitting every refinable cell.
+  const single = check(square, { select: { by: "ids", kind: "Elements", ids: [1] } }, "single selected");
+  assert.equal(single.degeneratedToUniform, true);
+  const partial = check(
+    parseMdpa(tetBarSrc(3)),
+    { select: { by: "ids", kind: "Elements", ids: [1] } },
+    "partial selection does not degenerate"
+  );
+  assert.equal(partial.degeneratedToUniform, false);
+  const missing = refineModel(square, { select: { by: "field", variable: "NOPE" } });
+  const missingTs = refineModelTs(square, { select: { by: "field", variable: "NOPE" } });
+  assert.deepEqual(missing, missingTs);
+  assert.equal(missing.model, square);
+  const noIds = refineModel(square, { select: { by: "ids", kind: "Elements", ids: [] } });
+  assert.equal(noIds.model, square);
+  assert.match(noIds.problem ?? "", /No entity ids/);
 });

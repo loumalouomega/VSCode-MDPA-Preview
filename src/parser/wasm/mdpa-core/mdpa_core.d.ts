@@ -466,6 +466,32 @@ export class WasmQuadraticBuilder {
     parents(): Int32Array;
 }
 
+export class WasmRefineSelective {
+    free(): void;
+    [Symbol.dispose](): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addField(kind: string, variable: string, components: number, ids: Int32Array | number[], values: Float64Array | number[]): void;
+    addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[]): void;
+    blockConnectivity(index: number): Int32Array;
+    blockEntityIds(index: number): Int32Array;
+    blockPropertyIds(index: number): Int32Array;
+    coords(): Float32Array;
+    errorMessage(): string;
+    fieldIds(index: number): Int32Array;
+    fieldValues(index: number): Float64Array;
+    finish(): void;
+    greenIds(kind_index: number): Int32Array;
+    constructor(meta_json: string, node_ids: Int32Array | number[], coords: Float32Array | number[]);
+    nextSelected(kind_index: number): Int32Array;
+    nodeIds(): Int32Array;
+    partConditionIds(index: number): Int32Array;
+    partElementIds(index: number): Int32Array;
+    partGeometryIds(index: number): Int32Array;
+    partNodeIds(index: number): Int32Array;
+    resultJson(): string;
+    setSelection(elements: Int32Array | number[], conditions: Int32Array | number[], geometries: Int32Array | number[]): void;
+}
+
 export class WasmRefineUniform {
     free(): void;
     [Symbol.dispose](): void;

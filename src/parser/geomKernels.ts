@@ -52,6 +52,9 @@ import type {
   FieldCalcKernelOutput,
 } from "./fieldCalc";
 import type {
+  RefineSelectedCells,
+  RefineSelectiveKernel,
+  RefineSelectiveLevelResult,
   RefineUniformKernel,
   RefineUniformLevelResult,
 } from "./refineMesh";
@@ -140,6 +143,7 @@ export type FieldCompareCtor = NonNullable<MdpaWasmModule["WasmCompareField"]>;
 export type AverageFieldCtor = NonNullable<MdpaWasmModule["WasmAverageField"]>;
 export type FieldCalcCtor = NonNullable<MdpaWasmModule["WasmFieldCalc"]>;
 export type RefineUniformCtor = NonNullable<MdpaWasmModule["WasmRefineUniform"]>;
+export type RefineSelectiveCtor = NonNullable<MdpaWasmModule["WasmRefineSelective"]>;
 export type MergeNodesCtor = NonNullable<MdpaWasmModule["WasmMergeNodes"]>;
 export type RenumberCtor = NonNullable<MdpaWasmModule["WasmRenumber"]>;
 export type NodalFieldSampleCtor = NonNullable<MdpaWasmModule["WasmNodalFieldSample"]>;
@@ -1913,6 +1917,128 @@ export function fieldCalcKernel(Ctor: FieldCalcCtor): FieldCalcKernel {
   };
 }
 
+interface RefineReportJson {
+  refinedCells: number;
+  redCells: number;
+  greenCells?: number;
+  producedCells: number;
+  addedNodes: number;
+  skippedBlocks: string[];
+  blocksRefined: boolean[];
+  fieldOrder: (
+    | { kind: "source"; index: number; changed: boolean }
+    | { kind: "green"; location: "Elemental" | "Conditional" }
+  )[];
+  closurePasses?: number;
+  refinableCells?: number;
+  selectedCount?: number;
+  degeneratedToUniform?: boolean;
+}
+
+function addRefineModelInput(
+  handle: InstanceType<RefineUniformCtor>,
+  model: MdpaModel
+): Map<SubModelPart, number> {
+  for (const b of model.blocks) {
+    handle.addBlock(
+      b.kind,
+      b.name,
+      b.vtkCellType === undefined ? -1 : b.vtkCellType,
+      b.count,
+      b.stride,
+      b.entityIds,
+      b.connectivity,
+      b.propertyIds !== undefined,
+      b.propertyIds ?? new Int32Array(0)
+    );
+  }
+  const partIndex = new Map<SubModelPart, number>();
+  const flatParts: SubModelPart[] = [];
+  const walk = (parts: SubModelPart[]): void => {
+    for (const p of parts) {
+      partIndex.set(p, flatParts.length);
+      flatParts.push(p);
+      walk(p.children);
+    }
+  };
+  walk(model.subModelParts);
+  for (const p of flatParts) {
+    handle.addPart(p.nodeIds, p.elementIds, p.conditionIds, p.geometryIds);
+  }
+  for (const f of model.fields) {
+    handle.addField(f.kind, f.variable, f.components, f.ids, f.values);
+  }
+  return partIndex;
+}
+
+function buildRefinedModelFromHandle(
+  model: MdpaModel,
+  handle: InstanceType<RefineUniformCtor>,
+  report: RefineReportJson,
+  partIndex: Map<SubModelPart, number>
+): MdpaModel {
+  const nodeIds = handle.nodeIds();
+  const coords = handle.coords();
+  const blocks: EntityBlock[] = model.blocks.map((b, i) => {
+    if (!report.blocksRefined[i]) return b;
+    const entityIds = handle.blockEntityIds(i);
+    return {
+      kind: b.kind,
+      name: b.name,
+      vtkCellType: b.vtkCellType,
+      count: entityIds.length,
+      stride: b.stride,
+      entityIds,
+      propertyIds: b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
+      connectivity: handle.blockConnectivity(i),
+    };
+  });
+  const fields: FieldData[] = report.fieldOrder.map((entry) => {
+    if (entry.kind === "source") {
+      const src = model.fields[entry.index];
+      if (!entry.changed) return src;
+      const ids = handle.fieldIds(entry.index);
+      const values = handle.fieldValues(entry.index);
+      return carryFieldMeta(src, {
+        kind: src.kind,
+        variable: src.variable,
+        components: src.components,
+        ids,
+        values,
+      });
+    }
+    const location = entry.location;
+    const ids = handle.greenIds(location === "Elemental" ? 0 : 1);
+    return {
+      kind: location,
+      variable: "REFINE_GREEN",
+      components: 1,
+      ids,
+      values: new Float64Array(ids.length).fill(1),
+    };
+  });
+  const rebuildPart = (p: SubModelPart): SubModelPart => {
+    const idx = partIndex.get(p)!;
+    return {
+      ...p,
+      nodeIds: handle.partNodeIds(idx),
+      elementIds: handle.partElementIds(idx),
+      conditionIds: handle.partConditionIds(idx),
+      geometryIds: handle.partGeometryIds(idx),
+      children: p.children.map(rebuildPart),
+    };
+  };
+  return {
+    ...model,
+    nodeCount: nodeIds.length,
+    nodeIds,
+    coords,
+    blocks,
+    subModelParts: model.subModelParts.map(rebuildPart),
+    fields,
+  };
+}
+
 /** One uniform refinement level on a `WasmRefineUniform` handle (roadmap item 87 follow-up). */
 export function refineUniformKernel(Ctor: RefineUniformCtor): RefineUniformKernel {
   return {
@@ -1923,50 +2049,11 @@ export function refineUniformKernel(Ctor: RefineUniformCtor): RefineUniformKerne
         model.coords
       );
       try {
-        for (const b of model.blocks) {
-          handle.addBlock(
-            b.kind,
-            b.name,
-            b.vtkCellType === undefined ? -1 : b.vtkCellType,
-            b.count,
-            b.stride,
-            b.entityIds,
-            b.connectivity,
-            b.propertyIds !== undefined,
-            b.propertyIds ?? new Int32Array(0)
-          );
-        }
-        const partIndex = new Map<SubModelPart, number>();
-        const flatParts: SubModelPart[] = [];
-        const walk = (parts: SubModelPart[]): void => {
-          for (const p of parts) {
-            partIndex.set(p, flatParts.length);
-            flatParts.push(p);
-            walk(p.children);
-          }
-        };
-        walk(model.subModelParts);
-        for (const p of flatParts) {
-          handle.addPart(p.nodeIds, p.elementIds, p.conditionIds, p.geometryIds);
-        }
-        for (const f of model.fields) {
-          handle.addField(f.kind, f.variable, f.components, f.ids, f.values);
-        }
+        const partIndex = addRefineModelInput(handle, model);
         handle.finish();
         const err = handle.errorMessage();
         if (err) throw new Error(err);
-        const report = JSON.parse(handle.resultJson()) as {
-          refinedCells: number;
-          redCells: number;
-          producedCells: number;
-          addedNodes: number;
-          skippedBlocks: string[];
-          blocksRefined: boolean[];
-          fieldOrder: (
-            | { kind: "source"; index: number; changed: boolean }
-            | { kind: "green"; location: "Elemental" | "Conditional" }
-          )[];
-        };
+        const report = JSON.parse(handle.resultJson()) as RefineReportJson;
         if (report.refinedCells === 0) {
           return {
             model,
@@ -1976,73 +2063,78 @@ export function refineUniformKernel(Ctor: RefineUniformCtor): RefineUniformKerne
             skippedBlocks: report.skippedBlocks,
           };
         }
-        const nodeIds = handle.nodeIds();
-        const coords = handle.coords();
-        const blocks: EntityBlock[] = model.blocks.map((b, i) => {
-          if (!report.blocksRefined[i]) return b;
-          const entityIds = handle.blockEntityIds(i);
-          return {
-            kind: b.kind,
-            name: b.name,
-            vtkCellType: b.vtkCellType,
-            count: entityIds.length,
-            stride: b.stride,
-            entityIds,
-            propertyIds: b.propertyIds !== undefined ? handle.blockPropertyIds(i) : undefined,
-            connectivity: handle.blockConnectivity(i),
-          };
-        });
-        const fields: FieldData[] = report.fieldOrder.map((entry) => {
-          if (entry.kind === "source") {
-            const src = model.fields[entry.index];
-            if (!entry.changed) return src;
-            const ids = handle.fieldIds(entry.index);
-            const values = handle.fieldValues(entry.index);
-            return carryFieldMeta(src, {
-              kind: src.kind,
-              variable: src.variable,
-              components: src.components,
-              ids,
-              values,
-            });
-          }
-          const location = entry.location;
-          const ids = handle.greenIds(location === "Elemental" ? 0 : 1);
-          return {
-            kind: location,
-            variable: "REFINE_GREEN",
-            components: 1,
-            ids,
-            values: new Float64Array(ids.length).fill(1),
-          };
-        });
-        const rebuildPart = (p: SubModelPart): SubModelPart => {
-          const idx = partIndex.get(p)!;
-          return {
-            ...p,
-            nodeIds: handle.partNodeIds(idx),
-            elementIds: handle.partElementIds(idx),
-            conditionIds: handle.partConditionIds(idx),
-            geometryIds: handle.partGeometryIds(idx),
-            children: p.children.map(rebuildPart),
-          };
-        };
-        const subModelParts = model.subModelParts.map(rebuildPart);
-        const outModel: MdpaModel = {
-          ...model,
-          nodeCount: nodeIds.length,
-          nodeIds,
-          coords,
-          blocks,
-          subModelParts,
-          fields,
-        };
+        const outModel = buildRefinedModelFromHandle(model, handle, report, partIndex);
         return {
           model: outModel,
           redCells: report.redCells,
           producedCells: report.producedCells,
           addedNodes: report.addedNodes,
           skippedBlocks: report.skippedBlocks,
+        };
+      } finally {
+        try {
+          handle.free();
+        } catch {
+          /* a trapped handle stays borrowed */
+        }
+      }
+    },
+  };
+}
+
+/** One selective simplex refinement level on a `WasmRefineSelective` handle (roadmap item 87 follow-up). */
+export function refineSelectiveKernel(Ctor: RefineSelectiveCtor): RefineSelectiveKernel {
+  return {
+    refineLevel(
+      model: MdpaModel,
+      selected: RefineSelectedCells
+    ): RefineSelectiveLevelResult {
+      const handle = new Ctor(
+        JSON.stringify({ nodeCount: model.nodeCount }),
+        model.nodeIds,
+        model.coords
+      );
+      try {
+        handle.setSelection(selected.Elements, selected.Conditions, selected.Geometries);
+        const partIndex = addRefineModelInput(handle, model);
+        handle.finish();
+        const err = handle.errorMessage();
+        if (err) throw new Error(err);
+        const report = JSON.parse(handle.resultJson()) as RefineReportJson;
+        if (report.refinedCells === 0) {
+          return {
+            model,
+            redCells: 0,
+            greenCells: 0,
+            refinedCells: 0,
+            producedCells: 0,
+            addedNodes: 0,
+            skippedBlocks: report.skippedBlocks,
+            closurePasses: report.closurePasses ?? 0,
+            degeneratedToUniform: false,
+            nextSelected: {
+              Elements: new Int32Array(0),
+              Conditions: new Int32Array(0),
+              Geometries: new Int32Array(0),
+            },
+          };
+        }
+        const outModel = buildRefinedModelFromHandle(model, handle, report, partIndex);
+        return {
+          model: outModel,
+          redCells: report.redCells,
+          greenCells: report.greenCells ?? 0,
+          refinedCells: report.refinedCells,
+          producedCells: report.producedCells,
+          addedNodes: report.addedNodes,
+          skippedBlocks: report.skippedBlocks,
+          closurePasses: report.closurePasses ?? 0,
+          degeneratedToUniform: !!report.degeneratedToUniform,
+          nextSelected: {
+            Elements: handle.nextSelected(0),
+            Conditions: handle.nextSelected(1),
+            Geometries: handle.nextSelected(2),
+          },
         };
       } finally {
         try {

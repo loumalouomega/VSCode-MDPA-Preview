@@ -911,6 +911,38 @@ export interface RefineUniformKernel {
   refineLevel(model: MdpaModel): RefineUniformLevelResult;
 }
 
+export interface RefineSelectedCells {
+  Elements: Int32Array;
+  Conditions: Int32Array;
+  Geometries: Int32Array;
+}
+
+export interface RefineSelectiveLevelResult {
+  model: MdpaModel;
+  redCells: number;
+  greenCells: number;
+  refinedCells: number;
+  producedCells: number;
+  addedNodes: number;
+  skippedBlocks: string[];
+  closurePasses: number;
+  degeneratedToUniform: boolean;
+  nextSelected: RefineSelectedCells;
+}
+
+/** Runtime-agnostic kernel seam for selective refinement (one level). */
+export interface RefineSelectiveKernel {
+  refineLevel(
+    model: MdpaModel,
+    selected: RefineSelectedCells
+  ): RefineSelectiveLevelResult;
+}
+
+export interface RefineKernelSet {
+  uniform?: RefineUniformKernel;
+  selective?: RefineSelectiveKernel;
+}
+
 export function refineUniformWithKernel(
   model: MdpaModel,
   levels: number,
@@ -946,12 +978,76 @@ export function refineUniformWithKernel(
   };
 }
 
-export function refineModel(
+export function refineSelectiveWithKernel(
   model: MdpaModel,
-  levelsOrParams: number | RefineParams = 1,
-  kernel?: RefineUniformKernel
+  levels: number,
+  selection: Selection,
+  kernel: RefineSelectiveKernel
 ): RefineResult {
-  if (!kernel) return refineModelTs(model, levelsOrParams);
+  const noop = emptyResult(model);
+  let current = model;
+  let carried: Selection = selection;
+  let totalRed = 0;
+  let totalGreen = 0;
+  let totalProduced = 0;
+  let totalAdded = 0;
+  let maxPasses = 0;
+  let degenerated = false;
+  let skippedBlocks: string[] = [];
+
+  for (let level = 0; level < levels; level++) {
+    const selected: RefineSelectedCells = {
+      Elements: Int32Array.from(carried.cells.Elements),
+      Conditions: Int32Array.from(carried.cells.Conditions),
+      Geometries: Int32Array.from(carried.cells.Geometries),
+    };
+    const r = kernel.refineLevel(current, selected);
+    totalRed += r.redCells;
+    totalGreen += r.greenCells;
+    totalProduced += r.producedCells;
+    totalAdded += r.addedNodes;
+    maxPasses = Math.max(maxPasses, r.closurePasses);
+    degenerated = degenerated || r.degeneratedToUniform;
+    skippedBlocks = r.skippedBlocks;
+    current = r.model;
+    if (r.refinedCells === 0) break;
+    const cells = {
+      Elements: new Set<number>(),
+      Conditions: new Set<number>(),
+      Geometries: new Set<number>(),
+    };
+    for (const kind of ["Elements", "Conditions", "Geometries"] as EntityKind[]) {
+      for (const id of r.nextSelected[kind]) cells[kind].add(id);
+    }
+    const count =
+      cells.Elements.size + cells.Conditions.size + cells.Geometries.size;
+    carried = { cells, count, unresolved: selection.unresolved };
+  }
+
+  const refined = totalRed + totalGreen;
+  if (refined === 0) {
+    return { ...noop, skippedBlocks, unresolvedSelectionIds: selection.unresolved };
+  }
+  return {
+    model: current,
+    selectedCells: selection.count,
+    redCells: totalRed,
+    greenCells: totalGreen,
+    refinedCells: refined,
+    producedCells: totalProduced,
+    addedNodes: totalAdded,
+    closurePasses: maxPasses,
+    skippedBlocks,
+    degeneratedToUniform: degenerated,
+    unresolvedSelectionIds: selection.unresolved,
+  };
+}
+
+export function refineModelWithKernels(
+  model: MdpaModel,
+  levelsOrParams: number | RefineParams,
+  kernels: RefineKernelSet
+): RefineResult {
   const params: RefineParams =
     typeof levelsOrParams === "number" ? { levels: levelsOrParams } : levelsOrParams;
   const n = Math.floor(params.levels ?? 1);
@@ -965,6 +1061,27 @@ export function refineModel(
           `(capped at ${MAX_LEVELS} to avoid exhausting memory).`
     );
   }
-  if (params.select) return refineModelTs(model, levelsOrParams);
-  return refineUniformWithKernel(model, n, kernel);
+  if (params.select) {
+    if (!kernels.selective) return refineModelTs(model, levelsOrParams);
+    const selection = resolveSelection(model, params.select);
+    if (selection.problem) {
+      return {
+        ...emptyResult(model),
+        unresolvedSelectionIds: selection.unresolved,
+        problem: selection.problem,
+      };
+    }
+    return refineSelectiveWithKernel(model, n, selection, kernels.selective);
+  }
+  if (!kernels.uniform) return refineModelTs(model, levelsOrParams);
+  return refineUniformWithKernel(model, n, kernels.uniform);
+}
+
+export function refineModel(
+  model: MdpaModel,
+  levelsOrParams: number | RefineParams = 1,
+  kernel?: RefineUniformKernel
+): RefineResult {
+  if (!kernel) return refineModelTs(model, levelsOrParams);
+  return refineModelWithKernels(model, levelsOrParams, { uniform: kernel });
 }

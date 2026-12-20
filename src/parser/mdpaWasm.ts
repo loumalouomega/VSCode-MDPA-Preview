@@ -289,6 +289,15 @@ interface WasmRenumberHandle {
   free(): void;
 }
 
+interface WasmRefineSelectiveHandle extends WasmRefineUniformHandle {
+  setSelection(
+    elements: Int32Array,
+    conditions: Int32Array,
+    geometries: Int32Array
+  ): void;
+  nextSelected(kindIndex: number): Int32Array;
+}
+
 interface WasmMergeNodesHandle {
   setConstraints(json: string): void;
   addBlock(connectivity: Int32Array): void;
@@ -716,6 +725,12 @@ export interface MdpaWasmModule {
     nodeIds: Int32Array,
     coords: Float32Array
   ) => WasmRefineUniformHandle;
+  /** Selective simplex refinement builder (roadmap item 87 follow-up); absent in older builds. */
+  WasmRefineSelective?: new (
+    metaJson: string,
+    nodeIds: Int32Array,
+    coords: Float32Array
+  ) => WasmRefineSelectiveHandle;
   /** Expression field calculator (roadmap item 87 follow-up); absent in older builds. */
   WasmFieldCalc?: new (
     metaJson: string,
