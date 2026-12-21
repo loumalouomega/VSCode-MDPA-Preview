@@ -5472,3 +5472,7 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
   #ribbon-body .ribbon-btn-label { display: none; }
   #ribbon-body .ribbon-group-items { flex-wrap: wrap; }
 }
+
+/* No scrollbars in the sidebar: content still scrolls with the wheel, touch and keyboard. */
+#sidebar, #sidebar * { scrollbar-width: none; }
+#sidebar::-webkit-scrollbar, #sidebar *::-webkit-scrollbar { display: none; width: 0; height: 0; }
