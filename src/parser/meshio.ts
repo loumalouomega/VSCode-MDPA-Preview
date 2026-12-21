@@ -208,6 +208,28 @@ export interface DeviationOut {
   suggestedRange: number; numWithoutNormal: number; warnings: string[]; registered: boolean; matrix: number[]; registrationRms: number;
 }
 
+export interface MeshioMassEntry {
+  name: string;
+  numCells: number;
+  /** Volume, or area for a shell. */
+  measure: number;
+  mass: number;
+  centre: ArrayLike<number>;
+  /** `xx yy zz xy yz zx` about the chosen point. */
+  inertia: ArrayLike<number>;
+  /** Ascending. */
+  principalMoments: ArrayLike<number>;
+  /** Row-major 3x3; column k is the axis of moment k. */
+  principalAxes: ArrayLike<number>;
+  gyrationRadii: ArrayLike<number>;
+}
+export interface MeshioMassProperties {
+  kind: "solid" | "shell";
+  total: MeshioMassEntry;
+  regions: MeshioMassEntry[];
+  warnings: string[];
+}
+
 export interface MeshioModule {
   checkQuality(
     mesh: MeshioMesh,
@@ -403,6 +425,33 @@ export interface MeshioModule {
     mesh: MeshioMesh; numKept: number; numSplit: number; numCapTriangles: number; numLoops: number; numOpenChains: number; warnings: string[];
   };
   /** Offset / thicken / hollow a surface (20.0.0). */
+  denoiseSurface(mesh: MeshioMesh, options?: Record<string, unknown>): {
+    mesh: MeshioMesh;
+    numNodesMoved: number;
+    maxDisplacement: number;
+    numSkippedFoldover: number;
+    sigmaSpatialUsed: number;
+  };
+  smoothField(mesh: MeshioMesh, options: { array: string; output?: string; length?: number; tolerance?: number; maxIterations?: number }): {
+    mesh: MeshioMesh;
+    numDegenerate: number;
+    iterations: number;
+    converged: boolean;
+  };
+  subdivideSurface(mesh: MeshioMesh, options?: Record<string, unknown>): {
+    mesh: MeshioMesh;
+    numCreaseEdges: number;
+    numBoundaryEdges: number;
+    warnings: string[];
+  };
+  massProperties(
+    mesh: MeshioMesh,
+    density?: number,
+    densityArray?: string,
+    region?: string,
+    thickness?: number,
+    about?: "centroid" | "origin"
+  ): MeshioMassProperties;
   offsetSurface(mesh: MeshioMesh, distance: number, options?: { smoothIterations?: number }): OffsetSurfaceOut;
   thicken(mesh: MeshioMesh, thickness: number, options?: { side?: "inward" | "outward" | "both"; smoothIterations?: number }): OffsetSurfaceOut;
   hollow(mesh: MeshioMesh, wall: number, options?: { smoothIterations?: number }): OffsetSurfaceOut;

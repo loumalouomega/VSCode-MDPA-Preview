@@ -395,6 +395,20 @@ A SubModelPart is a list of ids, so every remesh, refinement or re-export from C
 
 Seeds that name another SubModelPart (`part`) or explicit ids cannot be rules and are refused by name when saving.
 
+### Reassemble partitions
+
+**Reassemble partitions…** puts the pieces of a distributed run (or of **Export partitions…**) back together. Open one piece, choose the others and run it. Nodes and entities are matched by their global id, so interface nodes and ghost cells are kept once, the `PARTITION_GHOST` flag is dropped, and SubModelParts, Properties, constraints and fields are united. Pieces that disagree about an id (other coordinates, or another node list) are not partitions of one mesh and are refused. This is not **Merge mesh**, which renumbers the incoming mesh.
+
+### Denoise, smooth a field, subdivide
+
+- **Denoise surface** moves only node coordinates of a surface mesh, removing noise while keeping sharp edges (bilateral normal filtering). Connectivity, ids and fields do not change.
+- **Smooth field** writes `<variable>_SMOOTH`, the Nodal field smoothed over a length in mesh units. It works on surface or line meshes and needs a value at every node; export the skin of a solid first.
+- **Subdivide surface** refines a surface with the Loop or Catmull-Clark scheme. Child cells get fresh ids and stay in their parent's SubModelParts, and new nodes join them too. Solids are refused.
+
+### Mass properties
+
+Advanced ▸ **Mesh analysis** ▸ **Mass properties** reports volume (or area), mass, centre of mass, inertia tensor, principal moments and axes, for the whole mesh and each SubModelPart. It integrates the volume cells; without any it reads a closed surface as a body, or a shell when you give a thickness. The density is the one you type, else each cell's Properties `DENSITY` when all cells have one, else 1 (mass then equals the volume). Units are those of the mesh and density. MCP: `mesh_mass_properties`.
+
 ### Simplify surface
 
 **Advanced ▸ Simplify surface…** (or **Kratos Mesh: Simplify Surface**) writes a **simplified copy** of a triangle surface through meshio++'s quadric-error edge collapse — an *export*, never an edit, because decimation is lossy by intent. It asks what percentage of the faces to **keep**; the `mesh_derive` tool (`kind: "decimate"`) also takes an absolute `targetFaces`, or a `maxError` (collapse only while the cheapest candidate's quadric error is at most this, in squared mesh units), with the placement of the surviving vertex (`optimal`, `midpoint`, `endpoint`).

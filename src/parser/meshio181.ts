@@ -14,7 +14,7 @@
  * recipe loader is the same code), with its own `apply` below.
  */
 
-import type { FieldData, MdpaDiagnostic, MdpaModel } from "./types";
+import type { FieldData, MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
 import { modelToMeshio, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
 import { attachNodalField, expectCount } from "./meshioAdapter";
@@ -30,7 +30,7 @@ import { runAdoptingOp, describeFidelity } from "./adoptOp";
 import { MESHIO_PART_PREFIX } from "./meshioFormats";
 
 // The first seven are meshio++ 18.1.0; the next six are meshio++ 20.0.0 (scan metrology and surface editing); `computeNormals` is 20.1.0.
-export const OPS_181 = ["untangle", "morph", "registerRigid", "geodesicDistance", "laplacianEigenmodes", "convertCoordinates", "prepareMetric", "flipNormals", "removeIslands", "offsetSurface", "autoAlign", "deviation", "deviationRegions", "registerLandmarks", "computeNormals"] as const;
+export const OPS_181 = ["untangle", "morph", "registerRigid", "geodesicDistance", "laplacianEigenmodes", "convertCoordinates", "prepareMetric", "flipNormals", "removeIslands", "offsetSurface", "autoAlign", "deviation", "deviationRegions", "registerLandmarks", "computeNormals", "denoiseSurface", "smoothField", "subdivideSurface"] as const;
 export type Op181Name = (typeof OPS_181)[number];
 
 export const is181Op = (op: unknown): op is Op181Name => (OPS_181 as readonly unknown[]).includes(op);
@@ -55,6 +55,9 @@ const SPECS: Record<Op181Name, Spec> = {
   deviation: { keys: { path: "str", primitive: { enum: ["plane", "sphere", "cylinder", "cone", "torus"] }, primitiveParams: "nums", tolerance: "pos", bins: "int", maxNormalAngle: "pos", register: "bool", output: "name" } },
   registerLandmarks: { keys: { source: "nums", target: "nums", weights: "nums" }, required: ["source", "target"] },
   deviationRegions: { keys: { tolerance: "pos", field: "name", prefix: "name", minArea: "pos" }, required: ["tolerance"] },
+  denoiseSurface: { keys: { method: { enum: ["bilateral_normal"] }, normalIterations: "int", vertexIterations: "int", sigmaSpatial: "pos", sigmaNormal: "pos", fixBoundary: "bool", guardFoldover: "bool" } },
+  smoothField: { keys: { variable: "name", length: "pos", tolerance: "pos", maxIterations: "int", output: "name" }, required: ["variable", "length"] },
+  subdivideSurface: { keys: { scheme: { enum: ["loop", "catmull_clark"] }, levels: "int", creaseAngle: "pos", preserveBoundary: "bool" } },
   computeNormals: { keys: { weight: { enum: ["angle", "area"] }, output: "name" } },
   prepareMetric: { keys: { arrays: "strs", output: "name", targetVertices: "pos", norm: "pos", hmin: "pos", hmax: "pos", gradation: "pos", maxSweeps: "int" }, required: ["arrays"] },
 };
@@ -149,6 +152,23 @@ function nodalRows(model: MdpaModel, f: FieldData, width: number): { data: Float
     for (let k = 0; k < Math.min(width, f.components); k++) data[i * width + k] = f.values[r * f.components + k];
   }
   return { data, uncovered: model.nodeCount - seen };
+}
+
+/** The kernel carries point regions over unchanged; a part must also list the new nodes of its own cells. */
+function closeNodeList(model: MdpaModel, part: SubModelPart): SubModelPart {
+  const elements = new Set(part.elementIds);
+  const conditions = new Set(part.conditionIds);
+  const geometries = new Set(part.geometryIds);
+  const nodes = new Set(part.nodeIds);
+  for (const b of model.blocks) {
+    const members = b.kind === "Elements" ? elements : b.kind === "Conditions" ? conditions : geometries;
+    if (members.size === 0) continue;
+    for (let c = 0; c < b.count; c++) {
+      if (!members.has(b.entityIds[c])) continue;
+      for (let k = 0; k < b.stride; k++) nodes.add(b.connectivity[c * b.stride + k]);
+    }
+  }
+  return { ...part, nodeIds: Int32Array.from([...nodes].sort((a, b) => a - b)), children: part.children.map((child) => closeNodeList(model, child)) };
 }
 
 /** Fields written by an op: one value per kernel point, NaN a gap. */
@@ -411,6 +431,53 @@ async function run181(model: MdpaModel, rec: Op181Record, deps: Op181Deps, diagn
       const w = writeNodal(model, variable, 1, r.mesh.point_data?.["geodesic:distance"] as never);
       if (!w) return noop(model, "The distance is undefined everywhere (no triangle reaches a source).");
       return { model: w.model, message: `Wrote ${variable}: geodesic distance from ${sources.size} source(s), max ${g(r.maxDistance)}${r.converged ? "" : " (NOT converged)"}.${r.numUnreached > 0 || w.gaps > 0 ? ` ${Math.max(r.numUnreached, w.gaps)} node(s) are unreachable and are gaps, not zeros.` : ""}${missing.length ? ` ${missing.length} source id(s) are not in the mesh.` : ""}` };
+    }
+    case "denoiseSurface": {
+      if (!model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "surface") || model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "volume")) {
+        return noop(model, "Denoising needs a surface mesh (triangles or quadrilaterals) and no volume cells; export the skin of a solid first.");
+      }
+      const options: Record<string, unknown> = {};
+      for (const k of ["method", "normalIterations", "vertexIterations", "sigmaSpatial", "sigmaNormal", "fixBoundary", "guardFoldover"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const r = m.denoiseSurface(bare(model, diagnostics), options);
+      expectCount("denoiseSurface", "node", Math.floor(r.mesh.points.length / 3), model.nodeCount);
+      if (r.numNodesMoved === 0) return noop(model, "No node moved; the surface is already smooth for these settings.");
+      const next = movedModel(model, r.mesh.points);
+      const inverted = describeInverted(invertedCells(model, next));
+      const held = r.numSkippedFoldover > 0 ? ` ${r.numSkippedFoldover} move(s) were refused to avoid a fold-over.` : "";
+      return { model: next, message: `Denoised: moved ${r.numNodesMoved} node(s), at most ${g(r.maxDisplacement)} (spatial sigma ${g(r.sigmaSpatialUsed)}). Connectivity, ids and fields are unchanged.${held}${inverted ? ` ${inverted}` : ""}` };
+    }
+    case "smoothField": {
+      if (model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "volume")) {
+        return noop(model, "Field smoothing works on a surface (or line) mesh; export the skin of a solid first.");
+      }
+      const variable = String(rec.variable);
+      const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === variable);
+      if (!f) return noop(model, `No nodal field named "${variable}".`);
+      const rows = nodalRows(model, f, f.components);
+      if (rows.uncovered > 0) return noop(model, `${variable} has no value on ${rows.uncovered} node(s); smoothing needs a value everywhere.`);
+      const options: Record<string, unknown> = { array: variable, output: "smoothed", length: rec.length };
+      for (const k of ["tolerance", "maxIterations"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const r = m.smoothField(bare(model, diagnostics, { [variable]: { data: rows.data, width: f.components } }), options as { array: string });
+      const output = typeof rec.output === "string" ? rec.output : `${variable}_SMOOTH`;
+      const w = writeNodal(model, output, f.components, r.mesh.point_data?.["smoothed"] as never);
+      if (!w) return noop(model, "The kernel returned no smoothed values.");
+      return {
+        model: w.model,
+        message: `Wrote ${output}: ${variable} smoothed over a length of ${g(Number(rec.length))} (${r.iterations} iteration(s)${r.converged ? "" : ", NOT converged"}). Geometry and ids are unchanged.${r.numDegenerate ? ` ${r.numDegenerate} degenerate cell(s) were skipped.` : ""}`,
+      };
+    }
+    case "subdivideSurface": {
+      const options: Record<string, unknown> = {};
+      for (const k of ["scheme", "levels", "creaseAngle", "preserveBoundary"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const run = await runAdoptingOp(model, diagnostics, "subdivideSurface", (k, mesh) => k.subdivideSurface(mesh, options), { recoverBlockNames: true });
+      if (!run) return noop(model, "Nothing to subdivide.");
+      const next = { ...run.model, subModelParts: run.model.subModelParts.map((part) => closeNodeList(run.model, part)) };
+      const cells = (x: MdpaModel) => x.blocks.reduce((n, b) => n + b.count, 0);
+      const warnings = run.result.warnings.length ? ` ${run.result.warnings.join(" ")}` : "";
+      return {
+        model: next,
+        message: `Subdivided the surface: ${cells(model)} → ${cells(next)} cells, ${model.nodeCount} → ${next.nodeCount} nodes. ${describeFidelity(run)}${warnings}`.trim(),
+      };
     }
     case "computeNormals": {
       const surf = model.blocks.filter((b) => b.count > 0 && cellCategory(b.vtkCellType) === "surface");

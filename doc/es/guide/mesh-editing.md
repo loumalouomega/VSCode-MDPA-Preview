@@ -396,6 +396,20 @@ Un SubModelPart es una lista de ids, así que cada remallado, refinamiento o ree
 
 Las semillas que nombran otro SubModelPart (`part`) o ids explícitos no pueden ser reglas y se rechazan por nombre al guardar.
 
+### Reassemble partitions
+
+**Reassemble partitions…** vuelve a unir las piezas de una ejecución distribuida (o de **Export partitions…**). Abre una pieza, elige las demás y ejecútalo. Los nodos y las entidades se emparejan por su id global, así que los nodos de interfaz y las celdas fantasma se conservan una sola vez, se descarta el campo `PARTITION_GHOST` y se unen SubModelParts, Properties, restricciones y campos. Las piezas que discrepan sobre un id (otras coordenadas u otra lista de nodos) no son particiones de una misma malla y se rechazan. No es **Merge mesh**, que renumera la malla entrante.
+
+### Quitar ruido, suavizar un campo, subdividir
+
+- **Denoise surface** mueve solo las coordenadas de los nodos de una malla de superficie, quitando ruido sin perder las aristas vivas (filtrado bilateral de normales). La conectividad, los ids y los campos no cambian.
+- **Smooth field** escribe `<variable>_SMOOTH`, el campo Nodal suavizado en una longitud en unidades de la malla. Funciona en mallas de superficie o de líneas y necesita un valor en cada nodo; exporta antes la piel de un sólido.
+- **Subdivide surface** refina una superficie con el esquema Loop o Catmull-Clark. Las celdas hijas reciben ids nuevos y permanecen en los SubModelParts de la madre, igual que los nodos nuevos. Los sólidos se rechazan.
+
+### Propiedades de masa
+
+Advanced ▸ **Mesh analysis** ▸ **Mass properties** informa del volumen (o área), la masa, el centro de masas, el tensor de inercia y los momentos y ejes principales, para toda la malla y cada SubModelPart. Integra las celdas de volumen; si no hay, lee una superficie cerrada como un cuerpo, o una lámina si das un espesor. La densidad es la que escribas; si no, el `DENSITY` de las Properties de cada celda cuando todas lo tienen; si no, 1 (la masa es entonces el volumen). Las unidades son las de la malla y la densidad. MCP: `mesh_mass_properties`.
+
 ### Simplify surface
 
 **Advanced ▸ Simplify surface…** (o **Kratos Mesh: Simplify Surface**) escribe una **copia simplificada** de una superficie triangular a través del colapso de aristas de error cuadrático de meshio++ —una *exportación*, nunca una edición, porque la diezmación es con pérdida por intención—. Pregunta qué porcentaje de las caras **conservar**; la herramienta `mesh_derive` (`kind: "decimate"`) también toma un `targetFaces` absoluto, o un `maxError` (colapsar solo mientras el error cuadrático del candidato más barato sea como máximo este, en unidades de malla al cuadrado), con la colocación del vértice superviviente (`optimal`, `midpoint`, `endpoint`).

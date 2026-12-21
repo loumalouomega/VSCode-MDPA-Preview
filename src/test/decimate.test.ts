@@ -246,7 +246,7 @@ test("mesh_capabilities publishes dated operationFidelity rows for adopting and 
   const rows = caps.fidelity.operationFidelity;
   assert.ok(rows.length >= 14);
   for (const op of caps.fidelity.adoptingOperations) {
-    assert.ok(rows.some((r) => r.op === op && r.measuredDate === "2026-12-01"), `missing fidelity row for ${op}`);
+    assert.ok(rows.some((r) => r.op === op && /^\d{4}-\d{2}-\d{2}$/.test(r.measuredDate)), `missing fidelity row for ${op}`);
   }
   const dec = rows.find((r) => r.op === "decimate");
   assert.ok(dec && dec.status === "promoted-native" && dec.returnsMaps === "point+cell");

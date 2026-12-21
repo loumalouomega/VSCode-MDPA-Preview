@@ -32,6 +32,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `deleteEntities` | Eliminar entidades seleccionadas | `elements` (ids), `conditions` (ids), `geometries` (ids) | `deleteEntities elements=1,2` |
 | `deleteProperty` | Eliminar bloque de Properties | `propertyId` (int, required) | `deleteProperty propertyId=3` |
 | `deleteSubModelPart` | Eliminar SubModelPart | `path` (part, required) | `deleteSubModelPart path=Inlet` |
+| `denoiseSurface` | Denoise a surface | `method` (enum: bilateral_normal), `normalIterations` (int), `vertexIterations` (int), `sigmaSpatial` (number), `sigmaNormal` (number), `fixBoundary` (bool), `guardFoldover` (bool) | `denoiseSurface normalIterations=5` |
 | `deviation` | Desviación con signo desde una superficie o primitiva de referencia | `path` (string), `primitive` (enum: plane/sphere/cylinder/cone/torus), `primitiveParams` (list), `tolerance` (number), `bins` (int), `maxNormalAngle` (number), `output` (string) | `deviation path=reference.stl tolerance=0.05` |
 | `deviationRegions` | Regiones de exceso / material faltante de un campo de desviación | `tolerance` (number, required), `field` (string), `prefix` (string), `minArea` (number) | `deviationRegions tolerance=0.1` |
 | `dropFields` | Descartar campos | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `dropFields variables=A,B` |
@@ -50,6 +51,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `markComponents` | Marcar componentes conexos | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Fusionar malla | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
 | `mergeNodes` | Fusionar nodos coincidentes | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `mergePartitions` | Reassemble partitions | `paths` (list, required) | `mergePartitions paths=Fluid_1.mdpa,Fluid_2.mdpa` |
 | `mergeSubModelParts` | Fusionar SubModelParts | `sourcePath` (part, required), `targetPath` (part, required) | `mergeSubModelParts sourcePath=A targetPath=B` |
 | `morph` | Deformar la malla por un desplazamiento de frontera | `variable` (field, required), `fixBoundary` (bool), `constrainedPart` (part), `stiffening` (number), `steps` (int), `allowInverted` (bool), `tolerance` (number), `maxIterations` (int) | `morph variable=DISPLACEMENT steps=2` |
 | `moveSubModelPart` | Mover SubModelPart | `path` (part, required), `newParentPath` (string, required) | `moveSubModelPart path=Inlet newParentPath=Walls` |
@@ -84,7 +86,9 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `shrinkwrap` | Shrinkwrap sobre una superficie | `path` (string), `part` (part), `skin` (bool), `offset` (number), `blend` (number), `maxDistance` (number), `movePart` (part), `pinPart` (part), `normalWeight` (enum: angle/area), `recordDistance` (bool) | `shrinkwrap part=Wall` |
 | `simplexify` | Simplicificar | — | `simplexify` |
 | `smooth` | Suavizar | `method` (enum: laplacian/taubin/odt), `iterations` (int), `lambda` (number), `mu` (number), `fixBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `guardInversion` (bool) | `smooth method=taubin iterations=10` |
+| `smoothField` | Smooth a nodal field | `variable` (string, required), `length` (number, required), `tolerance` (number), `maxIterations` (int), `output` (string) | `smoothField variable=PRESSURE length=0.1` |
 | `sobolevDeform` | Deformación Sobolev (desplazamiento suavizado) | `variable` (field, required), `lengthScale` (number, required), `fixedPart` (part), `fixBoundary` (bool), `maxIterations` (int), `tolerance` (number) | `sobolevDeform variable=DISPLACEMENT lengthScale=0.1` |
+| `subdivideSurface` | Subdivide a surface | `scheme` (enum: loop/catmull_clark), `levels` (int), `creaseAngle` (number), `preserveBoundary` (bool) | `subdivideSurface levels=1` |
 | `surfaceRemesh` | Remallar superficie (redistribuir vértices) | `numClusters` (int), `metric` (enum: isotropic/quadric/anisotropic), `gradation` (number), `maxAnisotropy` (number), `preserveBoundary` (bool) | `surfaceRemesh numClusters=500` |
 | `tessellate` | Teselar celdas curvas | `levels` (int) | `tessellate levels=2` |
 | `thickness` | Grosor de pared / holgura por faceta | `direction` (enum: auto/inward/outward), `maxDistance` (number), `threshold` (number), `output` (string), `method` (enum: ray/sphere/cone), `coneAngle` (number), `coneRays` (number), `twoSided` (bool), `maxNormalDeviation` (number) | `thickness direction=inward threshold=0.2 method=cone` |

@@ -1,0 +1,142 @@
+/**
+ * Roadmap item 111 over the real WASM: reassembling partitions, surface
+ * denoising, field smoothing, surface subdivision and mass properties.
+ */
+
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import test from "node:test";
+
+import { massPropertiesReport } from "../parser/analysisOps";
+import { parseMdpa } from "../parser/mdpaParser";
+import { mergePartitions } from "../parser/mergePartitions";
+import { applyOpAsync, opRecordFromMessage } from "../parser/operations";
+import { partitionParts } from "../parser/partitionExport";
+import { MdpaModel } from "../parser/types";
+import { writeMdpa } from "../parser/writers/mdpaWriter";
+import { meshMassProperties } from "../mcp/tools";
+import { icosphere, tetBar } from "./fixtures/shapes";
+
+const cellCount = (m: MdpaModel) => m.blocks.reduce((a, b) => a + b.count, 0);
+const sortedIds = (m: MdpaModel) => [...m.nodeIds].sort((a, b) => a - b);
+const run = (model: MdpaModel, msg: Record<string, unknown>) => {
+  const rec = opRecordFromMessage(msg, model);
+  assert.ok(rec, `record refused: ${JSON.stringify(msg)}`);
+  return applyOpAsync(model, rec);
+};
+const close = (a: number, b: number, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`);
+
+test("partitions written with ghost layers reassemble to the original ids, cells and parts", async () => {
+  const bar = tetBar(4);
+  const { parts } = await partitionParts(bar, { nparts: 3, ghostLayers: 1 });
+  const r = mergePartitions({ model: parts[0].model, name: "p0" }, parts.slice(1).map((p, i) => ({ model: p.model, name: `p${i + 1}` })));
+  assert.deepEqual(sortedIds(r.model), sortedIds(bar));
+  assert.equal(cellCount(r.model), cellCount(bar));
+  assert.ok(r.sharedNodes > 0 && r.duplicateEntities > 0);
+  assert.ok(!r.model.fields.some((f) => f.variable === "PARTITION_GHOST"));
+  const names = r.model.subModelParts.map((p) => p.name);
+  assert.ok(names.includes("Left") && names.includes("Right"), names.join(","));
+  assert.equal(r.model.subModelParts.find((p) => p.name === "Left")!.elementIds.length, 12);
+});
+
+test("meshes that disagree about an id are not partitions and are refused", () => {
+  const a = tetBar(1);
+  const moved = { ...a, coords: a.coords.map((v) => v + 1) };
+  assert.throws(() => mergePartitions({ model: a, name: "a" }, [{ model: moved, name: "b" }]), /node/i);
+});
+
+test("the mergePartitions op reads the other files, and an unreadable one is a noop", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mpart-"));
+  const { parts } = await partitionParts(tetBar(4), { nparts: 2 });
+  const other = path.join(dir, "p1.mdpa");
+  fs.writeFileSync(other, writeMdpa(parts[1].model));
+  const ok = await run(parts[0].model, { op: "mergePartitions", paths: [other] });
+  assert.ok(!ok.noop, ok.message);
+  assert.equal(cellCount(ok.model), cellCount(tetBar(4)));
+  const bad = await run(parts[0].model, { op: "mergePartitions", paths: [path.join(dir, "missing.mdpa")] });
+  assert.ok(bad.noop);
+  assert.equal(opRecordFromMessage({ op: "mergePartitions", paths: [] }), undefined);
+});
+
+test("denoiseSurface moves only coordinates", async () => {
+  const sphere = icosphere(1, 2);
+  const noisy = { ...sphere, coords: sphere.coords.map((v, i) => v * (1 + 0.03 * Math.sin(i * 12.9898))) };
+  const out = await run(noisy, { op: "denoiseSurface" });
+  assert.ok(!out.noop, out.message);
+  assert.deepEqual(sortedIds(out.model), sortedIds(noisy));
+  assert.equal(cellCount(out.model), cellCount(noisy));
+  const volume = await run(tetBar(1), { op: "denoiseSurface" });
+  assert.ok(volume.noop);
+});
+
+test("smoothField writes a new nodal field, keeping a constant constant", async () => {
+  const sphere = icosphere(1, 2);
+  const one: MdpaModel = { ...sphere, fields: [{ kind: "Nodal", variable: "T", components: 1, ids: Int32Array.from(sphere.nodeIds), values: new Float64Array(sphere.nodeCount).fill(7) }] };
+  const out = await run(one, { op: "smoothField", variable: "T", length: 0.5 });
+  assert.ok(!out.noop, out.message);
+  const smooth = out.model.fields.find((f) => f.variable === "T_SMOOTH")!;
+  assert.equal(smooth.values.length, sphere.nodeCount);
+  for (const v of smooth.values) close(v, 7, 1e-6);
+  assert.ok((await run(tetBar(1), { op: "smoothField", variable: "T", length: 0.5 })).noop);
+  assert.equal(opRecordFromMessage({ op: "smoothField", variable: "T" }), undefined);
+});
+
+test("subdivideSurface quadruples a triangulated surface and keeps the midpoints in its parts", async () => {
+  const sphere = icosphere(1, 1);
+  const elements = sphere.blocks[0];
+  const part = { name: "All", path: "All", nodeIds: Int32Array.from(sphere.nodeIds), elementIds: elements.kind === "Elements" ? Int32Array.from(elements.entityIds) : new Int32Array(0), conditionIds: elements.kind === "Conditions" ? Int32Array.from(elements.entityIds) : new Int32Array(0), geometryIds: new Int32Array(0), constraintIds: new Int32Array(0), children: [] };
+  const out = await run({ ...sphere, subModelParts: [part] }, { op: "subdivideSurface" });
+  assert.ok(!out.noop, out.message);
+  assert.equal(cellCount(out.model), 4 * cellCount(sphere));
+  assert.equal(out.model.subModelParts[0].nodeIds.length, out.model.nodeCount);
+  assert.equal(new Set(out.model.blocks.flatMap((b) => [...b.entityIds])).size, cellCount(out.model));
+  const solid = await run(tetBar(1), { op: "subdivideSurface" });
+  assert.ok(solid.noop, solid.message);
+});
+
+test("mass properties of a tetrahedral bar: volume, centre, density sources and parts", async () => {
+  const bar = tetBar(2);
+  const unit = await massPropertiesReport(bar);
+  close(unit.total.measure, 2);
+  close(unit.total.mass, 2);
+  close(unit.total.centre[0], 1);
+  close(unit.total.centre[1], 0.5);
+  assert.deepEqual(unit.parts.map((p) => p.part).sort(), ["Left", "Right"]);
+  close(unit.parts.find((p) => p.part === "Right")!.centre[0], 1.5);
+  // Solid box 2 x 1 x 1 of unit density: Ixx = m (b^2 + c^2) / 12.
+  close(unit.total.inertia[0], (2 * 2) / 12);
+  close(unit.total.inertia[1], (2 * 5) / 12);
+
+  close((await massPropertiesReport(bar, { density: 3 })).total.mass, 6);
+  const props = parseMdpa("Begin Properties 1\nDENSITY 7850.0\nEnd Properties\n").properties;
+  const steel = await massPropertiesReport({ ...bar, properties: props });
+  assert.match(steel.densitySource, /Properties/);
+  close(steel.total.mass, 15700, 1e-6);
+  const field = await massPropertiesReport(bar, { densityField: "C", part: "Left", perPart: false });
+  assert.match(field.densitySource, /field C/);
+  assert.ok(field.total.mass > 100);
+  await assert.rejects(massPropertiesReport(bar, { part: "Nope" }), /Nope/);
+  await assert.rejects(massPropertiesReport(bar, { density: -1 }), /positive/);
+});
+
+test("mass properties of a closed surface, a shell and an open surface", async () => {
+  const sphere = icosphere(1, 4);
+  const solid = await massPropertiesReport(sphere);
+  assert.ok(Math.abs(solid.total.measure - (4 / 3) * Math.PI) < 0.02, String(solid.total.measure));
+  const shell = await massPropertiesReport(sphere, { thickness: 0.01 });
+  assert.equal(shell.kind, "shell");
+  assert.ok(Math.abs(shell.total.measure - 4 * Math.PI) < 0.05, String(shell.total.measure));
+  const open = icosphere(1, 2, false, (p) => p[2] > 0);
+  await assert.rejects(massPropertiesReport(open));
+});
+
+test("mesh_mass_properties reads a file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mass-"));
+  const file = path.join(dir, "bar.mdpa");
+  fs.writeFileSync(file, writeMdpa(tetBar(2)));
+  const r = (await meshMassProperties({ path: file, density: 2 })) as { total: { mass: number }; parts: unknown[] };
+  close(r.total.mass, 4, 1e-6);
+  assert.equal(r.parts.length, 2);
+});

@@ -163,6 +163,7 @@ export function initMeshMod(postMessage: PostMessage): void {
   // two forms' Browse buttons cannot cross-contaminate each other's field.
   for (const [id, target] of [
     ["merge-browse", "mergeMesh"],
+    ["mpart-browse", "mergePartitions"],
     ["sdf-browse", "sdfDistance"],
     ["sw-browse", "shrinkwrap"],
     ["pcad-browse", "projectToCad"],
@@ -343,6 +344,8 @@ const ASYNC_BUILDERS: Record<string, () => Record<string, unknown> | undefined> 
   segment: buildSegmentMsg,
   refinePatches: buildRefinePatchesMsg,
   mergeMesh: buildMergeMeshMsg,
+  mergePartitions: () =>
+    partitionPaths.length ? { type: "applyOp", op: "mergePartitions", paths: partitionPaths } : undefined,
   fieldGradient: buildFieldGradientMsg,
   fieldHessian: buildFieldHessianMsg,
   estimateError: buildEstimateErrorMsg,
@@ -1782,6 +1785,9 @@ function buildRefinePatchesMsg(): Record<string, unknown> | undefined {
  */
 let mergePaths: string[] = [];
 
+/** The other partition files picked for the reassemble form. */
+let partitionPaths: string[] = [];
+
 function buildMergeMeshMsg(): Record<string, unknown> | undefined {
   if (mergePaths.length === 0) return undefined;
   const msg: Record<string, unknown> = { type: "applyOp", op: "mergeMesh", paths: mergePaths };
@@ -1811,6 +1817,15 @@ function baseName(p: string): string {
  */
 export function setMergeMeshPaths(paths: string[], target = "mergeMesh"): void {
   const clean = paths.filter((p) => typeof p === "string" && p.length > 0);
+  if (target === "mergePartitions") {
+    partitionPaths = clean;
+    const field = document.getElementById("mpart-path") as HTMLInputElement | null;
+    if (field) {
+      field.value = clean.length > 1 ? `${clean.length} files` : baseName(clean[0] ?? "");
+      field.title = clean.join("\n");
+    }
+    return;
+  }
   // The three single-file forms store their own path and show its base name;
   // only the merge form has an N-file summary to render.
   if (target !== "mergeMesh") {

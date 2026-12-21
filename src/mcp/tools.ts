@@ -41,7 +41,7 @@ import {
 } from "../recipePresetLibrary";
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "../parser/resampleFiles";
 import type { ResampleOptions } from "../parser/resampleSequence";
-import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
+import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, massPropertiesReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
 import { assertFreshElmerDestination } from "../parser/caeFiles";
 /**
  * The MCP tool handler core: path-based tools over the pure parser/problemtype
@@ -1607,6 +1607,18 @@ export async function meshCheckTetrahedra(args: { path: string; zeroVolumeFactor
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
   const r = await checkTetrahedraReport(model, { zeroVolumeFactor: args.zeroVolumeFactor });
   return { path: args.path, ...r };
+}
+
+/**
+ * mesh_mass_properties: volume, mass, centre of mass and inertia tensor, total and per SubModelPart
+ * (meshio++ >= 21.0.0). Read-only; the same core as the Mesh-analysis panel's "Mass properties".
+ */
+export async function meshMassProperties(
+  args: { path: string; density?: number; densityField?: string; part?: string; perPart?: boolean; thickness?: number; about?: "centroid" | "origin" },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  return { path: args.path, ...(await massPropertiesReport(model, args)) };
 }
 
 /**

@@ -19,8 +19,8 @@ import { probeAlongPath, ProbeParams } from "./parser/pathProbe";
 import { watertightReport } from "./parser/watertight";
 import { integrateFields } from "./parser/fieldIntegrate";
 import { lodSurface } from "./parser/lodSurface";
-import { checkTetrahedraReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
-import type { FeatureEdgeOptions, IntersectionOptions, PeriodicOptions, TetrahedraCheckParams } from "./parser/analysisOps";
+import { checkTetrahedraReport, massPropertiesReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
+import type { FeatureEdgeOptions, IntersectionOptions, PeriodicOptions, TetrahedraCheckParams, MassPropertiesParams } from "./parser/analysisOps";
 import { flowBalance, type FlowBalanceSpec } from "./parser/flowBalanceHost";
 import { recoverBoundaryFluxField, type RecoverFluxParams } from "./parser/boundaryFluxHost";
 import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
@@ -59,6 +59,7 @@ export interface AnalysisParams {
   /** `other` (a second surface) is read on the host and structured-cloned in. */
   intersections: IntersectionOptions;
   checkTetrahedra: TetrahedraCheckParams;
+  massProperties: MassPropertiesParams;
   flowBalance: { spec: FlowBalanceSpec };
   recoverFlux: RecoverFluxParams;
   tensorInvariants: TensorInvariantsParams;
@@ -88,6 +89,7 @@ async function execute(req: AnalysisWorkRequest): Promise<unknown> {
     case "featureEdges": return featureEdges(req.model, req.params);
     case "intersections": return findIntersectionsReport(req.model, req.params);
     case "checkTetrahedra": return checkTetrahedraReport(req.model, req.params);
+    case "massProperties": return massPropertiesReport(req.model, req.params);
     case "flowBalance": return flowBalance(req.model, req.params.spec);
     case "recoverFlux": return recoverBoundaryFluxField(req.model, req.params);
     case "tensorInvariants": {

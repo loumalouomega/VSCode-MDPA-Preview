@@ -1177,6 +1177,20 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   <div class="edit-progress-msg"></div>
                 </div>
               </div>
+              <div class="edit-form collapsed">
+                <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("mergeMesh")}<span>Reassemble partitions…</span></button>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow"><span>files</span><input type="text" id="mpart-path" class="edit-text" placeholder="Choose the other partition files…" readonly></label>
+                  <button type="button" id="mpart-browse" class="panel-icon-btn" title="Choose the other partitions of the open mesh">${ic("open")}</button>
+                </div>
+                <div class="edit-form-row">
+                  <button type="button" class="edit-apply edit-apply-mmg" data-op="mergePartitions" title="Reassemble the partitions by global node and entity id" data-run-title="Reassemble the partitions by global node and entity id"><span class="apply-play">${ic("play")}</span><span class="apply-stop">${ic("stop")}</span></button>
+                </div>
+                <div class="edit-progress hidden" id="mergePartitions-progress">
+                  <div class="edit-progress-track"><div class="edit-progress-bar"></div></div>
+                  <div class="edit-progress-msg"></div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="sb-subsection collapsed" data-subsection="fields">

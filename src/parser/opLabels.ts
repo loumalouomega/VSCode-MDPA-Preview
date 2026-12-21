@@ -82,6 +82,9 @@ export const OP_LABELS: Record<OpName, string> = {
   morph: "Morph the mesh by a boundary displacement",
   registerRigid: "Register onto another mesh (rigid ICP)",
   geodesicDistance: "Geodesic distance on a surface",
+  denoiseSurface: "Denoise a surface",
+  smoothField: "Smooth a nodal field",
+  subdivideSurface: "Subdivide a surface",
   computeNormals: "Point normals of a surface",
   laplacianEigenmodes: "Laplace-Beltrami eigenmodes of a surface",
   convertCoordinates: "Cylindrical / spherical components of fields",
@@ -105,6 +108,7 @@ export const OP_LABELS: Record<OpName, string> = {
   sdfDistance: "Signed distance to a surface",
   transferField: "Transfer fields from another mesh",
   mergeMesh: "Merge mesh",
+  mergePartitions: "Reassemble partitions",
   remesh: "Remesh (MMG)",
   levelset: "Level-set split (MMG)",
 };

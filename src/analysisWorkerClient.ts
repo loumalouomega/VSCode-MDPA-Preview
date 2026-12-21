@@ -14,7 +14,7 @@ import type { WatertightReport } from "./parser/watertight";
 import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import type { FeatureEdgeOptions, PeriodicOptions } from "./parser/analysisOps";
-import type { checkTetrahedraReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
+import type { checkTetrahedraReport, massPropertiesReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
 import type {
@@ -125,6 +125,13 @@ export const runCheckTetrahedraInWorker = (
   opts?: RunOpts
 ): Promise<Awaited<ReturnType<typeof checkTetrahedraReport>>> =>
   runInAnalysisWorker("checkTetrahedra", model, params, opts) as Promise<Awaited<ReturnType<typeof checkTetrahedraReport>>>;
+
+export const runMassPropertiesInWorker = (
+  model: MdpaModel,
+  params: AnalysisParams["massProperties"],
+  opts?: RunOpts
+): Promise<Awaited<ReturnType<typeof massPropertiesReport>>> =>
+  runInAnalysisWorker("massProperties", model, params, opts) as Promise<Awaited<ReturnType<typeof massPropertiesReport>>>;
 
 export const runRecoverFluxInWorker = (model: MdpaModel, params: RecoverFluxParams, opts?: RunOpts): Promise<RecoveredFlux> =>
   runInAnalysisWorker("recoverFlux", model, params, opts) as Promise<RecoveredFlux>;

@@ -6,6 +6,7 @@ import { cellCategory } from './writers/writerCommon';
 import { VtkCellType } from './geometryMap';
 import type { MdpaDiagnostic, MdpaModel } from './types';
 import { extractSubModelPart, findSubModelPart } from './subModelPartExtract';
+import { propertyNumber } from './propertiesParser';
 
 export interface FeatureEdgeOptions {
   featureAngle?: number;
@@ -255,3 +256,153 @@ export async function contactPairsReport(model: MdpaModel, params: ContactPairsP
   return { slavePart: params.slavePart, masterPart: params.masterPart, numPairs: pairs.length, numUnmatched: unmatched.length, unmatched, pairs };
 }
 
+
+export interface MassPropertiesParams {
+  /** One density for every cell. Takes precedence over `densityField` and the Properties' DENSITY. */
+  density?: number;
+  /** A scalar Elemental field giving each cell's density. */
+  densityField?: string;
+  /** Restrict to one SubModelPart (slash path) and its subtree. */
+  part?: string;
+  /** Also report every SubModelPart on its own (default true; ignored with `part`). */
+  perPart?: boolean;
+  /** Treat the surface cells as a shell of this thickness. */
+  thickness?: number;
+  /** Point the inertia is taken about (default the centre of mass). */
+  about?: 'centroid' | 'origin';
+}
+
+export interface MassBody {
+  numCells: number;
+  /** Volume, or area for a shell. */
+  measure: number;
+  mass: number;
+  centre: number[];
+  /** `xx yy zz xy yz zx`. */
+  inertia: number[];
+  principalMoments: number[];
+  /** Row-major 3x3; column k is the axis of moment k. */
+  principalAxes: number[];
+  gyrationRadii: number[];
+}
+
+export interface MassPropertiesReport {
+  kind: 'solid' | 'shell';
+  densitySource: string;
+  about: 'centroid' | 'origin';
+  total: MassBody;
+  parts: ({ part: string } & MassBody)[];
+  skipped: { part: string; reason: string }[];
+  warnings: string[];
+}
+
+/** The cells a mass is integrated over: the volume cells, else the surface cells (Elements first). */
+function massBlocks(model: MdpaModel) {
+  const of = (category: string) => model.blocks.filter((b) => b.count > 0 && cellCategory(b.vtkCellType) === category);
+  const volume = of('volume');
+  if (volume.length) return volume;
+  const surface = of('surface');
+  const elements = surface.filter((b) => b.kind === 'Elements');
+  return elements.length ? elements : surface;
+}
+
+/**
+ * Volume (or area), mass, centre of mass and inertia tensor (meshio++ >= 21.0.0 `massProperties`): of the
+ * volume cells, of the body a closed surface encloses, or of a shell with `thickness`. Read-only. The density
+ * is `density`, else `densityField`, else the DENSITY of each cell's Properties when every cell has one,
+ * else 1 (mass then equals the measure). Named regions are not sent to the kernel, which refuses any open
+ * one; each SubModelPart is measured on its own cells instead, and one that cannot be is listed in `skipped`.
+ */
+export async function massPropertiesReport(model: MdpaModel, options: MassPropertiesParams = {}): Promise<MassPropertiesReport> {
+  const { density, densityField, thickness } = options;
+  const about = options.about ?? 'centroid';
+  if (density !== undefined && !(Number.isFinite(density) && density > 0)) throw new Error('density must be a positive number.');
+  if (thickness !== undefined && !(Number.isFinite(thickness) && thickness > 0)) throw new Error('thickness must be a positive number.');
+  const source = options.part ? extractSubModelPart(model, options.part) : model;
+  if (!source) throw new Error(`No SubModelPart named "${options.part}".`);
+
+  let densitySource = 'unit density (mass equals the measure)';
+  let perCell: ((block: MdpaModel['blocks'][number], cell: number) => number) | undefined;
+  if (density !== undefined) {
+    densitySource = 'the given density';
+  } else if (densityField !== undefined) {
+    const field = model.fields.find((f) => f.kind === 'Elemental' && f.variable === densityField && f.components === 1);
+    if (!field) throw new Error(`No scalar Elemental field named "${densityField}".`);
+    const byId = new Map<number, number>();
+    for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i]);
+    densitySource = `the Elemental field ${densityField}`;
+    perCell = (block, c) => {
+      const value = block.kind === 'Elements' ? byId.get(block.entityIds[c]) : undefined;
+      if (value === undefined || !(value > 0)) throw new Error(`${densityField} has no positive value on ${block.kind} ${block.entityIds[c]}.`);
+      return value;
+    };
+  } else {
+    const fromProperties = new Map<number, number>();
+    for (const set of model.properties ?? []) {
+      const value = propertyNumber(set, 'DENSITY');
+      if (value !== undefined && value > 0) fromProperties.set(set.id, value);
+    }
+    const blocks = massBlocks(source);
+    const covered = fromProperties.size > 0 && blocks.every((b) => b.propertyIds && Array.from(b.propertyIds).every((id) => fromProperties.has(id)));
+    if (covered) {
+      densitySource = "the Properties' DENSITY";
+      perCell = (block, c) => fromProperties.get(block.propertyIds![c])!;
+    }
+  }
+
+  const m = await loadMeshio();
+  const warnings = new Set<string>();
+  const run = (sub: MdpaModel): { kind: 'solid' | 'shell'; body: MassBody } => {
+    const blocks = massBlocks(sub);
+    if (!blocks.length) throw new Error('There are no volume or surface cells to integrate.');
+    const only: MdpaModel = { ...sub, blocks, fields: [], subModelParts: [], is3D: true };
+    const mesh = modelToMeshio(only, []);
+    mesh.regions = [];
+    if (perCell) {
+      mesh.cell_data = {
+        kkss_density: meshioBlockOrder(only).map((b) => Float64Array.from({ length: b.count }, (_, c) => perCell!(b, c))),
+      };
+    }
+    const r = m.massProperties(mesh, density ?? 1, perCell ? 'kkss_density' : undefined, undefined, thickness ?? 0, about);
+    r.warnings.forEach((w) => warnings.add(w));
+    const t = r.total;
+    return {
+      kind: r.kind,
+      body: {
+        numCells: Number(t.numCells), measure: t.measure, mass: t.mass,
+        centre: Array.from(t.centre, Number), inertia: Array.from(t.inertia, Number),
+        principalMoments: Array.from(t.principalMoments, Number), principalAxes: Array.from(t.principalAxes, Number),
+        gyrationRadii: Array.from(t.gyrationRadii, Number),
+      },
+    };
+  };
+
+  const total = run(source);
+  const parts: MassPropertiesReport['parts'] = [];
+  const skipped: MassPropertiesReport['skipped'] = [];
+  if (!options.part && options.perPart !== false) {
+    const paths: string[] = [];
+    const walk = (list: MdpaModel['subModelParts']): void => {
+      for (const p of list) { paths.push(p.path); walk(p.children); }
+    };
+    walk(model.subModelParts);
+    for (const path of paths) {
+      const sub = extractSubModelPart(model, path);
+      // A part of nodes or boundary entities only is not a body of its own.
+      if (!sub || massBlocks(sub).length === 0) continue;
+      try {
+        parts.push({ part: path, ...run(sub).body });
+      } catch (e) {
+        skipped.push({ part: path, reason: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  }
+  return { kind: total.kind, densitySource, about, total: total.body, parts, skipped, warnings: [...warnings] };
+}
+
+export function describeMassProperties(r: MassPropertiesReport): string {
+  const n = (x: number) => String(+x.toPrecision(5));
+  const c = r.total.centre.map(n).join(', ');
+  return `${r.kind === 'shell' ? 'Area' : 'Volume'} ${n(r.total.measure)}, mass ${n(r.total.mass)} (${r.densitySource}), centre of mass (${c}).` +
+    (r.skipped.length ? ` ${r.skipped.length} SubModelPart(s) could not be measured.` : '');
+}

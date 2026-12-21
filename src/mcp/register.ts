@@ -26,6 +26,7 @@ import {
   meshGraphTool,
   meshIntersections,
   meshCheckTetrahedra,
+  meshMassProperties,
   meshContactPairs,
   meshMeasure,
   meshSymmetryPlane,
@@ -145,6 +146,10 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"untangle","fixBoundary?":true,"frozenPart?":"Fixed","rings?":2,"smooth?":true,"maxSweeps?":50} — meshio++ >= 18.1.0: moves nodes until no tetrahedron/hexahedron corner is inverted; connectivity, ids, Properties, parts and fields are untouched. A mesh with nothing inverted is a no-op.
 - {"op":"morph","variable":"DISPLACEMENT","fixBoundary?":true,"constrainedPart?":"Top","stiffening?":..,"steps?":2,"allowInverted?":false,"tolerance?":..,"maxIterations?":..} — boundary-driven morphing (18.1.0): the constrained nodes (the boundary, plus the named part) move by the nodal displacement field, every other node by its harmonic extension. Reports inverted cells.
 - {"op":"registerRigid","path":"/path/scan.stl","method?":"point_to_point|point_to_plane","maxIterations?":..,"tolerance?":..,"maxDistance?":..,"part?":"Moving"} — rigid ICP of THIS mesh onto another file (18.1.0); the rotation+translation is applied natively, and a whole-mesh registration also rotates 3-component vector and 9-component tensor fields.
+- {"op":"denoiseSurface","normalIterations?":5,"vertexIterations?":10,"sigmaSpatial?":..,"sigmaNormal?":0.35,"fixBoundary?":true,"guardFoldover?":true} — meshio++ >= 21.0.0 feature-preserving bilateral denoising of a SURFACE (no volume cells); coordinates only, ids/fields/parts unchanged, newly inverted cells are reported.
+- {"op":"smoothField","variable":"PRESSURE","length":0.1,"output?":"PRESSURE_SMOOTH","tolerance?":..,"maxIterations?":..} — meshio++ >= 21.0.0 mesh-aware smoothing of a Nodal field (scalar or vector) on a surface or line mesh (volume cells are refused) over a length in mesh units; geometry unchanged; the field must have a value at every node.
+- {"op":"subdivideSurface","scheme?":"loop|catmull_clark","levels?":1,"creaseAngle?":..,"preserveBoundary?":true} — meshio++ >= 21.0.0 subdivision of a surface (loop: triangles; catmull_clark: polygons to quads); new ids, SubModelPart node lists include the new nodes, cell fields copied from parents.
+- {"op":"mergePartitions","paths":["Fluid_1.mdpa","Fluid_2.mdpa"]} — reassembles the other ranks of a distributed run into the open mesh by GLOBAL ids: interface nodes and ghost cells are kept once (the owner's field values win), SubModelParts, Properties and constraints are united; pieces whose ids disagree are refused and nothing is changed.
 - {"op":"computeNormals","weight?":"angle|area","output?":"NORMAL"} — UNIT POINT NORMALS of a surface (meshio++ computeNormals; triangles and quads, no volume cells) as a Nodal 3-vector field (default NORMAL), angle- or area-weighted, following the cell winding (a uniformly inside-out surface points inward; use mesh_quality surfaceDefects for the relative winding). Points are never split, so it is one vector per existing node; a node no surface cell uses is a gap, never 0.
 - {"op":"geodesicDistance","sourceNodes?":[1,2],"sourcePart?":"Seed","timeFactor?":..,"output?":"GEODESIC_DISTANCE"} — heat-method distance along a linear-triangle SURFACE from the source nodes (18.1.0), as a nodal field; unreachable nodes are gaps, not zeros.
 - {"op":"laplacianEigenmodes","numModes?":6,"output?":"LAPLACE_MODE"} — the lowest Laplace-Beltrami eigenmodes of a triangle surface (18.1.0), one nodal field per mode <output>_<i>; the eigenvalues are in the message.
@@ -507,6 +512,24 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshCheckTetrahedra)
+  );
+
+  server.registerTool(
+    "mesh_mass_properties",
+    {
+      description:
+        "Volume (or area), mass, centre of mass, inertia tensor, principal moments and axes and radii of gyration (meshio++ >= 21.0.0 massProperties), for the whole mesh and for each SubModelPart. Integrates the volume cells; a mesh without them is read as a closed surface enclosing a body, or with `thickness` as a shell. Density: `density`, else the scalar Elemental `densityField`, else each cell's Properties DENSITY when all cells have one, else 1 (mass equals the measure); `densitySource` says which. Units are those of the mesh and density, none is assumed. An open surface without a thickness is refused; a SubModelPart that cannot be measured is listed in `skipped`. Read-only.",
+      inputSchema: {
+        path: meshPath,
+        density: z.number().positive().optional().describe("One density for every cell"),
+        densityField: z.string().optional().describe("Scalar Elemental field giving each cell's density"),
+        part: z.string().optional().describe("Measure one SubModelPart (slash path) only"),
+        perPart: z.boolean().optional().describe("Also report each SubModelPart (default true)"),
+        thickness: z.number().positive().optional().describe("Treat surface cells as a shell of this thickness"),
+        about: z.enum(["centroid", "origin"]).optional().describe("Point the inertia is taken about (default centroid)"),
+      },
+    },
+    runCancellable(meshMassProperties)
   );
 
   server.registerTool(

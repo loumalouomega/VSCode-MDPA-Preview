@@ -83,6 +83,35 @@ export const FORMS_181: Form181[] = [
     ],
   },
   {
+    op: "denoiseSurface", title: "Denoise surface", icon: "smooth",
+    hint: "Removes scan noise from a triangle or quad surface while keeping sharp features (bilateral normal filtering, meshio++ 21.0.0). Connectivity, ids and fields are unchanged.",
+    fields: [
+      { key: "normalIterations", label: "normal passes", kind: "int", title: "Smoothing passes on the face normals.", placeholder: "5" },
+      { key: "vertexIterations", label: "vertex passes", kind: "int", title: "Passes that move the nodes to match the normals.", placeholder: "10" },
+      { key: "sigmaNormal", label: "feature sigma", kind: "num", title: "Larger values smooth across sharper edges.", placeholder: "0.35" },
+      { key: "fixBoundary", label: "fix boundary", kind: "bool", title: "Hold the open boundary in place.", defaultOn: true },
+    ],
+  },
+  {
+    op: "smoothField", title: "Smooth field", icon: "fieldCalc",
+    hint: "Mesh-aware smoothing of a Nodal scalar or vector field over a given length; the geometry is unchanged (meshio++ 21.0.0).",
+    fields: [
+      { key: "variable", label: "field", kind: "text", title: "Nodal field to smooth.", placeholder: "PRESSURE" },
+      { key: "length", label: "length", kind: "num", title: "Smoothing length in mesh units.", placeholder: "0.1" },
+      { key: "output", label: "into", kind: "text", title: "Result field name; blank writes <field>_SMOOTH.", placeholder: "<field>_SMOOTH" },
+    ],
+  },
+  {
+    op: "subdivideSurface", title: "Subdivide surface", icon: "refine",
+    hint: "Loop (triangles) or Catmull-Clark (polygons to quads) subdivision with sharp edges and boundaries kept (meshio++ 21.0.0). Surface meshes only; new node and cell ids are assigned.",
+    fields: [
+      { key: "scheme", label: "scheme", kind: "enum", title: "Loop needs triangles.", options: ["loop", "catmull_clark"] },
+      { key: "levels", label: "levels", kind: "int", title: "Subdivision levels.", placeholder: "1" },
+      { key: "creaseAngle", label: "crease angle", kind: "num", title: "Edges sharper than this angle (degrees) stay sharp.", placeholder: "off" },
+      { key: "preserveBoundary", label: "keep boundary", kind: "bool", title: "Keep the open boundary as is.", defaultOn: true },
+    ],
+  },
+  {
     op: "computeNormals", title: "Point normals", icon: "normals",
     hint: "Unit normals at the nodes of a surface (triangles or quads), as a Nodal vector field. They follow the cell winding, so a flipped element shows up as an inward normal.",
     fields: [

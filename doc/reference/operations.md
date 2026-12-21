@@ -30,6 +30,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `deleteEntities` | Delete selected entities | `elements` (ids), `conditions` (ids), `geometries` (ids) | `deleteEntities elements=1,2` |
 | `deleteProperty` | Delete Properties block | `propertyId` (int, required) | `deleteProperty propertyId=3` |
 | `deleteSubModelPart` | Delete SubModelPart | `path` (part, required) | `deleteSubModelPart path=Inlet` |
+| `denoiseSurface` | Denoise a surface | `method` (enum: bilateral_normal), `normalIterations` (int), `vertexIterations` (int), `sigmaSpatial` (number), `sigmaNormal` (number), `fixBoundary` (bool), `guardFoldover` (bool) | `denoiseSurface normalIterations=5` |
 | `deviation` | Signed deviation from a reference surface or primitive | `path` (string), `primitive` (enum: plane/sphere/cylinder/cone/torus), `primitiveParams` (list), `tolerance` (number), `bins` (int), `maxNormalAngle` (number), `output` (string) | `deviation path=reference.stl tolerance=0.05` |
 | `deviationRegions` | Excess / missing-material regions of a deviation field | `tolerance` (number, required), `field` (string), `prefix` (string), `minArea` (number) | `deviationRegions tolerance=0.1` |
 | `dropFields` | Drop fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `dropFields variables=A,B` |
@@ -48,6 +49,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `markComponents` | Mark connected components | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Merge mesh | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
 | `mergeNodes` | Merge coincident nodes | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `mergePartitions` | Reassemble partitions | `paths` (list, required) | `mergePartitions paths=Fluid_1.mdpa,Fluid_2.mdpa` |
 | `mergeSubModelParts` | Merge SubModelParts | `sourcePath` (part, required), `targetPath` (part, required) | `mergeSubModelParts sourcePath=A targetPath=B` |
 | `morph` | Morph the mesh by a boundary displacement | `variable` (field, required), `fixBoundary` (bool), `constrainedPart` (part), `stiffening` (number), `steps` (int), `allowInverted` (bool), `tolerance` (number), `maxIterations` (int) | `morph variable=DISPLACEMENT steps=2` |
 | `moveSubModelPart` | Move SubModelPart | `path` (part, required), `newParentPath` (string, required) | `moveSubModelPart path=Inlet newParentPath=Walls` |
@@ -82,7 +84,9 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `shrinkwrap` | Shrinkwrap onto a surface | `path` (string), `part` (part), `skin` (bool), `offset` (number), `blend` (number), `maxDistance` (number), `movePart` (part), `pinPart` (part), `normalWeight` (enum: angle/area), `recordDistance` (bool) | `shrinkwrap part=Wall` |
 | `simplexify` | Simplexify | — | `simplexify` |
 | `smooth` | Smooth | `method` (enum: laplacian/taubin/odt), `iterations` (int), `lambda` (number), `mu` (number), `fixBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `guardInversion` (bool) | `smooth method=taubin iterations=10` |
+| `smoothField` | Smooth a nodal field | `variable` (string, required), `length` (number, required), `tolerance` (number), `maxIterations` (int), `output` (string) | `smoothField variable=PRESSURE length=0.1` |
 | `sobolevDeform` | Sobolev deformation (smoothed displacement) | `variable` (field, required), `lengthScale` (number, required), `fixedPart` (part), `fixBoundary` (bool), `maxIterations` (int), `tolerance` (number) | `sobolevDeform variable=DISPLACEMENT lengthScale=0.1` |
+| `subdivideSurface` | Subdivide a surface | `scheme` (enum: loop/catmull_clark), `levels` (int), `creaseAngle` (number), `preserveBoundary` (bool) | `subdivideSurface levels=1` |
 | `surfaceRemesh` | Remesh surface (redistribute vertices) | `numClusters` (int), `metric` (enum: isotropic/quadric/anisotropic), `gradation` (number), `maxAnisotropy` (number), `preserveBoundary` (bool) | `surfaceRemesh numClusters=500` |
 | `tessellate` | Tessellate curved cells | `levels` (int) | `tessellate levels=2` |
 | `thickness` | Wall thickness / clearance per facet | `direction` (enum: auto/inward/outward), `maxDistance` (number), `threshold` (number), `output` (string), `method` (enum: ray/sphere/cone), `coneAngle` (number), `coneRays` (number), `twoSided` (bool), `maxNormalDeviation` (number) | `thickness direction=inward threshold=0.2 method=cone` |

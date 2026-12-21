@@ -111,6 +111,7 @@ import {
   SURFACE_REMESH_METRICS,
 } from "./meshing";
 import { mergeManyModels, MergeMeshParams, MergeSource } from "./mergeMeshHost";
+import { mergePartitions, type PartitionPiece } from "./mergePartitions";
 import {
   decimateModel,
   decimateVolumeModel,
@@ -418,6 +419,8 @@ export type OpRecord =
   // `path` is the pre-N-ary spelling, kept optional so an old recipe still
   // type-checks on its way through parseOpsJson; mergeSourcePaths resolves both.
   | ({ op: "mergeMesh"; paths?: string[]; path?: string } & MergeMeshParams)
+  // Reassembles the other ranks of a distributed run by global id (mergePartitions.ts).
+  | { op: "mergePartitions"; paths: string[] }
   // `distanceSurfacePath`/`distanceSurfacePart` are the two recipe-safe
   // spellings of RemeshParams' `distanceSurface` (an in-memory MdpaModel,
   // never persisted — see remesh.ts); `Omit` keeps that field itself
@@ -495,6 +498,7 @@ const ASYNC_OPS = new Set<OpName>([
   "segment",
   "refinePatches",
   "mergeMesh",
+  "mergePartitions",
   "fieldGradient",
   "fieldHessian",
   "estimateError",
@@ -1315,6 +1319,7 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
     case "segment":
     case "refinePatches":
     case "mergeMesh":
+    case "mergePartitions":
     case "fieldGradient":
     case "fieldHessian":
     case "estimateError":
@@ -1428,6 +1433,28 @@ async function applyAsyncOpInProcess(
     return apply181(model, rec as Op181Record, { loadTarget: parseMergeSource });
   }
   switch (rec.op) {
+    case "mergePartitions": {
+      const pieces: PartitionPiece[] = [];
+      for (const p of rec.paths) {
+        try {
+          pieces.push({ model: await parseMergeSource(p), name: smpNameFromPath(p) });
+        } catch (err) {
+          // Unlike a merge, a missing rank would silently leave a hole.
+          return { model, noop: true, message: `Could not read "${p}" (${err instanceof Error ? err.message : String(err)}); nothing was merged.` };
+        }
+      }
+      try {
+        const r = mergePartitions({ model, name: "open mesh" }, pieces);
+        if (r.addedNodes === 0 && r.addedCells === 0) return { model, noop: true, message: "The partition file(s) add nothing to this mesh." };
+        const notes = r.diagnostics.length ? ` ${r.diagnostics.map((d) => d.message).join(" ")}` : "";
+        return {
+          model: r.model,
+          message: `Reassembled ${rec.paths.length + 1} partitions: added ${r.addedCells} cell(s) and ${r.addedNodes} node(s); ${r.sharedNodes} interface node(s) and ${r.duplicateEntities} duplicated cell(s) kept once.${notes}`,
+        };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
+    }
     case "mergeMesh": {
       const paths = mergeSourcePaths(rec);
       if (paths.length === 0) return { model, noop: true, message: "No file to merge." };
@@ -1980,6 +2007,7 @@ const KNOWN_OPS = new Set<OpName>([
   "sdfDistance",
   "transferField",
   "mergeMesh",
+  "mergePartitions",
   "remesh",
   "levelset",
 ]);
@@ -3351,6 +3379,11 @@ export function opRecordFromMessage(
       if (typeof msg.name === "string" && msg.name.length > 0) rec.name = msg.name;
       return rec;
     }
+    case "mergePartitions": {
+      const raw = Array.isArray(msg.paths) ? msg.paths : [];
+      const paths = raw.filter((p): p is string => typeof p === "string" && p.length > 0);
+      return paths.length > 0 && paths.length === raw.length ? { op, paths } : undefined;
+    }
     case "remesh": {
       const mode = typeof msg.mode === "string" && REMESH_MODES.has(msg.mode) ? msg.mode : "factor";
       const rec: Extract<OpRecord, { op: "remesh" }> = {
@@ -4133,6 +4166,8 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       // A recipe written before mergeMesh became N-ary; normalizeRecord folds it.
       return typeof rec.path === "string" && rec.path.length > 0 ? true : bad("missing paths");
     }
+    case "mergePartitions":
+      return Array.isArray(rec.paths) && rec.paths.length > 0 && rec.paths.every((p) => typeof p === "string" && p.length > 0) ? true : bad("missing/invalid paths");
     case "remesh": {
       if (!REMESH_MODES.has(rec.mode)) return bad("missing/invalid mode");
       if (

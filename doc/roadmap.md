@@ -40,7 +40,7 @@ The 21.3.0 release changes no API, format key or behaviour (lean 98 readers/98 w
 
 Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job compares the declared range against `npm view @meshioplusplus/wasm version` and files or updates one issue when the latest release falls outside it. It reports rather than acts, because a major bump needs classification, routing and re-audit rather than a version-bump PR.
 
-**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in items 111 and 113–115.
+**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in items 113–115.
 
 **KKSS embedding follow-up:** KKSS copies this extension's `dist/meshio` tree beside its application and MCP bundles. Mesh owns the staged-runtime contract and artifact checks for MCP, meshio++ loaders/WASM variants, and the MMG worker/WASM pair; KKSS copies the artifacts into its layout and repeats its shared CAD/mesh and MMG operations after a lockfile change. Keep runtime separation an explicit response to a demonstrated conflict. The MCP half is `npm run check:staged`; the provider/Electron half is in item 2.
 
@@ -54,7 +54,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
-| 111 | 1 | Adopt meshio++ 21.x surface, field and partition kernels | M | Needs probe |
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 113 | 2 | Surface geodesic paths, FVM mesh quality and field critical points | M | Needs probe |
@@ -110,22 +109,6 @@ Admission criterion: work that enables multiple subsequent features or improves 
 **Shipped baseline:** both CAD-Preview and this repository adopted the canonical token/recipe source and generator on 2026-12-19 covering all 11 recipes (`ui-num`, `ui-glyph`, `ui-badge`, `ui-dot`, `ui-button`, `ui-icon-button`, `ui-field`, `ui-segmented`, `ui-section-header`, `ui-toast`, `ui-spinner` with `@keyframes ui-spin` and reduced-motion override). `webview/design-system.css` is generated between `GENERATED:UI_TOKENS`/`GENERATED:UI_RECIPES` markers, `npm run ui:tokens` checks or rewrites it, `src/test/uiTokens.test.ts` fails on local drift, and `npm run check:ui-drift` confirms CAD-Preview tokens and recipes are in sync with only documented KKSS differences remaining. The mechanism remains verbatim copies with a failing per-repo drift check rather than a shared npm package until the file stabilises.
 
 **Done when:** a divergent local token or recipe edit fails that repository's check in all three products, one token change propagates after each product's next build, and `doc/ui-design-system.md` describes only what ships.
-
-### 111. Adopt meshio++ 21.x surface, field and partition kernels — M
-
-**State:** Needs probe · **Depends on:** Tier 0 (`@meshioplusplus/wasm ^21.3.0`) · **MCP:** add `mesh_mass_properties` (or extend `mesh_analyze`), add `subdivideSurface`, `denoiseSurface` and `smoothField` to `mesh_transform`, add `mesh_merge_partitions`, and refresh `mesh_capabilities`.
-
-**Why:** `src/parser/meshCapabilities.ts` currently lists meshio++ 21.0.0's `massProperties`, `subdivideSurface`, `denoiseSurface`, `smoothField` and `mergePartitions` as unrouted kernels with no viewer or MCP surface yet, noting `massProperties` and `subdivideSurface` as the first candidates. Adopting them closes high-value surface preparation, mass/inertia inspection, field smoothing and partitioned-mesh reassembly workflows without adding a new dependency.
-
-**What it delivers:**
-
-- **Probe first:** measure carry → op → adopt fidelity, carrier survival (`mdpa:id`, `kratos:kind`, `gmsh:physical`, `kratos:smp`), return maps, and cancellation/worker timing for each kernel against `@meshioplusplus/wasm ^21.3.0`; classify any lossy topology op in `ADOPTING_OPS` and update `operationFidelity`.
-- **`massProperties`:** read-only volume/area, center of mass, inertia tensor and principal axes per model or SubModelPart (refusing open or non-orientable surfaces cleanly when volume inertia is requested), exposed in the Inspect/Measure UI and MCP.
-- **`subdivideSurface` and `denoiseSurface`:** undoable surface refinement (Loop / Catmull-Clark where surface-only) and feature-preserving surface denoising as `OpRecord`s in worker threads, with explicit ID/SubModelPart/field handling.
-- **`smoothField`:** undoable mesh-aware Laplacian/Taubin smoothing of a selected Nodal scalar or vector field, preserving original geometry and entity IDs.
-- **`mergePartitions`:** reassembling rank-partitioned meshes (the inverse of `mesh_partition` / MPI domain decomposition) into one model, welding shared interface nodes, preserving SubModelParts and fields, and reporting partition-boundary diagnostics.
-
-**Done when:** every adopted kernel has live-WASM parity and fidelity tests on real fixtures, runs in a cancellable worker with undo/redo where mutable, exposes full MCP parity, and leaves `mesh_capabilities` with zero stale unavailable entries for the adopted operations.
 
 ### 112. VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades — M–L
 
