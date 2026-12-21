@@ -6,7 +6,7 @@ Every preview carries always-on navigation aids, plus screenshot export and find
 
 ## Orientation cube & axis arrows
 
-An always-visible labeled cube sits in the **top-left** corner (RIGHT / LEFT / TOP / BOTTOM / FRONT / BACK) and follows the camera as you orbit. Prominent **X (red)**, **Y (green)**, and **Z (blue)** axis arrows with letter labels radiate from it. **Click a cube face** to snap the camera to that canonical axis direction. The label colors adapt to the light / dark scene theme.
+The cube at the top left follows the focused pane. Click a face, beveled edge or corner to snap to one of 26 views. The triangles turn the view by 45° and the curved arrows roll it by 90°. The small cube selects the isometric view. The circle switches to the opposite side. Click a colored axis tip to look along X (red), Y (green) or Z (blue).
 
 ## Navigation controls
 

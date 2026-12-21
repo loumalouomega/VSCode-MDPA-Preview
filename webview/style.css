@@ -250,10 +250,10 @@ body {
   display: flex;
   align-items: center;
   padding: var(--ui-s-2) var(--ui-s-3);
-  font-size: var(--ui-fs-sm);
+  font-size: var(--ui-fs-md);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--ds-section-header-fg);
   border-bottom: 1px solid var(--ds-sidebar-border);
 }
@@ -312,8 +312,8 @@ body {
   height: 22px;
   margin-right: var(--ui-s-2);
   border-radius: var(--ui-r-sm);
-  background: var(--ds-input-bg);
-  color: var(--ds-fg);
+  background: color-mix(in srgb, var(--vscode-textLink-foreground) 10%, transparent);
+  color: var(--vscode-textLink-foreground);
 }
 .panel-icon .ui-glyph svg {
   width: 14px;
@@ -1262,7 +1262,16 @@ body {
   background: var(--vscode-editor-background, #fff);
 }
 
-#render-root canvas {
+#render-root .navigation-cube {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  pointer-events: none;
+  width: 112px;
+  height: 112px;
+}
+
+#render-root canvas:not(.navigation-cube) {
   display: block;
   width: 100% !important;
   height: 100% !important;
@@ -1284,7 +1293,8 @@ body {
   align-items: center;
   gap: var(--ui-s-0);
   padding: var(--ui-s-0);
-  max-width: calc(100% - 16px);
+  /* Leave the navigation cube clickable when buttons wrap. */
+  max-width: max(115px, calc(100% - 136px));
   box-sizing: border-box;
   font-family: var(--ui-font);
   font-size: var(--ui-fs-md);
@@ -5070,6 +5080,7 @@ button.pt-preflight-row:hover,
 .pt-flash {
   outline: 2px solid var(--vscode-focusBorder);
   outline-offset: 1px;
+}
 
 /* Inspect ▸ Evaluation table: one snapshot row per pick. */
 .inspect-eval-scroll {
@@ -5147,7 +5158,7 @@ body:not([data-ribbon]) #ribbon { display: none; }
   cursor: pointer;
   font: inherit;
 }
-.ribbon-tab.active { border-bottom-color: var(--vscode-focusBorder); }
+.ribbon-tab.active { color: var(--vscode-textLink-foreground); border-bottom-color: var(--vscode-focusBorder); }
 .ribbon-tab:hover, .ribbon-tool:hover { background: var(--vscode-toolbar-hoverBackground); }
 .ribbon-tool { display: inline-flex; align-items: center; }
 .ribbon-tool[aria-pressed="true"] { color: var(--vscode-focusBorder); }
@@ -5188,8 +5199,10 @@ body.ribbon-collapsed #ribbon-body { display: none; }
 .ribbon-btn .toolbar-icon svg { width: 22px; height: 22px; }
 .ribbon-btn:hover { background: var(--vscode-toolbar-hoverBackground); }
 .ribbon-btn.active, .ribbon-btn[aria-pressed="true"] {
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+  border-radius: var(--ui-r-sm);
 }
 body.ribbon-compact .ribbon-btn { min-width: 0; }
 body.ribbon-compact .ribbon-btn-label,

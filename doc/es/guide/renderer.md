@@ -36,7 +36,6 @@ Un fallback afecta solo a esa vista previa. Nada se escribe de vuelta al ajuste.
 
 Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, opacidad, alámbrico y aristas, campos y sus superposiciones, glifos, sombreado suave, modos de luz, etiquetas de nodo/celda en vistas divididas, recorte y su mango 3D, renderizado de volumen/cortes/isosuperficies para retículas regulares, selección por clic, medición, selección, capturas y grabaciones. Las diferencias están en cómo se ven algunas cosas:
 
-- **Orientation cube.** El cubo es el cubo anotado de VTK, con las etiquetas de sus caras dibujadas como texto 3D en lugar de texturas.
 - **Grid axes.** Los ejes del cubo de VTK etiquetan un conjunto de aristas sobre la silueta exterior, con texto dimensionado en unidades de pantalla.
 - **Scalar bar.** La barra escalar de VTK dispone sus etiquetas y título de otro modo que la de vtk.js.
 - **Picking near edges.** VTK-wasm primero elige la celda exacta bajo el puntero y recurre a la tolerancia de vtk.js solo cuando eso falla. Un clic en plena superficie resuelve así siempre la celda que se ve, mientras un clic justo fuera de una arista o una línea sigue siendo tolerante.

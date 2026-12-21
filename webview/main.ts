@@ -961,9 +961,14 @@ let orientationCube!: OrientationMarker;
 function initScene(): void {
   orientationCube = backend.createOrientationMarker(
     focusedView,
-    (normal) => {
+    (normal, up) => {
       stopFollow();
-      snapCamera(focusedView(), normal, render);
+      if (up) {
+        focusedView().getActiveCamera().setViewUp(...up);
+        render();
+      } else {
+        snapCamera(focusedView(), normal, render);
+      }
     },
     document.body.dataset.theme ?? "auto"
   );
@@ -997,7 +1002,7 @@ function makePane(view: RView, theme: string, seed?: Pane): Pane {
  * `handlePointerLeave` re-runs `findPokedRenderer` with the leave coordinates,
  * which are outside every viewport, and that falls through to
  * `interactiveren ?? viewportren ?? rc[0]` — some other renderer entirely
- * (vtkOrientationMarkerWidget adds one of its own to this window). So the
+ * in a split layout. So the
  * moment the pointer moves off the canvas to reach the toolbar, the Field
  * panel or the nav card, `getCurrentRenderer()` stops naming the pane the user
  * was working in — which is precisely when a Reset, a Frame, a clip drag or a
