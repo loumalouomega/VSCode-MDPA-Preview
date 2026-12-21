@@ -231,6 +231,8 @@ export interface MeshioMassProperties {
 }
 
 export interface MeshioModule {
+  deformFfd(mesh: MeshioMesh, options: { gridDims?: number[]; degrees?: number[]; displacements: number[] }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
+  deformRbf(mesh: MeshioMesh, options: { controlPoints: number[]; displacements: number[]; kernel?: string; polynomial?: boolean; radius?: number; regularization?: number }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
   checkQuality(
     mesh: MeshioMesh,
     require?: string,

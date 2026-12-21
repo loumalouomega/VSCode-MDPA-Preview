@@ -40,7 +40,7 @@ The 21.3.0 release changes no API, format key or behaviour (lean 98 readers/98 w
 
 Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job compares the declared range against `npm view @meshioplusplus/wasm version` and files or updates one issue when the latest release falls outside it. It reports rather than acts, because a major bump needs classification, routing and re-audit rather than a version-bump PR.
 
-**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in items 113–115.
+**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in items 113 and 115.
 
 **KKSS embedding follow-up:** KKSS copies this extension's `dist/meshio` tree beside its application and MCP bundles. Mesh owns the staged-runtime contract and artifact checks for MCP, meshio++ loaders/WASM variants, and the MMG worker/WASM pair; KKSS copies the artifacts into its layout and repeats its shared CAD/mesh and MMG operations after a lockfile change. Keep runtime separation an explicit response to a demonstrated conflict. The MCP half is `npm run check:staged`; the provider/Electron half is in item 2.
 
@@ -57,7 +57,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 113 | 2 | Surface geodesic paths, FVM mesh quality and field critical points | M | Needs probe |
-| 114 | 2 | Free-form (FFD) and RBF mesh morphing | M | Needs probe |
 | 115 | 2 | OpenFOAM Lagrangian particle clouds | S–M | Needs probe |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
 | 117 | 3 | GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) | L | Needs probe |
@@ -155,20 +154,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 - **Field critical points (`criticalPoints`):** detect local minima, maxima and saddle points of a Nodal scalar field, display them as toggleable markers in the viewport and as a sortable table in the Inspect/Field panel, and return them over MCP.
 
 **Done when:** probe measurements confirm exact node/cell correspondence on curved surface and 3D volume fixtures, all three capabilities run in cancellable workers with MCP parity and unit/parity tests, and `mesh_capabilities` drops the adopted kernels from `operations.unavailable`.
-
-### 114. Free-form (FFD) and RBF mesh morphing — M
-
-**State:** Needs probe · **Depends on:** Tier 0 (`@meshioplusplus/wasm ^21.3.0`) · **MCP:** add `deformFfd` and `deformRbf` operations to `mesh_transform` with control-cage / control-point specifications and cell-inversion diagnostics.
-
-**Why:** Engineers running parametric aerodynamic, structural or shape-optimization studies often need smooth, boundary-preserving mesh deformations without re-meshing from CAD. meshio++ 21.0.0 already exposes `deformFfd` and `deformRbf` in the shipped WASM build, and the extension already has a fast Rust/WASM `invertedCells` check (`cell_inversion.rs`) to guard against folded or inverted elements.
-
-**What it delivers:**
-
-- **FFD (`deformFfd`):** define an axis-aligned or local-frame control lattice around a model or SubModelPart, move lattice control points, preview the displaced mesh, and commit as an undoable `OpRecord`.
-- **RBF (`deformRbf`):** specify anchor and moved control points (or fixed SubModelPart boundaries plus displaced target parts) with kernel radius/basis selection to morph interior volume nodes smoothly while holding pinned boundaries fixed.
-- **Safety and data contract:** preserve all node/entity IDs, Properties, SubModelParts, constraints and fields; run `invertedCells` before committing and warn or refuse (configurable) when any cell folds or inverts.
-
-**Done when:** both morphers run in cancellable workers, preserve the full MDPA data contract, report `invertedCells` counts accurately, support undo/redo and MCP parity, and pass round-trip tests on 2D surface and 3D tetrahedral/hexahedral fixtures.
 
 ### 115. OpenFOAM Lagrangian particle clouds — S–M
 

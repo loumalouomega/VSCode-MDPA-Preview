@@ -83,6 +83,28 @@ export const FORMS_181: Form181[] = [
     ],
   },
   {
+    op: "deformFfd", title: "Lattice morph (FFD)", icon: "scale",
+    hint: "A control lattice spans the mesh (or one SubModelPart); moving control points bends the nodes smoothly. Ids, fields and parts are kept (meshio++ 21.0.0).",
+    fields: [
+      { key: "grid", label: "lattice", kind: "text", title: "Control points along x y z.", placeholder: "2 2 2" },
+      { key: "moves", label: "moves", kind: "text", title: "Rows i j k dx dy dz, separated by ; (indices start at 0).", placeholder: "1 0 0 0 0 0.1", required: true },
+      { key: "part", label: "part", kind: "text", title: "Move only the nodes of this SubModelPart.", placeholder: "whole mesh" },
+      { key: "onInversion", label: "if cells invert", kind: "enum", title: "Warn and apply, or refuse.", options: ["warn", "refuse"] },
+    ],
+  },
+  {
+    op: "deformRbf", title: "Point morph (RBF)", icon: "scale",
+    hint: "Radial-basis-function morphing: move control points or whole SubModelParts and hold others fixed; every other node follows smoothly (meshio++ 21.0.0).",
+    fields: [
+      { key: "movedParts", label: "moved parts", kind: "text", title: "Rows part dx dy dz, separated by ;.", placeholder: "Flap 0 0 0.05" },
+      { key: "fixedParts", label: "fixed parts", kind: "text", title: "SubModelParts held still.", placeholder: "Inlet Outlet" },
+      { key: "controls", label: "points", kind: "text", title: "Free control points as rows x y z dx dy dz, separated by ;.", placeholder: "none" },
+      { key: "kernel", label: "kernel", kind: "enum", title: "tps: global and smooth. wendland_c2: local, needs a radius.", options: ["tps", "wendland_c2"] },
+      { key: "radius", label: "radius", kind: "num", title: "Support radius of wendland_c2, in mesh units.", placeholder: "wendland only" },
+      { key: "onInversion", label: "if cells invert", kind: "enum", title: "Warn and apply, or refuse.", options: ["warn", "refuse"] },
+    ],
+  },
+  {
     op: "denoiseSurface", title: "Denoise surface", icon: "smooth",
     hint: "Removes scan noise from a triangle or quad surface while keeping sharp features (bilateral normal filtering, meshio++ 21.0.0). Connectivity, ids and fields are unchanged.",
     fields: [

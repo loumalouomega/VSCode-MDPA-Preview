@@ -405,6 +405,13 @@ Seeds that name another SubModelPart (`part`) or explicit ids cannot be rules an
 - **Smooth field** writes `<variable>_SMOOTH`, the Nodal field smoothed over a length in mesh units. It works on surface or line meshes and needs a value at every node; export the skin of a solid first.
 - **Subdivide surface** refines a surface with the Loop or Catmull-Clark scheme. Child cells get fresh ids and stay in their parent's SubModelParts, and new nodes join them too. Solids are refused.
 
+### Lattice and point morphing
+
+Both move coordinates only: ids, fields, Properties, SubModelParts and constraints stay. Inverted or folded cells are reported after the move, or the move is refused when **if cells invert** is set to *refuse*.
+
+- **Lattice morph (FFD)** puts a box of control points around the mesh, or around one SubModelPart (then only its nodes move). Each row `i j k dx dy dz` moves one control point; indices start at 0 and the default lattice is `2 2 2`.
+- **Point morph (RBF)** drives the whole mesh from control points. **Moved parts** (`part dx dy dz`) push every node of a SubModelPart, **fixed parts** stay exactly where they are (they win on shared nodes), and free points `x y z dx dy dz` can be added. The `tps` kernel is global; `wendland_c2` acts within its radius. It solves a dense system, so at most 4,000 control points.
+
 ### Mass properties
 
 Advanced ▸ **Mesh analysis** ▸ **Mass properties** reports volume (or area), mass, centre of mass, inertia tensor, principal moments and axes, for the whole mesh and each SubModelPart. It integrates the volume cells; without any it reads a closed surface as a body, or a shell when you give a thickness. The density is the one you type, else each cell's Properties `DENSITY` when all cells have one, else 1 (mass then equals the volume). Units are those of the mesh and density. MCP: `mesh_mass_properties`.

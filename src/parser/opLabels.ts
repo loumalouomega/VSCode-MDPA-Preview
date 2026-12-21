@@ -84,6 +84,8 @@ export const OP_LABELS: Record<OpName, string> = {
   geodesicDistance: "Geodesic distance on a surface",
   denoiseSurface: "Denoise a surface",
   smoothField: "Smooth a nodal field",
+  deformFfd: "Lattice morph (FFD)",
+  deformRbf: "Point morph (RBF)",
   subdivideSurface: "Subdivide a surface",
   computeNormals: "Point normals of a surface",
   laplacianEigenmodes: "Laplace-Beltrami eigenmodes of a surface",

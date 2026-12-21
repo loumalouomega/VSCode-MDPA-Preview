@@ -406,6 +406,13 @@ Las semillas que nombran otro SubModelPart (`part`) o ids explícitos no pueden 
 - **Smooth field** escribe `<variable>_SMOOTH`, el campo Nodal suavizado en una longitud en unidades de la malla. Funciona en mallas de superficie o de líneas y necesita un valor en cada nodo; exporta antes la piel de un sólido.
 - **Subdivide surface** refina una superficie con el esquema Loop o Catmull-Clark. Las celdas hijas reciben ids nuevos y permanecen en los SubModelParts de la madre, igual que los nodos nuevos. Los sólidos se rechazan.
 
+### Deformación con celosía y con puntos
+
+Ambas solo mueven coordenadas: ids, campos, Properties, SubModelParts y restricciones se conservan. Las celdas invertidas o plegadas se informan tras el movimiento, o se rechaza el movimiento si **if cells invert** está en *refuse*.
+
+- **Lattice morph (FFD)** coloca una caja de puntos de control alrededor de la malla, o de un SubModelPart (entonces solo se mueven sus nodos). Cada fila `i j k dx dy dz` mueve un punto de control; los índices empiezan en 0 y la celosía por defecto es `2 2 2`.
+- **Point morph (RBF)** arrastra toda la malla desde puntos de control. Las **partes movidas** (`part dx dy dz`) empujan cada nodo de un SubModelPart, las **partes fijas** quedan exactamente donde están (ganan en los nodos compartidos), y se pueden añadir puntos libres `x y z dx dy dz`. El núcleo `tps` es global; `wendland_c2` actúa dentro de su radio. Resuelve un sistema denso, así que admite como mucho 4 000 puntos de control.
+
 ### Propiedades de masa
 
 Advanced ▸ **Mesh analysis** ▸ **Mass properties** informa del volumen (o área), la masa, el centro de masas, el tensor de inercia y los momentos y ejes principales, para toda la malla y cada SubModelPart. Integra las celdas de volumen; si no hay, lee una superficie cerrada como un cuerpo, o una lámina si das un espesor. La densidad es la que escribas; si no, el `DENSITY` de las Properties de cada celda cuando todas lo tienen; si no, 1 (la masa es entonces el volumen). Las unidades son las de la malla y la densidad. MCP: `mesh_mass_properties`.

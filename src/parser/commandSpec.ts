@@ -278,6 +278,8 @@ const OPERATIONS: CommandSpec[] = [
   op("registerLandmarks", "Rigidly lay picked landmark points of this mesh onto their targets", "source:list! target:list! weights:list", "registerLandmarks source=0,0,0,1,0,0,0,1,0 target=1,0,0,2,0,0,1,1,0"),
   op("denoiseSurface", "Remove surface noise keeping sharp features", "method(bilateral_normal) normalIterations:int vertexIterations:int sigmaSpatial:number sigmaNormal:number fixBoundary:bool guardFoldover:bool", "denoiseSurface normalIterations=5"),
   op("smoothField", "Smooth a nodal field over a length", "variable! length:number! tolerance:number maxIterations:int output", "smoothField variable=PRESSURE length=0.1"),
+  op("deformFfd", "Morph with a control lattice", "moves! grid degrees part onInversion", 'deformFfd moves="1 0 0 0 0 0.1"'),
+  op("deformRbf", "Morph with radial basis functions", "movedParts fixedParts controls kernel radius:number regularization:number onInversion", 'deformRbf controls="0 0 0 0 0 0.1|1 1 1 0 0 0"'),
   op("subdivideSurface", "Loop or Catmull-Clark subdivision of a surface", "scheme(loop|catmull_clark) levels:int creaseAngle:number preserveBoundary:bool", "subdivideSurface levels=1"),
   op("computeNormals", "Unit point normals of a surface as a nodal field", "weight(angle|area) output", "computeNormals weight=area output=N"),
   op("geodesicDistance", "Geodesic distance on a triangle surface from source nodes or a part", "sourceNodes:ids sourcePart:part timeFactor:number tolerance:number maxIterations:int output", "geodesicDistance sourceNodes=1"),

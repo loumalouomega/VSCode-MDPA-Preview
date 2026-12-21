@@ -140,3 +140,60 @@ test("mesh_mass_properties reads a file", async () => {
   close(r.total.mass, 4, 1e-6);
   assert.equal(r.parts.length, 2);
 });
+
+// --- morphing (roadmap item 114) ---------------------------------------------
+
+const xyz = (m: MdpaModel, id: number): number[] => {
+  const i = m.nodeIds.indexOf(id);
+  return [m.coords[3 * i], m.coords[3 * i + 1], m.coords[3 * i + 2]];
+};
+
+test("deformFfd bends the lattice corner and keeps the data contract", async () => {
+  const bar = tetBar(2);
+  const out = await run(bar, { op: "deformFfd", moves: [[1, 0, 0, 0, 0, 0.2]] });
+  assert.ok(!out.noop, out.message);
+  assert.deepEqual(sortedIds(out.model), sortedIds(bar));
+  assert.equal(out.model.fields.length, bar.fields.length);
+  assert.equal(out.model.subModelParts.length, bar.subModelParts.length);
+  // The corner under control point (1,0,0) is x = max, y = min, z = min.
+  const corner = [...bar.nodeIds].find((id) => xyz(bar, id).join() === "2,0,0")!;
+  close(xyz(out.model, corner)[2], 0.2, 1e-6);
+  const origin = [...bar.nodeIds].find((id) => xyz(bar, id).join() === "0,0,0")!;
+  close(xyz(out.model, origin)[2], 0);
+  assert.ok((await run(bar, { op: "deformFfd", moves: [[5, 0, 0, 0, 0, 1]] })).noop);
+});
+
+test("deformFfd on a part moves only its nodes, and a text form is accepted", async () => {
+  const bar = tetBar(2);
+  const out = await run(bar, { op: "deformFfd", grid: "2 2 2", moves: "0 0 0 0 0 -0.1; 1 0 0 0 0 -0.1", part: "Left" });
+  assert.ok(!out.noop, out.message);
+  const moved = [...bar.nodeIds].filter((id) => xyz(out.model, id).join() !== xyz(bar, id).join());
+  assert.ok(moved.length > 0);
+  assert.ok(moved.every((id) => xyz(bar, id)[0] <= 1), "only the Left half moves");
+});
+
+test("deformRbf moves a part, pins the fixed one exactly, and can refuse inversions", async () => {
+  const bar = tetBar(4);
+  // The two end faces as parts.
+  const face = (name: string, x: number) => ({ name, path: name, nodeIds: Int32Array.from([...bar.nodeIds].filter((id) => xyz(bar, id)[0] === x)), elementIds: new Int32Array(0), conditionIds: new Int32Array(0), geometryIds: new Int32Array(0), constraintIds: new Int32Array(0), children: [] });
+  const model = { ...bar, subModelParts: [...bar.subModelParts, face("Start", 0), face("End", 4)] };
+  const out = await run(model, { op: "deformRbf", movedParts: [["End", 0, 0, 0.3]], fixedParts: ["Start"] });
+  assert.ok(!out.noop, out.message);
+  for (const id of model.subModelParts[model.subModelParts.length - 2].nodeIds) assert.deepEqual(xyz(out.model, id), xyz(model, id));
+  for (const id of model.subModelParts[model.subModelParts.length - 1].nodeIds) close(xyz(out.model, id)[2] - xyz(model, id)[2], 0.3, 1e-5);
+  const mid = [...bar.nodeIds].find((id) => xyz(bar, id).join() === "2,0,0")!;
+  const dz = xyz(out.model, mid)[2];
+  assert.ok(dz > 0.05 && dz < 0.25, String(dz));
+  const folded = await run(model, { op: "deformRbf", movedParts: [["End", -6, 0, 0]], fixedParts: ["Start"], onInversion: "refuse" });
+  assert.ok(folded.noop, folded.message);
+  assert.match(folded.message!, /inverted/);
+});
+
+test("deformRbf on a flat mesh drops the linear term instead of failing", async () => {
+  const flat = parseMdpa("Begin Nodes\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\nEnd Nodes\nBegin Elements Element2D3N\n1 0 1 2 3\n2 0 1 3 4\nEnd Elements\n");
+  const out = await run(flat, { op: "deformRbf", controls: "0 0 0 0 0 0; 1 0 0 0 0 0; 1 1 0 0.2 0 0; 0 1 0 0 0 0" });
+  assert.ok(!out.noop, out.message);
+  close(xyz(out.model, 3)[0], 1.2, 1e-5);
+  assert.equal(opRecordFromMessage({ op: "deformRbf" }), undefined);
+  assert.equal(opRecordFromMessage({ op: "deformRbf", movedParts: "End 1 2" }), undefined);
+});
