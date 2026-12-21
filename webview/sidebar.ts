@@ -51,6 +51,7 @@ export function setSectionCollapsed(section: HTMLElement, collapsed: boolean): v
 
 /** Expands a section (and, for a section nested in Advanced, its group) if collapsed. */
 export function expandSection(section: HTMLElement): void {
+  section.dispatchEvent(new Event("show-panel", { bubbles: true }));
   const group = section.parentElement?.closest<HTMLElement>(".sb-section");
   if (group?.classList.contains("collapsed")) setSectionCollapsed(group, false);
   if (section.classList.contains("collapsed")) setSectionCollapsed(section, false);

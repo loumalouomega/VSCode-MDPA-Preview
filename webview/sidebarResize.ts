@@ -26,7 +26,7 @@ export function clampSidebarWidth(width: number): number {
 }
 
 /** Wires the sidebar resize sash. Safe to call once after the DOM is ready. */
-export function initSidebarResize(): void {
+export function initSidebarResize(): ((width: number) => void) | undefined {
   const sidebar = document.getElementById("sidebar");
   const handle = document.getElementById("sidebar-resizer");
   if (!sidebar || !handle) return;
@@ -38,7 +38,9 @@ export function initSidebarResize(): void {
   handle.setAttribute("aria-valuemax", String(SIDEBAR_MAX_PX));
 
   const apply = (width: number): void => {
-    current = clampSidebarWidth(width);
+    const min = sidebar.classList.contains("panel-tabs") ? SIDEBAR_DEFAULT_PX : SIDEBAR_MIN_PX;
+    handle.setAttribute("aria-valuemin", String(min));
+    current = Math.max(min, clampSidebarWidth(width));
     sidebar.style.width = `${current}px`;
     // Read by the status bar's engine cell, so it stays exactly as wide as the
     // sidebar above it (CAD-Preview's `--side-width`).
@@ -84,4 +86,5 @@ export function initSidebarResize(): void {
   handle.addEventListener("pointermove", onMove);
   handle.addEventListener("pointerup", stop);
   handle.addEventListener("pointercancel", stop);
+  return apply;
 }

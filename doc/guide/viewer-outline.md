@@ -1,5 +1,15 @@
 # The 3D Viewer & Outline
 
+## Panel navigation
+
+Select **Use panel tabs** in the sidebar for a compact layout. Click the icons on the left to open several sections together. Each highlighted icon marks an open section. Click it again to close that section while others are open. **Go to panel** also opens a section.
+
+When space runs out, the oldest section closes first. The most recently opened section always stays visible and scrolls internally if needed. Pin a section to keep it alongside the newest one whenever both fit. **Toggle focus mode** hides the panels until you pick one again.
+
+Drag the divider to set a width. Double-click it to resume automatic sizing. **Stack panels** returns to the original layout. Select **Use panel tabs** to switch back.
+
+The ribbon opens by default in KKSS. The VS Code extension starts with the ribbon off. With the ribbon enabled, use the magnifying glass in the panel rail to find a command. Star a command to put it first in search results. **Customize** lets you hide or reorder groups within a tab. Hidden commands remain searchable.
+
 ## How the mesh is drawn
 
 The viewer builds **one layer per entity block** and one per SubModelPart:
@@ -11,6 +21,10 @@ The viewer builds **one layer per entity block** and one per SubModelPart:
 
 ## The outline tree (Layers)
 
+The colored icons show what each SubModelPart contains, including its children. A cube means elements, a triangle means conditions and the combined shape means both. Dots mark node-only groups, a curve marks geometry and a folder marks an empty group.
+
+Filter by name or entity type without changing visibility. Click an icon to isolate its layer. Click it again or choose **Restore** to return to the previous view. **Save visibility** keeps one snapshot for **Recall** until the scene is rebuilt. For reusable groups, use **View Layers**.
+
 ![The Layers tree: a Mesh group and a SubModelParts group, each row a toggleable layer with a color swatch and entity count](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/outline-layers.png)
 
 The **Layers** section lists every layer in two groups:
@@ -21,7 +35,7 @@ The **Layers** section lists every layer in two groups:
 Each row has:
 
 - a **checkbox** — activate / deactivate that layer (show / hide it),
-- a **color swatch** — the layer's color in the scene,
+- a **colored icon** showing the layer type and its color in the scene,
 - a **label** — click it to **frame** (zoom the camera to) that layer,
 - an **entity count**.
 
