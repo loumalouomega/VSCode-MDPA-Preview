@@ -35,6 +35,7 @@ import type {
   LoadCombinationDef,
   LoadedLoadCase,
 } from "./parser/loadCaseCombineHost";
+import { geodesicPath, criticalPoints, type GeodesicPathParams, type CriticalPointsParams } from "./parser/surfaceAnalysis";
 import type { MdpaModel } from "./parser/types";
 import { markSingleOperationThread } from "./parser/meshio";
 
@@ -60,6 +61,8 @@ export interface AnalysisParams {
   intersections: IntersectionOptions;
   checkTetrahedra: TetrahedraCheckParams;
   massProperties: MassPropertiesParams;
+  geodesicPath: GeodesicPathParams;
+  criticalPoints: CriticalPointsParams;
   flowBalance: { spec: FlowBalanceSpec };
   recoverFlux: RecoverFluxParams;
   tensorInvariants: TensorInvariantsParams;
@@ -90,6 +93,8 @@ async function execute(req: AnalysisWorkRequest): Promise<unknown> {
     case "intersections": return findIntersectionsReport(req.model, req.params);
     case "checkTetrahedra": return checkTetrahedraReport(req.model, req.params);
     case "massProperties": return massPropertiesReport(req.model, req.params);
+    case "geodesicPath": return geodesicPath(req.model, req.params);
+    case "criticalPoints": return criticalPoints(req.model, req.params);
     case "flowBalance": return flowBalance(req.model, req.params.spec);
     case "recoverFlux": return recoverBoundaryFluxField(req.model, req.params);
     case "tensorInvariants": {

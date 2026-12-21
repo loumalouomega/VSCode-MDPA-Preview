@@ -280,6 +280,8 @@ const OPERATIONS: CommandSpec[] = [
   op("smoothField", "Smooth a nodal field over a length", "variable! length:number! tolerance:number maxIterations:int output", "smoothField variable=PRESSURE length=0.1"),
   op("deformFfd", "Morph with a control lattice", "moves! grid degrees part onInversion", 'deformFfd moves="1 0 0 0 0 0.1"'),
   op("deformRbf", "Morph with radial basis functions", "movedParts fixedParts controls kernel radius:number regularization:number onInversion", 'deformRbf controls="0 0 0 0 0 0.1|1 1 1 0 0 0"'),
+  op("geodesicVoronoi", "Split a surface into geodesic regions", "seeds! createParts:bool output prefix", 'geodesicVoronoi seeds="1 4"'),
+  op("fvmQuality", "Write finite-volume face quality fields", "", "fvmQuality"),
   op("subdivideSurface", "Loop or Catmull-Clark subdivision of a surface", "scheme(loop|catmull_clark) levels:int creaseAngle:number preserveBoundary:bool", "subdivideSurface levels=1"),
   op("computeNormals", "Unit point normals of a surface as a nodal field", "weight(angle|area) output", "computeNormals weight=area output=N"),
   op("geodesicDistance", "Geodesic distance on a triangle surface from source nodes or a part", "sourceNodes:ids sourcePart:part timeFactor:number tolerance:number maxIterations:int output", "geodesicDistance sourceNodes=1"),

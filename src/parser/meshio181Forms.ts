@@ -105,6 +105,19 @@ export const FORMS_181: Form181[] = [
     ],
   },
   {
+    op: "geodesicVoronoi", title: "Geodesic regions", icon: "partition",
+    hint: "Splits a triangle surface into the regions closest to each seed node along the surface; writes GEODESIC_REGION and one SubModelPart per seed (meshio++ 21.0.0).",
+    fields: [
+      { key: "seeds", label: "seed nodes", kind: "text", title: "Two or more node ids.", placeholder: "1 250", required: true },
+      { key: "createParts", label: "make parts", kind: "bool", title: "Create a SubModelPart per region.", defaultOn: true },
+    ],
+  },
+  {
+    op: "fvmQuality", title: "FVM face quality", icon: "catFields",
+    hint: "Writes non-orthogonality, face skewness and neighbour volume ratio of every volume element as Elemental fields, to colour by in the Field panel.",
+    fields: [],
+  },
+  {
     op: "denoiseSurface", title: "Denoise surface", icon: "smooth",
     hint: "Removes scan noise from a triangle or quad surface while keeping sharp features (bilateral normal filtering, meshio++ 21.0.0). Connectivity, ids and fields are unchanged.",
     fields: [

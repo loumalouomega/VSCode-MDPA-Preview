@@ -82,6 +82,8 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `smoothField` | Smooth a nodal field over a length | `variable` (string, required), `length` (number, required), `tolerance` (number), `maxIterations` (int), `output` (string) | `smoothField variable=PRESSURE length=0.1` |
 | `deformFfd` | Morph with a control lattice | `moves` (string, required), `grid` (string), `degrees` (string), `part` (string), `onInversion` (string) | `deformFfd moves="1 0 0 0 0 0.1"` |
 | `deformRbf` | Morph with radial basis functions | `movedParts` (string), `fixedParts` (string), `controls` (string), `kernel` (string), `radius` (number), `regularization` (number), `onInversion` (string) | `deformRbf controls="0 0 0 0 0 0.1\|1 1 1 0 0 0"` |
+| `geodesicVoronoi` | Split a surface into geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
+| `fvmQuality` | Write finite-volume face quality fields | — | `fvmQuality` |
 | `subdivideSurface` | Loop or Catmull-Clark subdivision of a surface | `scheme` (enum: loop/catmull_clark), `levels` (int), `creaseAngle` (number), `preserveBoundary` (bool) | `subdivideSurface levels=1` |
 | `computeNormals` | Normales puntuales unitarias de una superficie como campo nodal | `weight` (enum: angle/area), `output` (string) | `computeNormals weight=area output=N` |
 | `geodesicDistance` | Distancia geodésica sobre una superficie triangular desde nodos fuente o una parte | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |

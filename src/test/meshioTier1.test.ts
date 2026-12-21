@@ -16,7 +16,8 @@ import { applyOpAsync, opRecordFromMessage } from "../parser/operations";
 import { partitionParts } from "../parser/partitionExport";
 import { MdpaModel } from "../parser/types";
 import { writeMdpa } from "../parser/writers/mdpaWriter";
-import { meshMassProperties } from "../mcp/tools";
+import { meshCriticalPoints, meshGeodesicPath, meshMassProperties, meshQuality } from "../mcp/tools";
+import { criticalPoints, geodesicPath } from "../parser/surfaceAnalysis";
 import { icosphere, tetBar } from "./fixtures/shapes";
 
 const cellCount = (m: MdpaModel) => m.blocks.reduce((a, b) => a + b.count, 0);
@@ -196,4 +197,90 @@ test("deformRbf on a flat mesh drops the linear term instead of failing", async 
   close(xyz(out.model, 3)[0], 1.2, 1e-5);
   assert.equal(opRecordFromMessage({ op: "deformRbf" }), undefined);
   assert.equal(opRecordFromMessage({ op: "deformRbf", movedParts: "End 1 2" }), undefined);
+});
+
+// --- surface paths, critical points and FVM quality (roadmap item 113) -------
+
+/** A unit square of n x n quads split into triangles, with a nodal field. */
+function plate(n: number, f?: (x: number, y: number) => number): MdpaModel {
+  const nodes: string[] = [];
+  const cells: string[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) nodes.push(`${j * (n + 1) + i + 1} ${i / n} ${j / n} 0`);
+  let e = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i + 1;
+    cells.push(`${++e} 0 ${a} ${a + 1} ${a + n + 2}`, `${++e} 0 ${a} ${a + n + 2} ${a + n + 1}`);
+  }
+  const model = parseMdpa(`Begin Nodes\n${nodes.join("\n")}\nEnd Nodes\nBegin Elements Element2D3N\n${cells.join("\n")}\nEnd Elements\n`);
+  if (!f) return model;
+  return { ...model, fields: [{ kind: "Nodal", variable: "F", components: 1, ids: Int32Array.from(model.nodeIds), values: Float64Array.from(model.nodeIds, (_, i) => f(model.coords[3 * i], model.coords[3 * i + 1])) }] };
+}
+
+test("geodesicPath follows edges and faces and samples a field", async () => {
+  const model = plate(4, (x) => x);
+  const r = await geodesicPath(model, { from: 1, to: 25, variable: "F" });
+  close(r.euclidean, Math.SQRT2, 1e-6);
+  close(r.length, Math.SQRT2, 1e-6);
+  assert.equal(r.nodeIds![0], 1);
+  assert.equal(r.nodeIds![r.nodeIds!.length - 1], 25);
+  close(r.distance[0], 0);
+  assert.equal(r.values![r.values!.length - 1], 1);
+  const corner = await geodesicPath(model, { from: 5, to: 21 });
+  assert.ok(corner.length > corner.euclidean + 0.1, "the other diagonal has no edges to follow");
+  const across = await geodesicPath(model, { from: 5, to: 21, method: "heat_trace" });
+  assert.ok(across.length < corner.length, `${across.length} vs ${corner.length}`);
+  await assert.rejects(geodesicPath(model, { from: 1, to: 99 }), /not on the surface/);
+  await assert.rejects(geodesicPath(model, { from: 1, to: 1 }), /different/);
+  // A solid is measured on its skin.
+  const bar = await geodesicPath(tetBar(2), { from: 1, to: 9 });
+  close(bar.length, 2, 1e-6);
+});
+
+test("criticalPoints finds the extrema and saddles of a field", async () => {
+  const bowl = criticalPoints(plate(8, (x, y) => (x - 0.5) ** 2 + (y - 0.5) ** 2), { variable: "F" });
+  assert.deepEqual(bowl.points.filter((p) => p.type === "minimum").map((p) => p.position.slice(0, 2)), [[0.5, 0.5]]);
+  assert.equal(bowl.numSaddles, 0);
+  const saddle = criticalPoints(plate(8, (x, y) => (x - 0.5) ** 2 - (y - 0.5) ** 2), { variable: "F" });
+  assert.deepEqual(saddle.points.filter((p) => p.type === "saddle").map((p) => p.position.slice(0, 2)), [[0.5, 0.5]]);
+  const flat = criticalPoints(plate(4, () => 3), { variable: "F" });
+  assert.equal(flat.numMinima, 1);
+  assert.equal(flat.numMaxima, 1);
+  const linear = criticalPoints(tetBar(3), { variable: "T" });
+  assert.equal(linear.numMinima, 1);
+  assert.equal(linear.numMaxima, 1);
+  assert.equal(linear.numSaddles, 0);
+  assert.throws(() => criticalPoints(plate(2), { variable: "F" }), /No Nodal field/);
+});
+
+test("geodesicVoronoi labels regions and makes one part per seed", async () => {
+  const out = await run(plate(8), { op: "geodesicVoronoi", seeds: "1 81" });
+  assert.ok(!out.noop, out.message);
+  const region = out.model.fields.find((f) => f.variable === "GEODESIC_REGION")!;
+  assert.equal(region.values[0], 1);
+  assert.equal(region.values[80], 2);
+  const parts = out.model.subModelParts;
+  assert.deepEqual(parts.map((p) => p.name), ["Voronoi_1", "Voronoi_2"]);
+  assert.equal(parts[0].elementIds.length + parts[1].elementIds.length, 128);
+  assert.ok((await run(plate(2), { op: "geodesicVoronoi", seeds: [1, 999] })).noop);
+});
+
+test("fvm quality writes elemental fields and is reported by mesh_quality", async () => {
+  const bar = tetBar(3);
+  const out = await run(bar, { op: "fvmQuality" });
+  assert.ok(!out.noop, out.message);
+  const f = out.model.fields.find((x) => x.variable === "FVM_NON_ORTHOGONALITY")!;
+  assert.equal(f.ids.length, 18);
+  assert.ok(f.values.every((v) => v >= 0 && v < 90));
+  assert.ok((await run(plate(2), { op: "fvmQuality" })).noop);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fvm-"));
+  const file = path.join(dir, "bar.mdpa");
+  fs.writeFileSync(file, writeMdpa(bar));
+  const q = (await meshQuality({ path: file })) as { fvm: { numCells: number; skewness: { worst: unknown[] } } };
+  assert.equal(q.fvm.numCells, 18);
+  assert.ok(q.fvm.skewness.worst.length > 0);
+  const geo = (await meshGeodesicPath({ path: file, from: 1, to: 9 })) as { length: number };
+  assert.ok(geo.length >= 1);
+  const crit = (await meshCriticalPoints({ path: file, variable: "T" })) as { numMinima: number };
+  assert.equal(crit.numMinima, 1);
 });

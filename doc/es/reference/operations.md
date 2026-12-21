@@ -43,7 +43,9 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `fieldGradient` | Gradiente / divergencia / curl de campo | `variable` (field, required), `operator` (enum: gradient/divergence/curl/vorticity_magnitude/q_criterion/lambda2/strain_rate/green_lagrange/helicity), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
 | `fieldHessian` | Hessiano de campo (segunda derivada) | `variable` (field, required), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldHessian variable=T` |
 | `flipNormals` | Voltear el devanado de una superficie (o de una parte) | `part` (part) | `flipNormals part=Skin` |
+| `fvmQuality` | FVM face quality | — | `fvmQuality` |
 | `geodesicDistance` | Distancia geodésica sobre una superficie | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
+| `geodesicVoronoi` | Geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
 | `keepFields` | Conservar solo estos campos | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `keepFields variables=A,B` |
 | `laplacianEigenmodes` | Eigenmodos Laplace-Beltrami de una superficie | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | División por level set (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |

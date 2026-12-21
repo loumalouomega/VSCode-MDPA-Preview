@@ -86,6 +86,8 @@ export const OP_LABELS: Record<OpName, string> = {
   smoothField: "Smooth a nodal field",
   deformFfd: "Lattice morph (FFD)",
   deformRbf: "Point morph (RBF)",
+  geodesicVoronoi: "Geodesic regions",
+  fvmQuality: "FVM face quality",
   subdivideSurface: "Subdivide a surface",
   computeNormals: "Point normals of a surface",
   laplacianEigenmodes: "Laplace-Beltrami eigenmodes of a surface",

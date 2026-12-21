@@ -231,6 +231,9 @@ export interface MeshioMassProperties {
 }
 
 export interface MeshioModule {
+  shortestPath(mesh: MeshioMesh, options?: { source?: number; target?: number; method?: string }): { mesh: MeshioMesh; totalLength: number; numSegments: number; reached: boolean };
+  geodesicVoronoi(mesh: MeshioMesh, options: { sources: number[]; attachCellLabels?: boolean }): { mesh: MeshioMesh; numSources: number; numUnreached: number };
+  attachFvmQuality(mesh: MeshioMesh): { mesh: MeshioMesh; numInteriorFaces: number; numCells: number; numNegativePyramids: number };
   deformFfd(mesh: MeshioMesh, options: { gridDims?: number[]; degrees?: number[]; displacements: number[] }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
   deformRbf(mesh: MeshioMesh, options: { controlPoints: number[]; displacements: number[]; kernel?: string; polynomial?: boolean; radius?: number; regularization?: number }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
   checkQuality(

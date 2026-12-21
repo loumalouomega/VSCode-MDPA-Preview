@@ -41,7 +41,9 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `fieldGradient` | Field gradient / divergence / curl | `variable` (field, required), `operator` (enum: gradient/divergence/curl/vorticity_magnitude/q_criterion/lambda2/strain_rate/green_lagrange/helicity), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
 | `fieldHessian` | Field Hessian (second derivative) | `variable` (field, required), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldHessian variable=T` |
 | `flipNormals` | Flip the winding of a surface (or a part) | `part` (part) | `flipNormals part=Skin` |
+| `fvmQuality` | FVM face quality | — | `fvmQuality` |
 | `geodesicDistance` | Geodesic distance on a surface | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
+| `geodesicVoronoi` | Geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
 | `keepFields` | Keep only these fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `keepFields variables=A,B` |
 | `laplacianEigenmodes` | Laplace-Beltrami eigenmodes of a surface | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | Level-set split (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |

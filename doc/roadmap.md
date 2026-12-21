@@ -40,7 +40,7 @@ The 21.3.0 release changes no API, format key or behaviour (lean 98 readers/98 w
 
 Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job compares the declared range against `npm view @meshioplusplus/wasm version` and files or updates one issue when the latest release falls outside it. It reports rather than acts, because a major bump needs classification, routing and re-audit rather than a version-bump PR.
 
-**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in items 113 and 115.
+**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in item 115.
 
 **KKSS embedding follow-up:** KKSS copies this extension's `dist/meshio` tree beside its application and MCP bundles. Mesh owns the staged-runtime contract and artifact checks for MCP, meshio++ loaders/WASM variants, and the MMG worker/WASM pair; KKSS copies the artifacts into its layout and repeats its shared CAD/mesh and MMG operations after a lockfile change. Keep runtime separation an explicit response to a demonstrated conflict. The MCP half is `npm run check:staged`; the provider/Electron half is in item 2.
 
@@ -56,7 +56,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 113 | 2 | Surface geodesic paths, FVM mesh quality and field critical points | M | Needs probe |
 | 115 | 2 | OpenFOAM Lagrangian particle clouds | S–M | Needs probe |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
 | 117 | 3 | GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) | L | Needs probe |
@@ -140,20 +139,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 **Shipped baseline:** Node-level budgets passed on 2026-10-16 (`npm run bench:plot`, 1M-row table). Delivered 2026-12-19: persistent caching for table and verified run-bound sources with a companion directory-stat shortcut (verified run-bound histories still verify receipt/source/companion revisions before and after hits); the explicit gap-aware `resample` recipe transform; the version-1 user-supplied `.kkss-legacy-evidence.json` contract resolved to verified/unverified/unresolved with export protection and no ownership inference from current bytes or paths; and native polyhedral faces for exterior-boundary extraction (former item 10). Retained fixed snapshots and no-silent-reread behaviour are pinned by `plotFollow.test.ts` and `check-fem-plots-vsix.mjs`; `scripts/screenshots/check-plot-matrix-vsix.mjs` passes in local code-server 4.151.0 covering the real **Add analysis ▸ resample** flow, saved recipes, CSV+`.kratosplot.json` export and the installed MCP legacy-evidence contract.
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
-
-### 113. Surface geodesic paths, FVM mesh quality and field critical points — M
-
-**State:** Needs probe · **Depends on:** Tier 0 (`@meshioplusplus/wasm ^21.3.0`) · **MCP:** add `mesh_geodesic_path`, extend `mesh_quality` with an `fvm` metric group, and add `field_critical_points`.
-
-**Why:** meshio++ 21.0.0 ships `shortestPath`, `geodesicVoronoi`, `attachFvmQuality` and `criticalPoints`, all recorded as unrouted in `src/parser/meshCapabilities.ts`. They directly fill three everyday engineering inspection gaps: measuring true along-surface distances on curved geometries, checking finite-volume face quality for CFD/OpenFOAM/Kratos Fluid meshes, and locating local field extrema/saddles beyond a single global min/max.
-
-**What it delivers:**
-
-- **Geodesic shortest paths & Voronoi regions (`shortestPath`, `geodesicVoronoi`):** pick two or more surface nodes/points to trace the shortest surface polyline, display geodesic vs Euclidean distance, optionally sample a field along the geodesic path into the Plots pane, and partition a surface into geodesic SubModelParts from seed nodes.
-- **FVM mesh quality (`attachFvmQuality`):** face non-orthogonality, face skewness and cell-to-cell volume-ratio jump integrated into the Quality panel's "Color by" overlay and `mesh_quality`, alongside FEM scaled Jacobian (item 63), with worst-face navigation.
-- **Field critical points (`criticalPoints`):** detect local minima, maxima and saddle points of a Nodal scalar field, display them as toggleable markers in the viewport and as a sortable table in the Inspect/Field panel, and return them over MCP.
-
-**Done when:** probe measurements confirm exact node/cell correspondence on curved surface and 3D volume fixtures, all three capabilities run in cancellable workers with MCP parity and unit/parity tests, and `mesh_capabilities` drops the adopted kernels from `operations.unavailable`.
 
 ### 115. OpenFOAM Lagrangian particle clouds — S–M
 

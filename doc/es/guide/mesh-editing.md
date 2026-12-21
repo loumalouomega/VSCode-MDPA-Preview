@@ -413,6 +413,13 @@ Ambas solo mueven coordenadas: ids, campos, Properties, SubModelParts y restricc
 - **Lattice morph (FFD)** coloca una caja de puntos de control alrededor de la malla, o de un SubModelPart (entonces solo se mueven sus nodos). Cada fila `i j k dx dy dz` mueve un punto de control; los índices empiezan en 0 y la celosía por defecto es `2 2 2`.
 - **Point morph (RBF)** arrastra toda la malla desde puntos de control. Las **partes movidas** (`part dx dy dz`) empujan cada nodo de un SubModelPart, las **partes fijas** quedan exactamente donde están (ganan en los nodos compartidos), y se pueden añadir puntos libres `x y z dx dy dz`. El núcleo `tps` es global; `wendland_c2` actúa dentro de su radio. Resuelve un sistema denso, así que admite como mucho 4 000 puntos de control.
 
+### Caminos sobre la superficie, puntos críticos y calidad FVM
+
+- **Geodesic regions** divide una superficie de triángulos en las zonas más cercanas (sobre la superficie) a cada nodo semilla: un campo `GEODESIC_REGION` y un SubModelPart por semilla.
+- **FVM face quality** escribe la no ortogonalidad, la asimetría de cara y la razón de volúmenes entre vecinos de cada elemento de volumen como campos para colorear. El MCP `mesh_quality` informa lo mismo en `fvm`, con las peores celdas.
+- Advanced ▸ **Mesh analysis** ▸ **Shortest surface path** dibuja el camino más corto entre dos ids de nodo y compara su longitud con la línea recta. **Across faces** se acerca más a la geodésica real que seguir las aristas. El MCP `mesh_geodesic_path` puede además muestrear un campo a lo largo de un camino por aristas.
+- **Find minima, maxima and saddles** (mismo panel) selecciona los nodos donde un campo nodal tiene un extremo local o un punto de silla entre sus vecinos. Las sillas solo se informan en nodos interiores. MCP: `mesh_critical_points`.
+
 ### Propiedades de masa
 
 Advanced ▸ **Mesh analysis** ▸ **Mass properties** informa del volumen (o área), la masa, el centro de masas, el tensor de inercia y los momentos y ejes principales, para toda la malla y cada SubModelPart. Integra las celdas de volumen; si no hay, lee una superficie cerrada como un cuerpo, o una lámina si das un espesor. La densidad es la que escribas; si no, el `DENSITY` de las Properties de cada celda cuando todas lo tienen; si no, 1 (la masa es entonces el volumen). Las unidades son las de la malla y la densidad. MCP: `mesh_mass_properties`.

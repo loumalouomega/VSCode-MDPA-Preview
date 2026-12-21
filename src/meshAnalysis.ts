@@ -58,11 +58,12 @@ import {
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
+import { geodesicPath, describeGeodesicPath, criticalPoints, describeCriticalPoints, type GeodesicPathParams, type GeodesicPathReport, type CriticalPointsParams, type CriticalPointsReport } from "./parser/surfaceAnalysis";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
-  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "recoverFlux", "tensorInvariants",
+  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "geodesicPath", "criticalPoints", "recoverFlux", "tensorInvariants",
   "sectionResultant", "linearizeStress", "loadCombine",
 ]);
 
@@ -71,6 +72,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   path?: string; faceSamples?: number;
   /** checkTetrahedra kind: a volume under this fraction of the longest edge cubed counts as zero. */
   zeroVolumeFactor?: number;
+  /** geodesicPath kind: the two node ids and the method (`variable` names a field for criticalPoints). */
+  from?: number; to?: number; method?: "dijkstra" | "heat_trace";
   /** massProperties kind: density of every cell, and the shell thickness. */
   density?: number; thickness?: number;
   /** Intersections kind: keep at most this many facet pairs (counts still cover all). `path` names an optional SECOND surface. */
@@ -145,6 +148,8 @@ export async function runMeshAnalysis(
     periodicRunner?: (model: MdpaModel, params: PeriodicOptions, opts?: { signal?: AbortSignal }) => ReturnType<typeof periodicNodes>;
     featureEdgesRunner?: (model: MdpaModel, params: FeatureEdgeOptions, opts?: { signal?: AbortSignal }) => ReturnType<typeof featureEdges>;
     intersectionsRunner?: (model: MdpaModel, params: IntersectionOptions, opts?: { signal?: AbortSignal }) => ReturnType<typeof findIntersectionsReport>;
+    geodesicRunner?: (model: MdpaModel, params: GeodesicPathParams, opts?: { signal?: AbortSignal }) => Promise<GeodesicPathReport>;
+    criticalRunner?: (model: MdpaModel, params: CriticalPointsParams, opts?: { signal?: AbortSignal }) => Promise<CriticalPointsReport>;
     massPropertiesRunner?: (model: MdpaModel, params: MassPropertiesParams, opts?: { signal?: AbortSignal }) => ReturnType<typeof massPropertiesReport>;
     checkTetrahedraRunner?: (model: MdpaModel, params: { zeroVolumeFactor?: number }, opts?: { signal?: AbortSignal }) => ReturnType<typeof checkTetrahedraReport>;
     flowBalanceRunner?: (model: MdpaModel, spec: FlowBalanceSpec, opts?: { signal?: AbortSignal }) => Promise<FlowBalance>;
@@ -196,6 +201,18 @@ export async function runMeshAnalysis(
       const params = { density: msg.density, thickness: msg.thickness };
       const report = await (opts.massPropertiesRunner ?? massPropertiesReport)(model, params, signal);
       return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeMassProperties(report) };
+    }
+    if (kind === "geodesicPath") {
+      const params = { from: Number(msg.from), to: Number(msg.to), method: msg.method };
+      const report = await (opts.geodesicRunner ?? geodesicPath)(model, params, signal);
+      const lines: number[] = [];
+      for (let i = 0; i + 1 < report.points.length; i++) lines.push(2, i, i + 1);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeGeodesicPath(report), edges: { points: report.points.flat(), lines } };
+    }
+    if (kind === "criticalPoints") {
+      const report = await (opts.criticalRunner ?? (async (m, p) => criticalPoints(m, p)))(model, { variable: msg.variable ?? "" }, signal);
+      const selection = { name: `Critical points of ${report.variable}`, nodes: report.points.map((p) => p.nodeId), kinds: {} };
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeCriticalPoints(report), selection: report.points.length ? selection : undefined };
     }
     if (kind === "periodicNodes") {
       const params: PeriodicOptions = {

@@ -14,6 +14,7 @@ import type { WatertightReport } from "./parser/watertight";
 import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import type { FeatureEdgeOptions, PeriodicOptions } from "./parser/analysisOps";
+import type { GeodesicPathReport, CriticalPointsReport } from "./parser/surfaceAnalysis";
 import type { checkTetrahedraReport, massPropertiesReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
@@ -132,6 +133,12 @@ export const runMassPropertiesInWorker = (
   opts?: RunOpts
 ): Promise<Awaited<ReturnType<typeof massPropertiesReport>>> =>
   runInAnalysisWorker("massProperties", model, params, opts) as Promise<Awaited<ReturnType<typeof massPropertiesReport>>>;
+
+export const runGeodesicPathInWorker = (model: MdpaModel, params: AnalysisParams["geodesicPath"], opts?: RunOpts): Promise<GeodesicPathReport> =>
+  runInAnalysisWorker("geodesicPath", model, params, opts) as Promise<GeodesicPathReport>;
+
+export const runCriticalPointsInWorker = (model: MdpaModel, params: AnalysisParams["criticalPoints"], opts?: RunOpts): Promise<CriticalPointsReport> =>
+  runInAnalysisWorker("criticalPoints", model, params, opts) as Promise<CriticalPointsReport>;
 
 export const runRecoverFluxInWorker = (model: MdpaModel, params: RecoverFluxParams, opts?: RunOpts): Promise<RecoveredFlux> =>
   runInAnalysisWorker("recoverFlux", model, params, opts) as Promise<RecoveredFlux>;

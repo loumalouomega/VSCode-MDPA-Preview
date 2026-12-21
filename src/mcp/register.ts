@@ -27,6 +27,8 @@ import {
   meshIntersections,
   meshCheckTetrahedra,
   meshMassProperties,
+  meshGeodesicPath,
+  meshCriticalPoints,
   meshContactPairs,
   meshMeasure,
   meshSymmetryPlane,
@@ -149,6 +151,8 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"denoiseSurface","normalIterations?":5,"vertexIterations?":10,"sigmaSpatial?":..,"sigmaNormal?":0.35,"fixBoundary?":true,"guardFoldover?":true} — meshio++ >= 21.0.0 feature-preserving bilateral denoising of a SURFACE (no volume cells); coordinates only, ids/fields/parts unchanged, newly inverted cells are reported.
 - {"op":"deformFfd","moves":[[1,0,0,0,0,0.1]],"grid?":[2,2,2],"degrees?":[1,1,1],"part?":"Wing","onInversion?":"warn"|"refuse"} — free-form lattice morph (meshio++ >= 21.0.0): the lattice spans the bounding box of the mesh (or of the SubModelPart, whose nodes alone move); each move row is [i,j,k,dx,dy,dz] with 0-based control-point indices. Coordinates only; inverted cells are reported, or refused.
 - {"op":"deformRbf","movedParts?":[["Flap",0,0,0.05]],"fixedParts?":["Inlet"],"controls?":[[x,y,z,dx,dy,dz]],"kernel?":"tps"|"wendland_c2","radius?":..,"regularization?":..,"onInversion?":"warn"|"refuse"} — radial-basis-function morph: nodes of moved parts and the free control points drive every node, fixed parts stay exactly put (they win over a moved part). At least one of movedParts/controls; wendland_c2 needs a radius.
+- {"op":"geodesicVoronoi","seeds":[1,250],"createParts?":true,"output?":"GEODESIC_REGION","prefix?":"Voronoi"} — splits a linear triangle surface into the regions nearest each seed NODE along the surface: a Nodal region number (1 = first seed) and one SubModelPart per region.
+- {"op":"fvmQuality"} — Elemental FVM_NON_ORTHOGONALITY (degrees), FVM_SKEWNESS and FVM_VOLUME_RATIO of the volume Elements (meshio++ >= 21.0.0 attachFvmQuality).
 - {"op":"smoothField","variable":"PRESSURE","length":0.1,"output?":"PRESSURE_SMOOTH","tolerance?":..,"maxIterations?":..} — meshio++ >= 21.0.0 mesh-aware smoothing of a Nodal field (scalar or vector) on a surface or line mesh (volume cells are refused) over a length in mesh units; geometry unchanged; the field must have a value at every node.
 - {"op":"subdivideSurface","scheme?":"loop|catmull_clark","levels?":1,"creaseAngle?":..,"preserveBoundary?":true} — meshio++ >= 21.0.0 subdivision of a surface (loop: triangles; catmull_clark: polygons to quads); new ids, SubModelPart node lists include the new nodes, cell fields copied from parents.
 - {"op":"mergePartitions","paths":["Fluid_1.mdpa","Fluid_2.mdpa"]} — reassembles the other ranks of a distributed run into the open mesh by GLOBAL ids: interface nodes and ghost cells are kept once (the owner's field values win), SubModelParts, Properties and constraints are united; pieces whose ids disagree are refused and nothing is changed.
@@ -532,6 +536,37 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshMassProperties)
+  );
+
+  server.registerTool(
+    "mesh_geodesic_path",
+    {
+      description:
+        "Shortest path ALONG the surface between two nodes (meshio++ >= 21.0.0 shortestPath): its length, the straight-line distance, the polyline points and the arc length at each. `dijkstra` (default) follows mesh edges and also returns node ids (and, with `variable`, the Nodal field sampled along them); `heat_trace` crosses faces and is closer to the true geodesic. A solid is measured on its boundary skin. Read-only.",
+      inputSchema: {
+        path: meshPath,
+        from: z.number().int().positive().describe("Start node id"),
+        to: z.number().int().positive().describe("End node id"),
+        method: z.enum(["dijkstra", "heat_trace"]).optional(),
+        variable: z.string().optional().describe("Nodal field to sample along a dijkstra path"),
+      },
+    },
+    runCancellable(meshGeodesicPath)
+  );
+
+  server.registerTool(
+    "mesh_critical_points",
+    {
+      description:
+        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude or `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). Read-only.",
+      inputSchema: {
+        path: meshPath,
+        variable: z.string().describe("Nodal field"),
+        component: z.number().int().nonnegative().optional().describe("Vector component (default magnitude)"),
+        limit: z.number().int().positive().optional(),
+      },
+    },
+    runCancellable(meshCriticalPoints)
   );
 
   server.registerTool(

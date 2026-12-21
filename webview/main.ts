@@ -2925,7 +2925,7 @@ function handleHostMessage(event: MessageEvent): void {
 
     case "meshAnalysisResult": {
       const r = msg as { kind?: string; seq?: number; cancelled?: boolean; edges?: { points: number[]; lines: number[] }; selection?: Record<string, unknown> };
-      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra","massProperties"].includes(r.kind ?? "")) {
+      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra","massProperties","geodesicPath","criticalPoints"].includes(r.kind ?? "")) {
         // A cancelled or superseded worker run must not overwrite the current report.
         if (isStaleAnalysisReply(r)) break;
         showAnalysisResult(msg);
@@ -2937,7 +2937,7 @@ function handleHostMessage(event: MessageEvent): void {
           render();
         }
         // The facets that take part in an intersection, as a named selection set (Selection panel).
-        if (r.kind === "intersections" && r.selection) applySelectionSeed(r.selection);
+        if ((r.kind === "intersections" || r.kind === "criticalPoints") && r.selection) applySelectionSeed(r.selection);
       }
 
       if (r.kind === "watertight") applyWatertightResult(msg as Parameters<typeof applyWatertightResult>[0]);
