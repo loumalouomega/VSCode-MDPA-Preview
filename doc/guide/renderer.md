@@ -34,7 +34,6 @@ A fallback affects that preview only. Nothing is written back to the setting.
 
 Everything the preview offers works with either renderer: layers, opacity, wireframe and edges, fields and their overlays, glyphs, smooth shading, light modes, node/cell labels across split views, clipping and its 3D plane handle, volume/slice/iso rendering for regular lattices, picking, measuring, selection, screenshots and recordings. The differences are in how some things look:
 
-- **Orientation cube.** The cube is VTK's annotated cube, with its face labels drawn as 3D text rather than textures.
 - **Grid axes.** VTK's cube axes label one set of edges on the outer silhouette, with text sized in screen units.
 - **Scalar bar.** VTK's scalar bar lays out its labels and title differently from vtk.js's.
 - **Picking near edges.** VTK-wasm first picks the exact cell under the pointer and falls back to vtk.js's tolerance only when that misses. A click squarely on a surface therefore always resolves the cell you see, while a click just off an edge or a line is still forgiving.

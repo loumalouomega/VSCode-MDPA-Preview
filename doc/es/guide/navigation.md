@@ -8,7 +8,7 @@ Toda vista previa porta ayudas de navegación siempre activas, más exportación
 
 ## Cubo de orientación y flechas de ejes
 
-Un cubo etiquetado siempre visible se sienta en la esquina **superior izquierda** (RIGHT / LEFT / TOP / BOTTOM / FRONT / BACK) y sigue a la cámara al orbitar. Prominentes flechas de ejes **X (rojo)**, **Y (verde)** y **Z (azul)** con etiquetas de letra irradian desde él. **Haga clic en una cara del cubo** para ajustar la cámara a esa dirección de eje canónica. Los colores de las etiquetas se adaptan al tema de escena claro / oscuro.
+El cubo de la esquina superior izquierda sigue la vista activa. Pulsa una cara, una arista biselada o una esquina para elegir una de las 26 vistas. Los triángulos giran la vista 45° y las flechas curvas la rotan 90° sobre su eje. El cubo pequeño elige la vista isométrica y el círculo muestra el lado opuesto. Pulsa el extremo de un eje para mirar en la dirección X (rojo), Y (verde) o Z (azul).
 
 ## Controles de navegación
 

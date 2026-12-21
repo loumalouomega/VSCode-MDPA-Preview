@@ -79,7 +79,7 @@ import { decodeRegionCells } from "../../../src/parser/render/hardwareSelection"
 import { ctfFromPoints } from "./colorTransfer";
 import { setupScalarBar } from "./scalarBar";
 import { setupGridAxes } from "./gridAxes";
-import { setupOrientationCube } from "./orientationCube";
+import { ViewMarker } from "../orientationMarker";
 
 class VtkJsCamera implements RCamera {
   constructor(readonly camera: any) {}
@@ -579,6 +579,8 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
   // The canvas is created synchronously by grw.setContainer().
   const canvas = opts.container.querySelector("canvas") as HTMLCanvasElement;
 
+  let marker: ViewMarker | undefined;
+  let markerSubscription: { unsubscribe(): void } | undefined;
   const propRegistry = new WeakMap<object, VtkJsProp>();
   const views = new Map<any, VtkJsView>();
   const forget = (v: VtkJsView): void => {
@@ -751,15 +753,19 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
     },
     setInteractionMode: setMode,
     setNavPreset,
-    createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker {
-      // vtk.js's widget follows the poked renderer itself, so `getView` is not needed here.
-      void getView;
-      return setupOrientationCube(renderWindow, grw.getInteractor(), canvas, onSnap, theme);
+    createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3, up?: Vec3) => void, theme: string): OrientationMarker {
+      markerSubscription?.unsubscribe();
+      marker?.dispose();
+      marker = new ViewMarker(canvas, getView, onSnap);
+      // The interactor also renders directly while dragging and zooming.
+      markerSubscription = grw.getInteractor().onRenderEvent(marker.sync);
+      return marker;
     },
     resize(): void {
       grw.resize();
     },
     render(): void {
+      marker?.sync();
       renderWindow.render();
     },
     captureFrame(ctx, width, height, background): void {
@@ -771,6 +777,7 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
         if (background) backgrounds.forEach(([r]) => r.setBackground(...background));
         renderWindow.render();
         ctx.drawImage(canvas, 0, 0);
+        marker?.capture(ctx, width, height);
       } finally {
         backgrounds.forEach(([r, bg]) => r.setBackground(...bg));
         apiRW.setSize(...size);
@@ -779,9 +786,11 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
     },
     async captureImage(): Promise<string> {
       renderWindow.render();
-      return canvas.toDataURL("image/png");
+      return marker?.image() ?? canvas.toDataURL("image/png");
     },
     dispose(): void {
+      markerSubscription?.unsubscribe();
+      marker?.dispose();
       grw.delete();
     },
   };

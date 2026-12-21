@@ -272,8 +272,8 @@ export interface RenderBackend {
   pokedView(): RView | undefined;
   setInteractionMode(mode: "rotate" | "pan"): void;
   setNavPreset?(preset: "default" | "fusion" | "touchpad"): void;
-  /** Top-left orientation cube; `onSnap` receives the clicked face's normal. */
-  createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker;
+  /** Top-left orientation cube; `onSnap` receives the chosen direction and optional roll up vector. */
+  createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3, up?: Vec3) => void, theme: string): OrientationMarker;
   resize(): void;
   render(): void;
   /** Synchronous render/copy transaction; restores dimensions and background before returning. */
