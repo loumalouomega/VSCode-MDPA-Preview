@@ -36,7 +36,7 @@ npm run build:tests && node --test out/test/mdpaParser.test.js
 | `src/mdpaEditorProvider.ts` | Editor personalizado para `.mdpa`: analiza el documento, aloja la webview |
 | `src/vtkEditorProvider.ts` | Editor personalizado para `.vtk`: descubre archivos hermanos, gestiona la línea temporal, fusiona subpartes |
 | `src/parser/` | `mdpaParser`, `vtkLegacyParser` (VTK ASCII → `MdpaModel`), `vtkFileGroup` (gramática de nombres → árbol de línea temporal), `geometryMap`, `meshQuality`, `isoSurface`, `types` |
-| `webview/` | `main.ts` (escena VTK), `meshBuilder.ts`, `outline.ts`, `timeline.ts` (barra de reproducción VTK), `qualityPanel.ts`, `fieldPanel.ts`, `fieldData.ts`, `fieldRender.ts`, `quiver.ts`, `colormaps.ts`, `orientationCube.ts` (cubo + flechas de eje), `navControls.ts` (panel órbita/desplazar/zoom/encuadrar/centrar), `gridAxes.ts`, `style.css` |
+| `webview/` | `main.ts` (escena VTK), `meshBuilder.ts`, `outline.ts`, `timeline.ts` (barra de reproducción VTK), `qualityPanel.ts`, `fieldPanel.ts`, `fieldData.ts`, `fieldRender.ts`, `quiver.ts`, `colormaps.ts`, `render/navigationCube.ts` (cubo + flechas de eje), `navControls.ts` (panel órbita/desplazar/zoom/encuadrar/centrar), `gridAxes.ts`, `style.css` |
 | `syntaxes/` | Gramática TextMate para resaltado |
 
 La tabla de nombres de tipo Kratos → tipo de celda VTK refleja el núcleo `kratos/input_output/vtk_definition.cpp` y `kratos/sources/kratos_application.cpp`.

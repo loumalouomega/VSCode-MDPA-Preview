@@ -1,3 +1,4 @@
+import { ViewMarker } from "../orientationMarker";
 import { validateRenderCapture } from "../captureLimits";
 // The VTK-wasm implementation of the renderer boundary (webview/render/backend.ts),
 // roadmap item 12. Default renderer (`kratos.preview.renderer: "vtkwasm"`), with
@@ -27,8 +28,7 @@ import { validateRenderCapture } from "../captureLimits";
 //
 // What vtk.js provided and the C++ build does not is rebuilt in JS on top:
 // the mouse camera control (cameraMath.ts transcribes vtk.js's manipulators),
-// the orientation-marker widget (a layer-1 renderer plus a JS ray-cube hit
-// test), and the beam cylinder along +X (glyphSources.ts).
+// the shared orientation marker (orientationMarker.ts), and the beam cylinder along +X (glyphSources.ts).
 
 import type { PaneViewport } from "../../../src/parser/paneLayout";
 import type { ScalarBarOrientation } from "../../../src/parser/paneView";
@@ -41,12 +41,10 @@ import { VTK_WASM_BOOL_PARAM_METHODS } from "../../../src/parser/render/vtkWasmA
 import {
   WheelNormalizer,
   clippingRangeForBounds,
-  cubeFaceHit,
   resetCameraToBounds,
   scrollZoom,
   trackballPan,
   trackballRotate,
-  viewRay,
   zoomDrag,
   zoomDragScale,
   type CameraLens,
@@ -890,18 +888,6 @@ class WasmView implements RView {
   }
 }
 
-// --- Orientation marker -------------------------------------------------------------
-
-// Face colours and axis colours shared with the vtk.js backend's cube.
-const FACE_RGB: RGB = [0x85 / 255, 0xb5 / 255, 0xda / 255];
-const AXIS_RGB: RGB[] = [
-  [255 / 255, 54 / 255, 83 / 255],
-  [138 / 255, 219 / 255, 0],
-  [44 / 255, 143 / 255, 255 / 255],
-];
-/** Marker camera distance: a 30-degree cone that holds the cube and the 1.15-long arrows. */
-const MARKER_DISTANCE = 5.0;
-
 // --- The backend ----------------------------------------------------------------------
 
 export interface VtkWasmBackendOptions {
@@ -1034,7 +1020,6 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     canvas.width = w;
     canvas.height = h;
     vtk.call(rw, "SetSize", w, h);
-    marker?.place();
     if (sizedOnce) renderNow();
     sizedOnce = true;
   };
@@ -1064,7 +1049,7 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   };
 
   // --- Rendering ------------------------------------------------------------
-  let marker: MarkerImpl | undefined;
+  let marker: ViewMarker | undefined;
   let asyncRenderPending = false;
   const renderNow = (): void => {
     if (disposed) return;
@@ -1222,129 +1207,6 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onContextMenu);
 
-  // --- Orientation marker ------------------------------------------------------
-  interface MarkerImpl extends OrientationMarker {
-    sync(): void;
-    place(): void;
-    dispose(): void;
-  }
-  const createMarker = (getView: () => RView, onSnap: (n: Vec3) => void, theme: string): MarkerImpl => {
-    const ren = vtk.create("vtkRenderer");
-    const camId = vtk.create("vtkCamera");
-    const cam = new WasmCamera(vtk, camId);
-    vtk.call(ren, "SetActiveCamera", vtk.ref(camId));
-    vtk.call(ren, "SetLayer", 1);
-    vtk.call(ren, "SetInteractive", 0);
-    vtk.call(rw, "AddRenderer", vtk.ref(ren));
-
-    const cube = vtk.create("vtkAnnotatedCubeActor");
-    const faces: [string, string][] = [
-      ["SetXPlusFaceText", "RIGHT"],
-      ["SetXMinusFaceText", "LEFT"],
-      ["SetYPlusFaceText", "TOP"],
-      ["SetYMinusFaceText", "BOTTOM"],
-      ["SetZPlusFaceText", "FRONT"],
-      ["SetZMinusFaceText", "BACK"],
-    ];
-    for (const [m, t] of faces) vtk.call(cube, m, t);
-    // vtkVectorText glyphs are ~1 unit tall and wide per character, so
-    // "BOTTOM" fits a unit face at about a sixth of the default scale.
-    vtk.call(cube, "SetFaceTextScale", 0.12);
-    // The C++ actor lays the Z faces' text along Y; turned to read left to
-    // right with +Y up, as the vtk.js cube's textures do.
-    vtk.call(cube, "SetZFaceTextRotation", 90);
-    vtk.call(cube, "SetTextEdgesVisibility", false);
-    vtk.call(cube, "SetPickable", false);
-    const cubeProp = vtk.child(cube, "GetCubeProperty");
-    vtk.call(cubeProp, "SetColor", ...FACE_RGB);
-    vtk.call(cubeProp, "SetAmbient", 1);
-    vtk.call(cubeProp, "SetDiffuse", 0);
-    const faceProps = ["XPlus", "XMinus", "YPlus", "YMinus", "ZPlus", "ZMinus"].map((f) => vtk.child(cube, `Get${f}FaceProperty`));
-    for (const fp of faceProps) {
-      vtk.call(fp, "SetColor", 1, 1, 1);
-      vtk.call(fp, "SetAmbient", 1);
-      vtk.call(fp, "SetDiffuse", 0);
-    }
-    vtk.call(ren, "AddActor", vtk.ref(cube));
-
-    const axes = vtk.create("vtkAxesActor");
-    vtk.call(axes, "SetTotalLength", 1.15, 1.15, 1.15);
-    vtk.call(axes, "SetShaftTypeToCylinder");
-    vtk.call(axes, "SetXAxisLabelText", "");
-    vtk.call(axes, "SetYAxisLabelText", "");
-    vtk.call(axes, "SetZAxisLabelText", "");
-    vtk.call(axes, "SetPickable", false);
-    const axisProps: number[] = [];
-    ["X", "Y", "Z"].forEach((a, i) => {
-      for (const part of ["Shaft", "Tip"]) {
-        const p = vtk.child(axes, `Get${a}Axis${part}Property`);
-        vtk.call(p, "SetColor", ...AXIS_RGB[i]);
-        axisProps.push(p);
-      }
-    });
-    vtk.call(ren, "AddActor", vtk.ref(axes));
-
-    let vp: [number, number, number, number] = [0, 0.85, 0.15, 1];
-    const place = (): void => {
-      // vtk.js widget: 15% of the smaller canvas dimension, clamped to 80..160 canvas px, top-left.
-      const w = canvas.width;
-      const h = canvas.height;
-      const s = Math.min(160, Math.max(80, 0.15 * Math.min(w, h)));
-      vp = [0, Math.max(0, 1 - s / h), Math.min(1, s / w), 1];
-      vtk.call(ren, "SetViewport", ...vp);
-    };
-    const sync = (): void => {
-      // The marker is created before the first pane (as with vtk.js), so the
-      // focused view may not exist yet; it follows on the next render.
-      let v: WasmView | undefined;
-      try {
-        v = getView() as WasmView | undefined;
-      } catch {
-        return;
-      }
-      if (!v) return;
-      const dop = v.camera.getDirectionOfProjection();
-      const up = v.camera.getViewUp();
-      cam.setPose({ focalPoint: [0, 0, 0], position: [-dop[0] * MARKER_DISTANCE, -dop[1] * MARKER_DISTANCE, -dop[2] * MARKER_DISTANCE], viewUp: up });
-      vtk.call(ren, "ResetCameraClippingRange");
-    };
-    const onDown = (e: PointerEvent): void => {
-      const r = cssRect();
-      if (r.width <= 0 || r.height <= 0) return;
-      const [x, y] = displayPos(e);
-      const nx = x / r.width;
-      const ny = y / r.height;
-      if (nx < vp[0] || nx > vp[2] || ny < vp[1] || ny > vp[3]) return;
-      // Like the vtk.js widget: a click on the marker never starts a camera drag.
-      e.stopImmediatePropagation();
-      sync();
-      const ndc: [number, number] = [((nx - vp[0]) / (vp[2] - vp[0])) * 2 - 1, ((ny - vp[1]) / (vp[3] - vp[1])) * 2 - 1];
-      const aspect = ((vp[2] - vp[0]) * r.width) / ((vp[3] - vp[1]) * r.height);
-      const ray = viewRay(cam.pose(), { parallelProjection: false, parallelScale: 1, viewAngle: 30, clippingRange: [0.1, 100] }, aspect, ndc);
-      const normal = cubeFaceHit(ray.origin, ray.dir, 0.5);
-      if (normal) onSnap(normal);
-    };
-    canvas.addEventListener("pointerdown", onDown, true);
-    cam.setViewAngle(30);
-    place();
-    sync();
-    return {
-      sync,
-      place,
-      updateTheme(t: string): void {
-        // The marker carries no theme-dependent labels (the faces are always
-        // white on blue); re-render so a theme switch is reflected at once.
-        void t;
-        renderNow();
-      },
-      dispose(): void {
-        canvas.removeEventListener("pointerdown", onDown, true);
-        vtk.call(rw, "RemoveRenderer", vtk.ref(ren));
-        for (const id of [...faceProps, ...axisProps, cubeProp, axes, cube, camId, ren]) vtk.free(id);
-      },
-    };
-  };
-
   resize();
 
   const backend: RenderBackend = {
@@ -1429,9 +1291,9 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     setNavPreset(p: "default" | "fusion" | "touchpad"): void {
       navPreset = p;
     },
-    createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3) => void, theme: string): OrientationMarker {
+    createOrientationMarker(getView: () => RView, onSnap: (normal: Vec3, up?: Vec3) => void, theme: string): OrientationMarker {
       marker?.dispose();
-      marker = createMarker(getView, onSnap, theme);
+      marker = new ViewMarker(canvas, getView, onSnap);
       return marker;
     },
     resize,
@@ -1445,7 +1307,6 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
       try {
         canvas.width = width; canvas.height = height;
         vtk.call(rw, "SetSize", width, height);
-        marker?.place();
         if (background) for (const { v } of backgrounds) {
           v.setBackground(background[0], background[1], background[2]);
           vtk.call(v.ren, "SetBackgroundAlpha", background[3]);
@@ -1454,6 +1315,7 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
         const errors = vtk.drainErrors();
         if (errors.length) throw new Error(`Capture failed: ${errors.join("; ")}`);
         ctx.drawImage(canvas, 0, 0);
+        marker?.capture(ctx, width, height);
       } finally {
         for (const { v, rgb, alpha } of backgrounds) {
           v.setBackground(...rgb);
@@ -1461,14 +1323,13 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
         }
         canvas.width = size[0]; canvas.height = size[1];
         vtk.call(rw, "SetSize", ...size);
-        marker?.place();
         renderNow();
       }
     },
     async captureImage(): Promise<string> {
       renderNow();
       // Same task as the draw: the drawing buffer is not preserved (G0.7).
-      return canvas.toDataURL("image/png");
+      return marker?.image() ?? canvas.toDataURL("image/png");
     },
     dispose(): void {
       if (disposed) return;
