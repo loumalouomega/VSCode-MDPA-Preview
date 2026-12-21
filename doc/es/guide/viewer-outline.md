@@ -2,6 +2,14 @@
 
 > Esta página es una traducción al español de la [versión en inglés](/guide/viewer-outline).
 
+## Paneles y comandos
+
+Pulsa **Use panel tabs** para cambiar de sección con los iconos laterales. Puedes abrir varias secciones a la vez. Pulsa de nuevo un icono resaltado para cerrar esa sección. Si falta espacio, se ocultan primero las secciones más antiguas. La última permanece visible. La chincheta da prioridad al panel fijado siempre que quepan ambos. Haz doble clic en el separador para ajustar el ancho automáticamente. **Stack panels** recupera la disposición anterior. En KKSS la cinta está activa de forma predeterminada. En VS Code es opcional. Con la cinta activa, usa la lupa para buscar comandos, marcar favoritos y organizar los grupos.
+
+El cubo representa elementos, el triángulo indica condiciones y el símbolo combinado identifica grupos con ambos tipos. Los puntos representan nodos, la curva indica geometrías y la carpeta señala un grupo vacío. El recuento incluye los subgrupos.
+
+Filtra por nombre o tipo sin cambiar la visibilidad. Pulsa el icono para aislar una capa y vuelve a pulsarlo para restaurar la vista. **Save visibility** guarda una vista que puedes recuperar con **Recall** hasta que se reconstruya la escena.
+
 ## Cómo se dibuja la malla
 
 El visor construye **una capa por bloque de entidades** y una por SubModelPart:

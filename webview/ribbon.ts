@@ -5,6 +5,7 @@
 // save); `setState` is silent so restoring a document never echoes a write.
 
 import { TOOLBAR_ICONS } from "../src/toolbarIcons";
+import { ribbonTools } from "./ribbonTools";
 import { UI_GLYPHS, glyph, type UiGlyphId } from "../src/uiGlyphs";
 import {
   DEFAULT_RIBBON_TAB,
@@ -70,8 +71,16 @@ export function setupRibbon(host: RibbonHost): RibbonHandle {
     `<button type="button" class="ribbon-tool" data-ribbon-tool="compact" aria-pressed="false" title="Icons only">${glyph("grid3")}</button>` +
     `<button type="button" class="ribbon-tool" data-ribbon-tool="hidden" aria-pressed="false" title="Show or hide the ribbon">${glyph("chevronDown")}</button>`;
 
+  const arrange = ribbonTools<RibbonItem>("mesh", RIBBON_TABS.map(tab => ({
+    name: tab, groups: RIBBON_GROUPS[tab].map(g => ({ name: g.label, items: g.items })),
+  })), item => item.action, item => {
+    host.dispatch(item.action);
+    refresh();
+    requestAnimationFrame(refresh);
+  }, () => false, renderBody);
+
   function renderBody(): void {
-    bodyEl.innerHTML = RIBBON_GROUPS[state.tab]
+    bodyEl.innerHTML = arrange(state.tab, RIBBON_GROUPS[state.tab], g => g.label)
       .map(
         (g) =>
           `<div class="ribbon-group" role="group" aria-label="${esc(g.label)}"><div class="ribbon-group-items">${g.items.map(itemHtml).join("")}</div><div class="ribbon-group-label">${esc(g.label)}</div></div>`,

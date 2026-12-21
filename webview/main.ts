@@ -1,3 +1,5 @@
+import { shapes, partKind } from "./outlineKinds";
+import { setupPanelNavigation } from "./panelNavigation";
 import { initAnalysisTools, isStaleAnalysisReply, requestAnalysis, showAnalysisResult } from "./analysisTools";
 // The renderer is reached ONLY through webview/render/backend.ts (roadmap
 // item 12); vtk.js itself lives under webview/render/vtkjs/.
@@ -15,7 +17,7 @@ import type { GridAxes, OrientationMarker, PropStyle, RGeometry, RPlane, RProp, 
 import { createVtkJsBackend } from "./render/vtkjs/backend";
 import { createVtkWasmBackend } from "./render/vtkwasm/backend";
 import { fallbackMessage, RendererFallbackReason } from "../src/parser/render/rendererSelect";
-import { snapCamera } from "./render/cameraOps";
+import { animateSnapCamera, snapCamera } from "./render/cameraOps";
 import { initCommandLine } from "./commandLine";
 import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/commandSpec";
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
@@ -956,6 +958,8 @@ function render(): void {
 
 // --- Orientation cube + grid --------------------------------------------
 let orientationCube!: OrientationMarker;
+/** Stops a running cube-driven camera ease (any new pointer or wheel input cancels it). */
+let cancelCubeAnimation: () => void = () => {};
 
 /** The orientation cube and pane 0, once a backend exists. */
 function initScene(): void {
@@ -963,12 +967,8 @@ function initScene(): void {
     focusedView,
     (normal, up) => {
       stopFollow();
-      if (up) {
-        focusedView().getActiveCamera().setViewUp(...up);
-        render();
-      } else {
-        snapCamera(focusedView(), normal, render);
-      }
+      cancelCubeAnimation();
+      cancelCubeAnimation = animateSnapCamera(focusedView(), normal, render, up);
     },
     document.body.dataset.theme ?? "auto"
   );
@@ -3129,6 +3129,7 @@ function isVolumeBlock(block: EntityBlock): boolean {
 function clearScene(): void {
   disposeVolume();
   for (const layer of layers.values()) detachLayerFromPanes(layer);
+  layerTools.reset();
   layers.clear();
   // The per-pane field/cut-cap overlays are not in `layers` — they belong to
   // the pane, so they have to be torn down with it.
@@ -3305,6 +3306,7 @@ function buildScene(resetCam = true): void {
     blockNodes.push({
       label: block.name + (block.vtkCellType === undefined ? " (?)" : ""),
       count: block.count,
+      kind: block.kind,
       layerId: created ? id : undefined,
       visible,
       color,
@@ -3384,6 +3386,7 @@ function buildScene(resetCam = true): void {
     }
   }
   outlineHandlers = {
+      onIsolate: id => layerTools.isolate(id),
       onToggle: (layerId, visible) => setLayerVisible(layerId, visible),
       onFocus: (layerId) => frameLayer(layerId),
       onAnalyze: path => plotPane.selectRegion(path),
@@ -3637,6 +3640,108 @@ function syncLiveOutlineState(nodes: OutlineNode[]): void {
   }
 }
 
+// Rebuild rows only. Filtering never toggles the underlying actors or changes
+// the full tree used by exports, selection and the flat outline option.
+function installLayerTools(container: HTMLElement, refresh: () => void) {
+  const bar = document.createElement("div");
+  bar.className = "layer-filter";
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Filter layers…";
+  search.setAttribute("aria-label", "Filter layers");
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", "Entity type");
+  select.add(new Option("All types", ""));
+  for (const kind of Object.keys(shapes)) select.add(new Option(kind, kind));
+  bar.append(search, select);
+  container.before(bar);
+  search.oninput = select.onchange = refresh;
+
+  // Keep the snapshot local to this document. Only change the master visibility
+  // of outline layers, leaving diagnostic actors and pane overrides intact.
+  type Snapshot = Map<string, boolean>;
+  let saved: Snapshot | undefined;
+  let previous: Snapshot | undefined;
+  let isolated: string | undefined;
+  const actions = document.createElement("div");
+  actions.className = "layer-actions";
+  container.before(actions);
+  function action(label: string, title: string, run: () => void) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = title;
+    button.onclick = run;
+    actions.append(button);
+    return button;
+  }
+  function snapshot() {
+    const state: Snapshot = new Map();
+    function visit(nodes: OutlineNode[]) {
+      for (const n of nodes) {
+        const layer = n.layerId && layers.get(n.layerId);
+        if (layer && n.layerId) state.set(n.layerId, layer.visible);
+        if (n.children) visit(n.children);
+      }
+    }
+    visit(outlineRoots);
+    return state;
+  }
+  function apply(state: Snapshot) {
+    for (const [id, visible] of state) {
+      if (layers.get(id)?.visible !== visible) setLayerVisible(id, visible, true);
+    }
+    refreshCutCaps();
+    refresh();
+    render();
+  }
+  function restore(state?: Snapshot) {
+    isolated = previous = undefined;
+    undo.hidden = true;
+    if (state) apply(state);
+  }
+  action("Save visibility", "Remember visible layers for this session", () => {
+    saved = snapshot();
+    recall.disabled = false;
+  });
+  const recall = action("Recall", "Apply saved layer visibility", () => restore(saved));
+  recall.disabled = true;
+  const undo = action("Restore", "End isolation and restore visibility", () => restore(previous));
+  undo.hidden = true;
+  function isolate(id: string) {
+    if (id === isolated) return restore(previous);
+    const state = snapshot();
+    if (!state.has(id)) return;
+    previous ??= new Map(state);
+    isolated = id;
+    undo.hidden = false;
+    for (const key of state.keys()) state.set(key, key === id);
+    apply(state);
+  }
+  function reset() {
+    isolated = previous = saved = undefined;
+    undo.hidden = recall.disabled = true;
+  }
+  function filtered(roots: OutlineNode[]) {
+    const query = search.value.trim().toLowerCase();
+    if (!query && !select.value) return roots;
+    function filter(nodes: OutlineNode[]): OutlineNode[] {
+      const result: OutlineNode[] = [];
+      for (const node of nodes) {
+        const children = node.children && filter(node.children);
+        const matches = !node.section && (!select.value || node.kind === select.value) &&
+          (node.exportPath || node.label).toLowerCase().includes(query);
+        if (matches || children?.length) result.push({ ...node, children });
+      }
+      return result;
+    }
+    return filter(roots);
+  }
+  return { filtered, isolate, reset };
+}
+
+const layerTools = installLayerTools(outlineEl, renderOutlineFromState);
+
 function renderOutlineFromState(): void {
   if (!outlineHandlers) return;
   syncLiveOutlineState(outlineRoots);
@@ -3647,7 +3752,9 @@ function renderOutlineFromState(): void {
           : r
       )
     : outlineRoots;
-  renderOutline(outlineEl, roots, outlineHandlers, outlineExportUI);
+  const visible = layerTools.filtered(roots);
+  renderOutline(outlineEl, visible, outlineHandlers, outlineExportUI);
+  if (!visible.length && roots.length) outlineEl.textContent = "No matching layers";
 }
 
 function setOutlineView(next: OutlineViewSettings, persist: boolean): void {
@@ -3766,9 +3873,11 @@ function buildPartLayer(
       buildPartLayer(child, elementById, conditionById, geometryById, nextColor, opts)
     ),
   };
+  node.summary = subModelPartCounts(part);
+  node.kind = partKind(node.summary);
   if (!opts?.plain) {
     node.exportPath = part.path;
-    node.counts = subModelPartCounts(part);
+    node.counts = node.summary;
     attachMeasure(node.counts, part.path);
   }
   return node;
@@ -3864,7 +3973,7 @@ function buildLayerGeometry(layer: Layer): boolean {
 }
 
 // --- Interaction --------------------------------------------------------
-function setLayerVisible(layerId: string, visible: boolean): void {
+function setLayerVisible(layerId: string, visible: boolean, batch = false): void {
   const layer = layers.get(layerId);
   if (!layer) return;
   if (visible && !layer.built) {
@@ -3872,6 +3981,7 @@ function setLayerVisible(layerId: string, visible: boolean): void {
   }
   layer.visible = visible;
   applyLayerVisibility(layer);
+  if (batch) return;
   if (layerId.startsWith("smp:")) refreshCutCaps();
   render();
 }
@@ -4149,7 +4259,7 @@ function applyTheme(name: string): void {
       `.outline-swatch[data-layer-id="${CSS.escape(id)}"]`
     );
     if (swatch) {
-      swatch.style.background =
+      swatch.style[swatch.classList.contains("entity-shape") ? "color" : "background"] =
         `rgb(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)})`;
     }
   }
@@ -5257,7 +5367,8 @@ function countParts(parts: SubModelPart[]): number {
 
 // --- Sidebar ------------------------------------------------------------
 initSidebarSections();
-initSidebarResize();
+const resizeSidebar = initSidebarResize();
+if (resizeSidebar) setupPanelNavigation(document.getElementById("sidebar")!, resizeSidebar);
 
 // --- File (Home) menu ---------------------------------------------------
 initFileMenu((msg) => vscode.postMessage(msg));
@@ -9701,6 +9812,7 @@ function updateFollowOnFrame(): void {
 let followPointerDown: { x: number; y: number } | undefined;
 if (typeof document !== "undefined" && typeof window !== "undefined") {
   renderRoot.addEventListener("pointerdown", (e: PointerEvent) => {
+    cancelCubeAnimation();
     followPointerDown = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener("pointermove", (e: PointerEvent) => {
@@ -9713,7 +9825,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   window.addEventListener("pointerup", () => {
     followPointerDown = undefined;
   });
-  renderRoot.addEventListener("wheel", () => stopFollow(), { passive: true });
+  renderRoot.addEventListener("wheel", () => { cancelCubeAnimation(); stopFollow(); }, { passive: true });
   document.addEventListener("click", (e: MouseEvent) => {
     const t = e.target as HTMLElement | null;
     if (!t?.closest) return;
@@ -11984,6 +12096,7 @@ function buildCompareLayers(): OutlineNode | undefined {
     children.push({
       label: block.name + (block.vtkCellType === undefined ? " (?)" : ""),
       count: block.count,
+      kind: block.kind,
       layerId: created ? id : undefined,
       visible,
       color,

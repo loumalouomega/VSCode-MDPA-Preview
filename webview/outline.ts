@@ -8,7 +8,11 @@ import { t } from "../src/parser/i18n/runtime";
 import { SmpEntityKind, SMP_ENTITY_KINDS } from "../src/parser/subModelPartTree";
 import { describePaneScope, isPartlyHidden, paneDraws } from "../src/parser/paneVisibility";
 
+import { shapes, type OutlineKind } from "./outlineKinds";
+
 export interface OutlineNode {
+  kind?: OutlineKind;
+  summary?: OutlineCounts;
   label: string;
   count?: number;
   /** Present when this row maps to a renderable layer/actor. */
@@ -48,6 +52,7 @@ export interface OutlineCounts {
 
 export interface OutlineHandlers {
   onAnalyze?(path:string):void;
+  onIsolate?(layerId: string): void;
   onToggle(layerId: string, visible: boolean): void;
   onFocus(layerId: string): void;
   /** Export the SubModelPart at `path` to `ext` (e.g. ".mdpa"). */
@@ -516,13 +521,36 @@ function buildNode(
     );
     row.appendChild(checkbox);
 
-    if (node.color) {
-      const swatch = document.createElement("span");
-      swatch.className = "outline-swatch";
-      swatch.style.background = rgbToCss(node.color);
-      if (node.layerId) swatch.dataset.layerId = node.layerId;
-      row.appendChild(swatch);
-    }
+  }
+
+  if (node.color || node.kind) {
+    const isolate = node.kind && node.layerId && handlers.onIsolate;
+    const swatch = document.createElement(isolate ? "button" : "span");
+    swatch.className = "outline-swatch";
+    if (node.layerId) swatch.dataset.layerId = node.layerId;
+    if (node.kind) {
+      swatch.classList.add("entity-shape");
+      swatch.setAttribute("role", "img");
+      swatch.setAttribute("aria-label", node.kind);
+      const c = node.summary;
+      swatch.title = c ? [node.exportPath || node.label, node.kind, c.nodes + " nodes",
+        c.elements + " elements", c.conditions + " conditions", c.geometries + " geometries"].join(" · ") : node.kind;
+      if (node.color) swatch.style.color = rgbToCss(node.color);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", shapes[node.kind]);
+      svg.append(path);
+      if (isolate && swatch instanceof HTMLButtonElement) {
+        swatch.type = "button";
+        swatch.removeAttribute("role");
+        swatch.title += " · Click to isolate. Click again to restore.";
+        swatch.setAttribute("aria-label", "Isolate " + node.label + " (" + node.kind + ")");
+        swatch.onclick = e => { e.stopPropagation(); isolate(node.layerId!); };
+      }
+      swatch.append(svg);
+    } else if (node.color) swatch.style.background = rgbToCss(node.color);
+    row.appendChild(swatch);
   }
 
   const label = document.createElement("span");
