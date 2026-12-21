@@ -18,6 +18,8 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   let enabled = (read(".mode") ?? (/^kkss:$/.test(location.protocol) ? "tabs" : "stack")) === "tabs";
   let current = read(".active") || (cad ? "tree-panel" : "layers");
   let pinned = read(".pin");
+  // Oldest first. Keep DOM order stable so forms and keyboard focus survive.
+  let opened = [current];
   let focused = false;
   const rail = document.createElement("nav");
   rail.className = "panel-rail";
@@ -62,6 +64,7 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   tools.append(picker);
   const pin = button(tools, "Pin this panel while switching", "M8 3H16L15 10L19 15H5L9 10Z M12 15V22", () => {
     current = picker.value;
+    if (!opened.includes(current)) opened.push(current);
     pinned = pinned === current ? "" : current;
     save(".pin", pinned);
     refresh();
@@ -71,7 +74,7 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   const tabs = sections.map(el => {
     const id = key(el);
     const more = el.id === "advanced-group";
-    const tab = button(rail, title(el), more ? "M4 12h2 M11 12h2 M18 12h2" : "", () => openPanel(id));
+    const tab = button(rail, title(el), more ? "M4 12h2 M11 12h2 M18 12h2" : "", () => openPanel(id, true));
     tab.dataset.panel = id;
     const icon = el.querySelector(".panel-icon svg");
     if (more) tab.className = "panel-more";
@@ -93,35 +96,76 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   });
   focus.className = "panel-focus";
 
+  // The CAD tree can arrive after the initial render. Don't add a temporary
+  // fallback section to the user's selection while the tree is loading.
+  function visibleIds() {
+    return opened.filter(k => sections.some(el => key(el) === k && available(el)));
+  }
   function refresh() {
-    const active = sections.find(el => available(el) && key(el) === current) ?? sections.find(available);
-    if (!active) return;
-    const id = key(active);
+    const visible = visibleIds();
+    const id = visible[visible.length - 1] ?? tabs.find(t => available(t.el))?.id;
+    if (!id) return;
     side.classList.toggle("panel-tabs", enabled);
     side.classList.toggle("panel-compact", enabled && focused);
+    side.classList.toggle("panel-multiple", enabled && visible.length > 1);
     start.hidden = enabled;
     for (const {el, tab, option} of tabs) {
-      const selected = el === active;
+      const selected = key(el) === id || visible.includes(key(el));
       tab.hidden = option.hidden = !available(el);
       tab.setAttribute("aria-pressed", String(selected));
       tab.classList.toggle("pinned", key(el) === pinned);
-      el.classList.toggle("panel-away", enabled && (focused || (!selected && key(el) !== pinned)));
+      el.classList.toggle("panel-away", enabled && (focused || !selected));
     }
     picker.value = id;
     pin.setAttribute("aria-pressed", String(id === pinned));
     focus.setAttribute("aria-pressed", String(focused));
   }
-  function openPanel(id: string) {
+  // Multiple panels have their natural heights. A lone panel fills the column
+  // and owns its scrollbar, even when its contents exceed the entire viewport.
+  function trim() {
+    if (!enabled || focused || !side.clientHeight) return;
+    const visible = visibleIds();
+    while (visible.length > 1 && side.scrollHeight > side.clientHeight) {
+      const oldest = visible.shift();
+      opened = opened.filter(k => k !== oldest);
+      refresh();
+      if (read(".fit") !== "manual") fit();
+    }
+  }
+  let pending = false;
+  function scheduleTrim() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      trim();
+    });
+  }
+  function openPanel(id: string, togglePressed = false) {
     const el = sections.find(s => key(s) === id && available(s));
     if (!el || !enabled) return;
     const wasFocused = focused;
     focused = false;
-    current = id;
-    save(".active", id);
+    opened = visibleIds();
+    const closing = togglePressed && !wasFocused && opened.length > 1 &&
+      opened.includes(id) && id !== pinned && !el.classList.contains("collapsed");
+    opened = opened.filter(k => k !== id);
+    if (!closing) {
+      // A pinned panel is requested alongside each new choice. It too yields
+      // when the pair cannot fit, keeping the latest explicit choice visible.
+      if (pinned && pinned !== id) {
+        opened = opened.filter(k => k !== pinned);
+        opened.push(pinned);
+      }
+      opened.push(id);
+    }
+    current = opened[opened.length - 1];
+    save(".active", current);
     refresh();
     if (wasFocused) window.dispatchEvent(new Event("resize"));
-    if (el.classList.contains("collapsed")) el.querySelector<HTMLElement>(".panel-header .panel-chevron")?.click();
-    if (read(".fit") !== "manual") requestAnimationFrame(fit);
+    if (!closing && el.classList.contains("collapsed")) el.querySelector<HTMLElement>(".panel-header .panel-chevron")?.click();
+    if (read(".fit") !== "manual") fit();
+    trim();
   }
   function fit() {
     if (!enabled || focused || side.clientWidth === 0) return;
@@ -158,12 +202,17 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
     sash.addEventListener("keydown", rememberWidth);
     if (read(".fit") === "manual" && Number(read(".width"))) resize(Number(read(".width")));
   }
+  const sizing = new ResizeObserver(scheduleTrim);
+  sizing.observe(side);
+  sizing.observe(tools);
+  sections.forEach(el => sizing.observe(el));
   const observer = new MutationObserver(refresh);
   sections.forEach(el => observer.observe(el, { attributes: true, attributeFilter: el.id === "tree-panel" ? ["hidden","class"] : ["hidden"] }));
   const items = side.querySelector(cad ? "#tree-body" : "#outline");
   if (items) new MutationObserver(() => {
     if (read(".fit") !== "manual") requestAnimationFrame(fit);
   }).observe(items, {childList:true});
+  if (pinned && pinned !== current) opened.unshift(pinned);
   refresh();
   if (read(".fit") !== "manual") requestAnimationFrame(fit);
 }

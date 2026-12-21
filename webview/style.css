@@ -5378,6 +5378,11 @@ body.vscode-high-contrast-light .meshsize-mode-btn.active {
   overflow-x: hidden;
   overflow-wrap: anywhere;
 }
+/* Measure panels at their actual content height before retiring older ones. */
+.panel-tabs .panel-tools { flex-shrink: 0; }
+:is(#side,#sidebar).panel-tabs.panel-multiple > :is(.side-section,.browser-section,.sb-section) {
+  flex: 0 0 auto;
+}
 .panel-tabs .panel-header { position: sticky; top: 0; z-index: 2; background: var(--vscode-sideBar-background, #252526); flex-wrap: wrap; }
 .panel-tabs :is(input:not([type=checkbox],[type=radio]),select,textarea,button) { max-width: 100%; box-sizing: border-box; }
 .panel-tabs :is(.edit-field,.edit-row,.meshing-row,.sb-section-body,.panel-title) { min-width: 0; }

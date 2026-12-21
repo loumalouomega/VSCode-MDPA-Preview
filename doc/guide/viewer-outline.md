@@ -2,7 +2,9 @@
 
 ## Panel navigation
 
-Select **Use panel tabs** in the sidebar for a compact layout. Use the icons at the left or **Go to panel** to switch sections. Pin a panel to keep it visible while opening another. Only long lists and forms inside a panel need scrolling. **Toggle focus mode** hides the panels until you pick one again.
+Select **Use panel tabs** in the sidebar for a compact layout. Click the icons on the left to open several sections together. Each highlighted icon marks an open section. Click it again to close that section while others are open. **Go to panel** also opens a section.
+
+When space runs out, the oldest section closes first. The most recently opened section always stays visible and scrolls internally if needed. Pin a section to keep it alongside the newest one whenever both fit. **Toggle focus mode** hides the panels until you pick one again.
 
 Drag the divider to set a width. Double-click it to resume automatic sizing. **Stack panels** returns to the original layout. Select **Use panel tabs** to switch back.
 

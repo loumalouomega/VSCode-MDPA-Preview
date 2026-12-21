@@ -4,7 +4,7 @@
 
 ## Paneles y comandos
 
-Pulsa **Use panel tabs** para cambiar de sección con los iconos laterales. La chincheta mantiene dos paneles visibles. Haz doble clic en el separador para ajustar el ancho automáticamente. **Stack panels** recupera la disposición anterior. En KKSS la cinta está activa de forma predeterminada. En VS Code es opcional. Con la cinta activa, usa la lupa para buscar comandos, marcar favoritos y organizar los grupos.
+Pulsa **Use panel tabs** para cambiar de sección con los iconos laterales. Puedes abrir varias secciones a la vez. Pulsa de nuevo un icono resaltado para cerrar esa sección. Si falta espacio, se ocultan primero las secciones más antiguas. La última permanece visible. La chincheta da prioridad al panel fijado siempre que quepan ambos. Haz doble clic en el separador para ajustar el ancho automáticamente. **Stack panels** recupera la disposición anterior. En KKSS la cinta está activa de forma predeterminada. En VS Code es opcional. Con la cinta activa, usa la lupa para buscar comandos, marcar favoritos y organizar los grupos.
 
 El cubo representa elementos, el triángulo indica condiciones y el símbolo combinado identifica grupos con ambos tipos. Los puntos representan nodos, la curva indica geometrías y la carpeta señala un grupo vacío. El recuento incluye los subgrupos.
 
