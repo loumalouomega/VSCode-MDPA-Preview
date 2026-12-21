@@ -56,8 +56,17 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   const layout = "M3 4H21V20H3Z M9 4V20 M5 8H7 M5 12H7";
   const start = button(side, "Use panel tabs", layout, toggle);
   start.className = "panel-start";
-  start.append("Use panel tabs");
-  side.prepend(start);
+  const label = document.createElement("span");
+  label.className = "panel-start-label";
+  label.textContent = "Use panel tabs";
+  start.append(label);
+  // Both webviews have a #menubar; keep the toggle there so the sidebar keeps its height.
+  const menubar = document.getElementById("menubar");
+  if (menubar) {
+    start.classList.add("tb-menu");
+    const chip = document.getElementById("doc-chip");
+    menubar.insertBefore(start, chip?.parentElement === menubar ? chip : null);
+  } else side.prepend(start);
   const picker = document.createElement("select");
   picker.setAttribute("aria-label", "Go to panel");
   picker.onchange = () => openPanel(picker.value);

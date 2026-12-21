@@ -17,7 +17,7 @@ import type { GridAxes, OrientationMarker, PropStyle, RGeometry, RPlane, RProp, 
 import { createVtkJsBackend } from "./render/vtkjs/backend";
 import { createVtkWasmBackend } from "./render/vtkwasm/backend";
 import { fallbackMessage, RendererFallbackReason } from "../src/parser/render/rendererSelect";
-import { snapCamera } from "./render/cameraOps";
+import { animateSnapCamera, snapCamera } from "./render/cameraOps";
 import { initCommandLine } from "./commandLine";
 import { STANDARD_VIEW_DIRECTIONS, type CommandAction } from "../src/parser/commandSpec";
 import { buildCellIndex, cellPointIds, CellIndex } from "../src/parser/render/cellArrays";
@@ -958,6 +958,8 @@ function render(): void {
 
 // --- Orientation cube + grid --------------------------------------------
 let orientationCube!: OrientationMarker;
+/** Stops a running cube-driven camera ease (any new pointer or wheel input cancels it). */
+let cancelCubeAnimation: () => void = () => {};
 
 /** The orientation cube and pane 0, once a backend exists. */
 function initScene(): void {
@@ -965,12 +967,8 @@ function initScene(): void {
     focusedView,
     (normal, up) => {
       stopFollow();
-      if (up) {
-        focusedView().getActiveCamera().setViewUp(...up);
-        render();
-      } else {
-        snapCamera(focusedView(), normal, render);
-      }
+      cancelCubeAnimation();
+      cancelCubeAnimation = animateSnapCamera(focusedView(), normal, render, up);
     },
     document.body.dataset.theme ?? "auto"
   );
@@ -9814,6 +9812,7 @@ function updateFollowOnFrame(): void {
 let followPointerDown: { x: number; y: number } | undefined;
 if (typeof document !== "undefined" && typeof window !== "undefined") {
   renderRoot.addEventListener("pointerdown", (e: PointerEvent) => {
+    cancelCubeAnimation();
     followPointerDown = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener("pointermove", (e: PointerEvent) => {
@@ -9826,7 +9825,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
   window.addEventListener("pointerup", () => {
     followPointerDown = undefined;
   });
-  renderRoot.addEventListener("wheel", () => stopFollow(), { passive: true });
+  renderRoot.addEventListener("wheel", () => { cancelCubeAnimation(); stopFollow(); }, { passive: true });
   document.addEventListener("click", (e: MouseEvent) => {
     const t = e.target as HTMLElement | null;
     if (!t?.closest) return;

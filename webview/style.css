@@ -5455,6 +5455,13 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
   cursor: pointer;
 }
 .panel-start:not([hidden]) { margin: 4px; padding: 5px; flex-shrink: 0; font: inherit; }
+/* In the menubar when there is one, so the sidebar keeps its height. */
+#menubar .panel-start.tb-menu:not([hidden]) { margin: 0 0 0 var(--ui-s-2); padding: 0 8px; height: 24px; border: 0; }
+/* Narrow webviews: keep only the icon so the toggle is never clipped off the menubar. */
+@media (max-width: 640px) {
+  .panel-start.tb-menu .panel-start-label { display: none; }
+  #menubar .panel-start.tb-menu:not([hidden]) { padding: 0 6px; flex-shrink: 0; }
+}
 .panel-start:hover, .layer-actions button:enabled:hover { background: var(--vscode-list-hoverBackground); }
 .layer-actions button:disabled { opacity: .5; cursor: default; }
 
