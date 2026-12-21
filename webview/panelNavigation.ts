@@ -221,6 +221,27 @@ export function setupPanelNavigation(side: HTMLElement, resize: (width: number) 
   if (items) new MutationObserver(() => {
     if (read(".fit") !== "manual") requestAnimationFrame(fit);
   }).observe(items, {childList:true});
+  // Scrollbars are hidden, so fade the clipped edge: a cue that more content lies beyond.
+  let fadeQueued = false;
+  function updateFades() {
+    fadeQueued = false;
+    side.querySelectorAll<HTMLElement>("*").forEach(el => {
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight === 0) {
+        if (el.dataset.fade) delete el.dataset.fade;
+        return;
+      }
+      const oy = getComputedStyle(el).overflowY;
+      if (oy !== "auto" && oy !== "scroll") return;
+      const above = el.scrollTop > 1, below = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+      const state = above && below ? "both" : above ? "top" : below ? "bottom" : "";
+      if (state) el.dataset.fade = state; else delete el.dataset.fade;
+    });
+  }
+  const queueFades = () => { if (!fadeQueued) { fadeQueued = true; requestAnimationFrame(updateFades); } };
+  side.addEventListener("scroll", queueFades, true);
+  new ResizeObserver(queueFades).observe(side);
+  new MutationObserver(queueFades).observe(side, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "style"] });
+  queueFades();
   if (pinned && pinned !== current) opened.unshift(pinned);
   refresh();
   if (read(".fit") !== "manual") requestAnimationFrame(fit);
