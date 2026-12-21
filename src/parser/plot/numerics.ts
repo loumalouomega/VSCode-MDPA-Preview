@@ -1,3 +1,4 @@
+import { compareProfiles } from "./profileCompare";
 import { dimensionsEqual, exponentsForUnitName } from "../fieldDimensions";
 import { PLOT_MAX_ROWS } from "./importTable";
 import type { PlotColumn, PlotDataset, PlotPoint, PlotRecipe, PlotSeriesData, PlotSeriesSpec, PlotTable, PlotTransform } from "./types";
@@ -460,6 +461,12 @@ export function evaluatePlot(recipe: PlotRecipe, tables: Record<string, PlotTabl
     }
   }
   result.fullCount=result.series.reduce((n,s)=>n+(s.grid?s.grid.x.length*s.grid.y.length:s.points.length),0);
+  const baselineId = recipe.presentation.compare?.baseline;
+  if (baselineId) {
+    const baseline = bySpec.get(baselineId)?.find(d => result.series.includes(d));
+    if (!baseline) { result.diagnostics.push("Profile comparison: the baseline series is not available."); result.partial = true; }
+    else result.comparisons = result.series.filter(d => d !== baseline).map(d => compareProfiles(baseline, d));
+  }
   return result;
 }
 

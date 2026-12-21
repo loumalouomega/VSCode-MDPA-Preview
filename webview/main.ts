@@ -1226,6 +1226,9 @@ function setPaneLayout(next: PaneLayoutId): void {
 // `rebuildGlobalOverlays` and `buildScene`'s tail which read it, rather than
 // beside the panel code far below — a `let` read before its line has run is a
 // ReferenceError, not undefined.
+const PLOT_PROFILE_LINE_ID = "plots:profile-line";
+const PLOT_PROFILE_CURSOR_ID = "plots:profile-cursor";
+let plotProfile: { line: [number, number, number][]; cursor?: [number, number, number] } | undefined;
 const STREAMLINE_LAYER_ID = "analysis-streamlines";
 const STREAMLINE_SEED_LAYER_ID = "analysis-streamline-seeds";
 /** Preview markers are capped: they show where seeds fall, not every seed. */
@@ -1352,6 +1355,7 @@ function rebuildGlobalOverlays(): void {
   if (shellState.enabled) applyShellLayer();
   if (axesState.enabled) applyAxesLayer();
   if (streamlineResult) applyStreamlineLayer();
+  if (plotProfile) applyPlotProfileLayer();
 }
 
 /** Puts each pane's prop for a layer into that pane's view. */
@@ -3567,6 +3571,7 @@ function buildScene(resetCam = true): void {
   // just replaced, so a drawn trace is re-traced against the new one.
   refreshStreamlineChoices();
   if (streamlineState.hasResult) requestStreamlines();
+  if (plotProfile) applyPlotProfileLayer();
   // ...and the flow balance: its numbers belong to the frame just replaced.
   refreshFlowChoices();
   if (flowVisible && flowState.result) requestFlowBalance();
@@ -5433,7 +5438,7 @@ function highlightPlotRegion(path:string):void {
   if(!cells.length)for(const id of nodes)cells.push({nodeIds:[id]});
   if(cells.length){addLayer("plot:region",cells,[1,.75,.1],true);render();}
 }
-const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
+const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onProfile:setPlotProfileLine,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
 
 // --- Toolbar ------------------------------------------------------------
 // --- View + Advanced toolbar menus --------------------------------------
@@ -6750,6 +6755,42 @@ function renderStreamlines(): void {
 }
 
 /** Draws the stored polylines as lines or tubes: one overlay in every pane, coloured by speed. */
+/** The line a Plots profile samples, and the hovered position on it (roadmap item 118). */
+function setPlotProfileLine(line: [number, number, number][] | undefined, cursor?: [number, number, number]): void {
+  const next = line ? { line, cursor } : undefined;
+  if (JSON.stringify(next) === JSON.stringify(plotProfile)) return;
+  plotProfile = next;
+  applyPlotProfileLayer();
+}
+
+function applyPlotProfileLayer(): void {
+  removeLayer(PLOT_PROFILE_LINE_ID);
+  removeLayer(PLOT_PROFILE_CURSOR_ID);
+  // Read by the browser check: which parts of the profile overlay are drawn.
+  renderRoot.dataset.plotProfile = plotProfile && model ? (plotProfile.cursor ? "line+cursor" : "line") : "";
+  if (!plotProfile || !model) {
+    render();
+    return;
+  }
+  const overlay = (id: string, geometry: ReturnType<typeof backend.createGeometry>, style: PropStyle) =>
+    registerGlobalOverlay(
+      id,
+      () => {
+        const prop = backend.createProp();
+        prop.setGeometry(geometry);
+        prop.setStyle(style);
+        return prop;
+      },
+      geometry
+    );
+  const { line, cursor } = plotProfile;
+  const lines = new Uint32Array((line.length - 1) * 3);
+  for (let i = 1; i < line.length; i++) lines.set([2, i - 1, i], (i - 1) * 3);
+  overlay(PLOT_PROFILE_LINE_ID, backend.createGeometry({ points: Float32Array.from(line.flat()), lines }), { color: PROBE_COLOR, lineWidth: 3 });
+  if (cursor) overlay(PLOT_PROFILE_CURSOR_ID, backend.createGeometry({ points: Float32Array.from(cursor), verts: Uint32Array.of(1, 0) }), { color: PROBE_COLOR, pointSize: 12 });
+  render();
+}
+
 function applyStreamlineLayer(): void {
   removeLayer(STREAMLINE_LAYER_ID);
   const r = streamlineResult;
@@ -9557,6 +9598,8 @@ function isOverlayLayer(id: string): boolean {
     id === "analysis-feature-edges" ||
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
+    id === PLOT_PROFILE_LINE_ID ||
+    id === PLOT_PROFILE_CURSOR_ID ||
     id === LOD_LAYER_ID ||
     id === LOD_PREVIEW_LAYER_ID ||
     id === CONSTRAINT_LINKS_ID ||

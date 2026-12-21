@@ -6,11 +6,13 @@
  * (there is no materials file), the free surface is the nodal DISTANCE field
  * (initial condition), and the boundary conditions are the Fluid ones.
  *
- * Not solver-verified in this repository: the shape follows GiDInterface's writer.
+ * Solver-verified against Kratos 10.4.4 by scripts/verify-gid-flows/run.mjs.
+ * FreeSurfaceApplication ships in no wheel and does not compile unpatched at 10.4.4
+ * (edge_data.h takes its Variables by non-const reference), so this needs a source build.
  */
 
 import { defineProblemtype, asBool, asNum } from "../api";
-import type { JsonObject } from "../types";
+import type { JsonObject, JsonValue } from "../types";
 import { fluid } from "./fluid";
 import { INITIAL, scalarConstraint } from "./common";
 
@@ -42,6 +44,7 @@ export const freeSurface = defineProblemtype(
         ],
         fields: [
           { id: "density", label: "Density", type: "number", default: 1000, min: 0, group: "fluid", unit: "kg/m³" },
+          { id: "gravity", label: "Gravity", type: "vector3", default: [0, -9.81, 0], group: "fluid", unit: "m/s²", help: "Body force applied to every node of the fluid body; use (0, 0, -9.81) for a 3D mesh with Z up." },
           { id: "viscosity", label: "Viscosity", type: "number", default: 1e-6, min: 0, group: "fluid", unit: "m²/s", help: "Kinematic viscosity." },
           { id: "startTime", label: "Start time", type: "number", default: 0, group: "time", unit: "s" },
           { id: "endTime", label: "End time", type: "number", default: 1.0, group: "time", unit: "s" },
@@ -105,6 +108,27 @@ export const freeSurface = defineProblemtype(
         compute_porous_resistance_law: "NONE",
       };
       return settings;
+    },
+    postProcess: (pp, ctx) => {
+      // free_surface_analysis looks its model part up by problem_name.
+      (pp.problem_data as JsonObject).problem_name = ctx.modelPartName;
+      const processes = pp.processes as JsonObject;
+      const gravity = Array.isArray(ctx.values.gravity) ? ctx.values.gravity : [0, -9.81, 0];
+      // The edge-based solver has no gravity setting: it reads the nodal BODY_FORCE.
+      const body: JsonObject = {
+        python_module: "assign_vector_variable_process",
+        kratos_module: "KratosMultiphysics",
+        process_name: "AssignVectorVariableProcess",
+        Parameters: {
+          model_part_name: ctx.partsModelParts[0] ?? ctx.modelPartName,
+          variable_name: "BODY_FORCE",
+          constrained: [false, false, false],
+          value: gravity,
+          interval: [0.0, "End"],
+        },
+      };
+      processes.list_other_processes = [...((processes.list_other_processes as JsonValue[]) ?? []), body];
+      return pp;
     },
   }
 );

@@ -123,6 +123,14 @@ Changing the timeline, rank or resampling configuration pauses following and kee
 
 *The fixed curve retains frame 3 while the live curve samples frame 2, shown by the owning mesh. This fixture supplies no coordinate or pressure units. Frame numbers are not seconds, and interpolated spatial samples do not claim invented entity links.*
 
+## Compare line profiles
+
+To compare one spatial profile across runs, time steps or against a measurement, start from a probe curve (**Probe line ▸ Plot builder…**, or a **probe** source in Advanced) and use **Compare with result…** (another mesh or result file, sampled on the same line) or **Compare with CSV…** (a table whose first column is arc length and second the value; give its units in Advanced when the probe has units). A reference CSV becomes the baseline; otherwise the first profile is. Set a different time step per profile with **Frame index** in Advanced.
+
+The difference table under the chart reports, for every other curve against the baseline, **L2** (root-mean-square over the arc length both cover), the maximum and mean absolute difference and the relative L2. Each curve is linearly interpolated onto the baseline's positions; a gap on either side is left out of every number, never read as zero, and the sample count states how many positions were skipped. Curves with different units are refused. The probe line is drawn on the mesh, and hovering a sample marks its position there.
+
+The same comparison is saved in the `.kratosplot.json` recipe (`presentation.compare`), and MCP offers it as the `profileComparison` preset of `plot_preset`.
+
 ## Families and analysis
 
 The visual picker exposes thirteen families, including **Polar** (X column is the angle in the unit you choose explicitly, Y column the radius). “Graphs” here means ordinary data charts, not a node-and-edge network editor. X and Y can represent any appropriate relationship, including force–displacement. A series can be split by a grouping column; multiple sources/series support histories or file comparisons.

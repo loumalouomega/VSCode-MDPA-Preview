@@ -17,6 +17,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | Field | Label | Type | Default | Unit | Choices |
 | --- | --- | --- | --- | --- | --- |
 | `density` | Density | number | `1000` | kg/m³ |  |
+| `gravity` | Gravity | vector3 | `[0,-9.81,0]` | m/s² |  |
 | `viscosity` | Viscosity | number | `0.000001` | m²/s |  |
 | `startTime` | Start time | number | `0` | s |  |
 | `endTime` | End time | number | `1` | s |  |

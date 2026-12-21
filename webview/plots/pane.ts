@@ -6,7 +6,7 @@ import { buildPlotPreset } from "../../src/parser/plot/presets";
 import type { PlotSource } from "../../src/parser/plot/types";
 import { glyph } from "../../src/uiGlyphs";
 
-export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,handlers:{onPickPoints(active:boolean):void;onRegion(path:string):void;onShowField?(key:string,component:number|"magnitude"):void}) {
+export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,handlers:{onPickPoints(active:boolean):void;onRegion(path:string):void;onShowField?(key:string,component:number|"magnitude"):void;onProfile?(line:[number,number,number][]|undefined,cursor?:[number,number,number]):void}) {
   const pane=document.getElementById("plot-pane")!,viewport=document.getElementById("viewport")!,sash=document.getElementById("plot-resizer")!,restore=document.getElementById("plot-restore")!;
   let workspace:ReturnType<typeof mountPlotWorkspace>|undefined,boot:Promise<void>|undefined,preferredVertical=true,fraction=.48,pending:(()=>void)|undefined,ready=false;
   const narrow=()=>typeof window.matchMedia==="function"?window.matchMedia("(max-width: 600px)").matches:window.innerWidth<=600;
@@ -18,7 +18,7 @@ export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,han
     orient.title=narrow()?"Narrow view docks the curve below the model":"Dock below or beside the mesh";
   };
   const size=()=>{const beside=vertical();pane.style.width=beside?`${fraction*100}%`:"100%";pane.style.height=beside?"100%":`${fraction*100}%`;viewport.classList.toggle("plot-vertical",beside);sash.setAttribute("aria-orientation",beside?"vertical":"horizontal");sash.setAttribute("aria-valuenow",String(Math.round(fraction*100)));syncOrient();};
-  function collapse(){pane.classList.add("hidden");sash.classList.add("hidden");viewport.classList.remove("plot-open","plot-vertical");restore.classList.remove("hidden");workspace?.stopPicking();}
+  function collapse(){pane.classList.add("hidden");sash.classList.add("hidden");viewport.classList.remove("plot-open","plot-vertical");restore.classList.remove("hidden");workspace?.stopPicking();handlers.onProfile?.(undefined);}
   function show(){window.dispatchEvent(new Event("plot-pane-show"));pane.classList.remove("hidden");sash.classList.remove("hidden");restore.classList.add("hidden");viewport.classList.add("plot-open");size();}
   async function open(notify=true){
     show();if(notify)bridge.postMessage({type:"plotOpen"});

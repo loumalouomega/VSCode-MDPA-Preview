@@ -16,11 +16,12 @@
 
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
-import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
+import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
 import { meshShapeKey } from "./meshNaming";
 import { asStr, fieldDefault, flattenValues, resolveMeshNaming } from "./api";
 import { isFieldSourceValue } from "./fieldSource";
 import { domainOfLaw, resolveDomainSize } from "./generate";
+import { isFieldVisible } from "./layout";
 import { adaptMeshNames, BlockRename, MeshAdaptProblem } from "./meshAdapt";
 import { addInterfacePointLoads } from "./interfacePointLoad";
 import { emitLoadConditions, LoadEmitRequest } from "./emitLoadConditions";
@@ -97,6 +98,25 @@ function emitLoads(
     model: applied.model,
     warnings: applied.warnings.map((w) => (prefix ? `${prefix}: ${w}` : w)),
   };
+}
+
+/** Applies `decl.caseMeshNegate` to the case mesh; returns the same model when no rule applies. */
+function negateCaseFields(
+  model: MdpaModel,
+  decl: ProblemtypeRuntime["decl"],
+  values: Record<string, JsonValue>
+): { model: MdpaModel; warnings: string[] } {
+  const rules = (decl.caseMeshNegate ?? []).filter((r) => !r.when || isFieldVisible({ visibleWhen: r.when } as FieldSpec, values));
+  if (rules.length === 0) return { model, warnings: [] };
+  const warnings: string[] = [];
+  let changed = false;
+  const fields = model.fields.map((f) => {
+    if (f.kind !== "Nodal" || f.components !== 1 || !rules.some((r) => r.variable === f.variable)) return f;
+    changed = true;
+    warnings.push(`The case mesh carries ${f.variable} with its sign flipped, the convention the solver reads; the source mesh is unchanged.`);
+    return { ...f, values: f.values.map((x) => -x) };
+  });
+  return { model: changed ? { ...model, fields } : model, warnings };
 }
 
 /**
@@ -581,9 +601,12 @@ export function planCaseMesh(
       (v) => isFieldSourceValue(v as import("./types").JsonValue) || (Array.isArray(v) && (v as unknown[]).some((c) => isFieldSourceValue(c as import("./types").JsonValue)))
     )
   );
-  const shouldWriteMesh = !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy;
+  const negated = negateCaseFields(caseModel, decl, values);
+  warnings.push(...negated.warnings);
+  const shouldWriteMesh =
+    !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy || negated.model !== caseModel;
   return {
-    caseModel,
+    caseModel: negated.model,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,
     shouldWriteMesh,
     domainSize,

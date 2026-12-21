@@ -7,11 +7,11 @@
  * conservative initial conditions (density, momentum, total energy) and a
  * Newtonian law with conductivity, specific heat and heat-capacity ratio.
  *
- * Not solver-verified in this repository: the shape follows GiDInterface's writer.
+ * Solver-verified against Kratos 10.4.4 by scripts/verify-gid-flows/run.mjs.
  */
 
 import { defineProblemtype, asBool, asNum, asStr, dottedModelPart } from "../api";
-import { JsonObject } from "../types";
+import { JsonObject, JsonValue } from "../types";
 import { broadcastConstrained, INITIAL, scalarConstraint, vectorConstraint } from "./common";
 
 const ADAPTIVE = { field: "timeStepMode", equals: "adaptive" };
@@ -160,7 +160,16 @@ export const compressibleFluid = defineProblemtype(
     output: { nodalDefaults: ["DENSITY", "MOMENTUM", "TOTAL_ENERGY", "PRESSURE", "VELOCITY"] },
   },
   {
-    buildProcess: (cond, a, ctx) => broadcastConstrained(cond, a, ctx),
+    buildProcess: (cond, a, ctx) => {
+      const built = broadcastConstrained(cond, a, ctx);
+      if (!built) return undefined;
+      // The solver is 2D only and adds no MOMENTUM_Z dof: leave that component unset.
+      const params = built.Parameters as JsonObject;
+      const value = [...(params.value as JsonValue[])];
+      value[2] = null;
+      params.value = value;
+      return built;
+    },
     solverSettings: (v, ctx) => {
       const skin: string[] = [];
       const noSkin: string[] = [];
@@ -189,7 +198,6 @@ export const compressibleFluid = defineProblemtype(
                 CFL_number: asNum(v.courantTarget, 0.5),
                 minimum_delta_time: asNum(v.minDeltaTime, 1e-8),
                 maximum_delta_time: asNum(v.maxDeltaTime, 1e-3),
-                time_step: asNum(v.timeStep, 1e-4),
               }
             : { automatic_time_step: false, time_step: asNum(v.timeStep, 1e-4) },
         reform_dofs_at_each_step: false,

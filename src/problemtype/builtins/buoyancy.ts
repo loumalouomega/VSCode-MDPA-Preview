@@ -13,7 +13,7 @@
  * `t_`, and the nested solver settings come from those problemtypes' own hooks,
  * so a fix there reaches this one.
  *
- * Not solver-verified in this repository: the shape follows GiDInterface's writer.
+ * Solver-verified against Kratos 10.4.4 by scripts/verify-gid-flows/run.mjs.
  */
 
 import { defineProblemtype, asNum } from "../api";

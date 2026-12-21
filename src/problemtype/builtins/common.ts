@@ -7,7 +7,7 @@
  * Pure: no vscode / DOM imports.
  */
 
-import { asBool, asNum, asStr, dottedModelPart, resolveProcessTemplate } from "../api";
+import { asBool, asNum, asStr, dottedModelPart, fieldDefault, resolveProcessTemplate } from "../api";
 import type {
   Assignment,
   ConditionCategory,
@@ -276,8 +276,12 @@ export function broadcastConstrained(cond: ConditionSpec, a: Assignment, ctx: Ge
   const resolved = resolveProcessTemplate(cond, a, ctx) as { Parameters: JsonObject };
   // A per-component array (symmetry planes fix one component only) passes
   // through verbatim; the single checkbox broadcasts to all three.
+  // An assignment saved without the checkbox takes the field's declared default
+  // (initial conditions declare "not fixed").
+  const fixedSpec = cond.fields.find((f) => f.id === "constrained");
+  const fixedDefault = fixedSpec ? asBool(fieldDefault(fixedSpec), true) : true;
   const rawFixed = a.values.constrained;
-  const broadcast = asBool(rawFixed as JsonValue, true);
+  const broadcast = asBool(rawFixed as JsonValue, fixedDefault);
   const fixed = Array.isArray(rawFixed) && rawFixed.length === 3 && rawFixed.every(v => typeof v === "boolean")
     ? [...rawFixed]
     : [broadcast, broadcast, broadcast];

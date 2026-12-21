@@ -159,6 +159,8 @@ export interface PlotRecipe {
     /** Polar family only: unit of the X (angle) column. Absent = degrees. Never inferred from the column. */
     angleUnit?: "deg" | "rad";
     annotations?: { x: number; y: number; text: string }[];
+    /** Line-profile comparison: every other curve is compared against this series (roadmap item 118). */
+    compare?: { baseline: string };
   };
 }
 export interface PlotPoint { x: number | string | null; y: number | null; z?: number | null; size?: number | null; share?: number | null; error?: number | null; components?: (number | null)[]; origin?: PlotOrigin }
@@ -185,7 +187,24 @@ export interface PlotSeriesData {
   grid?: { x: number[]; y: number[]; z: (number | null)[][] };
   box?: [number, number, number, number, number];
 }
+/** Differences `series - baseline` over the arc length both cover; null where undefined. */
+export interface ProfileComparison {
+  series: string;
+  name: string;
+  baseline: string;
+  baselineName: string;
+  pairs: number;
+  /** Baseline samples without a covered value on both curves. */
+  skipped: number;
+  coveredLength: number;
+  l2: number | null;
+  maxAbs: number | null;
+  meanAbs: number | null;
+  relativeL2: number | null;
+  message?: string;
+}
 export interface PlotDataset {
+  comparisons?: ProfileComparison[];
   version: 1;
   series: PlotSeriesData[];
   diagnostics: string[];

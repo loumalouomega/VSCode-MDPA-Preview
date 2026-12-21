@@ -61,9 +61,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 114 | 2 | Free-form (FFD) and RBF mesh morphing | M | Needs probe |
 | 115 | 2 | OpenFOAM Lagrangian particle clouds | S–M | Needs probe |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
-| 116 | 3 | Solver verification of remaining GiDInterface-transcribed problemtypes | M | Blocked — Kratos run |
 | 117 | 3 | GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) | L | Needs probe |
-| 118 | 3 | Multi-run and multi-step line-probe profile comparison | M | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -220,20 +218,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
 
-### 116. Solver verification of remaining GiDInterface-transcribed problemtypes — M
-
-**State:** Blocked — Kratos run · **Depends on:** a Kratos install providing `FluidDynamicsApplication`, `ConvectionDiffusionApplication`, `ShallowWaterApplication` and `CompressiblePotentialFlowApplication` · **MCP:** no new tools; fixes any `case_generate` / `case_validate` drift uncovered by real solver runs.
-
-**Why:** `doc/guide/gidinterface-sync.md` notes that while `fluid`, `structural`, `convectionDiffusion`, `contact`, `fsi`/`cosim`, `optimization`/`rom` and `dem`/`mpm` have real Kratos verification harnesses, five built-in problemtypes (`compressibleFluid`, `embeddedFluid`, `freeSurface`, `buoyancy`, `conjugateHeatTransfer`) are still transcribed from GiDInterface's writers without live solver verification.
-
-**What it delivers:**
-
-- Minimal, fast, deterministic solver-verification harnesses (`scripts/verify-*/run.mjs`) for each of the five problemtypes generating `ProjectParameters.json` and `Materials.json` through `case_generate` and running them against the pinned Kratos release.
-- Physical sanity assertions on the resulting VTK/GiD outputs (finite fields, expected boundary values, non-trivial velocity/temperature/distance/pressure response) and fixes for any schema, process-name or constitutive-law drift discovered against Kratos.
-- Updated verification notes in `doc/guide/gidinterface-sync.md` and `doc/guide/simulation.md`.
-
-**Done when:** all five problemtypes generate, solve to completion without manual JSON edits against the pinned Kratos install, pass physical sanity checks on their written outputs, and leave no built-in problemtype unverified.
-
 ### 117. GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) — L
 
 **State:** Needs probe · **Depends on:** Kratos `GeoMechanicsApplication` install for schema and solver probe · **MCP:** automatically exposed through `problemtype_list`, `problemtype_describe`, `case_validate`, `case_generate` and `case_run`, plus Python problemtype port.
@@ -247,20 +231,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 - **Verification:** end-to-end solver harness covering a 1D Terzaghi consolidation check and a staged excavation / phreatic seepage case, plus preflight checks for missing pore-pressure or drainage boundary conditions.
 
 **Done when:** `geomechanics` passes `case_validate` and `case_generate`, solves the Terzaghi consolidation and staged-seepage verification cases against Kratos with pore-pressure/settlement invariants within tolerance, ships its Python problemtype port, and leaves `gidinterface-sync.md`'s "Not provided" list.
-
-### 118. Multi-run and multi-step line-probe profile comparison — M
-
-**State:** Ready · **Depends on:** existing `plot_build`, line-probe sampling and run-binding contracts · **MCP:** extend `plot_build` / line-sampling tools with multi-source profile overlays and difference metrics (L2, L∞, MAE).
-
-**Why:** The viewer supports single-entity histories, regional monitors and split-view 3D comparison, but comparing a spatial profile along a line (such as centerline velocity, boundary-layer profile, temperature gradient or stress-linearization path) across multiple runs (mesh convergence, solver settings, parametric sweep) or against an experimental CSV currently requires exporting each profile and plotting externally.
-
-**What it delivers:**
-
-- A reusable **Profile comparison** recipe in the Plots workspace and `plot_build` that samples the same line (by endpoints or named saved line) across multiple result files, runs (with optional verified `plot_run_bind` provenance) or time steps, plus optional experimental/reference CSV overlays.
-- Quantitative comparison summary per pair (common-arc-length resampling via the existing gap-aware `resample` transform, reporting L2, max absolute difference and relative error without inventing values across gaps).
-- Linked 3D viewport highlight showing the shared probe line and hover-synced cursor position along the profile.
-
-**Done when:** users and MCP clients can overlay line-probe profiles from 2+ runs/steps and a reference CSV in one saved `.kratosplot.json` recipe, difference metrics are pinned by analytical field fixtures, and unit + Chromium/packaged plot tests pass.
 
 ## Tier 4 — Long-term platform bets
 
@@ -294,10 +264,6 @@ Externally blocked acceptance runs grouped by blocker so they can be executed in
 
 - **2** — Desktop VS Code and Remote-SSH latency and peak-memory budgets for large meshes and block-wise streaming previews, end-to-end host + staging + webview memory measurements, and KKSS Electron fixture assertions.
 - **19** — Desktop VS Code, Remote-SSH and webview end-to-end latency, memory, responsiveness and cancellation budgets for 1M-row tables and large mesh/history plots, plus KKSS Electron checks.
-
-### Blocked — Kratos run
-
-- **116** — Live Kratos solver-verification harnesses for `compressibleFluid`, `embeddedFluid`, `freeSurface`, `buoyancy` and `conjugateHeatTransfer`.
 
 ## Non-goals / known constraints
 

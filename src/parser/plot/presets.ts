@@ -1,6 +1,6 @@
 /** Named plot presets: pure recipe builders over existing sources, plus a read-only threshold check. No numerics of their own, no DOM or I/O. */
 import { emptyPlotRecipe, validatePlotRecipe } from "./recipe";
-import type { PlotRecipe, PlotRegionSource, PlotSeriesData, PlotSeriesSpec } from "./types";
+import type { PlotRecipe, PlotRegionSource, PlotSource, PlotSeriesData, PlotSeriesSpec } from "./types";
 import type { FieldBlockKind } from "../types";
 import { TENSOR_INVARIANTS, validateTensorSpec } from "./tensorInvariants";
 import type { TensorInvariant, TensorLayout, TensorShear } from "./tensorInvariants";
@@ -290,6 +290,7 @@ export function worstUtilisationPreset(p: WorstUtilisationParams): PlotRecipe {
 }
 
 export const PLOT_PRESETS = [
+  { id: "profileComparison", label: "Line-probe profile comparison", params: ["results", "variable", "points", "samples?", "component?", "components?", "reference?", "baseline?"] },
   { id: "fieldDistribution", label: "Distribution of a displayed field", params: ["path", "variable", "kind?", "components?", "component?", "submodelpart?", "bins?", "timeStep?"] },
   { id: "sectionComparison", label: "Section comparison over time", params: ["path", "variable", "sections", "kind?", "operation?", "component?", "pressureDensity?", "times?", "timeUnit?"] },
   { id: "volumeTotal", label: "Measure-weighted total of an Elemental field", params: ["path", "variable", "regions?", "scope?", "times?", "timeUnit?"] },
@@ -300,7 +301,63 @@ export const PLOT_PRESETS = [
   { id: "worstUtilisation", label: "Worst utilisation per SubModelPart", params: ["path", "regions", "variable?", "kind?", "timeStep?"] },
 ] as const;
 export type PlotPresetId = typeof PLOT_PRESETS[number]["id"];
+export interface ProfileResult {
+  /** Result file the line is sampled on. */
+  path: string;
+  timeStep?: number;
+  label?: string;
+  run?: PlotSource["run"];
+}
+export interface ProfileComparisonParams {
+  results: ProfileResult[];
+  variable: string;
+  /** The shared polyline, at least two XYZ points. */
+  points: [number, number, number][];
+  samples?: number;
+  component?: number | "magnitude";
+  /** Value width of the field; needed for "magnitude". */
+  components?: number;
+  /** Experimental or reference CSV/TSV; `x` is arc length and `y` the value (importer column ids c0, c1, …). */
+  reference?: { path: string; x: string; y: string; label?: string; units?: Record<string, string> };
+  /** Index into `results` or "reference"; defaults to the reference when given, else the first result. */
+  baseline?: number | "reference";
+}
+
+/** One line sampled on several results or time steps, optionally against a reference table, with differences (roadmap item 118). */
+export function profileComparisonPreset(p: ProfileComparisonParams): PlotRecipe {
+  if (!Array.isArray(p.results) || !p.results.length) throw new Error("Profile comparison needs results: a list of {path, timeStep?}.");
+  if (p.results.length + (p.reference ? 1 : 0) < 2) throw new Error("Compare at least two curves: two results, or one result and a reference.");
+  if (!p.variable) throw new Error("Choose a Nodal field to sample.");
+  if (!Array.isArray(p.points) || p.points.length < 2) throw new Error("The line needs at least two XYZ points.");
+  const width = p.components ?? 1;
+  const magnitude = p.component === "magnitude" && width > 1;
+  const component = typeof p.component === "number" ? p.component : 0;
+  const recipe = emptyPlotRecipe();
+  const names = p.results.map((r, i) => r.label ?? `${r.path.split(/[\\/]/).pop()}${r.timeStep !== undefined ? ` · step ${r.timeStep}` : ""}${p.results.length > 1 && p.results.filter(o => o.path === r.path).length > 1 && r.timeStep === undefined ? ` (${i + 1})` : ""}`);
+  p.results.forEach((r, i) => {
+    const id = `profile${i + 1}`;
+    recipe.sources.push({ id, type: "probe", path: r.path, points: p.points, variable: p.variable, ...(p.samples !== undefined ? { samples: p.samples } : {}), ...(r.timeStep !== undefined ? { timeStep: r.timeStep } : {}), ...(r.run ? { run: r.run } : {}) });
+    recipe.series.push({
+      id, source: id, name: names[i], x: "distance", y: `v${magnitude ? 0 : component}`,
+      ...(magnitude ? { component: "magnitude" as const, components: Array.from({ length: width }, (_, c) => `v${c}`) } : {}),
+      color: COLORS[i % COLORS.length],
+    });
+  });
+  if (p.reference) {
+    recipe.sources.push({ id: "reference", type: "table", path: p.reference.path, ...(p.reference.units ? { options: { units: p.reference.units } } : {}) });
+    recipe.series.push({ id: "reference", source: "reference", name: p.reference.label ?? "Reference", x: p.reference.x, y: p.reference.y, color: "#d8be55", marker: "diamond" });
+  }
+  const baseline = p.baseline ?? (p.reference ? "reference" : 0);
+  const id = baseline === "reference" ? "reference" : `profile${baseline + 1}`;
+  if (!recipe.series.some(s => s.id === id)) throw new Error(`Unknown baseline ${String(p.baseline)}.`);
+  recipe.presentation.compare = { baseline: id };
+  recipe.presentation.title = `${p.variable}${magnitude ? " magnitude" : width > 1 ? `[${component}]` : ""} · line profile comparison`;
+  recipe.presentation.xLabel = "Arc length";
+  return validatePlotRecipe(recipe);
+}
+
 export function buildPlotPreset(id: string, params: any): PlotRecipe {
+  if (id === "profileComparison") return profileComparisonPreset(params);
   if (id === "sectionComparison") return sectionComparisonPreset(params);
   if (id === "fieldDistribution") return fieldDistributionPreset(params);
   if (id === "volumeTotal") return volumeTotalPreset(params);

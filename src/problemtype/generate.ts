@@ -496,6 +496,20 @@ export async function buildSolverDocument(
 }
 
 /** Generates the whole case: the primary document, the materials and the driver script. */
+/**
+ * True when the problemtype offers pressure-fixing outlet conditions
+ * (`apply_outlet_process`) and the case assigns none of them.
+ */
+function leavesPressureOpen(decl: ProblemtypeRuntime["decl"], assignments: Assignment[]): boolean {
+  if (decl.analysisStage.includes("FreeSurfaceApplication")) return false;
+  const outlets = new Set(
+    decl.conditions
+      .filter((c) => (c.processTemplate as { python_module?: string }).python_module === "apply_outlet_process")
+      .map((c) => c.id)
+  );
+  return outlets.size > 0 && !assignments.some((a) => outlets.has(a.conditionId));
+}
+
 export async function generateCase(
   runtime: ProblemtypeRuntime,
   model: MdpaModel,
@@ -573,6 +587,15 @@ export async function generateCase(
   warnings.push(...contactPairs.filter((p) => p.severity !== "error").map((p) => p.message));
   if (!decl.domains && decl.partsCondition !== undefined && ctx.partsModelParts.length === 0) {
     warnings.push("No SubModelPart assigned as Parts/body — solver settings may be incomplete.");
+  }
+  // An incompressible flow with no boundary fixing the pressure is defined only up
+  // to a constant: Kratos writes NaN fields and still exits 0.
+  // The free-surface solver sets the pressure on the surface itself.
+  if (leavesPressureOpen(decl, state.assignments)) {
+    warnings.push(
+      "No condition fixes the pressure. A closed flow domain has no unique pressure and the solver can return NaN fields: " +
+        "assign an outlet (a single node is enough, value 0) to set the reference."
+    );
   }
   // Fixed/adaptive time-stepping values are solver settings Kratos reads
   // directly, so a bad combination is refused here rather than left for the

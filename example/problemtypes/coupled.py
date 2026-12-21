@@ -129,8 +129,10 @@ def _broadcast_constrained(cond, assignment, ctx):
     if cond["processTemplate"].get("python_module") != "assign_vector_variable_process":
         return None
     process = _resolve(cond, assignment, ctx)
-    fixed = assignment["values"].get("constrained", True)
-    fixed = fixed if isinstance(fixed, bool) else True
+    default = next((f.get("default") for f in cond.get("fields", []) if f["id"] == "constrained"), True)
+    default = default if isinstance(default, bool) else True
+    fixed = assignment["values"].get("constrained", default)
+    fixed = fixed if isinstance(fixed, bool) else default
     value = assignment["values"].get("value")
     process["Parameters"]["model_part_name"] = ctx["model_part_name"] + "." + _dotted(assignment["smpPath"])
     process["Parameters"]["constrained"] = [fixed, fixed, fixed]
