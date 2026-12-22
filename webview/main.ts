@@ -5463,6 +5463,20 @@ const viewMenu = setupDropdown(
   { anchor: toolbarEl },
 );
 
+/** Keeps the toolbar short on a narrow viewport and publishes where it ends, so
+ *  the panels below it never cover its buttons. Right-hand and centred panels
+ *  always clear it; left-hand ones only when it reaches across to them. */
+function fitToolbar(): void {
+  if (!toolbarEl?.offsetWidth) return;
+  toolbarEl.classList.remove("compact");
+  if (toolbarEl.offsetHeight > 44) toolbarEl.classList.add("compact");
+  const below = `${toolbarEl.offsetTop + toolbarEl.offsetHeight + 8}px`;
+  const style = document.documentElement.style;
+  style.setProperty("--below-toolbar", below);
+  style.setProperty("--below-toolbar-left", toolbarEl.offsetLeft < 340 ? below : "8px");
+}
+if (toolbarEl?.parentElement) new ResizeObserver(fitToolbar).observe(toolbarEl.parentElement);
+
 /** Requests the host's saved view-template names for the View ▾ menu. */
 function requestViewTemplateList(): void {
   vscode.postMessage({ type: "viewTemplateList" });

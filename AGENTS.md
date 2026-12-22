@@ -45,6 +45,8 @@ npm run docs:build          # production build → doc/.vitepress/dist (fails on
 npm run docs:preview        # serve the built site
 ```
 
+**Narrow-viewport toolbar (roadmap item 1, 2026-12-22).** `fitToolbar()` in `webview/main.ts` adds `.compact` (icons only) to `#toolbar` when its labelled buttons would wrap and publishes `--below-toolbar` / `--below-toolbar-left`; every panel anchored near the top takes its `top` and `max-height` from those, and `panelDock.ts` stops the bottom-left cluster below the card. A new floating panel must do the same. `scripts/screenshots/check-ui-workflow.mjs` drives open → inspect → clip → edit → export at three sizes in three theme classes and fails when a control is not hit at its centre.
+
 ## Screenshot export architecture
 
 The screenshot utility lives in `webview/screenshotPanel.ts`; pure resolution/crop, transparent-background, unit-label and step-label policy lives in `src/parser/capturePlan.ts`. `webview/render/backend.ts` exposes the synchronous `captureFrame` render-and-copy transaction shared by vtk.js and VTK-wasm; it restores window size/background before returning because the render buffer is not preserved across tasks. `webview/captureCompositor.ts` draws pane legends, labels and captions into output PNGs and recorder frames through one canvas path. Renderer limits are checked before high-resolution allocation. Host-side `saveScreenshot` remains shared by both editor providers. The browser regression `scripts/screenshots/check-screenshot-export.mjs` covers the Screenshot command, exported PNG and both renderer backends (it uses Playwright installed outside the repository and `scripts/vtk-wasm/serve.mjs` for the VTK-wasm page).

@@ -70,7 +70,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **What remains:**
 
-- Run the cross-repo audit comparing one end-to-end open → inspect → clip → edit → export workflow across both extensions (and KKSS) in dark, light, and high-contrast themes at default and narrow viewport sizes.
+- Run the same open → inspect → clip → edit → export audit in CAD-Preview and KKSS and compare the three; this extension's half passes `scripts/screenshots/check-ui-workflow.mjs` (three viewport sizes, three theme classes, every control reachable by pointer).
 - Verify the KKSS-side embedded interaction regression in KKSS's Electron shell: a probe chart and the Selection panel open together without overlapping Selection's Box control, with viewport resizing preserving draft input and keyboard focus.
 
 **Shipped baseline:** local mesh convergence is complete — `doc/ui-design-system.md` documents the 11-recipe generated layer and unified interaction glossary (`Clip`/`Cut Plane`, `Persp`/`Ortho`, `BACK`/`REAR`, `Isolate`), panel docking (`panelLayout.ts`, `check-panel-dock.mjs`), linked contour/curve review (`plotLinkedReview.test.ts`, `check-linked-review.mjs`), aligned Mesh panel styling with a shared beveled navigation cube across both VTK renderers, and `scripts/screenshots/check-ui-audit.mjs` passing 22/22 checks (accessible names, visible keyboard focus, reduced-motion cancellation including `.ui-spinner`, high-contrast icon-accent override, zero page errors).
