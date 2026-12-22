@@ -13,6 +13,7 @@ import {
   MdpaModel,
   SubModelPart,
 } from "./types";
+import { Int32Buffer, int32Buffer } from "./growBuffer";
 
 // VTK cell type ids relevant to normalization
 const VERTEX = 1;
@@ -40,8 +41,8 @@ interface StagingBlock {
   cellType: number;
   stride: number;
   name: string;
-  entityIds: number[];
-  connectivity: number[]; // 1-based
+  entityIds: Int32Buffer;
+  connectivity: Int32Buffer; // 1-based
 }
 
 /**
@@ -68,13 +69,14 @@ export function buildBlocksFromOffsets(
   }
 
   const byKey = new Map<string, StagingBlock>();
+  let last: StagingBlock | undefined; // files list cells in runs of one type
   const order: StagingBlock[] = [];
   const strideCountByType = new Map<number, number>();
   const expansion = new Int32Array(nCells);
   let gid = startEntityId;
 
-  const emit = (cellType: number, nodes0: number[]): void => {
-    const stride = nodes0.length;
+  const blockFor = (cellType: number, stride: number): StagingBlock => {
+    if (last && last.cellType === cellType && last.stride === stride) return last;
     const key = `${cellType}|${stride}`;
     let blk = byKey.get(key);
     if (!blk) {
@@ -84,12 +86,17 @@ export function buildBlocksFromOffsets(
         cellType,
         stride,
         name: seen === 0 ? `VtkCell_${cellType}` : `VtkCell_${cellType}_${stride}n`,
-        entityIds: [],
-        connectivity: [],
+        entityIds: int32Buffer(),
+        connectivity: int32Buffer(),
       };
       byKey.set(key, blk);
       order.push(blk);
     }
+    return (last = blk);
+  };
+
+  const emit = (cellType: number, nodes0: number[]): void => {
+    const blk = blockFor(cellType, nodes0.length);
     blk.entityIds.push(gid++);
     for (const n of nodes0) blk.connectivity.push(n + 1); // 0-based → 1-based
   };
@@ -97,13 +104,24 @@ export function buildBlocksFromOffsets(
   let connPos = 0;
   for (let c = 0; c < nCells; c++) {
     const end = Math.round(offsets[c]);
+    const cellType = Math.round(types[c]);
+    const normalized =
+      cellType === POLY_VERTEX || cellType === POLY_LINE || cellType === POLYGON || cellType === TRIANGLE_STRIP;
+    if (!normalized && end > connPos) {
+      // Drawn as it is: straight into its block, with no array per cell.
+      const blk = blockFor(cellType, end - connPos);
+      blk.entityIds.push(gid++);
+      for (let k = connPos; k < end; k++) blk.connectivity.push(Math.round(connectivity[k] ?? 0) + 1);
+      connPos = end;
+      expansion[c] = 1;
+      continue;
+    }
+
     const nodes: number[] = [];
     for (let k = connPos; k < end; k++) {
       nodes.push(Math.round(connectivity[k] ?? 0));
     }
     connPos = end;
-
-    const cellType = Math.round(types[c]);
     const before = gid;
 
     switch (cellType) {
@@ -156,9 +174,9 @@ export function buildBlocksFromOffsets(
     vtkCellType: blk.cellType,
     count: blk.entityIds.length,
     stride: blk.stride,
-    entityIds: new Int32Array(blk.entityIds),
+    entityIds: blk.entityIds.toArray(),
     propertyIds: undefined,
-    connectivity: new Int32Array(blk.connectivity),
+    connectivity: blk.connectivity.toArray(),
   }));
 
   return { blocks, expansion, nextEntityId: gid };
@@ -203,7 +221,8 @@ export function fieldFromTuples(
   const ids = new Int32Array(nTuples);
   for (let i = 0; i < nTuples; i++) ids[i] = i + 1;
   const out = new Float64Array(nTuples * components);
-  for (let i = 0; i < out.length; i++) out[i] = values[i];
+  if (values instanceof Float64Array) out.set(values.subarray(0, out.length));
+  else for (let i = 0; i < out.length; i++) out[i] = values[i];
   return { kind, variable, components, ids, values: out };
 }
 

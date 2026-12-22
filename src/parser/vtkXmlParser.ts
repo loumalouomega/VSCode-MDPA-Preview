@@ -7,6 +7,7 @@
  * Pure module: no vscode/DOM/vtk imports.
  */
 
+import { Float64Buffer, float64Buffer, int32Buffer } from "./growBuffer";
 import { FieldBlockKind, FieldData, MdpaDiagnostic, MdpaModel } from "./types";
 import {
   buildBlocksFromOffsets,
@@ -71,14 +72,14 @@ interface StagingField {
   numericType?: "float" | "integer";
   kind: FieldBlockKind;
   components: number;
-  values: number[];
+  values: Float64Buffer;
 }
 
 class ModelStaging {
-  readonly coords: number[] = [];
-  readonly types: number[] = [];
-  readonly offsets: number[] = [];
-  readonly connectivity: number[] = []; // 0-based, already node-offset
+  readonly coords = float64Buffer();
+  readonly types = float64Buffer();
+  readonly offsets = float64Buffer();
+  readonly connectivity = float64Buffer(); // 0-based, already node-offset
   readonly fields = new Map<string, StagingField>();
   nCellsStaged = 0;
   /**
@@ -93,7 +94,7 @@ class ModelStaging {
    * and folding it below is an identity — but a polyhedron stages a whole fan
    * against a single CellData value, which would otherwise go unreplicated.
    */
-  readonly flatPerSourceCell: number[] = [];
+  readonly flatPerSourceCell = int32Buffer();
   /** The original polyhedra, for the `MdpaModel.polyhedra` side channel. */
   readonly polyhedra = new PolyhedraCollector();
 
@@ -108,29 +109,44 @@ class ModelStaging {
 
   /** Appends decoded Points coords (NumberOfComponents assumed 3). */
   addPoints(values: Float64Array): void {
-    for (let i = 0; i < values.length; i++) this.coords.push(values[i]);
+    this.coords.append(values);
   }
 
   /**
-   * Appends one cell given 0-based piece-local node indices.
+   * Appends one cell given its range of 0-based piece-local node indices.
    *
    * `ownSourceCell` is false only for the tetrahedra a decomposed polyhedron
    * emits — they share their source cell (and so its CellData value) rather
    * than each being one.
    */
-  addCell(
+  addCellRange(
     cellType: number,
-    localNodes: ArrayLike<number>,
+    localNodes: Float64Array | Int32Array,
+    start: number,
+    end: number,
     nodeOffset: number,
     ownSourceCell = true
   ): void {
     this.types.push(cellType);
-    for (let i = 0; i < localNodes.length; i++) {
-      this.connectivity.push(localNodes[i] + nodeOffset);
+    if (start >= 0 && end >= start && end <= localNodes.length) {
+      this.connectivity.appendShifted(localNodes, start, end, nodeOffset);
+    } else {
+      // Offsets that leave the array (a truncated or malformed file).
+      const nodes = localNodes.subarray(start, end);
+      this.connectivity.appendShifted(nodes, 0, nodes.length, nodeOffset);
     }
     this.offsets.push(this.connectivity.length);
     this.nCellsStaged++;
     if (ownSourceCell) this.flatPerSourceCell.push(1);
+  }
+
+  /** Appends one cell given all of its 0-based piece-local node indices. */
+  addCell(cellType: number, localNodes: number[], nodeOffset: number): void {
+    this.types.push(cellType);
+    this.connectivity.appendShifted(localNodes, 0, localNodes.length, nodeOffset);
+    this.offsets.push(this.connectivity.length);
+    this.nCellsStaged++;
+    this.flatPerSourceCell.push(1);
   }
 
   /**
@@ -171,7 +187,7 @@ class ModelStaging {
         faceOffsets: Int32Array.from(faceOffsets),
         cellOffsets: new Int32Array([0, numFaces]),
       },
-      Float64Array.from(this.coords),
+      this.coords.view() as Float64Array,
       3,
       this.nodeCount
     );
@@ -185,7 +201,7 @@ class ModelStaging {
     for (const parents of d.addedParents) this.addedNodeParents.push(parents);
     for (let t = 0; t < d.tetRow.length; t++) {
       // Already global indices: pass nodeOffset 0.
-      this.addCell(TETRA, d.tets.subarray(t * 4, t * 4 + 4), 0, false);
+      this.addCellRange(TETRA, d.tets, t * 4, t * 4 + 4, 0, false);
     }
     this.flatPerSourceCell.push(d.tetRow.length); // ONE source cell, N tets
     this.polyhedra.add(data, faceOffsets, firstFlat, d.tetRow.length);
@@ -203,28 +219,29 @@ class ModelStaging {
     const key = `${kind}|${name}`;
     let f = this.fields.get(key);
     if (!f) {
-      f = { kind, components, values: [], numericType };
+      f = { kind, components, values: float64Buffer(values.length), numericType };
       this.fields.set(key, f);
     }
-    for (let i = 0; i < values.length; i++) f.values.push(values[i]);
+    f.values.append(values);
   }
 
   finish(diagnostics: MdpaDiagnostic[]): MdpaModel {
     const { blocks, expansion: flatExpansion } = buildBlocksFromOffsets(
-      this.types,
-      this.offsets,
-      this.connectivity,
+      this.types.view(),
+      this.offsets.view(),
+      this.connectivity.view(),
       diagnostics
     );
 
     // Fold flat-cell counts back onto SOURCE cells, which is what a CellData
     // array is indexed by. An identity for every file without a polyhedron.
     let expansion: ArrayLike<number> = flatExpansion;
-    if (this.flatPerSourceCell.some((n) => n !== 1)) {
+    const perSource = this.flatPerSourceCell.view();
+    if (perSource.some((n) => n !== 1)) {
       const folded: number[] = [];
-      for (let src = 0, flat = 0; src < this.flatPerSourceCell.length; src++) {
+      for (let src = 0, flat = 0; src < perSource.length; src++) {
         let total = 0;
-        for (let k = 0; k < this.flatPerSourceCell[src]; k++) {
+        for (let k = 0; k < perSource[src]; k++) {
           total += flatExpansion[flat++] ?? 0;
         }
         folded.push(total);
@@ -248,7 +265,7 @@ class ModelStaging {
       if (sf.kind === "Nodal" && this.addedNodeParents.length > 0) {
         interpolateAtAddedNodes(sf, this.addedNodeParents, this.nodeCount);
       }
-      let field = fieldFromTuples(sf.kind, name, sf.components, sf.values);
+      let field = fieldFromTuples(sf.kind, name, sf.components, sf.values.view());
       field.numericType = sf.numericType;
       if (
         sf.kind === "Elemental" &&
@@ -262,7 +279,7 @@ class ModelStaging {
 
     const model = finalizeModel({
       nodeCount: this.nodeCount,
-      coords: new Float32Array(this.coords),
+      coords: new Float32Array(this.coords.view()),
       blocks,
       fields,
       diagnostics,
@@ -289,7 +306,7 @@ function interpolateAtAddedNodes(
   for (const parents of addedParents) {
     for (let k = 0; k < c; k++) {
       let sum = 0;
-      for (const p of parents) sum += sf.values[p * c + k] ?? 0;
+      for (const p of parents) sum += sf.values.get(p * c + k) ?? 0;
       sf.values.push(sum / parents.length);
     }
   }
@@ -323,11 +340,9 @@ function addPiecePoints(
     // Pad/truncate unusual component counts to xyz
     const n = Math.floor(values.length / comps);
     for (let i = 0; i < n; i++) {
-      staging.coords.push(
-        values[i * comps] ?? 0,
-        comps > 1 ? values[i * comps + 1] : 0,
-        comps > 2 ? values[i * comps + 2] : 0
-      );
+      staging.coords.push(values[i * comps] ?? 0);
+      staging.coords.push(comps > 1 ? values[i * comps + 1] : 0);
+      staging.coords.push(comps > 2 ? values[i * comps + 2] : 0);
     }
   }
   return true;
@@ -422,7 +437,7 @@ function buildUnstructured(file: VtkXmlFile, diagnostics: MdpaDiagnostic[]): Mdp
           start = end;
           continue;
         }
-        staging.addCell(typs[c], conn.subarray(start, end), nodeOffset);
+        staging.addCellRange(typs[c], conn, start, end, nodeOffset);
         start = end;
       }
       if (polyhedra > 0 && tets > 0) {
@@ -473,7 +488,7 @@ function buildPolyData(file: VtkXmlFile, diagnostics: MdpaDiagnostic[]): MdpaMod
       let start = 0;
       for (let c = 0; c < offs.length; c++) {
         const end = offs[c];
-        staging.addCell(synthType, conn.subarray(start, end), nodeOffset);
+        staging.addCellRange(synthType, conn, start, end, nodeOffset);
         start = end;
       }
     }
@@ -634,11 +649,9 @@ function buildImageData(file: VtkXmlFile, diagnostics: MdpaDiagnostic[]): MdpaMo
     for (let k = 0; k < nz; k++) {
       for (let j = 0; j < ny; j++) {
         for (let i = 0; i < nx; i++) {
-          staging.coords.push(
-            origin[0] + (extent[0] + i) * spacing[0],
-            origin[1] + (extent[2] + j) * spacing[1],
-            origin[2] + (extent[4] + k) * spacing[2]
-          );
+          staging.coords.push(origin[0] + (extent[0] + i) * spacing[0]);
+          staging.coords.push(origin[1] + (extent[2] + j) * spacing[1]);
+          staging.coords.push(origin[2] + (extent[4] + k) * spacing[2]);
         }
       }
     }
@@ -702,7 +715,9 @@ function buildRectilinearGrid(file: VtkXmlFile, diagnostics: MdpaDiagnostic[]): 
     for (let k = 0; k < Math.max(zs.length, 1); k++) {
       for (let j = 0; j < Math.max(ys.length, 1); j++) {
         for (let i = 0; i < Math.max(xs.length, 1); i++) {
-          staging.coords.push(xs[i] ?? 0, ys[j] ?? 0, zs[k] ?? 0);
+          staging.coords.push(xs[i] ?? 0);
+          staging.coords.push(ys[j] ?? 0);
+          staging.coords.push(zs[k] ?? 0);
         }
       }
     }

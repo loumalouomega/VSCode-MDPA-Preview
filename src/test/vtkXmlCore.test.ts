@@ -1,3 +1,4 @@
+import { binaryType } from "../parser/binaryTypes";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as zlib from "node:zlib";
@@ -313,4 +314,26 @@ test("findAll returns nested matches in document order", () => {
   const das = findAll(file.root, "DataArray");
   assert.equal(das.length, 2);
   assert.deepEqual(das.map((d) => d.attrs.Name), ["one", "two"]);
+});
+
+test("bulk binary decoding matches a value-by-value read at any alignment", () => {
+  const types: [string, number, boolean][] = [
+    ["Int8", 1, false], ["UInt8", 1, false], ["Int16", 2, false], ["UInt16", 2, false], ["Int32", 4, false],
+    ["UInt32", 4, false], ["Float32", 4, false], ["Float64", 8, false], ["Int64", 8, true], ["UInt64", 8, true],
+  ];
+  for (const [name, size, wide] of types) {
+    const t = binaryType(name)!;
+    for (const shift of [0, 1, 4]) {
+      const bytes = Buffer.alloc(shift + 12 * size + 1).subarray(shift);
+      for (let i = 0; i < 12 * size; i++) bytes[i] = (i * 73 + 41) & 0xff;
+      // Keep 64-bit values inside the exactly representable range, signs included.
+      if (wide) for (let i = 0; i < 12; i++) bytes.writeInt32LE(name === "Int64" && i % 2 ? -5 - i : 9 + i, i * 8 + 4);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      const expected = Float64Array.from({ length: 12 }, (_, i) => t.read(view, i * size, true));
+      assert.deepEqual(t.littleEndian!(bytes, 12), expected, `${name} +${shift}`);
+    }
+  }
+  const huge = Buffer.alloc(8);
+  huge.writeBigInt64LE(2n ** 53n);
+  assert.equal(binaryType("Int64")!.littleEndian!(huge, 1), undefined);
 });

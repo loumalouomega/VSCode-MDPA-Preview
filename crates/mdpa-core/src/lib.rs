@@ -6,6 +6,7 @@ pub mod collapse_slivers;
 pub mod compare_field;
 pub mod condition_field;
 pub mod crop_mesh;
+pub mod ascii_numbers;
 pub mod average_field;
 pub mod beam_elements;
 pub mod beam_sections;
