@@ -335,7 +335,7 @@ export function velocityFieldNames(model: MdpaModel): string[] {
   return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3)).map((f) => f.variable);
 }
 
-const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+export const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Status = "ok" | "outside" | "missing";
 

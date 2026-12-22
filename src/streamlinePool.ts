@@ -19,6 +19,7 @@ import {
   prepareStreamlineTrace,
   recordTrace,
   traceSigns,
+  yieldToLoop,
 } from "./parser/streamlines";
 import type {
   PreparedStreamlineTrace,
@@ -100,8 +101,9 @@ export async function traceStreamlinesPooled(
           if (pooled * 1.5 < left) break;
         }
         record(next, signs.map((sign) => tracer.traceSeed(sign, seeds[next])));
-        if (Date.now() - lastYield > 40) {
-          await new Promise<void>((r) => setImmediate(r));
+        // By count too: a fast trace could otherwise end without ever seeing a cancel message.
+        if (Date.now() - lastYield > 40 || (next + 1) % 64 === 0) {
+          await yieldToLoop();
           lastYield = Date.now();
         }
       }
@@ -155,7 +157,7 @@ export async function traceStreamlinesPooled(
   try {
     for (; next < seeds.length && !stopped(); next++) {
       record(next, signs.map((sign) => tracer.traceSeed(sign, seeds[next])));
-      if (next % 16 === 0) await new Promise<void>((r) => setImmediate(r));
+      if (next % 16 === 0) await yieldToLoop();
     }
   } finally {
     tracer.free?.();

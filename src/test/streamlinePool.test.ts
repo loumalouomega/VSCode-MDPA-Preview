@@ -59,3 +59,13 @@ test("cancelling keeps the leading lines", opts, async () => {
 test("the same refusals as one thread", opts, async () => {
   await assert.rejects(traceStreamlinesPooled(model, { variable: "NOPE", seeds: { kind: "points", points } }, {}, kernel(), { workers: 3 }), /NOPE/);
 });
+
+test("a cancel from outside is seen even when the trace is too fast for the timed yield", opts, async (t) => {
+  t.mock.method(Date, "now", () => 0);
+  const abort = new AbortController();
+  const params: StreamlineParams = { variable: "VELOCITY", seeds: { kind: "points", points }, direction: "forward" };
+  // Delivered as a worker's cancel message is: only once the trace yields.
+  const cut = await traceStreamlinesPooled(model, params, { signal: abort.signal, onProgress: (n) => { if (n === 2) setTimeout(() => abort.abort(), 0); } }, kernel());
+  assert.equal(cut.cancelled, true);
+  assert.ok(cut.lines.every((l) => l.seedIndex < 64));
+});
