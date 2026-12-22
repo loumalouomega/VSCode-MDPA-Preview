@@ -70,7 +70,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **What remains:**
 
-- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. With a short-window sidebar scroll applied to a local clone, the same audit (open, File menu, clip, model export and mesh export, at three sizes and three theme classes) finds no unreachable control; the fix is not in CAD-Preview yet.
+- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. A short-window (`@media (max-height: 600px)`) vertical-scroll fix for stacked `#side` is prepared locally on CAD-Preview branch `fix/roadmap-1-63-74` (waiting to be pushed/merged; the GitHub token here is scoped to `VSCode-MDPA-Preview`).
 - Run the same open → inspect → clip → edit → export audit in CAD-Preview and KKSS and compare the three; this extension's half passes `scripts/screenshots/check-ui-workflow.mjs` (three viewport sizes, three theme classes, every control reachable by pointer).
 - Verify the KKSS-side embedded interaction regression in KKSS's Electron shell: a probe chart and the Selection panel open together without overlapping Selection's Box control, with viewport resizing preserving draft input and keyboard focus.
 
@@ -97,13 +97,13 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **State:** Blocked — CAD-Preview · **Depends on:** nothing else · **MCP:** UI-only.
 
-**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview deliberately renamed its `Clip` group to `Cut Plane`, the others still say `Clip`. Its roadmap leaves the choice to be agreed between the two.
+**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. On 2026-12-22 `Clip` was selected as the canonical caption (over `Cut Plane`) and recorded in `doc/ui-design-system.md`.
 
 **What remains:**
 
-- Decide on one caption (`Clip` or `Cut Plane`), or that both stay, then rename and record it in `doc/ui-design-system.md`.
+- Land CAD-Preview's rename from `Cut Plane` to `Clip` (prepared locally on branch `fix/roadmap-1-63-74`).
 
-**Done when:** `doc/ui-design-system.md` lists no open naming difference.
+**Done when:** `doc/ui-design-system.md` lists no open naming difference and CAD-Preview ships the `Clip` caption.
 
 ## Tier 2 — Extension workflows and maintainability
 
@@ -134,7 +134,7 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **What remains:**
 
-- Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate.
+- Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate. Prepared and verified locally on CAD-Preview branch `fix/roadmap-1-63-74` (`applyQuadraticScaledJacobian` in `src/meshQualityGate.ts`, wired into `checkMeshQuality`; catches the bent `tetra10` as inverted, `numInverted: 1`, `worst: -0.815`, `passed: false`).
 
 **Done when:** a quadratic cell with an inverted mid-side node fails in both extensions, and the same MDPA reports the same worst scaled Jacobian in both.
 
@@ -166,7 +166,7 @@ Externally blocked acceptance runs grouped by blocker so they can be executed in
 
 - **1** — Cross-repo open → inspect → clip → edit → export workflow comparison across both extensions in dark/light/high-contrast themes at narrow viewports, plus KKSS's Electron embedded interaction regression (probe chart + Selection panel open together without overlapping Selection's Box control, resize preserving draft input and focus).
 - **63** — Corner tangents for quadratic cells in CAD-Preview's gate or in meshio++, so both report the same worst scaled Jacobian.
-- **74** — Failing token/recipe drift check inside KKSS's build, glyph parity, and glossary alignment (`Cut Plane`/`Clip`, `REAR`/`BACK`) across all three products.
+- **74** — Land CAD-Preview's `Cut Plane` → `Clip` rename (prepared locally on `fix/roadmap-1-63-74`); token/recipe drift checks and `BACK` are already converged across all three products.
 
 ### Blocked — browser/host
 
