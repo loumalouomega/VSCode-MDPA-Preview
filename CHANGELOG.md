@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A pyramid's scaled Jacobian depended on its node numbering.** An extra test at the apex used three of its four edges, so renumbering the base could change the value (0.38 to 0.91 on one distorted pyramid). Only the four base corners are used now, which matches meshio++.
 - **A Box or Lasso selection drag no longer rotates the camera.** The view moved while the region was being drawn, so under either renderer the selection could include faces that were not visible when the drag began.
 - Compressible Fluid wrote a `MOMENTUM_Z` assignment on its 2D mesh and, with adaptive stepping, a `time_step` key the solver rejects. Both are fixed.
 - An initial condition saved without its *Fixed* checkbox (for example through MCP) was written as fixed, ignoring the field's declared default.

@@ -56,7 +56,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
 | 112 | 1 | VTK-wasm ray-cast beam tubes | S | Blocked upstream |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
+| 63 | 3 | Quality metrics a solver cares about | S | Blocked — CAD-Preview/KKSS |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -139,18 +139,18 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 Admission criterion: workflows that build on Tier 1/2 infrastructure — authoring richer cases and evaluating their results.
 
-### 63. Quality metrics a solver cares about — M
+### 63. Quality metrics a solver cares about — S
 
-**State:** Blocked — CAD-Preview/KKSS · **Depends on:** CAD-Preview's quality gate consumer · **MCP:** `mesh_quality` returns the new metrics and accepts a metric list.
+**State:** Blocked — CAD-Preview/KKSS · **Depends on:** CAD-Preview's quality gate consumer, or meshio++ · **MCP:** `mesh_quality` returns the metrics and accepts a metric list.
+
+**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
 
 **What remains:**
 
-- Extract the solver-relevant quality metric definitions into a shared canonical module copied by both this repository and CAD-Preview with an automated drift check (following the `design/ui-tokens.json` pattern in item 74).
-- Add a cross-extension parity test verifying that both extensions report the exact same worst scaled Jacobian on the same `.mdpa` fixture.
+- Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate.
+- Run the unit-cube and inverted-corner checks inside CAD-Preview.
 
-**Shipped baseline:** this repository's half delivered 2026-11-10 / 2026-12-01 / 2026-12-12 — scaled Jacobian (true corner tangents for quadratic cells), skewness, warpage, taper, tetrahedral radius ratio and size against the block median in `src/parser/elementMetrics.ts` (with Rust/WASM acceleration in `crates/mdpa-core/src/metrics.rs`), the Quality panel "Color by" overlay, and worst-cell navigation with sliver collapse.
-
-**Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
+**Done when:** a quadratic cell with an inverted mid-side node fails in both extensions, and the same MDPA reports the same worst scaled Jacobian in both.
 
 ## Tier 4 — Long-term platform bets
 
