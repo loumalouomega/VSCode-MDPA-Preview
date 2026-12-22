@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Roadmap and non-goals
+    url: https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/doc/roadmap.md
+    about: Open items, standing upkeep, verification queue, and documented exclusions.
+  - name: Development guide (AGENTS.md)
+    url: https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/AGENTS.md
+    about: Build commands, test commands, and architecture invariants.
