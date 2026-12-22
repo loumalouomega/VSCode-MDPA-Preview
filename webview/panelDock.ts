@@ -133,19 +133,24 @@ export class PanelDock {
   /** The viewport the panels are laid out in. */
   private viewport(): LayoutViewport {
     const box = this.opts.container.getBoundingClientRect();
+    // The cluster must also stop below the toolbar card, which is several rows
+    // tall on a narrow viewport.
+    const bar = this.opts.container.querySelector<HTMLElement>("#toolbar");
+    const belowBar = bar ? bar.offsetTop + bar.offsetHeight + GAP : 0;
+    const floor = Math.round(this.opts.floor());
     return {
       width: Math.round(box.width),
       height: Math.round(box.height),
       // The floor is the line the nav dock's top sits on, so the cluster
       // always clears the dock. The dock is lifted above the cluster anyway,
       // but the floor keeps the panels off the canvas' bottom edge.
-      floor: Math.round(this.opts.floor()),
+      floor,
       leftInset: 8,
       rightInset: Math.round(this.opts.rightInset()),
       gap: GAP,
       // The cluster may take at most this share of the viewport's height, so
       // the canvas stays usable underneath it.
-      maxHeight: Math.max(0, Math.round(box.height * 0.6)),
+      maxHeight: Math.max(0, Math.round(Math.min(box.height * 0.6, box.height - floor - belowBar))),
     };
   }
 

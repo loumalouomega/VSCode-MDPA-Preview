@@ -1304,6 +1304,14 @@ body {
   box-shadow: var(--ui-elev-2);
 }
 
+/* Set by main.ts when the labelled buttons would wrap: the label text is
+   sized away (it stays in the accessibility tree) and the glyph keeps its own
+   size, so the card stays short and the panels below it keep their room. */
+#toolbar.compact > button {
+  font-size: 0;
+  gap: 0;
+}
+
 #toolbar button,
 .node-label {
   font-family: var(--vscode-font-family);
@@ -2454,7 +2462,7 @@ input.outline-label-input {
   display: none;
   position: absolute;
   /* Under the toolbar card (8px inset + 34px tall) with the same 8px gap. */
-  top: 50px;
+  top: var(--below-toolbar, 50px);
   right: 8px;
   z-index: 10;
   align-items: center;
@@ -2506,7 +2514,7 @@ input.outline-label-input {
 /* --- Mesh quality panel --- */
 #quality-panel, #export-report-panel {
   position: absolute;
-  top: 8px;
+  top: var(--below-toolbar-left, 8px);
   left: 8px;
   width: 320px;
   z-index: 20;
@@ -2695,7 +2703,7 @@ Previous / Next buttons, not a button itself. */
   /* Under the toolbar card (8px inset + 34px tall + 8px gap): at 8px this panel
      covered the toolbar's right half, including the View and Advanced triggers,
      for as long as it was open. */
-  top: 50px;
+  top: var(--below-toolbar, 50px);
   right: 8px;
   width: 280px;
   /* The one floating panel that had neither, and the one that grows without
@@ -2703,7 +2711,7 @@ Previous / Next buttons, not a button itself. */
      value up to a count of 20. Anchored only at the top, it ran off the bottom
      of the viewport and the lower controls became unreachable. Same pair, same
      values and same position as #inspect-panel and #lighting-panel. */
-  max-height: 70%;
+  max-height: min(70%, calc(100% - var(--below-toolbar, 50px) - 8px));
   overflow-y: auto;
   z-index: 20;
 }
@@ -2715,11 +2723,11 @@ Previous / Next buttons, not a button itself. */
   position: absolute;
   /* Clear of the toolbar card, which is wide enough to reach the centre of a
      narrow viewport (see #record-panel). */
-  top: 50px;
+  top: var(--below-toolbar, 50px);
   left: 50%;
   transform: translateX(-50%);
   width: 280px;
-  max-height: 70%;
+  max-height: min(70%, calc(100% - var(--below-toolbar, 50px) - 8px));
   overflow-y: auto;
   z-index: 22;
 }
@@ -2772,7 +2780,7 @@ Previous / Next buttons, not a button itself. */
   position: absolute;
   right: 8px;
   width: 280px;
-  max-height: 70%;
+  max-height: min(70%, calc(100% - var(--below-toolbar, 50px) - var(--nav-rest, 8px) - var(--nav-height, 0px) - 16px));
   overflow-y: auto;
   z-index: 20;
 }
@@ -3087,7 +3095,7 @@ Previous / Next buttons, not a button itself. */
 #optimization-panel,
 #wind-tunnel-panel {
   position: absolute;
-  top: 8px;
+  top: var(--below-toolbar-left, 8px);
   left: 8px;
   width: 300px;
   z-index: 21;
@@ -4537,14 +4545,14 @@ button.pt-preflight-row:hover,
   /* Below the toolbar row rather than beside it: at 8px this panel sits on top
      of the toolbar buttons on a narrow viewport, which the lighting/bookmarks
      popovers at the same anchor already do and which is worth not repeating. */
-  top: 50px;
+  top: var(--below-toolbar, 50px);
   left: 50%;
   transform: translateX(-50%);
   width: 300px;
   z-index: 22;
   box-sizing: border-box;
   overflow-y: auto;
-  max-height: 80%;
+  max-height: min(80%, calc(100% - var(--below-toolbar, 50px) - 8px));
 }
 
 /* Split-view pane chrome — the borders between panes and the focus cue.

@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Exact box/lasso selection and ray-cast particle spheres under the default VTK-wasm renderer (roadmap item 112).** Selection was a capped grid of sampled points there and particles were tessellated; both now match the vtk.js renderer. Beam tubes stay tessellated, because the upstream stick mapper is not wrapped.
+- **Memory and latency measurements in the packaged host (roadmap items 2 and 19).** `scripts/vscode-host/memory.mjs` (a 1M-cell mesh) and `plot-memory.mjs` (large table, mesh and history plots) sample the extension host and webview processes under code-server; the figures are recorded in the roadmap notes. No behaviour change.
+- **Exact box/lasso selection and ray-cast particle spheres and beam tubes under the default VTK-wasm renderer (roadmap item 112).** Selection was a capped grid of sampled points there and particles were tessellated; both now match the vtk.js renderer. Beam tubes are ray-cast there too, by a small shader of the extension's own, since the upstream stick mapper is not wrapped.
 - **GeoMechanics problemtype (roadmap item 117).** U-Pw consolidation, steady seepage, self-weight or K0 initial stress and staged excavation, verified against Kratos 10.4.4 (Terzaghi, seepage profile, excavation heave). Ships with a Python port in `example/problemtypes/geomechanics.py`; the Python authoring API gains `case_mesh_orient_boundary`.
 - **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.
 - **Surface geodesic paths, FVM face quality and field critical points (roadmap item 113).** MCP `mesh_geodesic_path` and `mesh_critical_points`, the same as Mesh analysis buttons; new **Geodesic regions** and **FVM face quality** operations; `mesh_quality` reports an `fvm` section.
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **A pyramid's scaled Jacobian depended on its node numbering.** An extra test at the apex used three of its four edges, so renumbering the base could change the value (0.38 to 0.91 on one distorted pyramid). Only the four base corners are used now, which matches meshio++.
+- **Floating panels no longer cover the toolbar on a narrow window (roadmap item 1).** Below about 900 px the toolbar wrapped and the Field, Inspect and Selection panels hid its buttons, including the one that closes the panel. The toolbar now shows icons only when its labels would wrap, and the panels stay below it.
 - **A Box or Lasso selection drag no longer rotates the camera.** The view moved while the region was being drawn, so under either renderer the selection could include faces that were not visible when the drag began.
 - Compressible Fluid wrote a `MOMENTUM_Z` assignment on its 2D mesh and, with adaptive stepping, a `time_step` key the solver rejects. Both are fixed.
 - An initial condition saved without its *Fixed* checkbox (for example through MCP) was written as fixed, ignoring the field's declared default.

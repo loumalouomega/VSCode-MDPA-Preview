@@ -54,7 +54,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | S | Blocked — CAD-Preview |
-| 112 | 1 | VTK-wasm ray-cast beam tubes | S | Blocked upstream |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | S | Blocked — CAD-Preview/KKSS |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
@@ -71,7 +70,8 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **What remains:**
 
-- Run the cross-repo audit comparing one end-to-end open → inspect → clip → edit → export workflow across both extensions (and KKSS) in dark, light, and high-contrast themes at default and narrow viewport sizes.
+- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. With a short-window sidebar scroll applied to a local clone, the same audit (open, File menu, clip, model export and mesh export, at three sizes and three theme classes) finds no unreachable control; the fix is not in CAD-Preview yet.
+- Run the same open → inspect → clip → edit → export audit in CAD-Preview and KKSS and compare the three; this extension's half passes `scripts/screenshots/check-ui-workflow.mjs` (three viewport sizes, three theme classes, every control reachable by pointer).
 - Verify the KKSS-side embedded interaction regression in KKSS's Electron shell: a probe chart and the Selection panel open together without overlapping Selection's Box control, with viewport resizing preserving draft input and keyboard focus.
 
 **Shipped baseline:** local mesh convergence is complete — `doc/ui-design-system.md` documents the 11-recipe generated layer and unified interaction glossary (`Clip`/`Cut Plane`, `Persp`/`Ortho`, `BACK`/`REAR`, `Isolate`), panel docking (`panelLayout.ts`, `check-panel-dock.mjs`), linked contour/curve review (`plotLinkedReview.test.ts`, `check-linked-review.mjs`), aligned Mesh panel styling with a shared beveled navigation cube across both VTK renderers, and `scripts/screenshots/check-ui-audit.mjs` passing 22/22 checks (accessible names, visible keyboard focus, reduced-motion cancellation including `.ui-spinner`, high-contrast icon-accent override, zero page errors).
@@ -86,7 +86,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 - Publish reproducible latency and memory budgets for very large meshes in real **desktop VS Code** and **Remote-SSH** sessions (extending `npm run bench:large-mesh` and the 2026-10-27 1M-hex code-server load of ~35 s, including timeline frame-cache and auto-LOD thresholds driven inside the host).
 - Measure real desktop and Remote-SSH peak memory for the block-wise streaming preview path (the 10M-cell local Node run below is not a remote-host budget).
-- Measure end-to-end memory across extension host, filesystem staging and webview delivery together.
+- Repeat the end-to-end memory measurement (`scripts/vscode-host/memory.mjs`: extension host, meshio++ staging and webview together) on desktop VS Code and Remote-SSH; the code-server figures in [Roadmap notes](./roadmap-notes.md) are the baseline, with the `.msh` route the heaviest in the extension host (about 1.7 GB peak for an 86 MB, 1M-cell file).
 - Run KKSS's Electron assertions against the same large-mesh fixtures and staged provider layout.
 
 **Shipped baseline:** all WASM-backed analyses, meshio++ reads/writes and adopting ops already execute in cancellable worker threads with latest-request-wins semantics (`npm run bench:heartbeat` reduces slice host stall from 462 ms to 10 ms; bounded probe replies cap displayed rows at 4,000 while MCP keeps full resolution). Early LOD before full parse (`parseMdpaFile` partial snapshot via `WasmMdpaStreamParser::partialSnapshot` / `earlyPreviewHost.ts` at ≥ 8 MiB) and the block-wise bounded streaming preview past `summaryThresholdMb` (`mdpaBlockReader.ts` / `mdpaPreviewHost.ts`, 12k-cell / 60k-node sample caps) are implemented and locally verified: `mdpaBlockReader.test.ts` (5/5), `earlyPreview.test.ts` (9/9), Chromium `check-lod-preview.mjs` (11/11), `scripts/vscode-host/lod-preview.mjs` (2/2 in code-server 4.151.0), and `npm run bench:stream-mesh` on a 10,077,696-cell / 882.9 MB `.mdpa` fixture (scan median 2,197 ms, sampled LOD median 708 ms, peak 281 MB RSS vs 800 MB Node budget). Packaged host coverage (`npm run check:staged:providers`, `marks.mjs`, `autosave.mjs`, `hot-exit.mjs`, `evaluation-timeline.mjs`, `responsiveness.mjs`, `commands.mjs`, `sidebar-expressions.mjs`) passes in local code-server. Transferable buffers (`transfer-bench.mjs`, ~18–21 ms saving below the 50 ms gate) and `runPipeline` history-carrying batching (no intermediate checkpoints or cancel handle) were evaluated and deliberately not adopted (see Non-goals and [Roadmap notes](./roadmap-notes.md)).
@@ -97,27 +97,13 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **State:** Blocked — CAD-Preview · **Depends on:** nothing else · **MCP:** UI-only.
 
-**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview's clip control is captioned `Cut Plane`, the others' `Clip`.
+**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview deliberately renamed its `Clip` group to `Cut Plane`, the others still say `Clip`. Its roadmap leaves the choice to be agreed between the two.
 
 **What remains:**
 
-- Caption CAD-Preview's control `Clip`, or record in `doc/ui-design-system.md` that the difference is intended.
+- Decide on one caption (`Clip` or `Cut Plane`), or that both stay, then rename and record it in `doc/ui-design-system.md`.
 
 **Done when:** `doc/ui-design-system.md` lists no open naming difference.
-
-### 112. VTK-wasm ray-cast beam tubes — S
-
-**State:** Blocked upstream · **Depends on:** a Kitware VTK-wasm release that wraps `vtkOpenGLStickMapper` (neither the pinned `9.7.20261206` nor `9.7.20261220` does, checked by instantiating the class) · **MCP:** UI-only exemption; `view_render` shares the same backend.
-
-**Why:** Exact box/lasso selection and ray-cast particle spheres now work under VTK-wasm (see `doc/guide/renderer.md`). Beam tubes are the one remaining difference: they are tessellated there.
-
-**Another route exists (checked 2026-12-22):** the pinned build does wrap `vtkShaderProperty`'s shader replacements, so a cylinder impostor could be written by hand in GLSL. Not attempted: it would depend on the internal shader template of VTK's low-memory mapper, and the tessellated tubes are already instanced through the glyph mapper.
-
-**What it delivers:**
-
-- Re-pin once the stick mapper is wrapped and draw beams with it, or evaluate another impostor route.
-
-**Done when:** beam rendering matches `vtk.js` on the beam fixture under `scripts/screenshots/check-impostors.mjs beams`.
 
 ## Tier 2 — Extension workflows and maintainability
 
@@ -129,7 +115,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **What remains:**
 
-- Measure and publish reproducible end-to-end memory, latency, responsiveness and cancellation budgets inside **desktop VS Code**, **Remote-SSH** and the **webview** for million-row tables and large mesh/history inputs — covering filesystem staging, worker/WASM lifetime, cache retention and webview delivery (the packaged code-server runs prove behaviour, not desktop or remote-filesystem budgets).
+- Measure and publish reproducible end-to-end memory, latency, responsiveness and cancellation budgets inside **desktop VS Code** and **Remote-SSH** for million-row tables and large mesh/history inputs — covering filesystem staging, worker/WASM lifetime, cache retention and webview delivery. Code-server figures for a million-row table, a million-node mesh and a 100-step history (memory, extension-host and webview stalls, cancellation) are in [Roadmap notes](./roadmap-notes.md) as a baseline; the extension host stalled for up to 556 ms there.
 - Run the same plotting acceptance checks in KKSS's Electron shell alongside item 2.
 
 **Shipped baseline:** Node-level budgets passed on 2026-10-16 (`npm run bench:plot`, 1M-row table). Delivered 2026-12-19: persistent caching for table and verified run-bound sources with a companion directory-stat shortcut (verified run-bound histories still verify receipt/source/companion revisions before and after hits); the explicit gap-aware `resample` recipe transform; the version-1 user-supplied `.kkss-legacy-evidence.json` contract resolved to verified/unverified/unresolved with export protection and no ownership inference from current bytes or paths; and native polyhedral faces for exterior-boundary extraction (former item 10). Retained fixed snapshots and no-silent-reread behaviour are pinned by `plotFollow.test.ts` and `check-fem-plots-vsix.mjs`; `scripts/screenshots/check-plot-matrix-vsix.mjs` passes in local code-server 4.151.0 covering the real **Add analysis ▸ resample** flow, saved recipes, CSV+`.kratosplot.json` export and the installed MCP legacy-evidence contract.
@@ -144,12 +130,11 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **State:** Blocked — CAD-Preview/KKSS · **Depends on:** CAD-Preview's quality gate consumer, or meshio++ · **MCP:** `mesh_quality` returns the metrics and accepts a metric list.
 
-**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
+**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. CAD-Preview's own gate (`checkMeshQuality` at `dacac82`, run on 2026-12-22) reports the same values as this extension for a unit cube and tetrahedron and for their inverted-corner versions, and fails both inverted ones. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
 
 **What remains:**
 
 - Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate.
-- Run the unit-cube and inverted-corner checks inside CAD-Preview.
 
 **Done when:** a quadratic cell with an inverted mid-side node fails in both extensions, and the same MDPA reports the same worst scaled Jacobian in both.
 
@@ -163,7 +148,7 @@ Admission: an L-sized, multi-phase change to how the extension is built rather t
 
 **Why:** With block-wise LOD streaming (item 2) enabling 10M+ cell `.mdpa` previews on a bounded host memory budget, WebGL2 becomes the next architectural ceiling: it lacks depth peeling for translucent wireframes over opaque surfaces (`doc/guide/renderer.md`), incurs high single-threaded draw-call overhead on multi-part assemblies, and forces full CPU-to-GPU buffer copies on frame changes.
 
-**Probed so far (2026-12-22, headless Chromium with a SwiftShader WebGPU adapter, bundle `9.7.20261220`, not VS Code):** the WebGPU classes instantiate, but `vtkWebGPURenderWindow` refuses `SetCanvasSelector` and binds only to a `#canvas` special target, and the renderer, actor and mapper must be the `vtkWebGPU*` classes. No frame was drawn: the render call threw in the JavaScript glue (`reading 'viewport'` of undefined), and attaching a `vtkWebGPUCamera` crashed the tab, while the same scene drew and clipped under WebGL2. This says nothing about a real GPU; the next step is the same scene on VS Code desktop hardware.
+**Provisional decision (2026-12-22):** not adopted on the pinned build, on a headless software-adapter probe only (see [Roadmap notes](./roadmap-notes.md)). The measurements below are still owed; the next step is the same scene on VS Code desktop hardware.
 
 **What it delivers:**
 
@@ -180,7 +165,7 @@ Externally blocked acceptance runs grouped by blocker so they can be executed in
 ### Blocked — CAD-Preview/KKSS
 
 - **1** — Cross-repo open → inspect → clip → edit → export workflow comparison across both extensions in dark/light/high-contrast themes at narrow viewports, plus KKSS's Electron embedded interaction regression (probe chart + Selection panel open together without overlapping Selection's Box control, resize preserving draft input and focus).
-- **63** — Shared canonical quality-metric module with drift check and identical worst-scaled-Jacobian parity test in CAD-Preview.
+- **63** — Corner tangents for quadratic cells in CAD-Preview's gate or in meshio++, so both report the same worst scaled Jacobian.
 - **74** — Failing token/recipe drift check inside KKSS's build, glyph parity, and glossary alignment (`Cut Plane`/`Clip`, `REAR`/`BACK`) across all three products.
 
 ### Blocked — browser/host

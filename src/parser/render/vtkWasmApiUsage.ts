@@ -53,6 +53,9 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
   ...group("vtkPolyDataMapper", ["SetInputData", "GetInput"]),
   // Ray-cast particle spheres, and the id-colour pass behind box/lasso selection.
   ...group("vtkOpenGLSphereMapper", ["SetScaleArray"]),
+  // Ray-cast beam tubes (stickShader.ts).
+  ...group("vtkProp", ["GetShaderProperty"]),
+  ...group("vtkShaderProperty", ["AddVertexShaderReplacement", "AddFragmentShaderReplacement", "ClearAllShaderReplacements"]),
   ...group("vtkMapper", ["SetColorModeToDirectScalars"]),
   ...group("vtkMapper", [
     "SetLookupTable", "SetUseLookupTableScalarRange", "SetScalarRange", "SetScalarVisibility",
@@ -111,6 +114,8 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
  * (vtkWasmMethodTable.ts `boolParamProblems` keeps this honest at build time).
  */
 export const VTK_WASM_BOOL_PARAM_METHODS: ReadonlySet<string> = new Set([
+  "AddFragmentShaderReplacement",
+  "AddVertexShaderReplacement",
   "SetDrawXGridlines",
   "SetDrawYGridlines",
   "SetDrawZGridlines",

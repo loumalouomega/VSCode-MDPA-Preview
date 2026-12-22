@@ -41,13 +41,9 @@ Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, o
 - **Picking near edges.** VTK-wasm primero elige la celda exacta bajo el puntero y recurre a la tolerancia de vtk.js solo cuando eso falla. Un clic en plena superficie resuelve así siempre la celda que se ve, mientras un clic justo fuera de una arista o una línea sigue siendo tolerante.
 - **Translucency.** Ambos renderizadores usan translucencia independiente del orden. Bajo VTK-wasm un alámbrico translúcido que yace exactamente sobre una superficie opaca queda oculto por esa superficie, por ejemplo la malla atenuada bajo un contorno a opacidad reducida del modelo. El depth peeling, que lo dibujaría, no está disponible en WebGL2.
 
-## Lo que solo ofrece el renderizador heredado vtk.js
+## Partículas, vigas y selección
 
-Una capacidad depende de una clase ascendente que no está envuelta en VTK-wasm `9.7.20261206`, ni en el paquete más reciente `9.7.20261220`:
-
-- **Tubos por trazado de rayos** para capas de vigas. `vtkOpenGLStickMapper` no está envuelto, así que VTK-wasm dibuja las vigas como cilindros teselados y muestra el control Detail.
-
-Las esferas de partículas se trazan por rayos con ambos renderizadores. La selección por caja y lazo es exacta en ambos: vtk.js lee un búfer de IDs mediante `vtkHardwareSelector`, mientras que VTK-wasm, que no envuelve esa clase, dibuja el panel activo una vez más con cada celda pintada con el color de su propio id y sin multimuestreo.
+Ambos renderizadores trazan por rayos las esferas de partículas y los tubos de vigas, y ambos ofrecen selección exacta por caja y lazo, por caminos distintos. vtk.js usa su mapeador de barras y `vtkHardwareSelector`. La compilación fijada de VTK-wasm no envuelve ninguno, así que interseca los tubos en su propio shader de fragmentos y selecciona dibujando el panel activo una vez más con cada celda pintada con el color de su propio id, sin multimuestreo.
 
 Los detalles y las mediciones están en `doc/vtk-js-evaluation.md` (en inglés).
 

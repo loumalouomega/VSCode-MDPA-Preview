@@ -48,10 +48,9 @@ export interface BackendCaps {
   sphereImpostors: boolean;
   /**
    * Ray-cast cylinder impostors (`impostorStick`). When false the caller builds
-   * tessellated tubes instead and `stickImpostorsReason` says why.
+   * tessellated tubes instead.
    */
   stickImpostors: boolean;
-  stickImpostorsReason?: string;
   /**
    * `selectRegion` is implemented: an exact, visible-only GPU id-buffer
    * selection. When false callers sample `pick` over a grid instead.
