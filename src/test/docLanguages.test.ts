@@ -37,7 +37,7 @@ test("every Spanish guide page states its translation status and links to its En
 test("every Spanish generated reference page states its translation status and links to the English source", () => {
   const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
   const pages = esReferencePages(tools);
-  assert.equal(pages.length, 26);
+  assert.equal(pages.length, 27);
   for (const page of pages) {
     const content = fs.readFileSync(path.join(root, page.file), "utf8");
     const head = content.split("\n").slice(0, 8).join("\n");

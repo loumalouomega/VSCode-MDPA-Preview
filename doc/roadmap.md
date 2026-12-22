@@ -57,7 +57,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
-| 117 | 3 | GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) | L | Needs probe |
+| 117 | 3 | GeoMechanics problemtype: Python port | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -156,19 +156,13 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
 
-### 117. GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) — L
+### 117. GeoMechanics problemtype: Python port — S
 
-**State:** Needs probe · **Depends on:** Kratos `GeoMechanicsApplication` install for schema and solver probe · **MCP:** automatically exposed through `problemtype_list`, `problemtype_describe`, `case_validate`, `case_generate` and `case_run`, plus Python problemtype port.
+**State:** Ready · **Depends on:** nothing · **MCP:** none beyond the existing `problemtype_*` tools.
 
-**Why:** `GeoMechanics` is the largest actively maintained Kratos application still listed under "Not provided" in `doc/guide/gidinterface-sync.md`. Much of the supporting machinery already exists in this extension: multi-stage cases (former item 57), UP coupled elements and Mohr–Coulomb / Modified Cam-Clay constitutive laws (shipped for MPM), initial-condition field mapping (former item 58), and restart/continuation (former item 29).
+The built-in `geomechanics` problemtype shipped (solver-verified by `scripts/verify-geomechanics/run.mjs`). What remains is the `example/problemtypes/` Python port with byte-identical documents, which also needs the Python authoring API to express `caseMeshOrientBoundary`.
 
-**What it delivers:**
-
-- **Probe first:** inspect Kratos `GeoMechanicsApplication`'s `ProjectParameters.json`, `MaterialParameters.json`, element names (`UPwSmallStrainElement2D*` / `3D*`, interface elements), processes (`apply_phreatic_line_pw_process`, `apply_k0_procedure_process`, `deactivate_model_part_operation`), and staged-analysis runner against the pinned Kratos release.
-- **Built-in `geomechanics` problemtype:** 2D plane-strain / axisymmetric and 3D porous-media (`U-Pw`) consolidation and steady/transient seepage, K0 / geostatic stress initialization, hydrostatic/phreatic water-pressure conditions, Mohr–Coulomb and Modified Cam-Clay material presets, and staged excavation/construction activation via SubModelPart stages.
-- **Verification:** end-to-end solver harness covering a 1D Terzaghi consolidation check and a staged excavation / phreatic seepage case, plus preflight checks for missing pore-pressure or drainage boundary conditions.
-
-**Done when:** `geomechanics` passes `case_validate` and `case_generate`, solves the Terzaghi consolidation and staged-seepage verification cases against Kratos with pore-pressure/settlement invariants within tolerance, ships its Python problemtype port, and leaves `gidinterface-sync.md`'s "Not provided" list.
+**Done when:** the port passes the parity test in `problemtypeExamples.test.ts`.
 
 ## Tier 4 — Long-term platform bets
 

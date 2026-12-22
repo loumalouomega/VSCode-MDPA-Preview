@@ -14,6 +14,7 @@
  * `planCaseMesh`, so the two cannot drift apart again.
  */
 
+import { orientBoundaryConditions } from "../parser/orientBoundary";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
 import { Assignment, CaseState, ConditionEmitSpec, ConditionSpec, FieldSpec, JsonValue, ProblemtypeRuntime, SplitMeshFileSpec, SplitMeshSmpDataLine } from "./types";
@@ -603,10 +604,14 @@ export function planCaseMesh(
   );
   const negated = negateCaseFields(caseModel, decl, values);
   warnings.push(...negated.warnings);
+  const oriented = decl.caseMeshOrientBoundary ? orientBoundaryConditions(negated.model) : { model: negated.model, flipped: 0 };
+  if (oriented.flipped) {
+    warnings.push(`The case mesh reorders ${oriented.flipped} boundary condition(s) to match their element's edge or face, as the solver requires; the source mesh is unchanged.`);
+  }
   const shouldWriteMesh =
-    !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy || negated.model !== caseModel;
+    !isMdpaSource || adapted.renames.length > 0 || caseModel !== adapted.model || needsFieldCopy || oriented.model !== caseModel;
   return {
-    caseModel: negated.model,
+    caseModel: oriented.model,
     caseStem: shouldWriteMesh ? `${stem}_case` : stem,
     shouldWriteMesh,
     domainSize,

@@ -273,6 +273,14 @@ Tres cosas que mostraron estas corridas y que importan al preparar un caso propi
 - **El signo de `DISTANCE` en Embedded Fluid.** Kratos lo lee negativo en el fluido, lo contrario de una distancia con signo al cuerpo. La opción **Distance sign** (por defecto: negativo dentro del cuerpo, como lo escribe `sdfDistance`) lo invierte en la malla del caso generada; elija *negativo en el fluido* si su malla ya sigue la convención de GiD.
 - **Free Surface requiere compilar desde fuente.** `FreeSurfaceApplication` no se distribuye en ninguna rueda de PyPI y en 10.4.4 no compila sin parchear (`edge_data.h` y `edgebased_levelset*.h` reciben sus variables por referencia no constante). La familia se omite si la aplicación no puede importarse.
 
+## Casos de GeoMechanics
+
+Asigna **Soil** al cuerpo poroso, **Fixed displacement** a los apoyos y al menos una condición de presión de agua: uniforme (0 = drenado; las presiones de poro de Kratos son negativas en compresión), **Hydrostatic** bajo un nivel de agua, o una **Phreatic line**. Las cargas son una carga lineal (2D) o superficial (3D) sobre conditions de contorno, y **Excavated soil** quita una parte en una etapa adicional. Cada etapa es su propio archivo `ProjectParameters` y `MainKratos.py` los ejecuta en orden; la última escribe `vtk_output` y las anteriores `vtk_output_<etapa>`. Las conditions de carga se reordenan en la malla del caso para coincidir con el borde o cara de su elemento, como exige el solver.
+
+Dos límites medidos: el procedimiento K0 necesita un suelo Mohr-Coulomb (con uno elástico lineal deja un sistema singular), y la aplicación no tiene ley Cam-Clay modificada propia. La presión de poro solo drena donde lo indiques: tras excavar, pon la condición de presión en una parte que sobreviva.
+
+`scripts/verify-geomechanics/run.mjs` comprueba los casos con Kratos 10.4.4: consolidación de Terzaghi con RMSE de presión de poro 0.005 y asiento al 1 %, perfil lineal exacto de filtración estacionaria y levantamiento del fondo de una excavación tras una etapa K0.
+
 ## Verificar los casos estructurales contra un solver
 
 `scripts/verify-structural/run.mjs` ejecuta casos estructurales generados a través de la misma ruta `caseRun` y comprueba los ítems de aceptación del roadmap:

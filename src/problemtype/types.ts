@@ -585,6 +585,8 @@ export interface ProblemtypeDeclaration {
    * never touched). Embedded Fluid uses it for DISTANCE.
    */
   caseMeshNegate?: { variable: string; when?: VisibleRule | VisibleRule[] }[];
+  /** Write the case mesh with boundary Conditions ordered like their element's edge or face. */
+  caseMeshOrientBoundary?: boolean;
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**

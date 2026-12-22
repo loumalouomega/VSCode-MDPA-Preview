@@ -538,6 +538,8 @@ const LABEL_ES: Record<string, string> = {
   "Custom velocity constraints": "Restricciones de velocidad personalizadas",
   "Cyclic symmetry": "Simetría cíclica",
   "DEM (particles)": "DEM (partículas)",
+  "GeoMechanics (U-Pw)": "GeoMecánica (U-Pw)",
+  "Soil consolidation, seepage and staged excavation (GeoMechanicsApplication)": "Consolidación de suelos, filtración y excavación por fases (GeoMechanicsApplication)",
   "Damper coefficient [N·s/m]": "Coeficiente de amortiguador [N·s/m]",
   "Damping ratio": "Razón de amortiguamiento",
   "Deactivate full negative elements": "Desactivar elementos totalmente negativos",

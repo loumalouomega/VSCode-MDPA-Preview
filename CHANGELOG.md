@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **GeoMechanics problemtype (roadmap item 117).** U-Pw consolidation, steady seepage, self-weight or K0 initial stress and staged excavation, verified against Kratos 10.4.4 (Terzaghi, seepage profile, excavation heave). No Python port yet.
 - **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.
 - **Surface geodesic paths, FVM face quality and field critical points (roadmap item 113).** MCP `mesh_geodesic_path` and `mesh_critical_points`, the same as Mesh analysis buttons; new **Geodesic regions** and **FVM face quality** operations; `mesh_quality` reports an `fvm` section.
 - **Lattice (FFD) and radial-basis-function mesh morphing (roadmap item 114).** New operations **Lattice morph** and **Point morph** move coordinates only, scoped to SubModelParts or pinned by them, with inverted-cell reporting or refusal.

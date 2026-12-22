@@ -21,6 +21,7 @@ import { optimization } from "./optimization";
 import { romFluid, romPotentialFlow, romStructural, romThermal } from "./rom";
 import { dem } from "./dem";
 import { mpm } from "./mpm";
+import { geomechanics } from "./geomechanics";
 
 /**
  * Dropdown order within a family is declaration order here. The catalog groups
@@ -29,6 +30,7 @@ import { mpm } from "./mpm";
  */
 export const BUILTIN_PROBLEMTYPES: ProblemtypeRuntime[] = [
   structural,
+  geomechanics,
   fluid,
   compressibleFluid,
   embeddedFluid,
