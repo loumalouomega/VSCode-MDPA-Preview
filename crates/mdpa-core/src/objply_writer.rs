@@ -8,7 +8,7 @@
 //! dangling-cell skips, PLY scalar-field alignment by node id, and all
 //! `num()` formatting via `num_fmt`.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::NodeIndex;
 use crate::num_fmt::push_num;
 use crate::vtk_writer::FieldDataIn;
 
@@ -57,12 +57,8 @@ fn group_name(name: &str) -> String {
 }
 
 impl ObjPlyWriter {
-    fn id_to_index(&self) -> FxHashMap<i32, usize> {
-        let mut map: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            map.insert(*id, i);
-        }
-        map
+    fn id_to_index(&self) -> NodeIndex {
+        NodeIndex::new(&self.node_ids)
     }
 
     fn conn(&self, bi: usize) -> &[i32] {
@@ -101,8 +97,8 @@ impl ObjPlyWriter {
                 let mut refs: Vec<usize> = Vec::with_capacity(meta.corners);
                 let mut ok = true;
                 for k in 0..meta.corners {
-                    match id_to_index.get(&conn[c * meta.stride + k]) {
-                        Some(&idx) => refs.push(idx + 1),
+                    match id_to_index.at(conn[c * meta.stride + k]) {
+                        Some(idx) => refs.push(idx + 1),
                         None => {
                             ok = false;
                             break;
@@ -146,7 +142,7 @@ impl ObjPlyWriter {
             .map(|data| {
                 let mut arr = vec![0.0f64; self.node_count];
                 for (rec, id) in data.ids.iter().enumerate() {
-                    if let Some(&idx) = id_to_index.get(id) {
+                    if let Some(idx) = id_to_index.at(*id) {
                         arr[idx] = data.values[rec];
                     }
                 }
@@ -163,9 +159,9 @@ impl ObjPlyWriter {
             let conn = self.conn(bi);
             let second = meta.corners.min(2) - 1;
             for c in 0..meta.count {
-                let a = id_to_index.get(&conn[c * meta.stride]);
-                let b = id_to_index.get(&conn[c * meta.stride + second]);
-                if let (Some(&a), Some(&b)) = (a, b) {
+                let a = id_to_index.at(conn[c * meta.stride]);
+                let b = id_to_index.at(conn[c * meta.stride + second]);
+                if let (Some(a), Some(b)) = (a, b) {
                     edges.push((a, b));
                 }
             }

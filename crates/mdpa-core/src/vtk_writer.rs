@@ -8,7 +8,7 @@
 //! writer (the legacy format has no polyhedron cell, and the TS writer does
 //! not consult the side channel).
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::{FxHashMap, NodeIndex};
 use crate::num_fmt::push_num;
 
 #[derive(Debug, Clone)]
@@ -92,7 +92,7 @@ pub struct CellLayout {
     pub element_to_cell: FxHashMap<i32, usize>,
     pub condition_to_cell: FxHashMap<i32, usize>,
     pub geometry_to_cell: FxHashMap<i32, usize>,
-    pub id_to_index: FxHashMap<i32, usize>,
+    pub id_to_index: NodeIndex,
 }
 
 pub fn build_layout(
@@ -100,10 +100,7 @@ pub fn build_layout(
     blocks_meta: &[BlockMeta],
     blocks: &[BlockData],
 ) -> CellLayout {
-    let mut id_to_index: FxHashMap<i32, usize> = FxHashMap::default();
-    for (i, id) in node_ids.iter().enumerate() {
-        id_to_index.insert(*id, i);
-    }
+    let id_to_index = NodeIndex::new(node_ids);
     let mut order: Vec<usize> = (0..blocks_meta.len()).collect();
     order.sort_by_key(|&bi| blocks_meta[bi].kind);
 
@@ -119,8 +116,8 @@ pub fn build_layout(
             let mut nodes: Vec<usize> = Vec::with_capacity(meta.stride);
             let mut ok = true;
             for k in 0..meta.stride {
-                match id_to_index.get(&data.connectivity[c * meta.stride + k]) {
-                    Some(&idx) => nodes.push(idx),
+                match id_to_index.at(data.connectivity[c * meta.stride + k]) {
+                    Some(idx) => nodes.push(idx),
                     None => {
                         ok = false;
                         break;
@@ -218,7 +215,7 @@ impl VtkLegacyWriter {
                 let mut arr = vec![0.0f64; self.node_count * comp];
                 let data = &self.fields[fi];
                 for (rec, id) in data.ids.iter().enumerate() {
-                    let Some(&idx) = id_to_index.get(id) else { continue };
+                    let Some(idx) = id_to_index.at(*id) else { continue };
                     for k in 0..comp {
                         arr[idx * comp + k] = data.values[rec * comp + k];
                     }

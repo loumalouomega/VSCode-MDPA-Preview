@@ -6,7 +6,8 @@
 //! connectivity in the VTK/Kratos edge order. Fields and SubModelParts stay in
 //! TypeScript; only the per-edge dedup (a string-keyed `Map` there) runs here.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::NodeIndex;
+use crate::node_key::{facet_key, NodeKeyTable};
 use crate::geometry_map::vtk;
 
 const LINE_EDGES: &[[usize; 2]] = &[[0, 1]];
@@ -43,9 +44,10 @@ pub fn edges_for(vtk_type: u32) -> Option<&'static [[usize; 2]]> {
 
 pub struct QuadraticBuilder {
     /// node id -> row; last occurrence wins, as `nodeIndexMap` does.
-    index: FxHashMap<i32, u32>,
+    index: NodeIndex,
     coords: Vec<f32>,
-    edge_mid: FxHashMap<(i32, i32), i32>,
+    /// Position = index into `new_ids`.
+    edge_mid: NodeKeyTable,
     next_id: i32,
     pub new_ids: Vec<i32>,
     /// Sorted parent pairs `(lo, hi)`, flattened.
@@ -56,14 +58,11 @@ pub struct QuadraticBuilder {
 impl QuadraticBuilder {
     pub fn new(node_ids: &[i32], node_count: usize, coords: &[f32], next_id: i32) -> Self {
         let n = node_count.min(node_ids.len());
-        let mut index = FxHashMap::with_capacity_and_hasher(n, Default::default());
-        for (i, &id) in node_ids[..n].iter().enumerate() {
-            index.insert(id, i as u32);
-        }
+        let index = NodeIndex::new(&node_ids[..n]);
         QuadraticBuilder {
             index,
             coords: coords.to_vec(),
-            edge_mid: FxHashMap::default(),
+            edge_mid: NodeKeyTable::default(),
             next_id,
             new_ids: Vec::new(),
             parents: Vec::new(),
@@ -74,20 +73,20 @@ impl QuadraticBuilder {
     /// `model.coords[row * 3 + k]` as JS reads it: out of range is `undefined`,
     /// which turns the midpoint into NaN.
     fn coord(&self, id: i32, k: usize) -> f64 {
-        match self.index.get(&id) {
-            Some(&row) => self.coords.get(row as usize * 3 + k).map_or(f64::NAN, |&v| v as f64),
+        match self.index.at(id) {
+            Some(row) => self.coords.get(row * 3 + k).map_or(f64::NAN, |&v| v as f64),
             None => f64::NAN,
         }
     }
 
     fn mid(&mut self, a: i32, b: i32) -> i32 {
         let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-        if let Some(&id) = self.edge_mid.get(&(lo, hi)) {
-            return id;
+        let (at, added) = self.edge_mid.insert(facet_key(&[lo, hi]));
+        if !added {
+            return self.new_ids[at as usize];
         }
         let id = self.next_id;
         self.next_id += 1;
-        self.edge_mid.insert((lo, hi), id);
         self.new_ids.push(id);
         self.parents.extend_from_slice(&[lo, hi]);
         // Midpoint keeps the TS argument order (a, b) of the first-seen edge.

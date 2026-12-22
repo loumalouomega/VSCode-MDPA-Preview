@@ -6,9 +6,9 @@
 //! for VTU, apex-node pruning, and the VTP section routing by cell category.
 //! The cell layout is the legacy writer's shared `build_layout`.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::{FxHashMap, NodeIndex};
 use crate::num_fmt::push_num;
-use crate::vtk_writer::{build_layout, CellLayout, FieldDataIn, FieldMeta, LaidOutCell, BlockData, BlockMeta};
+use crate::vtk_writer::{build_layout, CellLayout, FieldDataIn, LaidOutCell, BlockData, BlockMeta};
 
 #[derive(Debug, Clone)]
 pub struct PolyhedraArrays {
@@ -103,14 +103,14 @@ fn keep_nodes(values: &[f64], comps: usize, keep: Option<&[u8]>) -> Vec<f64> {
 fn point_field_array(
     field_idx: usize,
     fields: &[FieldDataIn],
-    id_to_index: &FxHashMap<i32, usize>,
+    id_to_index: &NodeIndex,
     node_count: usize,
     comp: usize,
 ) -> Vec<f64> {
     let mut out = vec![0.0f64; node_count * comp];
     let data = &fields[field_idx];
     for (rec, id) in data.ids.iter().enumerate() {
-        let Some(&idx) = id_to_index.get(id) else { continue };
+        let Some(idx) = id_to_index.at(*id) else { continue };
         for k in 0..comp {
             out[idx * comp + k] = data.values[rec * comp + k];
         }
@@ -231,8 +231,8 @@ impl VtkXmlWriter {
                 let mut face: Vec<usize> = Vec::new();
                 let mut face_ok = true;
                 for k in poly.face_offsets[f as usize]..poly.face_offsets[(f + 1) as usize] {
-                    match id_to_index.get(&poly.nodes[k as usize]) {
-                        Some(&idx) => face.push(idx),
+                    match id_to_index.at(poly.nodes[k as usize]) {
+                        Some(idx) => face.push(idx),
                         None => {
                             face_ok = false;
                             break;
@@ -298,7 +298,7 @@ impl VtkXmlWriter {
             element_to_cell: remap(&layout.element_to_cell),
             condition_to_cell: remap(&layout.condition_to_cell),
             geometry_to_cell: remap(&layout.geometry_to_cell),
-            id_to_index: layout.id_to_index.clone(),
+            id_to_index: layout.id_to_index,
         };
         (folded_layout, face_map, folded_count)
     }
@@ -419,10 +419,7 @@ impl VtkXmlWriter {
             }
             sec.offs.push(sec.conn.len() as f64);
         };
-        let mut id_to_index: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            id_to_index.insert(*id, i);
-        }
+        let id_to_index = NodeIndex::new(&self.node_ids);
         for (bi, meta) in self.blocks_meta.iter().enumerate() {
             let Some(ty) = meta.vtk_cell_type else { continue };
             let cat = cell_category(ty);
@@ -433,8 +430,8 @@ impl VtkXmlWriter {
                 let mut nodes: Vec<usize> = Vec::with_capacity(corners);
                 let mut ok = true;
                 for k in 0..corners {
-                    match id_to_index.get(&data.connectivity[c * meta.stride + k]) {
-                        Some(&idx) => nodes.push(idx),
+                    match id_to_index.at(data.connectivity[c * meta.stride + k]) {
+                        Some(idx) => nodes.push(idx),
                         None => {
                             ok = false;
                             break;

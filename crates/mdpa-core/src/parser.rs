@@ -1,8 +1,7 @@
 //! High-speed streaming MDPA parser and summary scanner matching `src/parser/mdpaParser.ts`.
 
-use std::collections::{HashMap, HashSet};
-
 use crate::constraints::{parse_constraint_row, ConstraintBlock};
+use crate::fxhash::{FxHashMap, FxHashSet};
 use crate::geometry_map::{decode_type_name, EntityKind};
 use crate::num_fmt::{parse_f64_token, parse_i32_token, parse_strict_i32, trim_ascii_bytes};
 use crate::properties::{add_property_line, PropertySet, PropertyTable};
@@ -272,7 +271,7 @@ pub struct MdpaParser {
     line_no: usize,
     node_ids: Vec<i32>,
     coords: Vec<f32>,
-    block_index: HashMap<(EntityKind, String), usize>,
+    block_index: FxHashMap<(EntityKind, String), usize>,
     blocks: Vec<ParsedBlock>,
     all_subparts: Vec<StagingSubModelPart>,
     root_subparts: Vec<usize>,
@@ -291,7 +290,7 @@ impl MdpaParser {
             line_no: 0,
             node_ids: Vec::new(),
             coords: Vec::new(),
-            block_index: HashMap::new(),
+            block_index: FxHashMap::default(),
             blocks: Vec::new(),
             all_subparts: Vec::new(),
             root_subparts: Vec::new(),
@@ -424,7 +423,7 @@ impl MdpaParser {
 
         // Node ids the selected cells refer to. This set is bounded by the
         // sample (max_cells * stride), not by the size of the mesh.
-        let mut needed: HashSet<i32> = HashSet::new();
+        let mut needed: FxHashSet<i32> = FxHashSet::default();
         for &(bi, take) in &selections {
             let b = &self.blocks[bi];
             if b.stride == 0 {
@@ -441,7 +440,7 @@ impl MdpaParser {
 
         // Scan the node table once for the referenced rows. Memory is the
         // sample's referenced nodes, never the whole node table.
-        let mut found: HashSet<i32> = HashSet::new();
+        let mut found: FxHashSet<i32> = FxHashSet::default();
         let mut node_ids: Vec<i32> = Vec::new();
         let mut coords: Vec<f32> = Vec::new();
         for (i, &id) in self.node_ids.iter().enumerate() {
@@ -1360,7 +1359,8 @@ fn union_with_children(own: &[i32], children_arrays: &[&[i32]]) -> Vec<i32> {
     if children_arrays.is_empty() {
         return own.to_vec();
     }
-    let mut set: HashSet<i32> = HashSet::with_capacity(own.len());
+    let mut set: FxHashSet<i32> =
+        FxHashSet::with_capacity_and_hasher(own.len(), Default::default());
     let mut own_has_dups = false;
     for &id in own {
         if !set.insert(id) {

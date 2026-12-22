@@ -3,7 +3,8 @@
 //! zero-area faces over the mesh's own surface cells. Orders match the TS
 //! (edges in first-seen order; flagged faces by block then cell).
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::NodeIndex;
+use crate::node_key::{facet_key, NodeKeyTable};
 
 struct Edge {
     lo: i32,
@@ -16,9 +17,10 @@ struct Edge {
 }
 
 pub struct SurfaceDefects {
-    index: FxHashMap<i32, u32>,
+    index: NodeIndex,
     coords: Vec<f32>,
-    edge_ix: FxHashMap<(i32, i32), u32>,
+    /// Position = index into `edges`.
+    edge_ix: NodeKeyTable,
     edges: Vec<Edge>,
     /// (block seq, cell) per accepted face; position = face ref.
     faces: Vec<(u32, u32)>,
@@ -28,15 +30,11 @@ pub struct SurfaceDefects {
 
 impl SurfaceDefects {
     pub fn new(node_ids: &[i32], coords: &[f32]) -> SurfaceDefects {
-        let mut index = FxHashMap::default();
-        index.reserve(node_ids.len());
-        for (i, id) in node_ids.iter().enumerate() {
-            index.insert(*id, i as u32);
-        }
+        let index = NodeIndex::new(node_ids);
         SurfaceDefects {
             index,
             coords: coords.to_vec(),
-            edge_ix: FxHashMap::default(),
+            edge_ix: NodeKeyTable::default(),
             edges: Vec::new(),
             faces: Vec::new(),
             degenerate: Vec::new(),
@@ -49,14 +47,17 @@ impl SurfaceDefects {
         self.block_seq += 1;
         let mut ids: Vec<i32> = Vec::with_capacity(corners);
         let mut pos: Vec<usize> = Vec::with_capacity(corners);
+        // An interior edge is shared by two faces.
+        self.edge_ix.reserve(count * corners / 2 + count / 32);
+        self.edges.reserve(count * corners / 2 + count / 32);
         for c in 0..count {
             ids.clear();
             pos.clear();
             let mut ok = true;
             for k in 0..corners {
                 let id = conn[c * stride + k];
-                match self.index.get(&id) {
-                    Some(&i) => pos.push(i as usize * 3),
+                match self.index.get(id) {
+                    Some(i) => pos.push(i as usize * 3),
                     None => ok = false,
                 }
                 ids.push(id);
@@ -94,15 +95,11 @@ impl SurfaceDefects {
                     continue;
                 }
                 let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-                let e = match self.edge_ix.get(&(lo, hi)) {
-                    Some(&e) => e as usize,
-                    None => {
-                        self.edge_ix.insert((lo, hi), self.edges.len() as u32);
-                        self.edges.push(Edge { lo, hi, count: 0, fwd: 0, bwd: 0, faces: [0; 2], nfaces: 0 });
-                        self.edges.len() - 1
-                    }
-                };
-                let rec = &mut self.edges[e];
+                let (e, added) = self.edge_ix.insert(facet_key(&[lo, hi]));
+                if added {
+                    self.edges.push(Edge { lo, hi, count: 0, fwd: 0, bwd: 0, faces: [0; 2], nfaces: 0 });
+                }
+                let rec = &mut self.edges[e as usize];
                 rec.count += 1;
                 if a == lo {
                     rec.fwd += 1;

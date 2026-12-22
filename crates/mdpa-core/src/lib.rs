@@ -57,6 +57,7 @@ pub mod threshold_cells;
 pub mod transform_coords;
 pub mod transform_field;
 pub mod nodal_sampling;
+pub mod node_key;
 pub mod obj;
 pub mod objply_writer;
 pub mod ply;

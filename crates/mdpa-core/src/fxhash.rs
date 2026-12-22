@@ -18,9 +18,13 @@ impl FxHasher {
 }
 
 impl Hasher for FxHasher {
+    /// hashbrown keeps only the low `usize` bits, i.e. 32 on wasm32, and the low
+    /// half of a product depends only on the low half of its input: without the
+    /// rotation every packed `lo << 32 | hi` key with the same `hi` collides.
+    /// Small sequential ids stay collision-free.
     #[inline]
     fn finish(&self) -> u64 {
-        self.0
+        self.0.rotate_left(26)
     }
     #[inline]
     fn write(&mut self, bytes: &[u8]) {
@@ -101,6 +105,17 @@ impl NodeIndex {
         }
     }
 
+    /// `get` as an array position.
+    #[inline]
+    pub fn at(&self, id: i32) -> Option<usize> {
+        self.get(id).map(|i| i as usize)
+    }
+
+    #[inline]
+    pub fn contains(&self, id: i32) -> bool {
+        self.get(id).is_some()
+    }
+
     #[inline]
     pub fn get(&self, id: i32) -> Option<u32> {
         match self {
@@ -114,5 +129,39 @@ impl NodeIndex {
             }
             NodeIndex::Sparse(map) => map.get(&id).copied(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::hash::Hash;
+
+    fn low32<K: Hash>(k: K) -> u32 {
+        let mut h = FxHasher::default();
+        k.hash(&mut h);
+        h.finish() as u32
+    }
+
+    /// What wasm32 sees of the hash must still tell packed keys apart.
+    #[test]
+    fn packed_edge_keys_keep_distinct_low_bits() {
+        let mut seen = HashSet::new();
+        for lo in 0u64..200 {
+            for hi in 0u64..200 {
+                seen.insert(low32((lo << 32) | hi));
+            }
+        }
+        assert!(seen.len() > 39_900, "{} of 40000 distinct", seen.len());
+    }
+
+    #[test]
+    fn node_index_dense_and_sparse_agree() {
+        let dense = NodeIndex::new(&[5, 3, 4, 5]);
+        assert!(matches!(dense, NodeIndex::Dense { .. }));
+        assert_eq!((dense.at(5), dense.at(3), dense.at(9)), (Some(3), Some(1), None));
+        let sparse = NodeIndex::new(&[-7, 1_000_000, -7]);
+        assert!(matches!(sparse, NodeIndex::Sparse(_)));
+        assert_eq!((sparse.at(-7), sparse.at(1_000_000), sparse.contains(0)), (Some(2), Some(1), false));
     }
 }
