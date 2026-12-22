@@ -200,6 +200,18 @@ Read the Open Mechanical Simulation Workbench (SimWB) again at `d725c4d`, the re
 
 **Limits found during review:** items 108–110 depend on what the pinned Kratos offers (a per-iteration update of a face coefficient, an interface condition, an imposed support acceleration in a harmonic analysis), none of which was checked here, so each starts with a probe and is estimated for the probe-passed path only. Item 107's thresholds are SimWB's; they are advice shown with their source, never a pass or fail.
 
+## End-to-end memory in the packaged host — 2026-12-22
+
+`scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.
+
+| Route | Time to shown | Extension host peak | Extension host 15 s after close | Webview renderers peak | All processes, largest rise over idle |
+|---|---|---|---|---|---|
+| `.mdpa` full load | 11–13 s | 545–616 | 339–497 | 1649–2419 | 2.3 GB |
+| `.msh` full load (meshio++) | 23–25 s | 1674–1772 | 618–846 | 1709–1899 | 2.1 GB |
+| `.mdpa` streamed preview | 8 s | 478–571 | 306–430 | 1003–1079 | 1.1 GB |
+
+The extension host idles at about 200 MB with no mesh open. What it keeps after a close rises and falls between cycles instead of growing with each one, so four cycles show no leak; they do not show where the retained memory goes. The `.msh` route costs the host about three times the `.mdpa` one at its peak (staging, the wasm heap and the model). The renderers usually return to about 480 MB after a close, but after the first three `.mdpa` cycles they still held 1.3–1.5 GB. Times include the quick-open keystrokes.
+
 ## Resolved non-goals and superseded decisions
 
 These decisions were once tracked as exclusions in the roadmap; they are kept here as historical context rather than as open work.
