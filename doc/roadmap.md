@@ -148,7 +148,7 @@ Admission: an L-sized, multi-phase change to how the extension is built rather t
 
 **Why:** With block-wise LOD streaming (item 2) enabling 10M+ cell `.mdpa` previews on a bounded host memory budget, WebGL2 becomes the next architectural ceiling: it lacks depth peeling for translucent wireframes over opaque surfaces (`doc/guide/renderer.md`), incurs high single-threaded draw-call overhead on multi-part assemblies, and forces full CPU-to-GPU buffer copies on frame changes.
 
-**Probed so far (2026-12-22, headless Chromium with a SwiftShader WebGPU adapter, bundle `9.7.20261220`, not VS Code):** the WebGPU classes instantiate, but `vtkWebGPURenderWindow` refuses `SetCanvasSelector` and binds only to a `#canvas` special target, and the renderer, actor and mapper must be the `vtkWebGPU*` classes. No frame was drawn: the render call threw in the JavaScript glue (`reading 'viewport'` of undefined), and attaching a `vtkWebGPUCamera` crashed the tab, while the same scene drew and clipped under WebGL2. This says nothing about a real GPU; the next step is the same scene on VS Code desktop hardware.
+**Provisional decision (2026-12-22):** not adopted on the pinned build, on a headless software-adapter probe only (see [Roadmap notes](./roadmap-notes.md)). The measurements below are still owed; the next step is the same scene on VS Code desktop hardware.
 
 **What it delivers:**
 
