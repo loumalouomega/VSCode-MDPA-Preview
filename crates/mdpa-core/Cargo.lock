@@ -68,6 +68,7 @@ dependencies = [
  "fast-float2",
  "itoa",
  "js-sys",
+ "memchr",
  "ryu",
  "serde",
  "serde_json",

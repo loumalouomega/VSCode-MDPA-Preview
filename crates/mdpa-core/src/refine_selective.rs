@@ -2,11 +2,11 @@
 //! `refineOnce` in `src/parser/refineMesh.ts` (roadmap item 87 follow-up).
 
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
+use crate::refine_shared::{Children, EdgeSet, SharedNodes};
 use serde_json::json;
 use std::collections::hash_map::Entry;
 use wasm_bindgen::prelude::*;
 
-const ID_PACK: i64 = 67_108_864;
 const REFINE_GREEN: &str = "REFINE_GREEN";
 
 static LINE_EDGES: [[u8; 2]; 1] = [[0, 1]];
@@ -325,23 +325,6 @@ fn kind_index(kind: &str) -> Option<usize> {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum SimplexKey {
-    Num(i64),
-    Str(String),
-}
-
-fn edge_key(a: i32, b: i32, packable: bool) -> SimplexKey {
-    if packable {
-        let (p, q) = if a < b { (a, b) } else { (b, a) };
-        SimplexKey::Num(p as i64 * ID_PACK + q as i64)
-    } else if a < b {
-        SimplexKey::Str(format!("{},{}", a, b))
-    } else {
-        SimplexKey::Str(format!("{},{}", b, a))
-    }
-}
-
 struct SourceBlock {
     kind: String,
     name: String,
@@ -397,9 +380,7 @@ struct BuildCtx<'a> {
     next_entity_id: i64,
     added_base_id: i64,
     added_base_row: u32,
-    packable: bool,
-    shared_edge: FxHashMap<i64, i32>,
-    shared_node: FxHashMap<String, i32>,
+    shared: SharedNodes,
     parents_records: Vec<(i32, u32, u8)>,
     parents_data: Vec<i32>,
 }
@@ -477,47 +458,14 @@ impl<'a> BuildCtx<'a> {
         dx * dx + dy * dy + dz * dz
     }
 
+    #[inline]
     fn node_for(&mut self, parents: &[i32]) -> i32 {
-        if self.packable && parents.len() == 2 {
-            let p = parents[0];
-            let q = parents[1];
-            let ek = if p < q {
-                p as i64 * ID_PACK + q as i64
-            } else {
-                q as i64 * ID_PACK + p as i64
-            };
-            if let Some(&hit) = self.shared_edge.get(&ek) {
-                return hit;
-            }
-            let nid = self.create(parents);
-            self.shared_edge.insert(ek, nid);
-            return nid;
+        let (id, added) = self.shared.get_or(parents, self.next_id as i32);
+        if added {
+            self.create(parents);
         }
-        let mut sorted = parents.to_vec();
-        sorted.sort();
-        let key = sorted
-            .iter()
-            .map(|v| v.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        if let Some(&hit) = self.shared_node.get(&key) {
-            return hit;
-        }
-        let nid = self.create(parents);
-        self.shared_node.insert(key, nid);
-        nid
+        id
     }
-}
-
-fn children_lookup(
-    maps: &[FxHashMap<i32, (u32, u32)>; 3],
-    data: &[Vec<i32>; 3],
-    kind_idx: usize,
-    id: i32,
-) -> Option<Vec<i32>> {
-    maps[kind_idx].get(&id).map(|&(start, len)| {
-        data[kind_idx][start as usize..(start + len) as usize].to_vec()
-    })
 }
 
 #[wasm_bindgen]
@@ -666,31 +614,6 @@ impl WasmRefineSelective {
         }
         self.finished = true;
         let blocks = &self.blocks;
-        let mut packable = self.node_count > 0;
-        if packable {
-            for i in 0..self.node_count {
-                match self.node_ids.get(i).copied() {
-                    Some(v) if v >= 0 && (v as i64) < ID_PACK => {}
-                    _ => {
-                        packable = false;
-                        break;
-                    }
-                }
-            }
-        }
-        if packable {
-            for b in blocks {
-                for &v in &b.connectivity {
-                    if !(v >= 0 && (v as i64) < ID_PACK) {
-                        packable = false;
-                        break;
-                    }
-                }
-                if !packable {
-                    break;
-                }
-            }
-        }
 
         let geoms: Vec<Option<Geom>> = blocks
             .iter()
@@ -727,7 +650,7 @@ impl WasmRefineSelective {
             .as_ref()
             .map(|sets| sets.iter().map(|set| set.len() as u64).sum::<u64>())
             .unwrap_or(0);
-        let mut refined_edges: FxHashSet<SimplexKey> = FxHashSet::default();
+        let mut refined_edges: EdgeSet = EdgeSet::default();
         let mut closure_passes: u32 = 0;
         if let Some(selected_sets) = &self.selected_sets {
             let mut bad: Vec<(String, u32)> = Vec::new();
@@ -768,7 +691,7 @@ impl WasmRefineSelective {
                             .get(base + e[1] as usize)
                             .copied()
                             .unwrap_or(0);
-                        refined_edges.insert(edge_key(u, v, packable));
+                        refined_edges.insert(u, v);
                     }
                 }
             }
@@ -810,7 +733,7 @@ impl WasmRefineSelective {
                                 .get(base + e[1] as usize)
                                 .copied()
                                 .unwrap_or(0);
-                            if refined_edges.contains(&edge_key(u, v, packable)) {
+                            if refined_edges.contains(u, v) {
                                 raw |= 1u32 << ei;
                             }
                         }
@@ -838,7 +761,7 @@ impl WasmRefineSelective {
                                     .get(base + e[1] as usize)
                                     .copied()
                                     .unwrap_or(0);
-                                if refined_edges.insert(edge_key(u, v, packable)) {
+                                if refined_edges.insert(u, v) {
                                     changed = true;
                                 }
                             }
@@ -867,7 +790,7 @@ impl WasmRefineSelective {
                             .get(base + e[1] as usize)
                             .copied()
                             .unwrap_or(0);
-                        refined_edges.insert(edge_key(u, v, packable));
+                        refined_edges.insert(u, v);
                     }
                 }
             }
@@ -905,9 +828,7 @@ impl WasmRefineSelective {
             next_entity_id: max_entity_id as i64 + 1,
             added_base_id: next_id,
             added_base_row: self.node_ids.len() as u32,
-            packable,
-            shared_edge: FxHashMap::default(),
-            shared_node: FxHashMap::default(),
+            shared: SharedNodes::default(),
             parents_records: Vec::new(),
             parents_data: Vec::new(),
         };
@@ -916,12 +837,7 @@ impl WasmRefineSelective {
         let mut skipped_blocks: Vec<String> = Vec::new();
         let mut stranded: Vec<(String, u32)> = Vec::new();
         let mut stranded_slot: FxHashMap<String, usize> = FxHashMap::default();
-        let mut children_maps: [FxHashMap<i32, (u32, u32)>; 3] = [
-            FxHashMap::default(),
-            FxHashMap::default(),
-            FxHashMap::default(),
-        ];
-        let mut children_data: [Vec<i32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        let mut children: [Children; 3] = Default::default();
         let mut refined_cells = 0u64;
         let mut produced_cells = 0u64;
         let mut red_cells = 0u64;
@@ -952,7 +868,7 @@ impl WasmRefineSelective {
                                     .get(base + e[1] as usize)
                                     .copied()
                                     .unwrap_or(0);
-                                if refined_edges.contains(&edge_key(a, bb, packable)) {
+                                if refined_edges.contains(a, bb) {
                                     hit = true;
                                     break;
                                 }
@@ -993,9 +909,12 @@ impl WasmRefineSelective {
                 0
             });
             let kind_idx = kind_index(&block.kind);
+            let mut cell_nodes: Vec<i32> = Vec::with_capacity(8);
+            let mut local: Vec<i32> = Vec::with_capacity(27);
+            let mut kids: Vec<i32> = Vec::with_capacity(8);
             for c in 0..block.count {
                 let base = c.saturating_mul(corners);
-                let mut cell_nodes = Vec::with_capacity(corners);
+                cell_nodes.clear();
                 for k in 0..corners {
                     cell_nodes.push(
                         block
@@ -1011,7 +930,7 @@ impl WasmRefineSelective {
                     for (ei, e) in geom.edges.iter().enumerate() {
                         let a = cell_nodes.get(e[0] as usize).copied().unwrap_or(0);
                         let bb = cell_nodes.get(e[1] as usize).copied().unwrap_or(0);
-                        if refined_edges.contains(&edge_key(a, bb, packable)) {
+                        if refined_edges.contains(a, bb) {
                             raw |= 1u32 << ei;
                         }
                     }
@@ -1040,7 +959,8 @@ impl WasmRefineSelective {
                     connectivity_out.extend_from_slice(&cell_nodes);
                     continue;
                 }
-                let mut local = cell_nodes.clone();
+                local.clear();
+                local.extend_from_slice(&cell_nodes);
                 for (ei, e) in geom.edges.iter().enumerate() {
                     if mask & (1u32 << ei) != 0 {
                         let a = cell_nodes.get(e[0] as usize).copied().unwrap_or(0);
@@ -1053,11 +973,11 @@ impl WasmRefineSelective {
                 }
                 for face in geom.faces.iter() {
                     if mask == full {
-                        let parents: Vec<i32> = face
-                            .iter()
-                            .map(|&li| cell_nodes.get(li as usize).copied().unwrap_or(0))
-                            .collect();
-                        let center = ctx.node_for(&parents);
+                        let mut parents = [0i32; 4];
+                        for (p, &li) in parents.iter_mut().zip(face.iter()) {
+                            *p = cell_nodes.get(li as usize).copied().unwrap_or(0);
+                        }
+                        let center = ctx.node_for(&parents[..face.len()]);
                         local.push(center);
                     } else {
                         local.push(-1);
@@ -1090,7 +1010,7 @@ impl WasmRefineSelective {
                         }
                     }
                 }
-                let mut kids: Vec<i32> = Vec::with_capacity(template_len);
+                kids.clear();
                 for s_idx in 0..template_len {
                     let tpl: &[u8] = match &partial_templates {
                         Some(v) => v[s_idx].as_slice(),
@@ -1113,10 +1033,7 @@ impl WasmRefineSelective {
                     }
                 }
                 if let Some(ki) = kind_idx {
-                    let start = children_data[ki].len() as u32;
-                    let len = kids.len() as u32;
-                    children_data[ki].extend_from_slice(&kids);
-                    children_maps[ki].insert(parent_id, (start, len));
+                    children[ki].add(parent_id, &kids);
                 }
                 refined_cells += 1;
                 produced_cells += template_len as u64;
@@ -1129,6 +1046,7 @@ impl WasmRefineSelective {
             });
         }
 
+        children.iter_mut().for_each(Children::seal);
         if !stranded.is_empty() {
             let named = stranded
                 .iter()
@@ -1231,16 +1149,8 @@ impl WasmRefineSelective {
                 let mut values: Vec<f64> = Vec::new();
                 for i in 0..f.ids.len() {
                     let id = f.ids[i];
-                    let kids: Vec<i32> = match children_lookup(
-                        &children_maps,
-                        &children_data,
-                        kind_idx,
-                        id,
-                    ) {
-                        Some(k) => k,
-                        None => vec![id],
-                    };
-                    for kid in kids {
+                    let itself = [id];
+                    for &kid in children[kind_idx].get(id).unwrap_or(&itself) {
                         ids.push(kid);
                         for k in 0..comps {
                             values.push(
@@ -1265,9 +1175,9 @@ impl WasmRefineSelective {
             let location = if ki == 1 { "Conditional" } else { "Elemental" };
             let mut carried: FxHashSet<i32> = FxHashSet::default();
             for &id in &was_green[ki] {
-                match children_lookup(&children_maps, &children_data, ki, id) {
+                match children[ki].get(id) {
                     Some(kids) => {
-                        for kid in kids {
+                        for &kid in kids {
                             carried.insert(kid);
                         }
                     }
@@ -1293,11 +1203,11 @@ impl WasmRefineSelective {
         // ---- SubModelParts ------------------------------------------------
         let mut out_parts: Vec<OutPart> = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
-            let owned: FxHashSet<i32> = part.node_ids.iter().copied().collect();
+            let owned = NodeIndex::new(&part.node_ids);
             let mut extra_nodes: Vec<i32> = Vec::new();
             for &(id, start, len) in &ctx.parents_records {
                 let parents = &ctx.parents_data[start as usize..start as usize + len as usize];
-                if parents.iter().all(|p| owned.contains(p)) {
+                if parents.iter().all(|&p| owned.contains(p)) {
                     extra_nodes.push(id);
                 }
             }
@@ -1306,8 +1216,8 @@ impl WasmRefineSelective {
             let replicate = |ids: &[i32], ki: usize| -> Vec<i32> {
                 let mut out = Vec::new();
                 for &id in ids {
-                    match children_lookup(&children_maps, &children_data, ki, id) {
-                        Some(kids) => out.extend_from_slice(&kids),
+                    match children[ki].get(id) {
+                        Some(kids) => out.extend_from_slice(kids),
                         None => out.push(id),
                     }
                 }
@@ -1326,9 +1236,9 @@ impl WasmRefineSelective {
             for ki in 0..3 {
                 let mut next_set: FxHashSet<i32> = FxHashSet::default();
                 for &id in &selected_sets[ki] {
-                    match children_lookup(&children_maps, &children_data, ki, id) {
+                    match children[ki].get(id) {
                         Some(kids) => {
-                            for kid in kids {
+                            for &kid in kids {
                                 next_set.insert(kid);
                             }
                         }

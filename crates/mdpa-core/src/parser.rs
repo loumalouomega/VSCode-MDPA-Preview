@@ -75,71 +75,54 @@ pub struct ParsedField {
 /// variable is absent, every component is present, and all share kind, ids
 /// and length; anything else is left untouched.
 fn fold_component_fields(fields: Vec<ParsedField>) -> Vec<ParsedField> {
-    use std::collections::HashMap;
-    let by_variable: HashMap<&str, usize> = fields
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (f.variable.as_str(), i))
-        .collect();
-    let mut consumed = vec![false; fields.len()];
-    let mut out: Vec<ParsedField> = Vec::with_capacity(fields.len());
-    for i in 0..fields.len() {
-        if consumed[i] {
-            continue;
-        }
-        let first = &fields[i];
-        let base = first.variable.strip_suffix("_X");
-        let mut folded = false;
-        if let Some(base_name) = base {
-            if first.kind == "Nodal" && first.components == 1 && !by_variable.contains_key(base_name) {
-                let idx_y = by_variable.get(format!("{base_name}_Y").as_str()).copied();
-                let idx_z = by_variable.get(format!("{base_name}_Z").as_str()).copied();
-                let group: Option<Vec<usize>> = match (idx_y, idx_z) {
-                    (Some(y), Some(z)) => Some(vec![i, y, z]),
-                    (Some(y), None) => Some(vec![i, y]),
-                    _ => None,
-                };
-                if let Some(group) = group {
-                    let same = group.iter().all(|&g| {
-                        let p = &fields[g];
-                        p.kind == "Nodal" && p.components == 1 && p.ids == first.ids
-                    });
-                    if same {
-                        let comps = group.len();
-                        let mut values = vec![0.0_f64; first.ids.len() * comps];
-                        for (ci, &g) in group.iter().enumerate() {
-                            for r in 0..first.ids.len() {
-                                values[r * comps + ci] = fields[g].values[r];
-                            }
-                        }
-                        out.push(ParsedField {
-                            kind: "Nodal",
-                            variable: base_name.to_string(),
-                            components: comps,
-                            ids: first.ids.clone(),
-                            values,
-                            fixed: first.fixed.clone(),
-                        });
-                        for &g in &group {
-                            consumed[g] = true;
-                        }
-                        folded = true;
-                    }
+    // Which fields each one is folded with, itself first.
+    let groups: Vec<Option<Vec<usize>>> = {
+        let by_variable: FxHashMap<&str, usize> =
+            fields.iter().enumerate().map(|(i, f)| (f.variable.as_str(), i)).collect();
+        fields
+            .iter()
+            .enumerate()
+            .map(|(i, first)| {
+                let base = first.variable.strip_suffix("_X")?;
+                if first.kind != "Nodal" || first.components != 1 || by_variable.contains_key(base) {
+                    return None;
                 }
-            }
-        }
-        if !folded {
-            out.push(ParsedField {
-                kind: fields[i].kind,
-                variable: fields[i].variable.clone(),
-                components: fields[i].components,
-                ids: fields[i].ids.clone(),
-                values: fields[i].values.clone(),
-                fixed: fields[i].fixed.clone(),
-            });
-        }
+                let sibling = |axis: &str| by_variable.get(format!("{base}{axis}").as_str()).copied();
+                let mut group = vec![i, sibling("_Y")?];
+                group.extend(sibling("_Z"));
+                let same = |&g: &usize| {
+                    let p = &fields[g];
+                    p.kind == "Nodal" && p.components == 1 && p.ids == first.ids
+                };
+                group.iter().all(same).then_some(group)
+            })
+            .collect()
+    };
+    if groups.iter().all(Option::is_none) {
+        return fields;
     }
-    out
+    // A field folded into an earlier one is dropped; one that precedes its `_X` stays.
+    let mut fields = fields;
+    let mut consumed = vec![false; fields.len()];
+    for (i, group) in groups.into_iter().enumerate() {
+        let Some(group) = group else { continue };
+        let rows = fields[i].ids.len();
+        let comps = group.len();
+        let mut values = vec![0.0_f64; rows * comps];
+        for (ci, &g) in group.iter().enumerate() {
+            for (r, &v) in fields[g].values[..rows].iter().enumerate() {
+                values[r * comps + ci] = v;
+            }
+            consumed[g] |= g > i;
+        }
+        let first = &mut fields[i];
+        first.variable.truncate(first.variable.len() - 2);
+        first.components = comps;
+        first.values = values;
+    }
+    let mut dropped = consumed.into_iter();
+    fields.retain(|_| !dropped.next().unwrap_or(false));
+    fields
 }
 
 struct StagingSubModelPart {
@@ -236,15 +219,54 @@ fn is_meta_type(s: &str) -> bool {
 /// Strip `//` comment from raw line bytes.
 #[inline]
 fn strip_comment_bytes(line: &[u8]) -> &[u8] {
-    let mut i = 0;
-    let len = line.len();
-    while i + 1 < len {
-        if line[i] == b'/' && line[i + 1] == b'/' {
-            return &line[..i];
+    match memchr::memchr_iter(b'/', line).find(|&i| line.get(i + 1) == Some(&b'/')) {
+        Some(i) => &line[..i],
+        None => line,
+    }
+}
+
+/// Call `f` with every newline-terminated line of `buf`, its `//` comment already
+/// removed, and return where the unterminated rest starts. One vectorised scan
+/// finds both the newlines and the slashes.
+#[inline]
+fn for_each_line(buf: &[u8], mut f: impl FnMut(&[u8])) -> usize {
+    let mut start = 0usize;
+    let mut comment: Option<usize> = None;
+    for i in memchr::memchr2_iter(b'\n', b'/', buf) {
+        if buf[i] == b'\n' {
+            f(&buf[start..comment.take().unwrap_or(i)]);
+            start = i + 1;
+        } else if comment.is_none() && buf.get(i + 1) == Some(&b'/') {
+            comment = Some(i);
         }
+    }
+    start
+}
+
+#[inline]
+fn is_space(b: u8) -> bool {
+    b <= b' ' && b.is_ascii_whitespace()
+}
+
+/// `parse_i32_token(next_token(..)).unwrap_or(0)`, reading a plain integer in one pass.
+#[inline]
+fn next_int(slice: &mut &[u8]) -> Option<i32> {
+    let b = *slice;
+    let mut i = 0;
+    while i < b.len() && is_space(b[i]) {
         i += 1;
     }
-    line
+    let start = i;
+    let mut v = 0u32;
+    while i < b.len() && b[i].is_ascii_digit() && i - start < 9 {
+        v = v * 10 + (b[i] - b'0') as u32;
+        i += 1;
+    }
+    if i > start && (i == b.len() || is_space(b[i])) {
+        *slice = &b[i..];
+        return Some(v as i32);
+    }
+    next_token(slice).map(|tok| parse_i32_token(tok).unwrap_or(0))
 }
 
 /// Iterator over ASCII-whitespace-separated tokens in a byte slice.
@@ -252,7 +274,7 @@ fn strip_comment_bytes(line: &[u8]) -> &[u8] {
 fn next_token<'a>(slice: &mut &'a [u8]) -> Option<&'a [u8]> {
     let b = *slice;
     let mut i = 0;
-    while i < b.len() && b[i].is_ascii_whitespace() {
+    while i < b.len() && is_space(b[i]) {
         i += 1;
     }
     if i >= b.len() {
@@ -260,7 +282,7 @@ fn next_token<'a>(slice: &mut &'a [u8]) -> Option<&'a [u8]> {
         return None;
     }
     let start = i;
-    while i < b.len() && !b[i].is_ascii_whitespace() {
+    while i < b.len() && !is_space(b[i]) {
         i += 1;
     }
     *slice = &b[i..];
@@ -311,7 +333,7 @@ impl MdpaParser {
         }
         let mut start = 0usize;
         if !self.pending.is_empty() {
-            if let Some(nl) = chunk.iter().position(|&b| b == b'\n') {
+            if let Some(nl) = memchr::memchr(b'\n', chunk) {
                 self.pending.extend_from_slice(&chunk[..nl]);
                 let mut line = std::mem::take(&mut self.pending);
                 if line.last() == Some(&b'\r') {
@@ -329,17 +351,7 @@ impl MdpaParser {
         }
 
         let rest = &chunk[start..];
-        let mut line_start = 0usize;
-        for (i, &b) in rest.iter().enumerate() {
-            if b == b'\n' {
-                let mut line = &rest[line_start..i];
-                if line.last() == Some(&b'\r') {
-                    line = &line[..line.len() - 1];
-                }
-                self.feed_line_bytes(line);
-                line_start = i + 1;
-            }
-        }
+        let line_start = for_each_line(rest, |line| self.feed_code(line));
         if line_start < rest.len() {
             self.pending.extend_from_slice(&rest[line_start..]);
         }
@@ -355,17 +367,7 @@ impl MdpaParser {
             parser.coords.reserve((est_lines / 4) * 3);
         }
 
-        let mut line_start = 0usize;
-        for (i, &b) in bytes.iter().enumerate() {
-            if b == b'\n' {
-                let mut line = &bytes[line_start..i];
-                if line.last() == Some(&b'\r') {
-                    line = &line[..line.len() - 1];
-                }
-                parser.feed_line_bytes(line);
-                line_start = i + 1;
-            }
-        }
+        let line_start = for_each_line(bytes, |line| parser.feed_code(line));
         // Always process the trailing slice after the last '\n' (matches `text.split(/\r?\n/)`)
         let mut tail = &bytes[line_start..];
         if tail.last() == Some(&b'\r') {
@@ -581,8 +583,14 @@ impl MdpaParser {
 
     #[inline]
     pub fn feed_line_bytes(&mut self, raw_line: &[u8]) {
+        self.feed_code(strip_comment_bytes(raw_line));
+    }
+
+    /// One line whose comment is already removed.
+    #[inline]
+    fn feed_code(&mut self, code: &[u8]) {
         self.line_no += 1;
-        let stripped = trim_ascii_bytes(strip_comment_bytes(raw_line));
+        let stripped = trim_ascii_bytes(code);
         if stripped.is_empty() {
             return;
         }
@@ -975,8 +983,8 @@ impl MdpaParser {
                 let id = parse_i32_token(head).unwrap_or(0);
                 if b.kind == EntityKind::Geometries {
                     let conn_start = b.connectivity.len();
-                    while let Some(tok) = next_token(&mut cursor) {
-                        b.connectivity.push(parse_i32_token(tok).unwrap_or(0));
+                    while let Some(id) = next_int(&mut cursor) {
+                        b.connectivity.push(id);
                     }
                     let count_n = b.connectivity.len() - conn_start;
                     if b.stride == 0 {
@@ -984,13 +992,10 @@ impl MdpaParser {
                     }
                     b.entity_ids.push(id);
                 } else {
-                    let prop_id = match next_token(&mut cursor) {
-                        Some(tok) => parse_i32_token(tok).unwrap_or(0),
-                        None => 0,
-                    };
+                    let prop_id = next_int(&mut cursor).unwrap_or(0);
                     let conn_start = b.connectivity.len();
-                    while let Some(tok) = next_token(&mut cursor) {
-                        b.connectivity.push(parse_i32_token(tok).unwrap_or(0));
+                    while let Some(id) = next_int(&mut cursor) {
+                        b.connectivity.push(id);
                     }
                     let count_n = b.connectivity.len() - conn_start;
                     if b.stride == 0 {
@@ -1105,7 +1110,7 @@ impl MdpaParser {
         let rest_bytes = trim_ascii_bytes(cursor);
 
         // Fast scalar path (no '(' in rest_bytes)
-        if !rest_bytes.contains(&b'(') {
+        if memchr::memchr(b'(', rest_bytes).is_none() {
             let mut fixed: u8 = 0;
             let val: f64;
             if rest_bytes.is_empty() {
@@ -1159,7 +1164,8 @@ impl MdpaParser {
             None => &rest_bytes[paren_start + 1..],
         };
 
-        let mut vals: Vec<f64> = Vec::with_capacity(6);
+        let f = &mut self.staging_fields[field_idx];
+        let row_start = f.flat_values.len();
         let mut any_nan = false;
         for part in inner.split(|&b| b == b',') {
             let p = trim_ascii_bytes(part);
@@ -1171,10 +1177,12 @@ impl MdpaParser {
                 any_nan = true;
                 break;
             }
-            vals.push(n);
+            f.flat_values.push(n);
         }
 
-        if vals.is_empty() || any_nan {
+        let width = f.flat_values.len() - row_start;
+        if width == 0 || any_nan {
+            f.flat_values.truncate(row_start);
             self.diagnostics.push(MdpaDiagnostic {
                 line: self.line_no,
                 message: format!("Invalid {}Data value for entity {}.", kind.as_str(), id),
@@ -1195,12 +1203,9 @@ impl MdpaParser {
         }
 
         let f = &mut self.staging_fields[field_idx];
-        if vals.len() > f.max_components {
-            f.max_components = vals.len();
-        }
+        f.max_components = f.max_components.max(width);
         f.ids.push(id);
-        f.row_lens.push(vals.len() as u32);
-        f.flat_values.extend_from_slice(&vals);
+        f.row_lens.push(width as u32);
         if is_nodal {
             f.fixed.push(fixed);
         }
@@ -1248,7 +1253,8 @@ impl MdpaParser {
         for f in self.staging_fields {
             let components = f.max_components;
             let count = f.ids.len();
-            let values = if components == 1 && f.flat_values.len() == count {
+            // The widest row sets `components`, so a full array means every row has that width.
+            let values = if f.flat_values.len() == count * components {
                 f.flat_values
             } else {
                 let mut out = vec![0.0_f64; count * components];
@@ -1509,7 +1515,7 @@ impl MdpaSummaryScanner {
         }
         let mut start = 0usize;
         if !self.pending.is_empty() {
-            if let Some(nl) = chunk.iter().position(|&b| b == b'\n') {
+            if let Some(nl) = memchr::memchr(b'\n', chunk) {
                 self.pending.extend_from_slice(&chunk[..nl]);
                 let mut line = std::mem::take(&mut self.pending);
                 if line.last() == Some(&b'\r') {
@@ -1526,17 +1532,7 @@ impl MdpaSummaryScanner {
         }
 
         let rest = &chunk[start..];
-        let mut line_start = 0usize;
-        for (i, &b) in rest.iter().enumerate() {
-            if b == b'\n' {
-                let mut line = &rest[line_start..i];
-                if line.last() == Some(&b'\r') {
-                    line = &line[..line.len() - 1];
-                }
-                self.feed_line_bytes(line);
-                line_start = i + 1;
-            }
-        }
+        let line_start = for_each_line(rest, |line| self.feed_code(line));
         if line_start < rest.len() {
             self.pending.extend_from_slice(&rest[line_start..]);
         }
@@ -1544,8 +1540,14 @@ impl MdpaSummaryScanner {
 
     #[inline]
     pub fn feed_line_bytes(&mut self, raw_line: &[u8]) {
+        self.feed_code(strip_comment_bytes(raw_line));
+    }
+
+    /// One line whose comment is already removed.
+    #[inline]
+    fn feed_code(&mut self, code: &[u8]) {
         self.line_no += 1;
-        let stripped = trim_ascii_bytes(strip_comment_bytes(raw_line));
+        let stripped = trim_ascii_bytes(code);
         if stripped.is_empty() {
             return;
         }

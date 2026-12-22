@@ -78,6 +78,7 @@ pub mod predicted_compare;
 pub mod part_measures;
 pub mod properties;
 pub mod refine_selective;
+pub mod refine_shared;
 pub mod refine_uniform;
 pub mod remesh_fields;
 pub mod remesh_rebuild;
