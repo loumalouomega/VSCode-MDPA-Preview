@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **End-to-end memory measurement in the packaged host (roadmap item 2).** `scripts/vscode-host/memory.mjs` samples the extension host, code-server and webview processes while a 1M-cell mesh opens and closes; the code-server figures are recorded in the roadmap notes. No behaviour change.
+- **Memory and latency measurements in the packaged host (roadmap items 2 and 19).** `scripts/vscode-host/memory.mjs` (a 1M-cell mesh) and `plot-memory.mjs` (a million-row table in Plots) sample the extension host and webview processes under code-server; the figures are recorded in the roadmap notes. No behaviour change.
 - **Exact box/lasso selection and ray-cast particle spheres and beam tubes under the default VTK-wasm renderer (roadmap item 112).** Selection was a capped grid of sampled points there and particles were tessellated; both now match the vtk.js renderer. Beam tubes are ray-cast there too, by a small shader of the extension's own, since the upstream stick mapper is not wrapped.
 - **GeoMechanics problemtype (roadmap item 117).** U-Pw consolidation, steady seepage, self-weight or K0 initial stress and staged excavation, verified against Kratos 10.4.4 (Terzaghi, seepage profile, excavation heave). Ships with a Python port in `example/problemtypes/geomechanics.py`; the Python authoring API gains `case_mesh_orient_boundary`.
 - **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.

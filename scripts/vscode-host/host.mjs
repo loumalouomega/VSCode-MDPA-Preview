@@ -2,7 +2,7 @@
 // drive it with playwright-core (roadmap items 1, 2, 7, 17, 19).
 //   NODE_PATH=<dir with playwright-core> node scripts/vscode-host/<check>.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, readdirSync, existsSync } from "node:fs";
+import { mkdirSync, rmSync, readdirSync, readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -17,6 +17,27 @@ export function chromePath() {
   return join(base, d, "chrome-linux64", "chrome");
 }
 
+/** Resident MB per role, over every process the host and its browser own (Linux `/proc`). */
+export function memoryByRole() {
+  const mb = { extensionHost: 0, codeServerOther: 0, renderers: 0, browserOther: 0 };
+  for (const pid of readdirSync("/proc")) {
+    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
+    let cmd, rss;
+    try {
+      cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
+      rss = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024;
+    } catch {
+      continue; // the process ended between the two reads
+    }
+    if (cmd.includes("chrome-linux64")) mb[cmd.includes("--type=renderer") ? "renderers" : "browserOther"] += rss;
+    else if (cmd.includes("--type=extensionHost")) mb.extensionHost += rss;
+    else if (cmd.includes("code-server")) mb.codeServerOther += rss;
+  }
+  mb.total = Object.values(mb).reduce((a, b) => a + b, 0);
+  return mb;
+}
+export const roundedMB = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]));
+
 export async function startHost({ workspace, port = 8199, vsix = join(ROOT, "out/host/ext.vsix"), settings = {}, extensionStage }) {
   const work = join(ROOT, "out", "host", "profile");
   rmSync(work, { recursive: true, force: true });
@@ -28,7 +49,7 @@ export async function startHost({ workspace, port = 8199, vsix = join(ROOT, "out
   // unpacked runtime layout, no VSIX) so code-server loads it as the only
   // extension. Otherwise install the packaged VSIX normally.
   if (extensionStage) {
-    const { cpSync, readFileSync } = await import("node:fs");
+    const { cpSync } = await import("node:fs");
     const pkg = JSON.parse(readFileSync(join(extensionStage, "package.json"), "utf8"));
     cpSync(extensionStage, join(work, "ext", `${pkg.publisher}.${pkg.name}-${pkg.version}`), { recursive: true });
   } else {

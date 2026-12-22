@@ -212,6 +212,21 @@ Read the Open Mechanical Simulation Workbench (SimWB) again at `d725c4d`, the re
 
 The extension host idles at about 200 MB with no mesh open. What it keeps after a close rises and falls between cycles instead of growing with each one, so four cycles show no leak; they do not show where the retained memory goes. The `.msh` route costs the host about three times the `.mdpa` one at its peak (staging, the wasm heap and the model). The renderers usually return to about 480 MB after a close, but after the first three `.mdpa` cycles they still held 1.3–1.5 GB. Times include the quick-open keystrokes.
 
+### Million-row table in the Plots webview
+
+`scripts/vscode-host/plot-memory.mjs`, three fresh hosts on the same machine and versions, a 1,000,000-row, eight-column CSV (about 41 MB) plotted as one series of 2,000 displayed points. These are not desktop VS Code or Remote-SSH budgets.
+
+| Measure | Result |
+|---|---|
+| Add series to chart drawn | 5.5–6.1 s |
+| Longest gap between webview animation frames meanwhile | 17 ms |
+| Cancel to "Partial result", during a Refresh of the same table (upper bound, includes the test's polling) | 113–138 ms |
+| Extension host, source chosen → peak | 365–422 → 1089–1113 MB |
+| Extension host 15 s after the editors close (about 190 MB with nothing opened) | 557–572 MB |
+| Webview renderers | 605–632 MB, unchanged by the plot |
+
+The extension host's responsiveness was not measured here, and neither were large mesh or history inputs.
+
 ## Resolved non-goals and superseded decisions
 
 These decisions were once tracked as exclusions in the roadmap; they are kept here as historical context rather than as open work.

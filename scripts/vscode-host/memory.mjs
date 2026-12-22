@@ -9,10 +9,10 @@
 // must be large enough for a file above the 5 MB summary threshold of the
 // streamed scenario (about 45).
 //   HOST_N=100 HOST_CYCLES=3 NODE_PATH=<dir with playwright-core> node scripts/vscode-host/memory.mjs
-import { createWriteStream, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { join } from "node:path";
-import { ROOT, startHost, palette, openFile, webviewFrame } from "./host.mjs";
+import { ROOT, startHost, palette, openFile, webviewFrame, memoryByRole as sample, roundedMB as rounded } from "./host.mjs";
 
 const N = Number(process.env.HOST_N ?? 100);
 const CYCLES = Number(process.env.HOST_CYCLES ?? 1);
@@ -53,27 +53,6 @@ async function writeFixture(path, format) {
 }
 await writeFixture(join(ws, "grid.mdpa"), "mdpa");
 await writeFixture(join(ws, "gmsh.msh"), "msh");
-
-/** Resident MB per role, over every process the host and its browser own. */
-function sample() {
-  const mb = { extensionHost: 0, codeServerOther: 0, renderers: 0, browserOther: 0 };
-  for (const pid of readdirSync("/proc")) {
-    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
-    let cmd, rss;
-    try {
-      cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
-      rss = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024;
-    } catch {
-      continue; // the process ended between the two reads
-    }
-    if (cmd.includes("chrome-linux64")) mb[cmd.includes("--type=renderer") ? "renderers" : "browserOther"] += rss;
-    else if (cmd.includes("--type=extensionHost")) mb.extensionHost += rss;
-    else if (cmd.includes("code-server")) mb.codeServerOther += rss;
-  }
-  mb.total = Object.values(mb).reduce((a, b) => a + b, 0);
-  return mb;
-}
-const rounded = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]));
 
 const scenarios = [
   { name: "mdpa full load", file: "grid.mdpa", settings: {} },
