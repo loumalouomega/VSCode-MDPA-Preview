@@ -1153,6 +1153,7 @@ function buildDeformControls(state: FieldPanelState, handlers: FieldPanelHandler
   valEl.textContent = state.deformAuto ? t("Auto (×{n})", { n: fmt(state.deformScale) }) : `${fmt(state.deformScale)}×`;
   slider.addEventListener("input", () => {
     valEl.textContent = `${fmt(Number(slider.value))}×`;
+    auto.checked = false;
     handlers.onDeformScale(Number(slider.value));
   });
   row.appendChild(slider);

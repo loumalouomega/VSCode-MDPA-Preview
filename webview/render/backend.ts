@@ -66,6 +66,9 @@ export interface BackendCaps {
    * cull the hidden ones. When false the caller keeps the capped per-point path.
    */
   gpuLabels: boolean;
+  /** `RProp.setWarp`/`setWarpScale` are implemented: a deformation step is one shader uniform. */
+  gpuWarp: boolean;
+  gpuWarpReason?: string;
   /** `RView.createPlaneWidget` is implemented (a draggable 3D clip-plane handle). */
   widgets: boolean;
   widgetsReason?: string;
@@ -180,6 +183,15 @@ export interface RProp {
   setClipPlane(plane: RPlane | undefined): void;
   setCoincidentOffset(offset: CoincidentOffset): void;
   getBounds(): Bounds6 | undefined;
+  /**
+   * Per-point displacements (xyz, one row per point of the bound geometry) that
+   * `setWarpScale` then applies in the vertex shader. False when this prop cannot
+   * be warped that way. Only when `caps.gpuWarp`. The geometry itself never moves:
+   * picking and exports keep reading the shape it was built with.
+   */
+  setWarp?(displacements: Float32Array): boolean;
+  /** Draws every point at `point + scale * displacement`, without touching the buffers. */
+  setWarpScale?(scale: number): void;
   dispose(): void;
 }
 
