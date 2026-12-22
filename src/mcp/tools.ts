@@ -101,6 +101,9 @@ import {
 } from "../parser/headlessRender";
 import { renderPageToPng, browserOrUnsupported } from "../viewRenderHost";
 import type { SeriesSource } from "../parser/fieldSeriesScan";
+import type { SeriesStep } from "../parser/fieldSeries";
+import { serializeGroup } from "../seriesScanJob";
+import { poolSeriesSteps } from "../seriesStepPool";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
@@ -1144,6 +1147,29 @@ export async function meshFieldIntegrate(args: {
 }
 
 /**
+ * Runs `scan` over `steps`, reading the files of a long filename series ahead on
+ * extra worker threads (src/seriesStepPool.ts). `offset` is where a window of the
+ * series starts. Steps that do not come from separate files are passed through.
+ */
+async function overSeries<T>(
+  files: Awaited<ReturnType<typeof discoverSeriesSteps>>["files"],
+  steps: SeriesStep[],
+  scan: (steps: SeriesStep[]) => Promise<T>,
+  offset = 0
+): Promise<T> {
+  const pooled = poolSeriesSteps(
+    files && { kind: "group", group: serializeGroup(files.group), dir: files.dir, rank: files.rank },
+    steps,
+    { offset }
+  );
+  try {
+    return await scan(pooled.steps);
+  } finally {
+    pooled.close();
+  }
+}
+
+/**
  * mesh_flow_balance: signed volumetric flux through named SubModelPart
  * boundaries (positive OUT of the domain), area-weighted pressure on them, the
  * net/imbalance across them and an optional pressure drop — see flowBalance.ts
@@ -1194,10 +1220,10 @@ export async function meshFlowBalance(args: {
   }
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
   const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
-  const series = await flowBalanceSeries(loadable, spec, { signal: execution.signal });
+  const series = await overSeries(files, loadable, (ahead) => flowBalanceSeries(ahead, spec, { signal: execution.signal }));
   throwIfCancelled(execution.signal);
   writeCsv(flowSeriesToCsv(series));
   return {
@@ -1274,15 +1300,15 @@ export async function caseModes(args: {
   if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
   if (args.density !== undefined && !(args.density > 0)) throw new Error("density must be a positive number.");
   if (args.band && (!(args.band[0] >= 0) || !(args.band[1] > args.band[0]))) throw new Error("band must be [lo, hi] in Hz with hi > lo.");
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
-  const result = await collectModalMass(loadable, {
+  const result = await overSeries(files, loadable, (ahead) => collectModalMass(ahead, {
     ...(args.variable ? { variable: args.variable } : {}),
     ...(args.density !== undefined ? { density: args.density } : {}),
     ...(args.band ? { band: args.band } : {}),
     ...(args.bandMargin !== undefined ? { bandMargin: args.bandMargin } : {}),
     ...(args.threshold !== undefined ? { threshold: args.threshold } : {}),
-  }, { signal: execution.signal });
+  }, { signal: execution.signal }));
   throwIfCancelled(execution.signal);
   let written: string | undefined;
   if (args.outputPath) {
@@ -1332,9 +1358,9 @@ export async function meshFrequencyResponse(args: {
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
   if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
-  const results = await frequencyResponseSeries(loadable, args, execution.signal);
+  const results = await overSeries(files, loadable, (ahead) => frequencyResponseSeries(ahead, args, execution.signal));
   throwIfCancelled(execution.signal);
   let written: string | undefined;
   if (args.outputPath) {
@@ -1392,9 +1418,9 @@ export async function meshAleQuality(args: {
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
   if (args.outputPath && path.extname(args.outputPath).toLowerCase() !== ".csv") throw new Error("outputPath must end in .csv.");
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
-  const series = await aleQualitySeries(loadable, { variable: args.variable, signal: execution.signal });
+  const series = await overSeries(files, loadable, (ahead) => aleQualitySeries(ahead, { variable: args.variable, signal: execution.signal }));
   throwIfCancelled(execution.signal);
   let written: string | undefined;
   if (args.outputPath) {
@@ -3183,22 +3209,24 @@ export async function meshProbe(args: {
   }
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   const results: { label: string; result?: Awaited<ReturnType<typeof probeAlongPath>>; error?: string }[] = [];
-  // One model at a time, like the series scan: peak memory is one step.
-  for (const step of steps) {
-    throwIfCancelled(execution.signal);
-    try {
-      // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
-      const model = source === "single" ? (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : await step.load(execution.signal);
-      results.push({ label: step.label, result: await probeModel(model) });
-    } catch (err) {
-      // A cancel is not a bad step: it must end the scan, not be recorded and skipped.
+  // One model at a time, like the series scan; a long file series is read ahead by a few steps.
+  await overSeries(files, steps, async (ahead) => {
+    for (const step of ahead) {
       throwIfCancelled(execution.signal);
-      // A half-written file from a running solver is the normal case; one bad step must not lose the rest.
-      results.push({ label: step.label, error: err instanceof Error ? err.message : String(err) });
+      try {
+        // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
+        const model = source === "single" ? (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : await step.load(execution.signal);
+        results.push({ label: step.label, result: await probeModel(model) });
+      } catch (err) {
+        // A cancel is not a bad step: it must end the scan, not be recorded and skipped.
+        throwIfCancelled(execution.signal);
+        // A half-written file from a running solver is the normal case; one bad step must not lose the rest.
+        results.push({ label: step.label, error: err instanceof Error ? err.message : String(err) });
+      }
     }
-  }
+  });
   const first = results.find((x) => x.result)?.result;
   if (first) {
     const angleCol = first.anglesDegrees ? ["angle_deg"] : [];
@@ -3769,7 +3797,7 @@ export async function meshFieldSeries(args: {
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
 
-  const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+  const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
   const offset = Math.max(0, Math.floor(args.offset ?? 0));
   const limit = Math.min(
     Math.max(1, Math.floor(args.limit ?? SERIES_DEFAULT_LIMIT)),
@@ -3781,11 +3809,12 @@ export async function meshFieldSeries(args: {
     const comp = typeof args.statistics === "object" && args.statistics.component !== undefined
       ? args.statistics.component
       : "mag";
-    const stats = await temporalStatisticsSeries(
-      window,
-      { kind, variable: args.variable, component: comp },
+    const variable = args.variable;
+    const stats = await overSeries(files, window, (ahead) => temporalStatisticsSeries(
+      ahead,
+      { kind, variable, component: comp },
       { signal: execution.signal, onProgress: (done, total, label) => execution.progress?.(done, total, label) }
-    );
+    ), offset);
     throwIfCancelled(execution.signal);
     const entitySummary =
       args.entityId !== undefined
@@ -3825,6 +3854,7 @@ export async function meshFieldSeries(args: {
   }
 
   if (args.entityId === undefined) throw new Error("entityId is required unless statistics is true.");
+  const entityId = args.entityId;
   if (args.complexView !== undefined || args.phase !== undefined) {
     const view: ComplexView = args.complexView ?? "atPhase";
     if (!COMPLEX_VIEWS.includes(view)) throw new Error(`complexView must be one of ${COMPLEX_VIEWS.join(", ")}.`);
@@ -3832,9 +3862,9 @@ export async function meshFieldSeries(args: {
     const opts = { signal: execution.signal, onProgress: (done: number, total: number, label: string) => execution.progress?.(done, total, label) };
     let pair: { re: FieldSeries; im: FieldSeries } | undefined;
     for (const [reName, imName] of rules) {
-      const re = await collectFieldSeries(window, { kind, variable: reName, entityId: args.entityId }, opts);
+      const re = await overSeries(files, window, (ahead) => collectFieldSeries(ahead, { kind, variable: reName, entityId }, opts), offset);
       if (re.present === 0 && re.missingField === window.length) continue;
-      const im = await collectFieldSeries(window, { kind, variable: imName, entityId: args.entityId }, opts);
+      const im = await overSeries(files, window, (ahead) => collectFieldSeries(ahead, { kind, variable: imName, entityId }, opts), offset);
       if (im.present === 0 && im.missingField === window.length) {
         throw new Error(`Incomplete complex pair: "${reName}" is present but "${imName}" is not written.`);
       }
@@ -3857,14 +3887,11 @@ export async function meshFieldSeries(args: {
       errors: [...pair.re.errors, ...pair.im.errors],
     };
   }
-  const series = await collectFieldSeries(window, {
-    kind,
-    variable: args.variable,
-    entityId: args.entityId,
-  }, {
+  const variable = args.variable;
+  const series = await overSeries(files, window, (ahead) => collectFieldSeries(ahead, { kind, variable, entityId }, {
     signal: execution.signal,
     onProgress: (done, total, label) => execution.progress?.(done, total, label),
-  });
+  }), offset);
   // The scan returns its partial series on abort; a tool call must not present that as the answer.
   throwIfCancelled(execution.signal);
 
@@ -4420,16 +4447,16 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     if (typeof p.path !== "string" || !p.path) throw new Error("frequencyResponse needs params.path (mesh or result file).");
     const abs = path.resolve(p.path);
     if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-    const { steps, source } = await discoverSeriesSteps(abs, execution.signal);
+    const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
     const loadable = source === "single" ? steps.map((s) => ({ ...s, load: async () => (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model })) : steps;
-    const table = await frequencyResponseSeries(loadable, {
+    const table = await overSeries(files, loadable, (ahead) => frequencyResponseSeries(ahead, {
       variable: typeof p.variable === "string" ? p.variable : undefined,
       stressVariable: typeof p.stressVariable === "string" ? p.stressVariable : undefined,
       regions: Array.isArray(p.regions) ? (p.regions as string[]) : undefined,
       layout: p.layout,
       shear: p.shear === "tensor" || p.shear === "engineering" ? p.shear : undefined,
       eigenFrequencies: Array.isArray(p.eigenFrequencies) ? (p.eigenFrequencies as number[]) : undefined,
-    }, execution.signal);
+    }, execution.signal));
     const built = frequencyResponseRecipe(table);
     recipe = built.recipe;
     pairNotes = [...built.notes, ...table.flatMap((r) => r.notes)];

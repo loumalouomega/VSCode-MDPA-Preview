@@ -39,7 +39,9 @@ export const REQUIRED_EXTENSION_ARTIFACTS = [
   "dist/analysisWorker.js",
   "dist/plotWorker.js",
   "dist/seriesScanWorker.js",
+  "dist/seriesStepWorker.js",
   "dist/streamlineWorker.js",
+  "dist/streamlineSeedWorker.js",
   "dist/mmg-core.wasm",
   "dist/flowgraphServer.js",
   "dist/mdpa-core/mdpa_core.js",
@@ -76,7 +78,9 @@ export const REACHABLE_EXTENSION_BUNDLES = [
   "dist/oracleOpWorker.js",
   "dist/plotWorker.js",
   "dist/seriesScanWorker.js",
+  "dist/seriesStepWorker.js",
   "dist/streamlineWorker.js",
+  "dist/streamlineSeedWorker.js",
 ];
 
 /** The subset of REQUIRED_ARTIFACTS a case can remove, by a short name. */

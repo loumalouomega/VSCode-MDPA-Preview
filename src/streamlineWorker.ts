@@ -17,7 +17,8 @@
  */
 
 import { parentPort } from "node:worker_threads";
-import { traceStreamlines, StreamlineParams, StreamlineResult } from "./parser/streamlinesHost";
+import { configureStreamlineRunner, traceStreamlines, StreamlineParams, StreamlineResult } from "./parser/streamlinesHost";
+import { traceStreamlinesPooled } from "./streamlinePool";
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import type { MdpaModel } from "./parser/types";
@@ -34,6 +35,7 @@ export type StreamlineWorkResponse =
   | { type: "error"; message: string };
 
 if (parentPort) {
+  configureStreamlineRunner(traceStreamlinesPooled);
   const port = parentPort;
   const post = (msg: StreamlineWorkResponse) => port.postMessage(msg);
   let abort: AbortController | undefined;

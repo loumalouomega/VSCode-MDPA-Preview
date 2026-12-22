@@ -71,6 +71,21 @@ export type {
   RejectedSeed,
 };
 
+/** Runs a trace with the given kernel; may spread the seeds over threads. */
+export type StreamlineRunner = (
+  model: MdpaModel,
+  params: StreamlineParams,
+  opts: StreamlineOptions,
+  kernel: StreamlineKernel
+) => Promise<StreamlineResult>;
+
+let runner: StreamlineRunner = traceStreamlinesWithKernel;
+
+/** Installs the threaded runner (src/streamlinePool.ts); plain Node and tests keep the single-threaded default. */
+export function configureStreamlineRunner(next: StreamlineRunner): void {
+  runner = next;
+}
+
 export async function traceStreamlines(
   model: MdpaModel,
   params: StreamlineParams,
@@ -79,7 +94,7 @@ export async function traceStreamlines(
   const Ctor = loadMdpaWasm()?.WasmStreamlineTracer;
   if (!Ctor) return traceStreamlinesTs(model, params, opts);
   try {
-    return await traceStreamlinesWithKernel(model, params, opts, streamlineKernel(Ctor));
+    return await runner(model, params, opts, streamlineKernel(Ctor));
   } catch (err) {
     if (!isWasmFault(err)) throw err;
     retireMdpaWasm(err);

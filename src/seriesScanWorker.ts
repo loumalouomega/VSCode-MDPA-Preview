@@ -19,6 +19,8 @@
 
 import { parentPort } from "node:worker_threads";
 import { runSeriesScan, stepsForSource } from "./seriesScanJob";
+import { planForScan, poolSeriesSteps } from "./seriesStepPool";
+import type { PooledSteps } from "./seriesStepPool";
 import type { SeriesScan, SeriesScanResult, SeriesScanSource } from "./seriesScanJob";
 
 export type SeriesScanRequest =
@@ -47,8 +49,11 @@ if (parentPort) {
         cancelPending = false;
         abort.abort();
       }
+      let pooled: PooledSteps | undefined;
       try {
-        const result = await runSeriesScan(stepsForSource(req.source), req.scan, {
+        // Files of a long series are read ahead on more threads; the scan stays here.
+        pooled = poolSeriesSteps(req.source, stepsForSource(req.source), { plan: planForScan(req.scan) });
+        const result = await runSeriesScan(pooled.steps, req.scan, {
           signal: abort.signal,
           onProgress: (done, total, label) => post({ type: "progress", done, total, label }),
         });
@@ -56,6 +61,7 @@ if (parentPort) {
       } catch (err) {
         post({ type: "error", message: err instanceof Error ? err.message : String(err) });
       } finally {
+        pooled?.close();
         abort = undefined;
       }
     })();

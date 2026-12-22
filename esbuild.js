@@ -230,6 +230,8 @@ const extensionConfig = {
     "src/extension.ts",
     "src/mmgWorker.ts",
     "src/streamlineWorker.ts",
+    // One per extra thread of a many-seed trace (src/streamlinePool.ts).
+    "src/streamlineSeedWorker.ts",
     "src/plotWorker.ts",
     "src/analysisWorker.ts",
     "src/oracleOpWorker.ts",
@@ -237,6 +239,8 @@ const extensionConfig = {
     "src/meshioWriteWorker.ts",
     "src/meshioReadWorker.ts",
     "src/seriesScanWorker.ts",
+    // One per extra thread of a series scan (src/seriesStepPool.ts).
+    "src/seriesStepWorker.ts",
     "src/mcpServer.ts",
     "src/flowgraphServer.ts",
   ],

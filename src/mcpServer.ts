@@ -14,6 +14,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { configureMmg } from "./parser/remesh";
 import { configureMmgRunner, configureOracleRunner } from "./parser/operations";
 import { configureDerivedRunner } from "./parser/derivedRunner";
+import { configureStreamlineRunner } from "./parser/streamlinesHost";
+import { traceStreamlinesPooled } from "./streamlinePool";
 import { createDerivedWorkerRunner } from "./derivedWorkerClient";
 import { createMmgWorkerRunner } from "./mmgWorkerClient";
 import { createOracleWorkerRunner } from "./oracleOpWorkerClient";
@@ -59,6 +61,8 @@ if (fs.existsSync(path.join(__dirname, "derivedWorker.js"))) {
   configureDerivedRunner(createDerivedWorkerRunner({ captureStdio: true }));
   recordWorker("derived", "worker");
 }
+// Streamlines with many seeds are split over threads (mesh_derive streamlines).
+configureStreamlineRunner(traceStreamlinesPooled);
 // Same for meshio++ writes (mesh_convert, mesh_transform output, …).
 if (fs.existsSync(path.join(__dirname, "meshioWriteWorker.js"))) {
   configureMeshioWriteRunner(createMeshioWriteWorkerRunner({ captureStdio: true }));

@@ -326,7 +326,7 @@ export async function seriesFilesInDir(dir: string, signal?: AbortSignal): Promi
 export async function discoverSeriesSteps(
   fsPath: string,
   signal?: AbortSignal
-): Promise<{ steps: SeriesStep[]; source: SeriesSource }> {
+): Promise<{ steps: SeriesStep[]; source: SeriesSource; files?: { group: VtkFileGroup; dir: string; rank: number } }> {
   if (signal?.aborted) throw new Error("cancelled");
   const abs = path.resolve(fsPath);
   const dir = path.dirname(abs);
@@ -353,7 +353,7 @@ export async function discoverSeriesSteps(
     if (signal?.aborted) throw new Error("cancelled");
     const found = findGroupForFile(groupVtkFiles(files, TIMELINE_EXTENSIONS), fileName);
     if (found && found.group.steps.length > 1) {
-      return { steps: stepsFromGroup(found.group, dir, found.rank), source: "files" };
+      return { steps: stepsFromGroup(found.group, dir, found.rank), source: "files", files: { group: found.group, dir, rank: found.rank } };
     }
   }
 
