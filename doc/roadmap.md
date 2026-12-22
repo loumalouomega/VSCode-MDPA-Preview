@@ -111,6 +111,8 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **Why:** Exact box/lasso selection and ray-cast particle spheres now work under VTK-wasm (see `doc/guide/renderer.md`). Beam tubes are the one remaining difference: they are tessellated there.
 
+**Another route exists (checked 2026-12-22):** the pinned build does wrap `vtkShaderProperty`'s shader replacements, so a cylinder impostor could be written by hand in GLSL. Not attempted: it would depend on the internal shader template of VTK's low-memory mapper, and the tessellated tubes are already instanced through the glyph mapper.
+
 **What it delivers:**
 
 - Re-pin once the stick mapper is wrapped and draw beams with it, or evaluate another impostor route.
