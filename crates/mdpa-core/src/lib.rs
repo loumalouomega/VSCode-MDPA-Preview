@@ -1464,12 +1464,8 @@ impl WasmLayoutBuilder {
         match &self.layout {
             Some(l) => {
                 let mut offs = Vec::with_capacity(l.cells.len() + 1);
-                let mut acc = 0u32;
                 offs.push(0);
-                for c in &l.cells {
-                    acc += c.nodes.len() as u32;
-                    offs.push(acc);
-                }
+                offs.extend(l.cells.iter().map(|c| c.start + c.len));
                 js_sys::Uint32Array::from(offs.as_slice())
             }
             None => js_sys::Uint32Array::new_with_length(0),
@@ -1479,14 +1475,7 @@ impl WasmLayoutBuilder {
     #[wasm_bindgen(js_name = cellNodes)]
     pub fn cell_nodes(&self) -> js_sys::Uint32Array {
         match &self.layout {
-            Some(l) => {
-                let total: usize = l.cells.iter().map(|c| c.nodes.len()).sum();
-                let mut out = Vec::with_capacity(total);
-                for c in &l.cells {
-                    out.extend(c.nodes.iter().map(|&n| n as u32));
-                }
-                js_sys::Uint32Array::from(out.as_slice())
-            }
+            Some(l) => js_sys::Uint32Array::from(l.nodes.as_slice()),
             None => js_sys::Uint32Array::new_with_length(0),
         }
     }
@@ -1530,9 +1519,7 @@ fn sorted_map_ids(layout: &Option<crate::vtk_writer::CellLayout>, which: u8) -> 
                 1 => &l.condition_to_cell,
                 _ => &l.geometry_to_cell,
             };
-            let mut pairs: Vec<(&i32, &usize)> = m.iter().collect();
-            pairs.sort_by_key(|&(_, &c)| c);
-            js_sys::Int32Array::from(pairs.iter().map(|(id, _)| **id).collect::<Vec<_>>().as_slice())
+            js_sys::Int32Array::from(m.iter().map(|(id, _)| id).collect::<Vec<_>>().as_slice())
         }
         None => js_sys::Int32Array::new_with_length(0),
     }
@@ -1546,9 +1533,7 @@ fn sorted_map_cells(layout: &Option<crate::vtk_writer::CellLayout>, which: u8) -
                 1 => &l.condition_to_cell,
                 _ => &l.geometry_to_cell,
             };
-            let mut pairs: Vec<(&i32, &usize)> = m.iter().collect();
-            pairs.sort_by_key(|&(_, &c)| c);
-            js_sys::Int32Array::from(pairs.iter().map(|(_, c)| **c as i32).collect::<Vec<_>>().as_slice())
+            js_sys::Int32Array::from(m.iter().map(|(_, c)| c as i32).collect::<Vec<_>>().as_slice())
         }
         None => js_sys::Int32Array::new_with_length(0),
     }

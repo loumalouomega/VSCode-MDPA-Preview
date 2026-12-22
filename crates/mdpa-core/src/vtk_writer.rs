@@ -8,8 +8,8 @@
 //! writer (the legacy format has no polyhedron cell, and the TS writer does
 //! not consult the side channel).
 
-use crate::fxhash::{FxHashMap, NodeIndex};
-use crate::num_fmt::push_num;
+use crate::fxhash::NodeIndex;
+use crate::num_fmt::TextOut;
 
 #[derive(Debug, Clone)]
 pub struct BlockMeta {
@@ -69,19 +69,43 @@ fn sanitize_name(name: &str) -> String {
     }
 }
 
-fn num_string(x: f64) -> String {
-    let mut out: Vec<u8> = Vec::new();
-    push_num(&mut out, x);
-    String::from_utf8(out).unwrap()
-}
-
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct LaidOutCell {
     pub ty: u32,
-    pub nodes: Vec<usize>,
+    /// Range of `CellLayout::nodes`.
+    pub start: u32,
+    pub len: u32,
     pub kind: i32,
     /// Index into the kind-sorted block list (TS `blockIndex`).
-    pub block_index: usize,
+    pub block_index: u32,
+}
+
+/// Entity id -> cell position; a repeated id keeps its last cell, as a JS `Map`
+/// filled in order does.
+pub struct EntityCells {
+    index: NodeIndex,
+    pairs: Vec<(i32, u32)>,
+}
+
+impl EntityCells {
+    pub fn new(pairs: Vec<(i32, u32)>) -> Self {
+        let ids: Vec<i32> = pairs.iter().map(|p| p.0).collect();
+        EntityCells { index: NodeIndex::new(&ids), pairs }
+    }
+
+    #[inline]
+    pub fn get(&self, id: i32) -> Option<usize> {
+        self.index.at(id).map(|i| self.pairs[i].1 as usize)
+    }
+
+    /// `(id, cell)` for each distinct id, in cell order.
+    pub fn iter(&self) -> impl Iterator<Item = (i32, usize)> + '_ {
+        self.pairs
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| self.index.at(p.0) == Some(*i))
+            .map(|(_, p)| (p.0, p.1 as usize))
+    }
 }
 
 /// The shared cell layout (`buildCellLayout` in writerCommon.ts): kind-ordered
@@ -89,10 +113,19 @@ pub struct LaidOutCell {
 /// dangling-node cells skipped, per-kind entity→cell maps.
 pub struct CellLayout {
     pub cells: Vec<LaidOutCell>,
-    pub element_to_cell: FxHashMap<i32, usize>,
-    pub condition_to_cell: FxHashMap<i32, usize>,
-    pub geometry_to_cell: FxHashMap<i32, usize>,
+    /// Node positions of every cell, back to back in cell order.
+    pub nodes: Vec<u32>,
+    pub element_to_cell: EntityCells,
+    pub condition_to_cell: EntityCells,
+    pub geometry_to_cell: EntityCells,
     pub id_to_index: NodeIndex,
+}
+
+impl CellLayout {
+    #[inline]
+    pub fn nodes_of(&self, cell: &LaidOutCell) -> &[u32] {
+        &self.nodes[cell.start as usize..(cell.start + cell.len) as usize]
+    }
 }
 
 pub fn build_layout(
@@ -104,152 +137,129 @@ pub fn build_layout(
     let mut order: Vec<usize> = (0..blocks_meta.len()).collect();
     order.sort_by_key(|&bi| blocks_meta[bi].kind);
 
-    let mut cells: Vec<LaidOutCell> = Vec::new();
-    let mut element_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
-    let mut condition_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
-    let mut geometry_to_cell: FxHashMap<i32, usize> = FxHashMap::default();
+    let typed = || blocks_meta.iter().filter(|m| m.vtk_cell_type.is_some());
+    let mut cells: Vec<LaidOutCell> = Vec::with_capacity(typed().map(|m| m.count).sum());
+    let mut nodes: Vec<u32> = Vec::with_capacity(typed().map(|m| m.count * m.stride).sum());
+    let mut by_kind: [Vec<(i32, u32)>; 3] = Default::default();
     for (order_pos, &bi) in order.iter().enumerate() {
         let meta = &blocks_meta[bi];
         let Some(ty) = meta.vtk_cell_type else { continue };
         let data = &blocks[bi];
+        let entities = &mut by_kind[match meta.kind { 0 => 0, 1 => 1, _ => 2 }];
+        entities.reserve_exact(meta.count);
         for c in 0..meta.count {
-            let mut nodes: Vec<usize> = Vec::with_capacity(meta.stride);
-            let mut ok = true;
+            let start = nodes.len();
             for k in 0..meta.stride {
-                match id_to_index.at(data.connectivity[c * meta.stride + k]) {
+                match id_to_index.get(data.connectivity[c * meta.stride + k]) {
                     Some(idx) => nodes.push(idx),
-                    None => {
-                        ok = false;
-                        break;
-                    }
+                    None => break,
                 }
             }
-            if !ok {
+            if nodes.len() - start != meta.stride {
+                nodes.truncate(start);
                 continue;
             }
-            let cell_index = cells.len();
-            let entity_id = data.entity_ids[c];
-            match meta.kind {
-                0 => {
-                    element_to_cell.insert(entity_id, cell_index);
-                }
-                1 => {
-                    condition_to_cell.insert(entity_id, cell_index);
-                }
-                _ => {
-                    geometry_to_cell.insert(entity_id, cell_index);
-                }
-            }
-            cells.push(LaidOutCell { ty, nodes, kind: meta.kind, block_index: order_pos });
+            entities.push((data.entity_ids[c], cells.len() as u32));
+            cells.push(LaidOutCell {
+                ty,
+                start: start as u32,
+                len: meta.stride as u32,
+                kind: meta.kind,
+                block_index: order_pos as u32,
+            });
         }
     }
+    let [elements, conditions, geometries] = by_kind;
     CellLayout {
         cells,
-        element_to_cell,
-        condition_to_cell,
-        geometry_to_cell,
+        nodes,
+        element_to_cell: EntityCells::new(elements),
+        condition_to_cell: EntityCells::new(conditions),
+        geometry_to_cell: EntityCells::new(geometries),
         id_to_index,
     }
+}
+
+/// Values of a field laid out by position (`position_of` its entity ids), gaps 0.
+pub fn positional(
+    data: &FieldDataIn,
+    comp: usize,
+    count: usize,
+    position_of: impl Fn(i32) -> Option<usize>,
+) -> Vec<f64> {
+    let mut out = vec![0.0f64; count * comp];
+    for (rec, &id) in data.ids.iter().enumerate() {
+        let Some(at) = position_of(id) else { continue };
+        out[at * comp..(at + 1) * comp].copy_from_slice(&data.values[rec * comp..(rec + 1) * comp]);
+    }
+    out
 }
 
 impl VtkLegacyWriter {
     pub fn build(&self) -> String {
         let layout = build_layout(&self.node_ids, &self.blocks_meta, &self.blocks);
-        let id_to_index = &layout.id_to_index;
         let cells = &layout.cells;
-        let element_to_cell = &layout.element_to_cell;
-        let condition_to_cell = &layout.condition_to_cell;
-
-        let mut lines: Vec<String> = vec![
-            "# vtk DataFile Version 3.0".to_string(),
-            "Exported by Kratos MDPA Preview".to_string(),
-            "ASCII".to_string(),
-            "DATASET UNSTRUCTURED_GRID".to_string(),
-        ];
-        lines.push(format!("POINTS {} float", self.node_count));
-        for i in 0..self.node_count {
-            lines.push(format!(
-                "{} {} {}",
-                num_string(self.coords[i * 3] as f64),
-                num_string(self.coords[i * 3 + 1] as f64),
-                num_string(self.coords[i * 3 + 2] as f64)
-            ));
-        }
         let n_cells = cells.len();
-        let int_total: usize = cells.iter().map(|c| c.nodes.len() + 1).sum();
-        lines.push(format!("CELLS {} {}", n_cells, int_total));
-        for cell in cells.iter() {
-            let mut line = cell.nodes.len().to_string();
-            for n in &cell.nodes {
-                line.push(' ');
-                line.push_str(&n.to_string());
-            }
-            lines.push(line);
+
+        let mut out = TextOut::default();
+        out.buf.reserve(self.node_count * 30 + layout.nodes.len() * 8 + n_cells * 5 + 256);
+        out.str("# vtk DataFile Version 3.0\nExported by Kratos MDPA Preview\nASCII\nDATASET UNSTRUCTURED_GRID\n");
+        out.line(format_args!("POINTS {} float", self.node_count));
+        for p in self.coords[..self.node_count * 3].chunks_exact(3) {
+            out.nums(p.iter().map(|&v| v as f64));
+            out.byte(b'\n');
         }
-        lines.push(format!("CELL_TYPES {}", n_cells));
-        for cell in cells.iter() {
-            lines.push(cell.ty.to_string());
+        out.line(format_args!("CELLS {} {}", n_cells, layout.nodes.len() + n_cells));
+        for cell in cells {
+            out.int(cell.len as i64);
+            for &n in layout.nodes_of(cell) {
+                out.byte(b' ');
+                out.int(n as i64);
+            }
+            out.byte(b'\n');
+        }
+        out.line(format_args!("CELL_TYPES {}", n_cells));
+        for cell in cells {
+            out.int(cell.ty as i64);
+            out.byte(b'\n');
         }
 
-        let row_major = |values: &[f64], comp: usize| -> String {
-            let mut rows: Vec<String> = Vec::new();
-            if comp == 0 {
-                return String::new();
-            }
-            for chunk in values.chunks(comp) {
-                let row: Vec<String> = chunk.iter().map(|&v| num_string(v)).collect();
-                rows.push(row.join(" "));
-            }
-            rows.join("\n")
-        };
-
-        let nodal: Vec<usize> = (0..self.fields_meta.len())
-            .filter(|&i| self.fields_meta[i].kind == "Nodal")
-            .collect();
+        let is_nodal = |i: &usize| self.fields_meta[*i].kind == "Nodal";
+        let nodal: Vec<usize> = (0..self.fields_meta.len()).filter(is_nodal).collect();
         if !nodal.is_empty() && self.node_count > 0 {
-            lines.push(format!("POINT_DATA {}", self.node_count));
-            lines.push(format!("FIELD FieldData {}", nodal.len()));
-            for &fi in &nodal {
-                let meta = &self.fields_meta[fi];
-                let comp = meta.components;
-                let mut arr = vec![0.0f64; self.node_count * comp];
-                let data = &self.fields[fi];
-                for (rec, id) in data.ids.iter().enumerate() {
-                    let Some(idx) = id_to_index.at(*id) else { continue };
-                    for k in 0..comp {
-                        arr[idx * comp + k] = data.values[rec * comp + k];
-                    }
-                }
-                lines.push(format!("{} {} {} float", sanitize_name(&meta.name), comp, self.node_count));
-                lines.push(row_major(&arr, comp));
+            out.line(format_args!("POINT_DATA {}", self.node_count));
+            out.line(format_args!("FIELD FieldData {}", nodal.len()));
+            for fi in nodal {
+                let comp = self.fields_meta[fi].components;
+                let arr = positional(&self.fields[fi], comp, self.node_count, |id| layout.id_to_index.at(id));
+                self.field(&mut out, fi, &arr, self.node_count);
             }
         }
 
-        let cell_fields: Vec<usize> = (0..self.fields_meta.len())
-            .filter(|&i| self.fields_meta[i].kind != "Nodal")
-            .collect();
+        let cell_fields: Vec<usize> = (0..self.fields_meta.len()).filter(|i| !is_nodal(i)).collect();
         if !cell_fields.is_empty() && n_cells > 0 {
-            lines.push(format!("CELL_DATA {}", n_cells));
-            lines.push(format!("FIELD FieldData {}", cell_fields.len()));
-            for &fi in &cell_fields {
+            out.line(format_args!("CELL_DATA {}", n_cells));
+            out.line(format_args!("FIELD FieldData {}", cell_fields.len()));
+            for fi in cell_fields {
                 let meta = &self.fields_meta[fi];
-                let comp = meta.components;
-                let mut arr = vec![0.0f64; n_cells * comp];
-                let data = &self.fields[fi];
-                let map = if meta.kind == "Conditional" { &condition_to_cell } else { &element_to_cell };
-                for (rec, id) in data.ids.iter().enumerate() {
-                    let Some(&cell) = map.get(id) else { continue };
-                    for k in 0..comp {
-                        arr[cell * comp + k] = data.values[rec * comp + k];
-                    }
-                }
-                lines.push(format!("{} {} {} float", sanitize_name(&meta.name), comp, n_cells));
-                lines.push(row_major(&arr, comp));
+                let map = if meta.kind == "Conditional" { &layout.condition_to_cell } else { &layout.element_to_cell };
+                let arr = positional(&self.fields[fi], meta.components, n_cells, |id| map.get(id));
+                self.field(&mut out, fi, &arr, n_cells);
             }
         }
+        out.finish()
+    }
 
-        let mut out = lines.join("\n");
-        out.push('\n');
-        out
+    fn field(&self, out: &mut TextOut, fi: usize, values: &[f64], count: usize) {
+        let meta = &self.fields_meta[fi];
+        out.line(format_args!("{} {} {} float", sanitize_name(&meta.name), meta.components, count));
+        if values.is_empty() {
+            out.byte(b'\n');
+            return;
+        }
+        for row in values.chunks(meta.components) {
+            out.nums(row.iter().copied());
+            out.byte(b'\n');
+        }
     }
 }

@@ -9,7 +9,7 @@
 //! `num()` formatting via `num_fmt`.
 
 use crate::fxhash::NodeIndex;
-use crate::num_fmt::push_num;
+use crate::num_fmt::TextOut;
 use crate::vtk_writer::FieldDataIn;
 
 #[derive(Debug, Clone)]
@@ -30,12 +30,6 @@ pub struct ObjPlyWriter {
     pub blocks_conn: Vec<Vec<i32>>,
     pub fields: Vec<FieldDataIn>,
     pub boundary_tris: Vec<i32>,
-}
-
-fn num_string(x: f64) -> String {
-    let mut out: Vec<u8> = Vec::new();
-    push_num(&mut out, x);
-    String::from_utf8(out).unwrap()
 }
 
 /// `name.replace(/\s+/g, "_")` — whitespace runs collapse to one underscore.
@@ -61,20 +55,24 @@ impl ObjPlyWriter {
         NodeIndex::new(&self.node_ids)
     }
 
+    fn point(&self, i: usize) -> [f64; 3] {
+        let c = &self.coords[i * 3..i * 3 + 3];
+        [c[0] as f64, c[1] as f64, c[2] as f64]
+    }
+
     fn conn(&self, bi: usize) -> &[i32] {
         self.blocks_conn.get(bi).map(|v| v.as_slice()).unwrap_or(&[])
     }
 
     pub fn build_obj(&self) -> String {
         let id_to_index = self.id_to_index();
-        let mut lines: Vec<String> = vec!["# Exported by Kratos MDPA Preview".to_string()];
+        let mut out = TextOut::default();
+        out.buf.reserve(self.node_count * 32 + self.boundary_tris.len() * 8);
+        out.str("# Exported by Kratos MDPA Preview\n");
         for i in 0..self.node_count {
-            lines.push(format!(
-                "v {} {} {}",
-                num_string(self.coords[i * 3] as f64),
-                num_string(self.coords[i * 3 + 1] as f64),
-                num_string(self.coords[i * 3 + 2] as f64)
-            ));
+            out.str("v ");
+            out.nums(self.point(i));
+            out.byte(b'\n');
         }
         let mut has_volume = false;
         for (bi, meta) in self.blocks_meta.iter().enumerate() {
@@ -91,14 +89,15 @@ impl ObjPlyWriter {
                 "line" => "l",
                 _ => "p",
             };
-            lines.push(format!("g {}", group_name(&meta.name)));
+            out.line(format_args!("g {}", group_name(&meta.name)));
+            let mut refs: Vec<i64> = Vec::with_capacity(meta.corners);
             let conn = self.conn(bi);
             for c in 0..meta.count {
-                let mut refs: Vec<usize> = Vec::with_capacity(meta.corners);
+                refs.clear();
                 let mut ok = true;
                 for k in 0..meta.corners {
                     match id_to_index.at(conn[c * meta.stride + k]) {
-                        Some(idx) => refs.push(idx + 1),
+                        Some(idx) => refs.push(idx as i64 + 1),
                         None => {
                             ok = false;
                             break;
@@ -106,31 +105,22 @@ impl ObjPlyWriter {
                     }
                 }
                 if ok && !refs.is_empty() {
-                    let mut line = kw.to_string();
-                    for r in &refs {
-                        line.push(' ');
-                        line.push_str(&r.to_string());
-                    }
-                    lines.push(line);
+                    out.str(kw);
+                    out.byte(b' ');
+                    out.ints(refs.iter().copied());
+                    out.byte(b'\n');
                 }
             }
         }
         if has_volume && !self.boundary_tris.is_empty() {
-            lines.push("g boundary".to_string());
-            let mut t = 0usize;
-            while t + 2 < self.boundary_tris.len() {
-                lines.push(format!(
-                    "f {} {} {}",
-                    self.boundary_tris[t] as i64 + 1,
-                    self.boundary_tris[t + 1] as i64 + 1,
-                    self.boundary_tris[t + 2] as i64 + 1
-                ));
-                t += 3;
+            out.str("g boundary\n");
+            for t in self.boundary_tris.chunks_exact(3) {
+                out.str("f ");
+                out.ints(t.iter().map(|&n| n as i64 + 1));
+                out.byte(b'\n');
             }
         }
-        let mut out = lines.join("\n");
-        out.push('\n');
-        out
+        out.finish()
     }
 
     pub fn build_ply(&self) -> String {
@@ -168,54 +158,40 @@ impl ObjPlyWriter {
         }
 
         let n_faces = self.boundary_tris.len() / 3;
-        let mut lines: Vec<String> = vec![
-            "ply".to_string(),
-            "format ascii 1.0".to_string(),
-            "comment Exported by Kratos MDPA Preview".to_string(),
-            format!("element vertex {}", self.node_count),
-            "property float x".to_string(),
-            "property float y".to_string(),
-            "property float z".to_string(),
-        ];
+        let mut out = TextOut::default();
+        out.buf.reserve(self.node_count * (30 + 10 * field_arrays.len()) + n_faces * 24 + 512);
+        out.str("ply\nformat ascii 1.0\ncomment Exported by Kratos MDPA Preview\n");
+        out.line(format_args!("element vertex {}", self.node_count));
+        out.str("property float x\nproperty float y\nproperty float z\n");
         for name in &self.field_names {
-            lines.push(format!("property float {}", name));
+            out.line(format_args!("property float {}", name));
         }
-        lines.push(format!("element face {}", n_faces));
-        lines.push("property list uchar int vertex_indices".to_string());
+        out.line(format_args!("element face {}", n_faces));
+        out.str("property list uchar int vertex_indices\n");
         if !edges.is_empty() {
-            lines.push(format!("element edge {}", edges.len()));
-            lines.push("property int vertex1".to_string());
-            lines.push("property int vertex2".to_string());
+            out.line(format_args!("element edge {}", edges.len()));
+            out.str("property int vertex1\nproperty int vertex2\n");
         }
-        lines.push("end_header".to_string());
+        out.str("end_header\n");
 
         for i in 0..self.node_count {
-            let mut line = format!(
-                "{} {} {}",
-                num_string(self.coords[i * 3] as f64),
-                num_string(self.coords[i * 3 + 1] as f64),
-                num_string(self.coords[i * 3 + 2] as f64)
-            );
+            out.nums(self.point(i));
             for arr in &field_arrays {
-                line.push(' ');
-                line.push_str(&num_string(arr[i]));
+                out.byte(b' ');
+                out.num(arr[i]);
             }
-            lines.push(line);
+            out.byte(b'\n');
         }
-        let mut t = 0usize;
-        while t + 2 < self.boundary_tris.len() {
-            lines.push(format!(
-                "3 {} {} {}",
-                self.boundary_tris[t], self.boundary_tris[t + 1], self.boundary_tris[t + 2]
-            ));
-            t += 3;
+        for t in self.boundary_tris.chunks_exact(3) {
+            out.str("3 ");
+            out.ints(t.iter().map(|&n| n as i64));
+            out.byte(b'\n');
         }
-        for (a, b) in &edges {
-            lines.push(format!("{} {}", a, b));
+        for &(a, b) in &edges {
+            out.ints([a as i64, b as i64]);
+            out.byte(b'\n');
         }
-        let mut out = lines.join("\n");
-        out.push('\n');
-        out
+        out.finish()
     }
 }
 
