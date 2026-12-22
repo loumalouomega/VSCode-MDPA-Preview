@@ -28,7 +28,7 @@ const SEEPAGE = "SteadyStatePwElement";
 const DIFF_ORDER = "SmallStrainUPwDiffOrderElement";
 
 const isSeepage = (v: Record<string, JsonValue>): boolean => asStr(v.formulation, "") === SEEPAGE;
-const CONSOLIDATION = { field: "formulation", notEquals: SEEPAGE };
+const CONSOLIDATION = { field: "formulation", oneOf: ["UPwSmallStrainFICElement", "UPwSmallStrainElement", DIFF_ORDER] };
 
 const process = (module: string, name: string, parameters: JsonObject): JsonObject => ({
   python_module: module,

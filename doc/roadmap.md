@@ -57,7 +57,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
-| 117 | 3 | GeoMechanics problemtype: Python port | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -155,14 +154,6 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 **Shipped baseline:** this repository's half delivered 2026-11-10 / 2026-12-01 / 2026-12-12 — scaled Jacobian (true corner tangents for quadratic cells), skewness, warpage, taper, tetrahedral radius ratio and size against the block median in `src/parser/elementMetrics.ts` (with Rust/WASM acceleration in `crates/mdpa-core/src/metrics.rs`), the Quality panel "Color by" overlay, and worst-cell navigation with sliver collapse.
 
 **Done when:** a unit cube hexahedron reads scaled Jacobian 1 in both extensions, an inverted corner reads negative and is selected by the “invalid” filter in both, and the same MDPA reports the same worst scaled Jacobian in this extension and in CAD-Preview's quality gate.
-
-### 117. GeoMechanics problemtype: Python port — S
-
-**State:** Ready · **Depends on:** nothing · **MCP:** none beyond the existing `problemtype_*` tools.
-
-The built-in `geomechanics` problemtype shipped (solver-verified by `scripts/verify-geomechanics/run.mjs`). What remains is the `example/problemtypes/` Python port with byte-identical documents, which also needs the Python authoring API to express `caseMeshOrientBoundary`.
-
-**Done when:** the port passes the parity test in `problemtypeExamples.test.ts`.
 
 ## Tier 4 — Long-term platform bets
 
