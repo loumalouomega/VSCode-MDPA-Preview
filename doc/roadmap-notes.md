@@ -212,20 +212,20 @@ Read the Open Mechanical Simulation Workbench (SimWB) again at `d725c4d`, the re
 
 The extension host idles at about 200 MB with no mesh open. What it keeps after a close rises and falls between cycles instead of growing with each one, so four cycles show no leak; they do not show where the retained memory goes. The `.msh` route costs the host about three times the `.mdpa` one at its peak (staging, the wasm heap and the model). The renderers usually return to about 480 MB after a close, but after the first three `.mdpa` cycles they still held 1.3–1.5 GB. Times include the quick-open keystrokes.
 
-### Million-row table in the Plots webview
+### Large inputs in the Plots webview
 
-`scripts/vscode-host/plot-memory.mjs`, three fresh hosts on the same machine and versions, a 1,000,000-row, eight-column CSV (about 41 MB) plotted as one series of 2,000 displayed points. These are not desktop VS Code or Remote-SSH budgets.
+`scripts/vscode-host/plot-memory.mjs`, three fresh hosts per case on the same machine and versions, with a small mesh preview open beside the plot to time the extension host. Cases: a table (1,000,000 rows, eight columns), a mesh (a nodal field over the 1,000,000 nodes of a hexahedron block) and a history (one node across 100 VTK steps of 50,000 nodes each). The mesh and history cases load a recipe, which previews the source, before the timed Refresh, so their files are already in the OS cache. These are not desktop VS Code or Remote-SSH budgets.
 
-| Measure | Result |
-|---|---|
-| Add series to chart drawn | 5.5–6.1 s |
-| Longest gap between webview animation frames meanwhile | 17 ms |
-| Cancel to "Partial result", during a Refresh of the same table (upper bound, includes the test's polling) | 113–138 ms |
-| Extension host, source chosen → peak | 365–422 → 1089–1113 MB |
-| Extension host 15 s after the editors close (about 190 MB with nothing opened) | 557–572 MB |
-| Webview renderers | 605–632 MB, unchanged by the plot |
+| Measure | Table | Mesh | History |
+|---|---|---|---|
+| Chart drawn | 5.4–6.5 s | 6.5–7.9 s | 4.6–6.0 s |
+| Longest gap between webview animation frames meanwhile | 133–217 ms | 267–400 ms | 67–183 ms |
+| Longest round trip through the extension host meanwhile (9–25 ms idle) | 300–346 ms | 424–556 ms | 58–224 ms |
+| Cancel to "Partial result", during a Refresh of the same input (upper bound, includes the test's polling) | 119–162 ms | 149–198 ms | 103–138 ms |
+| Extension host peak | 1095–1162 MB | 1345–1406 MB | 326–348 MB |
+| Extension host 15 s after the editors close (about 190 MB with nothing opened) | 572–584 MB | 572–586 MB | 244–282 MB |
 
-The extension host's responsiveness was not measured here, and neither were large mesh or history inputs.
+The frame gaps include the second preview drawn with software rendering; an earlier table run without it saw 17 ms. A mesh plot is limited to 1,000,000 rows, so larger meshes need an ID list or a SubModelPart.
 
 ## Resolved non-goals and superseded decisions
 
