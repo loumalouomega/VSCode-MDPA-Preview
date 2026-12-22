@@ -396,6 +396,34 @@ Un SubModelPart es una lista de ids, así que cada remallado, refinamiento o ree
 
 Las semillas que nombran otro SubModelPart (`part`) o ids explícitos no pueden ser reglas y se rechazan por nombre al guardar.
 
+### Reassemble partitions
+
+**Reassemble partitions…** vuelve a unir las piezas de una ejecución distribuida (o de **Export partitions…**). Abre una pieza, elige las demás y ejecútalo. Los nodos y las entidades se emparejan por su id global, así que los nodos de interfaz y las celdas fantasma se conservan una sola vez, se descarta el campo `PARTITION_GHOST` y se unen SubModelParts, Properties, restricciones y campos. Las piezas que discrepan sobre un id (otras coordenadas u otra lista de nodos) no son particiones de una misma malla y se rechazan. No es **Merge mesh**, que renumera la malla entrante.
+
+### Quitar ruido, suavizar un campo, subdividir
+
+- **Denoise surface** mueve solo las coordenadas de los nodos de una malla de superficie, quitando ruido sin perder las aristas vivas (filtrado bilateral de normales). La conectividad, los ids y los campos no cambian.
+- **Smooth field** escribe `<variable>_SMOOTH`, el campo Nodal suavizado en una longitud en unidades de la malla. Funciona en mallas de superficie o de líneas y necesita un valor en cada nodo; exporta antes la piel de un sólido.
+- **Subdivide surface** refina una superficie con el esquema Loop o Catmull-Clark. Las celdas hijas reciben ids nuevos y permanecen en los SubModelParts de la madre, igual que los nodos nuevos. Los sólidos se rechazan.
+
+### Deformación con celosía y con puntos
+
+Ambas solo mueven coordenadas: ids, campos, Properties, SubModelParts y restricciones se conservan. Las celdas invertidas o plegadas se informan tras el movimiento, o se rechaza el movimiento si **if cells invert** está en *refuse*.
+
+- **Lattice morph (FFD)** coloca una caja de puntos de control alrededor de la malla, o de un SubModelPart (entonces solo se mueven sus nodos). Cada fila `i j k dx dy dz` mueve un punto de control; los índices empiezan en 0 y la celosía por defecto es `2 2 2`.
+- **Point morph (RBF)** arrastra toda la malla desde puntos de control. Las **partes movidas** (`part dx dy dz`) empujan cada nodo de un SubModelPart, las **partes fijas** quedan exactamente donde están (ganan en los nodos compartidos), y se pueden añadir puntos libres `x y z dx dy dz`. El núcleo `tps` es global; `wendland_c2` actúa dentro de su radio. Resuelve un sistema denso, así que admite como mucho 4 000 puntos de control.
+
+### Caminos sobre la superficie, puntos críticos y calidad FVM
+
+- **Geodesic regions** divide una superficie de triángulos en las zonas más cercanas (sobre la superficie) a cada nodo semilla: un campo `GEODESIC_REGION` y un SubModelPart por semilla.
+- **FVM face quality** escribe la no ortogonalidad, la asimetría de cara y la razón de volúmenes entre vecinos de cada elemento de volumen como campos para colorear. El MCP `mesh_quality` informa lo mismo en `fvm`, con las peores celdas.
+- Advanced ▸ **Mesh analysis** ▸ **Shortest surface path** dibuja el camino más corto entre dos ids de nodo y compara su longitud con la línea recta. **Across faces** se acerca más a la geodésica real que seguir las aristas. El MCP `mesh_geodesic_path` puede además muestrear un campo a lo largo de un camino por aristas.
+- **Find minima, maxima and saddles** (mismo panel) selecciona los nodos donde un campo nodal tiene un extremo local o un punto de silla entre sus vecinos. Las sillas solo se informan en nodos interiores. MCP: `mesh_critical_points`.
+
+### Propiedades de masa
+
+Advanced ▸ **Mesh analysis** ▸ **Mass properties** informa del volumen (o área), la masa, el centro de masas, el tensor de inercia y los momentos y ejes principales, para toda la malla y cada SubModelPart. Integra las celdas de volumen; si no hay, lee una superficie cerrada como un cuerpo, o una lámina si das un espesor. La densidad es la que escribas; si no, el `DENSITY` de las Properties de cada celda cuando todas lo tienen; si no, 1 (la masa es entonces el volumen). Las unidades son las de la malla y la densidad. MCP: `mesh_mass_properties`.
+
 ### Simplify surface
 
 **Advanced ▸ Simplify surface…** (o **Kratos Mesh: Simplify Surface**) escribe una **copia simplificada** de una superficie triangular a través del colapso de aristas de error cuadrático de meshio++ —una *exportación*, nunca una edición, porque la diezmación es con pérdida por intención—. Pregunta qué porcentaje de las caras **conservar**; la herramienta `mesh_derive` (`kind: "decimate"`) también toma un `targetFaces` absoluto, o un `maxError` (colapsar solo mientras el error cuadrático del candidato más barato sea como máximo este, en unidades de malla al cuadrado), con la colocación del vértice superviviente (`optimal`, `midpoint`, `endpoint`).

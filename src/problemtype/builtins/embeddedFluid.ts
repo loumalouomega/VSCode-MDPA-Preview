@@ -14,7 +14,7 @@
  * it with the Variables panel (signed distance to a surface) or the
  * `sdfDistance` operation, save the mesh, and pick "from mdpa".
  *
- * Not solver-verified in this repository: the shape follows GiDInterface's writer.
+ * Solver-verified against Kratos 10.4.4 by scripts/verify-gid-flows/run.mjs.
  */
 
 import { defineProblemtype, asBool, asNum, asStr } from "../api";
@@ -112,6 +112,19 @@ const decl: ProblemtypeDeclaration = {
             { value: "from_GiD_file", label: "From a .post.res file" },
           ],
         },
+        {
+          id: "distanceConvention",
+          label: "Distance sign",
+          type: "enum",
+          default: "negativeInBody",
+          group: "embedded",
+          options: [
+            { value: "negativeInBody", label: "Negative inside the body (signed distance / sdfDistance)" },
+            { value: "negativeInFluid", label: "Negative in the fluid (GiD convention)" },
+          ],
+          visibleWhen: { field: "distanceMode", equals: "from_mdpa" },
+          help: "Kratos reads DISTANCE from the mesh as negative in the fluid. With the first option the generated case mesh carries the field with its sign flipped.",
+        },
         { id: "distanceFile", label: "Distance file", type: "string", default: "", group: "embedded", visibleWhen: DISTANCE_FILE },
         { id: "correctDistance", label: "Correct distance at each step", type: "bool", default: false, group: "embedded" },
         { id: "computeDrag", label: "Compute embedded drag", type: "bool", default: false, group: "embedded" },
@@ -128,6 +141,7 @@ const decl: ProblemtypeDeclaration = {
   ],
   // The embedded element comes from formulation.element_type; the mdpa carries generic names.
   conditions: BASE.conditions,
+  caseMeshNegate: [{ variable: "DISTANCE", when: [{ field: "distanceConvention", equals: "negativeInBody" }, { field: "distanceMode", equals: "from_mdpa" }] }],
   output: { nodalDefaults: ["VELOCITY", "PRESSURE", "DISTANCE"] },
 };
 

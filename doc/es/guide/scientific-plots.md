@@ -127,6 +127,14 @@ Cambiar la línea temporal, el rango o la configuración de remuestreo pausa el 
 
 *La curva fija retiene el fotograma 3 mientras la curva en vivo muestrea el fotograma 2, mostrado por la malla propietaria. Esta fixture no suministra unidades de coordenadas ni de presión. Los números de fotograma no son segundos, y las muestras espaciales interpoladas no afirman enlaces de entidades inventados.*
 
+## Comparar perfiles sobre una línea
+
+Para comparar un perfil espacial entre corridas, pasos de tiempo o frente a una medición, parta de una curva de sonda (**Probe line ▸ Plot builder…**, o una fuente **probe** en Advanced) y use **Compare with result…** (otra malla o archivo de resultados, muestreado sobre la misma línea) o **Compare with CSV…** (una tabla cuya primera columna es la longitud de arco y la segunda el valor; indique sus unidades en Advanced si la sonda las tiene). Una referencia CSV pasa a ser la base; si no, el primer perfil. Fije un paso de tiempo distinto por perfil con **Frame index** en Advanced.
+
+La tabla de diferencias bajo el gráfico informa, para cada otra curva frente a la base, el **L2** (media cuadrática sobre la longitud de arco que ambas cubren), la diferencia absoluta máxima y media y el L2 relativo. Cada curva se interpola linealmente en las posiciones de la base; un hueco en cualquiera de los lados se excluye de todos los números, nunca cuenta como cero, y el recuento indica cuántas posiciones se omitieron. Las curvas con unidades distintas se rechazan. La línea de sonda se dibuja sobre la malla y al pasar el cursor por una muestra se marca su posición.
+
+La misma comparación se guarda en la receta `.kratosplot.json` (`presentation.compare`), y MCP la ofrece como el preset `profileComparison` de `plot_preset`.
+
 ## Familias y análisis
 
 El selector visual expone trece familias, incluida **Polar** (la columna X es el ángulo en la unidad que elija explícitamente, la columna Y el radio). «Gráficos» aquí significa gráficos de datos ordinarios, no un editor de red de nodos y aristas. X e Y pueden representar cualquier relación apropiada, incluida fuerza-desplazamiento. Una serie puede dividirse por una columna de agrupación; múltiples fuentes/series admiten historiales o comparaciones de archivos.

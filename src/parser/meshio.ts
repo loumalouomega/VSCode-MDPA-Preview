@@ -208,7 +208,35 @@ export interface DeviationOut {
   suggestedRange: number; numWithoutNormal: number; warnings: string[]; registered: boolean; matrix: number[]; registrationRms: number;
 }
 
+export interface MeshioMassEntry {
+  name: string;
+  numCells: number;
+  /** Volume, or area for a shell. */
+  measure: number;
+  mass: number;
+  centre: ArrayLike<number>;
+  /** `xx yy zz xy yz zx` about the chosen point. */
+  inertia: ArrayLike<number>;
+  /** Ascending. */
+  principalMoments: ArrayLike<number>;
+  /** Row-major 3x3; column k is the axis of moment k. */
+  principalAxes: ArrayLike<number>;
+  gyrationRadii: ArrayLike<number>;
+}
+export interface MeshioMassProperties {
+  kind: "solid" | "shell";
+  total: MeshioMassEntry;
+  regions: MeshioMassEntry[];
+  warnings: string[];
+}
+
 export interface MeshioModule {
+  readOpenfoamCloud(path: string, cloud: string, options?: { timeStep?: number; lenient?: boolean }): MeshioMesh;
+  shortestPath(mesh: MeshioMesh, options?: { source?: number; target?: number; method?: string }): { mesh: MeshioMesh; totalLength: number; numSegments: number; reached: boolean };
+  geodesicVoronoi(mesh: MeshioMesh, options: { sources: number[]; attachCellLabels?: boolean }): { mesh: MeshioMesh; numSources: number; numUnreached: number };
+  attachFvmQuality(mesh: MeshioMesh): { mesh: MeshioMesh; numInteriorFaces: number; numCells: number; numNegativePyramids: number };
+  deformFfd(mesh: MeshioMesh, options: { gridDims?: number[]; degrees?: number[]; displacements: number[] }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
+  deformRbf(mesh: MeshioMesh, options: { controlPoints: number[]; displacements: number[]; kernel?: string; polynomial?: boolean; radius?: number; regularization?: number }): { mesh: MeshioMesh; numInverted: number; maxDisplacement: number };
   checkQuality(
     mesh: MeshioMesh,
     require?: string,
@@ -403,6 +431,33 @@ export interface MeshioModule {
     mesh: MeshioMesh; numKept: number; numSplit: number; numCapTriangles: number; numLoops: number; numOpenChains: number; warnings: string[];
   };
   /** Offset / thicken / hollow a surface (20.0.0). */
+  denoiseSurface(mesh: MeshioMesh, options?: Record<string, unknown>): {
+    mesh: MeshioMesh;
+    numNodesMoved: number;
+    maxDisplacement: number;
+    numSkippedFoldover: number;
+    sigmaSpatialUsed: number;
+  };
+  smoothField(mesh: MeshioMesh, options: { array: string; output?: string; length?: number; tolerance?: number; maxIterations?: number }): {
+    mesh: MeshioMesh;
+    numDegenerate: number;
+    iterations: number;
+    converged: boolean;
+  };
+  subdivideSurface(mesh: MeshioMesh, options?: Record<string, unknown>): {
+    mesh: MeshioMesh;
+    numCreaseEdges: number;
+    numBoundaryEdges: number;
+    warnings: string[];
+  };
+  massProperties(
+    mesh: MeshioMesh,
+    density?: number,
+    densityArray?: string,
+    region?: string,
+    thickness?: number,
+    about?: "centroid" | "origin"
+  ): MeshioMassProperties;
   offsetSurface(mesh: MeshioMesh, distance: number, options?: { smoothIterations?: number }): OffsetSurfaceOut;
   thicken(mesh: MeshioMesh, thickness: number, options?: { side?: "inward" | "outward" | "both"; smoothIterations?: number }): OffsetSurfaceOut;
   hollow(mesh: MeshioMesh, wall: number, options?: { smoothIterations?: number }): OffsetSurfaceOut;
@@ -1878,6 +1933,22 @@ function stageFiles(
     }
   }
   return `${root}/${mainName}`;
+}
+
+/**
+ * One Lagrangian cloud of an OpenFOAM case, from the staged files of a single time directory (paths relative to
+ * the case root). The reader opens the case through a `.foam` name, so an empty marker is staged with them.
+ */
+export async function readOpenfoamCloudModel(cloud: string, files: readonly MeshioInputFile[], diagnostics: MdpaDiagnostic[]): Promise<MdpaModel> {
+  const m = await loadMeshio();
+  const main = stageFiles(m, "cloud.foam", [...files, { name: "cloud.foam", data: new Uint8Array() }]);
+  let mesh: MeshioMesh;
+  try {
+    mesh = m.readOpenfoamCloud(main, cloud, {});
+  } catch (e) {
+    throw new Error(`Could not read the OpenFOAM cloud "${cloud}": ${errText(e)}`);
+  }
+  return meshioToModel(mesh, diagnostics);
 }
 
 /**

@@ -26,10 +26,13 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `crop` | Crop | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `curvature` | Surface curvature (mean / Gaussian / principal) | `mean` (bool), `gaussian` (bool), `principal` (bool), `area` (bool), `includeBoundary` (bool), `dualArea` (enum: mixed-voronoi/barycentric), `outputPrefix` (string) | `curvature mean=true gaussian=true` |
 | `decimate` | Decimate (simplify) | `ratio` (number), `targetFaces` (int), `maxError` (number), `placement` (enum: optimal/midpoint/endpoint), `preserveBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `maxDeviation` (number), `coverage` (number), `maxFaces` (int), `frozenPart` (part), `mode` (enum: surface/volume) | `decimate ratio=0.5` |
+| `deformFfd` | Lattice morph (FFD) | `moves` (string, required), `grid` (string), `degrees` (string), `part` (string), `onInversion` (string) | `deformFfd moves="1 0 0 0 0 0.1"` |
+| `deformRbf` | Point morph (RBF) | `movedParts` (string), `fixedParts` (string), `controls` (string), `kernel` (string), `radius` (number), `regularization` (number), `onInversion` (string) | `deformRbf controls="0 0 0 0 0 0.1\|1 1 1 0 0 0"` |
 | `deleteConstraint` | Delete constraints | `ids` (ids, required) | `deleteConstraint ids=1,2` |
 | `deleteEntities` | Delete selected entities | `elements` (ids), `conditions` (ids), `geometries` (ids) | `deleteEntities elements=1,2` |
 | `deleteProperty` | Delete Properties block | `propertyId` (int, required) | `deleteProperty propertyId=3` |
 | `deleteSubModelPart` | Delete SubModelPart | `path` (part, required) | `deleteSubModelPart path=Inlet` |
+| `denoiseSurface` | Denoise a surface | `method` (enum: bilateral_normal), `normalIterations` (int), `vertexIterations` (int), `sigmaSpatial` (number), `sigmaNormal` (number), `fixBoundary` (bool), `guardFoldover` (bool) | `denoiseSurface normalIterations=5` |
 | `deviation` | Signed deviation from a reference surface or primitive | `path` (string), `primitive` (enum: plane/sphere/cylinder/cone/torus), `primitiveParams` (list), `tolerance` (number), `bins` (int), `maxNormalAngle` (number), `output` (string) | `deviation path=reference.stl tolerance=0.05` |
 | `deviationRegions` | Excess / missing-material regions of a deviation field | `tolerance` (number, required), `field` (string), `prefix` (string), `minArea` (number) | `deviationRegions tolerance=0.1` |
 | `dropFields` | Drop fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `dropFields variables=A,B` |
@@ -38,7 +41,9 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `fieldGradient` | Field gradient / divergence / curl | `variable` (field, required), `operator` (enum: gradient/divergence/curl/vorticity_magnitude/q_criterion/lambda2/strain_rate/green_lagrange/helicity), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldGradient variable=T` |
 | `fieldHessian` | Field Hessian (second derivative) | `variable` (field, required), `method` (enum: green-gauss/least-squares), `output` (string) | `fieldHessian variable=T` |
 | `flipNormals` | Flip the winding of a surface (or a part) | `part` (part) | `flipNormals part=Skin` |
+| `fvmQuality` | FVM face quality | — | `fvmQuality` |
 | `geodesicDistance` | Geodesic distance on a surface | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
+| `geodesicVoronoi` | Geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
 | `keepFields` | Keep only these fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `keepFields variables=A,B` |
 | `laplacianEigenmodes` | Laplace-Beltrami eigenmodes of a surface | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | Level-set split (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |
@@ -48,6 +53,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `markComponents` | Mark connected components | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Merge mesh | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
 | `mergeNodes` | Merge coincident nodes | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `mergePartitions` | Reassemble partitions | `paths` (list, required) | `mergePartitions paths=Fluid_1.mdpa,Fluid_2.mdpa` |
 | `mergeSubModelParts` | Merge SubModelParts | `sourcePath` (part, required), `targetPath` (part, required) | `mergeSubModelParts sourcePath=A targetPath=B` |
 | `morph` | Morph the mesh by a boundary displacement | `variable` (field, required), `fixBoundary` (bool), `constrainedPart` (part), `stiffening` (number), `steps` (int), `allowInverted` (bool), `tolerance` (number), `maxIterations` (int) | `morph variable=DISPLACEMENT steps=2` |
 | `moveSubModelPart` | Move SubModelPart | `path` (part, required), `newParentPath` (string, required) | `moveSubModelPart path=Inlet newParentPath=Walls` |
@@ -82,7 +88,9 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `shrinkwrap` | Shrinkwrap onto a surface | `path` (string), `part` (part), `skin` (bool), `offset` (number), `blend` (number), `maxDistance` (number), `movePart` (part), `pinPart` (part), `normalWeight` (enum: angle/area), `recordDistance` (bool) | `shrinkwrap part=Wall` |
 | `simplexify` | Simplexify | — | `simplexify` |
 | `smooth` | Smooth | `method` (enum: laplacian/taubin/odt), `iterations` (int), `lambda` (number), `mu` (number), `fixBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `guardInversion` (bool) | `smooth method=taubin iterations=10` |
+| `smoothField` | Smooth a nodal field | `variable` (string, required), `length` (number, required), `tolerance` (number), `maxIterations` (int), `output` (string) | `smoothField variable=PRESSURE length=0.1` |
 | `sobolevDeform` | Sobolev deformation (smoothed displacement) | `variable` (field, required), `lengthScale` (number, required), `fixedPart` (part), `fixBoundary` (bool), `maxIterations` (int), `tolerance` (number) | `sobolevDeform variable=DISPLACEMENT lengthScale=0.1` |
+| `subdivideSurface` | Subdivide a surface | `scheme` (enum: loop/catmull_clark), `levels` (int), `creaseAngle` (number), `preserveBoundary` (bool) | `subdivideSurface levels=1` |
 | `surfaceRemesh` | Remesh surface (redistribute vertices) | `numClusters` (int), `metric` (enum: isotropic/quadric/anisotropic), `gradation` (number), `maxAnisotropy` (number), `preserveBoundary` (bool) | `surfaceRemesh numClusters=500` |
 | `tessellate` | Tessellate curved cells | `levels` (int) | `tessellate levels=2` |
 | `thickness` | Wall thickness / clearance per facet | `direction` (enum: auto/inward/outward), `maxDistance` (number), `threshold` (number), `output` (string), `method` (enum: ray/sphere/cone), `coneAngle` (number), `coneRays` (number), `twoSided` (bool), `maxNormalDeviation` (number) | `thickness direction=inward threshold=0.2 method=cone` |

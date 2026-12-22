@@ -4,7 +4,7 @@
 
 Una malla que es una **retícula regular densa** —un archivo de imagen `.vti`, o una retícula escrita por **Advanced ▸ Sample to grid…**— puede dibujarse como datos de imagen en lugar de como la superficie de sus celdas. **Advanced ▸ Volume view…** abre el panel.
 
-El panel aparece solo cuando el modelo abierto es realmente una retícula: cada celda un hexaedro de 8 nodos, nodos equiespaciados en cada eje, sin nodo faltante ni movido y al menos un escalar nodal. En caso contrario lo dice y nada cambia. La vista necesita el renderizador vtk.js; el renderizador VTK-wasm conserva la vista de superficie.
+El panel aparece solo cuando el modelo abierto es realmente una retícula: cada celda un hexaedro de 8 nodos, nodos equiespaciados en cada eje, sin nodo faltante ni movido y al menos un escalar nodal. En caso contrario lo dice y nada cambia.
 
 ## Mostrar como
 

@@ -45,6 +45,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `penaltyCoefficient` | Coeficiente de penalización | number | `10` |  |  |
 | `slipLength` | Longitud de deslizamiento [m] | number | `0.001` |  |  |
 | `distanceMode` | Campo de distancia | enum | `"from_mdpa"` |  | from_mdpa, from_GiD_file |
+| `distanceConvention` | Distance sign | enum | `"negativeInBody"` |  | negativeInBody, negativeInFluid |
 | `distanceFile` | Archivo de distancia | string | `""` |  |  |
 | `correctDistance` | Corregir la distancia en cada paso | bool | `false` |  |  |
 | `computeDrag` | Calcular arrastre embebido | bool | `false` |  |  |

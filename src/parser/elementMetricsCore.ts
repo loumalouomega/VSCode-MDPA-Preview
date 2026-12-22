@@ -119,7 +119,9 @@ const WEDGE: Shape = {
 };
 const PYRAMID: Shape = {
   id: 10, corners: 5, dim: 3, scale: Math.SQRT2,
-  frames: [[1, 3, 4], [2, 0, 4], [3, 1, 4], [0, 2, 4], [0, 3, 1]],
+  // The four base corners only: the apex has four edges, so any three-edge
+  // frame there depends on the node numbering (meshio++ and Verdict skip it).
+  frames: [[1, 3, 4], [2, 0, 4], [3, 1, 4], [0, 2, 4]],
   faces: [[0, 1, 2, 3], [0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
 };
 const PYRAMID13: Shape = {
@@ -180,7 +182,7 @@ export function scaledJacobian(pts: Vec3[], s: Shape): number | undefined {
   const nrm = s.dim === 2 ? newell(pts, s.faces![0]) : undefined;
   const nl = nrm ? norm(nrm) : 0;
   if (s.dim === 2 && nl === 0) return undefined;
-  for (let c = 0; c < s.corners; c++) {
+  for (let c = 0; c < s.frames.length; c++) {
     const e = s.frames[c].map((n) => tangent(pts, s, c, n));
     const lens = e.map(norm);
     if (lens.some((l) => l === 0)) return 0;

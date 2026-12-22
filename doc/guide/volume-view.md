@@ -2,7 +2,7 @@
 
 A mesh that is a **dense regular lattice** — a `.vti` image file, or a grid written by **Advanced ▸ Sample to grid…** — can be drawn as image data instead of as the surface of its cells. **Advanced ▸ Volume view…** opens the panel.
 
-The panel appears only when the open model really is a lattice: every cell an 8-node hexahedron, evenly spaced nodes on each axis, no missing or moved node and at least one nodal scalar. Otherwise it says so and nothing changes. The view needs the vtk.js renderer; the VTK-wasm renderer keeps the surface view.
+The panel appears only when the open model really is a lattice: every cell an 8-node hexahedron, evenly spaced nodes on each axis, no missing or moved node and at least one nodal scalar. Otherwise it says so and nothing changes.
 
 ## Show as
 

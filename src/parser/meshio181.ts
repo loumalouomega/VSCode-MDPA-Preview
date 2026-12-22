@@ -14,10 +14,10 @@
  * recipe loader is the same code), with its own `apply` below.
  */
 
-import type { FieldData, MdpaDiagnostic, MdpaModel } from "./types";
-import { modelToMeshio, MeshioMesh } from "./meshioConvert";
+import type { FieldData, MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
+import { modelToMeshio, meshioBlockOrder, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
-import { attachNodalField, expectCount } from "./meshioAdapter";
+import { attachNodalField, attachCellField, expectCount } from "./meshioAdapter";
 import { meshioDataToNumbers, MeshioDataArray } from "./meshioConvert";
 
 const flat1 = (a: unknown): ArrayLike<number> => (a ? meshioDataToNumbers(a as MeshioDataArray) : new Float64Array(0));
@@ -28,9 +28,11 @@ import { cellCategory } from "./writers/writerCommon";
 import { isValidFieldName } from "./fieldManage";
 import { runAdoptingOp, describeFidelity } from "./adoptOp";
 import { MESHIO_PART_PREFIX } from "./meshioFormats";
+import { fvmQuality, fvmStats, FVM_METRICS } from "./surfaceAnalysis";
+import { deformFfdModel, deformRbfModel, type FfdParams, type RbfParams } from "./morphCage";
 
 // The first seven are meshio++ 18.1.0; the next six are meshio++ 20.0.0 (scan metrology and surface editing); `computeNormals` is 20.1.0.
-export const OPS_181 = ["untangle", "morph", "registerRigid", "geodesicDistance", "laplacianEigenmodes", "convertCoordinates", "prepareMetric", "flipNormals", "removeIslands", "offsetSurface", "autoAlign", "deviation", "deviationRegions", "registerLandmarks", "computeNormals"] as const;
+export const OPS_181 = ["untangle", "morph", "registerRigid", "geodesicDistance", "laplacianEigenmodes", "convertCoordinates", "prepareMetric", "flipNormals", "removeIslands", "offsetSurface", "autoAlign", "deviation", "deviationRegions", "registerLandmarks", "computeNormals", "denoiseSurface", "smoothField", "subdivideSurface", "deformFfd", "deformRbf", "geodesicVoronoi", "fvmQuality"] as const;
 export type Op181Name = (typeof OPS_181)[number];
 
 export const is181Op = (op: unknown): op is Op181Name => (OPS_181 as readonly unknown[]).includes(op);
@@ -38,7 +40,7 @@ export const is181Op = (op: unknown): op is Op181Name => (OPS_181 as readonly un
 /** The record of any of the seven: `{op}` plus the options its spec lists (all optional unless required). */
 export type Op181Record = { op: Op181Name } & Record<string, unknown>;
 
-type KeyKind = "nums" | "num" | "pos" | "int" | "bool" | "str" | "name" | "nums3" | "strs" | "ids" | { enum: readonly string[] };
+type KeyKind = "nums" | "num" | "pos" | "int" | "bool" | "str" | "name" | "nums3" | "strs" | "ids" | "rows6" | "partRows" | { enum: readonly string[] };
 interface Spec { keys: Record<string, KeyKind>; required?: string[] }
 
 const SPECS: Record<Op181Name, Spec> = {
@@ -55,12 +57,23 @@ const SPECS: Record<Op181Name, Spec> = {
   deviation: { keys: { path: "str", primitive: { enum: ["plane", "sphere", "cylinder", "cone", "torus"] }, primitiveParams: "nums", tolerance: "pos", bins: "int", maxNormalAngle: "pos", register: "bool", output: "name" } },
   registerLandmarks: { keys: { source: "nums", target: "nums", weights: "nums" }, required: ["source", "target"] },
   deviationRegions: { keys: { tolerance: "pos", field: "name", prefix: "name", minArea: "pos" }, required: ["tolerance"] },
+  denoiseSurface: { keys: { method: { enum: ["bilateral_normal"] }, normalIterations: "int", vertexIterations: "int", sigmaSpatial: "pos", sigmaNormal: "pos", fixBoundary: "bool", guardFoldover: "bool" } },
+  smoothField: { keys: { variable: "name", length: "pos", tolerance: "pos", maxIterations: "int", output: "name" }, required: ["variable", "length"] },
+  subdivideSurface: { keys: { scheme: { enum: ["loop", "catmull_clark"] }, levels: "int", creaseAngle: "pos", preserveBoundary: "bool" } },
+  deformFfd: { keys: { grid: "nums3", degrees: "nums3", moves: "rows6", part: "str", onInversion: { enum: ["warn", "refuse"] } }, required: ["moves"] },
+  deformRbf: { keys: { controls: "rows6", movedParts: "partRows", fixedParts: "strs", kernel: { enum: ["tps", "wendland_c2"] }, radius: "pos", regularization: "pos", onInversion: { enum: ["warn", "refuse"] } } },
+  geodesicVoronoi: { keys: { seeds: "ids", createParts: "bool", output: "name", prefix: "name" }, required: ["seeds"] },
+  fvmQuality: { keys: {} },
   computeNormals: { keys: { weight: { enum: ["angle", "area"] }, output: "name" } },
   prepareMetric: { keys: { arrays: "strs", output: "name", targetVertices: "pos", norm: "pos", hmin: "pos", hmax: "pos", gradation: "pos", maxSweeps: "int" }, required: ["arrays"] },
 };
 
 const asList = (v: unknown): unknown[] | undefined =>
   Array.isArray(v) ? v : typeof v === "string" ? v.split(/[\s,;]+/).filter(Boolean) : undefined;
+
+/** Rows from an array, or from text split on `;`, `|` or new lines. */
+const asRows = (v: unknown): unknown[] | undefined =>
+  Array.isArray(v) ? v : typeof v === "string" ? v.split(/[;|\n]+/).map((r) => r.trim()).filter(Boolean) : undefined;
 
 /** Coerces one value by its kind; `undefined` means refused. */
 function coerce(kind: KeyKind, v: unknown): unknown {
@@ -75,6 +88,21 @@ function coerce(kind: KeyKind, v: unknown): unknown {
     case "nums": { const l = asList(v)?.map(Number); return l && l.length > 0 && l.every(Number.isFinite) ? l : undefined; }
     case "nums3": { const l = asList(v)?.map(Number); return l && l.length === 3 && l.every(Number.isFinite) ? l : undefined; }
     case "strs": { const l = asList(v)?.map(String); return l && l.length > 0 && l.every((s) => isValidFieldName(s)) ? l : undefined; }
+    case "rows6": {
+      const rows = asRows(v)?.map((r) => asList(r)?.map(Number));
+      return rows && rows.length > 0 && rows.every((r) => r !== undefined && r.length === 6 && r.every(Number.isFinite)) ? rows : undefined;
+    }
+    case "partRows": {
+      // `[part, dx, dy, dz]`; in text the path is everything before the last three tokens.
+      const rows = asRows(v)?.map((r) => {
+        const t = Array.isArray(r) ? r : String(r).trim().split(/[\s,]+/);
+        if (t.length < 4) return undefined;
+        const d = t.slice(-3).map(Number);
+        const path = t.slice(0, -3).join(" ");
+        return path && d.every(Number.isFinite) ? [path, ...d] : undefined;
+      });
+      return rows && rows.length > 0 && rows.every(Boolean) ? rows : undefined;
+    }
     case "ids": { const l = asList(v)?.map(Number); return l && l.length > 0 && l.every((x) => Number.isInteger(x) && x > 0) ? l : undefined; }
   }
 }
@@ -97,6 +125,7 @@ export function parse181(op: Op181Name, msg: Record<string, unknown>): Op181Reco
     if (a.length % 3 !== 0 || a.length < 9 || a.length !== b.length) return undefined;
     if (rec.weights !== undefined && (rec.weights as number[]).length !== a.length / 3) return undefined;
   }
+  if (op === "deformRbf" && rec.controls === undefined && rec.movedParts === undefined) return undefined;
   if (op === "deviation") {
     // Exactly one reference: a file, or a fitted primitive with its ten parameters.
     const hasPrim = rec.primitive !== undefined;
@@ -149,6 +178,23 @@ function nodalRows(model: MdpaModel, f: FieldData, width: number): { data: Float
     for (let k = 0; k < Math.min(width, f.components); k++) data[i * width + k] = f.values[r * f.components + k];
   }
   return { data, uncovered: model.nodeCount - seen };
+}
+
+/** The kernel carries point regions over unchanged; a part must also list the new nodes of its own cells. */
+function closeNodeList(model: MdpaModel, part: SubModelPart): SubModelPart {
+  const elements = new Set(part.elementIds);
+  const conditions = new Set(part.conditionIds);
+  const geometries = new Set(part.geometryIds);
+  const nodes = new Set(part.nodeIds);
+  for (const b of model.blocks) {
+    const members = b.kind === "Elements" ? elements : b.kind === "Conditions" ? conditions : geometries;
+    if (members.size === 0) continue;
+    for (let c = 0; c < b.count; c++) {
+      if (!members.has(b.entityIds[c])) continue;
+      for (let k = 0; k < b.stride; k++) nodes.add(b.connectivity[c * b.stride + k]);
+    }
+  }
+  return { ...part, nodeIds: Int32Array.from([...nodes].sort((a, b) => a - b)), children: part.children.map((child) => closeNodeList(model, child)) };
 }
 
 /** Fields written by an op: one value per kernel point, NaN a gap. */
@@ -231,6 +277,10 @@ async function run181(model: MdpaModel, rec: Op181Record, deps: Op181Deps, diagn
       const tail = r.numInvertedAfter > 0 ? ` ${r.numInvertedAfter} corner(s) are still inverted (a frozen or boundary node may be what blocks them).` : "";
       return { model: next, message: `Untangled: ${r.numInvertedBefore} → ${r.numInvertedAfter} inverted element(s), worst quality ${g(r.minQualityBefore)} → ${g(r.minQualityAfter)}, ${r.moves} move(s) in ${r.sweeps} sweep(s). Connectivity, ids and fields are unchanged.${tail}` };
     }
+    case "deformFfd":
+      return deformFfdModel(model, rec as unknown as FfdParams);
+    case "deformRbf":
+      return deformRbfModel(model, rec as unknown as RbfParams);
     case "morph": {
       const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === rec.variable);
       if (!f) return noop(model, `No nodal field named "${rec.variable}".`);
@@ -411,6 +461,109 @@ async function run181(model: MdpaModel, rec: Op181Record, deps: Op181Deps, diagn
       const w = writeNodal(model, variable, 1, r.mesh.point_data?.["geodesic:distance"] as never);
       if (!w) return noop(model, "The distance is undefined everywhere (no triangle reaches a source).");
       return { model: w.model, message: `Wrote ${variable}: geodesic distance from ${sources.size} source(s), max ${g(r.maxDistance)}${r.converged ? "" : " (NOT converged)"}.${r.numUnreached > 0 || w.gaps > 0 ? ` ${Math.max(r.numUnreached, w.gaps)} node(s) are unreachable and are gaps, not zeros.` : ""}${missing.length ? ` ${missing.length} source id(s) are not in the mesh.` : ""}` };
+    }
+    case "geodesicVoronoi": {
+      if (!trianglesOnly(model)) return noop(model, "Geodesic regions need a linear triangle surface (use Simplexify, or export the skin of a solid first).");
+      const idx = nodeIndexOf(model);
+      const ids = rec.seeds as number[];
+      const sources = ids.map((id) => idx.get(id));
+      if (sources.some((i) => i === undefined)) return noop(model, `Seed node ${ids[sources.indexOf(undefined)]} is not in the mesh.`);
+      if (new Set(sources).size < 2) return noop(model, "Give at least two different seed nodes.");
+      const mesh = bare(model, diagnostics);
+      const r = m.geodesicVoronoi(mesh, { sources: sources as number[], attachCellLabels: true });
+      const variable = typeof rec.output === "string" ? rec.output : "GEODESIC_REGION";
+      const nearest = flat1((r.mesh.point_data?.["geodesic:nearest_source"] ?? []) as never);
+      expectCount("geodesicVoronoi", "node", nearest.length, model.nodeCount);
+      const w = writeNodal(model, variable, 1, Float64Array.from(nearest, (v) => (v >= 0 ? Number(v) + 1 : NaN)) as never);
+      if (!w) return noop(model, "No node is reachable from a seed.");
+      let next = w.model;
+      let made = "";
+      if (rec.createParts !== false) {
+        const prefix = typeof rec.prefix === "string" ? rec.prefix : "Voronoi";
+        const taken = new Set(next.subModelParts.map((part) => part.name));
+        const labels = (r.mesh.cell_data?.["geodesic:nearest_source"] ?? []) as ArrayLike<number | bigint>[];
+        const order = meshioBlockOrder(model);
+        const parts = ids.map(() => ({ nodes: new Set<number>(), Elements: [] as number[], Conditions: [] as number[], Geometries: [] as number[] }));
+        order.forEach((b, bi) => {
+          for (let c = 0; c < b.count; c++) {
+            const at = Number(labels[bi]?.[c] ?? -1);
+            if (at < 0 || !parts[at]) continue;
+            parts[at][b.kind].push(b.entityIds[c]);
+            for (let k = 0; k < b.stride; k++) parts[at].nodes.add(b.connectivity[c * b.stride + k]);
+          }
+        });
+        const added: SubModelPart[] = [];
+        parts.forEach((part, i) => {
+          if (part.nodes.size === 0) return;
+          let name = `${prefix}_${i + 1}`;
+          for (let k = 2; taken.has(name); k++) name = `${prefix}_${i + 1}_${k}`;
+          const sorted = (a: Iterable<number>): Int32Array => Int32Array.from(a).sort();
+          added.push({ name, path: name, nodeIds: sorted(part.nodes), elementIds: sorted(part.Elements), conditionIds: sorted(part.Conditions), geometryIds: sorted(part.Geometries), constraintIds: new Int32Array(0), children: [] });
+        });
+        next = { ...next, subModelParts: [...next.subModelParts, ...added] };
+        made = ` and ${added.length} SubModelPart(s) ${added.map((p) => p.name).join(", ")}`;
+      }
+      const lost = Math.max(r.numUnreached, w.gaps);
+      return { model: next, message: `Wrote ${variable} (1 = first seed)${made}: each node belongs to its nearest seed along the surface.${lost > 0 ? ` ${lost} node(s) are unreachable and are gaps.` : ""}` };
+    }
+    case "fvmQuality": {
+      if (!model.blocks.some((b) => b.count > 0 && b.kind === "Elements" && cellCategory(b.vtkCellType) === "volume")) return noop(model, "Finite-volume face quality needs volume Elements.");
+      const q = await fvmQuality(model);
+      let next = model;
+      for (const metric of FVM_METRICS) {
+        const keep: number[] = [];
+        for (let i = 0; i < q.ids.length; i++) if (Number.isFinite(q.values[metric.key][i])) keep.push(i);
+        next = attachCellField(next, { kind: "Elemental", variable: metric.field, components: 1, ids: Int32Array.from(keep, (i) => q.ids[i]), values: Float64Array.from(keep, (i) => q.values[metric.key][i]) }).model;
+      }
+      const stats = fvmStats(q, 1);
+      return { model: next, message: `Wrote FVM_NON_ORTHOGONALITY, FVM_SKEWNESS and FVM_VOLUME_RATIO: max non-orthogonality ${g(stats.nonOrthogonality.max)} deg, max skewness ${g(stats.skewness.max)}, max volume ratio ${g(stats.volumeRatio.max)}.${q.numNegativePyramids > 0 ? ` ${q.numNegativePyramids} face pyramid(s) are negative (folded cells).` : ""}` };
+    }
+    case "denoiseSurface": {
+      if (!model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "surface") || model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "volume")) {
+        return noop(model, "Denoising needs a surface mesh (triangles or quadrilaterals) and no volume cells; export the skin of a solid first.");
+      }
+      const options: Record<string, unknown> = {};
+      for (const k of ["method", "normalIterations", "vertexIterations", "sigmaSpatial", "sigmaNormal", "fixBoundary", "guardFoldover"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const r = m.denoiseSurface(bare(model, diagnostics), options);
+      expectCount("denoiseSurface", "node", Math.floor(r.mesh.points.length / 3), model.nodeCount);
+      if (r.numNodesMoved === 0) return noop(model, "No node moved; the surface is already smooth for these settings.");
+      const next = movedModel(model, r.mesh.points);
+      const inverted = describeInverted(invertedCells(model, next));
+      const held = r.numSkippedFoldover > 0 ? ` ${r.numSkippedFoldover} move(s) were refused to avoid a fold-over.` : "";
+      return { model: next, message: `Denoised: moved ${r.numNodesMoved} node(s), at most ${g(r.maxDisplacement)} (spatial sigma ${g(r.sigmaSpatialUsed)}). Connectivity, ids and fields are unchanged.${held}${inverted ? ` ${inverted}` : ""}` };
+    }
+    case "smoothField": {
+      if (model.blocks.some((b) => b.count > 0 && cellCategory(b.vtkCellType) === "volume")) {
+        return noop(model, "Field smoothing works on a surface (or line) mesh; export the skin of a solid first.");
+      }
+      const variable = String(rec.variable);
+      const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === variable);
+      if (!f) return noop(model, `No nodal field named "${variable}".`);
+      const rows = nodalRows(model, f, f.components);
+      if (rows.uncovered > 0) return noop(model, `${variable} has no value on ${rows.uncovered} node(s); smoothing needs a value everywhere.`);
+      const options: Record<string, unknown> = { array: variable, output: "smoothed", length: rec.length };
+      for (const k of ["tolerance", "maxIterations"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const r = m.smoothField(bare(model, diagnostics, { [variable]: { data: rows.data, width: f.components } }), options as { array: string });
+      const output = typeof rec.output === "string" ? rec.output : `${variable}_SMOOTH`;
+      const w = writeNodal(model, output, f.components, r.mesh.point_data?.["smoothed"] as never);
+      if (!w) return noop(model, "The kernel returned no smoothed values.");
+      return {
+        model: w.model,
+        message: `Wrote ${output}: ${variable} smoothed over a length of ${g(Number(rec.length))} (${r.iterations} iteration(s)${r.converged ? "" : ", NOT converged"}). Geometry and ids are unchanged.${r.numDegenerate ? ` ${r.numDegenerate} degenerate cell(s) were skipped.` : ""}`,
+      };
+    }
+    case "subdivideSurface": {
+      const options: Record<string, unknown> = {};
+      for (const k of ["scheme", "levels", "creaseAngle", "preserveBoundary"]) if (rec[k] !== undefined) options[k] = rec[k];
+      const run = await runAdoptingOp(model, diagnostics, "subdivideSurface", (k, mesh) => k.subdivideSurface(mesh, options), { recoverBlockNames: true });
+      if (!run) return noop(model, "Nothing to subdivide.");
+      const next = { ...run.model, subModelParts: run.model.subModelParts.map((part) => closeNodeList(run.model, part)) };
+      const cells = (x: MdpaModel) => x.blocks.reduce((n, b) => n + b.count, 0);
+      const warnings = run.result.warnings.length ? ` ${run.result.warnings.join(" ")}` : "";
+      return {
+        model: next,
+        message: `Subdivided the surface: ${cells(model)} → ${cells(next)} cells, ${model.nodeCount} → ${next.nodeCount} nodes. ${describeFidelity(run)}${warnings}`.trim(),
+      };
     }
     case "computeNormals": {
       const surf = model.blocks.filter((b) => b.count > 0 && cellCategory(b.vtkCellType) === "surface");

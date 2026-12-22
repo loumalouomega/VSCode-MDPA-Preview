@@ -8,9 +8,10 @@ import { REGION_OPERATIONS, type PlotRegionSource } from "../../src/parser/plot/
 import { glyph, type UiGlyphId } from "../../src/uiGlyphs";
 import { chartChoices } from "./catalog";
 import { buildPlotPreset } from "../../src/parser/plot/presets";
+import { pointAlongLine } from "../../src/parser/plot/profileCompare";
 import { TENSOR_INVARIANTS } from "../../src/parser/plot/tensorInvariants";
 export interface PlotBridge { postMessage(v:unknown):void; setState(v:unknown):void }
-export function mountPlotWorkspace(root:HTMLElement,vscode:PlotBridge,options:{embedded?:boolean;onPickPoints?(active:boolean):void;onRegion?(path:string):void;onShowField?(key:string,component:number|"magnitude"):void}={}) {
+export function mountPlotWorkspace(root:HTMLElement,vscode:PlotBridge,options:{embedded?:boolean;onPickPoints?(active:boolean):void;onRegion?(path:string):void;onShowField?(key:string,component:number|"magnitude"):void;onProfile?(line:[number,number,number][]|undefined,cursor?:[number,number,number]):void}={}) {
 const element=(id:string)=>root.querySelector<HTMLElement>(`#${id}`)!;
 const config=element("plot-config"),actions=element("plot-actions"),chart=element("plot-chart") as PlotElement,status=element("plot-status");
 let recipe=emptyPlotRecipe(),requestId=0,dataset:PlotDataset|undefined,timer:ReturnType<typeof setTimeout>|undefined;
@@ -89,11 +90,24 @@ function updateLinkedState(redraw=false){
   if(currentActive!==previousActive)renderCurves();
   if(redraw&&dataset)draw(dataset);
 }
+/** The shared probe line of the recipe, drawn on the mesh (roadmap item 118). */
+function profileLine(): [number,number,number][] | undefined {
+  for(const s of recipe.sources)if(s.type==="probe"&&"points" in s&&s.points)return s.points;
+  return undefined;
+}
+function syncProfile(point?:PlotPoint){
+  if(!options.onProfile)return;
+  const source=point?.origin?recipe.sources.find(s=>s.id===point.origin!.source):undefined;
+  const line=source&&source.type==="probe"&&"points" in source?source.points:profileLine();
+  const cursor=line&&source?.type==="probe"&&typeof point?.x==="number"?pointAlongLine(line,point.x):undefined;
+  options.onProfile(line,cursor);
+}
 function draw(data: PlotDataset) {
   const id = requestId;
   rendering = rendering.catch(() => undefined).then(async () => {
     if (id !== requestId || dataset !== data) return;
-    await renderPlotChart(chart, data, p => { if (id === requestId && canLocate(p.origin)) post({type:"plotPick",origin:p.origin}); }, {marker:linkedMarker(),externalLegend:true});
+    await renderPlotChart(chart, data, p => { if (id === requestId && canLocate(p.origin)) post({type:"plotPick",origin:p.origin}); }, {marker:linkedMarker(),externalLegend:true}, p => syncProfile(p));
+    if (id === requestId) syncProfile();
     if (id === requestId) { chart.removeAttribute("aria-busy"); chart.style.opacity = "1"; }
   }).catch(e => { if (id === requestId) status.textContent = String(e); });
 }
@@ -217,10 +231,32 @@ function renderPresets(quick:HTMLElement){
     }catch(e){status.textContent=e instanceof Error?e.message:String(e);}
   });
 }
+/** A probe curve of the recipe: what an added result or reference is compared against. */
+const probeBase=()=>recipe.sources.find((s):s is Extract<PlotSource,{type:"probe"}>&{points:[number,number,number][]}=>s.type==="probe"&&"points" in s&&!!s.points);
+function addCompared(path:string,kind:"result"|"reference"){
+  const base=probeBase(),curve=base&&recipe.series.find(s=>s.source===base.id);if(!base||!curve)return;
+  const id=`compare${Date.now()}`,label=path.split(/[\\/]/).pop()??path;
+  if(kind==="result"){
+    recipe.sources.push({...base,id,path,run:undefined,followTimeline:false});
+    recipe.series.push({...curve,id,source:id,name:label,color:["#4e9af1","#f29d49","#57bf8a","#bb86fc","#e56b8a"][recipe.series.length%5]});
+  }else{
+    recipe.sources.push({id,type:"table",path});
+    recipe.series.push({id,source:id,name:label,x:"c0",y:"c1",color:"#d8be55",marker:"diamond"});
+  }
+  recipe.presentation.compare={baseline:kind==="reference"?id:recipe.presentation.compare?.baseline??curve.id};
+  renderConfig();renderQuick();schedule();
+}
+function renderCompareActions(quick:HTMLElement){
+  if(!probeBase())return;
+  const row=document.createElement("div");row.className="plot-quick-actions";quick.appendChild(row);
+  button(row,tr("Compare with result…"),()=>post({type:"plotBrowse",target:"__compare-result__"}),"folderOpen");
+  button(row,tr("Compare with CSV…"),()=>post({type:"plotBrowse",target:"__compare-reference__"}),"table");
+}
 function renderQuick(){
   renderCurves();
   const quick=root.querySelector<HTMLElement>("#plot-quick");if(!quick)return;quick.textContent="";
-  if(!context){quick.textContent=tr("Pick entities in Inspect, or select a SubModelPart to analyze.");return;}
+  renderCompareActions(quick);
+  if(!context){const hint=document.createElement("p");hint.textContent=tr("Pick entities in Inspect, or select a SubModelPart to analyze.");quick.appendChild(hint);return;}
   renderPresets(quick);
   select(quick,"Target",target,[{value:"point",label:"Picked points"},{value:"region",label:"SubModelPart / whole mesh"}],v=>{target=v;renderQuick();});
   const fields=context.fields;
@@ -427,6 +463,16 @@ function renderSeries(s:PlotSeriesSpec){
   }
   button(box,"Remove series",()=>{recipe.series=recipe.series.filter(r=>r!==s);renderConfig();schedule();});
 }
+function comparisonTable(rows:NonNullable<PlotDataset["comparisons"]>):HTMLElement{
+  const box=document.createElement("div");box.id="plot-comparisons";
+  const heading=document.createElement("p");heading.className="plot-muted";heading.textContent=`${tr("Difference from")} ${rows[0].baselineName}`;box.appendChild(heading);
+  const table=document.createElement("table"),head=document.createElement("tr");
+  for(const v of [tr("Series"),"L2 (RMS)",tr("Max |Δ|"),tr("Mean |Δ|"),tr("Relative L2"),tr("Samples")]){const c=document.createElement("th");c.scope="col";c.textContent=v;head.appendChild(c);}
+  table.appendChild(head);
+  const show=(v:number|null)=>v===null?"—":v.toPrecision(4);
+  for(const r of rows){const tr_=document.createElement("tr");for(const v of [r.name,show(r.l2),show(r.maxAbs),show(r.meanAbs),show(r.relativeL2),r.message??`${r.pairs}${r.skipped?` (${r.skipped} ${tr("gaps")})`:""}`]){const c=document.createElement("td");c.textContent=v;tr_.appendChild(c);}table.appendChild(tr_);}
+  box.appendChild(table);return box;
+}
 function describe(data:PlotDataset){
   const diagnostics=element("plot-diagnostics");diagnostics.textContent="";
   const lines = [...data.diagnostics, ...data.series.flatMap(s => [
@@ -440,7 +486,7 @@ function describe(data:PlotDataset){
    const table=document.createElement("table"),head=document.createElement("tr");for(const v of ["Series","X","Y",...(bubble?["Size (supplied)"]:[]),...(circular?["Covered share (%)"]:[]),"Find sample"]){const c=document.createElement("th");c.scope="col";c.textContent=v;head.appendChild(c);}table.appendChild(head);
    for(const s of data.series)for(const p of s.points.slice(0,100)){const row=document.createElement("tr");for(const v of [s.name,p.x??"—",p.y??"—",...(bubble?[`${p.size??"—"} [${s.sizeColumn?.unit??"unknown"}]`]:[]),...(circular?[p.share===null||p.share===undefined?"—":(p.share*100).toPrecision(4)]:[])]){const c=document.createElement("td");c.textContent=String(v);row.appendChild(c);}const c=document.createElement("td");if(canLocate(p.origin))button(c,"Show in mesh",()=>post({type:"plotPick",origin:p.origin}));row.appendChild(c);table.appendChild(row);}
    const samples=element("plot-samples");samples.textContent="";const note=document.createElement("p");note.textContent=tr("First 100 delivered samples per series, including gaps and weights not drawn. CSV includes every full-resolution derived and original sample.");samples.append(note,table);
-  const coverage=root.querySelector<HTMLElement>("#plot-coverage");if(coverage){coverage.textContent="";for(const s of data.series){const p=document.createElement("p");p.className="plot-muted";const reports=s.diagnostics.filter(v=>/covered|unknown|per unit depth|linear corner|piecewise.linear|excluded/.test(v));p.textContent=`${s.name}: ${s.statistics.count} values, ${s.statistics.missing} gaps · [${s.yColumn.unit??"unknown unit"}]${reports.length?` · ${reports.slice(0,4).join(" · ")}`:""}`;coverage.appendChild(p);}for(const d of data.diagnostics){const p=document.createElement("p");p.className="plot-muted";p.textContent=d;coverage.appendChild(p);}}
+  const coverage=root.querySelector<HTMLElement>("#plot-coverage");if(coverage){coverage.textContent="";if(data.comparisons?.length)coverage.appendChild(comparisonTable(data.comparisons));for(const s of data.series){const p=document.createElement("p");p.className="plot-muted";const reports=s.diagnostics.filter(v=>/covered|unknown|per unit depth|linear corner|piecewise.linear|excluded/.test(v));p.textContent=`${s.name}: ${s.statistics.count} values, ${s.statistics.missing} gaps · [${s.yColumn.unit??"unknown unit"}]${reports.length?` · ${reports.slice(0,4).join(" · ")}`:""}`;coverage.appendChild(p);}for(const d of data.diagnostics){const p=document.createElement("p");p.className="plot-muted";p.textContent=d;coverage.appendChild(p);}}
   const peaks=root.querySelector<HTMLElement>("#plot-peaks");if(peaks){peaks.textContent="";for(const s of data.series)if(s.peak){const row=document.createElement("div");row.className="plot-muted";row.textContent=`${s.name}: peak ${s.peak.y} [${s.yColumn.unit??"unknown"}] at ${s.peak.x}`;if(canLocate(s.peak.origin))button(row,"Locate peak",()=>post({type:"plotPick",origin:s.peak!.origin}));peaks.appendChild(row);}}
 }
 function receive(msg:any){
@@ -448,7 +494,9 @@ function receive(msg:any){
   if(msg.type==="plotContext"){if(JSON.stringify(context)!==JSON.stringify(msg.context)){context=msg.context;renderQuick();syncFollowing();updateLinkedState(true);}return;}
   if(msg.type==="plotRecipe"){
     ++requestId;clearTimeout(timer);collectionActive=false;followBindings.clear();recipe=validatePlotRecipe(msg.recipe);chartChosen=recipe.presentation.family!=="line";inventories.clear();dataset=undefined;activeSeriesId=undefined;linkedSummary=undefined;linkedSignature="";Plotly.purge(chart);renderConfig();renderQuick();renderLinkedStrip();renderLegend();root.dataset.plotReady="true";if(msg.evaluate===true&&recipe.series.length)evaluate();else if(recipe.sources.length)preview(recipe.sources[0]);
-  }else if(msg.type==="plotPicked"){const s=recipe.sources.find(s=>s.id===msg.target);if(s&&s.type!=="inline"){s.path=msg.path;renderConfig();preview(s);}}
+  }else if(msg.type==="plotPicked"&&msg.target==="__compare-result__")addCompared(msg.path,"result");
+  else if(msg.type==="plotPicked"&&msg.target==="__compare-reference__")addCompared(msg.path,"reference");
+  else if(msg.type==="plotPicked"){const s=recipe.sources.find(s=>s.id===msg.target);if(s&&s.type!=="inline"){s.path=msg.path;renderConfig();preview(s);}}
   else if(msg.type==="plotRunSelected") {
     let source=recipe.sources.find(s=>s.id===msg.target);
     if(msg.target&&(!source||JSON.stringify(source)!==msg.signature)){status.textContent=tr("Source settings changed while choosing a run; selection was not applied. Bind again explicitly.");return;}

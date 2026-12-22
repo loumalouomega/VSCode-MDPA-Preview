@@ -395,6 +395,34 @@ A SubModelPart is a list of ids, so every remesh, refinement or re-export from C
 
 Seeds that name another SubModelPart (`part`) or explicit ids cannot be rules and are refused by name when saving.
 
+### Reassemble partitions
+
+**Reassemble partitions…** puts the pieces of a distributed run (or of **Export partitions…**) back together. Open one piece, choose the others and run it. Nodes and entities are matched by their global id, so interface nodes and ghost cells are kept once, the `PARTITION_GHOST` flag is dropped, and SubModelParts, Properties, constraints and fields are united. Pieces that disagree about an id (other coordinates, or another node list) are not partitions of one mesh and are refused. This is not **Merge mesh**, which renumbers the incoming mesh.
+
+### Denoise, smooth a field, subdivide
+
+- **Denoise surface** moves only node coordinates of a surface mesh, removing noise while keeping sharp edges (bilateral normal filtering). Connectivity, ids and fields do not change.
+- **Smooth field** writes `<variable>_SMOOTH`, the Nodal field smoothed over a length in mesh units. It works on surface or line meshes and needs a value at every node; export the skin of a solid first.
+- **Subdivide surface** refines a surface with the Loop or Catmull-Clark scheme. Child cells get fresh ids and stay in their parent's SubModelParts, and new nodes join them too. Solids are refused.
+
+### Lattice and point morphing
+
+Both move coordinates only: ids, fields, Properties, SubModelParts and constraints stay. Inverted or folded cells are reported after the move, or the move is refused when **if cells invert** is set to *refuse*.
+
+- **Lattice morph (FFD)** puts a box of control points around the mesh, or around one SubModelPart (then only its nodes move). Each row `i j k dx dy dz` moves one control point; indices start at 0 and the default lattice is `2 2 2`.
+- **Point morph (RBF)** drives the whole mesh from control points. **Moved parts** (`part dx dy dz`) push every node of a SubModelPart, **fixed parts** stay exactly where they are (they win on shared nodes), and free points `x y z dx dy dz` can be added. The `tps` kernel is global; `wendland_c2` acts within its radius. It solves a dense system, so at most 4,000 control points.
+
+### Surface paths, critical points and FVM quality
+
+- **Geodesic regions** splits a triangle surface into the parts closest (along the surface) to each seed node: a `GEODESIC_REGION` field and one SubModelPart per seed.
+- **FVM face quality** writes the non-orthogonality, face skewness and neighbour volume ratio of each volume element as fields to colour by. MCP `mesh_quality` reports the same as `fvm`, with the worst cells.
+- Advanced ▸ **Mesh analysis** ▸ **Shortest surface path** draws the shortest path between two node ids and reports its length against the straight line. **Across faces** is closer to the true geodesic than following edges. MCP `mesh_geodesic_path` can also sample a field along an edge path.
+- **Find minima, maxima and saddles** (same panel) selects the nodes where a nodal field has a local extremum or saddle among its neighbours. Saddles are reported for interior nodes only. MCP: `mesh_critical_points`.
+
+### Mass properties
+
+Advanced ▸ **Mesh analysis** ▸ **Mass properties** reports volume (or area), mass, centre of mass, inertia tensor, principal moments and axes, for the whole mesh and each SubModelPart. It integrates the volume cells; without any it reads a closed surface as a body, or a shell when you give a thickness. The density is the one you type, else each cell's Properties `DENSITY` when all cells have one, else 1 (mass then equals the volume). Units are those of the mesh and density. MCP: `mesh_mass_properties`.
+
 ### Simplify surface
 
 **Advanced ▸ Simplify surface…** (or **Kratos Mesh: Simplify Surface**) writes a **simplified copy** of a triangle surface through meshio++'s quadric-error edge collapse — an *export*, never an edit, because decimation is lossy by intent. It asks what percentage of the faces to **keep**; the `mesh_derive` tool (`kind: "decimate"`) also takes an absolute `targetFaces`, or a `maxError` (collapse only while the cheapest candidate's quadric error is at most this, in squared mesh units), with the placement of the surviving vertex (`optimal`, `midpoint`, `endpoint`).

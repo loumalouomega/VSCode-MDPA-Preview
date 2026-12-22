@@ -1,4 +1,6 @@
 import { fieldExtremes } from "../parser/fieldScalars";
+import { openFoamCaseDir } from "../parser/openfoamCase";
+import { listOpenFoamClouds } from "../parser/openfoamCloud";
 import { preparedRestart } from "../problemtype/preparation";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
 import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -41,7 +43,9 @@ import {
 } from "../recipePresetLibrary";
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "../parser/resampleFiles";
 import type { ResampleOptions } from "../parser/resampleSequence";
-import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
+import { cellCategory } from "../parser/writers/writerCommon";
+import { geodesicPath, criticalPoints, fvmQuality, fvmStats } from "../parser/surfaceAnalysis";
+import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, massPropertiesReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
 import { assertFreshElmerDestination } from "../parser/caeFiles";
 /**
  * The MCP tool handler core: path-based tools over the pure parser/problemtype
@@ -822,6 +826,14 @@ export async function meshInfo(args: {
     bounds: model.bounds,
     blocks: model.blocks.map(blockSummary),
     subModelParts: model.subModelParts.map((p) => smpTree(p, measures)),
+    // Lagrangian clouds of an OpenFOAM case, each opened through an empty `<case>/<name>.foamcloud` marker file.
+    ...(ext === ".foam"
+      ? (() => {
+          const caseDir = openFoamCaseDir(args.path);
+          const clouds = listOpenFoamClouds(caseDir);
+          return clouds.length ? { lagrangianClouds: clouds.map((c) => ({ ...c, path: path.resolve(caseDir, `${c.name}.foamcloud`) })) } : {};
+        })()
+      : {}),
     ...(measures.total
       ? {
           measure: {
@@ -1056,6 +1068,12 @@ export async function meshQuality(args: {
       badEntityIds: m.badEntityIds.slice(0, limit),
       badEntityTotal: m.badEntityIds.length,
     })),
+    // Finite-volume face quality (meshio++ >= 21.0.0), for meshes with volume Elements.
+    fvm: model.blocks.some((b) => b.kind === "Elements" && b.count > 0 && cellCategory(b.vtkCellType) === "volume")
+      ? await fvmQuality(model)
+          .then((q) => ({ numCells: q.numCells, numInteriorFaces: q.numInteriorFaces, numNegativePyramids: q.numNegativePyramids, ...fvmStats(q, limit) }))
+          .catch(() => undefined)
+      : undefined,
     // meshio++ >= 10.4.0. Geometric quality says whether each element is
     // well-shaped; this says whether the boundary they form is closed. Both are
     // "is this mesh fit to solve on", so an agent should not need a second call
@@ -1607,6 +1625,40 @@ export async function meshCheckTetrahedra(args: { path: string; zeroVolumeFactor
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
   const r = await checkTetrahedraReport(model, { zeroVolumeFactor: args.zeroVolumeFactor });
   return { path: args.path, ...r };
+}
+
+/**
+ * mesh_mass_properties: volume, mass, centre of mass and inertia tensor, total and per SubModelPart
+ * (meshio++ >= 21.0.0). Read-only; the same core as the Mesh-analysis panel's "Mass properties".
+ */
+export async function meshMassProperties(
+  args: { path: string; density?: number; densityField?: string; part?: string; perPart?: boolean; thickness?: number; about?: "centroid" | "origin" },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  return { path: args.path, ...(await massPropertiesReport(model, args)) };
+}
+
+/**
+ * mesh_geodesic_path: the shortest path along the surface between two nodes (meshio++ >= 21.0.0). Read-only.
+ */
+export async function meshGeodesicPath(
+  args: { path: string; from: number; to: number; method?: "dijkstra" | "heat_trace"; variable?: string },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  return { path: args.path, ...(await geodesicPath(model, args)) };
+}
+
+/** mesh_critical_points: piecewise-linear minima, maxima and saddles of a Nodal field. Read-only. */
+export async function meshCriticalPoints(
+  args: { path: string; variable: string; component?: number; limit?: number },
+  execution: PlotExecution = {}
+): Promise<object> {
+  const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const r = criticalPoints(model, args);
+  const limit = args.limit ?? 200;
+  return { path: args.path, ...r, points: r.points.slice(0, limit), truncated: r.points.length > limit };
 }
 
 /**
@@ -4416,7 +4468,7 @@ export async function plotPreset(args: { preset: string; params: unknown; evalua
     }
   }
   const limit = Math.min(10000, Math.max(1, Math.floor(args.limit ?? 100)));
-  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
+  return { preset: args.preset, recipe, ...(pairNotes.length > 0 ? { notes: pairNotes } : {}), ...(worstPart ? { worstPart } : {}), ...(dataset.comparisons ? { comparisons: dataset.comparisons } : {}), diagnostics: dataset.diagnostics, partial: dataset.partial, ...(threshold ? { threshold } : {}), ...(differences ? { differences: differences.map(d => ({ ...d, totalPoints: d.points.length, points: d.points.slice(0, limit) })) } : {}), outputPath: args.outputPath, jsonLimit: limit, series: dataset.series.map(s => ({ id: s.id, name: s.name, statistics: s.statistics, diagnostics: s.diagnostics, totalPoints: s.points.length, points: s.points.slice(0, limit) })) };
 }
 
 // --- problemtype catalog ------------------------------------------------------

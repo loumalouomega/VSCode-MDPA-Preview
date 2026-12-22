@@ -3,6 +3,7 @@
   "command.kratos.mesh.plotBuilder.title": "Kratos Mesh: Wissenschaftlicher Diagramm-Editor",
   "command.kratos.mdpa.openPreview.title": "MDPA-Vorschau öffnen",
   "command.kratos.mesh.open.title": "Netzdatei öffnen…",
+  "command.kratos.mesh.openFoamCloud.title": "OpenFOAM-Partikelwolke öffnen…",
   "command.kratos.mesh.reload.title": "Von Datenträger neu laden",
   "command.kratos.mesh.save.title": "Netz speichern",
   "command.kratos.mesh.saveAs.title": "Netz speichern unter…",

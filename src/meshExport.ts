@@ -494,6 +494,7 @@ export async function pickMergeMeshFile(
 function localizedMeshPickTitle(title: string): string {
   switch (title) {
     case "Merge Mesh Files": return t("Merge Mesh Files");
+    case "Select the Other Partitions": return t("Select the Other Partitions");
     case "Select Surface Mesh": return t("Select Surface Mesh");
     case "Select Source Mesh": return t("Select Source Mesh");
     case "Select Target Surface": return t("Select Target Surface");
@@ -508,6 +509,7 @@ function localizedMeshPickTitle(title: string): string {
 /** Dialog title + multi-select policy per requesting sidebar form. */
 export const MESH_PICK_TARGETS: Record<string, { title: string; multi: boolean }> = {
   mergeMesh: { title: "Merge Mesh Files", multi: true },
+  mergePartitions: { title: "Select the Other Partitions", multi: true },
   sdfDistance: { title: "Select Surface Mesh", multi: false },
   transferField: { title: "Select Source Mesh", multi: false },
   shrinkwrap: { title: "Select Target Surface", multi: false },

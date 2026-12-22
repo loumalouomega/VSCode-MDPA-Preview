@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { openFoamCloud } from "./openFoamCloudCommand";
 import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
 import { setRuntimeLocale, t } from "./parser/i18n/runtime";
 import * as fs from "node:fs";
@@ -239,6 +240,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     ),
     vscode.commands.registerCommand("kratos.mesh.open", () => openMesh()),
+    vscode.commands.registerCommand("kratos.mesh.openFoamCloud", () => openFoamCloud()),
     vscode.commands.registerCommand("kratos.materials.previewTables", (arg?: unknown) => previewMaterialTables(context, arg)),
     vscode.commands.registerCommand("kratos.mesh.plotBuilder", () => {
       if (!postToActive({ type: "uiAction", action: "plots" })) openPlotBuilder(context);

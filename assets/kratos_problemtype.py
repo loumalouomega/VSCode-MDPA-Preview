@@ -86,7 +86,8 @@ Compact reference (mirrors the JavaScript API, spelled snake_case)::
         (excluding the materials files and the driver); the case's
         additionalSettings keys are these names. driver_template ("standard",
         "fsi" or "cosim") picks the shipped driver when there is no main_script
-        hook. applications = Kratos applications the
+        hook. case_mesh_orient_boundary=True writes the case mesh with boundary
+        Conditions ordered like their element's edge or face. applications = Kratos applications the
         case needs beyond the analysis stage's and those its documents name
         (names, or application(name, when=rule)); the generated driver checks
         them before running. output = {"nodal_defaults": [...],
@@ -602,7 +603,8 @@ def define_problemtype(id, name, analysis_stage, model_part_name,
                        domains=None, extra_files=None, validate=None, collections=None,
                        applications=None, coupling_interfaces=None,
                        primary_document_name=None, driver_script_name=None,
-                       driver_template=None, solver_documents=None):
+                       driver_template=None, solver_documents=None,
+                       case_mesh_orient_boundary=False):
     """Registers a problemtype; returns its handle (used internally).
 
     See the module docstring for every argument. Raises ``ValueError`` on a
@@ -727,6 +729,9 @@ def define_problemtype(id, name, analysis_stage, model_part_name,
             raise ValueError(f'problemtype "{id}": unknown family {family!r}')
         # Catalog grouping (the dropdown's <optgroup>).
         decl["family"] = family
+    if case_mesh_orient_boundary:
+        # The case mesh orders boundary Conditions like their element's edge or face.
+        decl["caseMeshOrientBoundary"] = True
     handle = _NEXT_HANDLE
     _NEXT_HANDLE += 1
     _REGISTRY[handle] = {

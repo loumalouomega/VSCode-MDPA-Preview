@@ -84,10 +84,8 @@ export const ALLOWED_CAD_DRIFT = Object.freeze({
   "--ui-icon-accent": "CAD-only two-tone op icon accent fill (this repo uses one-tone toolbar icons).",
 });
 
-/** KKSS-only / not-yet-adopted canonical tokens (measured 2026-12-19; design/ui-tokens.json is canonical). */
+/** KKSS-only and MDPA-only tokens (measured 2026-12-22; design/ui-tokens.json is canonical). */
 export const ALLOWED_KKSS_DRIFT = Object.freeze({
-  "--ui-cmdbar-h": "Canonical CAD/shared command-bar height; KKSS has not adopted the shared generator yet.",
-  "--ui-icon-accent": "Canonical shared two-tone icon accent; KKSS has not adopted the shared generator yet.",
   "--ui-statusbar-h": "MDPA-only status bar height; KKSS has no status bar.",
   "--ui-h-btn": "KKSS-only button height; this repo's buttons use --ui-h-ctl.",
   "--ui-fs-display": "KKSS-only display type size; not part of the shared 29-token base.",
@@ -96,7 +94,6 @@ export const ALLOWED_KKSS_DRIFT = Object.freeze({
   "--ui-r-base": "KKSS-only base radius alias.",
   "--ui-spin": "KKSS-only spinner duration.",
   "--ui-spin-tool": "KKSS-only tool spinner duration.",
-  "--ui-elev-3": "KKSS copy has the older 0.2 alpha; webview/design-system.css (0.22) is canonical.",
 });
 
 export function unallowedTokenDrift(tokens, allowList) {

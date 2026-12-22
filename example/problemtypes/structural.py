@@ -246,8 +246,10 @@ def build_process(cond, assignment, ctx):
             ctx["model_part_name"] + "." + _sibling(assignment, cond["emit"]).replace("/", "."))
         return process
     process = _resolve(template, assignment, ctx)
-    fixed = assignment["values"].get("constrained", True)
-    fixed = fixed if isinstance(fixed, bool) else True
+    default = next((f.get("default") for f in cond.get("fields", []) if f["id"] == "constrained"), True)
+    default = default if isinstance(default, bool) else True
+    fixed = assignment["values"].get("constrained", default)
+    fixed = fixed if isinstance(fixed, bool) else default
     value = assignment["values"].get("value", [0, 0, 0])
     process["Parameters"]["constrained"] = [fixed, fixed, fixed]
     process["Parameters"]["value"] = value if isinstance(value, list) else [0, 0, 0]

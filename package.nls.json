@@ -6,6 +6,7 @@
   "command.kratos.mdpa.openPreview.title": "Open MDPA Preview",
   "category.KratosMdpa": "Kratos MDPA",
   "command.kratos.mesh.open.title": "Open Mesh File…",
+  "command.kratos.mesh.openFoamCloud.title": "Open OpenFOAM Lagrangian Cloud…",
   "category.KratosMesh": "Kratos Mesh",
   "command.kratos.mesh.reload.title": "Reload from Disk",
   "command.kratos.mesh.save.title": "Save Mesh",

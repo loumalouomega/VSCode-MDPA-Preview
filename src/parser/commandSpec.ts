@@ -276,6 +276,13 @@ const OPERATIONS: CommandSpec[] = [
   op("deviation", "Signed deviation of every scan point from a reference file or fitted primitive, as the nodal field DEVIATION", "path primitive(plane|sphere|cylinder|cone|torus) primitiveParams:list tolerance:number bins:int maxNormalAngle:number output", "deviation path=reference.stl tolerance=0.05"),
   op("deviationRegions", "Group cells beyond a tolerance of a deviation field into excess / missing SubModelParts", "tolerance:number! field prefix minArea:number", "deviationRegions tolerance=0.1"),
   op("registerLandmarks", "Rigidly lay picked landmark points of this mesh onto their targets", "source:list! target:list! weights:list", "registerLandmarks source=0,0,0,1,0,0,0,1,0 target=1,0,0,2,0,0,1,1,0"),
+  op("denoiseSurface", "Remove surface noise keeping sharp features", "method(bilateral_normal) normalIterations:int vertexIterations:int sigmaSpatial:number sigmaNormal:number fixBoundary:bool guardFoldover:bool", "denoiseSurface normalIterations=5"),
+  op("smoothField", "Smooth a nodal field over a length", "variable! length:number! tolerance:number maxIterations:int output", "smoothField variable=PRESSURE length=0.1"),
+  op("deformFfd", "Morph with a control lattice", "moves! grid degrees part onInversion", 'deformFfd moves="1 0 0 0 0 0.1"'),
+  op("deformRbf", "Morph with radial basis functions", "movedParts fixedParts controls kernel radius:number regularization:number onInversion", 'deformRbf controls="0 0 0 0 0 0.1|1 1 1 0 0 0"'),
+  op("geodesicVoronoi", "Split a surface into geodesic regions", "seeds! createParts:bool output prefix", 'geodesicVoronoi seeds="1 4"'),
+  op("fvmQuality", "Write finite-volume face quality fields", "", "fvmQuality"),
+  op("subdivideSurface", "Loop or Catmull-Clark subdivision of a surface", "scheme(loop|catmull_clark) levels:int creaseAngle:number preserveBoundary:bool", "subdivideSurface levels=1"),
   op("computeNormals", "Unit point normals of a surface as a nodal field", "weight(angle|area) output", "computeNormals weight=area output=N"),
   op("geodesicDistance", "Geodesic distance on a triangle surface from source nodes or a part", "sourceNodes:ids sourcePart:part timeFactor:number tolerance:number maxIterations:int output", "geodesicDistance sourceNodes=1"),
   op("laplacianEigenmodes", "Lowest Laplace-Beltrami eigenmodes of a triangle surface as nodal fields", "numModes:int tolerance:number maxIterations:int output", "laplacianEigenmodes numModes=6"),
@@ -294,6 +301,7 @@ const OPERATIONS: CommandSpec[] = [
   op("remesh", "MMG remesh (factor, hsiz, optimize, expr, aniso or wall)", `mode(factor|hsiz|optimize|expr|aniso|wall) firstHeight:number growth:number tangentialSize:number tangentialGrowth:number maxAspect:number factor:number hsiz:number sizeExpr sizeParts:json variable:field method(${GM}) distanceSurfacePath distanceSurfacePart:part distanceSurfaceSkin:bool frozen:json localSizes:json ${MMG_TUNING} angleDetection:number nosurf:bool noinsert:bool noswap:bool nomove:bool module(mmg3d|mmgs|mmg2d)`, "remesh mode=factor factor=0.5"),
   op("levelset", "MMG level-set split along an isovalue of a nodal field", `variable:field! isovalue:number isosurf:bool rmc:number keepMaterials:bool noSplit:json baseRefs:json ${MMG_TUNING} module(mmg3d|mmgs|mmg2d)`, "levelset variable=SDF isovalue=0.1"),
   op("mergeMesh", "Merge other mesh files into this one", "paths:list! weld:bool tolerance:number name", "mergeMesh paths=other.mdpa weld=true"),
+  op("mergePartitions", "Reassemble the other ranks of a distributed run into this mesh, by global ids", "paths:list!", "mergePartitions paths=Fluid_1.mdpa,Fluid_2.mdpa"),
   op("setElementRadius", "Set or scale the sphere-element RADIUS", "value:number! mode(absolute|multiply)! target:part", "setElementRadius value=0.5 mode=absolute"),
 ];
 

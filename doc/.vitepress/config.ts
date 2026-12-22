@@ -114,6 +114,7 @@ export default defineConfig({
               collapsed: false,
               items: [
                 { text: 'Structural', link: '/es/reference/problemtypes/structural' },
+                { text: 'GeoMechanics', link: '/es/reference/problemtypes/geomechanics' },
                 { text: 'Fluid', link: '/es/reference/problemtypes/fluid' },
                 { text: 'Compressible Fluid', link: '/es/reference/problemtypes/compressibleFluid' },
                 { text: 'Embedded Fluid', link: '/es/reference/problemtypes/embeddedFluid' },

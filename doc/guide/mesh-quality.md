@@ -44,7 +44,6 @@ When a metric has elements in the **Bad** / **Unacceptable** bands, its card gai
 ## Solver-oriented metrics (MCP)
 
 `mesh_quality` accepts a `metrics` list that appends scaled Jacobian, skewness, warpage, taper, radius ratio (linear tetrahedra) and size against the block median.
-Scaled Jacobian is the smallest corner determinant divided by the product of the edge lengths, normalised so an ideal element reads 1; a negative value means an inverted element.
-On quadratic cells the tangent at each corner uses the mid-side node, so a curved element with valid corners and an inverted mid-side node reads negative.
+Scaled Jacobian is the smallest corner determinant divided by the product of the edge lengths, normalised so an ideal element reads 1; a negative value means an inverted element. On linear cells it equals the value meshio++ (and so CAD-Preview's quality gate) reports for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals.
+On quadratic cells the tangent at each corner uses the mid-side node, so a curved element with valid corners and an inverted mid-side node reads negative; meshio++ reads corner nodes only, so CAD-Preview does not catch that case.
 Thresholds are advisory.
-Pyramids are not evaluated yet.

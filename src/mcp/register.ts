@@ -26,6 +26,9 @@ import {
   meshGraphTool,
   meshIntersections,
   meshCheckTetrahedra,
+  meshMassProperties,
+  meshGeodesicPath,
+  meshCriticalPoints,
   meshContactPairs,
   meshMeasure,
   meshSymmetryPlane,
@@ -145,6 +148,14 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"untangle","fixBoundary?":true,"frozenPart?":"Fixed","rings?":2,"smooth?":true,"maxSweeps?":50} — meshio++ >= 18.1.0: moves nodes until no tetrahedron/hexahedron corner is inverted; connectivity, ids, Properties, parts and fields are untouched. A mesh with nothing inverted is a no-op.
 - {"op":"morph","variable":"DISPLACEMENT","fixBoundary?":true,"constrainedPart?":"Top","stiffening?":..,"steps?":2,"allowInverted?":false,"tolerance?":..,"maxIterations?":..} — boundary-driven morphing (18.1.0): the constrained nodes (the boundary, plus the named part) move by the nodal displacement field, every other node by its harmonic extension. Reports inverted cells.
 - {"op":"registerRigid","path":"/path/scan.stl","method?":"point_to_point|point_to_plane","maxIterations?":..,"tolerance?":..,"maxDistance?":..,"part?":"Moving"} — rigid ICP of THIS mesh onto another file (18.1.0); the rotation+translation is applied natively, and a whole-mesh registration also rotates 3-component vector and 9-component tensor fields.
+- {"op":"denoiseSurface","normalIterations?":5,"vertexIterations?":10,"sigmaSpatial?":..,"sigmaNormal?":0.35,"fixBoundary?":true,"guardFoldover?":true} — meshio++ >= 21.0.0 feature-preserving bilateral denoising of a SURFACE (no volume cells); coordinates only, ids/fields/parts unchanged, newly inverted cells are reported.
+- {"op":"deformFfd","moves":[[1,0,0,0,0,0.1]],"grid?":[2,2,2],"degrees?":[1,1,1],"part?":"Wing","onInversion?":"warn"|"refuse"} — free-form lattice morph (meshio++ >= 21.0.0): the lattice spans the bounding box of the mesh (or of the SubModelPart, whose nodes alone move); each move row is [i,j,k,dx,dy,dz] with 0-based control-point indices. Coordinates only; inverted cells are reported, or refused.
+- {"op":"deformRbf","movedParts?":[["Flap",0,0,0.05]],"fixedParts?":["Inlet"],"controls?":[[x,y,z,dx,dy,dz]],"kernel?":"tps"|"wendland_c2","radius?":..,"regularization?":..,"onInversion?":"warn"|"refuse"} — radial-basis-function morph: nodes of moved parts and the free control points drive every node, fixed parts stay exactly put (they win over a moved part). At least one of movedParts/controls; wendland_c2 needs a radius.
+- {"op":"geodesicVoronoi","seeds":[1,250],"createParts?":true,"output?":"GEODESIC_REGION","prefix?":"Voronoi"} — splits a linear triangle surface into the regions nearest each seed NODE along the surface: a Nodal region number (1 = first seed) and one SubModelPart per region.
+- {"op":"fvmQuality"} — Elemental FVM_NON_ORTHOGONALITY (degrees), FVM_SKEWNESS and FVM_VOLUME_RATIO of the volume Elements (meshio++ >= 21.0.0 attachFvmQuality).
+- {"op":"smoothField","variable":"PRESSURE","length":0.1,"output?":"PRESSURE_SMOOTH","tolerance?":..,"maxIterations?":..} — meshio++ >= 21.0.0 mesh-aware smoothing of a Nodal field (scalar or vector) on a surface or line mesh (volume cells are refused) over a length in mesh units; geometry unchanged; the field must have a value at every node.
+- {"op":"subdivideSurface","scheme?":"loop|catmull_clark","levels?":1,"creaseAngle?":..,"preserveBoundary?":true} — meshio++ >= 21.0.0 subdivision of a surface (loop: triangles; catmull_clark: polygons to quads); new ids, SubModelPart node lists include the new nodes, cell fields copied from parents.
+- {"op":"mergePartitions","paths":["Fluid_1.mdpa","Fluid_2.mdpa"]} — reassembles the other ranks of a distributed run into the open mesh by GLOBAL ids: interface nodes and ghost cells are kept once (the owner's field values win), SubModelParts, Properties and constraints are united; pieces whose ids disagree are refused and nothing is changed.
 - {"op":"computeNormals","weight?":"angle|area","output?":"NORMAL"} — UNIT POINT NORMALS of a surface (meshio++ computeNormals; triangles and quads, no volume cells) as a Nodal 3-vector field (default NORMAL), angle- or area-weighted, following the cell winding (a uniformly inside-out surface points inward; use mesh_quality surfaceDefects for the relative winding). Points are never split, so it is one vector per existing node; a node no surface cell uses is a gap, never 0.
 - {"op":"geodesicDistance","sourceNodes?":[1,2],"sourcePart?":"Seed","timeFactor?":..,"output?":"GEODESIC_DISTANCE"} — heat-method distance along a linear-triangle SURFACE from the source nodes (18.1.0), as a nodal field; unreachable nodes are gaps, not zeros.
 - {"op":"laplacianEigenmodes","numModes?":6,"output?":"LAPLACE_MODE"} — the lowest Laplace-Beltrami eigenmodes of a triangle surface (18.1.0), one nodal field per mode <output>_<i>; the eigenvalues are in the message.
@@ -207,8 +218,8 @@ export function registerAllTools(server: McpServer): void {
     catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
   });
   server.registerTool("plot_preset", {
-    description: "Build a named plot recipe and optionally evaluate it. Presets: fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: \"full3x3\" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), \"full2x2\", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear \"engineering\" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset.",
-    inputSchema: { preset: z.enum(["fieldDistribution", "sectionComparison", "volumeTotal", "tensorComponents", "tensorInvariants", "heatFluxBalance", "tableRelationship", "worstUtilisation", "monitorPair"]), params: z.unknown(), evaluate: z.boolean().optional(), differences: z.array(z.object({ from: z.string(), to: z.string() })).optional(), threshold: z.object({ limit: z.number(), direction: z.enum(["above", "below"]), series: z.string().optional() }).optional(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
+    description: "Build a named plot recipe and optionally evaluate it. Presets: profileComparison (one line sampled on several results, runs or time steps: params.results [{path, timeStep?, label?, run?}], variable, points (XYZ polyline), optional samples, component/components (field width, needed for magnitude), reference {path, x, y, label?, units?} (a CSV/TSV whose x is arc length) and baseline (result index or \"reference\"); evaluation returns comparisons with L2 (RMS over the shared arc length), max/mean absolute difference and relative L2; gaps are excluded, never zero) fieldDistribution (histogram of one component or the magnitude of a Nodal/Elemental/Conditional field over the mesh entities or one SubModelPart at the current frame; params.components is the field width, entities the field does not cover are excluded and reported, never zero) sectionComparison (a field's boundaryMean/mean over time for two or more SubModelParts, history scope; differences are not derived; an optional pressureDensity in kg/m³ converts a field recording SI kinematic pressure to Pa, never inferred) volumeTotal (sum of a scalar Elemental field times element length/area/volume, per SubModelPart or whole mesh; elements without a value or measure are excluded and reported, never zero) tensorComponents (one curve per component index of a tensor/vector field over time for a SubModelPart; named by index only, no Voigt or invariant meaning inferred), tensorInvariants (trace, hydrostatic, vonMises, j2, deviatoricNorm, principalMax/Mid/Min, maxShear of a tensor field over time for a SubModelPart; params.layout is REQUIRED and never inferred: \"full3x3\" (row-major xx,xy,xz,yx,yy,yz,zx,zy,zz), \"full2x2\", or explicit indices {xx,yy,zz?,xy,yz?,xz?} for a Voigt-style order; missing zz/yz/xz are zero (plane problem); shear \"engineering\" halves off-diagonals; operation mean/min/max; a non-finite row is a gap), heatFluxBalance (flux of a supplied nodal heat-flux vector through boundary SubModelParts over time; positive is out of the domain, no conductivity or gradient inferred), tableRelationship (one supplied table column against another, e.g. load vs displacement; x/y are the importer's column ids c0, c1, … in file order as shown by plot_table_read; units only as supplied), worstUtilisation (bar chart of the worst/maximum UTILISATION per SubModelPart; params.regions is a non-empty list of SubModelPart names, optional variable/kind/timeStep; evaluation also reports worstPart) and monitorPair (one saved monitor against another, e.g. reaction vs tip displacement, paired by step or by equal physical time; x/y are the monitors' first value columns, a step present in only one is a gap, never zero; time pairing needs physical times on both and is refused for step labels). With evaluate (or a threshold) the recipe runs through the same worker as plot_dataset. threshold applies a user-supplied limit and direction to the evaluated curves: equality is not a violation and gaps are counted separately, never passed or failed. With differences ([{from, to}] series ids) an evaluated run also reports from − to at exactly matching x (unmatched x or a gap is a gap; differing units are refused). Without evaluate it returns only the validated recipe for plot_dataset.",
+    inputSchema: { preset: z.enum(["profileComparison", "fieldDistribution", "sectionComparison", "volumeTotal", "tensorComponents", "tensorInvariants", "heatFluxBalance", "tableRelationship", "worstUtilisation", "monitorPair"]), params: z.unknown(), evaluate: z.boolean().optional(), differences: z.array(z.object({ from: z.string(), to: z.string() })).optional(), threshold: z.object({ limit: z.number(), direction: z.enum(["above", "below"]), series: z.string().optional() }).optional(), outputPath: z.string().optional(), limit: z.number().int().positive().optional(), cacheDir: z.string().optional() },
   }, async (args, extra) => {
     try { return { content: [{ type: "text", text: JSON.stringify(await plotPreset(args, plottingExecution(extra))) }] }; }
     catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
@@ -381,7 +392,7 @@ export function registerAllTools(server: McpServer): void {
     "mesh_info",
     {
       description:
-        "Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. " +
+        "An OpenFOAM `.foam` reply lists `lagrangianClouds`; create the empty `<case>/<cloud>.foamcloud` marker it names and open that with any mesh tool: particles, their parcel fields and RADIUS = d/2, stepping its time directories. Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. " +
         "Six sections appear only when the mesh has the thing they describe, so an ordinary mesh's report is unchanged: `properties` (an .mdpa's parsed `Begin Properties` values — the id space blocks[].propertyIds points into, so a cell's material or section can be resolved without reading the file), " +
         "`constraints` (an .mdpa's parsed `Begin Constraints` blocks — Kratos master/slave constraints: per block its name, variables, row count and id range, plus `verbatimRows` for rows this extension could not decompose and `undefinedIds` for constraint ids a SubModelPart lists that no block defines, which is a file Kratos cannot read back), " +
         "`source` (a MED file's own mesh name, description and units — coordinate, time and per-field, when the file actually sets them), " +
@@ -507,6 +518,55 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshCheckTetrahedra)
+  );
+
+  server.registerTool(
+    "mesh_mass_properties",
+    {
+      description:
+        "Volume (or area), mass, centre of mass, inertia tensor, principal moments and axes and radii of gyration (meshio++ >= 21.0.0 massProperties), for the whole mesh and for each SubModelPart. Integrates the volume cells; a mesh without them is read as a closed surface enclosing a body, or with `thickness` as a shell. Density: `density`, else the scalar Elemental `densityField`, else each cell's Properties DENSITY when all cells have one, else 1 (mass equals the measure); `densitySource` says which. Units are those of the mesh and density, none is assumed. An open surface without a thickness is refused; a SubModelPart that cannot be measured is listed in `skipped`. Read-only.",
+      inputSchema: {
+        path: meshPath,
+        density: z.number().positive().optional().describe("One density for every cell"),
+        densityField: z.string().optional().describe("Scalar Elemental field giving each cell's density"),
+        part: z.string().optional().describe("Measure one SubModelPart (slash path) only"),
+        perPart: z.boolean().optional().describe("Also report each SubModelPart (default true)"),
+        thickness: z.number().positive().optional().describe("Treat surface cells as a shell of this thickness"),
+        about: z.enum(["centroid", "origin"]).optional().describe("Point the inertia is taken about (default centroid)"),
+      },
+    },
+    runCancellable(meshMassProperties)
+  );
+
+  server.registerTool(
+    "mesh_geodesic_path",
+    {
+      description:
+        "Shortest path ALONG the surface between two nodes (meshio++ >= 21.0.0 shortestPath): its length, the straight-line distance, the polyline points and the arc length at each. `dijkstra` (default) follows mesh edges and also returns node ids (and, with `variable`, the Nodal field sampled along them); `heat_trace` crosses faces and is closer to the true geodesic. A solid is measured on its boundary skin. Read-only.",
+      inputSchema: {
+        path: meshPath,
+        from: z.number().int().positive().describe("Start node id"),
+        to: z.number().int().positive().describe("End node id"),
+        method: z.enum(["dijkstra", "heat_trace"]).optional(),
+        variable: z.string().optional().describe("Nodal field to sample along a dijkstra path"),
+      },
+    },
+    runCancellable(meshGeodesicPath)
+  );
+
+  server.registerTool(
+    "mesh_critical_points",
+    {
+      description:
+        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude or `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). Read-only.",
+      inputSchema: {
+        path: meshPath,
+        variable: z.string().describe("Nodal field"),
+        component: z.number().int().nonnegative().optional().describe("Vector component (default magnitude)"),
+        limit: z.number().int().positive().optional(),
+      },
+    },
+    runCancellable(meshCriticalPoints)
   );
 
   server.registerTool(

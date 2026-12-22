@@ -41,7 +41,8 @@ function py(v, indent = 0) {
 function ruleSrc(r) {
   const kv = [`"field": ${JSON.stringify(r.field)}`];
   if (r.equals !== undefined) kv.push(`"equals": ${py(r.equals)}`);
-  else kv.push(`"one_of": ${py(r.oneOf)}`);
+  else if (r.oneOf !== undefined) kv.push(`"one_of": ${py(r.oneOf)}`);
+  else throw new Error(`visibility rule on "${r.field}" has neither equals nor oneOf`);
   return `{${kv.join(", ")}}`;
 }
 
@@ -161,6 +162,7 @@ const meta = {
   primary_document_name: decl.primaryDocumentName,
   driver_script_name: decl.driverScriptName,
   solver_documents: decl.solverDocuments,
+  case_mesh_orient_boundary: decl.caseMeshOrientBoundary,
   driver_template: decl.driverTemplate,
   output: { nodal_defaults: decl.output.nodalDefaults, ...(decl.output.gaussDefaults ? { gauss_defaults: decl.output.gaussDefaults } : {}) },
 };

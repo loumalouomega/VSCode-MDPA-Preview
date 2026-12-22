@@ -9,7 +9,7 @@
 import { MULTISTAGE_WRAPPER_MODULE } from "./multistage";
 
 /** The cooperative-stop check every driver shares: the launcher names a file and the run it addresses. */
-const STOP_REQUESTED_PY = `def StopRequested():
+export const STOP_REQUESTED_PY = `def StopRequested():
     # Cooperative stop: the launcher names a file (KRATOS_PREVIEW_STOP_FILE) and
     # the run it addresses (KRATOS_PREVIEW_RUN_ID). Only a file holding THIS
     # run's id counts, so a leftover from an earlier run cannot stop this one.

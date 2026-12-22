@@ -630,7 +630,7 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
 
   const cellPicker = vtkCellPicker.newInstance();
   let hardwareSelector: any;
-  const caps: BackendCaps = { syncRender: true, impostors: true, hardwareSelection: true, displayFilters: true, lightModes: true, gpuLabels: true, widgets: true, volume: true };
+  const caps: BackendCaps = { syncRender: true, sphereImpostors: true, stickImpostors: true, hardwareSelection: true, displayFilters: true, lightModes: true, gpuLabels: true, widgets: true, volume: true };
 
   return {
     kind: "vtkjs",

@@ -19,6 +19,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
 | --- | --- | --- | --- | --- | --- |
 | `density` | Densidad | number | `1000` | kg/m³ |  |
+| `gravity` | Gravedad | vector3 | `[0,-9.81,0]` | m/s² |  |
 | `viscosity` | Viscosidad | number | `0.000001` | m²/s |  |
 | `startTime` | Tiempo inicial | number | `0` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |

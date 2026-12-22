@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Exact box/lasso selection and ray-cast particle spheres under the default VTK-wasm renderer (roadmap item 112).** Selection was a capped grid of sampled points there and particles were tessellated; both now match the vtk.js renderer. Beam tubes stay tessellated, because the upstream stick mapper is not wrapped.
+- **GeoMechanics problemtype (roadmap item 117).** U-Pw consolidation, steady seepage, self-weight or K0 initial stress and staged excavation, verified against Kratos 10.4.4 (Terzaghi, seepage profile, excavation heave). Ships with a Python port in `example/problemtypes/geomechanics.py`; the Python authoring API gains `case_mesh_orient_boundary`.
+- **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.
+- **Surface geodesic paths, FVM face quality and field critical points (roadmap item 113).** MCP `mesh_geodesic_path` and `mesh_critical_points`, the same as Mesh analysis buttons; new **Geodesic regions** and **FVM face quality** operations; `mesh_quality` reports an `fvm` section.
+- **Lattice (FFD) and radial-basis-function mesh morphing (roadmap item 114).** New operations **Lattice morph** and **Point morph** move coordinates only, scoped to SubModelParts or pinned by them, with inverted-cell reporting or refusal.
+- **Partition reassembly, surface denoising and subdivision, field smoothing and mass properties (roadmap item 111).** New operations **Reassemble partitions** (`mergePartitions`, matches by global id), **Denoise surface**, **Smooth field** and **Subdivide surface**, and a **Mass properties** analysis (MCP `mesh_mass_properties`): volume or area, mass, centre of mass and inertia, per SubModelPart.
+- **Line-probe profile comparison (roadmap item 118).** The Plots pane overlays one line sampled on several results or time steps and an experimental CSV, with **Compare with result…** / **Compare with CSV…**, a difference table (L2 as RMS over the shared arc length, max and mean |Δ|, relative L2; gaps excluded, unit mismatches refused), the shared probe line drawn on the mesh and a hover cursor along it. Saved recipes carry `presentation.compare`; MCP `plot_preset` gains `profileComparison` and returns `comparisons`.
+- **Solver verification of the GiDInterface-transcribed flow problemtypes (roadmap item 116).** `scripts/verify-gid-flows/run.mjs` solves Compressible Fluid, Embedded Fluid, Free Surface, Buoyancy and Conjugate Heat Transfer against Kratos 10.4.4 with physics checks (free-stream preservation, drag, dam break, convection roll, interface temperature continuity). Free Surface needs a source build with two small const-correctness patches to the upstream application, which does not compile unpatched.
+
+### Fixed
+
+- **A pyramid's scaled Jacobian depended on its node numbering.** An extra test at the apex used three of its four edges, so renumbering the base could change the value (0.38 to 0.91 on one distorted pyramid). Only the four base corners are used now, which matches meshio++.
+- **A Box or Lasso selection drag no longer rotates the camera.** The view moved while the region was being drawn, so under either renderer the selection could include faces that were not visible when the drag began.
+- Compressible Fluid wrote a `MOMENTUM_Z` assignment on its 2D mesh and, with adaptive stepping, a `time_step` key the solver rejects. Both are fixed.
+- An initial condition saved without its *Fixed* checkbox (for example through MCP) was written as fixed, ignoring the field's declared default.
+- Embedded Fluid solved to all zeros when `DISTANCE` came from `sdfDistance`: Kratos reads the mesh value as negative in the fluid. The new **Distance sign** option (default: negative inside the body) flips it in the generated case mesh.
+- Free Surface could not start (`free_surface_analysis` looks its model part up by `problem_name`) and had no gravity, so nothing would move. It now names the problem after the model part and applies **Gravity** as `BODY_FORCE`.
+- A closed flow domain with no outlet silently produced `NaN` fields; generation now warns that nothing fixes the pressure.
+
+### Changed
+
+- **Icons shared with CAD-Preview now look the same (roadmap item 74):** open, save, save as, export, undo, redo, measure, screenshot, tree, box and lock.
+
 ## [6.9.0] - 2026-12-20
 
 ### Fixed

@@ -1226,6 +1226,9 @@ function setPaneLayout(next: PaneLayoutId): void {
 // `rebuildGlobalOverlays` and `buildScene`'s tail which read it, rather than
 // beside the panel code far below — a `let` read before its line has run is a
 // ReferenceError, not undefined.
+const PLOT_PROFILE_LINE_ID = "plots:profile-line";
+const PLOT_PROFILE_CURSOR_ID = "plots:profile-cursor";
+let plotProfile: { line: [number, number, number][]; cursor?: [number, number, number] } | undefined;
 const STREAMLINE_LAYER_ID = "analysis-streamlines";
 const STREAMLINE_SEED_LAYER_ID = "analysis-streamline-seeds";
 /** Preview markers are capped: they show where seeds fall, not every seed. */
@@ -1352,6 +1355,7 @@ function rebuildGlobalOverlays(): void {
   if (shellState.enabled) applyShellLayer();
   if (axesState.enabled) applyAxesLayer();
   if (streamlineResult) applyStreamlineLayer();
+  if (plotProfile) applyPlotProfileLayer();
 }
 
 /** Puts each pane's prop for a layer into that pane's view. */
@@ -2921,7 +2925,7 @@ function handleHostMessage(event: MessageEvent): void {
 
     case "meshAnalysisResult": {
       const r = msg as { kind?: string; seq?: number; cancelled?: boolean; edges?: { points: number[]; lines: number[] }; selection?: Record<string, unknown> };
-      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra"].includes(r.kind ?? "")) {
+      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra","massProperties","geodesicPath","criticalPoints"].includes(r.kind ?? "")) {
         // A cancelled or superseded worker run must not overwrite the current report.
         if (isStaleAnalysisReply(r)) break;
         showAnalysisResult(msg);
@@ -2933,7 +2937,7 @@ function handleHostMessage(event: MessageEvent): void {
           render();
         }
         // The facets that take part in an intersection, as a named selection set (Selection panel).
-        if (r.kind === "intersections" && r.selection) applySelectionSeed(r.selection);
+        if ((r.kind === "intersections" || r.kind === "criticalPoints") && r.selection) applySelectionSeed(r.selection);
       }
 
       if (r.kind === "watertight") applyWatertightResult(msg as Parameters<typeof applyWatertightResult>[0]);
@@ -3567,6 +3571,7 @@ function buildScene(resetCam = true): void {
   // just replaced, so a drawn trace is re-traced against the new one.
   refreshStreamlineChoices();
   if (streamlineState.hasResult) requestStreamlines();
+  if (plotProfile) applyPlotProfileLayer();
   // ...and the flow balance: its numbers belong to the frame just replaced.
   refreshFlowChoices();
   if (flowVisible && flowState.result) requestFlowBalance();
@@ -5433,7 +5438,7 @@ function highlightPlotRegion(path:string):void {
   if(!cells.length)for(const id of nodes)cells.push({nodeIds:[id]});
   if(cells.length){addLayer("plot:region",cells,[1,.75,.1],true);render();}
 }
-const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
+const plotPane=initPlotPane({postMessage:v=>vscode.postMessage(v),setState:()=>{}},()=>femPlotContext(plotSourcePath,model,currentFrameIndex,timelineFrameCount>1,fieldVisible?focusedPane().field.selectedKey:undefined,{stepLabel:currentStepLabel,stepLabelKind:currentStepKind,...(currentStepKind==="time"&&currentStepLabel!==undefined&&currentStepLabel.trim()!==""&&Number.isFinite(Number(currentStepLabel))?{time:Number(currentStepLabel)}:{}),timeUnit:model?.source?.units?.time}),{onPickPoints:active=>{if(active)showInspectPanel();},onRegion:highlightPlotRegion,onProfile:setPlotProfileLine,onShowField:(key,comp)=>{focusVariableField(key);const fs=focusedPane().field;fs.component=comp==="magnitude"?"mag":comp;renderFieldPanelUI();applyFieldMode(focusedPane());}});
 
 // --- Toolbar ------------------------------------------------------------
 // --- View + Advanced toolbar menus --------------------------------------
@@ -6750,6 +6755,42 @@ function renderStreamlines(): void {
 }
 
 /** Draws the stored polylines as lines or tubes: one overlay in every pane, coloured by speed. */
+/** The line a Plots profile samples, and the hovered position on it (roadmap item 118). */
+function setPlotProfileLine(line: [number, number, number][] | undefined, cursor?: [number, number, number]): void {
+  const next = line ? { line, cursor } : undefined;
+  if (JSON.stringify(next) === JSON.stringify(plotProfile)) return;
+  plotProfile = next;
+  applyPlotProfileLayer();
+}
+
+function applyPlotProfileLayer(): void {
+  removeLayer(PLOT_PROFILE_LINE_ID);
+  removeLayer(PLOT_PROFILE_CURSOR_ID);
+  // Read by the browser check: which parts of the profile overlay are drawn.
+  renderRoot.dataset.plotProfile = plotProfile && model ? (plotProfile.cursor ? "line+cursor" : "line") : "";
+  if (!plotProfile || !model) {
+    render();
+    return;
+  }
+  const overlay = (id: string, geometry: ReturnType<typeof backend.createGeometry>, style: PropStyle) =>
+    registerGlobalOverlay(
+      id,
+      () => {
+        const prop = backend.createProp();
+        prop.setGeometry(geometry);
+        prop.setStyle(style);
+        return prop;
+      },
+      geometry
+    );
+  const { line, cursor } = plotProfile;
+  const lines = new Uint32Array((line.length - 1) * 3);
+  for (let i = 1; i < line.length; i++) lines.set([2, i - 1, i], (i - 1) * 3);
+  overlay(PLOT_PROFILE_LINE_ID, backend.createGeometry({ points: Float32Array.from(line.flat()), lines }), { color: PROBE_COLOR, lineWidth: 3 });
+  if (cursor) overlay(PLOT_PROFILE_CURSOR_ID, backend.createGeometry({ points: Float32Array.from(cursor), verts: Uint32Array.of(1, 0) }), { color: PROBE_COLOR, pointSize: 12 });
+  render();
+}
+
 function applyStreamlineLayer(): void {
   removeLayer(STREAMLINE_LAYER_ID);
   const r = streamlineResult;
@@ -8156,7 +8197,7 @@ function renderSphereUI(): void {
   const state: SpherePanelState = {
     ...sphereState,
     constant: sphereConstant(),
-    showDetail: !backend.caps.impostors,
+    showDetail: !backend.caps.sphereImpostors,
   };
   // Every control does the same two things after its own one-line assignment.
   const update = (patch: Partial<typeof sphereState>): void => {
@@ -8592,7 +8633,7 @@ function applySphereLayer(): void {
     const data = buildSphereData(prep, fieldColor);
     if (data && data.points.length > 0) {
       const geometry = backend.createGlyphGeometry(
-        backend.caps.impostors
+        backend.caps.sphereImpostors
           ? sphereImpostorSet(data, sphereState.scale)
           : sphereGlyphSet(data, sphereState.scale, sphereState.resolution)
       );
@@ -8638,7 +8679,7 @@ function applySphereLayer(): void {
  * are small enough that the centre test is within one radius of exact.
  */
 function beamsUseImpostors(): boolean {
-  return backend.caps.impostors && !panes.some((p) => p.clip.active);
+  return backend.caps.stickImpostors && !panes.some((p) => p.clip.active);
 }
 
 /** One overlay layer per drawn profile shape (a glyph set has one source). */
@@ -9557,6 +9598,8 @@ function isOverlayLayer(id: string): boolean {
     id === "analysis-feature-edges" ||
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
+    id === PLOT_PROFILE_LINE_ID ||
+    id === PLOT_PROFILE_CURSOR_ID ||
     id === LOD_LAYER_ID ||
     id === LOD_PREVIEW_LAYER_ID ||
     id === CONSTRAINT_LINKS_ID ||
@@ -13778,11 +13821,15 @@ function selectionRubberHide(): void {
   if (selectionRubberEl) selectionRubberEl.style.display = "none";
 }
 
+// CAPTURE phase: the backends start their camera drag on the canvas (VTK-wasm)
+// or on this element (vtk.js), so a bubble-phase stopPropagation came too late
+// and a box drag also orbited the view it was selecting from.
 renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
   if (!selectionVisible || !model) return;
   selectionRubber = { x0: ev.clientX, y0: ev.clientY };
   if (selectionMode === "box" && ev.button === 0) {
     selectionRubberShow(ev.clientX, ev.clientY);
+    latchFocusedPane();
     ev.stopPropagation();
     return;
   }
@@ -13801,10 +13848,11 @@ renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
     selectionLasso ??= [];
     selectionLasso.push({ x: ev.clientX, y: ev.clientY });
     selectionLassoShow();
+    latchFocusedPane();
     ev.stopPropagation();
     return;
   }
-});
+}, { capture: true });
 renderRoot.addEventListener("pointermove", (ev: PointerEvent) => {
   if (!selectionRubber || selectionMode !== "box") return;
   const rect = renderRoot.getBoundingClientRect();

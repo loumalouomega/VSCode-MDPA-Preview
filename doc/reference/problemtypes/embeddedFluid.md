@@ -43,6 +43,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `penaltyCoefficient` | Penalty coefficient | number | `10` |  |  |
 | `slipLength` | Slip length [m] | number | `0.001` |  |  |
 | `distanceMode` | Distance field | enum | `"from_mdpa"` |  | from_mdpa, from_GiD_file |
+| `distanceConvention` | Distance sign | enum | `"negativeInBody"` |  | negativeInBody, negativeInFluid |
 | `distanceFile` | Distance file | string | `""` |  |  |
 | `correctDistance` | Correct distance at each step | bool | `false` |  |  |
 | `computeDrag` | Compute embedded drag | bool | `false` |  |  |

@@ -18,8 +18,8 @@
  * the nested settings come from THEIR hooks.
  *
  * Each side marks its half of the interface with a "thermal interface"
- * condition; Generate refuses a case missing either. Not solver-verified in
- * this repository: the shape follows GiDInterface's writer.
+ * condition; Generate refuses a case missing either. Solver-verified against
+ * Kratos 10.4.4 by scripts/verify-gid-flows/run.mjs.
  */
 
 import { defineProblemtype, asNum } from "../api";

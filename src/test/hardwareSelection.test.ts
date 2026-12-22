@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert";
 import { prepareNodes } from "../parser/render/displayGeometry";
 import type { EntityBlock, MdpaModel } from "../parser/types";
-import { blockCentroids, decodeRegionCells } from "../parser/render/hardwareSelection";
+import { blockCentroids, decodeRegionCells, decodeIdImage } from "../parser/render/hardwareSelection";
 
 // 4 x 2 buffers, written pixel by pixel.
 function buffers(width: number, height: number) {
@@ -77,4 +77,22 @@ test("blockCentroids averages a block's own corners; an unknown node gives NaN",
   const c = blockCentroids(block, prepareNodes(model));
   assert.ok(Math.abs(c[0] - 2 / 3) < 1e-6 && Math.abs(c[1] - 2 / 3) < 1e-6 && c[2] === 0);
   assert.ok(Number.isNaN(c[3]) && Number.isNaN(c[4]) && Number.isNaN(c[5]));
+});
+
+test("decodeIdImage maps global ids to each prop's cells, reading rows top-down", () => {
+  // 3 x 2 image. Prop 0 owns ids 1..2, prop 1 owns 3..4; 0 is background, 9 unowned.
+  const px = (id: number) => [id & 255, (id >> 8) & 255, (id >> 16) & 255, 255];
+  const low = new Uint8Array([...px(1), ...px(3), ...px(0), ...px(2), ...px(4), ...px(9)]);
+  const all = decodeIdImage({ width: 3, height: 2, low }, [1, 3], [2, 2]);
+  assert.deepEqual([...all].map(([p, c]) => [p, [...c].sort()]).sort(), [[0, [0, 1]], [1, [0, 1]]]);
+  // y = 0 is the LOWER row, i.e. the second row of the image.
+  const lower = decodeIdImage({ width: 3, height: 2, low }, [1, 3], [2, 2], (_x, y) => y === 0);
+  assert.deepEqual([...lower].map(([p, c]) => [p, [...c]]), [[0, [1]], [1, [1]]]);
+});
+
+test("decodeIdImage reads the high bytes past 24 bits", () => {
+  const low = new Uint8Array([1, 0, 0, 255]);
+  const high = new Uint8Array([1, 0, 0, 255]);
+  const out = decodeIdImage({ width: 1, height: 1, low, high }, [1], [20_000_000]);
+  assert.deepEqual([...out.get(0)!], [16_777_216]);
 });

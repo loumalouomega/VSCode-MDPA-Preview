@@ -57,6 +57,7 @@ The built-ins track [GiDInterface](https://github.com/KratosMultiphysics/GiDInte
 | Family | Problemtypes |
 |---|---|
 | Solids & structures | **Structural Mechanics** — small/large displacement, mixed, shell, beam, truss and cable formulations; static, dynamic (Newmark/Bossak) and eigenvalue analysis; mortar contact and mesh tying (see [Contact](./contact)) |
+| Porous media | **GeoMechanics (U-Pw)** — soil consolidation (FIC, equal or different order), steady seepage, K0 or self-weight initial stress and an excavation stage, linear elastic and Mohr-Coulomb soils |
 | Particles | **DEM (particles)** — seeded spheres/circles, rigid walls, particle injectors and pre-placed clusters; **MPM (material point)** — body/grid split files, slip/particle loads, coupling and particle boundaries, axisymmetric/UP and linear, hyperelastic, fluid, Mohr-Coulomb and Cam-Clay laws |
 | Fluids | **Fluid Dynamics** (monolithic QSVMS/DVMS/FIC/legacy VMS/weakly compressible/axisymmetric/P2-P1, Stokes and fractional step; wall law, periodic boundaries, non-Newtonian Bingham and Herschel-Bulkley fluids; force, aerodynamic-coefficient, pressure-coefficient and y+ monitors), **Compressible Fluid**, **Embedded Fluid**, **Turbulent Flow (RANS)** (k-epsilon, k-omega or k-omega SST with the wall function), **Two Fluids** (a level-set interface between two fluids), **Free Surface** (edge-based level set), **Potential Flow**, **Shallow Water** (three solvers) |
 | Thermal | **Convection-Diffusion** |
@@ -70,7 +71,7 @@ The built-ins track [GiDInterface](https://github.com/KratosMultiphysics/GiDInte
 A coupled problemtype has several **domains** (for example *Fluid* and *Structure*). Each domain has its own Parts condition, conditions, materials and mesh: Generate writes one `ProjectParameters.json` plus `<name>_Fluid.mdpa`, `<name>_Structural.mdpa`… sliced from the mesh you have open by the SubModelParts you assigned to each domain, and one materials file per domain. The interface between the physics is marked with an *interface* condition on each side (FSI: *FSI fluid interface* / *FSI structure interface*; Conjugate Heat Transfer: *Fluid thermal interface* / *Solid thermal interface*); Generate refuses a case missing a domain's parts or either interface half, naming what to fix, and writes nothing. For FSI and CoSimulation the interface sides must also pair one-to-one, carry boundary cells of the right dimension and overlap in space; [Coupled Simulations](./coupled-simulations) lists every check, the CoSimulation options and how coupling iterations reach the convergence history. Thermo-Mechanical is the exception: both domains read the one shared case mesh (the solver clones it into the thermal model part on shared nodes), there is no interface marking, and Generate refuses a non-thermal structural law by name because it would silently decouple the thermal strain.
 
 ::: warning Solver verification coverage
-The fluid, structural, thermal, contact, coupled FSI/CoSimulation, optimization/ROM and DEM/MPM harnesses run generated cases against real Kratos installs (`scripts/verify-*.mjs`, summarized under the verification sections below and in `CHANGELOG.md`). Compressible Fluid, Embedded Fluid, Free Surface, Buoyancy and Conjugate Heat Transfer are still written from GiDInterface's writers and have not been run in this repository, so treat their first run as a check of the generated files. Every generated driver checks that the Kratos applications the case needs can be imported before it starts, and **Run** asks the configured Python first, refusing with the missing applications named; `case_validate` with `checkInstall: true` reports them before generation. GiD's Dam, GeoMechanics, PFEM and Stent apps are not provided.
+The fluid, structural, thermal, contact, coupled FSI/CoSimulation, optimization/ROM, DEM/MPM and GiD-flow harnesses run generated cases against real Kratos installs (`scripts/verify-*.mjs`, summarized under the verification sections below and in `CHANGELOG.md`). Every generated driver checks that the Kratos applications the case needs can be imported before it starts, and **Run** asks the configured Python first, refusing with the missing applications named; `case_validate` with `checkInstall: true` reports them before generation. GiD's Dam, PFEM and Stent apps are not provided.
 :::
 
 ## Material presets
@@ -252,6 +253,32 @@ The families are the monolithic, fractional-step, Stokes and weakly compressible
 Two upstream Kratos bugs surfaced through the harness. Monolithic BDF2 with a classic element (plain QSVMS/DVMS/VMS/FIC) segfaults stock Kratos, so the Fluid default time scheme is Bossak (Kratos' own solver default); the monolithic family runs plain QSVMS with Bossak, and the weakly compressible family (whose element integrates in time) keeps BDF2. The serial two-fluids wrapper used to name a module Kratos does not ship (`navier_stokes_two_fluid_solver`; only the plural exists), so the build this repository was tested against carries a one-file alias re-exporting the plural module — local to the build, documented here, to be removed when upstream fixes the wrapper. **As of Kratos 10.4.2 the wrapper is fixed: the two-fluids family runs without the alias**, so the alias is no longer needed and the family now reports that the bug it watched did not occur. Both are reported instead of worked around in the generator: `solver_type: "TwoFluids"` and the BDF2 option stay exactly what Kratos' own tests use.
 
 **The wall y+ needs the solver's reactions.** The wall y+ monitor is computed from the wall's `REACTION`, so a case that assigns it turns `compute_reactions` on for the solver — without them the y+ process reads a variable nobody wrote and the run dies in the first time step. The y+ itself is a **condition** variable in Kratos (it is computed per wall face, from that face's parent element), so it is written by a second, condition-typed VTK output on the wall's own part — a file beside the volume output, holding the wall's faces. Asking the volume output for the y+ as nodal data writes a column of zeros, because the nodes never carry it. A SubModelPart whose node list does not cover the nodes its conditions use makes that condition output crash Kratos, so a wall part must list every node its conditions touch.
+
+## Verifying the compressible, embedded, free-surface, buoyancy and conjugate-heat cases
+
+`scripts/verify-gid-flows/run.mjs` generates each case through `case_generate`, solves it with a real Kratos install and checks physics on the written results (verified on Kratos 10.4.4):
+
+| Family | What is checked |
+|---|---|
+| Compressible Fluid (adaptive and fixed step) | a uniform free stream stays exactly uniform (density, velocity, pressure) |
+| Embedded Fluid | a sphere given only by a `DISTANCE` field accelerates the flow around it, has positive drag and negligible lateral force |
+| Free Surface | a water column collapsing under gravity: the front advances and the column sinks |
+| Buoyancy | a differentially heated cavity forms one convection roll within the wall temperatures |
+| Conjugate Heat Transfer | the interface temperature is continuous and the hot solid warms the fluid |
+
+Three things these runs showed, which matter when you set up your own case:
+
+- **Closed flow domains need a pressure reference.** With no outlet the pressure is defined only up to a constant and Kratos writes `NaN` fields while still exiting 0. Generation warns; assign an *Outlet* (one node, value 0) to set the reference.
+- **Embedded Fluid's `DISTANCE` sign.** Kratos reads it as negative in the fluid, the opposite of a signed distance to the body. The **Distance sign** option (default: negative inside the body, as `sdfDistance` writes it) flips it in the generated case mesh; choose *negative in the fluid* if your mesh already follows the GiD convention.
+- **Free Surface needs a source build.** `FreeSurfaceApplication` ships in no PyPI wheel, and at 10.4.4 it does not compile unpatched (`edge_data.h` and `edgebased_levelset*.h` take their Variables by non-const reference). The family is skipped when the application cannot be imported.
+
+## GeoMechanics cases
+
+Assign **Soil** to the porous body, **Fixed displacement** to the supports, and at least one water-pressure condition: uniform (0 = drained; Kratos pore pressures are negative in compression), **Hydrostatic** below a water level, or a **Phreatic line**. Loads are a line load (2D) or surface load (3D) on boundary conditions, and **Excavated soil** removes a part in an extra stage. Each stage is its own `ProjectParameters` file and `MainKratos.py` runs them in order; the last stage writes `vtk_output`, the earlier ones `vtk_output_<stage>`. Load conditions are reordered in the case mesh to match their element's edge or face, which the solver requires.
+
+Two limits, both measured: the K0 procedure needs a Mohr-Coulomb soil (on a linear elastic one it leaves a singular system), and the application has no Modified Cam-Clay law of its own. Pore pressure is only drained where you say so: after an excavation, give the pressure condition to a part that survives it.
+
+`scripts/verify-geomechanics/run.mjs` checks the cases against Kratos 10.4.4: Terzaghi consolidation within 0.005 pore-pressure RMSE and 1 % settlement, an exact linear steady seepage profile, and heave of an excavation floor after a K0 stage.
 
 ## Verifying the structural cases against a solver
 

@@ -18,7 +18,7 @@ import {
   runPeriodicNodesInWorker,
   runProbeInWorker,
   runIntersectionsInWorker,
-  runCheckTetrahedraInWorker,
+  runCheckTetrahedraInWorker, runMassPropertiesInWorker, runGeodesicPathInWorker, runCriticalPointsInWorker,
   runQualityGateInWorker,
   runRecoverFluxInWorker,
   runSectionResultantInWorker,
@@ -33,7 +33,7 @@ import type { MdpaModel } from "./parser/types";
 export type WorkerRunners = Pick<
   NonNullable<Parameters<typeof runMeshAnalysis>[2]>,
   | "probeRunner" | "watertightRunner" | "integrateRunner" | "lodRunner"
-  | "qualityGateRunner" | "hausdorffRunner" | "periodicRunner" | "featureEdgesRunner" | "flowBalanceRunner" | "intersectionsRunner" | "checkTetrahedraRunner" | "recoverFluxRunner" | "tensorInvariantsRunner"
+  | "qualityGateRunner" | "hausdorffRunner" | "periodicRunner" | "featureEdgesRunner" | "flowBalanceRunner" | "intersectionsRunner" | "checkTetrahedraRunner" | "massPropertiesRunner" | "geodesicRunner" | "criticalRunner" | "recoverFluxRunner" | "tensorInvariantsRunner"
   | "sectionResultantRunner" | "linearizeStressRunner" | "loadCombineRunner"
 >;
 
@@ -48,6 +48,9 @@ const WORKER_RUNNERS: WorkerRunners = {
   featureEdgesRunner: runFeatureEdgesInWorker,
   intersectionsRunner: runIntersectionsInWorker,
   checkTetrahedraRunner: runCheckTetrahedraInWorker,
+  massPropertiesRunner: runMassPropertiesInWorker,
+  geodesicRunner: runGeodesicPathInWorker,
+  criticalRunner: runCriticalPointsInWorker,
   flowBalanceRunner: runFlowBalanceInWorker,
   recoverFluxRunner: runRecoverFluxInWorker,
   tensorInvariantsRunner: runTensorInvariantsInWorker,

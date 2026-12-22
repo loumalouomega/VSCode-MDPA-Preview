@@ -263,7 +263,9 @@ test("fluid: volume_model_part_name and skin_parts derive from the assignments",
   ];
   state.materials = [{ smpPath: "Parts/Solid", lawId: "newtonian_3d", values: {} }];
   const out = await generateCase(fluid, model, state, "cavity");
-  assert.deepEqual(out.warnings, []);
+  // No outlet: the only warning is the undetermined pressure.
+  assert.equal(out.warnings.length, 1);
+  assert.match(out.warnings[0], /No condition fixes the pressure/);
   const pp = JSON.parse(out.projectParameters);
   assert.equal(pp.solver_settings.volume_model_part_name, "FluidModelPart.Parts.Solid");
   assert.deepEqual(pp.solver_settings.skin_parts, [

@@ -20,7 +20,7 @@ function group(cls: string, methods: string[], expectSuspend = false): UsageEntr
 
 export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
   // Render window + layers (one canvas, N renderers as viewports).
-  ...group("vtkWebAssemblyOpenGLRenderWindow", ["SetCanvasSelector", "AddRenderer", "RemoveRenderer", "SetSize", "SetNumberOfLayers", "SetMultiSamples", "SetAlphaBitPlanes", "GetNumberOfLayers"]),
+  ...group("vtkWebAssemblyOpenGLRenderWindow", ["SetCanvasSelector", "AddRenderer", "RemoveRenderer", "SetSize", "SetNumberOfLayers", "SetMultiSamples", "GetMultiSamples", "SetAlphaBitPlanes", "GetNumberOfLayers"]),
   ...group("vtkWebAssemblyOpenGLRenderWindow", ["Render"], true),
   // Viewports.
   ...group("vtkRenderer", [
@@ -51,6 +51,9 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
   ]),
   // Mappers, scalar colouring and clipping.
   ...group("vtkPolyDataMapper", ["SetInputData", "GetInput"]),
+  // Ray-cast particle spheres, and the id-colour pass behind box/lasso selection.
+  ...group("vtkOpenGLSphereMapper", ["SetScaleArray"]),
+  ...group("vtkMapper", ["SetColorModeToDirectScalars"]),
   ...group("vtkMapper", [
     "SetLookupTable", "SetUseLookupTableScalarRange", "SetScalarRange", "SetScalarVisibility",
     "SetScalarModeToUsePointData", "SetScalarModeToUseCellData", "SetScalarModeToUsePointFieldData",
@@ -68,6 +71,7 @@ export const VTK_WASM_API_USAGE: readonly UsageEntry[] = [
   ...group("vtkAbstractArray", ["SetNumberOfComponents", "SetName", "GetNumberOfValues", "GetDataType", "GetDataTypeSize"]),
   ...group("vtkFloatArray", ["SetArray", "GetPointer"]),
   ...group("vtkTypeInt32Array", ["SetArray", "GetPointer"]),
+  ...group("vtkTypeUInt8Array", ["SetArray"]),
   ...group("vtkPolyDataNormals", ["SetInputData", "SetFeatureAngle", "SetSplitting", "SetComputePointNormals", "Update", "GetOutput"]),
   // Volume, orthogonal slices, and marching-cubes iso surfaces.
   ...group("vtkImageData", ["SetDimensions", "SetSpacing", "SetOrigin", "GetPointData", "GetBounds"]),

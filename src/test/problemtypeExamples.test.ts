@@ -168,6 +168,47 @@ const COUPLED_MATERIALS: MaterialAssignment[] = [
   { smpPath: "Solid", lawId: "linear_elastic_3d", values: {} },
 ];
 
+// A 2D column for the GeoMechanics port: supports at the bottom, drained top, a part to dig out.
+const GEO_MDPA = `Begin Nodes
+1 0 0 0
+2 1 0 0
+3 0 1 0
+4 1 1 0
+End Nodes
+Begin Elements Element2D4N
+1 0 1 2 4 3
+End Elements
+Begin SubModelPart Soil
+ Begin SubModelPartNodes
+ 1
+ 2
+ 3
+ 4
+ End SubModelPartNodes
+ Begin SubModelPartElements
+ 1
+ End SubModelPartElements
+End SubModelPart
+Begin SubModelPart Bottom
+ Begin SubModelPartNodes
+ 1
+ 2
+ End SubModelPartNodes
+End SubModelPart
+Begin SubModelPart Top
+ Begin SubModelPartNodes
+ 3
+ 4
+ End SubModelPartNodes
+End SubModelPart
+`;
+
+const GEO_ASSIGNMENTS: Assignment[] = [
+  { conditionId: "parts", smpPath: "Soil", values: {} },
+  { conditionId: "displacement", smpPath: "Bottom", values: {} },
+  { conditionId: "waterPressure", smpPath: "Top", values: { value: 0 } },
+];
+
 interface ExampleCase {
   /** Distinguishes several cases that exercise different hook paths of one port. */
   label?: string;
@@ -478,6 +519,30 @@ const CASES: ExampleCase[] = [
     values: {
       problem: { solver: "boussinesq_solver", scheme: "Adams-Moulton", timeIntegrationOrder: 4, adaptiveStep: true, linearSolver: "cg" },
     },
+  },
+  {
+    label: "consolidation with K0, loads, a phreatic line and excavation",
+    file: "geomechanics.py",
+    builtinId: "geomechanics",
+    mdpa: GEO_MDPA,
+    assignments: [
+      ...GEO_ASSIGNMENTS,
+      { conditionId: "hydrostatic", smpPath: "Top", values: { level: 2 } },
+      { conditionId: "phreaticLine", smpPath: "Bottom", values: { secondPoint: [1, 0.5, 0] } },
+      { conditionId: "lineLoad", smpPath: "Top", values: { value: [0, -10, 0] } },
+      { conditionId: "excavation", smpPath: "Soil", values: {} },
+    ],
+    materials: [{ smpPath: "Soil", lawId: "geoMohr2D", values: {} }],
+    values: { problem: { initialStage: "k0", endTime: 100, timeStep: 30, excavationTime: 90 } },
+  },
+  {
+    label: "steady seepage",
+    file: "geomechanics.py",
+    builtinId: "geomechanics",
+    mdpa: GEO_MDPA,
+    assignments: GEO_ASSIGNMENTS,
+    materials: [{ smpPath: "Soil", lawId: "geoElastic2D", values: {} }],
+    values: { problem: { formulation: "SteadyStatePwElement" } },
   },
   {
     file: "coupled.py",

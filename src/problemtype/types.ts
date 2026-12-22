@@ -579,6 +579,14 @@ export interface ProblemtypeDeclaration {
    * (the DEM stage treats a missing file as "not found. Continuing.").
    */
   splitMeshFiles?: SplitMeshFileSpec[];
+  /**
+   * Nodal scalar fields whose sign the solver reads the other way round: when the
+   * rule holds, the case mesh is written with the field negated (the user's file is
+   * never touched). Embedded Fluid uses it for DISTANCE.
+   */
+  caseMeshNegate?: { variable: string; when?: VisibleRule | VisibleRule[] }[];
+  /** Write the case mesh with boundary Conditions ordered like their element's edge or face. */
+  caseMeshOrientBoundary?: boolean;
   /** Repeatable named-entry lists (see `CollectionSpec`), drawn as the "Setup" stage. */
   collections?: CollectionSpec[];
   /**

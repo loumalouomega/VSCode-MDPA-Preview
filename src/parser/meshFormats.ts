@@ -105,6 +105,9 @@ export const IN_FILE_TIMELINE_EXTENSIONS: readonly string[] = [
   // `ParseMeshOptions.timeStep` selects one. The gate — a timeline whose
   // length is knowable before a step is read — is met by a directory listing.
   ".foam",
+  // One OpenFOAM Lagrangian cloud (roadmap item 115): a 0-byte `<cloud>.foamcloud`
+  // marker in the case folder, stepping the time directories that hold the cloud.
+  ".foamcloud",
 ];
 
 /**
@@ -239,6 +242,7 @@ export function timelineKindFor(fsPath: string): TimelineKind {
  */
 export function timelineWatchGlob(fileName: string): string | undefined {
   if (meshExtname(fileName) === ".foam") return "{*,*/*}";
+  if (meshExtname(fileName) === ".foamcloud") return "{*,*/lagrangian/*/*}";
   if (meshExtname(fileName) === ".pvd") {
     // The pieces referenced by a .pvd sit in a "<stem>/" subdirectory next
     // to it (our own writer's own layout — see sequenceExport.ts's
@@ -328,4 +332,6 @@ export const SUPPORTED_MESH_EXTENSIONS: readonly string[] = [
   // when the mesh is missing — never an empty view.
   ".sol",
   ".solb",
+  // An OpenFOAM Lagrangian cloud's marker (roadmap item 115); see openfoamCloud.ts.
+  ".foamcloud",
 ];

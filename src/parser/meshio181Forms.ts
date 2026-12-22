@@ -83,6 +83,70 @@ export const FORMS_181: Form181[] = [
     ],
   },
   {
+    op: "deformFfd", title: "Lattice morph (FFD)", icon: "scale",
+    hint: "A control lattice spans the mesh (or one SubModelPart); moving control points bends the nodes smoothly. Ids, fields and parts are kept (meshio++ 21.0.0).",
+    fields: [
+      { key: "grid", label: "lattice", kind: "text", title: "Control points along x y z.", placeholder: "2 2 2" },
+      { key: "moves", label: "moves", kind: "text", title: "Rows i j k dx dy dz, separated by ; (indices start at 0).", placeholder: "1 0 0 0 0 0.1", required: true },
+      { key: "part", label: "part", kind: "text", title: "Move only the nodes of this SubModelPart.", placeholder: "whole mesh" },
+      { key: "onInversion", label: "if cells invert", kind: "enum", title: "Warn and apply, or refuse.", options: ["warn", "refuse"] },
+    ],
+  },
+  {
+    op: "deformRbf", title: "Point morph (RBF)", icon: "scale",
+    hint: "Radial-basis-function morphing: move control points or whole SubModelParts and hold others fixed; every other node follows smoothly (meshio++ 21.0.0).",
+    fields: [
+      { key: "movedParts", label: "moved parts", kind: "text", title: "Rows part dx dy dz, separated by ;.", placeholder: "Flap 0 0 0.05" },
+      { key: "fixedParts", label: "fixed parts", kind: "text", title: "SubModelParts held still.", placeholder: "Inlet Outlet" },
+      { key: "controls", label: "points", kind: "text", title: "Free control points as rows x y z dx dy dz, separated by ;.", placeholder: "none" },
+      { key: "kernel", label: "kernel", kind: "enum", title: "tps: global and smooth. wendland_c2: local, needs a radius.", options: ["tps", "wendland_c2"] },
+      { key: "radius", label: "radius", kind: "num", title: "Support radius of wendland_c2, in mesh units.", placeholder: "wendland only" },
+      { key: "onInversion", label: "if cells invert", kind: "enum", title: "Warn and apply, or refuse.", options: ["warn", "refuse"] },
+    ],
+  },
+  {
+    op: "geodesicVoronoi", title: "Geodesic regions", icon: "partition",
+    hint: "Splits a triangle surface into the regions closest to each seed node along the surface; writes GEODESIC_REGION and one SubModelPart per seed (meshio++ 21.0.0).",
+    fields: [
+      { key: "seeds", label: "seed nodes", kind: "text", title: "Two or more node ids.", placeholder: "1 250", required: true },
+      { key: "createParts", label: "make parts", kind: "bool", title: "Create a SubModelPart per region.", defaultOn: true },
+    ],
+  },
+  {
+    op: "fvmQuality", title: "FVM face quality", icon: "catFields",
+    hint: "Writes non-orthogonality, face skewness and neighbour volume ratio of every volume element as Elemental fields, to colour by in the Field panel.",
+    fields: [],
+  },
+  {
+    op: "denoiseSurface", title: "Denoise surface", icon: "smooth",
+    hint: "Removes scan noise from a triangle or quad surface while keeping sharp features (bilateral normal filtering, meshio++ 21.0.0). Connectivity, ids and fields are unchanged.",
+    fields: [
+      { key: "normalIterations", label: "normal passes", kind: "int", title: "Smoothing passes on the face normals.", placeholder: "5" },
+      { key: "vertexIterations", label: "vertex passes", kind: "int", title: "Passes that move the nodes to match the normals.", placeholder: "10" },
+      { key: "sigmaNormal", label: "feature sigma", kind: "num", title: "Larger values smooth across sharper edges.", placeholder: "0.35" },
+      { key: "fixBoundary", label: "fix boundary", kind: "bool", title: "Hold the open boundary in place.", defaultOn: true },
+    ],
+  },
+  {
+    op: "smoothField", title: "Smooth field", icon: "fieldCalc",
+    hint: "Mesh-aware smoothing of a Nodal scalar or vector field over a given length; the geometry is unchanged (meshio++ 21.0.0).",
+    fields: [
+      { key: "variable", label: "field", kind: "text", title: "Nodal field to smooth.", placeholder: "PRESSURE" },
+      { key: "length", label: "length", kind: "num", title: "Smoothing length in mesh units.", placeholder: "0.1" },
+      { key: "output", label: "into", kind: "text", title: "Result field name; blank writes <field>_SMOOTH.", placeholder: "<field>_SMOOTH" },
+    ],
+  },
+  {
+    op: "subdivideSurface", title: "Subdivide surface", icon: "refine",
+    hint: "Loop (triangles) or Catmull-Clark (polygons to quads) subdivision with sharp edges and boundaries kept (meshio++ 21.0.0). Surface meshes only; new node and cell ids are assigned.",
+    fields: [
+      { key: "scheme", label: "scheme", kind: "enum", title: "Loop needs triangles.", options: ["loop", "catmull_clark"] },
+      { key: "levels", label: "levels", kind: "int", title: "Subdivision levels.", placeholder: "1" },
+      { key: "creaseAngle", label: "crease angle", kind: "num", title: "Edges sharper than this angle (degrees) stay sharp.", placeholder: "off" },
+      { key: "preserveBoundary", label: "keep boundary", kind: "bool", title: "Keep the open boundary as is.", defaultOn: true },
+    ],
+  },
+  {
     op: "computeNormals", title: "Point normals", icon: "normals",
     hint: "Unit normals at the nodes of a surface (triangles or quads), as a Nodal vector field. They follow the cell winding, so a flipped element shows up as an inward normal.",
     fields: [
