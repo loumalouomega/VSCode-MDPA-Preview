@@ -46,6 +46,6 @@ Cuando una métrica tiene elementos en las bandas **Bad** / **Unacceptable**, su
 ## Métricas orientadas al solver (MCP)
 
 `mesh_quality` acepta una lista `metrics` que agrega jacobiano escalado, asimetría (skewness), alabeo (warpage), ahusamiento (taper), razón de radios (tetraedros lineales) y tamaño contra la mediana del bloque.
-El jacobiano escalado es el determinante de esquina más pequeño dividido por el producto de las longitudes de arista, normalizado para que un elemento ideal lea 1; un valor negativo significa un elemento invertido. En celdas lineales es igual al valor que informa meshio++ (y por tanto el control de calidad de CAD-Preview) para hexaedros, tetraedros, cuñas, pirámides y cuadriláteros. En celdas cuadráticas aquí se leen también los nodos intermedios, que meshio++ no lee.
-En celdas cuadráticas la tangente en cada esquina usa el nodo medio lateral, así que un elemento curvo con esquinas válidas y un nodo medio invertido lee negativo.
+El jacobiano escalado es el determinante de esquina más pequeño dividido por el producto de las longitudes de arista, normalizado para que un elemento ideal lea 1; un valor negativo significa un elemento invertido. En celdas lineales es igual al valor que informa meshio++ (y por tanto el control de calidad de CAD-Preview) para hexaedros, tetraedros, cuñas, pirámides y cuadriláteros.
+En celdas cuadráticas la tangente en cada esquina usa el nodo medio lateral, así que un elemento curvo con esquinas válidas y un nodo medio invertido lee negativo; meshio++ solo lee los nodos de esquina, así que CAD-Preview no detecta ese caso.
 Los umbrales son orientativos.
