@@ -129,12 +129,11 @@ Admission criterion: workflows that build on Tier 1/2 infrastructure — authori
 
 **State:** Blocked — CAD-Preview/KKSS · **Depends on:** CAD-Preview's quality gate consumer, or meshio++ · **MCP:** `mesh_quality` returns the metrics and accepts a metric list.
 
-**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
+**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. CAD-Preview's own gate (`checkMeshQuality` at `dacac82`, run on 2026-12-22) reports the same values as this extension for a unit cube and tetrahedron and for their inverted-corner versions, and fails both inverted ones. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
 
 **What remains:**
 
 - Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate.
-- Run the unit-cube and inverted-corner checks inside CAD-Preview.
 
 **Done when:** a quadratic cell with an inverted mid-side node fails in both extensions, and the same MDPA reports the same worst scaled Jacobian in both.
 
@@ -165,7 +164,7 @@ Externally blocked acceptance runs grouped by blocker so they can be executed in
 ### Blocked — CAD-Preview/KKSS
 
 - **1** — Cross-repo open → inspect → clip → edit → export workflow comparison across both extensions in dark/light/high-contrast themes at narrow viewports, plus KKSS's Electron embedded interaction regression (probe chart + Selection panel open together without overlapping Selection's Box control, resize preserving draft input and focus).
-- **63** — Shared canonical quality-metric module with drift check and identical worst-scaled-Jacobian parity test in CAD-Preview.
+- **63** — Corner tangents for quadratic cells in CAD-Preview's gate or in meshio++, so both report the same worst scaled Jacobian.
 - **74** — Failing token/recipe drift check inside KKSS's build, glyph parity, and glossary alignment (`Cut Plane`/`Clip`, `REAR`/`BACK`) across all three products.
 
 ### Blocked — browser/host
