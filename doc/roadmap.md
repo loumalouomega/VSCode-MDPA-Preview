@@ -70,7 +70,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **What remains:**
 
-- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. Then finish its export step, which that audit did not drive.
+- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. With a short-window sidebar scroll applied to a local clone, the same audit (open, File menu, clip, model export and mesh export, at three sizes and three theme classes) finds no unreachable control; the fix is not in CAD-Preview yet.
 - Run the same open → inspect → clip → edit → export audit in CAD-Preview and KKSS and compare the three; this extension's half passes `scripts/screenshots/check-ui-workflow.mjs` (three viewport sizes, three theme classes, every control reachable by pointer).
 - Verify the KKSS-side embedded interaction regression in KKSS's Electron shell: a probe chart and the Selection panel open together without overlapping Selection's Box control, with viewport resizing preserving draft input and keyboard focus.
 
