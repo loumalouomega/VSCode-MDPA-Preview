@@ -80,7 +80,7 @@ function tetModel(n, shuffled) {
   };
 }
 
-const MODULES = ["elementMetrics.js", "extractSkin.js", "geomKernels.js", "mdpaWasm.js", "mergeNodesHost.js", "meshGeometryHost.js", "meshNormalsHost.js", "planeCutHost.js", "refineMeshHost.js", "render/displayGeometry.js", "surfaceDefectsHost.js", "writers/mdpaWriter.js", "writers/meshWriter.js", "writers/surfaceTrianglesHost.js"];
+const MODULES = ["elementMetrics.js", "extractSkin.js", "geomKernels.js", "mdpaWasm.js", "mergeNodesHost.js", "meshGeometryHost.js", "meshNormalsHost.js", "planeCutHost.js", "refineMeshHost.js", "remeshFieldsHost.js", "streamlinesHost.js", "render/displayGeometry.js", "surfaceDefectsHost.js", "writers/mdpaWriter.js", "writers/meshWriter.js", "writers/surfaceTrianglesHost.js"];
 
 /** One build with its own copy of the compiled TypeScript that dispatches to it. */
 function load(dir, model) {
@@ -128,6 +128,9 @@ function load(dir, model) {
     iso: () => geom.isoKernel(wasm.WasmIsoExtractor).contour(model, model.fields[0], 3.9),
     normals: () => P("meshNormalsHost.js").computeMeshNormals(model),
     refine: () => P("refineMeshHost.js").refineModel(model, 1),
+    streamlines: () => P("streamlinesHost.js").traceStreamlines(model, { variable: "DISPLACEMENT", seeds: { kind: "points", points: Array.from({ length: 40 }, (_, i) => [mid * (0.3 + i * 0.03), mid, mid]) }, maxSteps: 200 }),
+    // The target is the same mesh grown by 0.4 %, so its boundary nodes lie just outside the source.
+    remeshFields: () => P("remeshFieldsHost.js").remapFieldsOntoRemesh({ ...model, fields: [], coords: model.coords.map((x) => mid + (x - mid) * 1.004) }, model),
     mergeNodes: () => P("mergeNodesHost.js").mergeNodes(model, 0.15),
   };
   return { cases, memoryMb: () => memory.buffer.byteLength / 2 ** 20 };
@@ -149,7 +152,7 @@ for (const name of Object.keys(builds.a.cases)) {
   for (let r = -1; r < rounds; r++) {
     for (const k of r % 2 ? ["b", "a"] : ["a", "b"]) {
       const t0 = performance.now();
-      const value = builds[k].cases[name]();
+      const value = await builds[k].cases[name]();
       const t = performance.now() - t0;
       if (r >= 0) ms[k].push(t); // round -1 pays for tier-up and memory growth
       else hash[k] = digest(value);

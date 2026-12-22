@@ -57,6 +57,7 @@ pub mod tensor_invariants;
 pub mod threshold_cells;
 pub mod transform_coords;
 pub mod transform_field;
+pub mod nearest;
 pub mod nodal_sampling;
 pub mod node_key;
 pub mod obj;
