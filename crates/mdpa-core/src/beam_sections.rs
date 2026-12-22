@@ -503,7 +503,7 @@ impl WasmBeamLocalAxes {
     pub fn new(
         node_count: u32,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         has_elemental_axis2: bool,
         elemental_ids: &[i32],
         elemental_values: &[f64],
@@ -514,7 +514,7 @@ impl WasmBeamLocalAxes {
         let n = (node_count as usize).min(node_ids.len());
         WasmBeamLocalAxes {
             node_index: NodeIndex::new(&node_ids[..n]),
-            coords: coords.to_vec(),
+            coords,
             ang_dense: Vec::new(),
             ang_sparse: FxHashMap::default(),
             elemental_axis2: axis2_map(has_elemental_axis2, elemental_ids, elemental_values),

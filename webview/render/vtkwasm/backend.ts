@@ -1103,6 +1103,8 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
     displayFilters: true,
     lightModes: true,
     gpuLabels: true,
+    gpuWarp: false,
+    gpuWarpReason: "not implemented for the VTK-wasm renderer; each step rebuilds the surface",
     volume: true,
     widgets: true,
   };

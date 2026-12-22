@@ -8,7 +8,7 @@
 //! Float arithmetic order is mirrored so the f64 crossing points round to
 //! the same f32 values the TS path produces.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::{FxHashMap, NodeIndex};
 
 #[derive(Debug, Clone)]
 pub struct BlockMeta {
@@ -370,11 +370,31 @@ pub struct IsoExtractor {
     pub result: Option<IsoResult>,
 }
 
+/// Scalar per node id: the field's own rows, then the virtual points this run
+/// created, whose ids count down from -1 in creation order.
+struct Scalars {
+    index: NodeIndex,
+    rows: Vec<f64>,
+    virtuals: Vec<f64>,
+}
+
+impl Scalars {
+    #[inline]
+    fn get(&self, id: i32) -> Option<f64> {
+        if id < 0 {
+            if let Some(&v) = self.virtuals.get(-(id as i64 + 1) as usize) {
+                return Some(v);
+            }
+        }
+        self.index.at(id).map(|i| self.rows[i])
+    }
+}
+
 struct Contour {
     iso: f64,
-    node_index: FxHashMap<i32, usize>,
+    node_index: NodeIndex,
     coords: Vec<f32>,
-    scalar: FxHashMap<i32, f64>,
+    scalar: Scalars,
     virtual_ids: FxHashMap<Vec<i32>, i32>,
     virtual_coords: FxHashMap<i32, [f64; 3]>,
     points: Vec<f64>,
@@ -388,7 +408,7 @@ impl Contour {
         if node_id < 0 {
             return self.virtual_coords.get(&node_id).copied();
         }
-        let idx = *self.node_index.get(&node_id)?;
+        let idx = self.node_index.at(node_id)?;
         let o = idx * 3;
         Some([
             self.coords[o] as f64,
@@ -403,8 +423,8 @@ impl Contour {
         if let Some(&idx) = self.edge_point.get(&(lo, hi)) {
             return Some(idx);
         }
-        let s_lo = *self.scalar.get(&lo)?;
-        let s_hi = *self.scalar.get(&hi)?;
+        let s_lo = self.scalar.get(lo)?;
+        let s_hi = self.scalar.get(hi)?;
         let c_lo = self.coord_of(lo)?;
         let c_hi = self.coord_of(hi)?;
         let denom = s_hi - s_lo;
@@ -437,8 +457,8 @@ impl Contour {
                     let mut s = 0.0f64;
                     let mut c = [0.0f64; 3];
                     for (i, &node) in nodes.iter().enumerate() {
-                        let (Some(&sv), Some(cv)) =
-                            (self.scalar.get(&node), self.coord_of(node))
+                        let (Some(sv), Some(cv)) =
+                            (self.scalar.get(node), self.coord_of(node))
                         else {
                             return false;
                         };
@@ -450,7 +470,7 @@ impl Contour {
                     let id = -(self.virtual_ids.len() as i32 + 1);
                     self.virtual_ids.insert(key, id);
                     self.virtual_coords.insert(id, c);
-                    self.scalar.insert(id, s);
+                    self.scalar.virtuals.push(s);
                     id
                 }
             };
@@ -463,7 +483,7 @@ impl Contour {
         let mut below: Vec<i32> = Vec::with_capacity(4);
         let mut above: Vec<i32> = Vec::with_capacity(4);
         for n in tet_nodes {
-            let s = self.scalar.get(&n).copied().unwrap_or(f64::INFINITY);
+            let s = self.scalar.get(n).unwrap_or(f64::INFINITY);
             if s < self.iso {
                 below.push(n);
             } else {
@@ -509,7 +529,7 @@ impl Contour {
         let mut below: Vec<i32> = Vec::with_capacity(3);
         let mut above: Vec<i32> = Vec::with_capacity(3);
         for n in tri_nodes {
-            let s = self.scalar.get(&n).copied().unwrap_or(f64::INFINITY);
+            let s = self.scalar.get(n).unwrap_or(f64::INFINITY);
             if s < self.iso {
                 below.push(n);
             } else {
@@ -536,7 +556,7 @@ impl Contour {
         let mut corner: Vec<i32> = Vec::with_capacity(corners);
         for k in 0..corners {
             let nid = *conn.get(base + k)?;
-            if !self.scalar.contains_key(&nid) {
+            if self.scalar.get(nid).is_none() {
                 return None;
             }
             corner.push(nid);
@@ -550,12 +570,9 @@ impl IsoExtractor {
         if self.result.is_some() {
             return;
         }
-        let mut node_index: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            node_index.insert(*id, i);
-        }
-        let mut scalar: FxHashMap<i32, f64> = FxHashMap::default();
-        for (i, id) in self.field_ids.iter().enumerate() {
+        let node_index = NodeIndex::new(&self.node_ids);
+        let mut rows: Vec<f64> = Vec::with_capacity(self.field_ids.len());
+        for i in 0..self.field_ids.len() {
             let v = if self.components == 1 {
                 self.field_values[i]
             } else {
@@ -566,8 +583,9 @@ impl IsoExtractor {
                 }
                 sum.sqrt()
             };
-            scalar.insert(*id, v);
+            rows.push(v);
         }
+        let scalar = Scalars { index: NodeIndex::new(&self.field_ids), rows, virtuals: Vec::new() };
         let mut contour = Contour {
             iso: self.iso_value,
             node_index,

@@ -12,6 +12,8 @@
  * Pure module: no vscode/DOM/vtk imports (node:zlib only).
  */
 
+import { float64Buffer } from "./growBuffer";
+import { loadMdpaWasm, wasmOrFallback } from "./mdpaWasm";
 import * as zlib from "node:zlib";
 import { MdpaDiagnostic } from "./types";
 import { binaryType, BinaryType } from "./binaryTypes";
@@ -355,6 +357,81 @@ function inflateBlocks(
   return result;
 }
 
+const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
+/** Powers of ten a double holds exactly. */
+const EXACT_POW10 = Array.from({ length: 23 }, (_, i) => Number(`1e${i}`));
+
+/** Below this the call into WASM costs more than it saves. */
+const WASM_ASCII_MIN_BYTES = 4096;
+
+/** Decodes an ASCII `<DataArray>` body; the Rust kernel when it is there and can. */
+export function parseAsciiNumbers(buf: Buffer): Float64Array {
+  const kernel = buf.length >= WASM_ASCII_MIN_BYTES ? loadMdpaWasm()?.parseAsciiNumbers : undefined;
+  if (!kernel) return parseAsciiNumbersTs(buf);
+  return wasmOrFallback(
+    () => kernel(buf) ?? parseAsciiNumbersTs(buf),
+    () => parseAsciiNumbersTs(buf)
+  );
+}
+
+/**
+ * `text.split(/\s+/).map(Number)` without the NaNs, read from the bytes.
+ *
+ * A token of up to 15 significant digits scaled by at most 10^22 is one correctly
+ * rounded operation on two exact doubles, so it equals `Number(token)`; every
+ * other token (more digits, `Infinity`, `0x10`, garbage) goes through `Number`.
+ */
+export function parseAsciiNumbersTs(buf: Buffer): Float64Array {
+  const n = buf.length;
+  // Latin-1 characters that `\s` matches.
+  const isSpace = (c: number): boolean => c === 32 || (c >= 9 && c <= 13) || c === 0xa0;
+  const out = float64Buffer(Math.max(16, n >> 3));
+  let i = 0;
+  for (;;) {
+    while (i < n && isSpace(buf[i])) i++;
+    if (i >= n) break;
+    const start = i;
+    let c = buf[i];
+    const negative = c === 45;
+    if (negative || c === 43) c = buf[++i];
+    let mantissa = 0;
+    let digits = 0; // significant ones, plus the zeros between and after them
+    let seen = 0;
+    let scale = 0;
+    for (; i < n && (c = buf[i]) >= 48 && c <= 57; i++, seen++) {
+      mantissa = mantissa * 10 + (c - 48);
+      if (mantissa > 0) digits++;
+    }
+    if (c === 46 && i < n) {
+      for (i++; i < n && (c = buf[i]) >= 48 && c <= 57; i++, seen++) {
+        mantissa = mantissa * 10 + (c - 48);
+        if (mantissa > 0) digits++;
+        scale--;
+      }
+    }
+    if (seen > 0 && i < n && (c === 101 || c === 69)) {
+      let e = 0;
+      let expDigits = 0;
+      c = buf[++i];
+      const negativeExp = c === 45;
+      if (negativeExp || c === 43) i++;
+      for (; i < n && (c = buf[i]) >= 48 && c <= 57; i++, expDigits++) e = e * 10 + (c - 48);
+      scale += negativeExp ? -e : e;
+      if (expDigits === 0) seen = 0;
+    }
+    if (seen > 0 && digits <= 15 && scale >= -22 && scale <= 22 && (i >= n || isSpace(buf[i]))) {
+      const v = scale < 0 ? mantissa / EXACT_POW10[-scale] : mantissa * EXACT_POW10[scale];
+      out.push(negative ? -v : v);
+      continue;
+    }
+    while (i < n && !isSpace(buf[i])) i++;
+    const v = Number(buf.toString("latin1", start, i));
+    if (!isNaN(v)) out.push(v);
+  }
+  return out.toArray();
+}
+
 /** Converts a raw payload buffer into Float64 values of the declared dtype. */
 function valuesFromPayload(
   payload: Buffer,
@@ -363,6 +440,8 @@ function valuesFromPayload(
   diagnostics: MdpaDiagnostic[]
 ): Float64Array {
   const count = Math.floor(payload.length / dtype.size);
+  const direct = littleEndian && HOST_LITTLE_ENDIAN ? dtype.littleEndian?.(payload, count) : undefined;
+  if (direct) return direct;
   const view = new DataView(payload.buffer, payload.byteOffset, payload.length);
   const out = new Float64Array(count);
   let overflow = false;
@@ -405,15 +484,7 @@ export function decodeDataArray(
   const name = el.attrs.Name ?? "";
 
   if (format === "ascii") {
-    const text = file.head.subarray(el.textStart, el.textEnd).toString("latin1");
-    const parts = text.split(/\s+/);
-    const vals: number[] = [];
-    for (const p of parts) {
-      if (!p) continue;
-      const v = Number(p);
-      if (!isNaN(v)) vals.push(v);
-    }
-    return Float64Array.from(vals);
+    return parseAsciiNumbers(file.head.subarray(el.textStart, el.textEnd));
   }
 
   if (format === "binary") {

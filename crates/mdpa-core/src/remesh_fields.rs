@@ -4,9 +4,11 @@
 //! mirroring `remapFieldsOntoRemesh` in `src/parser/remeshFields.ts`
 //! (roadmap item 87 follow-up).
 
-use crate::cell_locator::{js_max, js_min, tet_weights, tri_weights};
+use crate::cell_locator::{Buckets, js_max, js_min, tet_weights, tri_weights};
 use crate::fxhash::{FxHashMap, NodeIndex};
+use crate::nearest::NearestPoint;
 use serde_json::json;
+use std::cell::OnceCell;
 use wasm_bindgen::prelude::*;
 
 type V3 = [f64; 3];
@@ -110,8 +112,13 @@ struct RLocator {
     nx: i64,
     ny: i64,
     nz: i64,
-    buckets: FxHashMap<i64, Vec<u32>>,
+    buckets: Buckets,
     diag: f64,
+    /// Every simplex is a tetrahedron, so one that contains a point also lies next to it.
+    /// (A triangle "contains" any point that projects into it, however far off.)
+    all_tets: bool,
+    /// Simplex centroids, built the first time a point turns out to lie in no simplex.
+    nearest: OnceCell<NearestPoint>,
 }
 
 impl RLocator {
@@ -150,31 +157,8 @@ impl RLocator {
         let nx = js_max(1.0, (ext[0] / h).ceil()) as i64;
         let ny = js_max(1.0, (ext[1] / h).ceil()) as i64;
         let nz = js_max(1.0, (ext[2] / h).ceil()) as i64;
-        let mut buckets: FxHashMap<i64, Vec<u32>> =
-            FxHashMap::with_capacity_and_hasher(simplices.len(), Default::default());
-        for (si, s) in simplices.iter().enumerate() {
-            let lo = [
-                js_max(0.0, ((s.min[0] - bmin[0]) / h).floor()) as i64,
-                js_max(0.0, ((s.min[1] - bmin[1]) / h).floor()) as i64,
-                js_max(0.0, ((s.min[2] - bmin[2]) / h).floor()) as i64,
-            ];
-            let hi = [
-                js_min((nx - 1) as f64, ((s.max[0] - bmin[0]) / h).floor()) as i64,
-                js_min((ny - 1) as f64, ((s.max[1] - bmin[1]) / h).floor()) as i64,
-                js_min((nz - 1) as f64, ((s.max[2] - bmin[2]) / h).floor()) as i64,
-            ];
-            if lo[0] > hi[0] || lo[1] > hi[1] || lo[2] > hi[2] {
-                continue;
-            }
-            for ix in lo[0]..=hi[0] {
-                for iy in lo[1]..=hi[1] {
-                    for iz in lo[2]..=hi[2] {
-                        let k = (ix * ny + iy) * nz + iz;
-                        buckets.entry(k).or_default().push(si as u32);
-                    }
-                }
-            }
-        }
+        let boxes = simplices.iter().map(|s| (&s.min, &s.max));
+        let buckets = Buckets::build(boxes, simplices.len(), bmin, h, [nx, ny, nz]);
         Some(RLocator {
             cell: h,
             min: bmin,
@@ -183,6 +167,8 @@ impl RLocator {
             nz,
             buckets,
             diag,
+            all_tets: simplices.iter().all(|s| s.len == 4),
+            nearest: OnceCell::new(),
         })
     }
 
@@ -203,7 +189,40 @@ impl RLocator {
             return None;
         }
         let key = (ix_f as i64 * self.ny + iy_f as i64) * self.nz + iz_f as i64;
-        self.buckets.get(&key).map(|v| v.as_slice())
+        self.buckets.get(key)
+    }
+
+    /// The simplices that can hold `p`, ascending, when its own grid cell has none:
+    /// the neighbouring cells', since containment tolerates only a tiny overshoot.
+    /// `None` = that shortcut is not valid here, so every simplex must be tried.
+    fn neighbourhood(&self, p: V3, tolerance: f64) -> Option<Vec<u32>> {
+        if !self.all_tets || !(tolerance < self.cell) || !p.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        let dims = [self.nx, self.ny, self.nz];
+        let mut c = [0i64; 3];
+        for a in 0..3 {
+            c[a] = ((p[a] - self.min[a]) / self.cell).floor().clamp(0.0, (dims[a] - 1) as f64) as i64;
+        }
+        let mut out = Vec::new();
+        for ix in (c[0] - 1).max(0)..=(c[0] + 1).min(self.nx - 1) {
+            for iy in (c[1] - 1).max(0)..=(c[1] + 1).min(self.ny - 1) {
+                for iz in (c[2] - 1).max(0)..=(c[2] + 1).min(self.nz - 1) {
+                    if let Some(b) = self.buckets.get((ix * self.ny + iy) * self.nz + iz) {
+                        out.extend_from_slice(b);
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        Some(out)
+    }
+
+    fn nearest(&self, simplices: &[RSimplex], p: V3) -> Option<usize> {
+        self.nearest
+            .get_or_init(|| NearestPoint::build(simplices.iter().map(centroid_of).collect()))
+            .find(p)
     }
 }
 
@@ -262,7 +281,12 @@ struct VolumeHit {
 
 fn locate_volume(loc: &RLocator, simplices: &[RSimplex], p: V3, snap2: f64) -> Option<VolumeHit> {
     let n = simplices.len();
-    let bucket = loc.candidate_bucket(p);
+    let around;
+    let mut bucket = loc.candidate_bucket(p);
+    if bucket.is_none() {
+        around = loc.neighbourhood(p, snap2.sqrt());
+        bucket = around.as_deref();
+    }
     let cand_len = bucket.map_or(n, |b| b.len());
     for idx in 0..cand_len {
         let si = match bucket {
@@ -303,19 +327,8 @@ fn locate_volume(loc: &RLocator, simplices: &[RSimplex], p: V3, snap2: f64) -> O
             });
         }
     }
-    let mut best = -1i32;
-    let mut best_d = f64::INFINITY;
-    for (si, s) in simplices.iter().enumerate() {
-        let d2 = dist2(p, centroid_of(s));
-        if d2 < best_d {
-            best_d = d2;
-            best = si as i32;
-        }
-    }
-    if best < 0 {
-        return None;
-    }
-    let s = &simplices[best as usize];
+    let best = loc.nearest(simplices, p)?;
+    let s = &simplices[best];
     let mut raw = [0.0f64; 4];
     if let Some((w, _)) = contains_simplex(s, p) {
         raw = w;
@@ -407,20 +420,9 @@ fn locate_surface(
             });
         }
     }
-    let mut best = -1i32;
-    let mut best_d = f64::INFINITY;
-    for (si, s) in simplices.iter().enumerate() {
-        let d2 = dist2(p, centroid_of(s));
-        if d2 < best_d {
-            best_d = d2;
-            best = si as i32;
-        }
-    }
-    if best < 0 {
-        return None;
-    }
+    let best = loc.nearest(simplices, p)?;
     Some(SurfaceHit {
-        cell: simplices[best as usize].cell,
+        cell: simplices[best].cell,
         nearest: true,
     })
 }
@@ -630,6 +632,7 @@ impl WasmRemeshFields {
                     let comps = f.components;
                     let mut ids: Vec<i32> = Vec::new();
                     let mut values: Vec<f64> = Vec::new();
+                    let mut covered_nearest: Option<NearestPoint> = None;
                     for t in target_cells {
                         let mut ci: i32 = -1;
                         let mut nearest = false;
@@ -659,22 +662,15 @@ impl WasmRemeshFields {
                         };
                         let has_ref = ci >= 0 && src.map_or(false, |s| s.has(ref_id));
                         if !has_ref {
-                            let mut best = -1i32;
-                            let mut best_d = f64::INFINITY;
-                            for &cj in covered.iter() {
-                                let d2 = dist2(
-                                    t.centroid,
-                                    self.source_cells[cj as usize].centroid,
-                                );
-                                if d2 < best_d {
-                                    best_d = d2;
-                                    best = cj as i32;
-                                }
-                            }
-                            if best < 0 {
+                            let index = covered_nearest.get_or_insert_with(|| {
+                                NearestPoint::build(
+                                    covered.iter().map(|&cj| self.source_cells[cj as usize].centroid).collect(),
+                                )
+                            });
+                            let Some(at) = index.find(t.centroid) else {
                                 continue;
-                            }
-                            ref_id = self.source_cells[best as usize].entity_id;
+                            };
+                            ref_id = self.source_cells[covered[at] as usize].entity_id;
                             nearest = true;
                         }
                         if nearest {
@@ -902,14 +898,14 @@ impl WasmRemeshFields {
         variable: &str,
         components: usize,
         ids: &[i32],
-        values: &[f64],
+        values: Vec<f64>,
     ) {
         let key = format!("{}:{}", kind, variable);
         self.value_maps.insert(
             key.clone(),
             Lookup {
                 index: NodeIndex::new(ids),
-                values: values.to_vec(),
+                values,
                 components,
             },
         );

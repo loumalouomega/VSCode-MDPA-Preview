@@ -14,6 +14,8 @@ import { resolveKratosInstall } from "./problemtype/kratosEnv";
 import { configureMmg } from "./parser/remesh";
 import { configureMmgRunner, configureOracleRunner } from "./parser/operations";
 import { configureDerivedRunner } from "./parser/derivedRunner";
+import { configureStreamlineRunner } from "./parser/streamlinesHost";
+import { traceStreamlinesPooled } from "./streamlinePool";
 import { runDerivedInWorker } from "./derivedWorkerClient";
 import { runMmgInWorker } from "./mmgWorkerClient";
 import { runOracleInWorker } from "./oracleOpWorkerClient";
@@ -61,6 +63,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // (curve or KaHIP) are synchronous wasm too; dist/derivedWorker.js makes their
   // notification Cancel terminate the thread.
   configureDerivedRunner(runDerivedInWorker);
+  // A streamline export traces here; many seeds go to extra threads.
+  configureStreamlineRunner(traceStreamlinesPooled);
   // meshio++ exports (Save As / Export / SubModelPart / skin / derived meshes)
   // are one synchronous wasm write; run them in dist/meshioWriteWorker.js so a
   // large export does not freeze the host and can be cancelled.

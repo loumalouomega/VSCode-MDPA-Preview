@@ -91,10 +91,10 @@ pub struct WasmMergeMesh {
 #[wasm_bindgen]
 impl WasmMergeMesh {
     #[wasm_bindgen(constructor)]
-    pub fn new(base_node_ids: &[i32], base_coords: &[f32]) -> WasmMergeMesh {
+    pub fn new(base_node_ids: &[i32], base_coords: Vec<f32>) -> WasmMergeMesh {
         WasmMergeMesh {
             node_ids: base_node_ids.to_vec(),
-            coords: base_coords.to_vec(),
+            coords: base_coords,
             node_max: max_id(base_node_ids),
             kind_max: [0; 3],
             source_node_offset: 0,
@@ -135,15 +135,15 @@ impl WasmMergeMesh {
     #[wasm_bindgen(js_name = addBaseField)]
     pub fn add_base_field(
         &mut self,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(MergeField {
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 

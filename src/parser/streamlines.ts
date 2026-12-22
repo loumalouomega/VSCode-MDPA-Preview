@@ -335,7 +335,7 @@ export function velocityFieldNames(model: MdpaModel): string[] {
   return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3)).map((f) => f.variable);
 }
 
-const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+export const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Status = "ok" | "outside" | "missing";
 
@@ -374,7 +374,7 @@ export interface StreamlineKernel {
   createTracer(model: MdpaModel, input: StreamlineKernelInput): StreamlineTracer;
 }
 
-interface PreparedStreamlineTrace {
+export interface PreparedStreamlineTrace {
   field: FieldData;
   seeds: Vec3[];
   maxLength: number;
@@ -384,7 +384,7 @@ interface PreparedStreamlineTrace {
   direction: "forward" | "backward" | "both";
 }
 
-function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): PreparedStreamlineTrace {
+export function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): PreparedStreamlineTrace {
   const field = requireVelocityField(model, params.variable);
   const maxSteps = params.maxSteps ?? STREAM_DEFAULT_MAX_STEPS;
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > STREAM_MAX_STEPS_LIMIT) {
@@ -419,7 +419,7 @@ function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): Pre
   return { field, seeds, maxLength, maxSteps, stepFraction, speedTolerance, direction };
 }
 
-function initialStreamlineResult(params: StreamlineParams, prepared: PreparedStreamlineTrace): StreamlineResult {
+export function initialStreamlineResult(params: StreamlineParams, prepared: PreparedStreamlineTrace): StreamlineResult {
   return {
     variable: params.variable,
     components: prepared.field.components,
@@ -436,13 +436,48 @@ function initialStreamlineResult(params: StreamlineParams, prepared: PreparedStr
   };
 }
 
+/** The traversals of each seed, in the order their lines are reported. */
+export function traceSigns(prepared: PreparedStreamlineTrace): (1 | -1)[] {
+  return prepared.direction === "forward" ? [1] : prepared.direction === "backward" ? [-1] : [1, -1];
+}
+
+/** Appends one kernel trace to the result: a line, or a rejected seed. */
+export function recordTrace(result: StreamlineResult, seedIndex: number, seed: Vec3, sign: 1 | -1, out: StreamlineKernelResult): void {
+  const termination = out.termination;
+  if (!out.line) {
+    result.rejected.push({ seedIndex, direction: sign, point: seed, termination });
+    return;
+  }
+  result.lines.push({
+    seedIndex,
+    direction: sign,
+    termination,
+    points: out.line.points,
+    speed: out.line.speed,
+    velocity: out.line.velocity,
+    arclength: out.line.arclength,
+  });
+  result.terminationCounts[termination] = (result.terminationCounts[termination] ?? 0) + 1;
+}
+
+/** The tracer of one prepared trace; the caller frees it. */
+export function createPreparedTracer(model: MdpaModel, prepared: PreparedStreamlineTrace, kernel: StreamlineKernel): StreamlineTracer {
+  return kernel.createTracer(model, {
+    field: { components: prepared.field.components, ids: prepared.field.ids, values: prepared.field.values },
+    maxSteps: prepared.maxSteps,
+    maxLength: prepared.maxLength,
+    stepFraction: prepared.stepFraction,
+    speedTolerance: prepared.speedTolerance,
+  });
+}
+
 async function runStreamlineLoop(
   result: StreamlineResult,
   prepared: PreparedStreamlineTrace,
   trace: (seedIndex: number, seed: Vec3, sign: 1 | -1) => void,
   opts: StreamlineOptions
 ): Promise<void> {
-  const signs: (1 | -1)[] = prepared.direction === "forward" ? [1] : prepared.direction === "backward" ? [-1] : [1, -1];
+  const signs = traceSigns(prepared);
   let vertices = 0;
   let lastYield = Date.now();
   for (let i = 0; i < result.seeds.length; i++) {
@@ -621,40 +656,13 @@ export async function traceStreamlinesWithKernel(
   kernel: StreamlineKernel
 ): Promise<StreamlineResult> {
   const prepared = prepareStreamlineTrace(model, params);
-  const tracer = kernel.createTracer(model, {
-    field: {
-      components: prepared.field.components,
-      ids: prepared.field.ids,
-      values: prepared.field.values,
-    },
-    maxSteps: prepared.maxSteps,
-    maxLength: prepared.maxLength,
-    stepFraction: prepared.stepFraction,
-    speedTolerance: prepared.speedTolerance,
-  });
+  const tracer = createPreparedTracer(model, prepared, kernel);
   try {
     const result = initialStreamlineResult(params, prepared);
     await runStreamlineLoop(
       result,
       prepared,
-      (seedIndex, seed, sign) => {
-        const out = tracer.traceSeed(sign, seed);
-        const termination = out.termination;
-        if (out.line) {
-          result.lines.push({
-            seedIndex,
-            direction: sign,
-            termination,
-            points: out.line.points,
-            speed: out.line.speed,
-            velocity: out.line.velocity,
-            arclength: out.line.arclength,
-          });
-          result.terminationCounts[termination] = (result.terminationCounts[termination] ?? 0) + 1;
-        } else {
-          result.rejected.push({ seedIndex, direction: sign, point: seed, termination });
-        }
-      },
+      (seedIndex, seed, sign) => recordTrace(result, seedIndex, seed, sign, tracer.traceSeed(sign, seed)),
       opts
     );
     return result;

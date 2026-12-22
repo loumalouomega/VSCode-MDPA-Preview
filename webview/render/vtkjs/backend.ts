@@ -16,6 +16,7 @@ import "@kitware/vtk.js/Rendering/OpenGL/Glyph3DMapper";
 import "@kitware/vtk.js/Rendering/OpenGL/SphereMapper";
 import "@kitware/vtk.js/Rendering/OpenGL/StickMapper";
 import vtkGenericRenderWindow from "@kitware/vtk.js/Rendering/Misc/GenericRenderWindow";
+import macro from "@kitware/vtk.js/macros";
 import vtkActor from "@kitware/vtk.js/Rendering/Core/Actor";
 import type { TileRect } from "../../../src/parser/render/labelLayout";
 import type { LightPlacement } from "../../../src/parser/render/lightMode";
@@ -254,8 +255,32 @@ function glyphSource(set: GlyphSet): any {
   }
 }
 
+/**
+ * An actor whose bounds grow by the current shader deformation, so the camera's
+ * near and far planes never cut a shape the buffers know nothing about.
+ */
+function newWarpableActor(reach: () => number): any {
+  return macro.newInstance((publicAPI: any, model: any, initial: object) => {
+    vtkActor.extend(publicAPI, model, initial);
+    const base = publicAPI.getBounds;
+    publicAPI.getBounds = () => {
+      const b = base();
+      const r = reach();
+      return !b || r === 0 ? b : [b[0] - r, b[1] + r, b[2] - r, b[3] + r, b[4] - r, b[5] + r];
+    };
+  }, "vtkActor")();
+}
+
+/** `vertexMC` becomes the displaced position for everything vtk.js generates after its declaration. */
+const WARP_VERTEX_SHADER = `attribute vec4 vertexMC;
+attribute vec3 warpMC;
+uniform vec3 warpScale;
+vec4 warpedVertexMC() { return vec4(vertexMC.xyz + warpMC * warpScale, vertexMC.w); }
+#define vertexMC warpedVertexMC()`;
+
 class VtkJsProp implements RProp {
-  readonly actor: any = vtkActor.newInstance();
+  private warp: { scale: number; largest: number } | undefined;
+  readonly actor: any = newWarpableActor(() => (this.warp ? Math.abs(this.warp.scale) * this.warp.largest : 0));
   mapper: any;
   geometry: VtkJsGeometry | undefined;
   private coloring: ScalarColoring | undefined;
@@ -396,6 +421,42 @@ class VtkJsProp implements RProp {
       m.setResolveCoincidentTopologyToPolygonOffset();
       m.setRelativeCoincidentTopologyLineOffsetParameters(o.line[0], o.line[1]);
     }
+  }
+
+  setWarp(displacements: Float32Array): boolean {
+    const input = this.mapper?.getInputData?.();
+    if (this.geometry?.kind !== "mesh" || !input || displacements.length !== input.getPoints().getNumberOfPoints() * 3) return false;
+    let largest = 0;
+    for (let i = 0; i < displacements.length; i += 3) {
+      largest = Math.max(largest, Math.hypot(displacements[i], displacements[i + 1], displacements[i + 2]));
+    }
+    const warp = { scale: 0, largest };
+    this.warp = warp;
+    input.getPointData().addArray(vtkDataArray.newInstance({ name: "warp", numberOfComponents: 3, values: displacements }));
+    this.mapper.setCustomShaderAttributes(["warp"]);
+    const props = this.mapper.getViewSpecificProperties();
+    props.OpenGL = {
+      ShaderReplacements: [
+        { shaderType: "Vertex", originalValue: "attribute vec4 vertexMC;", replaceFirst: true, replacementValue: WARP_VERTEX_SHADER, replaceAll: false },
+      ],
+    };
+    props.ShadersCallbacks = [{
+      userData: undefined,
+      callback: (_: unknown, cellBO: any) => {
+        const program = cellBO.getProgram();
+        if (!program.isUniformUsed("warpScale")) return;
+        // Far-from-origin meshes are stored shifted and scaled; displacements only need the scale.
+        const vbo = cellBO.getCABO();
+        const k = vbo.getCoordShiftAndScaleEnabled() ? vbo.getCoordScale() : [1, 1, 1];
+        program.setUniform3f("warpScale", warp.scale * k[0], warp.scale * k[1], warp.scale * k[2]);
+      },
+    }];
+    this.mapper.modified();
+    return true;
+  }
+
+  setWarpScale(scale: number): void {
+    if (this.warp) this.warp.scale = scale;
   }
 
   getBounds(): Bounds6 | undefined {
@@ -630,7 +691,7 @@ export function createVtkJsBackend(opts: VtkJsBackendOptions): RenderBackend {
 
   const cellPicker = vtkCellPicker.newInstance();
   let hardwareSelector: any;
-  const caps: BackendCaps = { syncRender: true, sphereImpostors: true, stickImpostors: true, hardwareSelection: true, displayFilters: true, lightModes: true, gpuLabels: true, widgets: true, volume: true };
+  const caps: BackendCaps = { syncRender: true, sphereImpostors: true, stickImpostors: true, hardwareSelection: true, displayFilters: true, lightModes: true, gpuLabels: true, gpuWarp: true, widgets: true, volume: true };
 
   return {
     kind: "vtkjs",

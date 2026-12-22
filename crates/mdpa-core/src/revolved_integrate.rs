@@ -401,10 +401,10 @@ impl WasmRevolvedIntegrate {
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, index: usize, element_ids: &[i32], condition_ids: &[i32]) {
+    pub fn add_part(&mut self, index: usize, element_ids: Vec<i32>, condition_ids: Vec<i32>) {
         if let Some(p) = self.parts.get_mut(index) {
-            p.elements = element_ids.to_vec();
-            p.conditions = condition_ids.to_vec();
+            p.elements = element_ids;
+            p.conditions = condition_ids;
         }
     }
 
@@ -414,15 +414,15 @@ impl WasmRevolvedIntegrate {
         kind: u32,
         variable: &str,
         components: u32,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
     ) {
         self.fields.push(FieldRec {
             kind: kind.min(2) as u8,
             variable: variable.to_string(),
             components: components as usize,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
         });
     }
 

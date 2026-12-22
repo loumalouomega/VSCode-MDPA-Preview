@@ -9,7 +9,8 @@
 //! Curved (quadratic tessellation) display stays in TS — the dispatcher
 //! only routes non-curved builds here.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::{FxHashMap, NodeIndex};
+use crate::node_key::{facet_key, NodeKeyTable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Category {
@@ -339,7 +340,8 @@ pub struct DisplayBuilder {
 }
 
 struct FaceEntry {
-    ids: Vec<i32>,
+    ids: [i32; 4],
+    len: u8,
     count: u32,
     owner_cell: usize,
     /// Full quadratic face node ids (`faceFull` in TS), when captured.
@@ -347,8 +349,9 @@ struct FaceEntry {
 }
 
 struct State {
-    index_of: FxHashMap<i32, usize>,
-    local_index: FxHashMap<i32, u32>,
+    index_of: NodeIndex,
+    /// Node position -> local point, `u32::MAX` until emitted.
+    local_index: Vec<u32>,
     points: Vec<f32>,
     local_scalars: Vec<f64>,
     local_global_ids: Vec<i32>,
@@ -362,7 +365,8 @@ struct State {
     line_entities: Vec<i32>,
     poly_entities: Vec<i32>,
     faces: Vec<FaceEntry>,
-    face_at: FxHashMap<(u8, [u32; 4]), usize>,
+    /// Position = index into `faces`.
+    face_at: NodeKeyTable,
     curved_index: FxHashMap<Vec<(i32, i64)>, u32>,
 }
 
@@ -371,16 +375,13 @@ impl DisplayBuilder {
         if self.result.is_some() {
             return;
         }
-        let mut index_of: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            index_of.insert(*id, i);
-        }
+        let index_of = NodeIndex::new(&self.node_ids);
         let want_pick = self.want_pick_maps;
         let has_point = self.has_point_scalars;
         let has_cell = self.has_cell_scalars;
         let mut st = State {
             index_of,
-            local_index: FxHashMap::default(),
+            local_index: vec![u32::MAX; self.node_ids.len()],
             points: Vec::new(),
             local_scalars: Vec::new(),
             local_global_ids: Vec::new(),
@@ -394,12 +395,13 @@ impl DisplayBuilder {
             line_entities: Vec::new(),
             poly_entities: Vec::new(),
             faces: Vec::new(),
-            face_at: FxHashMap::default(),
+            face_at: NodeKeyTable::default(),
             curved_index: FxHashMap::default(),
         };
 
         let n_cells = self.cell_types.len();
         let mut base = 0usize;
+        let mut corners: Vec<i32> = Vec::with_capacity(8);
         for ci in 0..n_cells {
             let raw_type = self.cell_types[ci];
             let cell_type: Option<u32> = if raw_type < 0 { None } else { Some(raw_type as u32) };
@@ -426,11 +428,11 @@ impl DisplayBuilder {
             }
 
             let corner_count = t.corners.min(count);
-            let mut corners: Vec<i32> = Vec::with_capacity(corner_count);
+            corners.clear();
             let mut has_all = true;
             for k in 0..corner_count {
                 corners.push(node_ids[k]);
-                if !st.index_of.contains_key(&node_ids[k]) {
+                if !st.index_of.contains(node_ids[k]) {
                     has_all = false;
                     break;
                 }
@@ -457,7 +459,7 @@ impl DisplayBuilder {
                         if cell_type == Some(21) && count >= 3 {
                             let full = &node_ids[..3];
                             if let Some(patch) = tessellate_edge(full, level) {
-                                if full.iter().all(|id| st.index_of.contains_key(id))
+                                if full.iter().all(|id| st.index_of.contains(*id))
                                     && self.emit_patch(&mut st, &patch, true, ci)
                                 {
                                     continue;
@@ -484,7 +486,7 @@ impl DisplayBuilder {
                         let need = cell_type.map(curved_surface_nodes).unwrap_or(0);
                         if need > 0 && count >= need {
                             let full = &node_ids[..need];
-                            if full.iter().all(|id| st.index_of.contains_key(id)) {
+                            if full.iter().all(|id| st.index_of.contains(*id)) {
                                 if let Some(patch) = tessellate_face(full, level) {
                                     if self.emit_patch(&mut st, &patch, false, ci) {
                                         continue;
@@ -517,25 +519,21 @@ impl DisplayBuilder {
                         None
                     };
                     for (f, face) in t.faces.iter().enumerate() {
-                        let ids: Vec<i32> = face.iter().map(|&fi| corners[fi as usize]).collect();
-                        let mut sorted = ids.clone();
-                        sorted.sort_unstable();
-                        let mut packed = [0u32; 4];
-                        for (i, id) in sorted.iter().enumerate() {
-                            packed[i] = *id as u32;
+                        let mut ids = [0i32; 4];
+                        for (id, &fi) in ids.iter_mut().zip(face.iter()) {
+                            *id = corners[fi as usize];
                         }
-                        let key = (ids.len() as u8, packed);
-                        match st.face_at.get(&key) {
-                            Some(&fi) => st.faces[fi].count += 1,
-                            None => {
-                                st.face_at.insert(key, st.faces.len());
+                        let len = face.len();
+                        let (at, added) = st.face_at.insert(facet_key(&ids[..len]));
+                        if !added {
+                            st.faces[at as usize].count += 1;
+                        } else {
                                 let full = q_faces.as_ref().and_then(|qfs| {
                                     let full: Vec<i32> =
                                         qfs[f].iter().map(|&li| node_ids[li as usize]).collect();
-                                    full.iter().all(|id| st.index_of.contains_key(id)).then_some(full)
+                                    full.iter().all(|id| st.index_of.contains(*id)).then_some(full)
                                 });
-                                st.faces.push(FaceEntry { ids, count: 1, owner_cell: ci, full });
-                            }
+                                st.faces.push(FaceEntry { ids, len: len as u8, count: 1, owner_cell: ci, full });
                         }
                     }
                 }
@@ -544,6 +542,8 @@ impl DisplayBuilder {
         }
 
         let faces = std::mem::take(&mut st.faces);
+        st.face_at = NodeKeyTable::default();
+        let mut lis: Vec<u32> = Vec::with_capacity(4);
         for face in &faces {
             if face.count != 1 {
                 continue;
@@ -555,9 +555,9 @@ impl DisplayBuilder {
                     }
                 }
             }
-            let mut lis: Vec<u32> = Vec::with_capacity(face.ids.len());
+            lis.clear();
             let mut ok = true;
-            for &nid in &face.ids {
+            for &nid in &face.ids[..face.len as usize] {
                 match self.local_of(&mut st, nid) {
                     Some(li) => lis.push(li),
                     None => {
@@ -610,10 +610,11 @@ impl DisplayBuilder {
     }
 
     fn local_of(&self, st: &mut State, id: i32) -> Option<u32> {
-        if let Some(&li) = st.local_index.get(&id) {
-            return Some(li);
+        let base = st.index_of.at(id)?;
+        let seen = st.local_index[base];
+        if seen != u32::MAX {
+            return Some(seen);
         }
-        let base = *st.index_of.get(&id)?;
         let li = (st.points.len() / 3) as u32;
         let off = base * 3;
         st.points.push(self.coords[off]);
@@ -625,7 +626,7 @@ impl DisplayBuilder {
         if self.want_pick_maps {
             st.local_global_ids.push(id);
         }
-        st.local_index.insert(id, li);
+        st.local_index[base] = li;
         Some(li)
     }
 
@@ -644,7 +645,7 @@ impl DisplayBuilder {
         let mut best = p.ids[0];
         let mut best_w = f64::NEG_INFINITY;
         for i in 0..p.ids.len() {
-            let base = *st.index_of.get(&p.ids[i])?;
+            let base = st.index_of.at(p.ids[i])?;
             let w = p.w[i];
             let off = base * 3;
             x += w * self.coords[off] as f64;

@@ -316,25 +316,27 @@ const HIST_BINS = 28;
 
 export function finalize(
   spec: MetricSpec,
-  values: number[],
+  values: ArrayLike<number>,
   bad: { id: number; value: number }[]
 ): MetricResult {
-  const bands: Record<QualityBand, number> = {
-    good: 0,
-    acceptable: 0,
-    bad: 0,
-    unacceptable: 0,
-  };
+  // Counted in locals: this loop sees every cell once per metric.
+  const [t0, t1, t2] = spec.thresholds;
+  const higher = spec.higherIsBetter;
+  let good = 0, acceptable = 0, poor = 0;
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
-  for (const v of values) {
-    bands[classify(v, spec.thresholds, spec.higherIsBetter)]++;
+  const count = values.length;
+  for (let i = 0; i < count; i++) {
+    const v = values[i];
+    if (higher ? v > t0 : v < t0) good++;
+    else if (higher ? v > t1 : v < t1) acceptable++;
+    else if (higher ? v > t2 : v < t2) poor++;
     if (v < min) min = v;
     if (v > max) max = v;
     sum += v;
   }
-  const count = values.length;
+  const bands: Record<QualityBand, number> = { good, acceptable, bad: poor, unacceptable: count - good - acceptable - poor };
   if (count === 0) {
     min = 0;
     max = 0;
@@ -353,8 +355,8 @@ export function finalize(
   const edges: number[] = [];
   for (let i = 0; i <= HIST_BINS; i++) edges.push(lo + ((hi - lo) * i) / HIST_BINS);
   const counts = new Array<number>(HIST_BINS).fill(0);
-  for (const v of values) {
-    let bin = Math.floor(((v - lo) / (hi - lo)) * HIST_BINS);
+  for (let i = 0; i < count; i++) {
+    let bin = Math.floor(((values[i] - lo) / (hi - lo)) * HIST_BINS);
     if (bin < 0) bin = 0;
     else if (bin >= HIST_BINS) bin = HIST_BINS - 1;
     counts[bin]++;

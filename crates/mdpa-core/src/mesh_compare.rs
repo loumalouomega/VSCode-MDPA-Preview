@@ -187,19 +187,19 @@ impl WasmMeshCompare {
         &mut self,
         side: u32,
         index: usize,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
-        constraint_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
+        constraint_ids: Vec<i32>,
     ) {
         let entries = if side == 0 { &mut self.a_parts } else { &mut self.b_parts };
         if let Some(e) = entries.get_mut(index) {
-            e.nodes = node_ids.to_vec();
-            e.elements = element_ids.to_vec();
-            e.conditions = condition_ids.to_vec();
-            e.geometries = geometry_ids.to_vec();
-            e.constraints = constraint_ids.to_vec();
+            e.nodes = node_ids;
+            e.elements = element_ids;
+            e.conditions = condition_ids;
+            e.geometries = geometry_ids;
+            e.constraints = constraint_ids;
         }
     }
 

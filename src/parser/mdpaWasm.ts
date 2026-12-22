@@ -1452,6 +1452,8 @@ export interface WasmLabelPickerCtor {
 }
 
 export interface MdpaWasmModule {
+  /** ASCII `<DataArray>` decoder; undefined when a token needs JS `Number`. Absent in older builds. */
+  parseAsciiNumbers?: (bytes: Uint8Array) => Float64Array | undefined;
   WasmModalMass?: new (ids: Int32Array, coords: Float32Array, elements: number, recordOrder: boolean) => WasmModalMassHandle;
   nearestGauss?: (coords: Float32Array, queries: Float64Array) => Int32Array;
   /** ALE temporal element-quality builder (roadmap item 87 follow-up); absent in older builds. */

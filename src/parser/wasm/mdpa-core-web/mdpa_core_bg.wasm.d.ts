@@ -94,6 +94,7 @@ export const __wbg_wasmvtkxmlwriter_free: (a: number, b: number) => void;
 export const buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const meshGeometryHash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const nearestGauss: (a: number, b: number, c: number, d: number) => [number, number];
+export const parseAsciiNumbers: (a: number, b: number) => any;
 export const parseMdpaBytes: (a: number, b: number) => number;
 export const parseObjBytes: (a: number, b: number) => number;
 export const parsePlyBytes: (a: number, b: number) => number;

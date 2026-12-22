@@ -275,13 +275,86 @@ fn collect_block_flavor(
     }
 }
 
+/// The simplices overlapping each cell of a uniform grid, in ascending order.
+///
+/// One flat list with an offset per grid cell; a grid with far more cells than
+/// simplices (a nearly flat box) keeps a hash map instead, so memory stays bounded.
+pub(crate) enum Buckets {
+    Dense { start: Vec<u32>, items: Vec<u32> },
+    Sparse(FxHashMap<i64, Vec<u32>>),
+}
+
+impl Buckets {
+    /// `dims` are the grid's cell counts; `boxes` yields each simplex's bounds.
+    pub(crate) fn build<'a, I>(boxes: I, count: usize, origin: V3, h: f64, dims: [i64; 3]) -> Buckets
+    where
+        I: Iterator<Item = (&'a V3, &'a V3)> + Clone,
+    {
+        let [nx, ny, nz] = dims;
+        let range = |min: &V3, max: &V3| {
+            let mut lo = [0i64; 3];
+            let mut hi = [0i64; 3];
+            for a in 0..3 {
+                lo[a] = js_max(0.0, ((min[a] - origin[a]) / h).floor()) as i64;
+                hi[a] = js_min((dims[a] - 1) as f64, ((max[a] - origin[a]) / h).floor()) as i64;
+            }
+            (lo, hi)
+        };
+        // An inverted range (a simplex outside the grid) visits nothing.
+        let visit = |f: &mut dyn FnMut(i64, u32)| {
+            for (si, (min, max)) in boxes.clone().enumerate() {
+                let (lo, hi) = range(min, max);
+                for ix in lo[0]..=hi[0] {
+                    for iy in lo[1]..=hi[1] {
+                        for iz in lo[2]..=hi[2] {
+                            f((ix * ny + iy) * nz + iz, si as u32);
+                        }
+                    }
+                }
+            }
+        };
+        let cells = nx as f64 * ny as f64 * nz as f64;
+        if cells > count as f64 * 8.0 + 1024.0 {
+            let mut map: FxHashMap<i64, Vec<u32>> =
+                FxHashMap::with_capacity_and_hasher(count, Default::default());
+            visit(&mut |k, si| map.entry(k).or_default().push(si));
+            return Buckets::Sparse(map);
+        }
+        let mut start = vec![0u32; cells as usize + 1];
+        visit(&mut |k, _| start[k as usize + 1] += 1);
+        for i in 1..start.len() {
+            start[i] += start[i - 1];
+        }
+        let mut items = vec![0u32; start[start.len() - 1] as usize];
+        let mut next = start.clone();
+        visit(&mut |k, si| {
+            let at = &mut next[k as usize];
+            items[*at as usize] = si;
+            *at += 1;
+        });
+        Buckets::Dense { start, items }
+    }
+
+    /// `None` when no simplex overlaps the cell.
+    #[inline]
+    pub(crate) fn get(&self, key: i64) -> Option<&[u32]> {
+        match self {
+            Buckets::Dense { start, items } => {
+                let (a, b) = (start[key as usize] as usize, start[key as usize + 1] as usize);
+                (a < b).then(|| &items[a..b])
+            }
+            Buckets::Sparse(map) => map.get(&key).map(|v| v.as_slice()),
+        }
+    }
+}
+
 pub(crate) struct Locator {
     pub cell: f64,
     pub min: V3,
     pub nx: i64,
     pub ny: i64,
     pub nz: i64,
-    buckets: FxHashMap<i64, Vec<u32>>,
+    buckets: Buckets,
 }
 
 impl Locator {
@@ -325,38 +398,15 @@ impl Locator {
         let nx = js_max(1.0, (ext[0] / h).ceil()) as i64;
         let ny = js_max(1.0, (ext[1] / h).ceil()) as i64;
         let nz = js_max(1.0, (ext[2] / h).ceil()) as i64;
-        let mut loc = Locator {
+        let boxes = simplices.iter().map(|s| (&s.min, &s.max));
+        Ok(Locator {
             cell: h,
             min: bmin,
             nx,
             ny,
             nz,
-            buckets: FxHashMap::with_capacity_and_hasher(simplices.len(), Default::default()),
-        };
-        for (si, s) in simplices.iter().enumerate() {
-            let lo = [
-                js_max(0.0, ((s.min[0] - bmin[0]) / h).floor()) as i64,
-                js_max(0.0, ((s.min[1] - bmin[1]) / h).floor()) as i64,
-                js_max(0.0, ((s.min[2] - bmin[2]) / h).floor()) as i64,
-            ];
-            let hi = [
-                js_min((nx - 1) as f64, ((s.max[0] - bmin[0]) / h).floor()) as i64,
-                js_min((ny - 1) as f64, ((s.max[1] - bmin[1]) / h).floor()) as i64,
-                js_min((nz - 1) as f64, ((s.max[2] - bmin[2]) / h).floor()) as i64,
-            ];
-            if lo[0] > hi[0] || lo[1] > hi[1] || lo[2] > hi[2] {
-                continue;
-            }
-            for ix in lo[0]..=hi[0] {
-                for iy in lo[1]..=hi[1] {
-                    for iz in lo[2]..=hi[2] {
-                        let k = loc.key(ix, iy, iz);
-                        loc.buckets.entry(k).or_default().push(si as u32);
-                    }
-                }
-            }
-        }
-        Ok(loc)
+            buckets: Buckets::build(boxes, simplices.len(), bmin, h, [nx, ny, nz]),
+        })
     }
 
     pub(crate) fn locate(
@@ -389,7 +439,7 @@ impl Locator {
             js_max(0.0, ((p[2] - self.min[2]) / self.cell).floor()),
         ) as i64;
         let key = self.key(ix, iy, iz);
-        let bucket = self.buckets.get(&key)?;
+        let bucket = self.buckets.get(key)?;
         for &si in bucket {
             let s = &simplices[si as usize];
             let len = s.len as usize;
@@ -419,5 +469,42 @@ impl Locator {
             return Some((si as usize, weights, len as u8));
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dense_and_sparse_buckets_agree() {
+        let boxes: Vec<(V3, V3)> = (0..40)
+            .map(|i| {
+                let x = (i * 7 % 10) as f64;
+                let y = (i * 3 % 10) as f64;
+                ([x, y, 0.0], [x + 1.5, y + 0.5, 0.5])
+            })
+            .collect();
+        let dims = [12, 11, 1];
+        let it = boxes.iter().map(|(a, b)| (a, b));
+        let dense = Buckets::build(it.clone(), 40, [0.0; 3], 1.0, dims);
+        // A claimed count of 0 leaves only the constant allowance, so a finer grid goes sparse.
+        let sparse = Buckets::build(it, 0, [0.0; 3], 0.1, [120, 110, 10]);
+        assert!(matches!(dense, Buckets::Dense { .. }));
+        assert!(matches!(sparse, Buckets::Sparse(_)));
+        for ix in 0..12i64 {
+            for iy in 0..11i64 {
+                let want: Vec<u32> = (0..40u32)
+                    .filter(|&i| {
+                        let (a, b) = boxes[i as usize];
+                        a[0].floor() as i64 <= ix && ix <= b[0].floor() as i64
+                            && a[1].floor() as i64 <= iy && iy <= b[1].floor() as i64
+                    })
+                    .collect();
+                let got = dense.get(ix * 11 + iy).unwrap_or(&[]);
+                assert_eq!(got, &want[..]);
+            }
+        }
+        assert_eq!(sparse.get((5 * 110 + 5) * 10), sparse.get((5 * 110 + 5) * 10 + 1));
     }
 }

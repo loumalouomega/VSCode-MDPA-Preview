@@ -5,7 +5,7 @@
 //! quality bands, histograms and block medians stay in TypeScript: this module
 //! only produces the raw per-cell values, `NaN` meaning "not applicable".
 
-use std::collections::HashMap;
+use crate::fxhash::NodeIndex;
 
 type V3 = [f64; 3];
 
@@ -302,16 +302,13 @@ fn radius_ratio(pts: &[V3]) -> f64 {
 
 /// Holds the node table (id -> row) so many blocks reuse one index.
 pub struct MetricsMesh {
-    index: HashMap<i32, usize>,
+    index: NodeIndex,
     coords: Vec<f32>,
 }
 
 impl MetricsMesh {
     pub fn new(node_ids: &[i32], coords: &[f32]) -> Self {
-        let mut index = HashMap::with_capacity(node_ids.len());
-        for (i, id) in node_ids.iter().enumerate() {
-            index.insert(*id, i);
-        }
+        let index = NodeIndex::new(node_ids);
         MetricsMesh { index, coords: coords.to_vec() }
     }
 
@@ -338,8 +335,8 @@ impl MetricsMesh {
             let mut ok = stride >= need || shape.as_ref().map_or(false, |s| stride >= s.corners);
             if ok {
                 for k in 0..stride.min(need) {
-                    match connectivity.get(base + k).and_then(|id| self.index.get(id)) {
-                        Some(&idx) => pts.push([
+                    match connectivity.get(base + k).and_then(|id| self.index.at(*id)) {
+                        Some(idx) => pts.push([
                             self.coords[idx * 3] as f64,
                             self.coords[idx * 3 + 1] as f64,
                             self.coords[idx * 3 + 2] as f64,

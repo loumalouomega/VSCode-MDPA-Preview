@@ -290,12 +290,12 @@ impl WasmPartMeasures {
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, index: usize, element_ids: &[i32], condition_ids: &[i32], geometry_ids: &[i32]) {
+    pub fn add_part(&mut self, index: usize, element_ids: Vec<i32>, condition_ids: Vec<i32>, geometry_ids: Vec<i32>) {
         if index >= self.inner.own.len() { return; }
         self.inner.own[index] = PartOwn {
-            elements: element_ids.to_vec(),
-            conditions: condition_ids.to_vec(),
-            geometries: geometry_ids.to_vec(),
+            elements: element_ids,
+            conditions: condition_ids,
+            geometries: geometry_ids,
         };
     }
 

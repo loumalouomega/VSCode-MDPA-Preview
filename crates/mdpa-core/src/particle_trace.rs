@@ -310,10 +310,10 @@ impl WasmParticleTracer {
         slot: u32,
         time: f64,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         field_components: u32,
         field_ids: &[i32],
-        field_values: &[f64],
+        field_values: Vec<f64>,
         blocks_json: &str,
     ) {
         let blocks: serde_json::Value =
@@ -322,10 +322,10 @@ impl WasmParticleTracer {
         let pending = PendingFrame {
             time,
             node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             field_components: field_components as usize,
             field_row: NodeIndex::new(field_ids),
-            field_values: field_values.to_vec(),
+            field_values,
             block_metas,
             tets: Vec::with_capacity(tet_cap),
             tris: Vec::with_capacity(tri_cap),

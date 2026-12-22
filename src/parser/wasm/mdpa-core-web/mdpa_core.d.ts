@@ -1383,6 +1383,8 @@ export function meshGeometryHash(node_count: number, node_ids: Int32Array | numb
 
 export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
 
+export function parseAsciiNumbers(bytes: Uint8Array | number[]): Float64Array | undefined;
+
 /**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
@@ -1507,6 +1509,7 @@ export interface InitOutput {
     readonly buildStlText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly meshGeometryHash: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly nearestGauss: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly parseAsciiNumbers: (a: number, b: number) => any;
     readonly parseMdpaBytes: (a: number, b: number) => number;
     readonly parseObjBytes: (a: number, b: number) => number;
     readonly parsePlyBytes: (a: number, b: number) => number;

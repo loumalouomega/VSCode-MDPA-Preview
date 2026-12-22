@@ -6,9 +6,10 @@
 //! for VTU, apex-node pruning, and the VTP section routing by cell category.
 //! The cell layout is the legacy writer's shared `build_layout`.
 
-use crate::fxhash::FxHashMap;
-use crate::num_fmt::push_num;
-use crate::vtk_writer::{build_layout, CellLayout, FieldDataIn, FieldMeta, LaidOutCell, BlockData, BlockMeta};
+use crate::fxhash::{FxHashMap, NodeIndex};
+use crate::num_fmt::TextOut;
+use crate::vtk_writer::{build_layout, positional, BlockData, BlockMeta, CellLayout, EntityCells, FieldDataIn, LaidOutCell};
+use std::fmt::Write as _;
 
 #[derive(Debug, Clone)]
 pub struct PolyhedraArrays {
@@ -44,12 +45,6 @@ pub struct VtkXmlWriter {
 const VTK_TETRA: u32 = 10;
 const VTK_POLYHEDRON: u32 = 42;
 
-fn num_string(x: f64) -> String {
-    let mut out: Vec<u8> = Vec::new();
-    push_num(&mut out, x);
-    String::from_utf8(out).unwrap()
-}
-
 fn escape_name(name: &str) -> String {
     name.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -57,149 +52,95 @@ fn escape_name(name: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// One ASCII `<DataArray>`; `body` writes its space-separated values.
 fn data_array(
-    lines: &mut Vec<String>,
+    out: &mut TextOut,
     name: Option<&str>,
     ty: &str,
-    values: &[f64],
     comps: usize,
     indent: &str,
     numeric_type: Option<&str>,
+    body: impl FnOnce(&mut TextOut),
 ) {
-    let mut attrs = String::new();
-    attrs.push_str(&format!("type=\"{}\"", ty));
+    out.str(indent);
+    out.str("<DataArray type=\"");
+    out.str(ty);
+    out.byte(b'"');
     if let Some(nt) = numeric_type {
-        attrs.push_str(&format!(" kratosNumericType=\"{}\"", nt));
+        let _ = write!(out, " kratosNumericType=\"{}\"", nt);
     }
     if let Some(n) = name {
-        attrs.push_str(&format!(" Name=\"{}\"", escape_name(n)));
+        let _ = write!(out, " Name=\"{}\"", escape_name(n));
     }
     if comps > 1 {
-        attrs.push_str(&format!(" NumberOfComponents=\"{}\"", comps));
+        let _ = write!(out, " NumberOfComponents=\"{}\"", comps);
     }
-    attrs.push_str(" format=\"ascii\"");
-    lines.push(format!("{}<DataArray {}>", indent, attrs));
-    let nums: Vec<String> = values.iter().map(|&v| num_string(v)).collect();
-    lines.push(format!("{}  {}", indent, nums.join(" ")));
-    lines.push(format!("{}</DataArray>", indent));
+    out.str(" format=\"ascii\">\n");
+    out.str(indent);
+    out.str("  ");
+    body(out);
+    out.byte(b'\n');
+    out.line(format_args!("{}</DataArray>", indent));
 }
 
-/// Keeps the entries of a per-node array whose node is not dropped (`keep`).
-fn keep_nodes(values: &[f64], comps: usize, keep: Option<&[u8]>) -> Vec<f64> {
-    match keep {
-        None => values.to_vec(),
-        Some(keep) => {
-            let mut out: Vec<f64> = Vec::new();
-            for (i, &k) in keep.iter().enumerate() {
-                if k != 0 {
-                    out.extend_from_slice(&values[i * comps..(i + 1) * comps]);
-                }
-            }
-            out
-        }
-    }
-}
-
-fn point_field_array(
-    field_idx: usize,
-    fields: &[FieldDataIn],
-    id_to_index: &FxHashMap<i32, usize>,
-    node_count: usize,
-    comp: usize,
-) -> Vec<f64> {
-    let mut out = vec![0.0f64; node_count * comp];
-    let data = &fields[field_idx];
-    for (rec, id) in data.ids.iter().enumerate() {
-        let Some(&idx) = id_to_index.get(id) else { continue };
-        for k in 0..comp {
-            out[idx * comp + k] = data.values[rec * comp + k];
-        }
-    }
-    out
-}
-
-fn cell_field_array(
-    field_idx: usize,
-    fields: &[FieldDataIn],
-    kind: &str,
-    layout: &CellLayout,
-    comp: usize,
-) -> Vec<f64> {
-    let mut out = vec![0.0f64; layout.cells.len() * comp];
-    let data = &fields[field_idx];
-    let map = if kind == "Conditional" {
-        &layout.condition_to_cell
-    } else {
-        &layout.element_to_cell
-    };
-    for (rec, id) in data.ids.iter().enumerate() {
-        let Some(&cell) = map.get(id) else { continue };
-        for k in 0..comp {
-            out[cell * comp + k] = data.values[rec * comp + k];
-        }
-    }
-    out
+/// The rows of a per-node array whose node is not dropped (`keep`).
+fn kept_nodes<'a, T: Copy + Into<f64>>(
+    values: &'a [T],
+    comps: usize,
+    keep: Option<&'a [u8]>,
+) -> impl Iterator<Item = f64> + 'a {
+    values
+        .iter()
+        .enumerate()
+        .filter(move |(i, _)| keep.map_or(true, |k| k[i / comps] != 0))
+        .map(|(_, &v)| v.into())
 }
 
 impl VtkXmlWriter {
-    fn points_block(&self, indent: &str, keep: Option<&[u8]>) -> Vec<String> {
-        let coords: Vec<f64> = self.coords.iter().map(|&v| v as f64).collect();
-        let kept = keep_nodes(&coords, 3, keep);
-        let mut lines = vec![format!("{}<Points>", indent)];
-        data_array(&mut lines, None, "Float32", &kept, 3, &format!("{}  ", indent), None);
-        lines.push(format!("{}</Points>", indent));
-        lines
+    fn points_block(&self, out: &mut TextOut, keep: Option<&[u8]>) {
+        out.str("      <Points>\n");
+        data_array(out, None, "Float32", 3, "        ", None, |o| o.nums(kept_nodes(&self.coords, 3, keep)));
+        out.str("      </Points>\n");
     }
 
-    fn point_data_block(&self, layout: &CellLayout, indent: &str, keep: Option<&[u8]>) -> Vec<String> {
-        let nodal: Vec<usize> = (0..self.fields_meta.len())
-            .filter(|&i| self.fields_meta[i].kind == "Nodal")
-            .collect();
+    fn field_array(&self, out: &mut TextOut, fi: usize, values: &[f64], keep: Option<&[u8]>) {
+        let meta = &self.fields_meta[fi];
+        let numeric = meta.numeric_type.as_deref();
+        let ty = if numeric == Some("integer") { "Int64" } else { "Float64" };
+        data_array(out, Some(&meta.name), ty, meta.components, "        ", numeric, |o| {
+            o.nums(kept_nodes(values, meta.components, keep))
+        });
+    }
+
+    fn point_data_block(&self, out: &mut TextOut, layout: &CellLayout, keep: Option<&[u8]>) {
+        let nodal: Vec<usize> =
+            (0..self.fields_meta.len()).filter(|&i| self.fields_meta[i].kind == "Nodal").collect();
         if nodal.is_empty() || self.node_count == 0 {
-            return Vec::new();
+            return;
         }
-        let mut lines = vec![format!("{}<PointData>", indent)];
+        out.str("      <PointData>\n");
         for fi in nodal {
-            let meta = &self.fields_meta[fi];
-            let arr = point_field_array(fi, &self.fields, &layout.id_to_index, self.node_count, meta.components);
-            let kept = keep_nodes(&arr, meta.components, keep);
-            data_array(
-                &mut lines,
-                Some(&meta.name),
-                if meta.numeric_type.as_deref() == Some("integer") { "Int64" } else { "Float64" },
-                &kept,
-                meta.components,
-                &format!("{}  ", indent),
-                meta.numeric_type.as_deref(),
-            );
+            let comp = self.fields_meta[fi].components;
+            let arr = positional(&self.fields[fi], comp, self.node_count, |id| layout.id_to_index.at(id));
+            self.field_array(out, fi, &arr, keep);
         }
-        lines.push(format!("{}</PointData>", indent));
-        lines
+        out.str("      </PointData>\n");
     }
 
-    fn cell_data_block(&self, layout: &CellLayout, indent: &str) -> Vec<String> {
-        let cell_fields: Vec<usize> = (0..self.fields_meta.len())
-            .filter(|&i| self.fields_meta[i].kind != "Nodal")
-            .collect();
+    fn cell_data_block(&self, out: &mut TextOut, layout: &CellLayout) {
+        let cell_fields: Vec<usize> =
+            (0..self.fields_meta.len()).filter(|&i| self.fields_meta[i].kind != "Nodal").collect();
         if cell_fields.is_empty() || layout.cells.is_empty() {
-            return Vec::new();
+            return;
         }
-        let mut lines = vec![format!("{}<CellData>", indent)];
+        out.str("      <CellData>\n");
         for fi in cell_fields {
             let meta = &self.fields_meta[fi];
-            let arr = cell_field_array(fi, &self.fields, &meta.kind, layout, meta.components);
-            data_array(
-                &mut lines,
-                Some(&meta.name),
-                if meta.numeric_type.as_deref() == Some("integer") { "Int64" } else { "Float64" },
-                &arr,
-                meta.components,
-                &format!("{}  ", indent),
-                meta.numeric_type.as_deref(),
-            );
+            let map = if meta.kind == "Conditional" { &layout.condition_to_cell } else { &layout.element_to_cell };
+            let arr = positional(&self.fields[fi], meta.components, layout.cells.len(), |id| map.get(id));
+            self.field_array(out, fi, &arr, None);
         }
-        lines.push(format!("{}</CellData>", indent));
-        lines
+        out.str("      </CellData>\n");
     }
 
     /// Mirror of `foldPolyhedra` (polyhedralLayout.ts) on the shared layout.
@@ -220,8 +161,8 @@ impl VtkXmlWriter {
                 if !ok {
                     break;
                 }
-                match layout.element_to_cell.get(&poly.child_ids[k as usize]) {
-                    Some(&c) if layout.cells[c].ty == VTK_TETRA => cells_of.push(c),
+                match layout.element_to_cell.get(poly.child_ids[k as usize]) {
+                    Some(c) if layout.cells[c].ty == VTK_TETRA => cells_of.push(c),
                     _ => ok = false,
                 }
             }
@@ -231,8 +172,8 @@ impl VtkXmlWriter {
                 let mut face: Vec<usize> = Vec::new();
                 let mut face_ok = true;
                 for k in poly.face_offsets[f as usize]..poly.face_offsets[(f + 1) as usize] {
-                    match id_to_index.get(&poly.nodes[k as usize]) {
-                        Some(&idx) => face.push(idx),
+                    match id_to_index.at(poly.nodes[k as usize]) {
+                        Some(idx) => face.push(idx),
                         None => {
                             face_ok = false;
                             break;
@@ -260,6 +201,7 @@ impl VtkXmlWriter {
         let folded_count = rep.len();
         let mut old_to_new = vec![-1i32; layout.cells.len()];
         let mut cells: Vec<LaidOutCell> = Vec::new();
+        let mut nodes: Vec<u32> = Vec::with_capacity(layout.nodes.len());
         let mut face_map: FxHashMap<usize, Vec<Vec<usize>>> = FxHashMap::default();
         for (i, cell) in layout.cells.iter().enumerate() {
             if drop[i] {
@@ -268,37 +210,34 @@ impl VtkXmlWriter {
             old_to_new[i] = cells.len() as i32;
             match rep.get(&i) {
                 Some(faces) => {
-                    let mut unique: Vec<usize> = Vec::new();
-                    let mut seen: Vec<usize> = Vec::new();
-                    for face in faces {
-                        for &n in face {
-                            if !seen.contains(&n) {
-                                seen.push(n);
-                                unique.push(n);
-                            }
+                    let start = nodes.len();
+                    for &n in faces.iter().flatten() {
+                        if !nodes[start..].contains(&(n as u32)) {
+                            nodes.push(n as u32);
                         }
                     }
                     face_map.insert(cells.len(), faces.clone());
-                    cells.push(LaidOutCell { ty: VTK_POLYHEDRON, nodes: unique, kind: cell.kind, block_index: cell.block_index });
+                    let len = (nodes.len() - start) as u32;
+                    cells.push(LaidOutCell { ty: VTK_POLYHEDRON, start: start as u32, len, ..*cell });
                 }
-                None => cells.push(cell.clone()),
+                None => {
+                    cells.push(LaidOutCell { start: nodes.len() as u32, ..*cell });
+                    nodes.extend_from_slice(layout.nodes_of(cell));
+                }
             }
         }
-        let remap = |m: &FxHashMap<i32, usize>| -> FxHashMap<i32, usize> {
-            let mut out: FxHashMap<i32, usize> = FxHashMap::default();
-            for (&id, &c) in m.iter() {
-                if old_to_new[c] >= 0 {
-                    out.insert(id, old_to_new[c] as usize);
-                }
-            }
-            out
+        let remap = |m: &EntityCells| {
+            EntityCells::new(
+                m.iter().filter(|&(_, c)| old_to_new[c] >= 0).map(|(id, c)| (id, old_to_new[c] as u32)).collect(),
+            )
         };
         let folded_layout = CellLayout {
             cells,
+            nodes,
             element_to_cell: remap(&layout.element_to_cell),
             condition_to_cell: remap(&layout.condition_to_cell),
             geometry_to_cell: remap(&layout.geometry_to_cell),
-            id_to_index: layout.id_to_index.clone(),
+            id_to_index: layout.id_to_index,
         };
         (folded_layout, face_map, folded_count)
     }
@@ -314,10 +253,8 @@ impl VtkXmlWriter {
             if let Some(poly) = &self.polyhedra {
                 if !poly.apex_node_ids.is_empty() {
                     let mut used = vec![0u8; self.node_count];
-                    for cell in &layout.cells {
-                        for &n in &cell.nodes {
-                            used[n] = 1;
-                        }
+                    for &n in &layout.nodes {
+                        used[n as usize] = 1;
                     }
                     let apex: std::collections::HashSet<i32> = poly.apex_node_ids.iter().copied().collect();
                     let mut keepv = vec![1u8; self.node_count];
@@ -349,92 +286,79 @@ impl VtkXmlWriter {
             None => self.node_count,
         };
 
-        let mut connectivity: Vec<f64> = Vec::new();
-        let mut offsets: Vec<f64> = Vec::new();
-        let mut types: Vec<f64> = Vec::new();
-        let mut faces: Vec<f64> = Vec::new();
-        let mut face_offsets: Vec<f64> = Vec::new();
-        for (c, cell) in layout.cells.iter().enumerate() {
-            for &n in &cell.nodes {
-                connectivity.push(at(n) as f64);
-            }
-            offsets.push(connectivity.len() as f64);
-            types.push(cell.ty as f64);
-            if let Some(cell_faces) = faces_map.get(&c) {
-                faces.push(cell_faces.len() as f64);
-                for face in cell_faces {
-                    faces.push(face.len() as f64);
-                    for &n in face {
-                        faces.push(at(n) as f64);
-                    }
-                }
-                face_offsets.push(faces.len() as f64);
-            } else {
-                face_offsets.push(-1.0);
-            }
-        }
-
-        let mut lines: Vec<String> = vec![
-            "<?xml version=\"1.0\"?>".to_string(),
-            "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">".to_string(),
-            "  <UnstructuredGrid>".to_string(),
-            format!(
-                "    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{}\">",
-                node_total,
-                layout.cells.len()
-            ),
-        ];
-        lines.extend(self.points_block("      ", keep.as_deref()));
-        lines.push("      <Cells>".to_string());
-        data_array(&mut lines, Some("connectivity"), "Int32", &connectivity, 1, "        ", None);
-        data_array(&mut lines, Some("offsets"), "Int32", &offsets, 1, "        ", None);
-        data_array(&mut lines, Some("types"), "UInt8", &types, 1, "        ", None);
+        let mut out = TextOut::default();
+        out.buf.reserve(node_total * 30 + layout.nodes.len() * 8 + layout.cells.len() * 11 + 2048);
+        out.str("<?xml version=\"1.0\"?>\n");
+        out.str("<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\">\n");
+        out.str("  <UnstructuredGrid>\n");
+        out.line(format_args!(
+            "    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{}\">",
+            node_total,
+            layout.cells.len()
+        ));
+        self.points_block(&mut out, keep.as_deref());
+        out.str("      <Cells>\n");
+        let cells = &layout.cells;
+        let pad = "        ";
+        data_array(&mut out, Some("connectivity"), "Int32", 1, pad, None, |o| {
+            o.ints(layout.nodes.iter().map(|&n| at(n as usize)))
+        });
+        data_array(&mut out, Some("offsets"), "Int32", 1, pad, None, |o| {
+            o.ints(cells.iter().map(|c| (c.start + c.len) as i64))
+        });
+        data_array(&mut out, Some("types"), "UInt8", 1, pad, None, |o| o.ints(cells.iter().map(|c| c.ty as i64)));
         if !faces_map.is_empty() {
-            data_array(&mut lines, Some("faces"), "Int32", &faces, 1, "        ", None);
-            data_array(&mut lines, Some("faceoffsets"), "Int32", &face_offsets, 1, "        ", None);
+            let mut faces: Vec<i64> = Vec::new();
+            let mut face_offsets: Vec<i64> = Vec::with_capacity(cells.len());
+            for c in 0..cells.len() {
+                let Some(cell_faces) = faces_map.get(&c) else {
+                    face_offsets.push(-1);
+                    continue;
+                };
+                faces.push(cell_faces.len() as i64);
+                for face in cell_faces {
+                    faces.push(face.len() as i64);
+                    faces.extend(face.iter().map(|&n| at(n)));
+                }
+                face_offsets.push(faces.len() as i64);
+            }
+            data_array(&mut out, Some("faces"), "Int32", 1, pad, None, |o| o.ints(faces));
+            data_array(&mut out, Some("faceoffsets"), "Int32", 1, pad, None, |o| o.ints(face_offsets));
         }
-        lines.push("      </Cells>".to_string());
-        lines.extend(self.point_data_block(&layout, "      ", keep.as_deref()));
-        lines.extend(self.cell_data_block(&layout, "      "));
-        lines.push("    </Piece>".to_string());
-        lines.push("  </UnstructuredGrid>".to_string());
-        lines.push("</VTKFile>".to_string());
-        let mut out = lines.join("\n");
-        out.push('\n');
-        out
+        out.str("      </Cells>\n");
+        self.point_data_block(&mut out, &layout, keep.as_deref());
+        self.cell_data_block(&mut out, &layout);
+        out.str("    </Piece>\n  </UnstructuredGrid>\n</VTKFile>\n");
+        out.finish()
     }
 
     pub fn build_vtp(&self) -> String {
         #[derive(Default)]
         struct Section {
-            conn: Vec<f64>,
-            offs: Vec<f64>,
+            conn: Vec<i64>,
+            offs: Vec<i64>,
         }
         let mut verts = Section::default();
         let mut lines_sec = Section::default();
         let mut polys = Section::default();
-        let emit = |sec: &mut Section, nodes: &[usize]| {
-            for &n in nodes {
-                sec.conn.push(n as f64);
-            }
-            sec.offs.push(sec.conn.len() as f64);
+        let emit = |sec: &mut Section, nodes: &[i64]| {
+            sec.conn.extend_from_slice(nodes);
+            sec.offs.push(sec.conn.len() as i64);
         };
-        let mut id_to_index: FxHashMap<i32, usize> = FxHashMap::default();
-        for (i, id) in self.node_ids.iter().enumerate() {
-            id_to_index.insert(*id, i);
-        }
+        let id_to_index = NodeIndex::new(&self.node_ids);
         for (bi, meta) in self.blocks_meta.iter().enumerate() {
             let Some(ty) = meta.vtk_cell_type else { continue };
             let cat = cell_category(ty);
             let corners = corner_count(ty);
             let corners = if corners == 0 { meta.stride } else { corners.min(meta.stride) };
             let data = &self.blocks[bi];
+            let mut nodes: Vec<i64> = Vec::with_capacity(corners);
             for c in 0..meta.count {
-                let mut nodes: Vec<usize> = Vec::with_capacity(corners);
+                nodes.clear();
                 let mut ok = true;
                 for k in 0..corners {
-                    match id_to_index.get(&data.connectivity[c * meta.stride + k]) {
-                        Some(&idx) => nodes.push(idx),
+                    match id_to_index.at(data.connectivity[c * meta.stride + k]) {
+                        Some(idx) => nodes.push(idx as i64),
                         None => {
                             ok = false;
                             break;
@@ -453,38 +377,32 @@ impl VtkXmlWriter {
             }
         }
 
-        let section_xml = |tag: &str, s: &Section, indent: &str| -> Vec<String> {
-            let mut lines = vec![format!("{}<{}>", indent, tag)];
-            data_array(&mut lines, Some("connectivity"), "Int32", &s.conn, 1, &format!("{}  ", indent), None);
-            data_array(&mut lines, Some("offsets"), "Int32", &s.offs, 1, &format!("{}  ", indent), None);
-            lines.push(format!("{}</{}>", indent, tag));
-            lines
+        let section_xml = |out: &mut TextOut, tag: &str, s: &Section| {
+            out.line(format_args!("      <{}>", tag));
+            data_array(out, Some("connectivity"), "Int32", 1, "        ", None, |o| o.ints(s.conn.iter().copied()));
+            data_array(out, Some("offsets"), "Int32", 1, "        ", None, |o| o.ints(s.offs.iter().copied()));
+            out.line(format_args!("      </{}>", tag));
         };
 
         let layout = build_layout(&self.node_ids, &self.blocks_meta, &self.blocks);
-        let mut lines: Vec<String> = vec![
-            "<?xml version=\"1.0\"?>".to_string(),
-            "<VTKFile type=\"PolyData\" version=\"1.0\" byte_order=\"LittleEndian\">".to_string(),
-            "  <PolyData>".to_string(),
-            format!(
-                "    <Piece NumberOfPoints=\"{}\" NumberOfVerts=\"{}\" NumberOfLines=\"{}\" NumberOfStrips=\"0\" NumberOfPolys=\"{}\">",
-                self.node_count,
-                verts.offs.len(),
-                lines_sec.offs.len(),
-                polys.offs.len()
-            ),
-        ];
-        lines.extend(self.points_block("      ", None));
-        lines.extend(self.point_data_block(&layout, "      ", None));
-        lines.extend(section_xml("Verts", &verts, "      "));
-        lines.extend(section_xml("Lines", &lines_sec, "      "));
-        lines.extend(section_xml("Polys", &polys, "      "));
-        lines.push("    </Piece>".to_string());
-        lines.push("  </PolyData>".to_string());
-        lines.push("</VTKFile>".to_string());
-        let mut out = lines.join("\n");
-        out.push('\n');
-        out
+        let mut out = TextOut::default();
+        out.str("<?xml version=\"1.0\"?>\n");
+        out.str("<VTKFile type=\"PolyData\" version=\"1.0\" byte_order=\"LittleEndian\">\n");
+        out.str("  <PolyData>\n");
+        out.line(format_args!(
+            "    <Piece NumberOfPoints=\"{}\" NumberOfVerts=\"{}\" NumberOfLines=\"{}\" NumberOfStrips=\"0\" NumberOfPolys=\"{}\">",
+            self.node_count,
+            verts.offs.len(),
+            lines_sec.offs.len(),
+            polys.offs.len()
+        ));
+        self.points_block(&mut out, None);
+        self.point_data_block(&mut out, &layout, None);
+        section_xml(&mut out, "Verts", &verts);
+        section_xml(&mut out, "Lines", &lines_sec);
+        section_xml(&mut out, "Polys", &polys);
+        out.str("    </Piece>\n  </PolyData>\n</VTKFile>\n");
+        out.finish()
     }
 }
 

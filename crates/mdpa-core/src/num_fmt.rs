@@ -118,7 +118,7 @@ pub fn push_num(out: &mut Vec<u8>, x: f64) {
         push_js_number(out, x, false);
         return;
     }
-    push_js_number(out, x, true);
+    push_prec7(out, x);
 }
 
 /// Format an `f64` identically to JS `constraintNum(x)`:
@@ -151,7 +151,7 @@ pub fn push_constraint_num(out: &mut Vec<u8>, x: f64) {
         push_js_number(out, x, false);
         return;
     }
-    push_js_number(out, x, true);
+    push_prec7(out, x);
 }
 
 pub fn format_num_string(x: f64) -> String {
@@ -165,6 +165,127 @@ pub fn format_constraint_num_string(x: f64) -> String {
     let mut out = Vec::with_capacity(24);
     push_constraint_num(&mut out, x);
     unsafe { String::from_utf8_unchecked(out) }
+}
+
+/// `String(parseFloat(x.toPrecision(7)))` for a finite non-integer `x`.
+///
+/// For ordinary magnitudes the seven digits are one multiplication by an exact
+/// power of ten; the product is within 1e-8 of the true value, so only a value
+/// that close to a rounding tie needs the exact path.
+#[inline]
+fn push_prec7(out: &mut Vec<u8>, x: f64) {
+    const POW: [f64; 14] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13];
+    let abs = x.abs();
+    if !(1e-6..1e7).contains(&abs) {
+        return push_js_number(out, x, true);
+    }
+    // Digits before the decimal point, minus one (negative below 1).
+    let mut e: i32 = 0;
+    if abs >= 1.0 {
+        while abs >= POW[e as usize + 1] {
+            e += 1;
+        }
+    } else {
+        while abs * POW[-e as usize] < 1.0 {
+            e -= 1;
+        }
+    }
+    let scaled = abs * POW[(6 - e) as usize];
+    let frac = scaled.fract();
+    if !(1e6..9_999_999.0).contains(&scaled) || (frac - 0.5).abs() < 1e-6 {
+        return push_js_number(out, x, true);
+    }
+    let mut n = scaled as u32 + u32::from(frac > 0.5);
+    let mut digits = [b'0'; 7];
+    for d in digits.iter_mut().rev() {
+        *d = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    let mut len = 7;
+    while len > 1 && digits[len - 1] == b'0' {
+        len -= 1;
+    }
+    if x < 0.0 {
+        out.push(b'-');
+    }
+    if e < 0 {
+        out.extend_from_slice(&b"0.000000"[..(1 - e) as usize]);
+        out.extend_from_slice(&digits[..len]);
+    } else {
+        let int = e as usize + 1;
+        out.extend_from_slice(&digits[..int]);
+        if len > int {
+            out.push(b'.');
+            out.extend_from_slice(&digits[int..len]);
+        }
+    }
+}
+
+/// Text assembled in one buffer: the ASCII writers emit tens of millions of
+/// numbers, and a `String` for each costs far more memory than the file itself.
+#[derive(Default)]
+pub struct TextOut {
+    pub buf: Vec<u8>,
+}
+
+impl TextOut {
+    #[inline]
+    pub fn str(&mut self, s: &str) {
+        self.buf.extend_from_slice(s.as_bytes());
+    }
+
+    #[inline]
+    pub fn byte(&mut self, b: u8) {
+        self.buf.push(b);
+    }
+
+    #[inline]
+    pub fn num(&mut self, x: f64) {
+        push_num(&mut self.buf, x);
+    }
+
+    #[inline]
+    pub fn int(&mut self, x: i64) {
+        self.buf.extend_from_slice(itoa::Buffer::new().format(x).as_bytes());
+    }
+
+    /// Space-separated numbers.
+    #[inline]
+    pub fn nums(&mut self, values: impl IntoIterator<Item = f64>) {
+        for (i, v) in values.into_iter().enumerate() {
+            if i > 0 {
+                self.byte(b' ');
+            }
+            self.num(v);
+        }
+    }
+
+    /// Space-separated integers.
+    #[inline]
+    pub fn ints(&mut self, values: impl IntoIterator<Item = i64>) {
+        for (i, v) in values.into_iter().enumerate() {
+            if i > 0 {
+                self.byte(b' ');
+            }
+            self.int(v);
+        }
+    }
+
+    pub fn line(&mut self, args: std::fmt::Arguments<'_>) {
+        let _ = self.write_fmt(args);
+        self.byte(b'\n');
+    }
+
+    pub fn finish(self) -> String {
+        String::from_utf8(self.buf).expect("the writers only copy whole UTF-8 strings")
+    }
+}
+
+impl std::fmt::Write for TextOut {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.str(s);
+        Ok(())
+    }
 }
 
 /// Decide exact round-half-away-from-zero at 7 significant digits for a potential tie
@@ -380,6 +501,44 @@ impl<const N: usize> std::fmt::Write for StackBuf<N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The one-multiplication path must print what the exact path prints.
+    #[test]
+    fn prec7_fast_path_matches_exact() {
+        let check = |x: f64| {
+            let (mut fast, mut exact) = (Vec::new(), Vec::new());
+            push_num(&mut fast, x);
+            if x.fract() == 0.0 {
+                return;
+            }
+            push_js_number(&mut exact, x, true);
+            assert_eq!(String::from_utf8(fast).unwrap(), String::from_utf8(exact).unwrap(), "{x:e}");
+        };
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        for i in 0..400_000i32 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let unit = (state >> 11) as f64 / (1u64 << 53) as f64;
+            let x = unit * 10f64.powi(i % 18 - 8);
+            check(x);
+            check(-x);
+            check(x as f32 as f64);
+            // Decimal and binary ties at the eighth digit, and their neighbours.
+            let seven = 1_000_000 + (state % 9_000_000) as i64;
+            let tie = (seven as f64 + 0.5) / 10f64.powi(i % 13);
+            check(tie);
+            check(f64::from_bits(tie.to_bits() + 1));
+            check(f64::from_bits(tie.to_bits() - 1));
+        }
+        for e in -9..9 {
+            let p = 10f64.powi(e);
+            for x in [p, p * (1.0 - 1e-9), p * (1.0 + 1e-9), p * 0.99999995, p * 9.9999995] {
+                check(x);
+                check(f64::from_bits(x.to_bits() - 1));
+            }
+        }
+    }
 
     #[test]
     fn test_num_formatting() {

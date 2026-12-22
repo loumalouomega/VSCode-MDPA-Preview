@@ -3,7 +3,7 @@
 //! results match bit for bit: edges are kept in first-seen order and every sum
 //! runs in that order. Banding, statistics and outlier ids stay in TypeScript.
 
-use crate::fxhash::FxHashMap;
+use crate::fxhash::NodeIndex;
 
 type V = [f64; 3];
 
@@ -56,7 +56,7 @@ fn faces_of<'a>(t: &Topo<'a>) -> Vec<&'a [i32]> {
 }
 
 pub struct GeomMesh {
-    index: FxHashMap<i32, u32>,
+    index: NodeIndex,
     coords: Vec<f32>,
     node_ids: Vec<i32>,
     // per canonical node index
@@ -68,11 +68,7 @@ pub struct GeomMesh {
 
 impl GeomMesh {
     pub fn new(node_ids: &[i32], coords: &[f32]) -> GeomMesh {
-        let mut index = FxHashMap::default();
-        index.reserve(node_ids.len());
-        for (i, id) in node_ids.iter().enumerate() {
-            index.insert(*id, i as u32);
-        }
+        let index = NodeIndex::new(node_ids);
         GeomMesh {
             index,
             coords: coords.to_vec(),
@@ -86,7 +82,7 @@ impl GeomMesh {
 
     #[inline]
     fn point(&self, id: i32) -> Option<(u32, V)> {
-        let i = *self.index.get(&id)?;
+        let i = self.index.get(id)?;
         let o = i as usize * 3;
         Some((i, [self.coords[o] as f64, self.coords[o + 1] as f64, self.coords[o + 2] as f64]))
     }
@@ -127,7 +123,7 @@ impl GeomMesh {
             let char_len = g[3];
             for k in 0..t.corners {
                 // The TS keys by node id; resolve to the canonical index.
-                let c = self.index[&conn[base + k]] as usize;
+                let c = self.index.at(conn[base + k]).unwrap();
                 let cur = self.min_len[c];
                 if cur.is_nan() {
                     self.touched.push(c as u32);
@@ -212,7 +208,7 @@ impl GeomMesh {
     pub fn nodal_h_by_position(&self) -> Vec<f64> {
         self.node_ids
             .iter()
-            .map(|id| self.nodal_h[self.index[id] as usize])
+            .map(|id| self.nodal_h[self.index.at(*id).unwrap()])
             .collect()
     }
 }

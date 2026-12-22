@@ -38,11 +38,11 @@ impl WasmShellSlab {
     pub fn new(
         exaggeration: f64,
         node_ids: &[i32],
-        node_coords: &[f64],
+        node_coords: Vec<f64>,
     ) -> WasmShellSlab {
         WasmShellSlab {
             node_index: NodeIndex::new(node_ids),
-            coords: node_coords.to_vec(),
+            coords: node_coords,
             exaggeration,
             points: Vec::new(),
             polys: Vec::new(),

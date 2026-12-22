@@ -830,6 +830,8 @@ interface Pane {
   scalarBar: ScalarBar;
   /** Whether this pane's base layers are forced to wireframe under an overlay. */
   dimmed: boolean;
+  /** The deformed surface on screen, and what the vertex shader needs to move it without a rebuild. */
+  warpSurface?: { prop: RProp; nodeIds: ArrayLike<number>; builtScale: number; ready?: boolean };
 }
 let paneLayout: PaneLayoutId = "1x1";
 const panes: Pane[] = [];
@@ -7583,8 +7585,11 @@ function setModeOn(on: boolean): void {
 function setModePhase(phase: number): void {
   const twoPi = 2 * Math.PI;
   modeState = { ...modeState, phase: ((phase % twoPi) + twoPi) % twoPi };
-  if (modeState.view === "atPhase") rebuildModeComplex();
-  applyFieldModeAll();
+  if (modeState.view === "atPhase") {
+    // The colours follow the phase too, not only the shape.
+    rebuildModeComplex();
+    applyFieldModeAll();
+  } else applyWarpStep();
   updateModePhase(modePanelEl, modeState.phase);
 }
 
@@ -7611,6 +7616,7 @@ function stopModePlayback(): void {
   modeTimer = undefined;
   if (!modeState.playing) return;
   modeState = { ...modeState, playing: false };
+  applyFieldModeAll(); // settle the shape the shader was showing
   if (modeVisible) renderMode();
 }
 
@@ -9479,8 +9485,9 @@ function renderFieldPanelUI(): void {
     onDeformScale: (v) => {
       fs.deformScale = v;
       fs.deformAuto = false; // a typed factor turns Auto off
-      renderFieldPanelUI();
-      rebuild();
+      // The panel updates its own row: re-rendering it here would end the drag.
+      applyWarpStep(pane);
+      scheduleViewSave();
     },
     onDeformAuto: (on) => {
       fs.deformAuto = on;
@@ -9590,6 +9597,7 @@ function glyphProp(geometry: RGeometry, coloring: ScalarColoring): RProp {
 
 /** Removes this pane's contour/quiver/iso/threshold actors (not the cut cap). */
 function clearPaneFieldOverlays(pane: Pane): void {
+  pane.warpSurface = undefined;
   for (const id of [...pane.overlays.keys()].filter(isFieldLayerId)) {
     removePaneOverlay(pane, id);
   }
@@ -9598,6 +9606,7 @@ function clearPaneFieldOverlays(pane: Pane): void {
 
 /** Removes everything this pane draws of its own. */
 function clearPaneOverlays(pane: Pane): void {
+  pane.warpSurface = undefined;
   clearIsoLabels(pane);
   for (const id of [...pane.overlays.keys()]) removePaneOverlay(pane, id);
 }
@@ -10035,7 +10044,69 @@ function meshSizeLegendSpec(): LegendSpec | undefined {
 
 /** Rebuilds every pane's field overlays — a model change, not a panel edit. */
 function applyFieldModeAll(): void {
+  renderRoot.dataset.warp = "cpu";
+  if (warpCommit !== undefined) clearTimeout(warpCommit);
+  warpCommit = undefined;
   eachPane((p) => applyFieldMode(p));
+}
+
+/** Pending rebuild that replaces a shader-deformed surface with one built at that shape. */
+let warpCommit: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Moves the pane's deformed surface to `scale` in the vertex shader. False when
+ * the pane shows anything else that depends on the deformation (arrows, iso
+ * surfaces, a threshold region, extremes, the section cap, particle glyphs):
+ * those need the CPU rebuild, and so does a renderer without the capability.
+ */
+function warpOnGpu(pane: Pane, scale: number): boolean {
+  const s = pane.warpSurface;
+  const fs = pane.field;
+  if (!s || !s.prop.setWarp || !s.prop.setWarpScale) return false;
+  if (document.body.dataset.gpuWarp === "off") return false; // the browser check compares both paths
+  if (pane.clip.active || fs.showExtremes || (sphereState.enabled && pane === focusedPane())) return false;
+  for (const mode of fs.modes) if (mode !== "deformed" && mode !== "contour") return false;
+  if (!s.ready) {
+    const info = selectedDeformInfo(pane);
+    if (!info) return false;
+    const d = new Float32Array(s.nodeIds.length * 3);
+    for (let i = 0; i < s.nodeIds.length; i++) {
+      // The same rows computeWarpedGeometry applies: a vector, or a scalar lifting along Z.
+      if (info.isVector) {
+        const v = vectorAt(info, s.nodeIds[i]);
+        if (v) d.set(v, i * 3);
+      } else {
+        const h = scalarAt(info, s.nodeIds[i]);
+        if (h !== undefined && Number.isFinite(h)) d[i * 3 + 2] = h;
+      }
+    }
+    if (!s.prop.setWarp(d)) return false;
+    s.ready = true;
+  }
+  s.prop.setWarpScale(scale - s.builtScale);
+  return true;
+}
+
+/**
+ * One step of a deformation that is changing continuously (mode playback, a
+ * dragged slider). Panes the shader can move cost one uniform; the others are
+ * rebuilt. Once the steps stop, the shape on screen is rebuilt on the CPU, so
+ * nothing downstream reads the shader's approximation of it.
+ */
+function applyWarpStep(only?: Pane): void {
+  let onGpu = false;
+  eachPane((p) => {
+    if ((only && p !== only) || !p.field.modes.has("deformed")) return;
+    if (warpOnGpu(p, effectiveDeformScale(p) * modeFactor(p))) onGpu = true;
+    else applyFieldMode(p);
+  });
+  renderRoot.dataset.warp = onGpu ? "gpu" : "cpu";
+  if (!onGpu) return;
+  if (inspectVisible) renderInspectUI();
+  render();
+  if (warpCommit !== undefined) clearTimeout(warpCommit);
+  warpCommit = undefined;
+  if (!modeState.playing) warpCommit = setTimeout(applyFieldModeAll, 250);
 }
 
 // Rebuilds one pane's active field overlays. Modes are combinable: deformed
@@ -10257,10 +10328,14 @@ function buildSurfaceLayer(
   const built = buildDisplayGeometry(
     prep,
     cells,
-    colored && info ? contourAttach(info, currentComponent(pane), paneDisplayScale(pane, info)) : undefined
+    colored && info ? contourAttach(info, currentComponent(pane), paneDisplayScale(pane, info)) : undefined,
+    pane.field.modes.has("deformed") && backend.caps.gpuWarp ? { wantPickMaps: true } : undefined
   );
   if (!built) return;
   const prop = backend.createProp();
+  if (built.pointGlobalIds && pane.field.modes.has("deformed")) {
+    pane.warpSurface = { prop, nodeIds: built.pointGlobalIds, builtScale: effectiveDeformScale(pane) * modeFactor(pane) };
+  }
   prop.setGeometry(backend.createGeometry(built.geometry));
   prop.setStyle({ edgeVisible: false });
   if (colored && info) {

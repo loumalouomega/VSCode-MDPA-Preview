@@ -385,9 +385,9 @@ impl WasmTensorInvariants {
     }
 
     #[wasm_bindgen(js_name = setField)]
-    pub fn set_field(&mut self, ids: &[i32], values: &[f64]) {
-        self.field_ids = ids.to_vec();
-        self.field_values = values.to_vec();
+    pub fn set_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
+        self.field_ids = ids;
+        self.field_values = values;
     }
 
     #[wasm_bindgen(js_name = addBlock)]

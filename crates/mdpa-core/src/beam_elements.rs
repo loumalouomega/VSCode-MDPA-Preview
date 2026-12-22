@@ -201,7 +201,7 @@ impl WasmDefaultBeamRadius {
     pub fn new(
         node_count: u32,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         min_x: f64,
         min_y: f64,
         min_z: f64,
@@ -217,7 +217,7 @@ impl WasmDefaultBeamRadius {
         };
         WasmDefaultBeamRadius {
             node_index: NodeIndex::new(slice),
-            coords: coords.to_vec(),
+            coords,
             bounds_min: [min_x, min_y, min_z],
             bounds_max: [max_x, max_y, max_z],
             blocks: Vec::new(),
@@ -227,11 +227,11 @@ impl WasmDefaultBeamRadius {
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, count: usize, stride: usize, connectivity: &[i32]) {
+    pub fn add_block(&mut self, count: usize, stride: usize, connectivity: Vec<i32>) {
         self.blocks.push(LineBlock {
             count,
             stride,
-            connectivity: connectivity.to_vec(),
+            connectivity,
         });
     }
 

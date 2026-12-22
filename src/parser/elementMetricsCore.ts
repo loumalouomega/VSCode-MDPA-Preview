@@ -291,9 +291,10 @@ export function measure(pts: Vec3[], cellType: number): number {
   return total;
 }
 
-export function median(values: number[]): number {
+export function median(values: ArrayLike<number>): number {
   if (values.length === 0) return 0;
-  const s = values.slice().sort((a, b) => a - b);
+  // A Float64Array sorts numerically without a comparator call per pair.
+  const s = Float64Array.from(values).sort();
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }

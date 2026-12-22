@@ -6,10 +6,8 @@
 //! strings; output order matches the TypeScript (surface cells in block order,
 //! then boundary faces in first-seen order).
 
-use crate::fxhash::{FxHashMap, FxHashSet};
-
-const PAD: u32 = u32::MAX;
-type Key = [u32; 4];
+use crate::fxhash::NodeIndex;
+use crate::node_key::{facet_key_u32, NodeKeyTable, PAD};
 
 struct Block {
     volume: bool,
@@ -22,27 +20,13 @@ struct Block {
 }
 
 pub struct SurfaceTris {
-    index: FxHashMap<i32, u32>,
+    index: NodeIndex,
     blocks: Vec<Block>,
-}
-
-fn sorted_key(poly: &[u32]) -> Key {
-    let mut k = [PAD; 4];
-    for (i, v) in poly.iter().enumerate().take(4) {
-        k[i] = *v;
-    }
-    let n = poly.len().min(4);
-    k[..n].sort_unstable();
-    k
 }
 
 impl SurfaceTris {
     pub fn new(node_ids: &[i32]) -> SurfaceTris {
-        let mut index = FxHashMap::default();
-        index.reserve(node_ids.len());
-        for (i, id) in node_ids.iter().enumerate() {
-            index.insert(*id, i as u32);
-        }
+        let index = NodeIndex::new(node_ids);
         SurfaceTris { index, blocks: Vec::new() }
     }
 
@@ -53,8 +37,8 @@ impl SurfaceTris {
     fn corner_indices(&self, b: &Block, c: usize, out: &mut Vec<u32>) -> bool {
         out.clear();
         for k in 0..b.corners {
-            match self.index.get(&b.conn[c * b.stride + k]) {
-                Some(i) => out.push(*i),
+            match self.index.get(b.conn[c * b.stride + k]) {
+                Some(i) => out.push(i),
                 None => return false,
             }
         }
@@ -72,7 +56,7 @@ impl SurfaceTris {
         };
 
         // Pass 1: surface cells.
-        let mut surface_keys: FxHashSet<Key> = FxHashSet::default();
+        let mut surface_keys = NodeKeyTable::default();
         for b in self.blocks.iter().filter(|b| !b.volume) {
             for c in 0..b.count {
                 if !self.corner_indices(b, c, &mut ci) {
@@ -81,16 +65,18 @@ impl SurfaceTris {
                 if !volume_only {
                     fan(&ci, &mut tris);
                 }
-                surface_keys.insert(sorted_key(&ci));
+                surface_keys.insert(facet_key_u32(&ci));
             }
         }
 
         // Pass 2: volume faces.
-        let mut seen: FxHashMap<Key, u32> = FxHashMap::default();
-        let mut polys: Vec<(Key, u8)> = Vec::new(); // first-seen poly (original order) + length
+                let mut polys: Vec<([u32; 4], u8)> = Vec::new(); // first-seen poly (original order) + length
         let mut counts: Vec<u32> = Vec::new();
         let total_faces: usize = self.blocks.iter().filter(|b| b.volume).map(|b| b.count * 4).sum();
-        seen.reserve(total_faces / 2 + 1024);
+        let want = total_faces / 2 + total_faces / 32 + 1024;
+        let mut seen = NodeKeyTable::with_capacity(want);
+        polys.reserve_exact(want);
+        counts.reserve_exact(want);
         let mut poly: Vec<u32> = Vec::with_capacity(4);
         for b in self.blocks.iter().filter(|b| b.volume) {
             for c in 0..b.count {
@@ -105,21 +91,20 @@ impl SurfaceTris {
                         poly.push(ci[li as usize]);
                     }
                     i += 1 + n;
-                    let key = sorted_key(&poly);
-                    if !volume_only && surface_keys.contains(&key) {
+                    let key = facet_key_u32(&poly);
+                    if !volume_only && surface_keys.get(&key).is_some() {
                         continue;
                     }
-                    match seen.get(&key) {
-                        Some(&r) => counts[r as usize] += 1,
-                        None => {
+                    let (r, added) = seen.insert(key);
+                    if !added {
+                        counts[r as usize] += 1;
+                    } else {
                             let mut orig = [PAD; 4];
                             for (j, v) in poly.iter().enumerate().take(4) {
                                 orig[j] = *v;
                             }
-                            seen.insert(key, polys.len() as u32);
                             polys.push((orig, poly.len().min(4) as u8));
                             counts.push(1);
-                        }
                     }
                 }
             }

@@ -5,7 +5,8 @@
 //! normal pass for large meshes.
 
 use wasm_bindgen::prelude::*;
-use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
+use crate::fxhash::{FxHashSet, NodeIndex};
+use crate::node_key::{facet_key_u32, NodeKeyTable, PAD};
 
 const TET_FACES: &[&[u8]] = &[&[0, 1, 2], &[0, 3, 1], &[0, 2, 3], &[1, 3, 2]];
 const HEX_FACES: &[&[u8]] = &[
@@ -51,8 +52,15 @@ fn volume_faces(t: i32) -> &'static [&'static [u8]] {
     }
 }
 
-struct Poly { nodes: Vec<u32>, entity_id: i32 }
-struct FaceRec { poly: Vec<u32>, entity_id: i32, count: u32 }
+/// A face of at most four corners in its own winding.
+#[derive(Clone, Copy)]
+struct Poly { nodes: [u32; 4], len: u8, entity_id: i32 }
+
+impl Poly {
+    fn nodes(&self) -> &[u32] { &self.nodes[..self.len as usize] }
+}
+
+struct FaceRec { poly: Poly, shared: bool }
 struct NormalsResult {
     centroids: Vec<f64>,
     normals: Vec<f64>,
@@ -67,7 +75,8 @@ pub struct WasmMeshNormals {
     index: NodeIndex,
     coords: Vec<f32>,
     polys: Vec<Poly>,
-    face_records: FxHashMap<Vec<u32>, usize>,
+    /// Position = index into `face_order`.
+    face_records: NodeKeyTable,
     face_order: Vec<FaceRec>,
     result: Option<NormalsResult>,
 }
@@ -75,13 +84,13 @@ pub struct WasmMeshNormals {
 #[wasm_bindgen]
 impl WasmMeshNormals {
     #[wasm_bindgen(constructor)]
-    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmMeshNormals {
+    pub fn new(node_ids: &[i32], coords: Vec<f32>) -> WasmMeshNormals {
         let index = NodeIndex::new(node_ids);
         WasmMeshNormals {
             index,
-            coords: coords.to_vec(),
+            coords,
             polys: Vec::new(),
-            face_records: FxHashMap::default(),
+            face_records: NodeKeyTable::default(),
             face_order: Vec::new(),
             result: None,
         }
@@ -105,34 +114,43 @@ impl WasmMeshNormals {
         if stride == 0 || corners == 0 {
             return;
         }
+        if cat == Category::Volume {
+            let slots = count * volume_faces(vtk_type).len();
+            let want = slots / 2 + slots / 32;
+            self.face_records.reserve(want);
+            self.face_order.reserve_exact(want);
+        } else {
+            self.polys.reserve(count);
+        }
         for c in 0..count {
             let base = c * stride;
             if base + corners > connectivity.len() {
                 continue;
             }
-            let mut ci: Vec<u32> = Vec::with_capacity(corners);
+            let mut ci = [PAD; 8];
             let mut ok = true;
             for k in 0..corners {
                 match self.index.get(connectivity[base + k]) {
-                    Some(idx) => ci.push(idx),
+                    Some(idx) => ci[k] = idx,
                     None => { ok = false; break; }
                 }
             }
             if !ok { continue; }
             let entity_id = entity_ids.get(c).copied().unwrap_or(0);
             if cat == Category::Surface {
-                self.polys.push(Poly { nodes: ci, entity_id });
+                self.polys.push(Poly { nodes: [ci[0], ci[1], ci[2], ci[3]], len: corners as u8, entity_id });
             } else {
                 for face in volume_faces(vtk_type) {
-                    let poly: Vec<u32> = face.iter().map(|&li| ci[li as usize]).collect();
-                    let mut key = poly.clone();
-                    key.sort_unstable();
-                    if let Some(&idx) = self.face_records.get(&key) {
-                        self.face_order[idx].count += 1;
+                    let mut nodes = [PAD; 4];
+                    for (n, &li) in nodes.iter_mut().zip(face.iter()) {
+                        *n = ci[li as usize];
+                    }
+                    let (at, added) = self.face_records.insert(facet_key_u32(&nodes[..face.len()]));
+                    if added {
+                        let poly = Poly { nodes, len: face.len() as u8, entity_id };
+                        self.face_order.push(FaceRec { poly, shared: false });
                     } else {
-                        let idx = self.face_order.len();
-                        self.face_order.push(FaceRec { poly: poly.clone(), entity_id, count: 1 });
-                        self.face_records.insert(key, idx);
+                        self.face_order[at as usize].shared = true;
                     }
                 }
             }
@@ -142,29 +160,24 @@ impl WasmMeshNormals {
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {
         if self.result.is_some() { return; }
-        let boundary: Vec<i32> = self.face_order.iter()
-            .filter(|r| r.count == 1)
-            .map(|r| r.entity_id)
-            .collect();
-        let mut polys: Vec<Poly> = Vec::with_capacity(self.polys.len() + boundary.len());
-        polys.extend(self.polys.drain(..));
-        let mut bi = 0usize;
-        for rec in &self.face_order {
-            if rec.count != 1 { continue; }
-            polys.push(Poly { nodes: rec.poly.clone(), entity_id: boundary[bi] });
-            bi += 1;
-        }
+        // Free the lookup before the output grows.
+        self.face_records = NodeKeyTable::default();
+        let mut polys = std::mem::take(&mut self.polys);
+        polys.extend(self.face_order.drain(..).filter(|r| !r.shared).map(|r| r.poly));
+        self.face_order = Vec::new();
         let total = polys.len();
         let mut centroids: Vec<f64> = Vec::with_capacity(total * 3);
         let mut normals: Vec<f64> = Vec::with_capacity(total * 3);
         let mut count = 0usize;
         let mut degenerate = 0usize;
-        let mut directed: FxHashMap<(u32, u32), i32> = FxHashMap::default();
+        // Directed edge -> the face that first used it.
+        let mut directed = NodeKeyTable::with_capacity(polys.iter().map(|p| p.len as usize).sum());
+        let mut directed_owner: Vec<i32> = Vec::new();
         let mut seen_flipped: FxHashSet<i32> = FxHashSet::default();
         let mut flipped: Vec<i32> = Vec::new();
         let coords = &self.coords;
         for p in &polys {
-            let poly = &p.nodes;
+            let poly = p.nodes();
             let len = poly.len();
             if len == 0 { continue; }
             let (mut nx, mut ny, mut nz) = (0.0f64, 0.0f64, 0.0f64);
@@ -204,12 +217,13 @@ impl WasmMeshNormals {
             for i in 0..len {
                 let a = poly[i];
                 let b = poly[(i + 1) % len];
-                let key = (a, b);
-                if let Some(&prior) = directed.get(&key) {
+                let (at, added) = directed.insert([a, b, PAD, PAD]);
+                if !added {
+                    let prior = directed_owner[at as usize];
                     if seen_flipped.insert(p.entity_id) { flipped.push(p.entity_id); }
                     if seen_flipped.insert(prior) { flipped.push(prior); }
                 } else {
-                    directed.insert(key, p.entity_id);
+                    directed_owner.push(p.entity_id);
                 }
             }
         }

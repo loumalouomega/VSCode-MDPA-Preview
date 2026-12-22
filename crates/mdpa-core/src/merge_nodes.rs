@@ -345,29 +345,29 @@ impl WasmMergeNodes {
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: &[i32]) {
-        self.block_connectivities.push(connectivity.to_vec());
+    pub fn add_block(&mut self, connectivity: Vec<i32>) {
+        self.block_connectivities.push(connectivity);
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, node_ids: &[i32]) {
-        self.parts.push(node_ids.to_vec());
+    pub fn add_part(&mut self, node_ids: Vec<i32>) {
+        self.parts.push(node_ids);
     }
 
     #[wasm_bindgen(js_name = addField)]
     pub fn add_field(
         &mut self,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 

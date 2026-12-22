@@ -282,31 +282,31 @@ impl WasmRenumber {
     pub fn add_block(
         &mut self,
         kind: u8,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
         &mut self,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
-        constraint_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
+        constraint_ids: Vec<i32>,
     ) {
         self.parts.push(SourcePart {
-            node_ids: node_ids.to_vec(),
-            element_ids: element_ids.to_vec(),
-            condition_ids: condition_ids.to_vec(),
-            geometry_ids: geometry_ids.to_vec(),
-            constraint_ids: constraint_ids.to_vec(),
+            node_ids,
+            element_ids,
+            condition_ids,
+            geometry_ids,
+            constraint_ids,
         });
     }
 
@@ -315,17 +315,17 @@ impl WasmRenumber {
         &mut self,
         kind: u8,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 

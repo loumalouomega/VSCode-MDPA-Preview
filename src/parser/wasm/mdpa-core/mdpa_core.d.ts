@@ -1383,6 +1383,8 @@ export function meshGeometryHash(node_count: number, node_ids: Int32Array | numb
 
 export function nearestGauss(coords: Float32Array | number[], queries: Float64Array | number[]): Int32Array;
 
+export function parseAsciiNumbers(bytes: Uint8Array | number[]): Float64Array | undefined;
+
 /**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  */
