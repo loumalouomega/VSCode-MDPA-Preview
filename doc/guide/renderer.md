@@ -39,13 +39,9 @@ Everything the preview offers works with either renderer: layers, opacity, wiref
 - **Picking near edges.** VTK-wasm first picks the exact cell under the pointer and falls back to vtk.js's tolerance only when that misses. A click squarely on a surface therefore always resolves the cell you see, while a click just off an edge or a line is still forgiving.
 - **Translucency.** Both renderers use order-independent translucency. Under VTK-wasm a translucent wireframe lying exactly on an opaque surface is hidden by that surface, for example the dimmed mesh under a contour at reduced model opacity. Depth peeling, which would draw it, is not available in WebGL2.
 
-## What only the legacy vtk.js renderer offers
+## Particles, beams and selection
 
-One capability relies on an upstream class that is not wrapped in VTK-wasm `9.7.20261206`, nor in the newer `9.7.20261220` bundle:
-
-- **Ray-cast tubes** for beam layers. `vtkOpenGLStickMapper` is not wrapped, so VTK-wasm draws beams as tessellated cylinders and shows the Detail control.
-
-Particle spheres are ray-cast under both renderers. Box and lasso selection are exact under both: vtk.js reads an ID buffer through `vtkHardwareSelector`, while VTK-wasm, which does not wrap that class, draws the focused pane once more with every cell painted in its own id colour and multisampling off.
+Both renderers ray-cast particle spheres and beam tubes, and both give exact box and lasso selection, by different routes. vtk.js uses its stick mapper and `vtkHardwareSelector`. The pinned VTK-wasm build wraps neither, so it intersects beam tubes in its own fragment shader and selects by drawing the focused pane once more with every cell painted in its own id colour, multisampling off.
 
 The details and measurements are in `doc/vtk-js-evaluation.md`.
 

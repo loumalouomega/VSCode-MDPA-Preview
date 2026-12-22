@@ -79,9 +79,7 @@ const panel = await page.evaluate((id) => {
   return { open: el && getComputedStyle(el).display !== "none", text: el?.textContent ?? "" };
 }, panelId);
 check(panel.open, `${mode} panel is open`);
-// VTK-wasm ray-casts spheres only; its beams are tessellated and keep the control.
-if (wasm && mode === "beams") check(/Detail/.test(panel.text), "Detail (tessellation) control is offered for tessellated tubes");
-else check(!/Detail/.test(panel.text), "Detail (tessellation) control is hidden under impostors");
+check(!/Detail/.test(panel.text), "Detail (tessellation) control is hidden under impostors");
 
 const before = await litPixels();
 check(before > 2000, `${mode} layer draws pixels (${before})`);

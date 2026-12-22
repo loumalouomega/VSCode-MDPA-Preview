@@ -75,6 +75,7 @@ import type {
   Vec3,
   VolumeLattice,
 } from "../backend";
+import { STICK_SHADER } from "../../../src/parser/render/stickShader";
 import { decodeIdImage } from "../../../src/parser/render/hardwareSelection";
 import { createWasmVolume } from "./volume";
 import { createWasmPlaneWidget, type WasmWidgetPointerTarget } from "./widgets";
@@ -314,6 +315,23 @@ class WasmGeometry implements RGeometry {
   }
 }
 
+/** The stick set's per-beam [length, radius] as the box instance's scale. */
+function boxedSticks(set: GlyphSet): GlyphSet {
+  return {
+    ...set,
+    arrays: set.arrays.map((a) => {
+      if (a.name !== set.scaleArray) return a;
+      const count = a.values.length / 2;
+      const values = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const diameter = 2 * a.values[i * 2 + 1];
+        values.set([a.values[i * 2], diameter, diameter], i * 3);
+      }
+      return { ...a, values, components: 3 as const };
+    }),
+  };
+}
+
 function glyphSource(vtk: Vtk, set: GlyphSet): { pd: number; owned: number[] } {
   switch (set.source.kind) {
     case "arrow":
@@ -334,11 +352,12 @@ function glyphSource(vtk: Vtk, set: GlyphSet): { pd: number; owned: number[] } {
       return buildPolyData(vtk, unitBoxX());
     case "iBeamX":
       return buildPolyData(vtk, unitIBeamX());
-    case "impostorSphere":
     case "impostorStick":
-      // Impostors have no source: spheres go to their own mapper and
-      // caps.stickImpostors === false keeps sticks from ever arriving.
-      throw new Error("VTK-wasm has no glyph source for impostors.");
+      // The box the ray-cast cylinder is drawn inside (see stickShader.ts).
+      return buildPolyData(vtk, unitBoxX());
+    case "impostorSphere":
+      // Spheres go to their own mapper and need no source.
+      throw new Error("VTK-wasm has no glyph source for sphere impostors.");
   }
 }
 
@@ -484,6 +503,7 @@ class WasmProp implements RProp {
     const old = this.mapper;
     const vtk = this.vtk;
     let mapper: number;
+    this.setStickShader(g.glyphs?.set.source.kind === "impostorStick");
     if (g.kind === "glyphs" && g.glyphs && g.glyphs.set.source.kind === "impostorSphere") {
       // One ray-cast sphere per point; the radius array is uploaded already
       // multiplied by the set's scale factor (the mapper has none).
@@ -518,6 +538,24 @@ class WasmProp implements RProp {
     vtk.call(this.actor, "SetMapper", vtk.ref(mapper));
     if (this.clip) vtk.call(mapper, "AddClippingPlane", vtk.ref(this.clip.id));
     vtk.free(old);
+  }
+
+  private stickShader = false;
+
+  /** Adds (or removes) the ray-cast cylinder code on this actor's shaders. */
+  private setStickShader(on: boolean): void {
+    if (on === this.stickShader) return;
+    this.stickShader = on;
+    const vtk = this.vtk;
+    const shaders = vtk.child(this.actor, "GetShaderProperty");
+    vtk.call(shaders, "ClearAllShaderReplacements");
+    if (on) {
+      for (const r of STICK_SHADER) {
+        const method = r.stage === "vertex" ? "AddVertexShaderReplacement" : "AddFragmentShaderReplacement";
+        vtk.call(shaders, method, r.tag, true, r.code, false);
+      }
+    }
+    vtk.free(shaders);
   }
 
   setVisible(on: boolean): void {
@@ -1060,8 +1098,7 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
   const caps: BackendCaps = {
     syncRender: true,
     sphereImpostors: true,
-    stickImpostors: false,
-    stickImpostorsReason: "VTK-wasm 9.7.20261206 does not wrap vtkOpenGLStickMapper; tessellated tubes are used.",
+    stickImpostors: true,
     hardwareSelection: true,
     displayFilters: true,
     lightModes: true,
@@ -1288,7 +1325,8 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
       const { pd, owned } = buildPolyData(vtk, data);
       return new WasmGeometry(vtk, "mesh", pd, owned, data);
     },
-    createGlyphGeometry(set: GlyphSet): RGeometry {
+    createGlyphGeometry(input: GlyphSet): RGeometry {
+      const set = input.source.kind === "impostorStick" ? boxedSticks(input) : input;
       const pd = vtk.create("vtkPolyData");
       const pts = vtk.create("vtkPoints");
       const pa = vtk.upload(set.anchors, 3, "Points");

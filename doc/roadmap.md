@@ -54,7 +54,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | S | Blocked — CAD-Preview |
-| 112 | 1 | VTK-wasm ray-cast beam tubes | S | Blocked upstream |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | S | Blocked — CAD-Preview/KKSS |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
@@ -104,20 +103,6 @@ Admission criterion: work that enables multiple subsequent features or improves 
 - Caption CAD-Preview's control `Clip`, or record in `doc/ui-design-system.md` that the difference is intended.
 
 **Done when:** `doc/ui-design-system.md` lists no open naming difference.
-
-### 112. VTK-wasm ray-cast beam tubes — S
-
-**State:** Blocked upstream · **Depends on:** a Kitware VTK-wasm release that wraps `vtkOpenGLStickMapper` (neither the pinned `9.7.20261206` nor `9.7.20261220` does, checked by instantiating the class) · **MCP:** UI-only exemption; `view_render` shares the same backend.
-
-**Why:** Exact box/lasso selection and ray-cast particle spheres now work under VTK-wasm (see `doc/guide/renderer.md`). Beam tubes are the one remaining difference: they are tessellated there.
-
-**Another route exists (checked 2026-12-22):** the pinned build does wrap `vtkShaderProperty`'s shader replacements, so a cylinder impostor could be written by hand in GLSL. Not attempted: it would depend on the internal shader template of VTK's low-memory mapper, and the tessellated tubes are already instanced through the glyph mapper.
-
-**What it delivers:**
-
-- Re-pin once the stick mapper is wrapped and draw beams with it, or evaluate another impostor route.
-
-**Done when:** beam rendering matches `vtk.js` on the beam fixture under `scripts/screenshots/check-impostors.mjs beams`.
 
 ## Tier 2 — Extension workflows and maintainability
 
