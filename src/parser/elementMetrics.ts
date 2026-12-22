@@ -6,7 +6,7 @@
 
 import { MdpaModel } from "./types";
 import { decompositionFor } from "./cellDecomposition";
-import { MetricResult, finalize, classify } from "./meshQuality";
+import { MetricResult, finalize } from "./meshQuality";
 import { freeQuietly, loadMdpaWasm, wasmOrFallback, type MdpaWasmModule } from "./mdpaWasm";
 import {
   SOLVER_METRIC_KEYS,
@@ -60,17 +60,23 @@ function computeSolverMetricsWasm(
   let blocks = model.blocks.filter((b) => b.kind === "Elements");
   if (blocks.length === 0) blocks = model.blocks.filter((b) => decompositionFor(b.vtkCellType).corners > 0);
 
-  const values: Record<SolverMetricKey, number[]> = {
-    scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
-  };
+  // One slot per cell at most, so the values never grow an array.
+  const capacity = blocks.reduce((n, b) => n + b.count, 0);
+  const values = {} as Record<SolverMetricKey, Float64Array>;
+  const filled = {} as Record<SolverMetricKey, number>;
+  for (const k of SOLVER_METRIC_KEYS) {
+    values[k] = new Float64Array(wanted.has(k) ? capacity : 0);
+    filled[k] = 0;
+  }
   const bad: Record<SolverMetricKey, { id: number; value: number }[]> = {
     scaledJacobian: [], skewness: [], warpage: [], taper: [], radiusRatio: [], volumeRatio: [],
   };
   const push = (k: SolverMetricKey, v: number, id: number): void => {
     if (!Number.isFinite(v) || !wanted.has(k)) return;
-    values[k].push(v);
-    const band = classify(v, SOLVER_SPECS[k].thresholds, SOLVER_SPECS[k].higherIsBetter);
-    if (band === "bad" || band === "unacceptable") bad[k].push({ id, value: v });
+    values[k][filled[k]++] = v;
+    const spec = SOLVER_SPECS[k];
+    const acceptable = spec.thresholds[1]; // better than this is good or acceptable
+    if (!(spec.higherIsBetter ? v > acceptable || v > spec.thresholds[0] : v < acceptable || v < spec.thresholds[0])) bad[k].push({ id, value: v });
   };
   const slots: SolverMetricKey[] = ["scaledJacobian", "skewness", "warpage", "taper", "radiusRatio"];
 
@@ -113,18 +119,19 @@ function computeSolverMetricsWasm(
       }
       const fd = flatDecomposition(block.vtkCellType);
       const raw = mesh.block(block.connectivity, block.count, block.stride, shape ? shape.id : 0, need, fd.kind, fd.flat);
-      const volIds: number[] = [];
-      const vols: number[] = [];
+      const volIds = new Int32Array(block.count);
+      const vols = new Float64Array(block.count);
+      let volCount = 0;
       for (let i = 0; i < block.count; i++) {
         const o = i * 6;
         const id = block.entityIds[i];
         for (let s = 0; s < 5; s++) if (!Number.isNaN(raw[o + s])) push(slots[s], raw[o + s], id);
-        if (dec.corners > 0 && !Number.isNaN(raw[o + 5])) { volIds.push(id); vols.push(raw[o + 5]); }
+        if (dec.corners > 0 && !Number.isNaN(raw[o + 5])) { volIds[volCount] = id; vols[volCount++] = raw[o + 5]; }
       }
-      if (wanted.has("volumeRatio") && vols.length > 1) {
-        const med = median(vols.filter((v) => v > 0));
+      if (wanted.has("volumeRatio") && volCount > 1) {
+        const med = median(vols.subarray(0, volCount).filter((v) => v > 0));
         if (med > 0) {
-          for (let i = 0; i < vols.length; i++) {
+          for (let i = 0; i < volCount; i++) {
             push("volumeRatio", vols[i] > 0 ? Math.max(vols[i] / med, med / vols[i]) : Infinity, volIds[i]);
           }
         }
@@ -136,8 +143,8 @@ function computeSolverMetricsWasm(
 
   const out: MetricResult[] = [];
   for (const k of SOLVER_METRIC_KEYS) {
-    if (!wanted.has(k) || values[k].length === 0) continue;
-    out.push(finalize(SOLVER_SPECS[k], values[k], bad[k]));
+    if (!wanted.has(k) || filled[k] === 0) continue;
+    out.push(finalize(SOLVER_SPECS[k], values[k].subarray(0, filled[k]), bad[k]));
   }
   return out;
 }
