@@ -72,6 +72,56 @@ export function decodeRegionCells(
 }
 
 /**
+ * One RGBA image (row 0 = TOP, as a 2D canvas reads it) whose colour is a
+ * global cell id, 0 meaning no cell; `high` carries the bits above 24.
+ */
+export interface IdImage {
+  width: number;
+  height: number;
+  low: IdPass;
+  high?: IdPass;
+}
+
+/**
+ * Cells visible inside a region, from an image of global ids: prop `i` owns the
+ * ids `starts[i] .. starts[i] + counts[i] - 1` (ascending, non-overlapping).
+ * `inside` takes buffer pixel coordinates with the origin at the LOWER left,
+ * like `decodeRegionCells`. An id no prop owns is dropped.
+ */
+export function decodeIdImage(
+  image: IdImage,
+  starts: readonly number[],
+  counts: readonly number[],
+  inside: (x: number, y: number) => boolean = () => true
+): RegionCells {
+  const { width, height, low, high } = image;
+  const out: RegionCells = new Map();
+  for (let row = 0; row < height; row++) {
+    const y = height - 1 - row;
+    for (let x = 0; x < width; x++) {
+      const o = (row * width + x) * 4;
+      let id = packed(low, o);
+      if (high) id += packed(high, o) * 16777216;
+      if (id === 0 || !inside(x, y)) continue;
+      // Last prop whose range starts at or before the id.
+      let lo = 0;
+      let hi = starts.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (starts[mid] <= id) lo = mid;
+        else hi = mid - 1;
+      }
+      const cell = id - starts[lo];
+      if (cell < 0 || cell >= counts[lo]) continue;
+      let set = out.get(lo);
+      if (!set) out.set(lo, (set = new Set()));
+      set.add(cell);
+    }
+  }
+  return out;
+}
+
+/**
  * The centroid (mean of the corner nodes) of every cell of a block, 3 numbers
  * per cell in block order, from the model's own connectivity — NOT from the
  * displayed geometry, which holds only the boundary faces of a volume mesh and

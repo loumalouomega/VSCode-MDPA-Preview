@@ -54,7 +54,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
-| 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
+| 112 | 1 | VTK-wasm ray-cast beam tubes | S | Blocked upstream |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
@@ -106,20 +106,17 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **Done when:** a divergent local token or recipe edit fails that repository's check in all three products, one token change propagates after each product's next build, and `doc/ui-design-system.md` describes only what ships.
 
-### 112. VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades — M–L
+### 112. VTK-wasm ray-cast beam tubes — S
 
-**State:** Needs probe · **Depends on:** upstream Kitware VTK-wasm releases beyond `9.7.20261206` · **MCP:** UI-only exemption; `view_render` shares the same backend and benefits automatically.
+**State:** Blocked upstream · **Depends on:** a Kitware VTK-wasm release that wraps `vtkOpenGLStickMapper` (neither the pinned `9.7.20261206` nor `9.7.20261220` does, checked by instantiating the class) · **MCP:** UI-only exemption; `view_render` shares the same backend.
 
-**Why:** VTK-wasm is now the default renderer (since 6.1.0), but `doc/guide/renderer.md` records two capabilities that still belong exclusively to the legacy `vtk.js` fallback because the pinned VTK-wasm build does not wrap `vtkHardwareSelector` or `vtkOpenGLStickMapper`: GPU ID-buffer box/lasso selection (VTK-wasm falls back to a capped pick grid) and ray-cast spheres/tubes for particle and beam layers (VTK-wasm draws tessellated glyphs).
+**Why:** Exact box/lasso selection and ray-cast particle spheres now work under VTK-wasm (see `doc/guide/renderer.md`). Beam tubes are the one remaining difference: they are tessellated there.
 
 **What it delivers:**
 
-- Track upstream Kitware VTK-wasm releases beyond `9.7.20261206` with the existing pinned-checksum download and CSP-safe glue verification (`npm run vtkwasm:prepare`).
-- Adopt `vtkHardwareSelector` for exact GPU ID-buffer box and lasso selection under VTK-wasm once wrapped upstream (or evaluate an offscreen cell-ID color pass in the VTK-wasm backend if upstream remains unexposed).
-- Adopt `vtkOpenGLStickMapper` (or instanced impostor rendering) for crisp, low-memory particle spheres and beam tubes without tessellation overhead on large DEM and frame models.
-- Keep `doc/guide/renderer.md`, `doc/guide/volume-view.md` (which currently still carries a pre-6.x note about VTK-wasm volume view) and `doc/vtk-js-evaluation.md` aligned with measured backend capabilities.
+- Re-pin once the stick mapper is wrapped and draw beams with it, or evaluate another impostor route.
 
-**Done when:** box/lasso selection and particle/beam rendering reach functional parity between VTK-wasm and `vtk.js` on the DEM and beam fixtures, Playwright visual/interaction checks pass under both backends, and `doc/guide/renderer.md` reflects only genuine remaining differences.
+**Done when:** beam rendering matches `vtk.js` on the beam fixture under `scripts/screenshots/check-impostors.mjs beams`.
 
 ## Tier 2 — Extension workflows and maintainability
 

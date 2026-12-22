@@ -43,10 +43,11 @@ Todo lo que ofrece la vista previa funciona con cualquier renderizador: capas, o
 
 ## Lo que solo ofrece el renderizador heredado vtk.js
 
-Dos capacidades dependen de clases ascendentes aún no envueltas en VTK-wasm `9.7.20261206` y usan su alternativa automáticamente bajo VTK-wasm:
+Una capacidad depende de una clase ascendente que no está envuelta en VTK-wasm `9.7.20261206`, ni en el paquete más reciente `9.7.20261220`:
 
-- **Esferas y tubos por trazado de rayos** para capas de partículas y vigas (`vtkOpenGLStickMapper` no está envuelto; VTK-wasm dibuja glifos teselados y muestra el control Detail).
-- **Selección GPU por caja y lazo** desde un búfer de IDs OpenGL (`vtkHardwareSelector` no está envuelto; VTK-wasm muestrea una retícula acotada).
+- **Tubos por trazado de rayos** para capas de vigas. `vtkOpenGLStickMapper` no está envuelto, así que VTK-wasm dibuja las vigas como cilindros teselados y muestra el control Detail.
+
+Las esferas de partículas se trazan por rayos con ambos renderizadores. La selección por caja y lazo es exacta en ambos: vtk.js lee un búfer de IDs mediante `vtkHardwareSelector`, mientras que VTK-wasm, que no envuelve esa clase, dibuja el panel activo una vez más con cada celda pintada con el color de su propio id y sin multimuestreo.
 
 Los detalles y las mediciones están en `doc/vtk-js-evaluation.md` (en inglés).
 

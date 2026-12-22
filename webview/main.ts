@@ -8197,7 +8197,7 @@ function renderSphereUI(): void {
   const state: SpherePanelState = {
     ...sphereState,
     constant: sphereConstant(),
-    showDetail: !backend.caps.impostors,
+    showDetail: !backend.caps.sphereImpostors,
   };
   // Every control does the same two things after its own one-line assignment.
   const update = (patch: Partial<typeof sphereState>): void => {
@@ -8633,7 +8633,7 @@ function applySphereLayer(): void {
     const data = buildSphereData(prep, fieldColor);
     if (data && data.points.length > 0) {
       const geometry = backend.createGlyphGeometry(
-        backend.caps.impostors
+        backend.caps.sphereImpostors
           ? sphereImpostorSet(data, sphereState.scale)
           : sphereGlyphSet(data, sphereState.scale, sphereState.resolution)
       );
@@ -8679,7 +8679,7 @@ function applySphereLayer(): void {
  * are small enough that the centre test is within one radius of exact.
  */
 function beamsUseImpostors(): boolean {
-  return backend.caps.impostors && !panes.some((p) => p.clip.active);
+  return backend.caps.stickImpostors && !panes.some((p) => p.clip.active);
 }
 
 /** One overlay layer per drawn profile shape (a glyph set has one source). */
@@ -13821,11 +13821,15 @@ function selectionRubberHide(): void {
   if (selectionRubberEl) selectionRubberEl.style.display = "none";
 }
 
+// CAPTURE phase: the backends start their camera drag on the canvas (VTK-wasm)
+// or on this element (vtk.js), so a bubble-phase stopPropagation came too late
+// and a box drag also orbited the view it was selecting from.
 renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
   if (!selectionVisible || !model) return;
   selectionRubber = { x0: ev.clientX, y0: ev.clientY };
   if (selectionMode === "box" && ev.button === 0) {
     selectionRubberShow(ev.clientX, ev.clientY);
+    latchFocusedPane();
     ev.stopPropagation();
     return;
   }
@@ -13844,10 +13848,11 @@ renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
     selectionLasso ??= [];
     selectionLasso.push({ x: ev.clientX, y: ev.clientY });
     selectionLassoShow();
+    latchFocusedPane();
     ev.stopPropagation();
     return;
   }
-});
+}, { capture: true });
 renderRoot.addEventListener("pointermove", (ev: PointerEvent) => {
   if (!selectionRubber || selectionMode !== "box") return;
   const rect = renderRoot.getBoundingClientRect();

@@ -44,13 +44,14 @@ export type { Bounds6, DisplayGeometry, GlyphSet, PickHit, PropStyle, RGB, Rende
 export interface BackendCaps {
   /** `render()` has drawn by the time it returns (the recorder copies right after). */
   syncRender: boolean;
+  /** Ray-cast sphere impostors (`GlyphSource` `impostorSphere`). */
+  sphereImpostors: boolean;
   /**
-   * Ray-cast sphere and cylinder impostors (`GlyphSource` `impostorSphere` /
-   * `impostorStick`) are supported. When false the caller builds the
-   * tessellated glyph sets instead and `impostorsReason` says why.
+   * Ray-cast cylinder impostors (`impostorStick`). When false the caller builds
+   * tessellated tubes instead and `stickImpostorsReason` says why.
    */
-  impostors: boolean;
-  impostorsReason?: string;
+  stickImpostors: boolean;
+  stickImpostorsReason?: string;
   /**
    * `selectRegion` is implemented: an exact, visible-only GPU id-buffer
    * selection. When false callers sample `pick` over a grid instead.

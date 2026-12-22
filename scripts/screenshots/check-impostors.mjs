@@ -1,4 +1,5 @@
 // Chromium check for roadmap item 22 A (ray-cast sphere and stick impostors).
+// RENDERER=vtkwasm (with the same RENDERER on the harness build) checks VTK-wasm.
 //
 // Drives the real webview bundle in the harness and asserts: the sphere (or
 // beam) layer draws something, the Detail (tessellation) control is gone because
@@ -17,6 +18,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+import { harnessEnv, harnessUrl, wasm } from "./rendererHarness.mjs";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const mode = process.argv[2] === "beams" ? "beams" : "spheres";
 const { chromium } = require("playwright-core");
@@ -36,7 +38,9 @@ page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
 page.on("console", (m) => {
   if (m.type() === "error") problems.push(`console: ${m.text()}`);
 });
-await page.goto(`file://${path.join(ROOT, "out", "screenshot-harness", "index.html")}`);
+const harness = await harnessUrl();
+await page.goto(harness.url);
+if (wasm) await page.waitForSelector("#vtk-wasm-canvas", { timeout: 60000 });
 await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
 await page.waitForTimeout(4000);
 
@@ -54,7 +58,7 @@ await page.waitForTimeout(1500);
 async function litPixels() {
   const shot = await page.screenshot({ clip: { x: 760, y: 110, width: 900, height: 820 } });
   return page.evaluate(async (b64) => {
-    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+    const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: "image/png" }));
     const c = document.createElement("canvas");
     c.width = img.width;
     c.height = img.height;
@@ -75,7 +79,9 @@ const panel = await page.evaluate((id) => {
   return { open: el && getComputedStyle(el).display !== "none", text: el?.textContent ?? "" };
 }, panelId);
 check(panel.open, `${mode} panel is open`);
-check(!/Detail/.test(panel.text), "Detail (tessellation) control is hidden under impostors");
+// VTK-wasm ray-casts spheres only; its beams are tessellated and keep the control.
+if (wasm && mode === "beams") check(/Detail/.test(panel.text), "Detail (tessellation) control is offered for tessellated tubes");
+else check(!/Detail/.test(panel.text), "Detail (tessellation) control is hidden under impostors");
 
 const before = await litPixels();
 check(before > 2000, `${mode} layer draws pixels (${before})`);
@@ -99,4 +105,5 @@ check(clipped < before * 0.95, `Clip plane removes glyphs (${before} -> ${clippe
 
 check(problems.length === 0, `no page errors or console errors${problems.length ? ": " + problems.join(" | ") : ""}`);
 await browser.close();
+harness.close();
 if (failures.length) process.exit(1);

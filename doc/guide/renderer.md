@@ -41,10 +41,11 @@ Everything the preview offers works with either renderer: layers, opacity, wiref
 
 ## What only the legacy vtk.js renderer offers
 
-Two capabilities rely on upstream classes not yet wrapped in VTK-wasm `9.7.20261206` and fall back automatically under VTK-wasm:
+One capability relies on an upstream class that is not wrapped in VTK-wasm `9.7.20261206`, nor in the newer `9.7.20261220` bundle:
 
-- **Ray-cast spheres and tubes** for particle and beam layers (`vtkOpenGLStickMapper` is not wrapped; VTK-wasm draws tessellated glyphs and shows the Detail control).
-- **GPU box and lasso selection** that picks from an OpenGL ID buffer (`vtkHardwareSelector` is not wrapped; VTK-wasm samples a capped pick grid).
+- **Ray-cast tubes** for beam layers. `vtkOpenGLStickMapper` is not wrapped, so VTK-wasm draws beams as tessellated cylinders and shows the Detail control.
+
+Particle spheres are ray-cast under both renderers. Box and lasso selection are exact under both: vtk.js reads an ID buffer through `vtkHardwareSelector`, while VTK-wasm, which does not wrap that class, draws the focused pane once more with every cell painted in its own id colour and multisampling off.
 
 The details and measurements are in `doc/vtk-js-evaluation.md`.
 

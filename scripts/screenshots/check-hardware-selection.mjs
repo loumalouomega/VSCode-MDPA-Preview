@@ -18,6 +18,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+import { harnessEnv, harnessUrl, wasm } from "./rendererHarness.mjs";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { chromium } = require("playwright-core");
 
@@ -40,7 +41,7 @@ const mdpa = path.join(dir, "grid.mdpa");
   writeFileSync(mdpa, s);
 }
 const built = spawnSync("node", [path.join(ROOT, "scripts/screenshots/build-harness.mjs")], {
-  env: { ...process.env, HARNESS_MESH: mdpa },
+  env: { ...process.env, ...harnessEnv, HARNESS_MESH: mdpa },
   encoding: "utf8",
 });
 if (built.status !== 0) throw new Error(built.stderr || "build-harness failed");
@@ -56,7 +57,9 @@ const page = await browser.newPage({ viewport: { width: 2400, height: 1000 } });
 const problems = [];
 page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
 page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
-await page.goto(`file://${path.join(ROOT, "out", "screenshot-harness", "index.html")}`);
+const harness = await harnessUrl();
+await page.goto(harness.url);
+if (wasm) await page.waitForSelector("#vtk-wasm-canvas", { timeout: 60000 });
 await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
 await page.waitForTimeout(3000);
 await page.click('#toolbar button[data-action="selection"]');
@@ -116,7 +119,7 @@ check(inner.every((id) => allSet.has(id)), "the inner box is a subset of the who
   const cube = path.join(dir, "cube.mdpa");
   writeFileSync(cube, t);
   const b2 = spawnSync("node", [path.join(ROOT, "scripts/screenshots/build-harness.mjs")], {
-    env: { ...process.env, HARNESS_MESH: cube },
+    env: { ...process.env, ...harnessEnv, HARNESS_MESH: cube },
     encoding: "utf8",
   });
   if (b2.status !== 0) throw new Error(b2.stderr || "build-harness failed");
@@ -140,7 +143,27 @@ check(inner.every((id) => allSet.has(id)), "the inner box is a subset of the who
   check(xray.length === M * M * M, `X-ray box also selects the hidden interior (${xray.length} of ${M ** 3})`);
 }
 
+// --- Split view: a box spilling over both panes selects from one pane only ----
+{
+  await page.reload();
+  await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => document.querySelector('#view-popup button[data-action="layout:1x2"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await page.waitForTimeout(800);
+  await page.click('#toolbar button[data-action="selection"]');
+  await page.waitForSelector("#selection-panel", { state: "visible" });
+  await page.click("#selection-panel .ui-segments .ui-seg:nth-child(2)");
+  await page.waitForTimeout(300);
+  const c3 = await page.$eval("#render-root canvas", (c) => {
+    const r = c.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  const spill = await boxSelect(c3.x + 400, c3.y + 2, c3.x + c3.w - 2, c3.y + c3.h - 2);
+  check(spill.length > 0 && spill.length <= 100, `a box across two panes selects only the pressed pane's visible face (${spill.length} of 100)`);
+}
+
 if (problems.length) console.log(problems.join("\n"));
 check(problems.length === 0, "no page errors or console errors");
 await browser.close();
+harness.close();
 if (failures.length) process.exit(1);

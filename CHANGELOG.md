@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Exact box/lasso selection and ray-cast particle spheres under the default VTK-wasm renderer (roadmap item 112).** Selection was a capped grid of sampled points there and particles were tessellated; both now match the vtk.js renderer. Beam tubes stay tessellated, because the upstream stick mapper is not wrapped.
 - **GeoMechanics problemtype (roadmap item 117).** U-Pw consolidation, steady seepage, self-weight or K0 initial stress and staged excavation, verified against Kratos 10.4.4 (Terzaghi, seepage profile, excavation heave). Ships with a Python port in `example/problemtypes/geomechanics.py`; the Python authoring API gains `case_mesh_orient_boundary`.
 - **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.
 - **Surface geodesic paths, FVM face quality and field critical points (roadmap item 113).** MCP `mesh_geodesic_path` and `mesh_critical_points`, the same as Mesh analysis buttons; new **Geodesic regions** and **FVM face quality** operations; `mesh_quality` reports an `fvm` section.
@@ -18,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A Box or Lasso selection drag no longer rotates the camera.** The view moved while the region was being drawn, so under either renderer the selection could include faces that were not visible when the drag began.
 - Compressible Fluid wrote a `MOMENTUM_Z` assignment on its 2D mesh and, with adaptive stepping, a `time_step` key the solver rejects. Both are fixed.
 - An initial condition saved without its *Fixed* checkbox (for example through MCP) was written as fixed, ignoring the field's declared default.
 - Embedded Fluid solved to all zeros when `DISTANCE` came from `sdfDistance`: Kratos reads the mesh value as negative in the fluid. The new **Distance sign** option (default: negative inside the body) flips it in the generated case mesh.

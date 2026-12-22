@@ -59,6 +59,7 @@ import type {
   GridAxes,
   OrientationMarker,
   PickHit,
+  RegionPick,
   PropStyle,
   RCamera,
   RGB,
@@ -74,6 +75,7 @@ import type {
   Vec3,
   VolumeLattice,
 } from "../backend";
+import { decodeIdImage } from "../../../src/parser/render/hardwareSelection";
 import { createWasmVolume } from "./volume";
 import { createWasmPlaneWidget, type WasmWidgetPointerTarget } from "./widgets";
 
@@ -159,12 +161,12 @@ class Vtk {
   }
 
   /** Copies a typed array into the wasm heap as a VTK data array the object then owns. */
-  upload(ta: Float32Array | Int32Array, nComp: number, name = ""): number {
+  upload(ta: Float32Array | Int32Array | Uint8Array, nComp: number, name = ""): number {
     const bytes = ta.byteLength;
     const ptr = this.M._malloc(Math.max(bytes, 4));
     if (!ptr) throw new Error(`VTK-wasm: malloc(${bytes}) failed`);
     this.M.HEAPU8.set(new Uint8Array(ta.buffer, ta.byteOffset, bytes), ptr);
-    const arr = this.create(ta instanceof Float32Array ? "vtkFloatArray" : "vtkTypeInt32Array");
+    const arr = this.create(ta instanceof Float32Array ? "vtkFloatArray" : ta instanceof Uint8Array ? "vtkTypeUInt8Array" : "vtkTypeInt32Array");
     this.call(arr, "SetNumberOfComponents", nComp);
     if (name) this.call(arr, "SetName", name);
     this.call(arr, "SetArray", ptr, ta.length, 0);
@@ -249,7 +251,7 @@ class WasmGeometry implements RGeometry {
     readonly pd: number,
     private readonly owned: number[],
     readonly data?: DisplayGeometry,
-    readonly glyphs?: { set: GlyphSet; source: number }
+    readonly glyphs?: { set: GlyphSet; source?: number }
   ) {}
 
   /**
@@ -334,8 +336,9 @@ function glyphSource(vtk: Vtk, set: GlyphSet): { pd: number; owned: number[] } {
       return buildPolyData(vtk, unitIBeamX());
     case "impostorSphere":
     case "impostorStick":
-      // Guarded by caps.impostors === false: the caller builds tessellated sets here.
-      throw new Error("VTK-wasm does not draw impostor glyphs.");
+      // Impostors have no source: spheres go to their own mapper and
+      // caps.stickImpostors === false keeps sticks from ever arriving.
+      throw new Error("VTK-wasm has no glyph source for impostors.");
   }
 }
 
@@ -460,6 +463,9 @@ class WasmProp implements RProp {
   private clip: WasmPlane | undefined;
   private offset: CoincidentOffset | undefined;
   visible = true;
+  pickable = true;
+  /** What decides which pixels the prop covers, mirrored for the selection pass. */
+  private shape: { representation?: number; pointSize?: number; lineWidth?: number } = {};
   private disposed = false;
 
   constructor(
@@ -478,8 +484,15 @@ class WasmProp implements RProp {
     const old = this.mapper;
     const vtk = this.vtk;
     let mapper: number;
-    if (g.kind === "glyphs" && g.glyphs) {
-      const { set, source } = g.glyphs;
+    if (g.kind === "glyphs" && g.glyphs && g.glyphs.set.source.kind === "impostorSphere") {
+      // One ray-cast sphere per point; the radius array is uploaded already
+      // multiplied by the set's scale factor (the mapper has none).
+      mapper = vtk.create("vtkOpenGLSphereMapper");
+      vtk.call(mapper, "SetInputData", vtk.ref(g.pd));
+      vtk.call(mapper, "SetScaleArray", g.glyphs.set.scaleArray);
+    } else if (g.kind === "glyphs" && g.glyphs) {
+      const { set } = g.glyphs;
+      const source = g.glyphs.source!;
       mapper = vtk.create("vtkGlyph3DMapper");
       vtk.call(mapper, "SetInputData", vtk.ref(g.pd));
       vtk.call(mapper, "SetSourceData", 0, vtk.ref(source));
@@ -513,6 +526,7 @@ class WasmProp implements RProp {
   }
 
   setPickable(on: boolean): void {
+    this.pickable = on;
     this.vtk.call(this.actor, "SetPickable", on);
   }
 
@@ -535,10 +549,10 @@ class WasmProp implements RProp {
     if (s.color) c("SetColor", s.color[0], s.color[1], s.color[2]);
     if (s.edgeVisible !== undefined) c("SetEdgeVisibility", s.edgeVisible);
     if (s.edgeColor) c("SetEdgeColor", s.edgeColor[0], s.edgeColor[1], s.edgeColor[2]);
-    if (s.representation !== undefined) c("SetRepresentation", s.representation);
+    if (s.representation !== undefined) c("SetRepresentation", (this.shape.representation = s.representation));
     if (s.opacity !== undefined) c("SetOpacity", s.opacity);
-    if (s.pointSize !== undefined) c("SetPointSize", s.pointSize);
-    if (s.lineWidth !== undefined) c("SetLineWidth", s.lineWidth);
+    if (s.pointSize !== undefined) c("SetPointSize", (this.shape.pointSize = s.pointSize));
+    if (s.lineWidth !== undefined) c("SetLineWidth", (this.shape.lineWidth = s.lineWidth));
     if (s.specular !== undefined) c("SetSpecular", s.specular);
     if (s.ambient !== undefined) c("SetAmbient", s.ambient);
     if (s.diffuse !== undefined) c("SetDiffuse", s.diffuse);
@@ -595,16 +609,62 @@ class WasmProp implements RProp {
     if (this.mapper) this.applyOffset(offset);
   }
 
-  private applyOffset(o: CoincidentOffset): void {
+  private applyOffset(o: CoincidentOffset, mapper = this.mapper): void {
     if (!o.polygon && !o.line) return;
     // vtk.js's static offsets (CoincidentTopologyHelper: polygon 2/0, line
     // 1/-1, point -2) apply to every primitive of a mapper that turned the
     // mode on, added to its own relative parameters.
     const [pf, pu] = o.polygon ?? [0, 0];
     const [lf, lu] = o.line ?? [0, 0];
-    this.vtk.call(this.mapper, "SetRelativeCoincidentTopologyPolygonOffsetParameters", 2 + pf, pu);
-    this.vtk.call(this.mapper, "SetRelativeCoincidentTopologyLineOffsetParameters", 1 + lf, -1 + lu);
-    this.vtk.call(this.mapper, "SetRelativeCoincidentTopologyPointOffsetParameter", -2);
+    this.vtk.call(mapper, "SetRelativeCoincidentTopologyPolygonOffsetParameters", 2 + pf, pu);
+    this.vtk.call(mapper, "SetRelativeCoincidentTopologyLineOffsetParameters", 1 + lf, -1 + lu);
+    this.vtk.call(mapper, "SetRelativeCoincidentTopologyPointOffsetParameter", -2);
+  }
+
+  /** Cells a box or lasso can return: 0 for anything not selectable right now. */
+  selectableCells(): number {
+    const g = this.geometry;
+    if (!this.visible || !this.pickable || g?.kind !== "mesh" || !g.data) return 0;
+    const nPoints = g.data.points.length / 3;
+    return [g.data.verts, g.data.lines, g.data.polys].reduce((n, c) => n + (c?.length ? legacyToOffsets(c, nPoints).offsets.length - 1 : 0), 0);
+  }
+
+  /**
+   * A temporary unlit actor over the same cells that writes `first + cellId`
+   * as the pixel colour; `byte` picks the low 24 bits (0) or the high ones (24).
+   * The caller frees every returned id.
+   */
+  idActor(first: number, cells: number, shift: 0 | 24): { actor: number; owned: number[] } {
+    const vtk = this.vtk;
+    const data = (this.geometry as WasmGeometry).data as DisplayGeometry;
+    const { pd, owned } = buildPolyData(vtk, { ...data, pointScalars: undefined, cellScalars: undefined });
+    const colors = new Uint8Array(cells * 3);
+    for (let c = 0; c < cells; c++) {
+      const id = Math.floor((first + c) / 2 ** shift);
+      colors[c * 3] = id & 255;
+      colors[c * 3 + 1] = (id >>> 8) & 255;
+      colors[c * 3 + 2] = (id >>> 16) & 255;
+    }
+    const arr = vtk.upload(colors, 3, "SelectionIds");
+    const attrs = vtk.child(pd, "GetCellData");
+    vtk.call(attrs, "SetScalars", vtk.ref(arr));
+    vtk.free(attrs);
+    const mapper = vtk.create("vtkPolyDataMapper");
+    vtk.call(mapper, "SetInputData", vtk.ref(pd));
+    vtk.call(mapper, "SetScalarModeToUseCellData");
+    vtk.call(mapper, "SetColorModeToDirectScalars");
+    vtk.call(mapper, "SetScalarVisibility", true);
+    if (this.clip) vtk.call(mapper, "AddClippingPlane", vtk.ref(this.clip.id));
+    if (this.offset) this.applyOffset(this.offset, mapper);
+    const actor = vtk.create("vtkActor");
+    const property = vtk.create("vtkProperty");
+    vtk.call(property, "SetLighting", false);
+    if (this.shape.representation !== undefined) vtk.call(property, "SetRepresentation", this.shape.representation);
+    if (this.shape.pointSize !== undefined) vtk.call(property, "SetPointSize", this.shape.pointSize);
+    if (this.shape.lineWidth !== undefined) vtk.call(property, "SetLineWidth", this.shape.lineWidth);
+    vtk.call(actor, "SetProperty", vtk.ref(property));
+    vtk.call(actor, "SetMapper", vtk.ref(mapper));
+    return { actor, owned: [actor, property, mapper, arr, ...owned, pd] };
   }
 
   getBounds(): Bounds6 | undefined {
@@ -829,6 +889,10 @@ class WasmView implements RView {
     vtk.call(this.ren, "AddLight", vtk.ref(l));
     this.fixedLight = l;
   }
+  /** Every prop added to this view, in insertion order. */
+  allProps(): Iterable<WasmProp> {
+    return this.props;
+  }
   addProp(prop: RProp): void {
     const p = prop as WasmProp;
     this.props.add(p);
@@ -995,9 +1059,10 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
 
   const caps: BackendCaps = {
     syncRender: true,
-    impostors: false,
-    impostorsReason: "VTK-wasm 9.7.20261206 wraps vtkOpenGLSphereMapper but not vtkOpenGLStickMapper; tessellated glyphs are used.",
-    hardwareSelection: false,
+    sphereImpostors: true,
+    stickImpostors: false,
+    stickImpostorsReason: "VTK-wasm 9.7.20261206 does not wrap vtkOpenGLStickMapper; tessellated tubes are used.",
+    hardwareSelection: true,
     displayFilters: true,
     lightModes: true,
     gpuLabels: true,
@@ -1231,17 +1296,23 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
       vtk.call(pd, "SetPoints", vtk.ref(pts));
       const owned = [pts, pa];
       const pointData = vtk.child(pd, "GetPointData");
+      const impostor = set.source.kind === "impostorSphere";
       for (const a of set.arrays) {
-        const arr = vtk.upload(a.values, a.components, a.name);
+        const values = impostor && a.name === set.scaleArray && set.scaleFactor !== 1 ? a.values.map((v) => v * set.scaleFactor) : a.values;
+        const arr = vtk.upload(values, a.components, a.name);
         if (a.role === "vectors") vtk.call(pointData, "SetVectors", vtk.ref(arr));
         else if (a.role === "scalars") vtk.call(pointData, "SetScalars", vtk.ref(arr));
         else vtk.call(pointData, "AddArray", vtk.ref(arr));
         owned.push(arr);
       }
       vtk.free(pointData);
-      const src = glyphSource(vtk, set);
-      owned.push(...src.owned, src.pd);
-      return new WasmGeometry(vtk, "glyphs", pd, owned, undefined, { set, source: src.pd });
+      let source: number | undefined;
+      if (!impostor) {
+        const src = glyphSource(vtk, set);
+        owned.push(...src.owned, src.pd);
+        source = src.pd;
+      }
+      return new WasmGeometry(vtk, "glyphs", pd, owned, undefined, { set, source });
     },
     createProp(): RProp {
       return new WasmProp(vtk, propRegistry);
@@ -1266,6 +1337,85 @@ export async function createVtkWasmBackend(opts: VtkWasmBackendOptions): Promise
       const prop = st && typeof st === "object" && "Id" in st ? propRegistry.get(Number(st.Id)) : undefined;
       if (!prop) return undefined;
       return { prop, cellId: Number(vtk.call(picker, "GetCellId")), position: vec3(vtk.call(picker, "GetPickPosition")) };
+    },
+    selectRegion(view, region, inside): RegionPick<RProp>[] {
+      const v = view as WasmView;
+      const r = cssRect();
+      const sx = r.width > 0 ? canvas.width / r.width : 1;
+      const sy = r.height > 0 ? canvas.height / r.height : 1;
+      // Clamped to the pane: outside its viewport the buffer still holds the
+      // other panes' last frame, whose colours would decode as ids.
+      const [left, bottom, right, top] = v.viewport;
+      const x0 = Math.max(Math.round(left * canvas.width), Math.floor(Math.min(region.left, region.right) * sx));
+      const x1 = Math.min(Math.round(right * canvas.width) - 1, Math.floor(Math.max(region.left, region.right) * sx));
+      const y0 = Math.max(Math.round(bottom * canvas.height), Math.floor(Math.min(region.bottom, region.top) * sy));
+      const y1 = Math.min(Math.round(top * canvas.height) - 1, Math.floor(Math.max(region.bottom, region.top) * sy));
+      if (x1 < x0 || y1 < y0 || !caps.syncRender) return [];
+      const props: WasmProp[] = [];
+      const starts: number[] = [];
+      const counts: number[] = [];
+      let next = 1; // 0 is the background
+      for (const p of v.allProps()) {
+        const cells = p.selectableCells();
+        if (!cells) continue;
+        props.push(p);
+        starts.push(next);
+        counts.push(cells);
+        next += cells;
+      }
+      if (!props.length) return [];
+      const w = x1 - x0 + 1;
+      const h = y1 - y0 + 1;
+      const copy = document.createElement("canvas");
+      copy.width = w;
+      copy.height = h;
+      const ctx = copy.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return [];
+      // A renderer of its own holding only the id actors, so overlays, axes,
+      // scalar bars and widgets cannot hide a cell or write a false id.
+      const ren = vtk.create("vtkRenderer");
+      vtk.call(ren, "SetActiveCamera", vtk.ref(v.camera.id));
+      vtk.call(ren, "SetViewport", ...v.viewport);
+      vtk.call(ren, "SetBackground", 0, 0, 0);
+      // No multisample resolve: a blended edge pixel is the average of two ids,
+      // which is a third cell's id.
+      const samples = Number(vtk.call(rw, "GetMultiSamples"));
+      vtk.call(rw, "SetMultiSamples", 0);
+      for (const other of viewOrder) vtk.call(rw, "RemoveRenderer", vtk.ref(other.ren));
+      vtk.call(rw, "AddRenderer", vtk.ref(ren));
+      const pass = (shift: 0 | 24): Uint8ClampedArray => {
+        const temp = props.map((p, i) => p.idActor(starts[i], counts[i], shift));
+        for (const t of temp) vtk.call(ren, "AddActor", vtk.ref(t.actor));
+        try {
+          vtk.call(rw, "Render");
+          // Same task as the draw: the drawing buffer is not preserved.
+          ctx.drawImage(canvas, x0, canvas.height - 1 - y1, w, h, 0, 0, w, h);
+          return ctx.getImageData(0, 0, w, h).data;
+        } finally {
+          for (const t of temp) {
+            vtk.call(ren, "RemoveActor", vtk.ref(t.actor));
+            for (const id of t.owned) vtk.free(id);
+          }
+        }
+      };
+      let cells: Map<number, Set<number>>;
+      try {
+        const low = pass(0);
+        const high = next > 0x1000000 ? pass(24) : undefined;
+        cells = decodeIdImage(
+          { width: w, height: h, low, high },
+          starts,
+          counts,
+          inside ? (x, y) => inside((x0 + x + 0.5) / sx, (y0 + y + 0.5) / sy) : undefined
+        );
+      } finally {
+        vtk.call(rw, "RemoveRenderer", vtk.ref(ren));
+        vtk.free(ren);
+        for (const other of viewOrder) vtk.call(rw, "AddRenderer", vtk.ref(other.ren));
+        vtk.call(rw, "SetMultiSamples", samples);
+        renderNow();
+      }
+      return [...cells].map(([index, ids]) => ({ prop: props[index], cellIds: [...ids] }));
     },
     worldToDisplay(view: RView, x: number, y: number, z: number): [number, number] {
       const ren = (view as WasmView).ren;
