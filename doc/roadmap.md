@@ -53,9 +53,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 0 | 0 | Track upstream meshio++ releases | S | Standing |
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
-| 74 | 1 | One design layer shared with CAD-Preview and KKSS | S | Blocked — CAD-Preview |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 63 | 3 | Quality metrics a solver cares about | S | Blocked — CAD-Preview/KKSS |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -70,7 +68,7 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **What remains:**
 
-- Fix in CAD-Preview: in a window 600 px tall or less (measured at 900×600 and 640×480, `dacac82`, 2026-12-22, headless Chromium on its own webview harness) the sidebar's Edits list has zero height, so the edit and variable controls cannot be reached. A short-window (`@media (max-height: 600px)`) vertical-scroll fix for stacked `#side` is prepared locally on CAD-Preview branch `fix/roadmap-1-63-74` (waiting to be pushed/merged; the GitHub token here is scoped to `VSCode-MDPA-Preview`).
+- In CAD-Preview, PR #242 (`51c1b83`, 2026-12-22) merged the short-window (`@media (max-height: 600px)`) vertical-scroll fix for stacked `#side` so the Edits list and variable controls remain reachable at ≤ 600 px viewport height (previously collapsed at 900×600 and 640×480 at `dacac82`).
 - Run the same open → inspect → clip → edit → export audit in CAD-Preview and KKSS and compare the three; this extension's half passes `scripts/screenshots/check-ui-workflow.mjs` (three viewport sizes, three theme classes, every control reachable by pointer).
 - Verify the KKSS-side embedded interaction regression in KKSS's Electron shell: a probe chart and the Selection panel open together without overlapping Selection's Box control, with viewport resizing preserving draft input and keyboard focus.
 
@@ -93,18 +91,6 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **Done when:** large reads, edits and streamed previews leave the extension host responsive in desktop and Remote-SSH sessions within published latency and memory budgets, cancellation releases resources and leaves geometry and history unchanged, and early/streamed previews supersede cleanly without posting stale geometry.
 
-### 74. One design layer shared with CAD-Preview and KKSS — S
-
-**State:** Blocked — CAD-Preview · **Depends on:** nothing else · **MCP:** UI-only.
-
-**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. On 2026-12-22 `Clip` was selected as the canonical caption (over `Cut Plane`) and recorded in `doc/ui-design-system.md`.
-
-**What remains:**
-
-- Land CAD-Preview's rename from `Cut Plane` to `Clip` (prepared locally on branch `fix/roadmap-1-63-74`).
-
-**Done when:** `doc/ui-design-system.md` lists no open naming difference and CAD-Preview ships the `Clip` caption.
-
 ## Tier 2 — Extension workflows and maintainability
 
 Admission criterion: useful extension-level capabilities that build on the integrated kernel and existing document/run infrastructure.
@@ -121,22 +107,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 **Shipped baseline:** Node-level budgets passed on 2026-10-16 (`npm run bench:plot`, 1M-row table). Delivered 2026-12-19: persistent caching for table and verified run-bound sources with a companion directory-stat shortcut (verified run-bound histories still verify receipt/source/companion revisions before and after hits); the explicit gap-aware `resample` recipe transform; the version-1 user-supplied `.kkss-legacy-evidence.json` contract resolved to verified/unverified/unresolved with export protection and no ownership inference from current bytes or paths; and native polyhedral faces for exterior-boundary extraction (former item 10). Retained fixed snapshots and no-silent-reread behaviour are pinned by `plotFollow.test.ts` and `check-fem-plots-vsix.mjs`; `scripts/screenshots/check-plot-matrix-vsix.mjs` passes in local code-server 4.151.0 covering the real **Add analysis ▸ resample** flow, saved recipes, CSV+`.kratosplot.json` export and the installed MCP legacy-evidence contract.
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
-
-## Tier 3 — Case authoring and result evaluation
-
-Admission criterion: workflows that build on Tier 1/2 infrastructure — authoring richer cases and evaluating their results.
-
-### 63. Quality metrics a solver cares about — S
-
-**State:** Blocked — CAD-Preview/KKSS · **Depends on:** CAD-Preview's quality gate consumer, or meshio++ · **MCP:** `mesh_quality` returns the metrics and accepts a metric list.
-
-**Why:** This extension computes scaled Jacobian natively and CAD-Preview's gate reads meshio++'s. `scaledJacobianParity.test.ts` pins them equal for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals. CAD-Preview's own gate (`checkMeshQuality` at `dacac82`, run on 2026-12-22) reports the same values as this extension for a unit cube and tetrahedron and for their inverted-corner versions, and fails both inverted ones. Two differences remain: meshio++ reads corner nodes only, so a quadratic cell with an inverted mid-side node passes CAD-Preview's gate (a bent tet10 reads -0.54 here and 0.71 there), and it reports no value for triangles.
-
-**What remains:**
-
-- Use the corner tangents for quadratic cells on the CAD-Preview side, in meshio++ or in the gate. Prepared and verified locally on CAD-Preview branch `fix/roadmap-1-63-74` (`applyQuadraticScaledJacobian` in `src/meshQualityGate.ts`, wired into `checkMeshQuality`; catches the bent `tetra10` as inverted, `numInverted: 1`, `worst: -0.815`, `passed: false`).
-
-**Done when:** a quadratic cell with an inverted mid-side node fails in both extensions, and the same MDPA reports the same worst scaled Jacobian in both.
 
 ## Tier 4 — Long-term platform bets
 
@@ -165,8 +135,6 @@ Externally blocked acceptance runs grouped by blocker so they can be executed in
 ### Blocked — CAD-Preview/KKSS
 
 - **1** — Cross-repo open → inspect → clip → edit → export workflow comparison across both extensions in dark/light/high-contrast themes at narrow viewports, plus KKSS's Electron embedded interaction regression (probe chart + Selection panel open together without overlapping Selection's Box control, resize preserving draft input and focus).
-- **63** — Corner tangents for quadratic cells in CAD-Preview's gate or in meshio++, so both report the same worst scaled Jacobian.
-- **74** — Land CAD-Preview's `Cut Plane` → `Clip` rename (prepared locally on `fix/roadmap-1-63-74`); token/recipe drift checks and `BACK` are already converged across all three products.
 
 ### Blocked — browser/host
 

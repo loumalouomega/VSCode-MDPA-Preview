@@ -3,8 +3,8 @@
   "schema": 1,
   "repo": "Kitware/vtk-wasm",
   "branch": "dist",
-  "commit": "1356530575b35bd518a58823bba013e13c797abf",
-  "resolvedOn": "2026-12-15",
+  "commit": "90f34fdcd7edc4802a94403fb7c9bb82e2774dd8",
+  "resolvedOn": "2026-12-22",
   "mirrors": [],
   "candidates": {
     "rel-9.7.0": {
@@ -175,6 +175,38 @@
           "outputBytes": 265366
         }
       }
+    },
+    "latest-9.7.20261220": {
+      "commit": "90f34fdcd7edc4802a94403fb7c9bb82e2774dd8",
+      "_comment": "Unified JSPI nightly, resolved from dist on 2026-12-22 for issue #280.",
+      "vtkVersion": "9.7.20261220",
+      "path": "latest/vtk-wasm32-emscripten.tar.gz",
+      "bytes": 13699511,
+      "sha256": "26bfda47ea109e9c61036e8f02626805be971ed462ea7ad22ff502438ba1d363",
+      "files": {
+        "vtkWebAssembly.mjs": {
+          "bytes": 267326,
+          "sha256": "48ade60a03c1fc2e1bd759700ba1ec669342078e594bcb5ba104145706a430e0"
+        },
+        "vtkWebAssembly.wasm": {
+          "bytes": 89220365,
+          "sha256": "4ba86457d5d3b4fd3ca4cb88e4b0b1722b166dcebbc8f9bf5878dfa9513a9597"
+        }
+      },
+      "typesCount": 868,
+      "typesDigest": "e4c12566d480b5cef0b37bba95afb33c018e8703ceeb293c787b0accf5b6b92e",
+      "glue": {
+        "vtkWebAssembly": {
+          "variant": "async",
+          "patches": [
+            "embind-createJsInvoker-async@2",
+            "emval-create-invoker@2"
+          ],
+          "inputSha256": "48ade60a03c1fc2e1bd759700ba1ec669342078e594bcb5ba104145706a430e0",
+          "outputSha256": "f11faa6694881e17d69f40c0535745567551809d3d07099d31caa663530d880f",
+          "outputBytes": 267396
+        }
+      }
     }
   },
   "loader": {
@@ -184,10 +216,10 @@
     "bytes": 118585,
     "sha256": "9d0b99868fcfcbbf9abaf7ff256ded38aa7cfd77a6e4914d0844dbb8c23b3b2c"
   },
-  "selected": "latest-9.7.20261206",
+  "selected": "latest-9.7.20261220",
   "licenses": {
-    "_comment": "Commits the licence notices were collected from (collect-licenses.mjs). vtkCommit is the VTK master commit that stamped the selected nightly's version (\"VTK Nightly Date Stamp\" 2026-12-06); emscriptenCommit is emscripten main at the same date — the runtime library licences are stable across that window.",
-    "vtkCommit": "65603d1723aec820b045317183a50c53ae90cea4",
+    "_comment": "Commits the licence notices were collected from (collect-licenses.mjs). vtkCommit is the VTK master commit that stamped the selected nightly's version (\"VTK Nightly Date Stamp\" 2026-12-20); emscriptenCommit is emscripten main at the same date — the runtime library licences are stable across that window.",
+    "vtkCommit": "43196fb14d72ae53494c2ae418686a552340eccc",
     "emscriptenCommit": "359d4472619080c19b8c1f96c6985ae5e089c39e"
   }
 }

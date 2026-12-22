@@ -32,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Icons shared with CAD-Preview now look the same (roadmap item 74):** open, save, save as, export, undo, redo, measure, screenshot, tree, box and lock.
+- **Re-pinned VTK-wasm from `9.7.20261206` to `9.7.20261220` (#280).** Updated `scripts/vtk-wasm/manifest.json` (`dist` commit `90f34fdcd7edc4802a94403fb7c9bb82e2774dd8`, 868 types, `audit-usage.mjs` 289/289 resolved with zero problems, `vtkWasmGlueNeedles.ts` unchanged, glue patches apply with 0 dynamic-code sites) and license provenance (`43196fb1`; all 49 VTK notice files byte-identical). `vtkWebAssembly.wasm`: 87,998,882 → 89,220,365 bytes (+1.22 MB raw).
+- **Added GitHub issue and pull request templates (#53).** Added `.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml,config.yml}` and `.github/PULL_REQUEST_TEMPLATE.md`.
 
 ## [6.9.0] - 2026-12-20
 

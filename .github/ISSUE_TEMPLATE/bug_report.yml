@@ -1,0 +1,73 @@
+name: Bug report
+description: Something broken in the mesh preview, editing/export, problemtypes, plotting, Flowgraph, or MCP server.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected and what you saw instead. Include the exact message from the status toast, VS Code notification, or console if there is one.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: What were you doing?
+      description: Helps route the report between the webview renderer, extension host, worker/WASM kernels, and MCP server.
+      options:
+        - Viewing / navigating the 3D preview (vtk.js or VTK-wasm)
+        - Editing mesh / SubModelParts / Properties / fields
+        - Importing or exporting a mesh (MDPA or meshio++ format)
+        - Running mesh quality / analysis / remeshing (MMG / meshio++)
+        - Plotting / probe / time-series results
+        - Problemtype authoring / case generation / solver run
+        - Flowgraph node editor
+        - MCP server (an agent tool call)
+        - Installation / update / something else
+    validations:
+      required: true
+  - type: dropdown
+    id: renderer
+    attributes:
+      label: Renderer backend
+      description: Checked via the `kratos.preview.renderer` setting if known.
+      options:
+        - Unknown / default
+        - VTK-wasm
+        - vtk.js
+        - Not applicable (host / MCP)
+  - type: input
+    id: versions
+    attributes:
+      label: VS Code version, extension version and OS
+      description: e.g. "VS Code 1.9x, Kratos MDPA Preview v6.9.0, Ubuntu 24.04 / Windows 11 (local or Remote-SSH)"
+      placeholder: VS Code x.y.z, extension vX.Y.Z, OS
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Input file format and approximate size
+      description: e.g. "MDPA (120k elements, 18 MB)" or "VTK/MSH/Exodus (meshio++ route, 4 MB)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      description: Smallest numbered sequence from opening the file to the failure.
+      placeholder: |
+        1. Open example/...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Minimal fixture (optional)
+      description: Attach the smallest non-confidential file that reproduces it, or point to an existing fixture under `example/`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output (optional)
+      description: "Viewer issues: View → Command Palette → Developer: Toggle Developer Tools → Console. MCP issues: the tool error and stderr from `node dist/mcpServer.js`."
