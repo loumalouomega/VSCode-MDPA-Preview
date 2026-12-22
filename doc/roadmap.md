@@ -96,11 +96,11 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **State:** Blocked — CAD-Preview · **Depends on:** nothing else · **MCP:** UI-only.
 
-**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview's clip control is captioned `Cut Plane`, the others' `Clip`.
+**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview deliberately renamed its `Clip` group to `Cut Plane`, the others still say `Clip`. Its roadmap leaves the choice to be agreed between the two.
 
 **What remains:**
 
-- Caption CAD-Preview's control `Clip`, or record in `doc/ui-design-system.md` that the difference is intended.
+- Decide on one caption (`Clip` or `Cut Plane`), or that both stay, then rename and record it in `doc/ui-design-system.md`.
 
 **Done when:** `doc/ui-design-system.md` lists no open naming difference.
 
