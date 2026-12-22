@@ -52,12 +52,12 @@ impl WasmConnectedComponents {
 #[wasm_bindgen]
 impl WasmConnectedComponents {
     #[wasm_bindgen(constructor)]
-    pub fn new(node_ids: &[i32]) -> WasmConnectedComponents {
-        let index = NodeIndex::new(node_ids);
+    pub fn new(node_ids: Vec<i32>) -> WasmConnectedComponents {
+        let index = NodeIndex::new(&node_ids);
         let n = node_ids.len();
         WasmConnectedComponents {
             index,
-            node_ids: node_ids.to_vec(),
+            node_ids,
             parent: (0..n as u32).collect(),
             used: vec![0; n],
             owners: Vec::new(),

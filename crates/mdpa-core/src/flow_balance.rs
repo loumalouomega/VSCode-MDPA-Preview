@@ -1304,22 +1304,22 @@ impl WasmFlowBalance {
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, index: usize, entity_ids: &[i32], connectivity: &[i32]) {
+    pub fn add_block(&mut self, index: usize, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
         let Some(meta) = self.model.blocks_meta.get(index).cloned() else { return; };
-        self.model.blocks.push(BlockRec { meta, entity_ids: entity_ids.to_vec(), connectivity: connectivity.to_vec() });
+        self.model.blocks.push(BlockRec { meta, entity_ids: entity_ids, connectivity: connectivity });
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, index: usize, element_ids: &[i32], condition_ids: &[i32]) {
+    pub fn add_part(&mut self, index: usize, element_ids: Vec<i32>, condition_ids: Vec<i32>) {
         if let Some(p) = self.model.parts.get_mut(index) {
-            p.elements = element_ids.to_vec();
-            p.conditions = condition_ids.to_vec();
+            p.elements = element_ids;
+            p.conditions = condition_ids;
         }
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, role: u32, components: u32, ids: &[i32], values: &[f64]) {
-        let field = FieldRec { components: components as usize, values: values.to_vec(), rows: NodeIndex::new(ids) };
+    pub fn add_field(&mut self, role: u32, components: u32, ids: &[i32], values: Vec<f64>) {
+        let field = FieldRec { components: components as usize, values: values, rows: NodeIndex::new(ids) };
         if role == 0 { self.model.v_field = Some(field); } else { self.model.p_field = Some(field); }
     }
 
@@ -1327,19 +1327,19 @@ impl WasmFlowBalance {
     pub fn set_polyhedra(
         &mut self,
         count: usize,
-        nodes: &[i32],
-        face_offsets: &[i32],
-        cell_offsets: &[i32],
-        child_offsets: &[i32],
-        child_ids: &[i32],
+        nodes: Vec<i32>,
+        face_offsets: Vec<i32>,
+        cell_offsets: Vec<i32>,
+        child_offsets: Vec<i32>,
+        child_ids: Vec<i32>,
     ) {
         self.model.poly = Some(PolyData {
             count,
-            nodes: nodes.to_vec(),
-            face_offsets: face_offsets.to_vec(),
-            cell_offsets: cell_offsets.to_vec(),
-            child_offsets: child_offsets.to_vec(),
-            child_ids: child_ids.to_vec(),
+            nodes,
+            face_offsets,
+            cell_offsets,
+            child_offsets,
+            child_ids,
         });
     }
 

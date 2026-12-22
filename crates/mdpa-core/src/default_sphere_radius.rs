@@ -56,7 +56,7 @@ impl WasmDefaultSphereRadius {
     pub fn new(
         node_count: u32,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         min_x: f64,
         min_y: f64,
         min_z: f64,
@@ -72,7 +72,7 @@ impl WasmDefaultSphereRadius {
         };
         WasmDefaultSphereRadius {
             node_index: NodeIndex::new(slice),
-            coords: coords.to_vec(),
+            coords,
             bounds_min: [min_x, min_y, min_z],
             bounds_max: [max_x, max_y, max_z],
             anchors: Vec::new(),

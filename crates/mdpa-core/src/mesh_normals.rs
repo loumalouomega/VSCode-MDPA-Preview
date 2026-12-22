@@ -84,11 +84,11 @@ pub struct WasmMeshNormals {
 #[wasm_bindgen]
 impl WasmMeshNormals {
     #[wasm_bindgen(constructor)]
-    pub fn new(node_ids: &[i32], coords: &[f32]) -> WasmMeshNormals {
+    pub fn new(node_ids: &[i32], coords: Vec<f32>) -> WasmMeshNormals {
         let index = NodeIndex::new(node_ids);
         WasmMeshNormals {
             index,
-            coords: coords.to_vec(),
+            coords,
             polys: Vec::new(),
             face_records: NodeKeyTable::default(),
             face_order: Vec::new(),

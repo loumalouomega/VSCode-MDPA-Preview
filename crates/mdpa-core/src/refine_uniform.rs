@@ -297,10 +297,10 @@ impl WasmRefineUniform {
         vtk_type: i32,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
         has_property_ids: bool,
-        property_ids: &[i32],
+        property_ids: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind: kind.to_string(),
@@ -308,26 +308,26 @@ impl WasmRefineUniform {
             vtk_type: if vtk_type < 0 { None } else { Some(vtk_type) },
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
             has_prop: has_property_ids,
-            property_ids: property_ids.to_vec(),
+            property_ids,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
         &mut self,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
     ) {
         self.parts.push(SourcePart {
-            node_ids: node_ids.to_vec(),
-            element_ids: element_ids.to_vec(),
-            condition_ids: condition_ids.to_vec(),
-            geometry_ids: geometry_ids.to_vec(),
+            node_ids,
+            element_ids,
+            condition_ids,
+            geometry_ids,
         });
     }
 
@@ -337,15 +337,15 @@ impl WasmRefineUniform {
         kind: &str,
         variable: &str,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
     ) {
         self.fields.push(SourceField {
             kind: kind.to_string(),
             variable: variable.to_string(),
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
         });
     }
 

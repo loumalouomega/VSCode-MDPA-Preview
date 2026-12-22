@@ -221,11 +221,11 @@ impl WasmRemeshRebuild {
     }
 
     #[wasm_bindgen(js_name = addHarvestCat)]
-    pub fn add_harvest_cat(&mut self, cat: u8, conn: &[i32], refs: &[i32]) {
+    pub fn add_harvest_cat(&mut self, cat: u8, conn: Vec<i32>, refs: Vec<i32>) {
         let c = (cat as usize).min(4);
         self.harvest_cats[c] = Some(HarvestCat {
-            conn: conn.to_vec(),
-            refs: refs.to_vec(),
+            conn,
+            refs,
         });
     }
 

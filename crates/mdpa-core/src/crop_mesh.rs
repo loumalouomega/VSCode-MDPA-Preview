@@ -500,37 +500,37 @@ impl WasmCropMesh {
         _vtk_type: i32,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
         has_property_ids: bool,
-        property_ids: &[i32],
+        property_ids: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind: kind.to_string(),
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
             has_prop: has_property_ids,
-            property_ids: property_ids.to_vec(),
+            property_ids,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
         &mut self,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
-        constraint_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
+        constraint_ids: Vec<i32>,
     ) {
         self.parts.push(SourcePart {
-            node_ids: node_ids.to_vec(),
-            element_ids: element_ids.to_vec(),
-            condition_ids: condition_ids.to_vec(),
-            geometry_ids: geometry_ids.to_vec(),
-            constraint_ids: constraint_ids.to_vec(),
+            node_ids,
+            element_ids,
+            condition_ids,
+            geometry_ids,
+            constraint_ids,
         });
     }
 
@@ -539,17 +539,17 @@ impl WasmCropMesh {
         &mut self,
         kind: u8,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 
@@ -1022,35 +1022,35 @@ impl WasmRemoveOrphanNodes {
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: &[i32]) {
-        self.block_connectivities.push(connectivity.to_vec());
+    pub fn add_block(&mut self, connectivity: Vec<i32>) {
+        self.block_connectivities.push(connectivity);
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, node_ids: &[i32]) {
-        self.part_node_ids.push(node_ids.to_vec());
+    pub fn add_part(&mut self, node_ids: Vec<i32>) {
+        self.part_node_ids.push(node_ids);
     }
 
     #[wasm_bindgen(js_name = setConstraintNodes)]
-    pub fn set_constraint_nodes(&mut self, ids: &[i32]) {
-        self.constraint_nodes = ids.to_vec();
+    pub fn set_constraint_nodes(&mut self, ids: Vec<i32>) {
+        self.constraint_nodes = ids;
     }
 
     #[wasm_bindgen(js_name = addField)]
     pub fn add_field(
         &mut self,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind: 0,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 
@@ -1299,16 +1299,16 @@ impl WasmSelectCells {
     }
 
     #[wasm_bindgen(js_name = setKeep)]
-    pub fn set_keep(&mut self, kind: u8, ids: &[i32]) {
+    pub fn set_keep(&mut self, kind: u8, ids: Vec<i32>) {
         if (kind as usize) < 3 {
-            self.keep_input[kind as usize] = ids.to_vec();
+            self.keep_input[kind as usize] = ids;
         }
     }
 
     #[wasm_bindgen(js_name = setDead)]
-    pub fn set_dead(&mut self, kind: u8, ids: &[i32]) {
+    pub fn set_dead(&mut self, kind: u8, ids: Vec<i32>) {
         if (kind as usize) < 3 {
-            self.dead_input[kind as usize] = ids.to_vec();
+            self.dead_input[kind as usize] = ids;
         }
     }
 
@@ -1320,37 +1320,37 @@ impl WasmSelectCells {
         _vtk_type: i32,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
         has_property_ids: bool,
-        property_ids: &[i32],
+        property_ids: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind: kind.to_string(),
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
             has_prop: has_property_ids,
-            property_ids: property_ids.to_vec(),
+            property_ids,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
         &mut self,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
-        constraint_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
+        constraint_ids: Vec<i32>,
     ) {
         self.parts.push(SourcePart {
-            node_ids: node_ids.to_vec(),
-            element_ids: element_ids.to_vec(),
-            condition_ids: condition_ids.to_vec(),
-            geometry_ids: geometry_ids.to_vec(),
-            constraint_ids: constraint_ids.to_vec(),
+            node_ids,
+            element_ids,
+            condition_ids,
+            geometry_ids,
+            constraint_ids,
         });
     }
 
@@ -1359,17 +1359,17 @@ impl WasmSelectCells {
         &mut self,
         kind: u8,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 
@@ -1902,38 +1902,38 @@ impl WasmDeleteSubModelPart {
         kind: &str,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
         has_property_ids: bool,
-        property_ids: &[i32],
+        property_ids: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind: kind.to_string(),
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
             has_prop: has_property_ids,
-            property_ids: property_ids.to_vec(),
+            property_ids,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(
         &mut self,
-        node_ids: &[i32],
-        element_ids: &[i32],
-        condition_ids: &[i32],
-        geometry_ids: &[i32],
-        constraint_ids: &[i32],
+        node_ids: Vec<i32>,
+        element_ids: Vec<i32>,
+        condition_ids: Vec<i32>,
+        geometry_ids: Vec<i32>,
+        constraint_ids: Vec<i32>,
         deleted: bool,
     ) {
         self.parts.push(SourcePart {
-            node_ids: node_ids.to_vec(),
-            element_ids: element_ids.to_vec(),
-            condition_ids: condition_ids.to_vec(),
-            geometry_ids: geometry_ids.to_vec(),
-            constraint_ids: constraint_ids.to_vec(),
+            node_ids,
+            element_ids,
+            condition_ids,
+            geometry_ids,
+            constraint_ids,
         });
         self.part_deleted.push(deleted);
     }
@@ -1943,17 +1943,17 @@ impl WasmDeleteSubModelPart {
         &mut self,
         kind: u8,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 
@@ -2402,36 +2402,36 @@ impl WasmLinearize {
         vtk_type: i32,
         count: usize,
         stride: usize,
-        connectivity: &[i32],
+        connectivity: Vec<i32>,
     ) {
         self.blocks.push(LinBlock {
             vtk_type,
             count,
             stride,
-            connectivity: connectivity.to_vec(),
+            connectivity,
         });
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, node_ids: &[i32]) {
-        self.parts_node_ids.push(node_ids.to_vec());
+    pub fn add_part(&mut self, node_ids: Vec<i32>) {
+        self.parts_node_ids.push(node_ids);
     }
 
     #[wasm_bindgen(js_name = addField)]
     pub fn add_field(
         &mut self,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(SourceField {
             kind: 0,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 

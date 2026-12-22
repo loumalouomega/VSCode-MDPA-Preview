@@ -48,11 +48,11 @@ pub struct WasmShellCells {
 #[wasm_bindgen]
 impl WasmShellCells {
     #[wasm_bindgen(constructor)]
-    pub fn new(node_count: u32, node_ids: &[i32], coords: &[f32]) -> WasmShellCells {
+    pub fn new(node_count: u32, node_ids: &[i32], coords: Vec<f32>) -> WasmShellCells {
         let n = (node_count as usize).min(node_ids.len());
         WasmShellCells {
             node_index: NodeIndex::new(&node_ids[..n]),
-            coords: coords.to_vec(),
+            coords,
             property_dense: Vec::new(),
             property_sparse: FxHashMap::default(),
             block_ordinals: Vec::new(),

@@ -121,13 +121,13 @@ impl WasmFormulaSelect {
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, variable: &str, components: i32, ids: &[i32], values: &[f64]) {
+    pub fn add_field(&mut self, variable: &str, components: i32, ids: &[i32], values: Vec<f64>) {
         let lower = variable.to_lowercase();
         let field_idx = self.fields.len();
         let comps = components.max(0) as usize;
         self.fields.push(FieldDef {
             index: NodeIndex::new(ids),
-            values: values.to_vec(),
+            values,
             components: comps,
         });
         if components == 1 {
@@ -153,15 +153,15 @@ impl WasmFormulaSelect {
         kind: u8,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
     ) {
         self.blocks.push(Block {
             kind,
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 

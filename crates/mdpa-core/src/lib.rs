@@ -292,37 +292,37 @@ impl WasmMdpaWriter {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.input.node_ids = node_ids.to_vec();
-        self.input.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.input.node_ids = node_ids;
+        self.input.coords = coords;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
     pub fn add_block(
         &mut self,
-        entity_ids: &[i32],
+        entity_ids: Vec<i32>,
         property_ids: Option<Vec<i32>>,
-        connectivity: &[i32],
+        connectivity: Vec<i32>,
     ) {
         self.input.blocks.push(WriteBlockData {
-            entity_ids: entity_ids.to_vec(),
+            entity_ids,
             property_ids,
-            connectivity: connectivity.to_vec(),
+            connectivity,
         });
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: &[i32], values: &[f64], fixed: Option<Vec<u8>>) {
+    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>, fixed: Option<Vec<u8>>) {
         self.input.fields.push(WriteFieldData {
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
             fixed,
         });
     }
 
     #[wasm_bindgen(js_name = addSubpartIds)]
-    pub fn add_subpart_ids(&mut self, ids: &[i32]) {
-        self.input.subpart_id_arrays.push(ids.to_vec());
+    pub fn add_subpart_ids(&mut self, ids: Vec<i32>) {
+        self.input.subpart_id_arrays.push(ids);
     }
 
     #[wasm_bindgen(js_name = buildBytes)]
@@ -732,24 +732,24 @@ impl WasmVtkLegacyWriter {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.inner.node_ids = node_ids.to_vec();
-        self.inner.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.inner.node_ids = node_ids;
+        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+    pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
         self.inner.blocks.push(crate::vtk_writer::BlockData {
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
         self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
         });
     }
 
@@ -811,24 +811,24 @@ impl WasmVtkXmlWriter {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.inner.node_ids = node_ids.to_vec();
-        self.inner.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.inner.node_ids = node_ids;
+        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+    pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
         self.inner.blocks.push(crate::vtk_writer::BlockData {
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
         self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
         });
     }
 
@@ -836,21 +836,21 @@ impl WasmVtkXmlWriter {
     pub fn set_polyhedra(
         &mut self,
         count: usize,
-        nodes: &[i32],
-        face_offsets: &[i32],
-        cell_offsets: &[i32],
-        child_offsets: &[i32],
-        child_ids: &[i32],
-        apex_node_ids: &[i32],
+        nodes: Vec<i32>,
+        face_offsets: Vec<i32>,
+        cell_offsets: Vec<i32>,
+        child_offsets: Vec<i32>,
+        child_ids: Vec<i32>,
+        apex_node_ids: Vec<i32>,
     ) {
         self.inner.polyhedra = Some(crate::vtk_xml_writer::PolyhedraArrays {
             count,
-            nodes: nodes.to_vec(),
-            face_offsets: face_offsets.to_vec(),
-            cell_offsets: cell_offsets.to_vec(),
-            child_offsets: child_offsets.to_vec(),
-            child_ids: child_ids.to_vec(),
-            apex_node_ids: apex_node_ids.to_vec(),
+            nodes,
+            face_offsets,
+            cell_offsets,
+            child_offsets,
+            child_ids,
+            apex_node_ids,
         });
     }
 
@@ -1077,27 +1077,27 @@ impl WasmObjPlyWriter {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.inner.node_ids = node_ids.to_vec();
-        self.inner.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.inner.node_ids = node_ids;
+        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: &[i32]) {
-        self.inner.blocks_conn.push(connectivity.to_vec());
+    pub fn add_block(&mut self, connectivity: Vec<i32>) {
+        self.inner.blocks_conn.push(connectivity);
     }
 
     #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: &[i32], values: &[f64]) {
+    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
         self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids: ids.to_vec(),
-            values: values.to_vec(),
+            ids,
+            values,
         });
     }
 
     #[wasm_bindgen(js_name = setBoundaryTris)]
-    pub fn set_boundary_tris(&mut self, tris: &[i32]) {
-        self.inner.boundary_tris = tris.to_vec();
+    pub fn set_boundary_tris(&mut self, tris: Vec<i32>) {
+        self.inner.boundary_tris = tris;
     }
 
     #[wasm_bindgen(js_name = buildObj)]
@@ -1153,20 +1153,20 @@ impl WasmIsoExtractor {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.inner.node_ids = node_ids.to_vec();
-        self.inner.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.inner.node_ids = node_ids;
+        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: &[i32]) {
-        self.inner.blocks_conn.push(connectivity.to_vec());
+    pub fn add_block(&mut self, connectivity: Vec<i32>) {
+        self.inner.blocks_conn.push(connectivity);
     }
 
     #[wasm_bindgen(js_name = setField)]
-    pub fn set_field(&mut self, ids: &[i32], values: &[f64]) {
-        self.inner.field_ids = ids.to_vec();
-        self.inner.field_values = values.to_vec();
+    pub fn set_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
+        self.inner.field_ids = ids;
+        self.inner.field_values = values;
     }
 
     #[wasm_bindgen(js_name = finish)]
@@ -1238,33 +1238,33 @@ impl WasmDisplayBuilder {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32], coords: &[f32]) {
-        self.inner.node_ids = node_ids.to_vec();
-        self.inner.coords = coords.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+        self.inner.node_ids = node_ids;
+        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = setCells)]
     pub fn set_cells(
         &mut self,
-        types: &[i32],
-        counts: &[i32],
-        entity_ids: &[i32],
-        flat_conn: &[i32],
+        types: Vec<i32>,
+        counts: Vec<i32>,
+        entity_ids: Vec<i32>,
+        flat_conn: Vec<i32>,
     ) {
-        self.inner.cell_types = types.to_vec();
-        self.inner.cell_counts = counts.to_vec();
-        self.inner.cell_entities = entity_ids.to_vec();
-        self.inner.flat_conn = flat_conn.to_vec();
+        self.inner.cell_types = types;
+        self.inner.cell_counts = counts;
+        self.inner.cell_entities = entity_ids;
+        self.inner.flat_conn = flat_conn;
     }
 
     #[wasm_bindgen(js_name = setPointScalars)]
-    pub fn set_point_scalars(&mut self, values: &[f64]) {
-        self.inner.point_scalars_bulk = values.to_vec();
+    pub fn set_point_scalars(&mut self, values: Vec<f64>) {
+        self.inner.point_scalars_bulk = values;
     }
 
     #[wasm_bindgen(js_name = setCellScalars)]
-    pub fn set_cell_scalars(&mut self, values: &[f64]) {
-        self.inner.cell_scalars_bulk = values.to_vec();
+    pub fn set_cell_scalars(&mut self, values: Vec<f64>) {
+        self.inner.cell_scalars_bulk = values;
     }
 
     #[wasm_bindgen(js_name = finish)]
@@ -1395,15 +1395,15 @@ impl WasmLayoutBuilder {
     }
 
     #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: &[i32]) {
-        self.node_ids = node_ids.to_vec();
+    pub fn set_nodes(&mut self, node_ids: Vec<i32>) {
+        self.node_ids = node_ids;
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, entity_ids: &[i32], connectivity: &[i32]) {
+    pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
         self.blocks.push(crate::vtk_writer::BlockData {
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 

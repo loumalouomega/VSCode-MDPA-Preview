@@ -163,15 +163,15 @@ impl WasmExplode {
         kind: u32,
         count: usize,
         stride: i32,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
     ) {
         self.blocks.push(BlockInput {
             kind: kind as u8,
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 
@@ -179,16 +179,16 @@ impl WasmExplode {
     pub fn add_nodal_field(
         &mut self,
         components: u32,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields_in.push(FieldInput {
             components: components as usize,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 

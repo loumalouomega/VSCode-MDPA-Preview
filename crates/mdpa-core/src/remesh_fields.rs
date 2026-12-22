@@ -902,14 +902,14 @@ impl WasmRemeshFields {
         variable: &str,
         components: usize,
         ids: &[i32],
-        values: &[f64],
+        values: Vec<f64>,
     ) {
         let key = format!("{}:{}", kind, variable);
         self.value_maps.insert(
             key.clone(),
             Lookup {
                 index: NodeIndex::new(ids),
-                values: values.to_vec(),
+                values,
                 components,
             },
         );

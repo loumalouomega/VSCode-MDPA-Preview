@@ -195,15 +195,15 @@ impl WasmElementMeasures {
         vtk_type: i32,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             vtk_type,
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
         });
     }
 

@@ -101,10 +101,10 @@ impl WasmLoadCaseTarget {
     }
 
     #[wasm_bindgen(js_name = addSource)]
-    pub fn add_source(&mut self, ids: &[i32], values: &[f64], factor: f64) {
+    pub fn add_source(&mut self, ids: &[i32], values: Vec<f64>, factor: f64) {
         self.sources.push(SourceField {
             index: NodeIndex::new(ids),
-            values: values.to_vec(),
+            values,
             factor,
         });
     }

@@ -682,10 +682,10 @@ impl WasmCollapseSlivers {
         vtk_type: i32,
         count: usize,
         stride: usize,
-        entity_ids: &[i32],
-        connectivity: &[i32],
+        entity_ids: Vec<i32>,
+        connectivity: Vec<i32>,
         has_property_ids: bool,
-        property_ids: &[i32],
+        property_ids: Vec<i32>,
     ) {
         self.blocks.push(SourceBlock {
             kind: kind.to_string(),
@@ -693,10 +693,10 @@ impl WasmCollapseSlivers {
             vtk_type: if vtk_type < 0 { None } else { Some(vtk_type) },
             count,
             stride,
-            entity_ids: entity_ids.to_vec(),
-            connectivity: connectivity.to_vec(),
+            entity_ids,
+            connectivity,
             has_prop: has_property_ids,
-            property_ids: property_ids.to_vec(),
+            property_ids,
         });
     }
 
@@ -706,10 +706,10 @@ impl WasmCollapseSlivers {
     }
 
     #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, node_ids: &[i32], constraint_ids: &[i32]) {
+    pub fn add_part(&mut self, node_ids: Vec<i32>, constraint_ids: Vec<i32>) {
         self.parts.push(TailPart {
-            node_ids: node_ids.to_vec(),
-            constraint_ids: constraint_ids.to_vec(),
+            node_ids,
+            constraint_ids,
         });
     }
 
@@ -718,17 +718,17 @@ impl WasmCollapseSlivers {
         &mut self,
         kind: u8,
         components: usize,
-        ids: &[i32],
-        values: &[f64],
+        ids: Vec<i32>,
+        values: Vec<f64>,
         has_fixed: bool,
-        fixed: &[u8],
+        fixed: Vec<u8>,
     ) {
         self.fields.push(TailField {
             kind,
             components,
-            ids: ids.to_vec(),
-            values: values.to_vec(),
-            fixed: if has_fixed { Some(fixed.to_vec()) } else { None },
+            ids,
+            values,
+            fixed: if has_fixed { Some(fixed) } else { None },
         });
     }
 
