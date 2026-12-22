@@ -3,6 +3,7 @@
   "command.kratos.mesh.plotBuilder.title": "Kratos Mesh : Générateur de graphiques scientifiques",
   "command.kratos.mdpa.openPreview.title": "Ouvrir l'aperçu MDPA",
   "command.kratos.mesh.open.title": "Ouvrir un fichier de maillage…",
+  "command.kratos.mesh.openFoamCloud.title": "Ouvrir un nuage lagrangien OpenFOAM…",
   "command.kratos.mesh.reload.title": "Recharger depuis le disque",
   "command.kratos.mesh.save.title": "Enregistrer le maillage",
   "command.kratos.mesh.saveAs.title": "Enregistrer le maillage sous…",

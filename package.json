@@ -158,6 +158,9 @@
             "filenamePattern": "*.foam"
           },
           {
+            "filenamePattern": "*.foamcloud"
+          },
+          {
             "filenamePattern": "*.geo"
           },
           {
@@ -520,6 +523,11 @@
       {
         "command": "kratos.mesh.open",
         "title": "%command.kratos.mesh.open.title%",
+        "category": "%category.KratosMesh%"
+      },
+      {
+        "command": "kratos.mesh.openFoamCloud",
+        "title": "%command.kratos.mesh.openFoamCloud.title%",
         "category": "%category.KratosMesh%"
       },
       {
@@ -1245,7 +1253,7 @@
         },
         {
           "command": "kratos.vtk.openPreview",
-          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i) && activeCustomEditorId != kratos.vtkPreview",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|foamcloud|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i) && activeCustomEditorId != kratos.vtkPreview",
           "group": "navigation"
         }
       ],
@@ -1269,7 +1277,7 @@
         },
         {
           "command": "kratos.vtk.openPreview",
-          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i)",
+          "when": "(resourceExtname =~ /^\\.(mail|feb|neu|xda|xdr|mphbin|pat|out|rad|z88|elmer|vtk|vtu|vtp|vti|vts|vtr|vtm|vtkhdf|stl|obj|ply|msh|inp|avs|bdf|case|csg|cgns|dat|dato|d3plot|dex|dxf|dyn|e|ele|ex2|exo|f3grid|fil|fem|foam|foamcloud|frd|geo|glb|gltf|h5|h5m|hdf|hmf|iges|igs|ip|k|key|med|mesh|meshb|mff|mfm|mphtxt|nas|node|off|op2|pcd|pf3|poly|post|pvd|rst|rth|pvtp|pvtu|pvti|pvtr|pvts|step|stp|su2|t19|tec|ugrid|unv|vol|wkt|xdmf|xmf|xplt|xml|xyz|xyzn|xyzrgb|3mf|grd|14|gii|las|re2|fld|pyfrm|slf|srf|nc|p3d|p3dfmt|pial|white|inflated|orig|smoothwm|sphere|vdb|cas|sol|solb)$/i || resourceFilename =~ /\\.post\\.(msh|res|bin|h5)$/i || resourceFilename =~ /\\.(xda|xdr)\\.(gz|bz2)$/i || resourceFilename =~ /^(z88i1\\.txt|z88structure\\.txt|mesh\\.header)$/i || resourceFilename =~ /\\.mesh\\.\\d{6}$/i)",
           "group": "navigation"
         }
       ],

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **OpenFOAM Lagrangian particle clouds (roadmap item 115).** **Open OpenFOAM Lagrangian Cloud…** (or an empty `<case>/<cloud>.foamcloud`) opens a cloud with its parcel fields and `RADIUS`, stepping through time; `mesh_info` on a `.foam` lists the clouds.
 - **Surface geodesic paths, FVM face quality and field critical points (roadmap item 113).** MCP `mesh_geodesic_path` and `mesh_critical_points`, the same as Mesh analysis buttons; new **Geodesic regions** and **FVM face quality** operations; `mesh_quality` reports an `fvm` section.
 - **Lattice (FFD) and radial-basis-function mesh morphing (roadmap item 114).** New operations **Lattice morph** and **Point morph** move coordinates only, scoped to SubModelParts or pinned by them, with inverted-cell reporting or refusal.
 - **Partition reassembly, surface denoising and subdivision, field smoothing and mass properties (roadmap item 111).** New operations **Reassemble partitions** (`mergePartitions`, matches by global id), **Denoise surface**, **Smooth field** and **Subdivide surface**, and a **Mass properties** analysis (MCP `mesh_mass_properties`): volume or area, mass, centre of mass and inertia, per SubModelPart.

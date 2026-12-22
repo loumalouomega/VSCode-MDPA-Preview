@@ -1,4 +1,6 @@
 import { fieldExtremes } from "../parser/fieldScalars";
+import { openFoamCaseDir } from "../parser/openfoamCase";
+import { listOpenFoamClouds } from "../parser/openfoamCloud";
 import { preparedRestart } from "../problemtype/preparation";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
 import { computePartMeasures } from "../parser/partMeasuresHost";
@@ -824,6 +826,14 @@ export async function meshInfo(args: {
     bounds: model.bounds,
     blocks: model.blocks.map(blockSummary),
     subModelParts: model.subModelParts.map((p) => smpTree(p, measures)),
+    // Lagrangian clouds of an OpenFOAM case, each opened through an empty `<case>/<name>.foamcloud` marker file.
+    ...(ext === ".foam"
+      ? (() => {
+          const caseDir = openFoamCaseDir(args.path);
+          const clouds = listOpenFoamClouds(caseDir);
+          return clouds.length ? { lagrangianClouds: clouds.map((c) => ({ ...c, path: path.resolve(caseDir, `${c.name}.foamcloud`) })) } : {};
+        })()
+      : {}),
     ...(measures.total
       ? {
           measure: {

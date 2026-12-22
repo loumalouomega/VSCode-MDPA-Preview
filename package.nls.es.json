@@ -3,6 +3,7 @@
   "command.kratos.mesh.plotBuilder.title": "Kratos Mesh: Constructor de gráficos científicos",
   "command.kratos.mdpa.openPreview.title": "Abrir vista previa MDPA",
   "command.kratos.mesh.open.title": "Abrir archivo de malla…",
+  "command.kratos.mesh.openFoamCloud.title": "Abrir nube lagrangiana de OpenFOAM…",
   "command.kratos.mesh.reload.title": "Recargar desde el disco",
   "command.kratos.mesh.save.title": "Guardar malla",
   "command.kratos.mesh.saveAs.title": "Guardar malla como…",

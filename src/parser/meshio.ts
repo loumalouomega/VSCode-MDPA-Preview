@@ -231,6 +231,7 @@ export interface MeshioMassProperties {
 }
 
 export interface MeshioModule {
+  readOpenfoamCloud(path: string, cloud: string, options?: { timeStep?: number; lenient?: boolean }): MeshioMesh;
   shortestPath(mesh: MeshioMesh, options?: { source?: number; target?: number; method?: string }): { mesh: MeshioMesh; totalLength: number; numSegments: number; reached: boolean };
   geodesicVoronoi(mesh: MeshioMesh, options: { sources: number[]; attachCellLabels?: boolean }): { mesh: MeshioMesh; numSources: number; numUnreached: number };
   attachFvmQuality(mesh: MeshioMesh): { mesh: MeshioMesh; numInteriorFaces: number; numCells: number; numNegativePyramids: number };
@@ -1932,6 +1933,22 @@ function stageFiles(
     }
   }
   return `${root}/${mainName}`;
+}
+
+/**
+ * One Lagrangian cloud of an OpenFOAM case, from the staged files of a single time directory (paths relative to
+ * the case root). The reader opens the case through a `.foam` name, so an empty marker is staged with them.
+ */
+export async function readOpenfoamCloudModel(cloud: string, files: readonly MeshioInputFile[], diagnostics: MdpaDiagnostic[]): Promise<MdpaModel> {
+  const m = await loadMeshio();
+  const main = stageFiles(m, "cloud.foam", [...files, { name: "cloud.foam", data: new Uint8Array() }]);
+  let mesh: MeshioMesh;
+  try {
+    mesh = m.readOpenfoamCloud(main, cloud, {});
+  } catch (e) {
+    throw new Error(`Could not read the OpenFOAM cloud "${cloud}": ${errText(e)}`);
+  }
+  return meshioToModel(mesh, diagnostics);
 }
 
 /**

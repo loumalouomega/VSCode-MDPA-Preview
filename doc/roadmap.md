@@ -40,7 +40,7 @@ The 21.3.0 release changes no API, format key or behaviour (lean 98 readers/98 w
 
 Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job compares the declared range against `npm view @meshioplusplus/wasm version` and files or updates one issue when the latest release falls outside it. It reports rather than acts, because a major bump needs classification, routing and re-audit rather than a version-bump PR.
 
-**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read, and the meshio++ 21.0.0 analysis, surface, deformation and cloud kernels scoped in item 115.
+**Still unrouted by decision:** `agglomerate`, `retagRegions`, `fitPrimitives` (exposed as the read-only `mesh_fit_primitives` report only), `refinePatches` without a `segment:patch` field, the remaining `fitCad` options (`freeformGeneral`, `snapJunctions`, `extendSurfaces`, `sewTolerance`), `subdivide` and other polyhedral-output operations (former item 10), the four name-matched result readers that stay `inputFormat`-only (`ansys_rst_cyclic`, `lsdyna_binout`, `radioss_anim`, `radioss_th`), `neuroglancer` (precomputed chunk directory), `medit_sol` (companion-only beside `.mesh`), read-only result readers whose steps cannot be enumerated without a full read.
 
 **KKSS embedding follow-up:** KKSS copies this extension's `dist/meshio` tree beside its application and MCP bundles. Mesh owns the staged-runtime contract and artifact checks for MCP, meshio++ loaders/WASM variants, and the MMG worker/WASM pair; KKSS copies the artifacts into its layout and repeats its shared CAD/mesh and MMG operations after a lockfile change. Keep runtime separation an explicit response to a demonstrated conflict. The MCP half is `npm run check:staged`; the provider/Electron half is in item 2.
 
@@ -56,7 +56,6 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
 | 112 | 1 | VTK-wasm renderer parity: GPU picking, ray-cast particles/beams and runtime upgrades | M–L | Needs probe |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 115 | 2 | OpenFOAM Lagrangian particle clouds | S–M | Needs probe |
 | 63 | 3 | Quality metrics a solver cares about | M | Blocked — CAD-Preview/KKSS |
 | 117 | 3 | GeoMechanicsApplication problemtype (consolidation, seepage and staged excavation) | L | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
@@ -139,20 +138,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 **Shipped baseline:** Node-level budgets passed on 2026-10-16 (`npm run bench:plot`, 1M-row table). Delivered 2026-12-19: persistent caching for table and verified run-bound sources with a companion directory-stat shortcut (verified run-bound histories still verify receipt/source/companion revisions before and after hits); the explicit gap-aware `resample` recipe transform; the version-1 user-supplied `.kkss-legacy-evidence.json` contract resolved to verified/unverified/unresolved with export protection and no ownership inference from current bytes or paths; and native polyhedral faces for exterior-boundary extraction (former item 10). Retained fixed snapshots and no-silent-reread behaviour are pinned by `plotFollow.test.ts` and `check-fem-plots-vsix.mjs`; `scripts/screenshots/check-plot-matrix-vsix.mjs` passes in local code-server 4.151.0 covering the real **Add analysis ▸ resample** flow, saved recipes, CSV+`.kratosplot.json` export and the installed MCP legacy-evidence contract.
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
-
-### 115. OpenFOAM Lagrangian particle clouds — S–M
-
-**State:** Needs probe · **Depends on:** Tier 0 (`@meshioplusplus/wasm ^21.3.0`) · **MCP:** extend `mesh_info`, `mesh_convert` and timeline/series discovery to accept OpenFOAM `lagrangian/<cloud>` directories.
-
-**Why:** The extension already reads OpenFOAM cases (`doc/guide/openfoam.md`) and renders/analyzes particle meshes with radius and field coloring (`sphereElements.ts`, `spherePanel.ts`), while `meshCapabilities.ts` records `readOpenfoamCloud` as an unrouted 21.0.0 kernel. Wiring it lets multiphase CFD users inspect spray, bubble and discrete-phase particle clouds alongside their Eulerian flow mesh.
-
-**What it delivers:**
-
-- Probe `readOpenfoamCloud` against real OpenFOAM time-directory `lagrangian/<cloud>` fixtures (ASCII and binary, with `positions`, `d`, `U`, `T`, `rho`).
-- Map particle clouds into `VTK_VERTEX` blocks with `RADIUS = d / 2` (when diameter is present) and Nodal/Elemental particle fields, so the existing Sphere/Particle panel, timeline playback, field colormaps and histograms work out of the box.
-- Support side-by-side or overlay inspection of a Lagrangian cloud with its parent OpenFOAM Eulerian mesh in split/linked views.
-
-**Done when:** committed OpenFOAM Lagrangian fixtures open in the preview and via MCP, step through time directories cleanly, render with physical particle radii in the Sphere panel, and remove `readOpenfoamCloud` from `meshCapabilities`' unavailable list.
 
 ## Tier 3 — Case authoring and result evaluation
 

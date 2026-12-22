@@ -1,4 +1,5 @@
 import { sanitizeVariable } from "./meshioConvert";
+import { openFoamCloudStamp, openFoamCloudTimes, readOpenFoamCloudFile } from "./openfoamCloud";
 import { collectCaeFiles, caeSourcePaths } from "./caeFiles";
 /**
  * Format dispatcher: routes a mesh file to the right parser by extension and
@@ -361,7 +362,7 @@ const VTK_XML_FORMAT_KEY: Record<string, string> = {
 };
 
 /** Formats whose bytes live in sibling files, which a decompressed single file cannot bring along. */
-const COMPRESSED_NEEDS_SIBLINGS = [".vtm", ".pvd", ".pvtu", ".pvtp", ".pvti", ".pvtr", ".pvts", ".foam", ".xdmf", ".xmf", ".elmer", ".mfem-rank", ".node", ".ele", ".case", ".geo", ".poly", ".post.msh", ".post.res"];
+const COMPRESSED_NEEDS_SIBLINGS = [".vtm", ".pvd", ".pvtu", ".pvtp", ".pvti", ".pvtr", ".pvts", ".foam", ".foamcloud", ".xdmf", ".xmf", ".elmer", ".mfem-rank", ".node", ".ele", ".case", ".geo", ".poly", ".post.msh", ".post.res"];
 
 /**
  * A compressed mesh file (`case.vtu.gz`, `part.stl.zip`, …): decompressed to a temporary file named as the inner
@@ -531,6 +532,10 @@ export async function parseMeshFile(
     default: {
       // Everything above is ours and stays authoritative; meshio++ only
       // handles extensions we have no parser for.
+      if (ext === ".foamcloud") {
+        throwIfCancelled(signal);
+        return readOpenFoamCloudFile(fsPath, opts?.timeStep);
+      }
       if (ext === ".foam") {
         // The marker is never read and never staged: measured, the reader
         // matches a `.foam` suffix BY NAME, so the case's own polyMesh under a
@@ -815,6 +820,10 @@ export async function readMeshTimeSteps(fsPath: string, signal?: AbortSignal): P
     if (signal?.aborted) throw new Error("cancelled");
     return gmshTimeValues(buf.toString("latin1"));
   }
+  if (ext === ".foamcloud") {
+    if (signal?.aborted) throw new Error("cancelled");
+    return (await openFoamCloudTimes(fsPath)).map((t) => t.value);
+  }
   if (ext === ".foam") {
     if (signal?.aborted) throw new Error("cancelled");
     return (await listOpenFoamTimes(openFoamCaseDir(fsPath))).map((t) => t.value);
@@ -1039,6 +1048,8 @@ export interface MeshSourceStat {
  */
 export async function statMeshSource(fsPath: string): Promise<MeshSourceStat> {
   const ext = meshExtname(fsPath);
+  // A cloud's bytes are in its time directories; the marker itself says nothing.
+  if (ext === ".foamcloud") return openFoamCloudStamp(fsPath);
   if (ext === ".elmer" || ext === ".mfem-rank" || (await fs.promises.stat(fsPath)).isDirectory()) {
     const { root, names } = await caeSourcePaths(fsPath, ext !== ".mfem-rank");
     let bytes = 0; const parts: string[] = [];

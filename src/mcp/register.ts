@@ -392,7 +392,7 @@ export function registerAllTools(server: McpServer): void {
     "mesh_info",
     {
       description:
-        "Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. " +
+        "An OpenFOAM `.foam` reply lists `lagrangianClouds`; create the empty `<case>/<cloud>.foamcloud` marker it names and open that with any mesh tool: particles, their parcel fields and RADIUS = d/2, stepping its time directories. Parse a mesh file and summarize it: node/element/condition counts, bounds, entity blocks, the SubModelPart tree, data fields, parser diagnostics, and — for a multi-step mesh (Exodus, GiD, XDMF, OpenFOAM time directories) — the selected step and every available time value. " +
         "Six sections appear only when the mesh has the thing they describe, so an ordinary mesh's report is unchanged: `properties` (an .mdpa's parsed `Begin Properties` values — the id space blocks[].propertyIds points into, so a cell's material or section can be resolved without reading the file), " +
         "`constraints` (an .mdpa's parsed `Begin Constraints` blocks — Kratos master/slave constraints: per block its name, variables, row count and id range, plus `verbatimRows` for rows this extension could not decompose and `undefinedIds` for constraint ids a SubModelPart lists that no block defines, which is a file Kratos cannot read back), " +
         "`source` (a MED file's own mesh name, description and units — coordinate, time and per-field, when the file actually sets them), " +
