@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Line-probe profile comparison (roadmap item 118).** The Plots pane overlays one line sampled on several results or time steps and an experimental CSV, with **Compare with result…** / **Compare with CSV…**, a difference table (L2 as RMS over the shared arc length, max and mean |Δ|, relative L2; gaps excluded, unit mismatches refused), the shared probe line drawn on the mesh and a hover cursor along it. Saved recipes carry `presentation.compare`; MCP `plot_preset` gains `profileComparison` and returns `comparisons`.
 - **Solver verification of the GiDInterface-transcribed flow problemtypes (roadmap item 116).** `scripts/verify-gid-flows/run.mjs` solves Compressible Fluid, Embedded Fluid, Free Surface, Buoyancy and Conjugate Heat Transfer against Kratos 10.4.4 with physics checks (free-stream preservation, drag, dam break, convection roll, interface temperature continuity). Free Surface needs a source build with two small const-correctness patches to the upstream application, which does not compile unpatched.
 
+### Changed
+
+- **Faster Rust/WASM core.** On a 180k-tetrahedron mesh, against the previous build and with identical output: `.vtk`/`.vtu` writing 4.7–4.8×, display geometry 4.5×, face normals 3.5×, `.ply` writing 2.7×, boundary skin 2.5×, header summary 2.1×, uniform refinement, surface defects, writer triangles and `.mdpa` writing about 2×, `.mdpa` parsing 1.3×.
+- **Faster `.vtu`/`.vtp` reading.** A file of about 1M tetrahedra opens in 0.5 s instead of 1.9 s (ASCII), 0.2 s instead of 0.8 s (raw appended) and 0.3 s instead of 0.9 s (compressed), with about 30% less peak memory. ASCII arrays are decoded in Rust.
+- **Faster field critical points, hanging-node search and meshio++ conversion.** Critical points on about 1M tetrahedra take 1.7 s instead of 13.3 s; the other two are about 2× faster.
+
 ### Fixed
 
 - **A pyramid's scaled Jacobian depended on its node numbering.** An extra test at the apex used three of its four edges, so renumbering the base could change the value (0.38 to 0.91 on one distorted pyramid). Only the four base corners are used now, which matches meshio++.

@@ -11381,6 +11381,17 @@ export function nearestGauss(coords, queries) {
 }
 
 /**
+ * @param {Uint8Array | number[]} bytes
+ * @returns {Float64Array | undefined}
+ */
+export function parseAsciiNumbers(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.parseAsciiNumbers(ptr0, len0);
+    return ret;
+}
+
+/**
  * Parse an entire UTF-8 MDPA buffer in one shot.
  * @param {Uint8Array | number[]} bytes
  * @returns {WasmParsedMdpa}
