@@ -398,7 +398,7 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   const centroidKey = (ids: number[]): string => [...ids].sort((a, b) => a - b).join(",");
 
   /** node id -> its row in `coords`, so a diagonal can be measured. */
-  const posOf = new Map(idx);
+  const posOf = new Map<number, number>(Array.from(model.nodeIds.subarray(0, model.nodeCount), (id, row) => [id, row]));
 
   const nodeFor = (parentNodeIds: number[]): number => {
     if (packable && parentNodeIds.length === 2) {

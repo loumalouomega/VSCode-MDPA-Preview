@@ -16,6 +16,7 @@
  * saying it twice helps nobody.
  */
 
+import type { IdIndex } from "../parser/idIndex";
 import type { MdpaModel, SubModelPart } from "../parser/types";
 import { buildCellLayout, nodeIndexMap, type CellLayout } from "../parser/writers/writerCommon";
 import type { Assignment } from "./types";
@@ -33,7 +34,7 @@ function findPart(parts: SubModelPart[], path: string): SubModelPart | undefined
 }
 
 /** Node indices of a part's subtree: its own node list plus the corners of its entities. */
-function nodesOf(layout: CellLayout, index: Map<number, number>, part: SubModelPart): Set<number> {
+function nodesOf(layout: CellLayout, index: IdIndex, part: SubModelPart): Set<number> {
   const nodes = new Set<number>();
   const visit = (p: SubModelPart): void => {
     for (const [ids, map] of [

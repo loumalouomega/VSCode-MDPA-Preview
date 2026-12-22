@@ -1358,10 +1358,10 @@ function buildRegions(
   foldedFaces?: Map<number, number[][]>
 ): MeshioRegion[] {
   // flat cell index -> global block-major index in the emitted blocks.
-  const globalOf = new Map<number, number>();
+  const globalOf = new Int32Array(layout.cells.length).fill(-1);
   let base = 0;
   for (const idx of blockCellIdx) {
-    for (let c = 0; c < idx.length; c++) globalOf.set(idx[c], base + c);
+    for (let c = 0; c < idx.length; c++) globalOf[idx[c]] = base + c;
     base += idx.length;
   }
 
@@ -1376,8 +1376,14 @@ function buildRegions(
   // Upstream canonicalizes an added region this way too; doing it here keeps a
   // duplicated id in a hand-written SubModelPart from becoming a duplicate
   // entry, and makes the emitted regions deterministic for the tests.
-  const canonical = (values: readonly number[]): Int32Array =>
-    Int32Array.from([...new Set(values)].sort((a, b) => a - b));
+  const canonical = (values: readonly number[]): Int32Array => {
+    const sorted = Int32Array.from(values);
+    let ascending = true;
+    for (let i = 1; i < sorted.length && ascending; i++) ascending = sorted[i] > sorted[i - 1];
+    if (ascending) return sorted;
+    sorted.sort();
+    return sorted.filter((v, i) => i === 0 || v !== sorted[i - 1]);
+  };
 
   for (let bi = 0; bi < blockCellIdx.length; bi++) {
     if (blockCellIdx[bi].length === 0) continue;
@@ -1391,7 +1397,7 @@ function buildRegions(
       kind: "cell",
       dim: cellRegionDim(blockCellIdx[bi], layout),
       tag: -1,
-      entries: canonical(blockCellIdx[bi].map((ci) => globalOf.get(ci) as number)),
+      entries: canonical(blockCellIdx[bi].map((ci) => globalOf[ci])),
     });
   }
 
@@ -1445,7 +1451,7 @@ function buildRegions(
     const elementCells: number[] = [];
     for (const id of part.elementIds) {
       const ci = layout.elementIdToCell.get(id);
-      if (ci !== undefined && globalOf.has(ci)) elementCells.push(ci);
+      if (ci !== undefined && globalOf[ci] >= 0) elementCells.push(ci);
     }
     if (elementCells.length > 0) {
       regions.push({
@@ -1453,7 +1459,7 @@ function buildRegions(
         kind: "cell",
         dim: cellRegionDim(elementCells, layout),
         tag: -1,
-        entries: canonical(elementCells.map((ci) => globalOf.get(ci) as number)),
+        entries: canonical(elementCells.map((ci) => globalOf[ci])),
       });
     }
     if (part.elementIds.length === 0 && part.conditionIds.length === 0 && part.geometryIds.length === 0) {
@@ -1484,7 +1490,7 @@ function buildRegions(
           continue;
         }
         const m = matchFoamFace(layout.cells[ci].nodes, foam, layout, foldedFaces);
-        if (!m || !globalOf.has(m.flat)) {
+        if (!m || globalOf[m.flat] < 0) {
           dropped++;
           continue;
         }
@@ -1492,7 +1498,7 @@ function buildRegions(
         const key = `${m.flat}:${m.facet}`;
         if (!seen.has(key)) {
           seen.add(key);
-          pairs.push(globalOf.get(m.flat) as number, m.facet);
+          pairs.push(globalOf[m.flat], m.facet);
         }
       }
       if (pairs.length > 0 && interior > 0) {
@@ -1539,7 +1545,7 @@ function buildRegions(
         // An id whose cell was skipped (unknown VTK type, dangling node) has no
         // global index, so it simply cannot be named — dropping it is the only
         // option that keeps the remaining entries pointing at the right cells.
-        if (ci !== undefined && globalOf.has(ci)) cellIdx.push(ci);
+        if (ci !== undefined && globalOf[ci] >= 0) cellIdx.push(ci);
       }
     }
     const pointEntries: number[] = [];
@@ -1553,7 +1559,7 @@ function buildRegions(
         kind: "cell",
         dim: cellRegionDim(cellIdx, layout),
         tag: -1,
-        entries: canonical(cellIdx.map((ci) => globalOf.get(ci) as number)),
+        entries: canonical(cellIdx.map((ci) => globalOf[ci])),
       });
     }
     if (pointEntries.length > 0) {

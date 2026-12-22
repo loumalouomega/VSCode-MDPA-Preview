@@ -13,6 +13,7 @@
  * no assignment at all is the domain's `required` rule, not this check.
  */
 
+import type { IdIndex } from "../parser/idIndex";
 import type { MdpaModel, SubModelPart } from "../parser/types";
 import { buildCellLayout, cellCategory, nodeIndexMap, type CellLayout } from "../parser/writers/writerCommon";
 import type { Assignment, ContactState, CouplingInterfaceSpec, ProblemtypeDeclaration } from "./types";
@@ -34,7 +35,7 @@ function findPart(parts: SubModelPart[], path: string): SubModelPart | undefined
   return undefined;
 }
 
-function sideGeometry(model: MdpaModel, layout: CellLayout, index: Map<number, number>, part: SubModelPart): SideGeometry {
+function sideGeometry(model: MdpaModel, layout: CellLayout, index: IdIndex, part: SubModelPart): SideGeometry {
   const categories = new Set<string>();
   const nodes = new Set<number>();
   const visit = (p: SubModelPart): void => {
@@ -106,7 +107,7 @@ export function interfacePairProblems(
   const out: string[] = [];
   const label = (conditionId: string): string => decl.conditions.find((c) => c.id === conditionId)?.label ?? conditionId;
   let layout: CellLayout | undefined;
-  let index: Map<number, number> | undefined;
+  let index: IdIndex | undefined;
   const geometry = new Map<string, SideGeometry | null>();
   const geometryOf = (path: string): SideGeometry | undefined => {
     if (!geometry.has(path)) {
@@ -264,7 +265,7 @@ export function contactPairProblems(
 ): ContactPairProblem[] {
   if (!contact || contact.pairs.length === 0) return [];
   let layout: CellLayout | undefined;
-  let index: Map<number, number> | undefined;
+  let index: IdIndex | undefined;
   const geometry = new Map<string, SideGeometry | null>();
   const geometryOf = (path: string): SideGeometry | undefined => {
     if (!geometry.has(path)) {

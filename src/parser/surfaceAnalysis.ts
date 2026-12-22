@@ -8,11 +8,12 @@
  * linear mesh), so the extrema and saddles here are the piecewise-linear ones at
  * the nodes, classified natively.
  */
+import { int32Buffer } from "./growBuffer";
 import { decompositionFor } from "./cellDecomposition";
 import { loadMeshio } from "./meshio";
 import { meshioBlockOrder, modelToMeshio } from "./meshioConvert";
 import { triangleSurfaceOf } from "./gridSample";
-import { cellCategory } from "./writers/writerCommon";
+import { cellCategory, nodeIndexMap } from "./writers/writerCommon";
 import type { EntityBlock, FieldData, MdpaModel } from "./types";
 
 // --- geodesic paths -------------------------------------------------------
@@ -147,76 +148,130 @@ export function criticalPoints(model: MdpaModel, params: CriticalPointsParams): 
   if (!blocks.length) throw new Error("There are no surface or volume cells to define neighbouring nodes.");
   const dim = volume.length ? 3 : 2;
 
-  // Link of each node (neighbour -> its neighbours within the link) and the count of each facet.
-  const link = new Map<number, Map<number, Set<number>>>();
-  const facets = new Map<string, { count: number; nodes: number[] }>();
-  const join = (v: number, a: number, b: number): void => {
-    let l = link.get(v);
-    if (!l) link.set(v, (l = new Map()));
-    let sa = l.get(a);
-    if (!sa) l.set(a, (sa = new Set()));
-    let sb = l.get(b);
-    if (!sb) l.set(b, (sb = new Set()));
-    if (a !== b) {
-      sa.add(b);
-      sb.add(a);
-    }
-  };
+  // Every simplex by its nodes, and the simplices around each node: a node's link,
+  // and whether it is on the boundary, follow from those alone.
+  const corners = dim + 1;
+  const flat = int32Buffer();
   for (const b of blocks) {
     const d = decompositionFor(b.vtkCellType) as { tris?: readonly (readonly number[])[]; tets?: readonly (readonly number[])[] };
     const simplices = dim === 3 ? d.tets : d.tris;
     if (!simplices) throw new Error(`Cells of block "${b.name}" cannot be split into simplices.`);
     for (let c = 0; c < b.count; c++) {
-      for (const local of simplices) {
-        const s = local.map((k) => b.connectivity[c * b.stride + k]);
-        for (const v of s) {
-          const others = s.filter((u) => u !== v);
-          for (let i = 0; i < others.length; i++) for (let j = i; j < others.length; j++) join(v, others[i], others[j]);
-        }
-        for (let skip = 0; skip < s.length; skip++) {
-          const nodes = s.filter((_, i) => i !== skip);
-          const key = [...nodes].sort((x, y) => x - y).join();
-          const f = facets.get(key);
-          if (f) f.count++;
-          else facets.set(key, { count: 1, nodes });
-        }
-      }
+      for (const local of simplices) for (const k of local) flat.push(b.connectivity[c * b.stride + k]);
     }
   }
-  const boundary = new Set<number>();
-  for (const f of facets.values()) if (f.count === 1) f.nodes.forEach((n) => boundary.add(n));
+  const simplexIds = flat.view();
+  // Rows: the model's nodes, then any id only the cells mention.
+  const at = nodeIndexMap(model);
+  const extra = new Map<number, number>();
+  const ids = Array.from(model.nodeIds.subarray(0, model.nodeCount));
+  const rows = Int32Array.from(simplexIds, (id) => {
+    const row = at.get(id) ?? extra.get(id);
+    if (row !== undefined) return row;
+    extra.set(id, ids.length);
+    return ids.push(id) - 1;
+  });
+  const starts = new Int32Array(ids.length + 1);
+  for (const r of rows) starts[r + 1]++;
+  for (let v = 0; v < ids.length; v++) starts[v + 1] += starts[v];
+  const next = starts.slice(0, ids.length);
+  const incident = new Int32Array(rows.length);
+  for (let i = 0; i < rows.length; i++) incident[next[rows[i]]++] = Math.floor(i / corners);
+  const valueAt = Float64Array.from(ids, (id) => values.get(id) ?? NaN); // stored values are finite
 
-  const at = new Map<number, number>(Array.from(model.nodeIds, (id, i) => [id, i]));
-  const components = (members: number[], l: Map<number, Set<number>>): number => {
-    const left = new Set(members);
-    let count = 0;
-    for (const start of members) {
-      if (!left.delete(start)) continue;
-      count++;
-      const stack = [start];
-      while (stack.length) for (const n of l.get(stack.pop()!)!) if (left.delete(n)) stack.push(n);
+  /** A facet with `v` that only one simplex around `v` has: `v` is on the boundary. */
+  const onBoundary = (v: number): boolean => {
+    // A facet with `v` is named by its other nodes, one (2D) or two (3D) of them.
+    const facets: number[] = [];
+    for (let q = starts[v]; q < starts[v + 1]; q++) {
+      if (q > starts[v] && incident[q] === incident[q - 1]) continue; // degenerate: `v` twice
+      const base = incident[q] * corners;
+      for (let skip = 0; skip < corners; skip++) {
+        let own = false;
+        let lo = -1;
+        let hi = -1;
+        for (let k = 0; k < corners; k++) {
+          if (k === skip) continue;
+          const n = rows[base + k];
+          if (n === v && !own) own = true;
+          else if (lo < 0) lo = n;
+          else hi = n;
+        }
+        if (!own) continue;
+        facets.push(hi < 0 ? lo : Math.min(lo, hi) * ids.length + Math.max(lo, hi));
+      }
     }
-    return count;
+    facets.sort((x, y) => x - y);
+    return facets.some((f, i) => f !== facets[i - 1] && f !== facets[i + 1]);
+  };
+
+  // Union-find over the current node's link, in local numbers.
+  const localOf = new Int32Array(ids.length).fill(-1);
+  const link: number[] = [];
+  const parent: number[] = [];
+  const isLower: boolean[] = [];
+  const root = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
   };
 
   const points: CriticalPoint[] = [];
-  for (const [v, l] of link) {
-    const value = values.get(v);
-    if (value === undefined || [...l.keys()].some((n) => !values.has(n))) continue;
-    const lower: number[] = [];
-    const upper: number[] = [];
-    // Ties break on the node id, so a plateau yields one extremum and not one per node.
-    for (const n of l.keys()) {
-      const w = values.get(n)!;
-      (w < value || (w === value && n < v) ? lower : upper).push(n);
+  for (let v = 0; v < ids.length; v++) {
+    const value = valueAt[v];
+    if (starts[v] === starts[v + 1] || value !== value) continue;
+    link.length = parent.length = isLower.length = 0;
+    let known = true;
+    for (let q = starts[v]; q < starts[v + 1]; q++) {
+      for (let k = 0; k < corners; k++) {
+        const n = rows[incident[q] * corners + k];
+        if (n === v || localOf[n] >= 0) continue;
+        const w = valueAt[n];
+        if (w !== w) known = false;
+        localOf[n] = link.length;
+        parent.push(link.length);
+        link.push(n);
+        // Ties break on the node id, so a plateau yields one extremum and not one per node.
+        isLower.push(w < value || (w === value && ids[n] < ids[v]));
+      }
     }
+    let lower = 0;
+    let upper = 0;
+    if (known && link.length > 0) {
+      // Neighbours on the same side that share a simplex with `v` are connected.
+      for (let q = starts[v]; q < starts[v + 1]; q++) {
+        const base = incident[q] * corners;
+        for (let i = 0; i < corners; i++) {
+          const a = localOf[rows[base + i]];
+          if (a < 0) continue;
+          for (let j = i + 1; j < corners; j++) {
+            const b = localOf[rows[base + j]];
+            if (b >= 0 && isLower[a] === isLower[b]) parent[root(a)] = root(b);
+          }
+        }
+      }
+      for (let i = 0; i < link.length; i++) {
+        if (parent[i] !== i) continue;
+        if (isLower[i]) lower++;
+        else upper++;
+      }
+    }
+    for (const n of link) localOf[n] = -1;
+    if (!known || link.length === 0) continue;
+
     let type: CriticalPoint["type"] | undefined;
-    if (!lower.length) type = "minimum";
-    else if (!upper.length) type = "maximum";
-    else if (!boundary.has(v) && (components(lower, l) > 1 || components(upper, l) > 1)) type = "saddle";
+    if (!lower) type = "minimum";
+    else if (!upper) type = "maximum";
+    else if (lower > 1 || upper > 1) type = "saddle";
     if (!type) continue;
-    const i = at.get(v)!;
-    points.push({ type, nodeId: v, value, position: [model.coords[3 * i], model.coords[3 * i + 1], model.coords[3 * i + 2]], boundary: boundary.has(v) });
+    const boundary = onBoundary(v);
+    if (type === "saddle" && boundary) continue;
+    points.push({
+      type,
+      nodeId: ids[v],
+      value,
+      position: [model.coords[3 * v], model.coords[3 * v + 1], model.coords[3 * v + 2]],
+      boundary,
+    });
   }
   points.sort((a, b) => a.type.localeCompare(b.type) || a.value - b.value || a.nodeId - b.nodeId);
   const count = (t: CriticalPoint["type"]) => points.filter((p) => p.type === t).length;

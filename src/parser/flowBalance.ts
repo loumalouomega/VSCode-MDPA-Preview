@@ -48,6 +48,7 @@
   *    unavailable with the reason, never a rescaled number.
  */
 
+import type { IdIndex } from "./idIndex";
 import type { SeriesStep } from "./fieldSeries";
 import { findSubModelPart } from "./subModelPartExtract";
 import { FieldData, MdpaModel, SubModelPart } from "./types";
@@ -195,7 +196,7 @@ function collectConditionIds(part: SubModelPart): Set<number> {
   return ids;
 }
 
-function facetsOf(model: MdpaModel, ids: Set<number>, idToIndex: Map<number, number>): { facets: Facet[]; category: "surface" | "line" | undefined; higherOrder: string[] } {
+function facetsOf(model: MdpaModel, ids: Set<number>, idToIndex: IdIndex): { facets: Facet[]; category: "surface" | "line" | undefined; higherOrder: string[] } {
   const facets: Facet[] = [];
   let category: "surface" | "line" | undefined;
   const higherOrder = new Set<string>();
@@ -234,7 +235,7 @@ const facetKey = (corners: number[]): string => [...corners].sort((a, b) => a - 
  * set, and the centroid of the (first) owner. Only the keys asked for are kept,
  * so a large volume mesh costs one pass and a small map.
  */
-function adjacency(model: MdpaModel, wanted: Set<string>, category: "surface" | "line", idToIndex: Map<number, number>): Map<string, Adjacency> {
+function adjacency(model: MdpaModel, wanted: Set<string>, category: "surface" | "line", idToIndex: IdIndex): Map<string, Adjacency> {
   const out = new Map<string, Adjacency>();
   const want = category === "surface" ? "volume" : "surface";
   for (const block of model.blocks) {

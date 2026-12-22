@@ -12,6 +12,7 @@
  *     / boundary extraction only ever looks at the first `cornerCount` nodes.
  */
 
+import { IdIndex, idIndex } from "../idIndex";
 import { EntityBlock, FieldData, MdpaDiagnostic, MdpaModel } from "../types";
 import { VtkCellType as C } from "../geometryMap";
 import { VTK_POLYHEDRON } from "../polyhedraTopology";
@@ -135,12 +136,8 @@ export function volumeFaces(type: number | undefined): number[][] | null {
 }
 
 /** Maps every node id to its 0-based index in `model.coords`. */
-export function nodeIndexMap(model: MdpaModel): Map<number, number> {
-  const map = new Map<number, number>();
-  for (let i = 0; i < model.nodeCount; i++) {
-    map.set(model.nodeIds[i], i);
-  }
-  return map;
+export function nodeIndexMap(model: MdpaModel): IdIndex {
+  return idIndex(model.nodeIds, model.nodeCount);
 }
 
 /** Trims float32 noise: 0.10000000149 → "0.1", integers stay integral. */
@@ -227,7 +224,7 @@ export function buildCellLayout(
       continue;
     }
     for (let c = 0; c < block.count; c++) {
-      const nodes: number[] = [];
+      const nodes = new Array<number>(block.stride);
       let ok = true;
       for (let k = 0; k < block.stride; k++) {
         const idx = idToIndex.get(block.connectivity[c * block.stride + k]);
@@ -235,7 +232,7 @@ export function buildCellLayout(
           ok = false;
           break;
         }
-        nodes.push(idx);
+        nodes[k] = idx;
       }
       if (!ok) {
         skipped++;

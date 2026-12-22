@@ -16,7 +16,7 @@
  */
 import { VtkCellType } from "./geometryMap";
 import { cellEdges } from "./meshTopology";
-import { volumeFaces } from "./writers/writerCommon";
+import { nodeIndexMap, volumeFaces } from "./writers/writerCommon";
 import {
   ConstraintBlock,
   LinearConstraint,
@@ -58,28 +58,66 @@ function facesOf(type: number): readonly (readonly number[])[] {
   return volumeFaces(type) ?? [];
 }
 
+/**
+ * Uniform grid over the nodes: the rows of grid cell `slot(i, j, k)` are
+ * `rows[starts[slot] .. starts[slot + 1])`, ascending.
+ */
 interface Grid {
-  size: number;
-  cells: Map<string, number[]>;
-}
-
-function gridKey(i: number, j: number, k: number): string {
-  return `${i},${j},${k}`;
+  slot(i: number, j: number, k: number): number | undefined;
+  starts: Int32Array;
+  rows: Int32Array;
 }
 
 function buildGrid(coords: ArrayLike<number>, count: number, size: number): Grid {
-  const cells = new Map<string, number[]>();
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
   for (let n = 0; n < count; n++) {
-    const key = gridKey(
-      Math.floor(coords[n * 3] / size),
-      Math.floor(coords[n * 3 + 1] / size),
-      Math.floor(coords[n * 3 + 2] / size)
-    );
-    const list = cells.get(key);
-    if (list) list.push(n);
-    else cells.set(key, [n]);
+    for (let d = 0; d < 3; d++) {
+      const g = Math.floor(coords[n * 3 + d] / size);
+      if (g < lo[d]) lo[d] = g;
+      if (g > hi[d]) hi[d] = g;
+    }
   }
-  return { size, cells };
+  const [nx, ny, nz] = lo.map((v, d) => hi[d] - v + 1);
+  // A flat table while it is no bigger than the mesh; a sparse one for the rest.
+  const flat = nx * ny * nz <= count * 8 + 1024;
+  const sparse = new Map<number | string, number>();
+  // Numbers while the product stays exact, strings past that.
+  const exact = nx * ny * nz <= Number.MAX_SAFE_INTEGER;
+  const key = (i: number, j: number, k: number): number | string =>
+    exact ? (i * ny + j) * nz + k : `${i},${j},${k}`;
+
+  const slotOf = new Int32Array(count);
+  let slots = flat ? nx * ny * nz : 0;
+  for (let n = 0; n < count; n++) {
+    const id = key(
+      Math.floor(coords[n * 3] / size) - lo[0],
+      Math.floor(coords[n * 3 + 1] / size) - lo[1],
+      Math.floor(coords[n * 3 + 2] / size) - lo[2]
+    );
+    if (flat) {
+      slotOf[n] = id as number;
+      continue;
+    }
+    let slot = sparse.get(id);
+    if (slot === undefined) sparse.set(id, (slot = slots++));
+    slotOf[n] = slot;
+  }
+  const starts = new Int32Array(slots + 1);
+  for (let n = 0; n < count; n++) starts[slotOf[n] + 1]++;
+  for (let s = 0; s < slots; s++) starts[s + 1] += starts[s];
+  const next = starts.slice(0, slots);
+  const rows = new Int32Array(count);
+  for (let n = 0; n < count; n++) rows[next[slotOf[n]]++] = n;
+  return {
+    starts,
+    rows,
+    slot: (i, j, k) => {
+      const [a, b, c] = [i - lo[0], j - lo[1], k - lo[2]];
+      if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) return undefined;
+      return flat ? (a * ny + b) * nz + c : sparse.get(key(a, b, c));
+    },
+  };
 }
 
 /** Point-to-segment: distance and the parameter along it. */
@@ -135,8 +173,7 @@ function onQuad(p: number[], c: number[][], tol: number): { u: number; v: number
  * (or quadrilateral) without being one of its corners.
  */
 export function findHangingNodes(model: MdpaModel): HangingResult {
-  const index = new Map<number, number>();
-  for (let i = 0; i < model.nodeCount; i++) index.set(model.nodeIds[i], i);
+  const index = nodeIndexMap(model);
   const coords = model.coords;
   const P = (id: number): number[] => {
     const i = index.get(id)!;
@@ -180,15 +217,20 @@ export function findHangingNodes(model: MdpaModel): HangingResult {
     const edges = cellEdges(cell.type) ?? [];
     for (const [a, b] of edges) shortest = Math.min(shortest, Math.hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1], corners[a][2] - corners[b][2]));
     const tol = Math.max(shortest * 1e-6, 1e-12);
-    const cornerSet = new Set(cell.ids);
     const i0 = lo.map((v) => Math.floor((v - tol) / size));
     const i1 = hi.map((v) => Math.floor((v + tol) / size));
     for (let i = i0[0]; i <= i1[0]; i++) for (let j = i0[1]; j <= i1[1]; j++) for (let k = i0[2]; k <= i1[2]; k++) {
-      for (const ni of grid.cells.get(gridKey(i, j, k)) ?? []) {
+      const slot = grid.slot(i, j, k);
+      if (slot === undefined) continue;
+      for (let r = grid.starts[slot]; r < grid.starts[slot + 1]; r++) {
+        const ni = grid.rows[r];
+        const x = coords[ni * 3];
+        const y = coords[ni * 3 + 1];
+        const z = coords[ni * 3 + 2];
+        if (x < lo[0] - tol || x > hi[0] + tol || y < lo[1] - tol || y > hi[1] + tol || z < lo[2] - tol || z > hi[2] + tol) continue;
         const id = model.nodeIds[ni];
-        if (cornerSet.has(id)) continue;
-        const p = [coords[ni * 3], coords[ni * 3 + 1], coords[ni * 3 + 2]];
-        if (p.some((v, d) => v < lo[d] - tol || v > hi[d] + tol)) continue;
+        if (cell.ids.includes(id)) continue;
+        const p = [x, y, z];
         // Edges first: the tighter relation wins over a face that happens to contain it.
         let hit: HangingNode | undefined;
         for (const [a, b] of edges) {
