@@ -53,7 +53,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 0 | 0 | Track upstream meshio++ releases | S | Standing |
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
-| 74 | 1 | One design layer shared with CAD-Preview and KKSS | M | Blocked — CAD-Preview/KKSS |
+| 74 | 1 | One design layer shared with CAD-Preview and KKSS | S | Blocked — CAD-Preview |
 | 112 | 1 | VTK-wasm ray-cast beam tubes | S | Blocked upstream |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 63 | 3 | Quality metrics a solver cares about | S | Blocked — CAD-Preview/KKSS |
@@ -93,18 +93,17 @@ Admission criterion: work that enables multiple subsequent features or improves 
 
 **Done when:** large reads, edits and streamed previews leave the extension host responsive in desktop and Remote-SSH sessions within published latency and memory budgets, cancellation releases resources and leaves geometry and history unchanged, and early/streamed previews supersede cleanly without posting stale geometry.
 
-### 74. One design layer shared with CAD-Preview and KKSS — M
+### 74. One design layer shared with CAD-Preview and KKSS — S
 
-**State:** Blocked — CAD-Preview/KKSS · **Depends on:** item 1 · **MCP:** UI-only.
+**State:** Blocked — CAD-Preview · **Depends on:** nothing else · **MCP:** UI-only.
+
+**Why:** All three products now generate their tokens and recipes from the same canonical files and fail their own tests on drift, and icons shared by name draw the same artwork. One naming difference is left: CAD-Preview's clip control is captioned `Cut Plane`, the others' `Clip`.
 
 **What remains:**
 
-- Adopt the canonical `design/ui-tokens.json`, `design/ui-recipes.json` and `scripts/ui-tokens.mjs` marker gates inside KKSS's build so local token or recipe drift fails KKSS's test suite.
-- Close remaining glyph parity and resolve the documented glossary differences (`Cut Plane`/`Clip`, `REAR`/`BACK`) across all three products.
+- Caption CAD-Preview's control `Clip`, or record in `doc/ui-design-system.md` that the difference is intended.
 
-**Shipped baseline:** both CAD-Preview and this repository adopted the canonical token/recipe source and generator on 2026-12-19 covering all 11 recipes (`ui-num`, `ui-glyph`, `ui-badge`, `ui-dot`, `ui-button`, `ui-icon-button`, `ui-field`, `ui-segmented`, `ui-section-header`, `ui-toast`, `ui-spinner` with `@keyframes ui-spin` and reduced-motion override). `webview/design-system.css` is generated between `GENERATED:UI_TOKENS`/`GENERATED:UI_RECIPES` markers, `npm run ui:tokens` checks or rewrites it, `src/test/uiTokens.test.ts` fails on local drift, and `npm run check:ui-drift` confirms CAD-Preview tokens and recipes are in sync with only documented KKSS differences remaining. The mechanism remains verbatim copies with a failing per-repo drift check rather than a shared npm package until the file stabilises.
-
-**Done when:** a divergent local token or recipe edit fails that repository's check in all three products, one token change propagates after each product's next build, and `doc/ui-design-system.md` describes only what ships.
+**Done when:** `doc/ui-design-system.md` lists no open naming difference.
 
 ### 112. VTK-wasm ray-cast beam tubes — S
 

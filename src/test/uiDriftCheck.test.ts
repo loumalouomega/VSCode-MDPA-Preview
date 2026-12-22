@@ -39,8 +39,9 @@ test("diff categorises only-here / only-there / changed; allow lists absorb the 
   assert.deepEqual(diff.changed, [{ name: "--ui-b", here: "2px", there: "3px" }]);
   // Both CAD-only tokens are allowed from either side; the changed value is not.
   assert.deepEqual(d.unallowedTokenDrift(diff, d.ALLOWED_CAD_DRIFT), ["changed: --ui-b (here=2px, there=3px)"]);
-  assert.ok(d.ALLOWED_KKSS_DRIFT["--ui-elev-3"]);
-  assert.deepEqual(d.unallowedTokenDrift(d.diffTokens({ "--ui-elev-3": "a" }, { "--ui-elev-3": "b" }), d.ALLOWED_KKSS_DRIFT), []);
+  // KKSS adopted the generator, so a shared token may no longer differ there.
+  assert.equal(d.ALLOWED_KKSS_DRIFT["--ui-elev-3"], undefined);
+  assert.equal(d.unallowedTokenDrift(d.diffTokens({ "--ui-elev-3": "a" }, { "--ui-elev-3": "b" }), d.ALLOWED_KKSS_DRIFT).length, 1);
 });
 
 test("recipe diff compares canonical objects by name regardless of JSON key order", async () => {

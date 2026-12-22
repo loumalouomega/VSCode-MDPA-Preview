@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Free Surface could not start (`free_surface_analysis` looks its model part up by `problem_name`) and had no gravity, so nothing would move. It now names the problem after the model part and applies **Gravity** as `BODY_FORCE`.
 - A closed flow domain with no outlet silently produced `NaN` fields; generation now warns that nothing fixes the pressure.
 
+### Changed
+
+- **Icons shared with CAD-Preview now look the same (roadmap item 74):** open, save, save as, export, undo, redo, measure, screenshot, tree, box and lock.
+
 ## [6.9.0] - 2026-12-20
 
 ### Fixed

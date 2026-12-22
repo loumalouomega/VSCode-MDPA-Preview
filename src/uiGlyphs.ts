@@ -39,7 +39,7 @@ export const UI_GLYPHS = {
   zoomIn: g('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M11 8v6"/><path d="M8 11h6"/>'),
   zoomOut: g('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8 11h6"/>'),
   cube: g('<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>'),
-  box: g('<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M12 13v8"/><path d="m3 8 9 5 9-5"/>'),
+  box: g('<path d="M21 8 12 3 3 8l9 5 9-5Z" fill="currentColor" fill-opacity="0.25"/><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M12 13v8"/><path d="m3 8 9 5 9-5"/>'),
   plus: g('<path d="M12 5v14"/><path d="M5 12h14"/>'),
   play: g('<path d="M7 4v16l13-8Z" fill="currentColor"/>'),
   download: g('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>'),
@@ -133,8 +133,8 @@ export const UI_GLYPHS = {
   save: g('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z"/><path d="M7 3v6h9V3M7 21v-7h10v7"/>'),
   folderOpen: g('<path d="M3 17V5a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v2M3 21h16l3-10H6Z"/>'),
   stop: g('<rect x="5" y="5" width="14" height="14" rx="2"/>'),
-  lock: g('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-  unlock: g('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
+  lock: g('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  unlock: g('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.9-1"/>'),
 } as const;
 
 export type UiGlyphId = keyof typeof UI_GLYPHS;
