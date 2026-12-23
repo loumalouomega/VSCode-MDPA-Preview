@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.10.0] - 2026-12-23
+
 ### Added
 
 - **Memory and latency measurements in the packaged host (roadmap items 2 and 19).** `scripts/vscode-host/memory.mjs` (a 1M-cell mesh) and `plot-memory.mjs` (large table, mesh and history plots) sample the extension host and webview processes under code-server; the figures are recorded in the roadmap notes. No behaviour change.
@@ -2481,7 +2483,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.9.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.10.0...HEAD
+[6.10.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.9.0...v6.10.0
 [6.9.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...v6.9.0
 [6.8.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.7.0...v6.8.0
 [6.7.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.6.0...v6.7.0
