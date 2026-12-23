@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { setRuntimeLocale, t } from "../parser/i18n/runtime";
 import { catalogueFor, shippedLocales } from "../parser/i18n/messages";
 import { buildPreviewHtml } from "../webviewChrome";
+import { ribbonText } from "../parser/ribbonSpec";
 
 test("English and unknown locales are the identity, placeholders still fill", () => {
   for (const l of [undefined, "en", "xx"]) {
@@ -30,12 +31,19 @@ test("the pseudo-locale brackets runtime strings", () => {
   setRuntimeLocale(undefined);
 });
 
+test("every shipped language names every ribbon tab, group and command", () => {
+  for (const loc of shippedLocales()) {
+    const missing = ribbonText().filter((key) => !(key in catalogueFor(loc)!));
+    assert.deepEqual(missing, [], loc);
+  }
+});
+
 test("every catalogue key is used by the chrome or a t() literal, with matching placeholders", () => {
   const dir = path.join(__dirname, "..", "..", "webview");
   const hostDir = path.join(__dirname, "..", "..", "src");
   const hostFiles = ["monitorSave.ts", "opHistory.ts", "opApply.ts", "runTreeView.ts", "ptController.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "runManager.ts", "sequenceExport.ts", "previewSession.ts", "resultExportHost.ts", "whatsNew.ts", "meshDocument.ts", "materialsPreview.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "optimizationCadCommand.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(hostDir, f), "utf8"));
   const src = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(hostFiles).join("\n");
-  const literals = new Set([...src.matchAll(/\btr?\("((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)));
+  const literals = new Set([...src.matchAll(/\btr?\("((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).concat(ribbonText()));
   const chrome = buildPreviewHtml({ scriptUri: "s", designSystemUri: "d", styleUri: "c", cspSource: "x", nonce: "n", title: "T", theme: "dark" });
   for (const loc of shippedLocales()) {
     for (const [key, val] of Object.entries(catalogueFor(loc)!)) {

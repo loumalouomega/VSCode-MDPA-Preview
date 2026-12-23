@@ -2,7 +2,7 @@
 
 [Inspect](/guide/viewer-outline) tells you a value at one entity, in the frame you are looking at. **Plot over time** answers the other half of the question: what that value did across the whole run.
 
-![One node's displacement components charted across every step of a VTK time series, beside the Inspect panel that launched it](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
+![One node's displacement magnitude charted across every step of a VTK time series in the Plots pane, beside the Inspect panel that launched it](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
 
 Open a [mesh time series](/guide/timeline), turn on **Inspect**, click a node or an element, and each section of the panel grows a **Plot over time** button.
 

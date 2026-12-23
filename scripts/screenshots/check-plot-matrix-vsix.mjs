@@ -4,6 +4,7 @@
 // the user-supplied .kkss-legacy-evidence.json contract through the installed
 // MCP server (verified/unverified/unresolved, discovery, export protection).
 // First package/install the VSIX into UI_ROOT/extensions. No injected replies.
+import {offerCommand} from "./palette.mjs";
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -212,7 +213,7 @@ try {
     const input = page.locator(".quick-input-widget input").first();
     await input.waitFor({ state: "visible" });
     await page.waitForFunction(() => document.querySelector(".quick-input-widget input")?.value.startsWith(">"));
-    await input.fill(`>${text}`);
+    await offerCommand(input,page.locator(".quick-input-widget .monaco-list-row"),text);
     await page.locator(".quick-input-widget .monaco-list-row").filter({ hasText: text }).first().waitFor({ state: "visible" });
     await input.press("Enter");
     await input.waitFor({ state: "hidden" });

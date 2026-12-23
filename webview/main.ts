@@ -148,6 +148,7 @@ import {
 import type { MeshSummary } from "../src/parser/meshSummary";
 import { OutlineCounts, OutlineExportUI, OutlineNode, renderOutline } from "./outline";
 import { TOOLBAR_ICONS } from "../src/toolbarIcons";
+import { rememberFolds } from "./menuFolds";
 import { setupRibbon, type RibbonHandle, type RibbonState } from "./ribbon";
 import { DEFAULT_RIBBON_TAB, sanitizeRibbonTab } from "../src/parser/ribbonSpec";
 import {
@@ -5469,6 +5470,11 @@ const viewMenu = setupDropdown(
  *  the panels below it never cover its buttons. Right-hand and centred panels
  *  always clear it; left-hand ones only when it reaches across to them. */
 function fitToolbar(): void {
+  if (document.body.classList.contains("ribbon-replaces-toolbar")) {
+    document.documentElement.style.setProperty("--below-toolbar", "8px");
+    document.documentElement.style.setProperty("--below-toolbar-left", "8px");
+    return;
+  }
   if (!toolbarEl?.offsetWidth) return;
   toolbarEl.classList.remove("compact");
   if (toolbarEl.offsetHeight > 44) toolbarEl.classList.add("compact");
@@ -5500,6 +5506,11 @@ function wireMenuPopup(popup: HTMLElement | null, menu: DropdownHandle | null): 
     dispatchToolbarAction(item.dataset.action);
   });
 }
+rememberFolds(advancedPopupEl, "viewer.menu.mesh.advanced");
+rememberFolds(viewPopupEl, "viewer.menu.mesh.view");
+document.getElementById("view-templates")?.addEventListener("toggle", (e) => {
+  if ((e.target as HTMLDetailsElement).open) requestViewTemplateList();
+});
 wireMenuPopup(advancedPopupEl, advancedMenu);
 wireMenuPopup(viewPopupEl, viewMenu);
 
@@ -5523,6 +5534,8 @@ let pendingRibbonState: Partial<RibbonState> | undefined;
       root: ribbonRoot,
       dispatch: (a) => dispatchToolbarAction(a),
       isPressed: (a) => uiToggleState(a),
+      full: document.body.dataset.ribbonCommands === "full",
+      onLayout: fitToolbar,
       onChange: () => scheduleViewSave(),
     });
     if (pendingRibbonState) ribbon.setState(pendingRibbonState);

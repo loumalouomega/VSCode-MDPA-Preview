@@ -251,7 +251,7 @@ Node IDs are shown in the single-pane layout only: they are drawn as HTML labels
 
 **Inspect ▸ Plot over time** and **Plot** beside a field value now append a history to the embedded **Plots** pane. Use **Add points from mesh** for several points on the same chart, components or magnitude, and **Locate peak** to find the full-resolution maximum. Advanced settings support statistics, XY relationships and saved configurations. The [scientific plotting guide](doc/guide/scientific-plots.md) also covers regional analysis, standalone table imports and line-probe shortcuts. The image below shows the earlier single-history panel, whose extraction core is retained.
 
-![One node's displacement components charted across every step of a VTK time series, beside the Inspect panel that launched it](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
+![One node's displacement magnitude charted across every step of a VTK time series in the Plots pane, beside the Inspect panel that launched it](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
 
 Reading one number at one step is what **Inspect** does. This answers the other half: what that number did across the whole run. Pick a node or element, choose a variable, and the extension reads every step of the time series and charts it.
 

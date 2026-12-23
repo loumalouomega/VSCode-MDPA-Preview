@@ -24,6 +24,7 @@
  */
 
 import { ownsArrowKeys } from "../src/parser/navMath";
+import { isUnfolded } from "./menuFolds";
 
 export interface DropdownHandle {
   readonly trigger: HTMLElement;
@@ -103,8 +104,8 @@ function wireGlobals(): void {
  * they are skipped by construction.
  */
 function focusablesIn(panel: HTMLElement): HTMLElement[] {
-  return Array.from(panel.querySelectorAll<HTMLElement>("button")).filter(
-    (el) => !el.hasAttribute("disabled") && el.offsetParent !== null
+  return Array.from(panel.querySelectorAll<HTMLElement>("button, summary")).filter(
+    (el) => !el.hasAttribute("disabled") && el.offsetParent !== null && isUnfolded(el)
   );
 }
 

@@ -146,6 +146,8 @@ body.vscode-high-contrast-light {
   --ds-primary-hover: var(--vscode-button-hoverBackground, #1177bb);
   --ds-secondary: var(--vscode-button-secondaryBackground, #3a3d41);
   --ds-secondary-fg: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #ccc));
+  /* VS Code's own dark themes leave these buttons see-through and draw an edge instead. */
+  --ds-secondary-edge: 1px solid var(--vscode-button-secondaryBorder, var(--vscode-button-border, transparent));
   --ds-secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
 
   /* The two active-state idioms (never mixed — see doc/ui-design-system.md):

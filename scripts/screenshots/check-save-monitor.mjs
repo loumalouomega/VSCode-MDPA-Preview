@@ -3,7 +3,7 @@
 // real bundle in the harness: pick a node in Inspect,
 // click a field's Monitor button and assert the exact message posted.
 //
-// Setup as in capture-time-series.mjs:
+// Setup:
 //   npm run compile && npm run build:tests
 //   HARNESS_MESH=example/VTK/Main_0_2.vtk node scripts/screenshots/build-harness.mjs
 //   PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers NODE_PATH=/tmp/pw/node_modules node scripts/screenshots/check-save-monitor.mjs

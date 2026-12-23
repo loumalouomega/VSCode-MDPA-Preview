@@ -41,7 +41,7 @@ Drag the divider between the sidebar and the 3D view to **resize** the sidebar (
 
 ### The toolbar (top)
 
-The toolbar sits across the top of the viewport (visible in the screenshot above). It holds six action buttons plus two menus:
+The toolbar sits across the top of the viewport (visible in the screenshot above). While the [ribbon](./ribbon) is shown it steps aside. It holds the everyday buttons plus two menus:
 
 | Button | What it does |
 |---|---|
@@ -54,7 +54,9 @@ The toolbar sits across the top of the viewport (visible in the screenshot above
 | **View ▾** | Display toggles, split-view layout and capture (table below). |
 | **Advanced ▾** | Analysis panels and mesh utilities (table below). |
 
-The **View ▾** menu:
+Both menus are in groups that fold. Click a group's name to open or close it; the viewer remembers which ones you left open.
+
+The **View ▾** menu, in the groups **Display**, **Layout**, **Symmetry**, **View templates** and **Capture**:
 
 | Item | What it does |
 |---|---|
@@ -67,7 +69,7 @@ The **View ▾** menu:
 | **Screenshot…** | Save the current viewport as a PNG (see [Screenshot export](./navigation#screenshot-export)). |
 | **Record…** | Capture, review and export GIF, WebM video or PNG sequences (see [Video recording](./video-recording)). |
 
-The **Advanced ▾** menu (all one-shot entries):
+The most used entries of the **Advanced ▾** menu, in the groups **Check**, **Data**, **Analysis**, **Derive**, **Export**, **Elements**, **Compare**, **Workflows** and **Camera**:
 
 | Item | What it does |
 |---|---|

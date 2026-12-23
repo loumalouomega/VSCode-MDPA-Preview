@@ -200,6 +200,47 @@ Read the Open Mechanical Simulation Workbench (SimWB) again at `d725c4d`, the re
 
 **Limits found during review:** items 108–110 depend on what the pinned Kratos offers (a per-iteration update of a face coefficient, an interface condition, an imposed support acceleration in a harmonic analysis), none of which was checked here, so each starts with a probe and is estimated for the probe-passed path only. Item 107's thresholds are SimWB's; they are advice shown with their source, never a pass or fail.
 
+## FreeCAD review — 2026-12-23
+
+Read [FreeCAD](https://github.com/FreeCAD/FreeCAD) at `85822bc` for analysis set-up and result ideas missing here, against this repository at 6.9.0. The parts read were `src/Mod/Fem/` (`App/`, `femexamples/`, `femresult/`, `femtools/`, `femtest/`), `src/Mod/Material/` and the example project `data/examples/FEMExample.FCStd`. Python files in the published Kratos 10.4.3 StructuralMechanicsApplication and ConvectionDiffusionApplication wheels were read to see what they accept. **Neither FreeCAD nor Kratos was run.** Physics, input design and reference values transfer; FreeCAD's code (LGPL-2.1-or-later) and material values are not copied. Geometry findings live in CAD-Preview's roadmap and project workflows in KKSS's.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| `femexamples/ccx_buckling_flexuralbuckling.py`, `buckling_lateraltorsionalbuckling.py` (reference moment 43.28 kNm), `buckling_platebuckling.py`; Kratos ships a `prebuckling` solver this extension never offers | Mesh: item 120. KKSS: an Euler benchmark. |
+| `App/FemConstraintBearing.cpp`, `FemConstraintGear.cpp`, `FemConstraintPulley.cpp`: physical inputs for loads on cylinders; no solver writer in `femsolver/` or `femtools/` uses them | Mesh: item 121. |
+| `App/FemConstraintTransform.cpp`: rotated and cylindrical axes | Mesh: item 122. |
+| `App/FemConstraintForce.cpp`: direction from referenced geometry, with a reverse switch | Mesh: item 123. |
+| `src/App/SuppressibleExtension.h`, used by constraints and materials | Mesh: item 124. |
+| 213 `.FCMat` cards with units, inheritance, author and licence in `src/Mod/Material/Resources/Materials/` | Mesh: item 125. |
+| `femresult/resulttools.py`: `calculate_rho`, `calculate_mohr_coulomb`, with eleven test vectors in `femtest/app/test_result.py`; example `rc_wall_2d.py` | Mesh: item 126. |
+| `femresult/resulttools.py`: `calculate_csr` | Mesh: item 127. |
+| `femexamples/equation_electrostatics_capacitance_two_balls.py` | Mesh: item 128. |
+| `femexamples/ccx_cavity_radiation.py` | Non-goal: no view factors in the pinned thermal face process. |
+| `femexamples/ccx_radiation_benchmark.py` (NAFEMS T2, 927 K), `ccx_disc_cyclic_symm_centrif.py` (109.78 MPa) | Already runnable here; KKSS: benchmark tutorials. |
+| Every example's `get_information()`: element, constraints, solvers, material, equations | KKSS: find an example by physics, element, load or material. |
+
+**Already covered here:** springs, point masses, rigid links, cyclic symmetry, centrifugal load, self weight, base excitation, moving loads, radiation to ambient, contact and tie constraints, linearised stress and CalculiX `.frd` results.
+
+**Limits found during review:** items 122 and 128 depend on solver behaviour that reading cannot establish, so each starts with a probe and is estimated for the probe-passed path only. Item 120 is `Ready` because the wheel contains the solver, its analysis class and its settings, but no buckling case has been run yet. FreeCAD's reference values are quoted from its examples and were not recomputed.
+
+**Second pass (2026-12-23).** The same revision, read again for result display, beam sections, couplings and selection (`src/Mod/Fem/App/FemPost*`, `src/Mod/Fem/femobjects/`, `src/Mod/PartDesign/WizardShaft/`, `src/Gui/CommandView.cpp`). Each idea was checked against this repository's code before it was admitted. The Kratos wheel's libraries were searched for variable names; nothing was run.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| `femobjects/element_geometry1D.py`: sections entered as shapes; here `structural.ts` defaults area and inertias to `1.0` | Mesh: item 129. |
+| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: item 130. KKSS: the stepped-shaft check. |
+| `CONDENSED_DOF_LIST` in the Kratos wheel; no FreeCAD equivalent found | Mesh: item 131. KKSS: building frames from IFC. |
+| `App/FemConstraintRigidBody.cpp`; example `ccx_rigid_body.py` | Mesh: item 132. |
+| `App/FemConstraintPlaneRotation.cpp` | Mesh: item 133. |
+| `App/FemPostFunction.h`: plane, cylinder, sphere and box | Mesh: item 134. |
+| `femexamples/equation_staticcurrent_elmer.py` | Mesh: item 135, after item 128. |
+
+Two of FreeCAD's quoted reference values were recomputed by hand and agree: the two-sphere capacitance (6.68 × 10⁻¹² F) and the shear stress in the twisted elliptical bar (2.55 MPa). The 351.09 K wire temperature was not checked.
+
+**Already shipped, so not proposed:** stepping through overlapping picks (FreeCAD's Clarify Selection), which both viewers have.
+
+**Considered and not adopted:** solar heat load from place, date and orientation. It belongs to building physics, which is outside this extension's scope.
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.
