@@ -2,6 +2,8 @@
 
 An optional ribbon sits under the menu bar with the viewer's commands, grouped into five tabs. The bar shows the everyday ones. **Click a section's name (the one with a small arrow) to open the rest.**
 
+![The ribbon on the View tab, with the Display section open to show the commands behind its name](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/ribbon.png)
+
 | Tab | On the bar | Behind the section names |
 |---|---|---|
 | **View** | Reset, Pan, Ortho; Edges, Wire, Grid; Single, Side, Quad; Mirror; Screenshot, Record | Camera bookmarks and view templates; node, element and condition IDs, level of detail, curved cells, constraint links, explode, time extrude, flat part list; Stacked; revolve, sector and mirror planes; lighting |

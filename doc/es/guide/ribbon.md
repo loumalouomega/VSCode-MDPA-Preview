@@ -4,6 +4,8 @@
 
 Una cinta opcional se ubica bajo la barra de menús con los comandos del visor, agrupados en cinco pestañas. La barra muestra los habituales. **Pulse el nombre de una sección (la que tiene una flecha pequeña) para abrir el resto.**
 
+![La cinta en la pestaña Vista, con la sección Display abierta para mostrar los comandos tras su nombre](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/ribbon.png)
+
 | Pestaña | En la barra | Tras los nombres de sección |
 |---|---|---|
 | **Vista** | Restablecer, desplazar, orto; aristas, alambre, cuadrícula; una, lado a lado, cuatro; simetría; captura, grabar | Marcadores de cámara y plantillas de vista; ID de nodos, elementos y condiciones, nivel de detalle, celdas curvas, enlaces de restricciones, explosión, extrusión en el tiempo, lista plana de partes; apiladas; revolución, sector y planos de simetría; iluminación |
