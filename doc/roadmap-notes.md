@@ -223,6 +223,24 @@ Read [FreeCAD](https://github.com/FreeCAD/FreeCAD) at `85822bc` for analysis set
 
 **Limits found during review:** items 122 and 128 depend on solver behaviour that reading cannot establish, so each starts with a probe and is estimated for the probe-passed path only. Item 120 is `Ready` because the wheel contains the solver, its analysis class and its settings, but no buckling case has been run yet. FreeCAD's reference values are quoted from its examples and were not recomputed.
 
+**Second pass (2026-12-23).** The same revision, read again for result display, beam sections, couplings and selection (`src/Mod/Fem/App/FemPost*`, `src/Mod/Fem/femobjects/`, `src/Mod/PartDesign/WizardShaft/`, `src/Gui/CommandView.cpp`). Each idea was checked against this repository's code before it was admitted. The Kratos wheel's libraries were searched for variable names; nothing was run.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| `femobjects/element_geometry1D.py`: sections entered as shapes; here `structural.ts` defaults area and inertias to `1.0` | Mesh: item 129. |
+| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: item 130. KKSS: the stepped-shaft check. |
+| `CONDENSED_DOF_LIST` in the Kratos wheel; no FreeCAD equivalent found | Mesh: item 131. KKSS: building frames from IFC. |
+| `App/FemConstraintRigidBody.cpp`; example `ccx_rigid_body.py` | Mesh: item 132. |
+| `App/FemConstraintPlaneRotation.cpp` | Mesh: item 133. |
+| `App/FemPostFunction.h`: plane, cylinder, sphere and box | Mesh: item 134. |
+| `femexamples/equation_staticcurrent_elmer.py` | Mesh: item 135, after item 128. |
+
+Two of FreeCAD's quoted reference values were recomputed by hand and agree: the two-sphere capacitance (6.68 × 10⁻¹² F) and the shear stress in the twisted elliptical bar (2.55 MPa). The 351.09 K wire temperature was not checked.
+
+**Already shipped, so not proposed:** stepping through overlapping picks (FreeCAD's Clarify Selection), which both viewers have.
+
+**Considered and not adopted:** solar heat load from place, date and orientation. It belongs to building physics, which is outside this extension's scope.
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.

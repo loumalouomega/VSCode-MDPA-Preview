@@ -63,6 +63,13 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 127 | 2 | Stress triaxiality and ductile-rupture ratio | S | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
+| 129 | 2 | Beam sections from dimensions | S | Ready |
+| 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
+| 131 | 2 | Hinged member ends | M | Needs probe |
+| 132 | 2 | Remote force and moment on a face | M | Ready |
+| 133 | 2 | Keep a face flat | S–M | Needs probe |
+| 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
+| 135 | 2 | Resistive (Joule) heating | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -117,7 +124,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
-Items 120–128 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). They are independent of one another; suggested order is 124, 123, 120, 125, 121, then the rest.
+Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125, 121 and 132, then the rest.
 
 ### 120. Linear buckling analysis — M
 
@@ -238,7 +245,103 @@ Items 120–128 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - If it passes, add an **Electrostatics** problemtype with potential and charge conditions, relative permittivity per material and results named in electrical terms.
 - Derive the electric field and capacitance from the stored energy. Magnetics and time-varying fields are excluded.
 
-**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres match the image-charge series, both within 2% and improving on refinement. No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
+**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres (radius 100 mm, centres 600 mm apart) match the image-charge value of 6.68 × 10⁻¹² F that FreeCAD's example also quotes, both within 2% and improving on refinement. FreeCAD encloses its spheres in a 1 m sphere, so report the effect of that outer boundary separately. No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
+
+### 129. Beam sections from dimensions — S
+
+**State:** Ready · **Depends on:** — · **MCP:** a section field on the existing Properties and case tools.
+
+**Why:** The structural form asks for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
+
+**What remains:**
+
+- Choose a shape, type its dimensions, and fill `CROSS_AREA`, `I22`, `I33` and `TORSIONAL_INERTIA` from exact or documented formulas. Keep the dimensions so the section can be edited later and drawn at its true shape.
+- Read the section table from a CAD-Preview handoff the same way.
+- Make preflight flag any beam or truss still using an untouched `1.0`.
+
+**Done when:** each shape matches textbook values, including the torsion constant of a non-circular section, which is not the polar moment. A wall thicker than the section allows is refused, and existing cases with typed numbers keep them.
+
+### 130. Shear and moment diagrams along members — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a member-force table and diagram through the existing plot tools.
+
+**Why:** Frames are judged by axial force, shear and bending moment along each member, and there is no such view here. FreeCAD's shaft wizard draws these diagrams from beam theory (`PartDesign/WizardShaft/ShaftDiagram.py`), but not from a solved model.
+
+**What remains:**
+
+- **Probe:** on the pinned Kratos, find which beam elements write `FORCE` and `MOMENT` at integration points, and in which axes.
+- If it passes, order the elements of a member, draw N, V, M and T along it in the plot pane and as filled diagrams in the 3D view, and mark the extremes.
+- State the sign convention next to every diagram.
+
+**Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
+
+### 131. Hinged member ends — M
+
+**State:** Needs probe · **Depends on:** item 130 to check the result · **MCP:** a release field on beam Properties or elements.
+
+**Why:** Many real frames have pinned connections, but every beam joint here is rigid. The Kratos 10.4.3 wheel contains `CONDENSED_DOF_LIST`, which its beam element uses to release end rotations. No matching FreeCAD feature was found; the need comes from KKSS's building-frame proposal.
+
+**What remains:**
+
+- **Probe:** confirm which beam elements accept `CONDENSED_DOF_LIST`, in which order, and with which solvers.
+- If it passes, let the user release chosen rotations at either end of a member, and draw a hinge symbol there.
+- Check for mechanisms before a run: a node where every member is released can spin freely.
+
+**Done when:** a beam fixed at one end and hinged at the other carries zero moment at the hinge and matches the closed-form deflection. An unstable frame is refused by naming the free node, and an element type that ignores the setting is not offered it.
+
+### 132. Remote force and moment on a face — M
+
+**State:** Ready · **Depends on:** — · **MCP:** a new condition type in the existing problemtype tools.
+
+**Why:** Loads often act through something that is not modelled, such as a bracket, a motor or a lever. Today they must be converted by hand into a pressure. FreeCAD's rigid-body constraint takes a reference point with a force and a moment (`FemConstraintRigidBody.cpp`).
+
+**What remains:**
+
+- Enter a point, a force and a moment, and generate a surface load that varies linearly over the face and has the same resultant.
+- Draw the point and its link to the face.
+- Leave the face free to deform, and say so. The rigid version needs constraints and belongs with item 122's machinery.
+
+**Done when:** the integrated force and moment about the point equal the input within 0.1% on two meshes. FreeCAD's twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm) gives its analytical shear stress of 2.55 MPa away from the loaded end. A face too narrow to carry the moment is refused.
+
+### 133. Keep a face flat — S–M
+
+**State:** Needs probe · **Depends on:** item 122's probe · **MCP:** a new condition type in the existing problemtype tools.
+
+**Why:** A cut through a longer part, or a face bolted to something stiff, should stay flat while remaining free to move and tilt. FreeCAD offers this as `FemConstraintPlaneRotation`. The rigid link here is stricter: it ties nodes one to one.
+
+**What remains:**
+
+- **Probe:** tie each node's normal movement to three reference nodes with `LinearMasterSlaveConstraint`, and check that it stands up to refinement.
+- If it passes, offer **Keep flat** on planar SubModelParts, choosing three well-spaced reference nodes automatically.
+
+**Done when:** a bar in bending keeps a flat end face to within rounding, and its tilt matches beam theory. A face that is not flat to begin with is refused with its measured deviation. The result states that this holds for small rotations only.
+
+### 134. Cut results with a cylinder, sphere or box — M
+
+**State:** Ready · **Depends on:** — · **MCP:** new shapes on the existing slice derivation, plus a view setting.
+
+**Why:** The clip is always a plane, so the stress around a bore or inside a spherical region cannot be seen in one view. FreeCAD's result pipeline cuts with a plane, cylinder, sphere or box (`FemPostFunction.h`).
+
+**What remains:**
+
+- Add the three shapes to the slice derivation, showing either the cut surface or one side of it.
+- Place the cylinder from a picked round face.
+- For a cylinder, add an unrolled plot of angle against length.
+
+**Done when:** a linear field on a cylindrical cut matches its exact values, and the cut area converges to 2πrL. A shape that misses the mesh returns an empty result with the distance to the nearest cell.
+
+### 135. Resistive (Joule) heating — M
+
+**State:** Needs probe · **Depends on:** item 128 · **MCP:** a coupled study in the existing case tools.
+
+**Why:** Busbars, heaters and fuses heat up from the current they carry. If item 128 works, the same solver gives the current, and the heat it makes can feed the thermal case that already ships. FreeCAD's example quotes 351.09 K after 50 s for a heated wire (`equation_staticcurrent_elmer.py`).
+
+**What remains:**
+
+- **Probe:** solve steady current with electrical conductivity, compute the heat per volume from the field, and pass it to a transient thermal run as `HEAT_FLUX`.
+- If it passes, offer it as a one-way coupled study, with a second pass when conductivity depends on temperature.
+
+**Done when:** the total heat equals voltage times current within 1%, and FreeCAD's wire case is reproduced after its value has been checked by hand. Induced and alternating currents are refused as out of scope.
 
 ## Tier 4 — Long-term platform bets
 
