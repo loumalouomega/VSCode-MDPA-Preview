@@ -53,7 +53,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 - **Wrong answers today:** 129, because the default beam section values can give wrong results.
 - **Short and useful:** 124, 123, 140 and 148.
 - **Easier to understand results:** 152 and 150.
-- **New analysis:** 120, which a KKSS benchmark is waiting for.
+- **New analysis:** 120 and 155, which KKSS items are waiting for.
 
 Of the items marked "Needs probe", start with 143, 136 and 144, because each decides whether a larger piece of work follows.
 
@@ -97,6 +97,13 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 151 | 2 | Ranked list of hot spots | M | Ready |
 | 152 | 2 | Load sliders | S–M | Ready |
 | 153 | 2 | Lines along the principal stress | M | Needs probe |
+| 154 | 2 | Frequencies of a part under load | M | Needs probe |
+| 155 | 2 | Apply a load in steps | S–M | Ready |
+| 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
+| 157 | 2 | Compare an optimised shape at several thresholds | M | Ready |
+| 158 | 2 | Supports that only push | M | Needs probe |
+| 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
+| 160 | 2 | Flow mesh scorecard | M | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -165,7 +172,7 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Read the load factors and mode shapes back, and label each factor as a multiplier on the applied load.
 - Hide the end-time and time-step controls for this type: the solver uses `TIME` as its load factor and ignores them.
 
-**Done when:** a pinned–pinned column agrees with Euler's π²EI/L² within 2% and approaches it on refinement; then FreeCAD's lateral-torsional beam agrees with its reference moment of 43.28 kNm. A case with no compressive load, or a factor that has not converged, reports no result instead of a number. Every result states that imperfections and yielding are not included.
+**Done when:** a pinned–pinned column agrees with Euler's π²EI/L² within 2% and approaches it on refinement; then FreeCAD's lateral-torsional beam agrees with its reference moment of 43.28 kNm. A pinned steel beam 1 m long and 20 mm deep is a quick extra case: Euler gives 65.80 MPa and 65.75 MPa with shear included, and ElmerStudio reports 65.72 MPa. A case with no compressive load, or a factor that has not converged, reports no result instead of a number. Every result states that imperfections and yielding are not included.
 
 ### 121. Bearing, gear and belt loads on cylinders — M
 
@@ -272,7 +279,7 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - If it passes, add an **Electrostatics** problemtype with potential and charge conditions, relative permittivity per material and results named in electrical terms.
 - Derive the electric field and capacitance from the stored energy. Magnetics and time-varying fields are excluded.
 
-**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres (radius 100 mm, centres 600 mm apart) match the image-charge value of 6.68 × 10⁻¹² F that FreeCAD's example also quotes, both within 2% and improving on refinement. FreeCAD encloses its spheres in a 1 m sphere, so report the effect of that outer boundary separately. No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
+**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres (radius 100 mm, centres 600 mm apart) match the image-charge value of 6.68 × 10⁻¹² F that FreeCAD's example also quotes, both within 2% and improving on refinement. FreeCAD encloses its spheres in a 1 m sphere, so report the effect of that outer boundary separately. ElmerStudio's two-ball case tests the whole capacitance matrix against an exact series: for radius 0.5 m and centres 2 m apart, 5.043·ε₀ to ground and 1.692·ε₀ between the balls (in metres). No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
 
 ### 129. Beam sections from dimensions — S
 
@@ -474,7 +481,7 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **State:** Needs probe · **Depends on:** — · **MCP:** new findings in `case_validate`.
 
-**Why:** A misspelt or outdated setting is found only when Kratos stops at start-up. Preflight checks the case, but not every name and type in `ProjectParameters.json`, and **Additional solver settings** accepts any JSON. SALOME's EFICAS shows the value of checking a parameter file against a catalogue while it is edited. Kratos already holds that catalogue: its solvers and processes publish default parameters.
+**Why:** A misspelt or outdated setting is found only when Kratos stops at start-up. Preflight checks the case, but not every name and type in `ProjectParameters.json`, and **Additional solver settings** accepts any JSON. SALOME's EFICAS shows the value of checking a parameter file against a catalogue while it is edited. Kratos already holds that catalogue: its solvers and processes publish default parameters. ElmerStudio goes one step further: a test builds every feature and study it offers and checks each keyword it writes against the solver's own list.
 
 **What remains:**
 
@@ -627,6 +634,108 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Explain in the panel that the lines show direction only. Their spacing does not measure how much force passes.
 
 **Done when:** a strip under plain tension gives straight parallel lines along the load. In a plate with a hole, lines bend around the hole and mirror each other across the centre line within one element size. A block under equal pressure from all sides gives no lines, with the reason stated.
+
+Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./roadmap-notes.md#second-elmerstudio-prepomax-and-simwb-review-—-2026-12-23). Suggested order: 155 and 157, which are ready and which KKSS is waiting for, then 160. Do 154 together with 120, because both start from a loaded part.
+
+### 154. Frequencies of a part under load — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new option of the eigenvalue solver type, so the case and run tools inherit it.
+
+**Why:** Tension raises the natural frequencies of a part and compression lowers them, down to zero when it buckles. Today the eigenvalue case always uses the unloaded part. A bolted plate, a cable or a spinning blade then gets the wrong frequencies.
+
+**What remains:**
+
+- **Probe:** Kratos's eigenvalue solver offers one scheme, and its source says a stability scheme could be added. On a pinned beam, test two routes: give the elements an initial stress, or solve the static load first and keep its state. See whether the frequencies move by the right amount.
+- If one route works, add **Include the effect of a static load** to the eigenvalue case, with the load chosen from the existing conditions.
+- Show the frequencies with and without the load side by side.
+
+**Done when:** a pinned steel beam, 1 m long and 20 mm deep, gives 45.8 Hz without load, 55.2 Hz under 30 MPa of tension and 33.8 Hz under 30 MPa of compression, each within 1%. If the load is above the buckling load, the case reports that instead of a frequency.
+
+### 155. Apply a load in steps — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** a new setting of the structural case, inherited by the case tools.
+
+**Why:** A static case applies the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
+
+**What remains:**
+
+- Add **Load steps** to static non-linear cases. The generator raises every load from zero to full in that many equal steps. Prescribed movements can follow the same ramp.
+- Label each result step with its share of the load.
+- Then offer automatic steps. Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
+
+**Done when:** a cantilever with a tip load of PL²/EI = 2 ends within 1% of 0.4935 L sideways and 0.1606 L back, and the final answer is the same with 5, 10 and 20 steps. If the run stops early, the last good step is kept and its share of the load is shown. Self-weight and pressure are included in the ramp or named as not included.
+
+### 156. Keep or empty regions in topology optimisation — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** new settings of the optimisation case.
+
+**Why:** An optimised bracket must keep the material around its bolt holes and leave room for the tool. The topology control only has a design region today, and the fields for damped parts are removed for it. SimWB offers both, as regions that stay solid or stay empty.
+
+**What remains:**
+
+- **Probe:** for regions that stay solid, compare two routes: leave the region out of the design, or use the filter's own damping, which Kratos accepts for element densities. Check that the region is still full after 30 iterations and that the filter does not thin it from the side.
+- **Probe:** for regions that stay empty, start them at the lowest density and hold them there.
+- If they pass, let the user pick SubModelParts for each, and take CAD-Preview's planned Part roles as a suggestion.
+- Count both regions in the volume target, and show the volume that is really free to change.
+
+**Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
+
+### 157. Compare an optimised shape at several thresholds — M
+
+**State:** Ready · **Depends on:** — · **MCP:** extends `case_optimization_cad`, which takes one threshold at a time.
+
+**Why:** The optimiser returns densities between empty and full, and the shape depends on where they are cut. The default is 0.5, and nothing shows what another value would do. SimWB records that the stiffness of its test beam at a 50% cut varied from 0.60 to 0.75 over three runs.
+
+**What remains:**
+
+- For a few thresholds, 30, 50 and 70% by default, list the volume kept, the number of loose pieces, and how much of each support and loaded face is left.
+- Show the shapes side by side with a shared camera. The chosen one goes to the existing export.
+- Mark any threshold that cuts through a support or a load, or that leaves the part in pieces.
+
+**Done when:** a made-up density field with a thin bridge of 0.4 is one piece at 30% and two pieces at 50%, and the listed volumes match the exported solids within 1%. The table says that strength is not checked here; KKSS plans that step.
+
+### 158. Supports that only push — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new condition in the structural problemtype.
+
+**Why:** A machine standing on the floor can lift off, but a fixed support also holds it down, and so does a spring. The result looks stiffer than it is and shows pulling forces that cannot exist. PrePoMax offers a **compression only** support. Here the only way is to mesh a floor and define contact with it.
+
+**What remains:**
+
+- **Probe:** make a thin rigid floor under the chosen face and use the contact that already ships. Measure the extra time and whether it converges when the part starts exactly on the floor.
+- **Probe:** as the simpler choice, solve with springs, remove those that pull, and solve again until none change.
+- Offer whichever is more reliable as **Rests on**, with an optional starting gap.
+- Show which part of the face is still touching.
+
+**Done when:** a beam on three equally spaced supports, loaded at the middle of the first span, carries half the load on each of the first two supports and none on the third. With ordinary supports the third would pull down with 3/32 of the load. A part that nothing else holds is reported before the run.
+
+### 159. Energy balance of a dynamic run — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** new series in the monitor tools.
+
+**Why:** In a dynamic run, the energy put in must equal the energy stored, moving and lost. If the total grows by itself, the time step is too large, even when the picture looks reasonable. PrePoMax plots these curves for CalculiX.
+
+**What remains:**
+
+- **Probe:** Kratos registers kinetic, internal, external and strain energy as names. Find which structural elements really compute them, and in which output.
+- For what is missing, work it out from the saved fields: kinetic energy from mass and velocity, and the work of the loads from force and movement. Say that saving few steps makes these values rough.
+- Plot the parts and the total over time, with the drift as a share of the largest energy.
+
+**Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
+
+### 160. Flow mesh scorecard — M
+
+**State:** Ready · **Depends on:** — · **MCP:** a read-only tool; the virtual wind tunnel's report includes its result.
+
+**Why:** The usual mesh checks tell whether cells are well shaped, not whether there are enough of them where the flow needs them. The wind tunnel already plans the first layer and reports some sizes, but there is no single page that says "the wake is too coarse". SimWB scores its flow meshes this way.
+
+**What remains:**
+
+- Measure, for any flow mesh with a named body: cell size on the wall, cells across the thinnest part, first-layer height, growth between neighbours, and size near the body and in its wake.
+- Show each beside a limit that the user can change. SimWB's limits are a starting point: wall cells up to 1.5% of the body length, at least four cells across the thinnest part, growth up to 1.6 for 99% of the cells, near field up to 5% and wake up to 8%. They are practical rules, not a proof of accuracy.
+- After the run, add the share of wall area in each y⁺ band: below 5, 5–30, 30–300 and above 300. State whether y⁺ was measured at the cell centre or its first node.
+
+**Done when:** a wind-tunnel mesh with a deliberately coarse wake fails only on the wake row, and refining the wake clears it. Sizes agree with a mesh of known spacing. A mesh without a named body, or a run without wall results, shows **not checked** in those rows.
 
 ## Tier 4 — Long-term platform bets
 

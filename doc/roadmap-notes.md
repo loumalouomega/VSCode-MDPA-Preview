@@ -294,6 +294,31 @@ Items 150–153 came from reading the shipped tools at 6.10.0 together with KKSS
 
 The ten frames a second in item 152 is a target, not a measurement. In item 151, the L-bracket expectation rests on KKSS's recorded adaptive case, where the peak stress grew 2.4 times under refinement.
 
+## Second ElmerStudio, PrePoMax and SimWB review — 2026-12-23
+
+Second look at the three programs, limited to what is new or was missed before, against this extension at 6.10.0: ElmerStudio at `66295c7`, PrePoMax at `d93bd03` and SimWB at `6667701`. This was source and documentation reading plus keyword searches here. None of the programs was run, Kratos was not run, and no probe was run. All three are GPL: ideas and reference values transfer, code does not.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| ElmerStudio `docs/modules/user-guide/pages/gossamer-structures.adoc`: beam frequencies under tension and compression | Mesh: item 154. |
+| The same page: a cantilever bent far by a tip load; Kratos 10.4.3 `structural_mechanics_load_stepping_analysis.py`, `step_controller.py` | Mesh: item 155. |
+| SimWB `docs/TOPOLOGY_OPTIMISATION.md`: keep-solid and keep-empty regions, removal of loose pieces, results at a 50% cut | Mesh: items 156 and 157. CAD-Preview: roles to mark the regions. KKSS: solving the chosen shape. |
+| PrePoMax `CompressionOnly` constraint, with clearance and spring stiffness | Mesh: item 158. |
+| PrePoMax `CaeJob/CalculixEnergyData.cs` | Mesh: item 159. |
+| SimWB `docs/MESHING_GUIDE.md`, `simwb/wallview.py` | Mesh: item 160. |
+| ElmerStudio `gossamer-structures.adoc`, `capacitance.adoc`, `tests/test_keyword_guard.py` | More evidence for items 120, 128 and 143. |
+
+**What the Kratos 10.4.3 packages show, by reading only:**
+
+- **Item 154:** `structural_mechanics_eigensolver.py` accepts only the `dynamic` scheme. Initial stress can be set through `set_initial_state_process.py`, and beams have `BEAM_PRESTRESS_PK2`. Whether either changes the eigenvalue stiffness is the question for the probe.
+- **Item 156:** `simp_control.py` passes `filter_settings` to the shared filter, which supports damping for element data.
+- **Item 158:** contact between parts ships here since former item 55. There is no one-sided support.
+- **Item 159:** `KINETIC_ENERGY`, `INTERNAL_ENERGY`, `EXTERNAL_ENERGY` and `STRAIN_ENERGY` are registered names. That does not show which elements compute them.
+
+**Checked by hand:** the frequencies in item 154, the Euler stress in item 120 and the cantilever values in item 155 were recomputed from their formulas and agree. The support forces in item 158 are the textbook values for two equal spans. The capacitance values in item 128 were recomputed from the series on ElmerStudio's page.
+
+**Considered and not adopted:** flutter (only planned in SimWB), wear between sliding parts (needs accumulated slip as a result, which was not confirmed), fitting rubber laws to test data (the rubber laws offered here take only stiffness and Poisson's ratio), and sound radiation and electrochemistry (no matching problemtype).
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.
