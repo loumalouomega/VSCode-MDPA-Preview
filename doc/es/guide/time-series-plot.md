@@ -4,7 +4,7 @@
 
 [Inspect](./viewer-outline) le dice un valor en una entidad, en el fotograma que está mirando. **Plot over time** responde la otra mitad de la pregunta: qué hizo ese valor a lo largo de toda la corrida.
 
-![Componentes de desplazamiento de un nodo graficados a través de cada paso de una serie temporal VTK, junto al panel Inspect que lo lanzó](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
+![Magnitud del desplazamiento de un nodo graficada a través de cada paso de una serie temporal VTK en el panel Plots, junto al panel Inspect que la lanzó](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/time-series.png)
 
 Abra una [serie temporal de malla](./timeline), active **Inspect**, haga clic en un nodo o un elemento, y cada sección del panel crece un botón **Plot over time**.
 

@@ -20,7 +20,8 @@
 //   cat > ~/.local/share/code-server/User/settings.json <<'JSON'
 //   { "workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none",
 //     "hotExit.exit": "none", "chat.commandCenter.enabled": false,
-//     "editor.minimap.enabled": false }
+//     "editor.minimap.enabled": false,
+//     "remote.autoForwardPorts": false, "files.exclude": { "**/*.kratosview.json": true } }
 //   JSON
 //   # 3. Package the extension. vsce needs a modern Node for undici:
 //   /tmp/cs/usr/lib/code-server/lib/node ./node_modules/@vscode/vsce/vsce package \
@@ -39,6 +40,7 @@
 // Output: images/<name>.png (3360×2000 = 1680×1000 @2x), the same framing as the
 // existing window screenshots.
 import { createRequire } from "node:module";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -315,6 +317,22 @@ const SHOTS = [
     },
   },
   {
+    // A node picked in the 3D view, and its history in the Plots pane.
+    name: "time-series",
+    file: "VTK/Main_0_2.vtk",
+    command: "Open VTK Preview",
+    async setup() {
+      await this.collapse("edit");
+      await this.click('#toolbar button[data-action="inspect"]');
+      await this.expect("#inspect-panel");
+      await this.pick(0.5, 0.5);
+      await this.expect("#inspect-panel .inspect-plot-btn");
+      // The node's section comes last, so its button does too.
+      await this.frame.evaluate(() => [...document.querySelectorAll("#inspect-panel .inspect-plot-btn")].at(-1).click());
+      await this.settle(8000);
+    },
+  },
+  {
     name: "multiblock",
     file: "VTK-XML/multiblock/scene.vtm",
     command: "Open VTK Preview",
@@ -392,6 +410,21 @@ function makeDriver(page, frame) {
           throw new Error(`${selector} never became visible`);
         });
       await wait(500);
+    },
+    /** Clicks the 3D view at a fraction of its size, as a pick. */
+    async pick(fx, fy) {
+      await frame.evaluate(
+        ([x, y]) => {
+          const root = document.querySelector("#render-root");
+          const r = root.getBoundingClientRect();
+          const at = { bubbles: true, button: 0, pointerId: 1, isPrimary: true, clientX: r.x + r.width * x, clientY: r.y + r.height * y };
+          const target = root.querySelector("canvas") ?? root;
+          target.dispatchEvent(new PointerEvent("pointerdown", { ...at, buttons: 1 }));
+          target.dispatchEvent(new PointerEvent("pointerup", at));
+        },
+        [fx, fy]
+      );
+      await wait(1200);
     },
     async click(selector, text) {
       await find(selector);
@@ -620,6 +653,15 @@ async function runCommand(page, title) {
   await page.waitForTimeout(1600);
 }
 
+/** A shot that edits a mesh leaves its tab unsaved; the workspace is a throwaway copy, so drop the edit. */
+async function discardChanges(page) {
+  const button = page.locator(".monaco-dialog-box .monaco-button", { hasText: "Don't Save" }).first();
+  if (await button.isVisible().catch(() => false)) {
+    await button.click();
+    await page.waitForTimeout(600);
+  }
+}
+
 /**
  * Puts the workbench back to one folder, no editors, no Chat, no Welcome.
  *
@@ -632,6 +674,7 @@ async function resetWorkbench(page) {
   await closeSecondarySidebar(page);
   for (let attempt = 1; attempt <= 3; attempt++) {
     await runCommand(page, "View: Close All Editors");
+    await discardChanges(page);
     const tabs = await page.locator(".tabs-container .tab").count().catch(() => -1);
     if (tabs === 0) return;
     console.warn(`  ${tabs} tab(s) left after close-all (attempt ${attempt})`);
@@ -649,6 +692,7 @@ async function resetWorkbench(page) {
         await page.keyboard.press("Control+W").catch(() => {});
       }
       await page.waitForTimeout(350);
+      await discardChanges(page);
     }
     const remaining = await page.locator(".tabs-container .tab").count().catch(() => -1);
     if (remaining === 0) return;
@@ -775,6 +819,13 @@ async function openWorkbench(page) {
   return { open };
 }
 
+/** The preview saves each file's view beside it; a shot must not open with the last one's panels. */
+function forgetSavedViews() {
+  for (const entry of fs.readdirSync(FOLDER, { recursive: true })) {
+    if (entry.endsWith(".kratosview.json")) fs.rmSync(path.join(FOLDER, entry));
+  }
+}
+
 async function main() {
   const wanted = process.argv.slice(2);
   const shots = wanted.length ? SHOTS.filter((s) => wanted.includes(s.name)) : SHOTS;
@@ -801,15 +852,16 @@ async function main() {
       await page.waitForSelector(".monaco-workbench", { timeout: 90000 });
       await page.waitForTimeout(6000);
       await resetWorkbench(page);
+      forgetSavedViews();
 
       const driver = await open(shot);
       await shot.setup.call(driver);
       await driver.settle();
 
       const out = path.join(ROOT, "images", `${shot.name}.png`);
-      // Park the pointer over the Explorer: a button left hovered paints its
-      // title tooltip into the shot.
-      await page.mouse.move(120, 400);
+      // Park the pointer on the empty title bar: a button or an Explorer row
+      // left hovered paints its tooltip (a full local path) into the shot.
+      await page.mouse.move(300, 18);
       await page.waitForTimeout(700);
       await page.screenshot({ path: out });
       console.log(`Wrote ${out}`);

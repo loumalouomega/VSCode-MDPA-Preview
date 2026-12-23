@@ -49,6 +49,39 @@ body {
   cursor: default;
 }
 
+/* Analysis tools: each field's name sits over its box, and the buttons that use
+   the fields above them read as buttons. */
+#analysis-tools {
+  padding-right: var(--ui-s-1);
+}
+#analysis-tools > br {
+  display: none;
+}
+#analysis-tools > label {
+  display: block;
+  margin-top: var(--ui-s-2);
+}
+#analysis-tools > label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--ui-s-2);
+}
+#analysis-tools > label > input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: var(--ui-s-0);
+}
+#analysis-tools > button {
+  margin: var(--ui-s-2) var(--ui-s-1) 0 0;
+  color: var(--ds-secondary-fg);
+  background: var(--ds-secondary);
+  border: var(--ds-secondary-edge);
+}
+#analysis-tools > button:hover {
+  background: var(--ds-secondary-hover);
+}
+
 #app {
   display: flex;
   flex-direction: column;
@@ -1012,7 +1045,7 @@ body {
   min-height: var(--ui-h-ctl);
   padding: 0 var(--ui-s-3);
   font-size: var(--ui-fs-sm);
-  border: none;
+  border: var(--ds-secondary-edge);
   border-radius: var(--ui-r-sm);
   cursor: pointer;
   color: var(--ds-secondary-fg);
@@ -1653,6 +1686,10 @@ body {
   opacity: 1;
 }
 
+/* The label follows its icon, where a category has one; the arrow stays at the edge. */
+#file-menu-popup .file-menu-category > span:not(.toolbar-icon):not(.file-menu-category-chevron) {
+  margin-right: auto;
+}
 .file-menu-category-chevron {
   font-size: var(--ui-fs-xl);
   line-height: 1;
@@ -2362,7 +2399,7 @@ input.outline-label-input {
   border-color: var(--ds-focus);
 }
 
-/* Secondary buttons inside a panel: 24px, 5px radius, no border (CAD's
+/* Secondary buttons inside a panel: 24px, 5px radius, the theme's own edge (CAD's
    `.panel-primary-btn` shape, the secondary colours). `.active` is a toggle that
    is ON — the accent fill, like the toolbar's own toggles. */
 :is(
@@ -2386,7 +2423,7 @@ input.outline-label-input {
   white-space: nowrap;
   color: var(--ds-secondary-fg);
   background: var(--ds-secondary);
-  border: none;
+  border: var(--ds-secondary-edge);
   border-radius: var(--ui-r-sm);
   cursor: pointer;
 }
@@ -3103,6 +3140,16 @@ Previous / Next buttons, not a button itself. */
 
 .inspect-fields {
   margin: var(--ui-s-0) 0;
+}
+/* The value keeps its line; its Plot and Monitor buttons go together under it. */
+.inspect-fields .inspect-row {
+  flex-wrap: wrap;
+}
+.inspect-row-actions {
+  display: flex;
+  flex: 0 0 100%;
+  justify-content: flex-end;
+  gap: var(--ui-s-1);
 }
 
 /* The secondary-button look comes from the shared list at the top of this block. */

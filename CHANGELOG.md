@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **One bar at a time.** While the ribbon is shown, the floating toolbar steps aside; it returns when the ribbon is collapsed.
 - **The View and Advanced menus fold into groups** named like the ribbon's sections, instead of one list of 29 and one of 36. The viewer remembers which are open.
 - **The ribbon is translated** into Spanish, French, German and Brazilian Portuguese, and its icons all have the same line weight.
+- **Buttons keep their outline in VS Code's current dark themes.** Those themes make secondary buttons see-through and expect an edge, so many looked like plain text.
+- **Inspect values stay on one line.** The Plot, Monitor and At point buttons sit together under each value instead of squeezing it.
+- **The Mesh analysis panel is a tidy form:** each label sits above its field, at the panel's full width.
+- **The README and documentation pictures show the new ribbon,** and `npm run docs:workflow-gif` rebuilds the README animation from them.
 - **Faster Rust/WASM core.** On a 180k-tetrahedron mesh, against the previous build and with identical output: `.vtk`/`.vtu` writing 4.7–4.8×, display geometry 4.5×, face normals 3.5×, `.ply` writing 2.7×, boundary skin 2.5×, header summary 2.1×, uniform refinement, surface defects, writer triangles and `.mdpa` writing about 2×, `.mdpa` parsing 1.3×.
 - **Faster `.vtu`/`.vtp` reading.** A file of about 1M tetrahedra opens in 0.5 s instead of 1.9 s (ASCII), 0.2 s instead of 0.8 s (raw appended) and 0.3 s instead of 0.9 s (compressed), with about 30% less peak memory. ASCII arrays are decoded in Rust.
 - **Time series are read on several threads.** Plot over time, flow balance, ALE quality, statistics, time extrude, shape history and modal mass read the next files of a filename series ahead, on up to four worker threads and never more than memory allows. Sixteen files of about 1M tetrahedra take half the time on a four-core machine; results are unchanged. The matching MCP tools do the same. Memory use rises with the number of files in flight.

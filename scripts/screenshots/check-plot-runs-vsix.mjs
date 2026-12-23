@@ -1,6 +1,7 @@
 // Installed-VSIX run/recipe/dialog regression. A real child fixture process is
 // dispatched through the packaged MCP server; it is not a Kratos solver run.
 // Install the VSIX into UI_ROOT/extensions first. No injected webview replies.
+import {offerCommand} from "./palette.mjs";
 import {createRequire} from "node:module";
 import {spawn} from "node:child_process";
 import fs from "node:fs/promises";
@@ -100,7 +101,7 @@ try {
   await page.goto(`http://127.0.0.1:${port}/?folder=${encodeURIComponent(workspace)}`);
   if(await page.locator('input[type="password"]').count()){await page.locator('input[type="password"]').fill(password);await page.keyboard.press("Enter");}
   await page.locator(".monaco-workbench").waitFor();
-  const command=async text=>{await page.locator(".part.titlebar").click({position:{x:20,y:10}});await page.keyboard.press("F1");const input=page.locator(".quick-input-widget input").first();await input.waitFor({state:"visible"});await page.waitForFunction(()=>document.querySelector(".quick-input-widget input")?.value.startsWith(">"));await input.fill(`>${text}`);await page.locator(".quick-input-widget .monaco-list-row").filter({hasText:text}).first().waitFor({state:"visible"});await input.press("Enter");await input.waitFor({state:"hidden"});};
+  const command=async text=>{await page.locator(".part.titlebar").click({position:{x:20,y:10}});await page.keyboard.press("F1");const input=page.locator(".quick-input-widget input").first();await input.waitFor({state:"visible"});await page.waitForFunction(()=>document.querySelector(".quick-input-widget input")?.value.startsWith(">"));await offerCommand(input,page.locator(".quick-input-widget .monaco-list-row"),text);await page.locator(".quick-input-widget .monaco-list-row").filter({hasText:text}).first().waitFor({state:"visible"});await input.press("Enter");await input.waitFor({state:"hidden"});};
   const frame=async()=>{for(let i=0;i<100;i++){for(const f of page.frames())if(await f.locator("#plot-app").count()&&await f.locator("#plot-app").isVisible())return f;await page.waitForTimeout(100);}throw new Error("Missing plot webview");};
   const ready=async plot=>{await plot.waitForFunction(()=>document.querySelector("#plot-status")?.textContent.includes("full-resolution points")&&!document.querySelector("#plot-status").textContent.startsWith("Partial"));await plot.waitForFunction(()=>document.querySelector("#plot-chart")?.data?.length>0&&document.querySelector("#plot-chart").getAttribute("aria-busy")!=="true");};
   const choose=async text=>{

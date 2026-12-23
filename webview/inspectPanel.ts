@@ -196,9 +196,11 @@ function fieldsTable(fields: InspectFieldValue[],plot?:(variable:string)=>void,m
   }
   for (const f of fields) {
     const line=row(f.variable,fmtValue(f.value));
-    if(plot){const button=document.createElement("button");button.type="button";button.className="panel-btn";button.textContent=t("Plot");button.setAttribute("aria-label",t("Plot {v} over time",{v:f.variable}));button.addEventListener("click",()=>plot(f.variable));line.appendChild(button);}
-    if(monitor){const button=document.createElement("button");button.type="button";button.className="panel-btn inspect-monitor-btn";button.textContent=t("Monitor");button.title=t("Save as a monitor of the case");button.setAttribute("aria-label",`Save ${f.variable} at this entity as a monitor`);button.addEventListener("click",()=>monitor(f.variable));line.appendChild(button);}
-    if(pointMonitor){const button=document.createElement("button");button.type="button";button.className="panel-btn inspect-point-monitor-btn";button.textContent=t("At point");button.title=t("Save this field at these coordinates as a monitor");button.setAttribute("aria-label",`Save ${f.variable} at these coordinates as a monitor`);button.addEventListener("click",()=>pointMonitor(f.variable));line.appendChild(button);}
+    const actions=document.createElement("span");actions.className="inspect-row-actions";
+    if(plot){const button=document.createElement("button");button.type="button";button.className="panel-btn";button.textContent=t("Plot");button.setAttribute("aria-label",t("Plot {v} over time",{v:f.variable}));button.addEventListener("click",()=>plot(f.variable));actions.appendChild(button);}
+    if(monitor){const button=document.createElement("button");button.type="button";button.className="panel-btn inspect-monitor-btn";button.textContent=t("Monitor");button.title=t("Save as a monitor of the case");button.setAttribute("aria-label",`Save ${f.variable} at this entity as a monitor`);button.addEventListener("click",()=>monitor(f.variable));actions.appendChild(button);}
+    if(pointMonitor){const button=document.createElement("button");button.type="button";button.className="panel-btn inspect-point-monitor-btn";button.textContent=t("At point");button.title=t("Save this field at these coordinates as a monitor");button.setAttribute("aria-label",`Save ${f.variable} at these coordinates as a monitor`);button.addEventListener("click",()=>pointMonitor(f.variable));actions.appendChild(button);}
+    if(actions.childElementCount)line.appendChild(actions);
     wrap.appendChild(line);
   }
   return wrap;
