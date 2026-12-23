@@ -266,6 +266,21 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 **Not available to read:** the HYDRO, FIELDS, PERSALYS, HOMARD plugin, generic solver and CGNS plugin repositories did not answer publicly.
 
+**Second pass (2026-12-23).** The parts skimmed the first time: the remaining SMESH operations, HOMARD boundaries, the rest of MEDCoupling, and the individual PARAVIS add-ons, at the same revisions. Each idea was checked against this repository's code before it was listed. Again nothing was run.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: item 146. |
+| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: item 147. |
+| PARAVIS add-ons `DepthVsTime` and `SpatialPfl` | Mesh: item 148, reduced to the map, because `mesh_probe` with `allSteps` already samples the line. |
+| SMESH `sewing_meshes.rst` | Mesh: item 149. |
+
+**Also already covered:** vector and tensor components in cylindrical axes (`transformField`), strain-gauge values, recognising planes, cylinders and other primitives in a mesh, face groups split at sharp edges, repair of edges shared by more than two faces, and envelopes over load cases.
+
+**Also set aside:** all-quadrilateral meshing along a channel's centre line, magnetic flux and rotating-machine filters, and sediment filters tied to hydraulic studies.
+
+The percentages in items 146 and 147 are hand calculations for regular polygons and parabolic arcs, not measurements.
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.

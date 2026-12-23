@@ -80,6 +80,10 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
+| 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
+| 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
+| 148 | 2 | Map of a value along a line over the whole run | S | Ready |
+| 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -492,6 +496,64 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
+
+Items 146–149 come from the second pass of the same review. Start with 148, which builds on a shipped tool. Then probe 146, because 147 uses the same way of finding the real surface.
+
+### 146. Keep curved surfaces round when refining — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** an option on the existing `refine` operation.
+
+**Why:** Refining adds nodes at the middle of straight edges, so a coarse cylinder stays a coarse polygon however fine its mesh becomes. A cylinder with eight sides keeps 90% of its true volume at every level. HOMARD moves the new nodes onto the real boundary instead, taken from the CAD file or described as a cylinder, sphere, cone or torus. **Project onto CAD** already does this for a surface mesh with CAD tags, and **Shrinkwrap** can use a finer surface, but both are separate steps, and refining does not call them.
+
+**What remains:**
+
+- **Probe:** refine a solid cylinder and a thin curved shell, move only the new boundary nodes onto the fitted surface, and count inverted cells. Record how far the interior nodes must follow.
+- If it passes, let `refine` take a surface for each SubModelPart: a CAD file, a finer mesh, or a shape fitted by the existing primitive recognition.
+- Keep edges shared by two surfaces on both of them, and leave flat parts untouched.
+
+**Done when:** two refinements of an eight-sided cylinder raise its volume from 90.0% to 99.4% of the true value, which is what 32 sides give. A move that would invert a cell is reduced and reported, and a part whose nodes do not fit the chosen surface is refused with the largest distance.
+
+### 147. Put mid-side nodes on the real surface — M
+
+**State:** Needs probe · **Depends on:** item 146 for finding the surface · **MCP:** an option on the existing `linearToQuadratic` operation.
+
+**Why:** Converting to quadratic elements puts each new node at the middle of a straight edge, so the elements gain accuracy inside but the boundary stays faceted. SMESH offers to place these nodes on the geometry. An eight-sided circle then goes from 90.0% to 99.9% of its true area with no extra elements.
+
+**What remains:**
+
+- **Probe:** place the boundary mid-side nodes on a cylinder and a sphere, measure the smallest Jacobian with the existing quality check, and solve a pressurised thick cylinder with straight and curved elements.
+- If it passes, add the option for the same surfaces as item 146. Where an element would fold, keep that edge straight and count it.
+
+**Done when:** the eight-element circle reaches 99.9% of its area, every Jacobian stays positive, and the pressurised cylinder is closer to the exact solution than with straight edges. The message says how many edges were curved and how many were kept straight.
+
+### 148. Map of a value along a line over the whole run — S
+
+**State:** Ready · **Depends on:** — · **MCP:** a new source for the existing plot tools; `mesh_probe` already reads the data.
+
+**Why:** One picture can show how a temperature front, a pressure wave or a water level moves along a line. ParaVis has *Depth Vs Time* and *Spatial Profile* for this. Here `mesh_probe` can already sample a line at every step, and the Plots pane already draws heatmaps, but nothing joins them: a probe curve in the pane holds one frame, and the table from `mesh_probe` names each step by its label, not its physical time.
+
+**What remains:**
+
+- Add an **Over the whole run** choice to the probe line. It draws distance against physical time, coloured by the value.
+- Write the physical time beside the step label in the `mesh_probe` table.
+- Clicking a point of the map moves the timeline to that step and marks the position on the mesh.
+- Stay within the 65,536-cell limit for heatmaps by offering fewer positions or steps before reading any file.
+
+**Done when:** a front moving at constant speed appears as a straight band with the right slope, also when the time steps are uneven. Positions outside the mesh and steps that could not be read stay blank, and unknown time is labelled as step number.
+
+### 149. Sew two open borders whose nodes do not match — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new operation in `mesh_transform`.
+
+**Why:** Two shells meshed separately often meet along an edge with different node spacing. Merging nodes joins only those that coincide, and hole filling would lay a sliver strip between them. SMESH *Sewing* joins the end nodes, then inserts each remaining node into the element across the border.
+
+**What remains:**
+
+- **Probe:** find pairs of open borders that lie within a tolerance, join them, and split the elements that receive a node. Compare the result with merging alone on a scanned shell and a CAD export.
+- If it passes, preview the pairs before applying, and let the user drop a pair or choose which side stays fixed.
+- Keep SubModelParts, conditions and fields on the split elements, as `refine` does.
+
+**Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
 
 ## Tier 4 — Long-term platform bets
 
