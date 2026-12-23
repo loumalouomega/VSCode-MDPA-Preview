@@ -4197,6 +4197,14 @@ button.pt-chip:hover {
   flex: 1 1 0;
   min-width: 0;
 }
+/* Beside "Table…" / "From field…" a value box would shrink to a sliver at the
+   default sidebar width: keep it readable and let the buttons wrap below. */
+.pt-field:has(> .panel-btn) {
+  flex-wrap: wrap;
+}
+.pt-field:has(> .panel-btn) > input {
+  min-width: 4.5em;
+}
 .pt-table-grid {
   display: grid;
   grid-template-columns: 1fr 1fr auto;

@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Problemtype value boxes stay readable.** Beside **Table…** and **From field…**, a value box shrank to a sliver at the default sidebar width. It now keeps its size and the buttons wrap below it.
 - **A shorter ribbon that holds every command.** Each section shows its everyday commands; click the section's name to open the rest. Everything in the toolbar and the View and Advanced menus is now in the ribbon too. **Customize** or the new setting `kratos.preview.ribbonCommands` (`essential` or `full`) puts every command on the bar.
 - **Pins replace stars.** Pin a command from its section's list to keep it on the bar. Starred commands become pins.
 - **One bar at a time.** While the ribbon is shown, the floating toolbar steps aside; it returns when the ribbon is collapsed.
