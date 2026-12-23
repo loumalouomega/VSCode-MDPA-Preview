@@ -54,6 +54,15 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
+| 120 | 2 | Linear buckling analysis | M | Ready |
+| 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
+| 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
+| 123 | 2 | Load direction from a picked face or edge | S | Ready |
+| 124 | 2 | Switch a condition off without deleting it | S | Ready |
+| 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
+| 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
+| 127 | 2 | Stress triaxiality and ductile-rupture ratio | S | Ready |
+| 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -108,6 +117,129 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
+Items 120–128 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). They are independent of one another; suggested order is 124, 123, 120, 125, 121, then the rest.
+
+### 120. Linear buckling analysis — M
+
+**State:** Ready · **Depends on:** — · **MCP:** a new solver type in the structural problemtype, so the case and run tools inherit it; load factors join the result tools.
+
+**Why:** Kratos 10.4.3's StructuralMechanicsApplication wheel ships `structural_mechanics_prebuckling_solver.py` and its own analysis class, but `structural.ts` offers static, dynamic, eigenvalue and harmonic only. A slender part can pass a stress check and still buckle. FreeCAD ships three such worked examples.
+
+**What remains:**
+
+- Offer a **Linear buckling** solver type and emit `solver_type: "prebuckling"`, `buckling_settings`, the eigensolver block and `problem_data.nsteps`, launched through `StructuralMechanicsPrebucklingAnalysis` rather than the usual analysis class.
+- Read the load factors and mode shapes back, and label each factor as a multiplier on the applied load.
+- Hide the end-time and time-step controls for this type: the solver uses `TIME` as its load factor and ignores them.
+
+**Done when:** a pinned–pinned column agrees with Euler's π²EI/L² within 2% and approaches it on refinement; then FreeCAD's lateral-torsional beam agrees with its reference moment of 43.28 kNm. A case with no compressive load, or a factor that has not converged, reports no result instead of a number. Every result states that imperfections and yielding are not included.
+
+### 121. Bearing, gear and belt loads on cylinders — M
+
+**State:** Ready · **Depends on:** — · **MCP:** new condition types appear in the existing problemtype tools.
+
+**Why:** A uniform pressure on a bolt hole or shaft seat puts load where there is no contact. FreeCAD models these as separate constraints with physical inputs (`FemConstraintBearing`, `FemConstraintGear`, `FemConstraintPulley`), although its solver writers do not export them, so only the input design transfers.
+
+**What remains:**
+
+- **Bearing:** a total force and direction spread over the loaded half of a cylinder with a cosine distribution.
+- **Gear:** diameter, torque or force, and pressure angle. **Belt:** two diameters, centre distance and tension, giving the resultant on the shaft.
+- Fit the cylinder's axis and radius from the assigned SubModelPart, show them, and extend `totalLoad.ts` so the distribution is scaled by its measured integral.
+
+**Done when:** the integrated force and moment on a coarse and a fine mesh equal the input within 0.1%, and the unloaded half carries nothing. A region that is not a cylinder is refused with the fit error.
+
+### 122. Supports in rotated or cylindrical axes — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** fields on the displacement condition, so existing tools inherit them.
+
+**Why:** Rollers on inclined faces, and holes free to turn but not to grow, need a support that is not aligned with X, Y, Z. FreeCAD offers both as `FemConstraintTransform`.
+
+**What remains:**
+
+- **Probe:** on the pinned Kratos, tie components with the `LinearMasterSlaveConstraint` machinery in `constraintsDriver.ts` and confirm that reactions come back correctly.
+- If it passes, let a displacement support choose global, rotated or cylindrical axes, and draw those axes at the region.
+- Refuse a node that already takes part in a rigid, cyclic or contact link, because two ties on one node conflict.
+
+**Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
+
+### 123. Load direction from a picked face or edge — S
+
+**State:** Ready · **Depends on:** — · **MCP:** an optional direction source on condition assignment.
+
+**Why:** Load directions are typed vectors, which is slow and easy to get wrong on inclined parts. FreeCAD's force constraint takes a face normal or an edge direction, with a reverse switch.
+
+**What remains:**
+
+- Add **Use face normal**, **Use edge direction** and **Reverse** next to the vector fields, filling in the numbers from the mesh selection.
+- Store the source region with the vector and flag it when a new mesh changes that direction.
+
+**Done when:** picking a face inclined by 30° fills the exact unit normal, and Reverse negates it. A curved selection is refused with its angular spread, never averaged silently.
+
+### 124. Switch a condition off without deleting it — S
+
+**State:** Ready · **Depends on:** — · **MCP:** an `enabled` field on assignments, readable and writable through the existing case tools.
+
+**Why:** Trying a case without one load means deleting the assignment and typing it back in. FreeCAD lets any constraint or material be suppressed (`SuppressibleExtension`).
+
+**What remains:**
+
+- Add an on/off switch to each condition; a case that lacks the field reads as on.
+- Leave switched-off conditions out of the generated case, and list them in the preparation report, preflight and run record.
+
+**Done when:** switching a load off and on again regenerates a byte-identical case. Switching off the last support still triggers the missing-support check, and a run's record shows which conditions were off.
+
+### 125. Import FreeCAD material cards with source and licence — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** extend `material_preset_import`; no new tool.
+
+**Why:** The material catalogue has the rows shipped here plus workspace library files, and refuses a row without a source. FreeCAD carries 213 `.FCMat` files, many with units, author and licence, though some hold only colours or hatch patterns.
+
+**What remains:**
+
+- Read a user-selected `.FCMat` card: convert its units, resolve `Inherits` from neighbouring cards, and map density, elastic, thermal and fluid values to the existing preset fields.
+- Carry `Author`, `License` and the source reference into the preset. Copy no values into this repository.
+
+**Done when:** `CalculiX-Steel` imports as 210 GPa, 0.3 and 7,900 kg/m³ with its author and CC-BY-3.0 licence. A card with no source keeps today's refusal unless the user supplies one; unknown units, missing parents and unmapped models are each named.
+
+### 126. Reinforcement demand and Mohr-Coulomb fields — M
+
+**State:** Ready · **Depends on:** — · **MCP:** new derived fields in the existing tensor and field tools.
+
+**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. FreeCAD computes both from the stress tensor (`femresult/resulttools.py`) after a published method (HERON 53-4).
+
+**What remains:**
+
+- Add required reinforcement ratios in x, y and z from a stress tensor and the steel yield strength, plus the Mohr-Coulomb stress from cohesion and friction angle.
+- Label them as a pointwise stress result, not a design-code check: no cover, bar spacing, crack width or minimum steel.
+
+**Done when:** all eleven test vectors in FreeCAD's `femtest/app/test_result.py` agree. Missing strength inputs leave the field unavailable, and shell or plane results that lack tensor components say which are missing.
+
+### 127. Stress triaxiality and ductile-rupture ratio — S
+
+**State:** Ready · **Depends on:** — · **MCP:** one tensor invariant plus one derived field.
+
+**Why:** Triaxiality shows where metal tears instead of yielding, and `tensorInvariants.ts` already has both parts of it: hydrostatic and von Mises stress. FreeCAD adds a critical-strain ratio from a VTT report.
+
+**What remains:**
+
+- Add `triaxiality` = hydrostatic / von Mises to the invariants.
+- Add the ratio of equivalent plastic strain to α·exp(−β·T), with user-supplied α and with β defaulting to 1.5.
+
+**Done when:** uniaxial tension gives 1/3, pure shear 0 and equal biaxial tension 2/3. Zero von Mises stress gives no value rather than 0, and the rupture ratio is unavailable without a plastic-strain field.
+
+### 128. Electrostatics on the diffusion solver — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new problemtype, inherited by the case tools.
+
+**Why:** Steady heat conduction and electrostatics solve the same equation, so capacitance and field strength may be reachable with the shipped solver. FreeCAD's examples show the study type, which it runs through Elmer.
+
+**What remains:**
+
+- **Probe (S):** run the pinned stationary convection-diffusion solver with permittivity as conductivity and voltage as temperature on two concentric spheres.
+- If it passes, add an **Electrostatics** problemtype with potential and charge conditions, relative permittivity per material and results named in electrical terms.
+- Derive the electric field and capacitance from the stored energy. Magnetics and time-varying fields are excluded.
+
+**Done when:** concentric spheres match 4πε·ab/(b−a), and two separate spheres match the image-charge series, both within 2% and improving on refinement. No result, unit or report field still says temperature. If the solver cannot work at a permittivity near 10⁻¹¹ without scaling, the probe records the scaling needed.
+
 ## Tier 4 — Long-term platform bets
 
 Admission: an L-sized, multi-phase change to how the extension is built rather than what it does. (Former item 87, the Rust/WASM compute core, delivered Phases 1–4 and closed with its probed-and-skipped set recorded in [Roadmap notes](./roadmap-notes.md); its packaged VS Code webview check passed in `scripts/vscode-host/webview-wasm.mjs`.)
@@ -156,6 +288,7 @@ Standing exclusions. Each says what would change our mind; where a narrower vers
 - **Solvers and coupling outside Kratos's own applications.** CoSimIO and non-Kratos participants, embedded FSI, and the IBQN/randomized-SVD accelerators stay out until a fixture proves them (former item 16; MPI/Trilinos variants landed and were verified under former item 32, while CoSimIO/non-Kratos participants remain out). The older ShapeOptimizationApplication stays out because Kratos' own optimization application supersedes it (former item 77). Structural contact, thermo-mechanical coupling, DEM and MPM are Kratos' own applications and were never excluded, only absent: contact (former item 55), thermo-mechanical (former item 68) and DEM/MPM (former item 69) are verified and ship; GeoMechanics is queued as item 117.
 - **A dedicated Bolt pretension condition** is deferred (former item 98, probe recorded 2026-12-14): the paired-opposite-Point-loads route is authorable today, and a dedicated condition would have to synthesize load assignments, which generation cannot do from one card. *Would change our mind:* a generation path that can synthesize assignments from one card.
 - **Thermal primal in Structural Optimization (former item 77, closed 2026-12-19 as blocked upstream).** The probe `scripts/verify-optimization-rom/probe-thermal-response.mjs` against Kratos 10.4.4 enumerates OptimizationApplication's `ResponsesController.supported_responses` (no thermal/ConvectionDiffusion response type) and shows ConvectionDiffusionApplication's `point_temperature` response is a standalone `AdjointResponseFunction`, not an OptimizationApplication `BaseResponseFunction`. Coupled-solver ANN modes also remain unoffered with coupled ROM training. *Would change our mind:* upstream adds a thermal response type to OptimizationApplication's ResponsesController/base response factory.
+- **Face-to-face cavity radiation.** Kratos 10.4.3's `apply_thermal_face_process.py` exchanges heat with one ambient temperature only and takes no view factors, so FreeCAD's `ccx_cavity_radiation.py` example cannot be reproduced. Radiation to ambient ships. *Would change our mind:* an upstream condition with view factors.
 - **Training orchestration and hosted companion runtimes.** The optional Python companion discovers capabilities, converts companion-only mesh formats, exports streaming datasets and compares predicted fields; it does not launch training runs or assume the problemtype Pyodide runtime hosts native Python, Torch or CUDA dependencies. *Would change our mind:* an explicit training-orchestration scope with a local companion process lifecycle.
 - **Translating machine-facing contracts.** MCP tool, parameter and result names, recipes, sidecars, `.mdpa` keywords and exported numbers stay English and `.`-decimal in every locale (former item 15).
 - **MCP tools for embedded editors and launchers.** The Flowgraph node editor, the Kratos sidebar, What's New and the command line are ways of reaching capabilities MCP already exposes by path, so they have no headless mirror. Rendering a picture of a view (`view_render`, former item 64) is not such a mirror: no other tool can produce an image, and it drives no editor.
