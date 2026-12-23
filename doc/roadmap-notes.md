@@ -281,6 +281,19 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 The percentages in items 146 and 147 are hand calculations for regular polygons and parabolic arcs, not measurements.
 
+## Own ideas — 2026-12-23
+
+Items 150–153 came from reading the shipped tools at 6.10.0 together with KKSS and CAD-Preview, not from another program. Nothing was solved, rendered or timed.
+
+| What the code shows | Item |
+| --- | --- |
+| KKSS `restraintAudit.ts` returns each surviving motion as a translation and a rotation; its pre-solve check prints only the direction names. `modeAnimationPanel.ts` plays any nodal vector field. | 150 |
+| `mesh_critical_points` returns unranked local extrema of one mesh. `stressError` can flag a possible corner singularity from the error share of a cell, on one mesh. | 151 |
+| `combinePanel.ts` takes each factor in a number box and evaluates on request. | 152 |
+| `principalGlyphSet` draws one bar per direction. `streamlines.ts` follows a nodal vector field with a definite direction. | 153 |
+
+The ten frames a second in item 152 is a target, not a measurement. In item 151, the L-bracket expectation rests on KKSS's recorded adaptive case, where the peak stress grew 2.4 times under refinement.
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.

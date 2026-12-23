@@ -48,6 +48,15 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 ## Active work at a glance
 
+**Where to start.** Take one of these first; they are ready and need no other item:
+
+- **Wrong answers today:** 129, because the default beam section values can give wrong results.
+- **Short and useful:** 124, 123, 140 and 148.
+- **Easier to understand results:** 152 and 150.
+- **New analysis:** 120, which a KKSS benchmark is waiting for.
+
+Of the items marked "Needs probe", start with 143, 136 and 144, because each decides whether a larger piece of work follows.
+
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
 | 0 | 0 | Track upstream meshio++ releases | S | Standing |
@@ -84,6 +93,10 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
 | 148 | 2 | Map of a value along a line over the whole run | S | Ready |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
+| 150 | 2 | Show how a loose part can move | S–M | Ready |
+| 151 | 2 | Ranked list of hot spots | M | Ready |
+| 152 | 2 | Load sliders | S–M | Ready |
+| 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -554,6 +567,66 @@ Items 146–149 come from the second pass of the same review. Start with 148, wh
 - Keep SubModelParts, conditions and fields on the split elements, as `refine` does.
 
 **Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
+
+Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Suggested order: 152 and 150, which mostly connect parts that exist, then 151. Item 153 starts with a probe.
+
+### 150. Show how a loose part can move — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** a read-only tool that returns the free motions of each connected body.
+
+**Why:** "Rigid-body motion survives" is hard to picture. Watching the part slide or swing shows at once which support is missing. KKSS's pre-solve check already computes these motions, but shows only the names of the free directions. Mode animation already moves a mesh along a vector field.
+
+**What remains:**
+
+- Move the calculation here, where the mesh and supports are, so that VS Code users get it too and KKSS can call it instead of keeping its own copy.
+- Turn each free motion into a displacement field and play it with the mode animation, one motion at a time, with the existing supports highlighted.
+- Say in the panel that this is what the supports allow, not a solved result.
+
+**Done when:** a block held only against vertical movement shows three motions, two slides and one turn. A block held along one edge shows one swing about that edge. A fully fixed block shows none. Meshes over the size limit and supports the check cannot read are reported as not checked.
+
+### 151. Ranked list of hot spots — M
+
+**State:** Ready · **Depends on:** — · **MCP:** extends `mesh_critical_points` with grouping, ranking and a second result.
+
+**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. The analysis panel can already select every local maximum, but gives neither a ranking nor a hint about which ones to believe.
+
+**What remains:**
+
+- Group neighbouring maxima into separate hot spots, and list each with its value, place and SubModelPart. Clicking a row goes there.
+- Let the user set how far apart, or how much lower between them, two peaks must be to count as separate.
+- With a second result on a finer mesh, match hot spots by place and show how each value changed.
+- Mark those that keep rising as "still growing with refinement: possibly a sharp corner".
+
+**Done when:** on KKSS's plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On its L-bracket case, the inner corner is marked as still growing. One mesh alone never earns that mark.
+
+### 152. Load sliders — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** not needed; `mesh_combine` already evaluates any set of factors.
+
+**Why:** The combination panel takes typed factors and evaluates once. Dragging a factor and seeing the stress move is a quicker way to learn which load matters.
+
+**What remains:**
+
+- Add a slider beside each factor, with a range the user can set. Load the result files once, keep their arrays, and update the colours while dragging.
+- Combine the tensor first and work out von Mises stress afterwards. Adding von Mises values is wrong.
+- Hold the colour range still while dragging, and save the chosen factors as an ordinary combination.
+- Keep today's refusal for different meshes and the warning for non-linear cases.
+
+**Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine, the final picture equals `mesh_combine` with the same factors, and two equal and opposite cases at factor 1 give zero stress everywhere.
+
+### 153. Lines along the principal stress — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new source for the streamline kind of `mesh_derive`.
+
+**Why:** Principal directions are drawn as separate short marks. Joined into lines, they show how tension and compression run around a hole or into a support.
+
+**What remains:**
+
+- **Probe:** follow the largest principal direction with the existing line tracer. A principal direction has no front or back, and it is undefined where two principal values are equal. Test whether lines stay smooth across elements with a consistent choice of sign, and how often they must stop.
+- If it passes, colour tension and compression differently, and end a line with the reason shown, as streamlines do.
+- Explain in the panel that the lines show direction only. Their spacing does not measure how much force passes.
+
+**Done when:** a strip under plain tension gives straight parallel lines along the load. In a plate with a hole, lines bend around the hole and mirror each other across the centre line within one element size. A block under equal pressure from all sides gives no lines, with the reason stated.
 
 ## Tier 4 — Long-term platform bets
 
