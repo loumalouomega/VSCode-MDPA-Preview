@@ -108,6 +108,7 @@ export const MENUBAR_HTML = `<div id="menubar">
 export const RIBBON_HTML = `<div id="ribbon" hidden>
       <div id="ribbon-tabs" role="tablist" aria-label="Ribbon tabs"></div>
       <div id="ribbon-body" role="tabpanel"></div>
+      <div id="ribbon-menus"></div>
     </div>`;
 
 /**
@@ -223,53 +224,69 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
 };
 
 export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role="menu">
-        <div class="file-menu-group-label" role="presentation">Special entities</div>
-        <button type="button" class="file-menu-item" data-action="spheres" role="menuitem" title="Render one-node (particle) elements as spheres sized by RADIUS">${ic("spheres")}<span>Spheres…</span></button>
-        <button type="button" class="file-menu-item" data-action="beams" role="menuitem" title="Render line (1D) elements as tubes sized by their CROSS_AREA section">${ic("beam")}<span>Beams…</span></button>
-        <button type="button" class="file-menu-item" data-action="shells" role="menuitem" title="Extrude shell surfaces with THICKNESS into solid slabs, offset by SHELL_OFFSET">${ic("crop")}<span>Shell sections…</span></button>
-        <button type="button" class="file-menu-item" data-action="axes" role="menuitem" title="Draw per-element local axes: beam frames from LOCAL_AXIS_2/ANG_ROT, shell frames from the face geometry">${ic("fieldQuiver")}<span>Local axes…</span></button>
-        <button type="button" class="file-menu-item" data-action="volume" role="menuitem" title="Show a regular lattice (.vti, sampled grids) as a volume, slices or iso surfaces">${ic("fieldContour")}<span>Volume view…</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">Analysis</div>
-        <button type="button" class="file-menu-item" data-action="meshSize" role="menuitem" title="Mesh size (nodal / element) + box-whisker">${ic("meshSize")}<span>Mesh Size</span></button>
-        <button type="button" class="file-menu-item" data-action="normals" role="menuitem" title="Draw face normals — an inverted element points its arrow against its neighbours">${ic("normals")}<span>Face normals</span></button>
-        <button type="button" class="file-menu-item" data-action="integrals" role="menuitem" title="Cell-measure-weighted total and mean of every cell field, per mesh and per region">${ic("average")}<span>Field integrals…</span></button>
-        <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
-        <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
-        <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
-        <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
-        <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
-        <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
-        <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
-        <button type="button" class="file-menu-item" data-action="shapeHistory" role="menuitem" title="The outline of one SubModelPart, or one isovalue of a nodal field, at several frames of a run, drawn in one view and coloured by time (display only)">${ic("fieldContour")}<span>Shape history…</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">Special problemtypes</div>
-        <button type="button" class="file-menu-item" data-action="optimizationProgress" role="menuitem" title="Follow an optimization run: objective and constraints per iteration, read from the optimizer's summary file">${ic("results")}<span>Optimization progress…</span></button>
-        <button type="button" class="file-menu-item" data-action="windTunnel" role="menuitem" title="A few steps from a body surface to a wind-tunnel mesh and a prepared fluid case: tunnel box, refinement, carved body, boundary layer, wake and force coefficients">${ic("fieldQuiver")}<span>Virtual wind tunnel…</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">Data</div>
-        <button type="button" class="file-menu-item" data-action="exportReport" role="menuitem" title="Inspect the latest export's fidelity and provenance">${ic("info")}<span>Export report…</span></button>
-        <button type="button" class="file-menu-item" data-action="dataTable" role="menuitem" title="Browse every node/element value as a table, and export it as CSV or XLSX">${ic("info")}<span>Data table…</span></button>
-        <button type="button" class="file-menu-item" data-action="plots" role="menuitem" title="Build scientific plots from mesh fields, histories, line probes and CSV/TSV tables">${ic("info")}<span>Plot builder…</span></button>
-        <button type="button" class="file-menu-item" data-action="propertiesEditor" role="menuitem" title="Browse and edit the Begin Properties sets: values, assign to a SubModelPart, clone or delete — beams' CROSS_AREA is one of these">${ic("edit")}<span>Properties editor…</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">Mesh</div>
-        <button type="button" class="file-menu-item" data-action="exportSkin" role="menuitem" title="Export the boundary skin of the volume cells as an independent mesh file">${ic("crop")}<span>Export skin…</span></button>
-        <button type="button" class="file-menu-item" data-action="exportPartitions" role="menuitem" title="Split the mesh into N per-part files (with optional ghost layers) and a manifest, for a distributed run — each part keeps the source's ids">${ic("partition")}<span>Export partitions…</span></button>
-        <button type="button" class="file-menu-item" data-action="splitMesh" role="menuitem" title="Write one file per connected body, element type or field value">${ic("crop")}<span>Split mesh…</span></button>
-        <button type="button" class="file-menu-item" data-action="simplify" role="menuitem" title="Write a simplified COPY of a triangle surface (quadric-error edge collapse): survivors keep their ids and boundary/creases are pinned">${ic("remesh")}<span>Simplify surface…</span></button>
-        <button type="button" class="file-menu-item" data-action="tessellateCurved" role="menuitem" title="Write a LINEAR copy of the curved (quadratic) cells, tessellated through their own shape functions; every cell carries SOURCE_ENTITY_ID. The open mesh keeps its curved cells">${ic("quadratic")}<span>Tessellate curved cells…</span></button>
-        <button type="button" class="file-menu-item" data-action="sampleGrid" role="menuitem" title="Write a voxel occupancy or a signed-distance volume of the surface on a regular lattice (.vti keeps the sdf header)">${ic("grid")}<span>Sample to grid…</span></button>
-        <button type="button" class="file-menu-item" data-action="octreeMesh" role="menuitem" title="Write a tetrahedral or hexahedral volume mesh of the inside of the surface, graded on an octree (meshio++ octreeMesh)">${ic("remesh")}<span>Octree volume mesh…</span></button>
-        <button type="button" class="file-menu-item" data-action="kernelOp" role="menuitem" title="Write a new mesh by extruding or revolving the open one, mirroring it, growing boundary layers, tetrahedralizing a skin, deriving an error-based size field or checking conformity (meshio++ 17.23.0)">${ic("remesh")}<span>Sweep, mirror and layers…</span></button>
-        <button type="button" class="file-menu-item" data-action="cadSurface" role="menuitem" title="Triangulate the faces of the open CAD B-rep (.cad.json, STEP/IGES) into one conforming surface mesh, one SubModelPart per CAD face">${ic("remesh")}<span>Mesh CAD faces…</span></button>
-        <button type="button" class="file-menu-item" data-action="generateMesh" role="menuitem" title="Write a procedural mesh from nothing: rectangle, box, disk, sphere, cylinder, annulus, L-shape, plate with a hole, honeycomb or reference cells">${ic("grid")}<span>Generate mesh…</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">View and compare</div>
-        <button type="button" class="file-menu-item" data-action="linkPreviews" role="menuitem" title="Link this preview with another open mesh or run so their camera, field, colour range, clip plane and physical time follow each other">${ic("merge")}<span>Link previews…</span></button>
-        <button type="button" class="file-menu-item" data-action="compareSplit" role="menuitem" title="Show a second mesh file in one split pane next to this one, coloured by the same field where it has it — a read-only reference, never edited">${ic("grid")}<span>Compare in split…</span></button>
-        <button type="button" class="file-menu-item" data-action="lighting" role="menuitem" title="Specular / ambient / diffuse + backface culling">${ic("lighting")}<span>Lighting…</span></button>
-        <button type="button" class="file-menu-item" data-action="bookmarks" role="menuitem" title="Save and restore named camera views">${ic("bookmark")}<span>Camera Bookmarks…</span></button>
+        <details class="tb-fold" data-fold="check">
+          <summary>Check</summary>
+          <button type="button" class="file-menu-item" data-action="meshSize" role="menuitem" title="Mesh size (nodal / element) + box-whisker">${ic("meshSize")}<span>Mesh Size</span></button>
+          <button type="button" class="file-menu-item" data-action="normals" role="menuitem" title="Draw face normals — an inverted element points its arrow against its neighbours">${ic("normals")}<span>Face normals</span></button>
+        </details>
+        <details class="tb-fold" data-fold="data">
+          <summary>Data</summary>
+          <button type="button" class="file-menu-item" data-action="dataTable" role="menuitem" title="Browse every node/element value as a table, and export it as CSV or XLSX">${ic("info")}<span>Data table…</span></button>
+          <button type="button" class="file-menu-item" data-action="plots" role="menuitem" title="Build scientific plots from mesh fields, histories, line probes and CSV/TSV tables">${ic("info")}<span>Plot builder…</span></button>
+          <button type="button" class="file-menu-item" data-action="propertiesEditor" role="menuitem" title="Browse and edit the Begin Properties sets: values, assign to a SubModelPart, clone or delete — beams' CROSS_AREA is one of these">${ic("edit")}<span>Properties editor…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="analysis">
+          <summary>Analysis</summary>
+          <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
+          <button type="button" class="file-menu-item" data-action="integrals" role="menuitem" title="Cell-measure-weighted total and mean of every cell field, per mesh and per region">${ic("average")}<span>Field integrals…</span></button>
+          <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
+          <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
+          <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
+          <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
+          <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
+          <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
+          <button type="button" class="file-menu-item" data-action="shapeHistory" role="menuitem" title="The outline of one SubModelPart, or one isovalue of a nodal field, at several frames of a run, drawn in one view and coloured by time (display only)">${ic("fieldContour")}<span>Shape history…</span></button>
+          <button type="button" class="file-menu-item" data-action="optimizationProgress" role="menuitem" title="Follow an optimization run: objective and constraints per iteration, read from the optimizer's summary file">${ic("results")}<span>Optimization progress…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="derive">
+          <summary>Derive</summary>
+          <button type="button" class="file-menu-item" data-action="generateMesh" role="menuitem" title="Write a procedural mesh from nothing: rectangle, box, disk, sphere, cylinder, annulus, L-shape, plate with a hole, honeycomb or reference cells">${ic("grid")}<span>Generate mesh…</span></button>
+          <button type="button" class="file-menu-item" data-action="simplify" role="menuitem" title="Write a simplified COPY of a triangle surface (quadric-error edge collapse): survivors keep their ids and boundary/creases are pinned">${ic("remesh")}<span>Simplify surface…</span></button>
+          <button type="button" class="file-menu-item" data-action="tessellateCurved" role="menuitem" title="Write a LINEAR copy of the curved (quadratic) cells, tessellated through their own shape functions; every cell carries SOURCE_ENTITY_ID. The open mesh keeps its curved cells">${ic("quadratic")}<span>Tessellate curved cells…</span></button>
+          <button type="button" class="file-menu-item" data-action="sampleGrid" role="menuitem" title="Write a voxel occupancy or a signed-distance volume of the surface on a regular lattice (.vti keeps the sdf header)">${ic("grid")}<span>Sample to grid…</span></button>
+          <button type="button" class="file-menu-item" data-action="octreeMesh" role="menuitem" title="Write a tetrahedral or hexahedral volume mesh of the inside of the surface, graded on an octree (meshio++ octreeMesh)">${ic("remesh")}<span>Octree volume mesh…</span></button>
+          <button type="button" class="file-menu-item" data-action="kernelOp" role="menuitem" title="Write a new mesh by extruding or revolving the open one, mirroring it, growing boundary layers, tetrahedralizing a skin, deriving an error-based size field or checking conformity (meshio++ 17.23.0)">${ic("remesh")}<span>Sweep, mirror and layers…</span></button>
+          <button type="button" class="file-menu-item" data-action="cadSurface" role="menuitem" title="Triangulate the faces of the open CAD B-rep (.cad.json, STEP/IGES) into one conforming surface mesh, one SubModelPart per CAD face">${ic("remesh")}<span>Mesh CAD faces…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="export">
+          <summary>Export</summary>
+          <button type="button" class="file-menu-item" data-action="exportSkin" role="menuitem" title="Export the boundary skin of the volume cells as an independent mesh file">${ic("crop")}<span>Export skin…</span></button>
+          <button type="button" class="file-menu-item" data-action="splitMesh" role="menuitem" title="Write one file per connected body, element type or field value">${ic("crop")}<span>Split mesh…</span></button>
+          <button type="button" class="file-menu-item" data-action="exportPartitions" role="menuitem" title="Split the mesh into N per-part files (with optional ghost layers) and a manifest, for a distributed run — each part keeps the source's ids">${ic("partition")}<span>Export partitions…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="elements">
+          <summary>Elements</summary>
+          <button type="button" class="file-menu-item" data-action="spheres" role="menuitem" title="Render one-node (particle) elements as spheres sized by RADIUS">${ic("spheres")}<span>Spheres…</span></button>
+          <button type="button" class="file-menu-item" data-action="beams" role="menuitem" title="Render line (1D) elements as tubes sized by their CROSS_AREA section">${ic("beam")}<span>Beams…</span></button>
+          <button type="button" class="file-menu-item" data-action="shells" role="menuitem" title="Extrude shell surfaces with THICKNESS into solid slabs, offset by SHELL_OFFSET">${ic("crop")}<span>Shell sections…</span></button>
+          <button type="button" class="file-menu-item" data-action="axes" role="menuitem" title="Draw per-element local axes: beam frames from LOCAL_AXIS_2/ANG_ROT, shell frames from the face geometry">${ic("fieldQuiver")}<span>Local axes…</span></button>
+          <button type="button" class="file-menu-item" data-action="volume" role="menuitem" title="Show a regular lattice (.vti, sampled grids) as a volume, slices or iso surfaces">${ic("fieldContour")}<span>Volume view…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="compare">
+          <summary>Compare</summary>
+          <button type="button" class="file-menu-item" data-action="compareSplit" role="menuitem" title="Show a second mesh file in one split pane next to this one, coloured by the same field where it has it — a read-only reference, never edited">${ic("grid")}<span>Compare in split…</span></button>
+          <button type="button" class="file-menu-item" data-action="linkPreviews" role="menuitem" title="Link this preview with another open mesh or run so their camera, field, colour range, clip plane and physical time follow each other">${ic("merge")}<span>Link previews…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="workflows">
+          <summary>Workflows</summary>
+          <button type="button" class="file-menu-item" data-action="windTunnel" role="menuitem" title="A few steps from a body surface to a wind-tunnel mesh and a prepared fluid case: tunnel box, refinement, carved body, boundary layer, wake and force coefficients">${ic("fieldQuiver")}<span>Virtual wind tunnel…</span></button>
+          <button type="button" class="file-menu-item" data-action="exportReport" role="menuitem" title="Inspect the latest export's fidelity and provenance">${ic("info")}<span>Export report…</span></button>
+        </details>
+        <details class="tb-fold" data-fold="camera">
+          <summary>Camera</summary>
+          <button type="button" class="file-menu-item" data-action="bookmarks" role="menuitem" title="Save and restore named camera views">${ic("bookmark")}<span>Camera Bookmarks…</span></button>
+          <button type="button" class="file-menu-item" data-action="lighting" role="menuitem" title="Specular / ambient / diffuse + backface culling">${ic("lighting")}<span>Lighting…</span></button>
+        </details>
       </div>`;
 
 /**
@@ -284,32 +301,46 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
 export const VIEW_BUTTON_HTML = `<button data-action="viewMenu" class="tb-menu" title="View options" aria-haspopup="true" aria-expanded="false">${glyph("eye")} View ${glyph("chevronDown")}</button>`;
 
 export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
-        <button type="button" class="file-menu-item" data-action="nodeIds" role="menuitemcheckbox" title="Toggle node ids">${ic("nodeIds")}<span>Node IDs</span></button>
-        <button type="button" class="file-menu-item" data-action="elementIds" role="menuitemcheckbox" title="Label every element at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Element IDs</span></button>
-        <button type="button" class="file-menu-item" data-action="conditionIds" role="menuitemcheckbox" title="Label every condition at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Condition IDs</span></button>
-        <button type="button" class="file-menu-item" data-action="grid" role="menuitemcheckbox" title="Toggle background grid">${ic("grid")}<span>Grid</span></button>
-        <button type="button" class="file-menu-item active" data-action="edges" role="menuitemcheckbox" title="Toggle mesh edge lines — off so a transparent mesh reads as surfaces">${ic("wireframe")}<span>Edges</span></button>
-        <button type="button" class="file-menu-item" data-action="lod" role="menuitemcheckbox" title="Draw a decimated surface in place of the full layers — for navigating a big mesh. The mesh itself is untouched; picking is off while it shows">${ic("wireframe")}<span>Level of detail</span></button>
-        <button type="button" class="file-menu-item" data-action="constraintLinks" role="menuitemcheckbox" title="Draw a line from every slave node to its masters for the multi-point constraints (hanging nodes, tied dofs)">${ic("normals")}<span>Constraint links</span></button>
-        <button type="button" class="file-menu-item" data-action="curved" role="menuitemcheckbox" title="Draw quadratic cells with their mid-side nodes (curved edges and faces). Display only: the stored cells and every export are unchanged">${ic("wireframe")}<span>Curved quadratic cells</span></button>
-        <button type="button" class="file-menu-item" data-action="mirror" role="menuitemcheckbox" title="Show the mesh mirrored about its x-minimum plane (symmetry result expansion). Display only: nothing is edited or written; use the command line for other axes">${ic("wireframe")}<span>Mirror view</span></button>
-        ${MIRROR_PLANES.map((p) => `<button type="button" class="file-menu-item" data-action="${p.action}" role="menuitemcheckbox" title="Show the mesh mirrored about the ${p.label.slice(14)} plane of its bounding box. Display only: nothing is edited or written">${ic("wireframe")}<span>${p.label}</span></button>`).join("\n        ")}
-        <button type="button" class="file-menu-item" data-action="revolve" role="menuitemcheckbox" title="Show a 2D axisymmetric result as a solid of revolution about the y axis (36 layers). Display only: nothing is edited or written; use the command line for other axes and sweeps">${ic("wireframe")}<span>Revolve view</span></button>
-        <button type="button" class="file-menu-item" data-action="explode" role="menuitemcheckbox" title="Move each top-level SubModelPart away from the model centre. Display only: nothing is edited or written; use the command line to change the factor or restrict it to one axis">${ic("wireframe")}<span>Explode by SubModelPart</span></button>
-        <button type="button" class="file-menu-item" data-action="sector" role="menuitemcheckbox" title="Repeat a cyclic-symmetry sector six times about the z axis. Display only: nothing is edited or written; use the command line for other axes and counts">${ic("wireframe")}<span>Sector repeat</span></button>
-        <button type="button" class="file-menu-item" data-action="timeExtrude" role="menuitemcheckbox" title="Stack the frames of a 2D result into a 3D block along time (space-time view). Display only: nothing is edited or written; use the command line to change the scale">${ic("wireframe")}<span>Time extrude</span></button>
-        <button type="button" class="file-menu-item" data-action="flatParts" role="menuitemcheckbox" title="List every SubModelPart as one flat row labelled with its full path, instead of the nested tree. View-only: layers, visibility and the mesh are untouched">${ic("tree")}<span>Flat SubModelPart list</span></button>
-        <div class="file-menu-sep"></div>
-        <button type="button" class="file-menu-item active" data-action="layout:1x1" role="menuitemcheckbox" title="One viewport">${ic("grid")}<span>Layout: Single</span></button>
-        <button type="button" class="file-menu-item" data-action="layout:1x2" role="menuitemcheckbox" title="Two viewports side by side, each with its own camera">${ic("grid")}<span>Layout: Side by side</span></button>
-        <button type="button" class="file-menu-item" data-action="layout:2x1" role="menuitemcheckbox" title="Two viewports stacked, each with its own camera">${ic("grid")}<span>Layout: Stacked</span></button>
-        <button type="button" class="file-menu-item" data-action="layout:2x2" role="menuitemcheckbox" title="Four viewports, each with its own camera">${ic("grid")}<span>Layout: Quad</span></button>
-        <div class="file-menu-sep"></div>
-        <div class="file-menu-group-label" role="presentation">View templates</div>
-        <div id="view-template-list"></div>
-        <div class="file-menu-sep"></div>
-        <button type="button" class="file-menu-item" data-action="screenshot" role="menuitem" title="Save the current view as a PNG">${ic("screenshot")}<span>Screenshot…</span></button>
-        <button type="button" class="file-menu-item" data-action="record" role="menuitem" title="Record the view as a video or a PNG sequence — a time-series playthrough, or a camera turntable">${ic("screenshot")}<span>Record…</span></button>
+        <details class="tb-fold" data-fold="display" open>
+          <summary>Display</summary>
+          <button type="button" class="file-menu-item active" data-action="edges" role="menuitemcheckbox" title="Toggle mesh edge lines — off so a transparent mesh reads as surfaces">${ic("wireframe")}<span>Edges</span></button>
+          <button type="button" class="file-menu-item" data-action="grid" role="menuitemcheckbox" title="Toggle background grid">${ic("grid")}<span>Grid</span></button>
+          <button type="button" class="file-menu-item" data-action="nodeIds" role="menuitemcheckbox" title="Toggle node ids">${ic("nodeIds")}<span>Node IDs</span></button>
+          <button type="button" class="file-menu-item" data-action="elementIds" role="menuitemcheckbox" title="Label every element at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Element IDs</span></button>
+          <button type="button" class="file-menu-item" data-action="conditionIds" role="menuitemcheckbox" title="Label every condition at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Condition IDs</span></button>
+          <button type="button" class="file-menu-item" data-action="lod" role="menuitemcheckbox" title="Draw a decimated surface in place of the full layers — for navigating a big mesh. The mesh itself is untouched; picking is off while it shows">${ic("wireframe")}<span>Level of detail</span></button>
+          <button type="button" class="file-menu-item" data-action="curved" role="menuitemcheckbox" title="Draw quadratic cells with their mid-side nodes (curved edges and faces). Display only: the stored cells and every export are unchanged">${ic("wireframe")}<span>Curved quadratic cells</span></button>
+          <button type="button" class="file-menu-item" data-action="constraintLinks" role="menuitemcheckbox" title="Draw a line from every slave node to its masters for the multi-point constraints (hanging nodes, tied dofs)">${ic("normals")}<span>Constraint links</span></button>
+          <button type="button" class="file-menu-item" data-action="explode" role="menuitemcheckbox" title="Move each top-level SubModelPart away from the model centre. Display only: nothing is edited or written; use the command line to change the factor or restrict it to one axis">${ic("wireframe")}<span>Explode by SubModelPart</span></button>
+          <button type="button" class="file-menu-item" data-action="timeExtrude" role="menuitemcheckbox" title="Stack the frames of a 2D result into a 3D block along time (space-time view). Display only: nothing is edited or written; use the command line to change the scale">${ic("wireframe")}<span>Time extrude</span></button>
+          <button type="button" class="file-menu-item" data-action="flatParts" role="menuitemcheckbox" title="List every SubModelPart as one flat row labelled with its full path, instead of the nested tree. View-only: layers, visibility and the mesh are untouched">${ic("tree")}<span>Flat SubModelPart list</span></button>
+        </details>
+        <details class="tb-fold" data-fold="layout">
+          <summary>Layout</summary>
+          <button type="button" class="file-menu-item active" data-action="layout:1x1" role="menuitemcheckbox" title="One viewport">${ic("grid")}<span>Layout: Single</span></button>
+          <button type="button" class="file-menu-item" data-action="layout:1x2" role="menuitemcheckbox" title="Two viewports side by side, each with its own camera">${ic("grid")}<span>Layout: Side by side</span></button>
+          <button type="button" class="file-menu-item" data-action="layout:2x1" role="menuitemcheckbox" title="Two viewports stacked, each with its own camera">${ic("grid")}<span>Layout: Stacked</span></button>
+          <button type="button" class="file-menu-item" data-action="layout:2x2" role="menuitemcheckbox" title="Four viewports, each with its own camera">${ic("grid")}<span>Layout: Quad</span></button>
+        </details>
+        <details class="tb-fold" data-fold="symmetry">
+          <summary>Symmetry</summary>
+          <details class="tb-fold" data-fold="mirror">
+            <summary>Mirror</summary>
+            <button type="button" class="file-menu-item" data-action="mirror" role="menuitemcheckbox" title="Show the mesh mirrored about its x-minimum plane (symmetry result expansion). Display only: nothing is edited or written; use the command line for other axes">${ic("wireframe")}<span>Mirror view</span></button>
+            ${MIRROR_PLANES.map((p) => `<button type="button" class="file-menu-item" data-action="${p.action}" role="menuitemcheckbox" title="Show the mesh mirrored about the ${p.label.slice(14)} plane of its bounding box. Display only: nothing is edited or written">${ic("wireframe")}<span>${p.label}</span></button>`).join("\n        ")}
+          </details>
+          <button type="button" class="file-menu-item" data-action="revolve" role="menuitemcheckbox" title="Show a 2D axisymmetric result as a solid of revolution about the y axis (36 layers). Display only: nothing is edited or written; use the command line for other axes and sweeps">${ic("wireframe")}<span>Revolve view</span></button>
+          <button type="button" class="file-menu-item" data-action="sector" role="menuitemcheckbox" title="Repeat a cyclic-symmetry sector six times about the z axis. Display only: nothing is edited or written; use the command line for other axes and counts">${ic("wireframe")}<span>Sector repeat</span></button>
+        </details>
+        <details class="tb-fold" id="view-templates" data-fold="templates">
+          <summary>View templates</summary>
+          <div id="view-template-list"></div>
+        </details>
+        <details class="tb-fold" data-fold="capture">
+          <summary>Capture</summary>
+          <button type="button" class="file-menu-item" data-action="screenshot" role="menuitem" title="Save the current view as a PNG">${ic("screenshot")}<span>Screenshot…</span></button>
+          <button type="button" class="file-menu-item" data-action="record" role="menuitem" title="Record the view as a video or a PNG sequence — a time-series playthrough, or a camera turntable">${ic("screenshot")}<span>Record…</span></button>
+        </details>
         <button type="button" class="file-menu-item" data-action="commandLine" role="menuitem" title="Focus the command line — type any operation or action (press / from the viewport)">${ic("edit")}<span>Command line</span></button>
       </div>`;
 
@@ -1660,6 +1691,8 @@ export interface PreviewHtmlOptions {
   mdpaCoreBaseUri?: string;
   /** Show the ribbon (`kratos.preview.ribbon`). Absent/false = off: no attribute. */
   ribbon?: boolean;
+  /** `kratos.preview.ribbonCommands`: "full" puts every command on the bar. Absent = essential. */
+  ribbonCommands?: "essential" | "full";
   /** Why the host already fell back to vtk.js (a fallback reason id), shown by the webview. */
   rendererFallback?: string;
 }
@@ -1719,7 +1752,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
     (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
     (o.rendererFallback ? ` data-renderer-fallback="${o.rendererFallback}"` : "");
   const coreAttr = o.mdpaCoreBaseUri ? ` data-mdpa-core-base="${o.mdpaCoreBaseUri}"` : "";
-  const ribbonAttr = o.ribbon ? ` data-ribbon="1"` : "";
+  const ribbonAttr = o.ribbon ? ` data-ribbon="1"${o.ribbonCommands === "full" ? ` data-ribbon-commands="full"` : ""}` : "";
   const emptyHint = o.startEmpty ? EMPTY_HINT_HTML : "";
 
   const localeAttr = o.locale && o.locale.toLowerCase() !== "en" ? ` data-locale="${o.locale.replace(/[^A-Za-z0-9_-]/g, "")}"` : "";

@@ -1188,6 +1188,20 @@
           "scope": "window",
           "markdownDescription": "%config.kratos.preview.ribbon.markdownDescription%"
         },
+        "kratos.preview.ribbonCommands": {
+          "type": "string",
+          "enum": [
+            "essential",
+            "full"
+          ],
+          "enumDescriptions": [
+            "%config.kratos.preview.ribbonCommands.essential%",
+            "%config.kratos.preview.ribbonCommands.full%"
+          ],
+          "default": "essential",
+          "scope": "window",
+          "markdownDescription": "%config.kratos.preview.ribbonCommands.markdownDescription%"
+        },
         "kratos.run.launchMode": {
           "type": "string",
           "enum": [

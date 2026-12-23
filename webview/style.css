@@ -14,6 +14,41 @@ body {
   background: var(--vscode-editor-background);
 }
 
+/* Default look for every control. All of it sits in `:where()`, so it has NO
+   specificity: any class or id rule below still wins. It exists because a
+   control nobody styled used to fall back to the browser's own white/grey box,
+   which stands out in a dark theme (the Analysis tools panel did, among others).
+   Pinned by scripts/screenshots/check-ribbon.mjs. */
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--ui-fs-label);
+  color: var(--vscode-input-foreground, var(--vscode-foreground, #ccc));
+  background-color: var(--vscode-input-background, #1e1e1e);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+  border-radius: var(--ui-r-xs);
+  padding: 2px 4px;
+}
+:where(select) {
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground, #ccc));
+  background-color: var(--vscode-dropdown-background, var(--vscode-input-background, #1e1e1e));
+  border-color: var(--vscode-dropdown-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+}
+:where(button) {
+  color: var(--vscode-foreground, #ccc);
+  background-color: transparent;
+  border-color: var(--vscode-button-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+  padding: 3px 8px;
+  cursor: pointer;
+}
+:where(button:hover:not(:disabled)) {
+  background-color: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+:where(button:disabled, select:disabled, input:disabled, textarea:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
 #app {
   display: flex;
   flex-direction: column;
@@ -1393,6 +1428,13 @@ body {
 .toolbar-icon svg {
   width: 1em;
   height: 1em;
+}
+/* Icon lines keep one width on screen. The drawings have very different
+   viewBoxes, so a stroke scaled with its icon came out anywhere from a 0.15px
+   hairline to a bold line, side by side in the same bar. */
+:where(.toolbar-icon, .ribbon-icon) svg :where([stroke]) {
+  stroke-width: 1.2px;
+  vector-effect: non-scaling-stroke;
 }
 
 /* A plain toggle that is ON (Pan, Quality, Field, Find, Inspect) is a filled
@@ -5184,12 +5226,167 @@ body.ribbon-collapsed #ribbon-body { display: none; }
   padding-right: var(--ui-s-2);
   border-right: 1px solid var(--ds-header-border);
 }
-.ribbon-group-items { display: flex; gap: 2px; flex: 1 1 auto; }
-.ribbon-group-label {
-  text-align: center;
+.ribbon-group-items { display: flex; gap: 2px; flex: 1 1 auto; justify-content: center; }
+.ribbon-group-title {
+  align-self: center;
   color: var(--vscode-descriptionForeground);
-  padding: 2px 0;
+  font: inherit;
+  line-height: 14px;
+  padding: 0 4px;
 }
+/* A section with more commands than the bar shows: its name opens the list. */
+#ribbon .ribbon-section {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  padding: 0 4px;
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  border-radius: var(--ui-r-xs);
+  cursor: pointer;
+}
+#ribbon .ribbon-section svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+#ribbon .ribbon-section:hover,
+#ribbon .ribbon-section[aria-expanded="true"] {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+/* Fixed, placed by ribbonTools.ts: the strip clips what overflows it. */
+#ribbon .ribbon-section-menu {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  min-width: 210px;
+  max-width: calc(100vw - 8px);
+  overflow-y: auto;
+  padding: 4px;
+  color: var(--ds-menu-fg);
+  background: var(--ds-menu-bg);
+  border: 1px solid var(--ds-menu-border);
+  border-radius: var(--ui-r-md);
+  box-shadow: var(--ui-elev-2);
+}
+#ribbon .ribbon-section-menu.hidden {
+  display: none;
+}
+#ribbon .ribbon-section-head {
+  padding: 6px 8px 2px;
+  font-size: var(--ui-fs-sm);
+  color: var(--vscode-descriptionForeground);
+}
+#ribbon .ribbon-section-row {
+  display: flex;
+  align-items: stretch;
+}
+#ribbon .ribbon-section-item,
+#ribbon .ribbon-pin {
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: var(--ui-r-xs);
+  text-align: left;
+  cursor: pointer;
+}
+#ribbon .ribbon-section-item {
+  flex: 1 1 auto;
+}
+#ribbon .ribbon-section-item .ribbon-icon {
+  width: 18px;
+  height: 18px;
+}
+#ribbon .ribbon-section-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#ribbon .ribbon-section-item.active {
+  font-weight: 600;
+}
+#ribbon .ribbon-section-item:hover:not(:disabled),
+#ribbon .ribbon-section-item:focus-visible,
+#ribbon .ribbon-pin:hover,
+#ribbon .ribbon-pin:focus-visible {
+  background: var(--ds-menu-sel-bg);
+  color: var(--ds-menu-sel-fg);
+}
+.ribbon-pin svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.ribbon-pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+#ribbon .ribbon-pin[aria-pressed="false"] {
+  opacity: 0.55;
+}
+#ribbon .ribbon-adopted:empty {
+  display: none;
+}
+#ribbon .ribbon-section-row + .ribbon-section-row {
+  margin-top: 1px;
+}
+#ribbon .ribbon-adopted {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ds-menu-border);
+}
+#ribbon .ribbon-adopted button {
+  width: 100%;
+}
+/* Folding groups in a long menu (menuFolds.ts). */
+.tb-fold > summary {
+  padding: 5px 8px;
+  border-radius: var(--ui-r-xs);
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  user-select: none;
+}
+.tb-fold > summary:hover,
+.tb-fold > summary:focus-visible {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-foreground);
+}
+.tb-fold + .tb-fold {
+  border-top: 1px solid var(--ds-menu-border);
+}
+
+/* Above the floating panels while a list is open (they stack at 30). */
+#ribbon:has(.ribbon-section-menu:not(.hidden)) { z-index: 40; }
+#ribbon .ribbon-section-item .toolbar-icon svg { width: 18px; height: 18px; }
+#ribbon .ribbon-adopted .file-menu-item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: var(--ui-r-xs);
+  cursor: pointer;
+}
+#ribbon .ribbon-adopted .file-menu-item:is(:hover, :focus-visible) { background: var(--ds-menu-sel-bg); color: var(--ds-menu-sel-fg); }
+#ribbon .ribbon-adopted .file-menu-group-label { padding: 2px 8px; color: var(--vscode-descriptionForeground); }
+.tb-fold .tb-fold { margin-left: var(--ui-s-4); }
+/* The open ribbon lists everything the toolbar and its menus do. */
+body.ribbon-replaces-toolbar #toolbar { display: none; }
 .ribbon-btn {
   display: inline-flex;
   flex-direction: column;
@@ -5213,8 +5410,10 @@ body.ribbon-collapsed #ribbon-body { display: none; }
   border-radius: var(--ui-r-sm);
 }
 body.ribbon-compact .ribbon-btn { min-width: 0; }
+body.ribbon-compact .ribbon-group { flex-direction: row; }
 body.ribbon-compact .ribbon-btn-label,
-body.ribbon-compact .ribbon-group-label { display: none; }
+body.ribbon-compact .ribbon-group-title:not(.ribbon-section),
+body.ribbon-compact .ribbon-section span { display: none; }
 
 #label-bar {
   display: none;
@@ -5438,6 +5637,9 @@ body.vscode-high-contrast-light .meshsize-mode-btn.active {
 }
 .ribbon-settings input { background: var(--vscode-input-background); color: var(--vscode-input-foreground); cursor: text; min-width: 0; }
 .ribbon-settings input, .ribbon-results button:first-child { flex: 1; text-align: left; }
+.ribbon-settings .ribbon-bar-choice { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--ds-menu-border); }
+.ribbon-settings .ribbon-bar-choice button { flex: 1; text-align: center; }
+.ribbon-settings .ribbon-bar-choice button[aria-pressed=true] { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
 .ribbon-results small { color: var(--vscode-descriptionForeground); }
 .ribbon-settings button:hover { background: var(--vscode-list-hoverBackground); }
 .ribbon-settings button[aria-pressed=true] { color: var(--vscode-textLink-foreground); }
@@ -5476,9 +5678,11 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
 .layer-actions button[hidden] { display: none; }
 @media (max-width: 1180px) {
   #ribbon-body { flex-wrap: wrap; }
+  #ribbon-body .ribbon-group-items { flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
   #ribbon-body .ribbon-btn { min-width: 28px; padding-inline: 4px; }
   #ribbon-body .ribbon-btn-label { display: none; }
-  #ribbon-body .ribbon-group-items { flex-wrap: wrap; }
 }
 
 /* No scrollbars in the sidebar: content still scrolls with the wheel, touch and keyboard. */

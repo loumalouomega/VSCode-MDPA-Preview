@@ -43,6 +43,13 @@ const OUT_DIR = process.env.HARNESS_OUT
   : path.join(ROOT, "out", "screenshot-harness");
 const MEDIA_REL = path.relative(OUT_DIR, path.join(ROOT, "media")).split(path.sep).join("/");
 
+// The View and Advanced menus fold their groups. The scripts here click entries
+// directly, so a harness page starts with every group open; HARNESS_FOLDED=1
+// keeps the shipped starting point (check-ribbon.mjs, doc screenshots of a menu).
+const { VIEW_MENU_HTML, ADVANCED_MENU_HTML } = require(path.join(ROOT, "out", "webviewChrome.js"));
+const allOpen = (html) => JSON.stringify(Object.fromEntries([...html.matchAll(/data-fold="([^"]+)"/g)].map((m) => [m[1], true])));
+const OPEN_FOLDS = `try{localStorage.setItem("viewer.menu.mesh.view",${JSON.stringify(allOpen(VIEW_MENU_HTML))});localStorage.setItem("viewer.menu.mesh.advanced",${JSON.stringify(allOpen(ADVANCED_MENU_HTML))})}catch{}`;
+
 const { parseMdpaFile } = require(path.join(ROOT, "out", "parser", "mdpaParser"));
 const { parseMeshFile } = require(path.join(ROOT, "out", "parser", "meshFileParser"));
 const { setElementRadius } = require(path.join(ROOT, "out", "parser", "setElementRadius"));
@@ -469,7 +476,8 @@ async function main() {
   const bodyAttrs =
     (renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${MEDIA_REL}/vtk-wasm"` : "") +
     (process.env.HARNESS_CORE === "1" ? ` data-mdpa-core-base="${MEDIA_REL}/mdpa-core"` : "") +
-    (process.env.HARNESS_RIBBON === "1" ? ` data-ribbon="1"` : "");
+    (process.env.HARNESS_RIBBON === "1" ? ` data-ribbon="1"` : "") +
+    (process.env.HARNESS_RIBBON_COMMANDS === "full" ? ` data-ribbon-commands="full"` : "");
   // The page shape lives in src/parser/headlessRender.ts (shared with MCP
   // `view_render`) — this script only assembles this scene's messages.
   const html = renderPageHtml({
@@ -484,7 +492,9 @@ async function main() {
       ? (body) => localizeHtml(body, pickCatalogue(process.env.HARNESS_LOCALE))
       : undefined,
   });
-  fs.writeFileSync(path.join(OUT_DIR, "index.html"), html);
+  // Before the viewer's own script, which reads the remembered groups as it loads.
+  const openFolds = process.env.HARNESS_FOLDED === "1" ? "" : `<script${nonceAttr}>${OPEN_FOLDS}</script>`;
+  fs.writeFileSync(path.join(OUT_DIR, "index.html"), html.replace("</head>", `${openFolds}</head>`));
   console.log(`Harness written to ${OUT_DIR}`);
 }
 

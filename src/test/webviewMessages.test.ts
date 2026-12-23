@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { buildPreviewHtml, TOOLBAR_HTML, VIEW_MENU_HTML } from "../webviewChrome";
 import { catalogueFor, localizeHtml, pickCatalogue, pseudoLocalize, shippedLocales } from "../parser/i18n/messages";
+import { ribbonText } from "../parser/ribbonSpec";
 
 const base = {
   scriptUri: "s.js", designSystemUri: "d.css", styleUri: "c.css", cspSource: "x", nonce: "n",
@@ -20,8 +21,10 @@ test("a shipped catalogue only names strings that exist in the chrome, and falls
   const english = buildPreviewHtml(base);
   const dir = path.join(__dirname, "..", "..", "webview");
   const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(["monitorSave.ts", "opHistory.ts", "opApply.ts", "runTreeView.ts", "ptController.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "runManager.ts", "sequenceExport.ts", "previewSession.ts", "resultExportHost.ts", "whatsNew.ts", "meshDocument.ts", "materialsPreview.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "optimizationCadCommand.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
+  const ribbon = new Set(ribbonText());
   for (const loc of shippedLocales()) {
     for (const key of Object.keys(catalogueFor(loc)!)) {
+      if (ribbon.has(key)) continue;
       const inChrome = localizeHtml(english, { catalogue: { [key]: "\u0001" }, pseudo: false }).includes("\u0001");
       assert.ok(inChrome || (runtimeSrc.includes(`t(${JSON.stringify(key)}`) || runtimeSrc.includes(`tr(${JSON.stringify(key)}`)), `${loc}: "${key}" unused`);
     }

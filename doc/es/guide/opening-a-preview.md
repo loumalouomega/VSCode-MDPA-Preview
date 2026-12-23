@@ -43,7 +43,7 @@ Arrastre el divisor entre la barra lateral y la vista 3D para **redimensionar** 
 
 ### La barra de herramientas (arriba)
 
-La barra de herramientas ocupa la parte superior de la ventana gráfica (visible en la captura anterior). Contiene seis botones de acción más dos menús:
+La barra de herramientas ocupa la parte superior de la ventana gráfica (visible en la captura anterior). Mientras se muestra la [cinta](./ribbon), desaparece. Contiene los botones habituales más dos menús:
 
 | Botón | Qué hace |
 |---|---|
@@ -56,7 +56,9 @@ La barra de herramientas ocupa la parte superior de la ventana gráfica (visible
 | **View ▾** | Alternadores de visualización, diseño de vista dividida y captura (tabla abajo). |
 | **Advanced ▾** | Paneles de análisis y utilidades de malla (tabla abajo). |
 
-El menú **View ▾**:
+Ambos menús tienen grupos que se pliegan. Pulse el nombre de un grupo para abrirlo o cerrarlo; el visor recuerda cuáles dejó abiertos.
+
+El menú **View ▾**, en los grupos **Visualización**, **Disposición**, **Simetría**, **Plantillas de vista** y **Captura**:
 
 | Elemento | Qué hace |
 |---|---|
@@ -69,7 +71,7 @@ El menú **View ▾**:
 | **Screenshot…** | Guarda la ventana gráfica actual como PNG (véase [Screenshot export](/guide/navigation#screenshot-export) (en inglés)). |
 | **Record…** | Captura, revisa y exporta GIF, video WebM o secuencias PNG (véase [Video recording](/guide/video-recording) (en inglés)). |
 
-El menú **Advanced ▾** (todas entradas de un solo uso):
+Las entradas más usadas del menú **Advanced ▾**, en los grupos **Comprobar**, **Datos**, **Análisis**, **Derivar**, **Exportar**, **Elementos**, **Comparar**, **Flujos de trabajo** y **Cámara**:
 
 | Elemento | Qué hace |
 |---|---|

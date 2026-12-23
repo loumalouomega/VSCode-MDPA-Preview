@@ -299,6 +299,7 @@ const SHOTS = [
     async setup() {
       await this.threeQuarter();
       await this.click('#toolbar button[data-action="advanced"]');
+      await this.click('#advanced-popup .tb-fold[data-fold="check"] > summary');
       await this.click('#advanced-popup [data-action="normals"]');
       // No panel: the item draws the arrow field straight into the scene.
       await this.settle(4000);
