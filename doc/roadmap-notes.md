@@ -241,6 +241,59 @@ Two of FreeCAD's quoted reference values were recomputed by hand and agree: the 
 
 **Considered and not adopted:** solar heat load from place, date and orientation. It belongs to building physics, which is outside this extension's scope.
 
+## SALOME review — 2026-12-23
+
+Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh preparation, adaptation, field transfer and result display, against this repository at 6.10.0. Revisions: SMESH `0caf79e`, HOMARD `2b39b5e`, MEDCoupling `96f14e8`, PARAVIS `c803a74` with its common add-ons `4a6490e`, EFICAS `3fef964`, and [KratosSalomePlugin](https://github.com/KratosMultiphysics/KratosSalomePlugin) `dce3119` (2021). This was source and documentation reading, plus keyword searches here to see what already ships. **SALOME and Kratos were not run, and no probe was run.** SALOME is LGPL-2.1-or-later and KratosSalomePlugin is BSD-3-Clause; ideas, file formats and reference values transfer, code does not.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| SMESH `src/Tools/blocFissure` (limits in `doc/principles.rst`) and `src/Tools/ZCracksPlug` | Mesh: items 136 and 137. KKSS: a cracked-component study. |
+| SMESH `double_nodes_page.rst`: joint elements, "On all boundaries" | Mesh: item 138. |
+| MEDCoupling `NatureOfField.dox`: intensive and extensive fields, conservation or maximum principle | Mesh: item 139. |
+| HOMARD `gui_create_hypothese.rst`: percentage, relative, mean + n·σ and jump criteria | Mesh: item 140. |
+| HOMARD `intro.rst`: unrefinement of earlier splits, never beyond the initial mesh | Mesh: item 141. |
+| SMESH `over_constrained_volumes.rst`, `double_elements_control.rst`, `bare_border_volumes.rst` | Mesh: item 142. |
+| EFICAS: parameter files checked against a catalogue | Mesh: item 143. |
+| HOMARD `intro.rst`: conforming hexahedral refinement with pyramids and tetrahedra | Mesh: item 144. |
+| KratosSalomePlugin `tui_examples/README.md`: `balls_barrier` and `rock_cablenet`, both placeholders | Mesh: item 145. |
+| KratosSalomePlugin `tui_examples/mok_fsi` | Already a KKSS tutorial. |
+
+**Already covered here:** conservative transfer, filling a volume with particles (`particleSeed`; SMESH's `padder`), animation of complex results, principal-direction glyphs, section resultants, flow through a section, Selafin and MED files, dual meshes (`tetToPoly`), cutting by a plane, one-pair interface splitting, and rule-defined groups.
+
+**Limits found during review:** the value 86.29 in item 139 was computed by hand from the overlaps and field values in MEDCoupling's documentation. What `conservativeInterpolate` does in partly covered cells was not measured. Items 136, 137, 141, 143, 144 and 145 start with a probe, and their effort is for the probe-passed path only.
+
+**Considered and not adopted:** body-fitted Cartesian meshing with cut polyhedra (polyhedra are only a display and conversion result here), Voronoi cells around Gauss points and unrolled surfaces as separate views (item 134 plans the unrolled cylinder), mesh pattern mapping, and the add-ons tied to EDF's own hydraulic and dam formats.
+
+**Not available to read:** the HYDRO, FIELDS, PERSALYS, HOMARD plugin, generic solver and CGNS plugin repositories did not answer publicly.
+
+**Second pass (2026-12-23).** The parts skimmed the first time: the remaining SMESH operations, HOMARD boundaries, the rest of MEDCoupling, and the individual PARAVIS add-ons, at the same revisions. Each idea was checked against this repository's code before it was listed. Again nothing was run.
+
+| Evidence | Opportunity and owner |
+| --- | --- |
+| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: item 146. |
+| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: item 147. |
+| PARAVIS add-ons `DepthVsTime` and `SpatialPfl` | Mesh: item 148, reduced to the map, because `mesh_probe` with `allSteps` already samples the line. |
+| SMESH `sewing_meshes.rst` | Mesh: item 149. |
+
+**Also already covered:** vector and tensor components in cylindrical axes (`transformField`), strain-gauge values, recognising planes, cylinders and other primitives in a mesh, face groups split at sharp edges, repair of edges shared by more than two faces, and envelopes over load cases.
+
+**Also set aside:** all-quadrilateral meshing along a channel's centre line, magnetic flux and rotating-machine filters, and sediment filters tied to hydraulic studies.
+
+The percentages in items 146 and 147 are hand calculations for regular polygons and parabolic arcs, not measurements.
+
+## Own ideas — 2026-12-23
+
+Items 150–153 came from reading the shipped tools at 6.10.0 together with KKSS and CAD-Preview, not from another program. Nothing was solved, rendered or timed.
+
+| What the code shows | Item |
+| --- | --- |
+| KKSS `restraintAudit.ts` returns each surviving motion as a translation and a rotation; its pre-solve check prints only the direction names. `modeAnimationPanel.ts` plays any nodal vector field. | 150 |
+| `mesh_critical_points` returns unranked local extrema of one mesh. `stressError` can flag a possible corner singularity from the error share of a cell, on one mesh. | 151 |
+| `combinePanel.ts` takes each factor in a number box and evaluates on request. | 152 |
+| `principalGlyphSet` draws one bar per direction. `streamlines.ts` follows a nodal vector field with a definite direction. | 153 |
+
+The ten frames a second in item 152 is a target, not a measurement. In item 151, the L-bracket expectation rests on KKSS's recorded adaptive case, where the peak stress grew 2.4 times under refinement.
+
 ## End-to-end memory in the packaged host — 2026-12-22
 
 `scripts/vscode-host/memory.mjs` (`HOST_CYCLES=4`) on the v6.9.0 development tree, code-server 4.151.0 (Code 1.151.0), Chromium with SwiftShader, 4 vCPU and 15 GiB, Linux. The mesh is a structured block of 1,000,000 hexahedra (1,030,301 nodes), as `.mdpa` (80 MB) and Gmsh 2.2 `.msh` (86 MB). Figures are resident MB from `/proc`, sampled every 100 ms (shorter spikes can be missed; shared pages count once per process), as the range over four open/close cycles in one host. These are not desktop VS Code or Remote-SSH budgets.
