@@ -70,6 +70,16 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
+| 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
+| 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
+| 138 | 2 | Interface elements between many parts at once | M | Ready |
+| 139 | 2 | Choose what a field transfer preserves | S–M | Ready |
+| 140 | 2 | More ways to choose which cells to refine | S | Ready |
+| 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
+| 142 | 2 | Checks for over-constrained, duplicate and unskinned elements | S–M | Ready |
+| 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
+| 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
+| 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -342,6 +352,146 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - If it passes, offer it as a one-way coupled study, with a second pass when conductivity depends on temperature.
 
 **Done when:** the total heat equals voltage times current within 1%, and FreeCAD's wire case is reproduced after its value has been checked by hand. Induced and alternating currents are refused as out of scope.
+
+Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probes for 143, 136 and 144, because each decides whether a larger piece of work follows.
+
+### 136. Insert a crack into an existing mesh — L
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new derivation in `mesh_derive`.
+
+**Why:** Judging whether a defect in a part is acceptable means solving the part with a crack in it. Building that geometry by hand is slow, and nothing here can cut a crack into a finished mesh. SALOME's `blocFissure` does: it takes out the region around the crack, builds rings of hexahedra and prisms along the front, doubles the nodes on the crack faces, and fills the rest.
+
+**What remains:**
+
+- **Probe:** on a tetrahedral block, insert a flat elliptical crack in two steps. Cut with a level set, as **Level-set split (MMG)** already does, then double the nodes on the part of the cut inside the ellipse. Check that the front stays joined and the two faces separate.
+- If it passes, offer ellipse, straight-front and rectangle shapes placed by point and normal, with the element size at the front and a radius of influence.
+- Write the two crack faces and the front as SubModelParts, and keep the part's existing SubModelParts.
+
+**Done when:** the new mesh passes the conformity check, its volume is unchanged, and no node on the front is doubled while every other crack node is. Existing SubModelParts keep their area or volume. A crack that misses the part, or whose front leaves it in more places than the shape allows, is refused.
+
+**Limit to state in the panel:** a tetrahedral front is easier to insert but less accurate than `blocFissure`'s rings. That tool accepts only a linear hexahedral region and loses the groups it crosses, so neither approach is better everywhere.
+
+### 137. Stress intensity along a crack front — M–L
+
+**State:** Needs probe · **Depends on:** item 136 · **MCP:** a read-only analysis tool returning values along the front.
+
+**Why:** A cracked mesh is useful only if the result can be compared with the material's toughness. KKSS can convert a J value into a stress intensity factor, but nothing computes J from a solved case.
+
+**What remains:**
+
+- **Probe:** compute the energy release rate from a solved linear-elastic case with a domain integral around the front, and compare it with the relative opening of the crack faces.
+- If it passes, plot K along the front with both estimates, and mark points too close to the surface to trust.
+
+**Done when:** a small circular crack in a large block under tension gives K = 2σ√(a/π) within 5%, and the value stops changing as the integration radius grows. Plastic or large-deformation results are refused rather than given a linear-elastic number.
+
+### 138. Interface elements between many parts at once — M
+
+**State:** Ready · **Depends on:** — · **MCP:** extends the existing `splitInterface` derivation.
+
+**Why:** Layered, bonded or grained materials need interface elements on every shared boundary. `splitInterface` handles one pair of SubModelParts, and its result does not keep node or element IDs, so pairs cannot be chained safely. SMESH creates joint elements for a whole list of groups, with an option for all boundaries.
+
+**What remains:**
+
+- Accept a list of volume or surface SubModelParts, or all of them, and split every shared boundary in one pass.
+- Give nodes where three or more parts meet one copy per part.
+- Name each interface after its two parts, and keep original IDs for everything not duplicated.
+
+**Done when:** a cube of eight parts has eight nodes at its centre, and every interface has the area of the face it replaces. Pulling two parts apart leaves the others joined. Parts that overlap or do not share faces are named and refused.
+
+### 139. Choose what a field transfer preserves — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** new option and report on `transferField`.
+
+**Why:** **Transfer fields** keeps the total, which is right for mass or heat and can be wrong for temperature where the two meshes only partly overlap. MEDCoupling makes the user state what kind of quantity a field is, because no formula keeps both the total and the range of values there. Cells with no source currently receive 0, with no count of how many.
+
+**What remains:**
+
+- Ask whether to keep the total or keep the range. Suggest range for temperature and pressure, and total for sources, and never decide by name alone.
+- Report how much of each mesh is covered, the total before and after, and the minimum and maximum before and after.
+- Leave uncovered cells as gaps, as **Compare with another mesh** already does, unless the user gives a fill value.
+
+**Done when:** a uniform field stays uniform on a partly overlapping mesh in range mode, and the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 86.29 in range mode. The first check records what the kernel does today in partly covered cells.
+
+### 140. More ways to choose which cells to refine — S
+
+**State:** Ready · **Depends on:** — · **MCP:** new selectors on the existing `refine` operation.
+
+**Why:** Refining by a field needs an absolute threshold, which has to be guessed again for every result. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
+
+**What remains:**
+
+- Add the four criteria to the field selector, with a live count of the cells each would mark.
+- Add a minimum element size and a maximum level, below or beyond which a cell is left alone.
+- Refuse the statistics on fields with gaps unless the gaps are explicitly skipped.
+
+**Done when:** each criterion marks exactly the expected cells on a field with known statistics, equal values at the cut-off are treated the same way every time, and a constant field marks nothing under the jump criterion.
+
+### 141. Undo refinement where it is no longer needed — L
+
+**State:** Needs probe · **Depends on:** item 140 for the criteria · **MCP:** a new operation beside `refine`.
+
+**Why:** In a transient run the region of interest moves, and a mesh that is only ever refined keeps growing. MMG can coarsen, but it moves nodes and replaces elements, so fields have to be interpolated each time. HOMARD goes back over its own earlier splits, so a cell returns to exactly what it was. It never coarsens beyond the starting mesh.
+
+**What remains:**
+
+- **Probe:** record parent and child cells during a refine, then restore a marked region and check that the result is conforming and that unmarked cells are untouched.
+- If it passes, keep that record in a sidecar and offer refine and coarsen as one step with two thresholds.
+
+**Done when:** refining and then coarsening everything returns the original mesh, IDs included. A hot spot moving across a plate keeps the element count steady over ten steps. If the record is missing or no longer matches the mesh, the operation is refused with the reason.
+
+### 142. Checks for over-constrained, duplicate and unskinned elements — S–M
+
+**State:** Ready · **Depends on:** — · **MCP:** new sections in the `mesh_quality` report.
+
+**Why:** The quality panel measures shape, and `mesh_info` lists isolated nodes, but three common faults pass unnoticed. SMESH has a check for each: elements whose nodes are all on the boundary, which can lock when that boundary is fixed; two elements on the same nodes; and volumes at the surface with no boundary face to carry a load or support.
+
+**What remains:**
+
+- Add the three checks, each with a count, a highlight and a **save as selection** action.
+- For the first, use the case's own supports when there is one, and call it a risk otherwise. SMESH's documentation notes that it matters only when all of those boundaries have fixed values.
+- Compare nodes regardless of their order, so a reversed copy of an element is also found.
+
+**Done when:** a mesh with one planted fault of each kind reports exactly those three. Conditions lying on element faces are not reported as duplicates, and neither are the paired faces of an interface element.
+
+### 143. Check settings against Kratos's own defaults — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** new findings in `case_validate`.
+
+**Why:** A misspelt or outdated setting is found only when Kratos stops at start-up. Preflight checks the case, but not every name and type in `ProjectParameters.json`, and **Additional solver settings** accepts any JSON. SALOME's EFICAS shows the value of checking a parameter file against a catalogue while it is edited. Kratos already holds that catalogue: its solvers and processes publish default parameters.
+
+**What remains:**
+
+- **Probe:** in the user's configured Python, read the defaults of the solver and processes used by each built-in case type. Count how many can be read without building a model.
+- If most can, cache them per Kratos version and report unknown names, wrong types and settings that differ from the default.
+- Show the closest known name beside an unknown one.
+
+**Done when:** a misspelt setting in each built-in case type is reported before the run with its full path, and none of the shipped example cases produces a false error. When Kratos is not installed, or a class publishes no defaults, the report says **not checked**.
+
+### 144. Refine part of a hexahedral mesh — L
+
+**State:** Needs probe · **Depends on:** item 140 for the criteria · **MCP:** widens the existing `refine` operation.
+
+**Why:** Refining a selected region works on triangles and tetrahedra only. Hexahedral meshes are refused, and the advice is to turn them into tetrahedra first, which gives up the reason for using hexahedra. HOMARD splits the marked hexahedra into eight and joins them to their neighbours with pyramids and tetrahedra. For a neighbour with one split face it uses four tetrahedra and five pyramids.
+
+**What remains:**
+
+- **Probe:** refine one corner cell of a 4 × 4 × 4 block, build the transition cells, and check conformity, volume and quality. Then confirm which Kratos elements accept the pyramids.
+- If it passes, support hexahedra and quadrilaterals, and replace transition cells with a full split when the next refinement reaches them.
+
+**Done when:** the volume is unchanged, no hanging node remains, and quality does not fall over five refinements at the same corner. A case type without a pyramid element refuses the mesh and names the element it lacks.
+
+### 145. Particles hitting a flexible structure — L
+
+**State:** Needs probe · **Depends on:** — · **MCP:** a new coupled case type in the existing problemtype tools.
+
+**Why:** Rockfall nets, barriers and hoppers need particles and a deforming structure in one case. Particle cases here have rigid walls, and none of the coupled case types includes particles. KratosSalomePlugin lists two such examples, balls against a barrier and a rock falling into a cable net, but in the revision read both are empty placeholders.
+
+**What remains:**
+
+- **Probe:** find which released Kratos packages provide this coupling, and run the smallest case: one ball dropped on a clamped plate.
+- If it passes, offer the coupled case with a particle part, a structural part and the contact surface between them.
+
+**Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
 
 ## Tier 4 — Long-term platform bets
 
