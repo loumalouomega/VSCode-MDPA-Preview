@@ -210,6 +210,8 @@ Two things deserve a warning on merge, and the operation says so rather than lea
 
 Derives a new nodal/elemental/conditional field from a formula over the node or cell-centroid coordinates (`x`, `y`, `z`) and any existing field at that location — a vector field's components are reachable as `NAME_X`/`NAME_Y`/ `NAME_Z`. It uses the same safe recursive-descent evaluator as the MMG `size = ƒ(h)` remesh mode, **never `eval`**, which matters because a formula can arrive from a saved recipe or a problem archive. A bad formula is rejected inline before anything is applied; a value that cannot be computed (a referenced field is silent at that entity) drops that row, while a genuine infinity from e.g. `1/0` is kept.
 
+The optional **units** box checks the formula's units. Write `name=unit` for a field or `x`, `y`, `z` (a vector field's own name covers its components), and `name=value unit` for a constant, separated by commas, for example `VON_MISES_STRESS=Pa, yield=250 MPa`. Inputs are converted to SI, adding or comparing different kinds of quantity is refused, and the new field records its unit. A formula that uses a name with no unit still runs and is reported as unchecked. Celsius and Fahrenheit are refused because their offset is not a factor. The `mesh_formula_preview` MCP tool runs the same check without changing the mesh.
+
 #### Average field
 
 ![Average field: the same block coloured by an elemental RADIAL_DISTANCE field obtained by averaging the nodal one onto the cells, with the Average field form showing nodal → elemental](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-averageField.png)
