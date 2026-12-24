@@ -1,4 +1,7 @@
 import { fieldExtremes } from "../parser/fieldScalars";
+import { fieldCalcModel } from "../parser/fieldCalcHost";
+import { describeExponents } from "../parser/fieldDimensions";
+import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
 import { openFoamCaseDir } from "../parser/openfoamCase";
 import { listOpenFoamClouds } from "../parser/openfoamCloud";
 import { preparedRestart } from "../problemtype/preparation";
@@ -1112,6 +1115,35 @@ function formulationDefaultRevolve(meshPath: string): "x" | "y" | undefined {
   const runtime = BUILTIN_PROBLEMTYPES.find((r) => r.decl.id === state.problemtypeId);
   if (!runtime) return undefined;
   return formulationRevolveAxis(runtime.decl.id, flattenValues(runtime.decl, state));
+}
+
+/** Evaluates a field-calculator formula with its units checked, writing nothing. */
+export async function meshFormulaPreview(args: {
+  path: string;
+  expr: string;
+  location?: "Nodal" | "Elemental" | "Conditional";
+  units?: Record<string, string>;
+}, execution: PlotExecution = {}): Promise<object> {
+  const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const location = args.location ?? "Nodal";
+  const check = checkFormulaUnits(model, args.expr, location, args.units ?? {});
+  const result = fieldCalcModel(model, { expr: check.expr, location, output: "__preview" });
+  const values = result.computed ? result.model.fields.find((f) => f.kind === location && f.variable === "__preview")!.values : new Float64Array();
+  let min = Infinity, max = -Infinity;
+  for (const v of values) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return {
+    path: args.path,
+    location,
+    units: check.units,
+    ...(check.exponents ? { unit: describeExponents(check.exponents) } : {}),
+    missingUnits: check.missing,
+    count: result.computed,
+    ...(result.computed ? { min, max } : {}),
+    summary: unitSentence(check),
+  };
 }
 
 /**

@@ -71,6 +71,7 @@ import {
   scopeVariables as fieldScopeVariables,
 } from "./fieldCalc";
 import { averageField, fieldCalcModel } from "./fieldCalcHost";
+import { checkFormulaUnits, unitSentence } from "./fieldCalcUnits";
 import { convertFieldUnits, ConvertFieldUnitsParams } from "./fieldDimensionsHost";
 import { conditionFieldModel } from "./fieldManageHost";
 import {
@@ -1198,9 +1199,22 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
       };
     }
     case "fieldCalc": {
-      const r = fieldCalcModel(model, rec);
+      let checked;
+      try {
+        checked = rec.units ? checkFormulaUnits(model, rec.expr, rec.location, rec.units) : undefined;
+      } catch (error) {
+        return { model, noop: true, message: (error as Error).message };
+      }
+      const r = fieldCalcModel(model, checked ? { ...rec, expr: checked.expr } : rec);
       if (r.computed === 0) return { model, noop: true, message: "The expression produced no values." };
-      return { model: r.model, message: `Computed ${rec.output} for ${r.computed} entit(y/ies).` };
+      const message = `Computed ${rec.output} for ${r.computed} entit(y/ies).`;
+      if (!checked) return { model: r.model, message };
+      // The new field carries its unit; an unchecked one records none.
+      const dimensions = checked.exponents ? { exponents: checked.exponents } : undefined;
+      return {
+        model: { ...r.model, fields: r.model.fields.map((f) => (f.kind === rec.location && f.variable === rec.output && dimensions ? { ...f, dimensions } : f)) },
+        message: `${message} ${unitSentence(checked)}`,
+      };
     }
     case "averageField": {
       const r = averageField(model, rec);
@@ -2020,6 +2034,10 @@ const RADIUS_MODES = new Set<RadiusMode>(["absolute", "multiply"]);
 const SMOOTH_METHODS = new Set<SmoothMethod>(["laplacian", "taubin", "odt"]);
 const PARTITION_METHODS = new Set<PartitionMethod>(["sfc", "kahip", "auto"]);
 const CROP_MODES = new Set(["all", "any"]);
+function isUnitRecord(value: unknown): value is Record<string, string> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "string");
+}
+
 const FIELD_LOCATIONS = new Set(["Nodal", "Elemental", "Conditional"]);
 const CELL_BLOCK_KINDS = new Set(["Elements", "Conditions"]);
 const AVERAGE_DIRECTIONS = new Set(["nodalToElemental", "elementalToNodal"]);
@@ -3010,7 +3028,7 @@ export function opRecordFromMessage(
         FIELD_LOCATIONS.has(location) &&
         typeof output === "string" &&
         output.length > 0
-        ? { op, expr, location: location as Extract<OpRecord, { op: "fieldCalc" }>["location"], output }
+        ? { op, expr, location: location as Extract<OpRecord, { op: "fieldCalc" }>["location"], output, ...(isUnitRecord(msg.units) ? { units: msg.units } : {}) }
         : undefined;
     }
     case "fieldGradient": {
@@ -4000,9 +4018,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
         rec.expr.length > 0 &&
         FIELD_LOCATIONS.has(rec.location) &&
         typeof rec.output === "string" &&
-        rec.output.length > 0
+        rec.output.length > 0 &&
+        (rec.units === undefined || isUnitRecord(rec.units))
         ? true
-        : bad("missing/invalid expr/location/output");
+        : bad("missing/invalid expr/location/output/units");
     case "averageField": {
       if (typeof rec.variable !== "string" || rec.variable.length === 0) return bad("missing variable");
       if (!AVERAGE_DIRECTIONS.has(rec.direction)) return bad("missing/invalid direction");
