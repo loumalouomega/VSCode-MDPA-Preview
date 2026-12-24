@@ -200,7 +200,8 @@ import {
   ScalarStyle,
 } from "./fieldRender";
 import { COLORMAPS, DEFAULT_COLORMAP, colorAt, getColormap, isDivergingColormap } from "./colormaps";
-import { FieldComponent, autoDeformScale, computeFieldRange, effectiveRange, fieldExtremes, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
+import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
+import { resolveFieldDisplay, type FieldDisplayRequest } from "../src/parser/fieldDisplay";
 import { LegendSpec } from "./screenshotLegend";
 import { buildCapturePlan, captureBackground, captureFieldLabel, captureStepLabel, CaptureSettings, DEFAULT_CAPTURE_SETTINGS } from "../src/parser/capturePlan";
 import { composeCaptureOverlays, CaptureOverlay } from "./captureCompositor";
@@ -3068,6 +3069,11 @@ function handleHostMessage(event: MessageEvent): void {
     case "reviewContour":
       showReviewContour(msg);
       break;
+    case "setFieldDisplay": {
+      const { requestId, field, component, range } = msg as { requestId?: string } & FieldDisplayRequest;
+      vscode.postMessage({ type: "fieldDisplayResult", requestId, ...setFieldDisplay({ field, component, range }) });
+      break;
+    }
     case "embedderInvoke":
       if (msg.action) void runCommandAction(msg.action as Parameters<typeof runCommandAction>[0]);
       break;
@@ -9173,6 +9179,36 @@ function focusVariableField(key: string): void {
   resetFieldStateForSelection(pane);
   renderFieldPanelUI();
   applyFieldMode(pane);
+}
+
+/** An embedder's "show this field" request, applied to the focused pane. Display only. */
+function setFieldDisplay(request: FieldDisplayRequest): { ok: boolean; message?: string; field?: string; component?: string; range?: [number, number]; available?: string[] } {
+  if (!model) return { ok: false, message: "No mesh is loaded yet.", available: [] };
+  const pane = focusedPane();
+  const fields = scopeInfos(pane).map((i) => ({ key: i.key, kind: i.field.kind, variable: i.field.variable, components: i.field.components }));
+  const choice = resolveFieldDisplay(fields, request, fieldVisible ? pane.field.selectedKey : "");
+  if (!choice.ok) return choice;
+  if (choice.key !== pane.field.selectedKey || !fieldVisible) focusVariableField(choice.key);
+  const fs = pane.field;
+  if (choice.component !== undefined && choice.component !== fs.component) {
+    fs.component = choice.component as FieldComponent;
+    fs.rangeOverride = undefined;
+    fs.thresholdRange = undefined;
+  }
+  const info = selectedFieldInfo(pane)!;
+  if (choice.range !== undefined) {
+    const scale = paneDisplayScale(pane, info);
+    fs.rangeOverride = choice.range ? [choice.range[0] * scale, choice.range[1] * scale] : undefined;
+  }
+  renderFieldPanelUI();
+  applyFieldMode(pane);
+  const scale = paneDisplayScale(pane, info);
+  return {
+    ok: true,
+    field: choice.key,
+    component: info.field.components === 1 ? "scalar" : componentLabel(fs.component, info.field.components),
+    ...(fs.rangeOverride ? { range: [fs.rangeOverride[0] / scale, fs.rangeOverride[1] / scale] as [number, number] } : {}),
+  };
 }
 
 /** Open the Plots pane on a histogram of the pane's selected field and component (Field panel button and the `plotField` command). */
