@@ -30,6 +30,7 @@ function barMdpa(densities?: number[]): string {
     "Begin Elements Hexahedron3D8N\n" + elements.join("\n") + "\nEnd Elements\n" +
     "Begin Conditions SurfaceLoadCondition3D4N\n" + face(1, 0) + "\n" + face(2, 7) + "\nEnd Conditions\n" +
     (densities ? "Begin ElementalData DENSITY\n" + densities.map((d, i) => `${i + 1} ${d}`).join("\n") + "\nEnd ElementalData\n" : "") +
+    `Begin SubModelPart Solid\nBegin SubModelPartElements\n${elements.map((_, i) => i + 1).join("\n")}\nEnd SubModelPartElements\nEnd SubModelPart\n` +
     part("Support", 0, 1) + part("Load", 7, 2)
   );
 }
@@ -85,9 +86,21 @@ test("a cut that keeps everything gives a mesh with the supports and loads", asy
   const { row, model } = await cutShape(dir, { densityField: "DENSITY", threshold: 0.5 });
   assert.equal(row.volume.toFixed(6), "7.000000");
   assert.ok(model.blocks.every((b) => b.kind !== "Elements" || b.vtkCellType === 10));
-  assert.deepEqual(model.subModelParts.map((p) => p.name).sort(), ["Load", "Support"]);
-  for (const part of model.subModelParts) assert.ok(part.conditionIds.length > 0, part.name);
+  assert.deepEqual(model.subModelParts.map((p) => p.name).sort(), ["Load", "Solid", "Support"]);
+  for (const part of model.subModelParts.filter((p) => p.name !== "Solid")) assert.ok(part.conditionIds.length > 0, part.name);
   assert.equal(model.fields.length, 0);
+});
+
+test("a cut through the inside keeps named tetrahedra and no helper parts", async () => {
+  // Averaged to the nodes, one empty middle element leaves a waist the cut at 0.6 passes through.
+  const dir = await bar([1, 1, 1, 0.3, 1, 1, 1]);
+  const { model } = await cutShape(dir, { densityField: "DENSITY", threshold: 0.6 });
+  const elements = model.blocks.filter((b) => b.kind === "Elements");
+  assert.ok(elements.length > 0 && elements.every((b) => b.name === "Element3D4N"));
+  assert.deepEqual(model.subModelParts.map((p) => p.name).sort(), ["Load", "Solid", "Support"]);
+  const solid = model.subModelParts.find((p) => p.name === "Solid")!;
+  assert.equal(solid.elementIds.length, elements.reduce((n, b) => n + b.count, 0));
+  assert.equal(solid.nodeIds.length, model.nodeCount);
 });
 
 test("a cut that splits the part or takes a loaded face is refused", async () => {

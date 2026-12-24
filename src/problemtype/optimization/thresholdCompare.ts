@@ -142,6 +142,13 @@ export function supportAndLoadParts(meshPath: string): string[] {
   return [...new Set((doc.assignments ?? []).filter((a) => a.conditionId !== "parts" && a.smpPath).map((a) => a.smpPath!))];
 }
 
+/** The sub-model-parts the case gives a material to. */
+function materialParts(meshPath: string): string[] {
+  const sidecar = meshPath.replace(/\.[^.\\/]+$/, "") + ".kratoscase.json";
+  const doc: { assignments?: { conditionId?: string; smpPath?: string }[] } = JSON.parse(fs.readFileSync(sidecar, "utf8"));
+  return [...new Set((doc.assignments ?? []).filter((a) => a.conditionId === "parts" && a.smpPath).map((a) => a.smpPath!))];
+}
+
 /** The case mesh of a case folder: the one `.mdpa` that has a `.kratoscase.json` beside it. */
 export function caseMeshOf(caseDir: string): string | undefined {
   return fs
@@ -324,29 +331,38 @@ export interface CutShape {
 export async function cutShape(caseDir: string, opts: CutSource & { threshold: number }): Promise<CutShape> {
   if (!(opts.threshold > 0 && opts.threshold < 1)) throw new Error("Give a threshold between 0 and 1.");
   const source = await loadCutCase(caseDir, opts);
+  const materials = materialParts(source.meshPath);
+  if (materials.length !== 1) {
+    throw new Error("A cut shape can only be solved for a case with one material region: the split does not keep which element belonged to which.");
+  }
   const { row, kept, dense, inside } = await cutCase(source, opts.densityField, opts.threshold);
   if (row.problems.length) {
     throw new Error(`The cut at ${opts.threshold} cannot be solved as the same case: ${row.problems.join(", ")}.`);
   }
   const elements: number[] = [];
-  const conditions: number[] = [];
+  const conditions: number[] = [...(kept.subModelParts.find((p) => p.name === "MMG_Interface")?.conditionIds ?? [])];
+  const interfaceOnly = new Set(conditions);
   for (const b of kept.blocks) {
     for (let c = 0; c < b.count; c++) {
       const id = b.entityIds[c];
       const ids = Array.from({ length: b.stride }, (_, k) => b.connectivity[c * b.stride + k]);
       if (b.kind === "Elements") {
         if (b.vtkCellType !== 10 || (dense && !dense.has(id))) elements.push(id);
-      } else if (b.kind === "Conditions") {
+      } else if (b.kind === "Conditions" && !interfaceOnly.has(id)) {
         const stays = b.stride >= 3 ? inside.faces.has(faceKey(ids)) : ids.every((n) => inside.nodes.has(n));
         if (!stays) conditions.push(id);
       }
     }
   }
-  let model = deleteEntities({ ...kept, fields: [] }, { Elements: elements, Conditions: conditions }).model;
-  for (const name of ["MMG_Domain_Inside", "MMG_Domain_Outside"]) {
-    if (model.subModelParts.some((p) => p.name === name)) model = applyOp(model, { op: "deleteSubModelPart", path: name }).model;
-  }
-  return { row, model };
+  const model = deleteEntities({ ...kept, fields: [] }, { Elements: elements, Conditions: conditions }).model;
+  // The split's own helper parts go; deleting them with the part operation would take their elements too.
+  // The split names its blocks after itself; a solver needs element names.
+  const blocks = model.blocks.map((b) => (b.kind === "Elements" ? { ...b, name: "Element3D4N" } : b));
+  const elementIds = Int32Array.from(blocks.filter((b) => b.kind === "Elements").flatMap((b) => Array.from(b.entityIds)));
+  const subModelParts = model.subModelParts
+    .filter((p) => !p.name.startsWith("MMG_"))
+    .map((p) => (p.name === materials[0] ? { ...p, elementIds, nodeIds: model.nodeIds } : p));
+  return { row, model: { ...model, blocks, subModelParts } };
 }
 
 /** One line per row, for a picker or a report. */
