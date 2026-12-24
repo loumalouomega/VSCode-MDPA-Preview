@@ -50,7 +50,8 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 **Where to start.** Take one of these first; they are ready and need no other item:
 
-- **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them.
+- **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them, and 165, a crash on a whole-number limit.
+- **Result missing today:** 164, because a topology run saves no densities.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
 - **Short and useful:** 124, 123, 140 and 148.
 - **Easier to understand results:** 152 and 150.
@@ -108,6 +109,8 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 161 | 2 | Face heat flux has no effect | S | Ready |
 | 162 | 2 | A free vector component looks like a fixed zero | S | Ready |
 | 163 | 2 | Shell elements reject the materials offered for them | S | Ready |
+| 164 | 2 | A topology run saves no densities | M | Needs probe |
+| 165 | 2 | A whole-number limit crashes the optimisation | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -799,6 +802,35 @@ The MITC quadrilateral elements and the laminate law were not tried.
 - Add a solver-backed test that runs each shell element with each law offered for it.
 
 **Done when:** every shell element and material pair that the sidebar offers solves on a clamped plate.
+
+### 164. A topology run saves no densities — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** the fix is in the shared problemtype; `case_optimization_cad` needs the field.
+
+**Why:** A SIMP run finishes, but its result files hold no design. There is nothing to cut a shape from, and item 157 has nothing to compare.
+
+**Reproduction (at `7cbb094`, Kratos 10.4.3):** a cantilever with a SIMP control, a mass limit of half the start and the relaxed gradient projection, 30 steps. The limit is reached in `summary.csv`. Across every `.vtu` of every step the only data arrays are `DISPLACEMENT` and `REACTION`; `optimization_parameters.json` asks for `output_all_fields` on the control and `"list_of_output_components": ["all"]` on the output.
+
+**What remains:**
+
+- **Probe:** find the output setting or process that writes the element density on this Kratos release.
+- Add it to the generated case, with a solver-backed test that reads the field back.
+
+**Done when:** a finished topology run has a density field per element whose sum agrees with the reported mass, and the topology export to CAD accepts it.
+
+### 165. A whole-number limit crashes the optimisation — S
+
+**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator.
+
+**Why:** A constraint with **Reference: value** and a whole number, such as a mass of 1403600, stops with "Argument must be a string".
+
+**Reproduction (at `7cbb094`, Kratos 10.4.3):** the number is written as `1403600`, which Kratos reads as an integer; `standardized_rgp_constraint.py` accepts only a decimal or `"initial_value"`. The same limit written as `1403600.5` solves. The plain gradient projection reads the value the same way (read, not run).
+
+**What remains:**
+
+- Write `scaled_ref_value` so that Kratos reads a decimal, for example `1403600.0`, which `JSON.stringify` does not do by itself.
+
+**Done when:** a whole-number limit solves with both projection algorithms.
 
 ## Tier 4 — Long-term platform bets
 
