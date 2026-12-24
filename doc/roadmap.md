@@ -71,7 +71,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 124 | 2 | Switch a condition off without deleting it | S | Ready |
 | 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
-| 127 | 2 | Stress triaxiality and ductile-rupture ratio | S | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
 | 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
@@ -258,19 +257,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Label them as a pointwise stress result, not a design-code check: no cover, bar spacing, crack width or minimum steel.
 
 **Done when:** all eleven test vectors in FreeCAD's `femtest/app/test_result.py` agree. Missing strength inputs leave the field unavailable, and shell or plane results that lack tensor components say which are missing.
-
-### 127. Stress triaxiality and ductile-rupture ratio — S
-
-**State:** Ready · **Depends on:** — · **MCP:** one tensor invariant plus one derived field.
-
-**Why:** Triaxiality shows where metal tears instead of yielding, and `tensorInvariants.ts` already has both parts of it: hydrostatic and von Mises stress. FreeCAD adds a critical-strain ratio from a VTT report.
-
-**What remains:**
-
-- Add `triaxiality` = hydrostatic / von Mises to the invariants.
-- Add the ratio of equivalent plastic strain to α·exp(−β·T), with user-supplied α and with β defaulting to 1.5.
-
-**Done when:** uniaxial tension gives 1/3, pure shear 0 and equal biaxial tension 2/3. Zero von Mises stress gives no value rather than 0, and the rupture ratio is unavailable without a plastic-strain field.
 
 ### 128. Electrostatics on the diffusion solver — M
 

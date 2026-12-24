@@ -3042,6 +3042,7 @@ export async function meshDerive(args: {
       layout: opts.layout as TensorLayout | undefined,
       shear: opts.shear as TensorShear | undefined,
       cylindrical: opts.cylindrical as CylindricalFrame | undefined,
+      rupture: opts.rupture as { strain: string; alpha: number; beta?: number } | undefined,
       prefix: typeof opts.prefix === "string" ? opts.prefix : undefined,
     };
   } else if (args.kind === "particleSeed") {
