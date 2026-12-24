@@ -50,7 +50,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 **Where to start.** Take one of these first; they are ready and need no other item:
 
-- **Wrong answers today:** 129, because the default beam section values can give wrong results.
+- **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
 - **Short and useful:** 124, 123, 140 and 148.
 - **Easier to understand results:** 152 and 150.
 - **New analysis:** 120 and 155, which KKSS items are waiting for.
@@ -104,6 +104,8 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
+| 161 | 2 | Face heat flux has no effect | S | Ready |
+| 162 | 2 | A free vector component looks like a fixed zero | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -736,6 +738,37 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 - After the run, add the share of wall area in each y⁺ band: below 5, 5–30, 30–300 and above 300. State whether y⁺ was measured at the cell centre or its first node.
 
 **Done when:** a wind-tunnel mesh with a deliberately coarse wake fails only on the wake row, and refining the wake clears it. Sizes agree with a mesh of known spacing. A mesh without a named body, or a run without wall results, shows **not checked** in those rows.
+
+### 161. Face heat flux has no effect — S
+
+**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator, so the case and run tools inherit it.
+
+**Why:** The **Face heat flux** condition of the convection–diffusion problemtype runs without error and applies no heat. The temperature field still looks plausible.
+
+**Reproduction (at `b71a285`, Kratos 10.4.3):** a stationary case on a cantilever with a held temperature and `faceHeatFlux` of 1000 W/m² on one face. In the solved output, nodal `FACE_HEAT_FLUX` sums to 0 and the net reaction flux is 1,800 W. Changing only that process to `assign_scalar_variable_process` on the nodes gives a nodal sum of 172,000 and a net reaction flux of 88,460 W.
+
+**Cause:** the case writes `FACE_HEAT_FLUX` on the conditions (`scalarOnConditions` in `src/problemtype/builtins/convectionDiffusion.ts`), and the `ThermalFace` condition reads it from the nodes.
+
+**What remains:**
+
+- Assign the face flux where the solver reads it, without spilling it onto faces that share only an edge or a corner with the loaded region.
+- Check transient cases too: the `ThermalFace` replacement is currently set only for stationary ones, and only the stationary case was run.
+
+**Done when:** a solver run of a slab with a face flux and a held temperature matches the one-dimensional answer, both stationary and transient.
+
+### 162. A free vector component looks like a fixed zero — S
+
+**State:** Ready · **Depends on:** — · **MCP:** UI only; the tools already accept `null`.
+
+**Why:** A `null` component of a vector constraint leaves that direction free. The sidebar shows it as `0`, the same as a fixed zero, so a roller support reads as a clamp. Clearing the box writes `0`, so a direction cannot be set free from the sidebar.
+
+**Cause (read, not clicked through):** `webview/problemtype.ts` renders a vector input with `String(vec[i] ?? 0)`, and `parseNumericText("")` returns `0`. Editing one component leaves the other components as they were.
+
+**What remains:**
+
+- Show a free component as free, and give a way to set and clear it.
+
+**Done when:** a displacement card loaded with `[0, null, null]` shows two free directions, and the user can free and fix each direction and see the difference in the generated case.
 
 ## Tier 4 — Long-term platform bets
 
