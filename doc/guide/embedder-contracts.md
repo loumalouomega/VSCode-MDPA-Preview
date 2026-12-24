@@ -41,3 +41,6 @@ The host sends `{ type: "reviewContour", version: 1, requestId, frame, time, fie
 - **Host -> webview:** `{ type: "setFieldDisplay", requestId, field?, component?, range? }`. `field` is a variable name (case-insensitive; `Kind:VARIABLE` when both nodal and elemental carry it, otherwise nodal wins), `component` is `"magnitude"`, `"x"`, `"y"`, `"z"` or a 1-based number, and `range` is `[min, max]` in the shown unit, or `null` for the data range. Without `field` the field already shown is changed.
 - **Webview -> host:** `{ type: "fieldDisplayResult", requestId, ok, field?, component?, range?, message?, available? }`. A refusal names the fields the mesh carries. Only the display changes; no data is modified.
 
+## Keyboard shortcuts (`meshShortcutCatalog`)
+
+`src/parser/shortcutCatalog.ts` is a vscode-free list of the viewer's keys and what they do, for an embedder's shortcuts window. Its standard-view rows come from the table the key handler reads.

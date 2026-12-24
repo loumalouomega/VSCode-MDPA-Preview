@@ -201,6 +201,7 @@ import {
 } from "./fieldRender";
 import { COLORMAPS, DEFAULT_COLORMAP, colorAt, getColormap, isDivergingColormap } from "./colormaps";
 import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
+import { STANDARD_VIEWS } from "../src/parser/shortcutCatalog";
 import { resolveFieldDisplay, type FieldDisplayRequest } from "../src/parser/fieldDisplay";
 import { LegendSpec } from "./screenshotLegend";
 import { buildCapturePlan, captureBackground, captureFieldLabel, captureStepLabel, CaptureSettings, DEFAULT_CAPTURE_SETTINGS } from "../src/parser/capturePlan";
@@ -4228,16 +4229,6 @@ function renderBookmarksUI(): void {
 // --- Standard views (keyboard shortcuts 1–6, i) ---------------------------
 // Reuses the orientation cube's own snap logic (viewUp flip near-vertical) so
 // clicking a cube face and pressing a shortcut land on identical views.
-const STANDARD_VIEW_NORMALS: Record<string, [number, number, number]> = {
-  "1": [1, 0, 0], // +X (RIGHT)
-  "2": [-1, 0, 0], // -X (LEFT)
-  "3": [0, 1, 0], // +Y (TOP)
-  "4": [0, -1, 0], // -Y (BOTTOM)
-  "5": [0, 0, 1], // +Z (FRONT)
-  "6": [0, 0, -1], // -Z (BACK)
-  i: [1, 1, 1], // isometric-style corner view
-};
-
 document.addEventListener("keydown", (e) => {
   // Never hijack typing in an input/textarea/select or a modified keystroke.
   const tag = (e.target as HTMLElement | null)?.tagName;
@@ -4249,7 +4240,7 @@ document.addEventListener("keydown", (e) => {
     commandLine?.focus();
     return;
   }
-  const normal = STANDARD_VIEW_NORMALS[e.key];
+  const normal = STANDARD_VIEWS[e.key]?.[0];
   if (!normal || !model) return;
   e.preventDefault();
   stopFollow();
