@@ -1639,19 +1639,19 @@
     "@types/vscode": "^1.150.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "typescript": "^5.4.5"
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@kitware/vtk.js": "^38.2.20",
+    "@kitware/vtk.js": "^38.3.1",
     "@kratos-flowgraph/flowgraph": "^1.0.2",
     "@loumalouomega/mmg-wasm": "^0.1.0",
     "@meshioplusplus/wasm": "^21.3.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "cors": "^2.8.5",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "gifenc": "1.0.3",
-    "mediabunny": "1.66.7",
+    "mediabunny": "1.66.8",
     "plotly.js-strict-dist-min": "4.3.1",
     "pyodide": "^314.0.8",
     "seek-bzip": "^2.0.0",
