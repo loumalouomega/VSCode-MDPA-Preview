@@ -50,6 +50,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 **Where to start.** Take one of these first; they are ready and need no other item:
 
+- **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
 - **Short and useful:** 124, 123, 140 and 148.
 - **Easier to understand results:** 152 and 150.
@@ -106,6 +107,7 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 160 | 2 | Flow mesh scorecard | M | Ready |
 | 161 | 2 | Face heat flux has no effect | S | Ready |
 | 162 | 2 | A free vector component looks like a fixed zero | S | Ready |
+| 163 | 2 | Shell elements reject the materials offered for them | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -769,6 +771,34 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 - Show a free component as free, and give a way to set and clear it.
 
 **Done when:** a displacement card loaded with `[0, null, null]` shows two free directions, and the user can free and fix each direction and see the difference in the generated case.
+
+### 163. Shell elements reject the materials offered for them — S
+
+**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared problemtype, so the case and run tools inherit it.
+
+**Why:** A structural case with shell elements passes case setup and then fails at solve time. With the thin shell elements there is no material choice that works.
+
+**Reproduction (at `7cbb094`, Kratos 10.4.3):** a clamped flat plate of triangles under a surface load, linear static.
+
+| `elementBase` | **Shell** law | **LinearElastic3DLaw** |
+|---|---|---|
+| `ShellThinElement` | fails | fails |
+| `ShellThinElementCorotational` | fails | fails |
+| `ShellThickElementCorotational` | fails | fails |
+| `CSDSG3ThickShellLinearElement` | solves, centre deflection within 0.1 % of plate theory | fails |
+
+- With the **Shell** law (`ReissnerMindlinShellElasticConstitutiveLaw`) the first three stop with "needs a ConstitutiveLaw with 3 or 6 components, instead of 8".
+- With `LinearElastic3DLaw` they stop with "THICKNESS not provided": the law's variables in `builtins/structural.ts` have no thickness, so none is written.
+- `CSDSG3ThickShellLinearElement` with `LinearElastic3DLaw` stops with "the StrainSize is NOT 8".
+
+The MITC quadrilateral elements and the laminate law were not tried.
+
+**What remains:**
+
+- Offer each shell element only the laws it accepts, and write `THICKNESS` for every law used with a shell.
+- Add a solver-backed test that runs each shell element with each law offered for it.
+
+**Done when:** every shell element and material pair that the sidebar offers solves on a clamped plate.
 
 ## Tier 4 — Long-term platform bets
 
