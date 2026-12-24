@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The viewer's keyboard shortcuts are exported as a list (`meshShortcutCatalog`) for embedders.
 - An embedder can ask the viewer to show a field, component and colour range (`setFieldDisplay`), and gets back what was applied or the fields available.
 - **Compare topology thresholds.** The optimized-geometry export lists, for cuts at 30, 50 and 70 % of full material, the volume kept, the loose pieces and how much of each support and loaded face is left; `case_optimization_cad` returns the same table with `thresholds`.
 - `cutShape` returns the solvable tetrahedral mesh of one topology cut with its supports and loaded faces, and refuses a cut with loose pieces or a cut-through region.
