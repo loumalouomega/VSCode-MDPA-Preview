@@ -1244,6 +1244,9 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   </label>
                   <button type="button" class="edit-apply" data-op="fieldCalc" title="Compute the output field">${ic("check")}</button>
                 </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow" title="Optional unit check. name=unit for a field or x,y,z, name=value unit for a constant, separated by commas. Inputs are converted to SI and adding different kinds of quantity is refused."><span>units</span><input type="text" id="calc-units" class="edit-text" placeholder="VON_MISES_STRESS=Pa, yield=250 MPa" spellcheck="false"></label>
+                </div>
                 <div class="edit-expr-error hidden" id="calc-expr-error"></div>
               </div>
               <div class="edit-form collapsed">

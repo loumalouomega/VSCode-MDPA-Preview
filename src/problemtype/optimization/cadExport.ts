@@ -30,6 +30,9 @@ import type { FitCadOptions } from "@meshioplusplus/wasm";
 
 import { averageField } from "../../parser/fieldCalcHost";
 import { loadMeshio, writeMeshioBytes } from "../../parser/meshio";
+import { applyOp, applyOpAsync } from "../../parser/operations";
+import { extractSkinModel } from "../../parser/extractSkin";
+import { extractSubModelPart } from "../../parser/subModelPartExtract";
 import { meshioToModel, modelToMeshio, sanitizeVariable } from "../../parser/meshioConvert";
 import type { MdpaDiagnostic, MdpaModel } from "../../parser/types";
 import { parseMeshFile } from "../../parser/meshFileParser";
@@ -137,6 +140,76 @@ export interface OptimizedCadResult {
   diagnostics: MdpaDiagnostic[];
 }
 
+function materialReachesBoundary(model: MdpaModel, variable: string, threshold: number): boolean {
+  if (!model.blocks.some((b) => cellCategory(b.vtkCellType) === "volume")) return false;
+  const field = model.fields.find((f) => f.kind === "Nodal" && f.variable === variable);
+  if (!field) return false;
+  const boundary = new Set<number>();
+  for (const b of extractSkinModel(model).model.blocks) for (const n of b.connectivity) boundary.add(n);
+  return field.ids.some((id, i) => boundary.has(id) && field.values[i] >= threshold);
+}
+
+/**
+ * Winds a closed triangle skin outward, and refuses one with an enclosed cavity:
+ * the STEP writer adds a cavity's shell as a second solid instead of removing it.
+ */
+function outwardWithoutCavities(skin: MdpaModel): MdpaModel {
+  const at = new Map<number, number>();
+  for (let i = 0; i < skin.nodeCount; i++) at.set(skin.nodeIds[i], 3 * i);
+  const parent = new Map<number, number>();
+  const find = (n: number): number => {
+    let root = n;
+    while (parent.get(root) !== undefined) root = parent.get(root)!;
+    if (root !== n) parent.set(n, root);
+    return root;
+  };
+  const join = (a: number, b: number) => {
+    const [ra, rb] = [find(a), find(b)];
+    if (ra !== rb) parent.set(rb, ra);
+  };
+  const triangles = skin.blocks.filter((b) => b.stride === 3);
+  for (const b of triangles) {
+    for (let c = 0; c < b.count; c++) {
+      join(b.connectivity[c * 3], b.connectivity[c * 3 + 1]);
+      join(b.connectivity[c * 3], b.connectivity[c * 3 + 2]);
+    }
+  }
+  const shells = new Map<number, number>();
+  const x = skin.coords;
+  for (const b of triangles) {
+    for (let c = 0; c < b.count; c++) {
+      const [p, q, r] = [0, 1, 2].map((k) => at.get(b.connectivity[c * 3 + k])!);
+      const volume =
+        x[p] * (x[q + 1] * x[r + 2] - x[q + 2] * x[r + 1]) -
+        x[p + 1] * (x[q] * x[r + 2] - x[q + 2] * x[r]) +
+        x[p + 2] * (x[q] * x[r + 1] - x[q + 1] * x[r]);
+      const shell = find(b.connectivity[c * 3]);
+      shells.set(shell, (shells.get(shell) ?? 0) + volume / 6);
+    }
+  }
+  const total = [...shells.values()].reduce((a, b) => a + b, 0);
+  const cavities = [...shells.values()].filter((v) => v * total < 0).length;
+  if (cavities > 0) {
+    throw new Error(
+      `The dense material encloses ${cavities} cavit${cavities === 1 ? "y" : "ies"}, which the STEP writer cannot represent. ` +
+        "Try another density threshold, or export the level set with Level-set split."
+    );
+  }
+  if (total >= 0) return skin;
+  return {
+    ...skin,
+    blocks: skin.blocks.map((b) => {
+      if (b.stride !== 3) return b;
+      const connectivity = b.connectivity.slice();
+      for (let c = 0; c < b.count; c++) {
+        connectivity[c * 3 + 1] = b.connectivity[c * 3 + 2];
+        connectivity[c * 3 + 2] = b.connectivity[c * 3 + 1];
+      }
+      return { ...b, connectivity };
+    }),
+  };
+}
+
 /**
  * Reads the frame's geometry, never the whole VTK multiblock.
  *
@@ -205,6 +278,7 @@ export async function buildOptimizedCad(
     `Final design-field frame ${frame.fileName} (step ${frame.step}).`,
   ];
   let source: MdpaModel = frameModel;
+  let nodal: MdpaModel | undefined;
   let densityField: string | undefined;
   let threshold: number | undefined;
   let averagedToNodal = false;
@@ -238,6 +312,7 @@ export async function buildOptimizedCad(
       averagedToNodal = true;
       notes.push(`"${densityField}" is an ${originalKind} field: averaged to the nodes over ${averaged.computed} cells.`);
     }
+    nodal = source;
     const diagnostics: MdpaDiagnostic[] = [];
     const mesh = modelToMeshio(source, diagnostics, { dim: 3 });
     if (mesh.cells.length === 0) throw new Error("The mesh has no cells to contour.");
@@ -257,11 +332,35 @@ export async function buildOptimizedCad(
 
   const stem = opts.stem ?? `${path.basename(caseDir)}_optimized`;
   const stepDiagnostics: MdpaDiagnostic[] = [];
-  const { data, companions } = await writeMeshioBytes(source, ".step", {
-    stem,
-    fitCad: opts.fitCad,
-    diagnostics: stepDiagnostics,
-  });
+  const write = (model: MdpaModel) =>
+    writeMeshioBytes(model, ".step", { stem, fitCad: opts.fitCad, diagnostics: stepDiagnostics });
+  const cut = async (why: string) => {
+    const split = await applyOpAsync(applyOp(nodal!, { op: "simplexify" }).model, {
+      op: "levelset",
+      variable: densityField!,
+      isovalue: threshold!,
+    });
+    const dense = split.noop ? undefined : extractSubModelPart(split.model, "MMG_Domain_Inside");
+    if (!dense) throw new Error(`${why} and the level-set split could not cut it: ${split.message ?? "no dense region"}`);
+    stepDiagnostics.length = 0;
+    const solid = await write(outwardWithoutCavities(extractSkinModel(dense).model));
+    notes.push(`${why}, so the solid was cut from the volume (MMG level set) rather than contoured.`);
+    return solid;
+  };
+  let written: Awaited<ReturnType<typeof write>>;
+  if (nodal && materialReachesBoundary(nodal, densityField!, threshold!)) {
+    // The contour does not close the material off there (it can even be only
+    // the surface of a hole), so it is never used.
+    written = await cut("The material reaches the domain boundary");
+  } else {
+    try {
+      written = await write(source);
+    } catch (error) {
+      if (!nodal || !/not a closed/.test((error as Error).message)) throw error;
+      written = await cut("The contour is not closed");
+    }
+  }
+  const { data, companions } = written;
   for (const d of stepDiagnostics) notes.push(d.message);
   return {
     data,

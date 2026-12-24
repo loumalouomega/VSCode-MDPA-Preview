@@ -10,6 +10,7 @@
  * the `.edit-form` blocks comes for free from `initEditHistory`'s generic wiring.
  */
 
+import { parseUnitsText } from "../src/parser/fieldCalcUnits";
 import { FORMS_181, form181Id, type Form181 } from "../src/parser/meshio181Forms";
 import { t } from "../src/parser/i18n/runtime";
 import { fieldUnitLabel } from "../src/parser/fieldDimensions";
@@ -1380,7 +1381,19 @@ function buildFieldCalcMsg(): Record<string, unknown> | undefined {
     validateCalcExpr();
     return undefined;
   }
-  return { type: "applyOp", op: "fieldCalc", expr, location, output };
+  const text = optStr("calc-units");
+  const errEl = document.getElementById("calc-expr-error");
+  errEl?.classList.add("hidden");
+  if (!text) return { type: "applyOp", op: "fieldCalc", expr, location, output };
+  try {
+    return { type: "applyOp", op: "fieldCalc", expr, location, output, units: parseUnitsText(text) };
+  } catch (error) {
+    if (errEl) {
+      errEl.textContent = (error as Error).message;
+      errEl.classList.remove("hidden");
+    }
+    return undefined;
+  }
 }
 
 function buildAverageFieldMsg(): Record<string, unknown> | undefined {

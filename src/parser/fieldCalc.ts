@@ -39,6 +39,8 @@ export interface FieldCalcParams {
   location: FieldBlockKind;
   /** Variable name for the result. */
   output: string;
+  /** Opt-in unit check: name -> unit, or name -> "value unit" for a constant (fieldCalcUnits.ts). */
+  units?: Record<string, string>;
 }
 
 export interface FieldCalcResult {

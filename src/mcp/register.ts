@@ -20,6 +20,7 @@ import {
   plotRunTarget,
   meshQuality,
   meshFieldIntegrate,
+  meshFormulaPreview,
   meshFlowBalance,
   caseEvaluateQuantity,
   meshCurvature,
@@ -134,7 +135,7 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"refine","levels?":1,"select?":{...}} — subdivision, up to 4 levels; shared edges/faces dedup to one new node, Nodal fields interpolate exactly, Elemental/Conditional fields replicate to children, SubModelPart membership grows to cover the new children. With no "select" it is UNIFORM (tri/quad/tet/hex/wedge→4 or 8 children, line→2). With "select" it is SIMPLEX-ONLY — triangles and tetrahedra; line and triangle boundary cells follow the closure automatically, while quad/hex/wedge/pyramid are refused by name (run simplexify first). Selected cells split fully; neighbours that inherit a refined edge take the smallest admissible partial split and are promoted and iterated to a fixed point, so the result has NO hanging nodes. "select" is one of {"by":"field","variable?":"ERROR_MARKED","compare?":">","value?":0.5,"location?":"Elemental"} (the default pairs directly with estimateError's marking), {"by":"part","path":"Inlet"} (a SubModelPart subtree) or {"by":"ids","kind":"Elements","ids":[...]}. A named field the mesh does not carry is a NOOP with a message, not a failure, so a replay that skipped the async estimateError degrades cleanly. Transitional cells are flagged REFINE_GREEN and a later refine splits them fully rather than partially again, which is what stops repeated closure from degrading element quality
 - {"op":"simplexify"} — convert non-simplex cells to simplices (hex→6 tets, wedge→3 tets, pyramid→2 tets, quad→2 triangles); the first child keeps the parent's id, siblings get fresh ids, fields and SubModelPart membership replicate
 - {"op":"crop","kind":"bbox","lo":[x,y,z],"hi":[x,y,z],"mode?":"all|any"} | {"op":"crop","kind":"plane","point":[x,y,z],"normal":[x,y,z],"mode?":"all|any"} — keep cells whose nodes are inside a box or on the normal side of a plane ("all" nodes inside vs. "any"), then removeOrphanNodes; SubModelParts narrow to survivors
-- {"op":"fieldCalc","expr":"0.5*(temp+273.15)","location":"Nodal|Elemental|Conditional","output":"NEW_VAR"} — new field from a formula (own recursive-descent evaluator, never eval) over x,y,z plus every existing field at that location (a vector field's components as name_x/name_y/name_z) plus every GLOBAL variable (see reduceField) at any location; a bad formula is rejected before anything is applied, division by zero yields inf. REGIONAL scalars avg(Part,F) int(Part,F) max(Part,F) min(Part,F) are evaluated once per apply over a SubModelPart subtree (Elemental avg/int measure-weighted, Nodal avg an entity mean, entities without a value excluded) and substituted as numbers, e.g. "temp/avg(Body,temp)"; an unknown part or field is rejected before anything applies, and max/min keep their two-argument meaning when the first argument is not a part
+- {"op":"fieldCalc","expr":"0.5*(temp+273.15)","location":"Nodal|Elemental|Conditional","output":"NEW_VAR","units?":{"temp":"K"}} — new field from a formula (own recursive-descent evaluator, never eval) over x,y,z plus every existing field at that location (a vector field's components as name_x/name_y/name_z) plus every GLOBAL variable (see reduceField) at any location; a bad formula is rejected before anything is applied, division by zero yields inf. REGIONAL scalars avg(Part,F) int(Part,F) max(Part,F) min(Part,F) are evaluated once per apply over a SubModelPart subtree (Elemental avg/int measure-weighted, Nodal avg an entity mean, entities without a value excluded) and substituted as numbers, e.g. "temp/avg(Body,temp)"; an unknown part or field is rejected before anything applies, and max/min keep their two-argument meaning when the first argument is not a part
 - {"op":"averageField","variable":"TEMP","direction":"nodalToElemental|elementalToNodal","target?":"Elements|Conditions","output?":"TEMP_AVG"} — average a field across the node/cell incidence (nodalToElemental: mean over a cell's own nodes; elementalToNodal: mean over incident cells, unweighted)
 - {"op":"reduceField","variable":"TEMP","kind?":"Nodal|Elemental|Conditional","reduction":"min|max|mean|std|median|sum|count|q1|q3|iqr|minAbs|maxAbs","output?":"max_TEMP"} — a GLOBAL (scalar) variable: one reduction of a field's values (vector fields reduce over magnitude), stored as a spec on the model and recomputed from the current fields by every formula scope (field calculator, remesh sizing, Variables rows) — so it can never go stale across crop/refine/merge/remesh/timeline steps. Output defaults to {reduction}_{variable}. A name colliding with a reserved formula variable or an existing field is still recorded but warned as unusable in formulas
 - {"op":"mergeMesh","paths":["/abs/a.mdpa","/abs/b.mdpa"],"weld?":false,"tolerance?":1e-6,"name?":"Merged"} — append one or more mesh files' nodes/cells in a single operation. Ids are offset past the current maxima PER KIND (nodes, Elements, Conditions, Geometries and SubModelPart constraint ids each continue their own run), and each source is wrapped in its own SubModelPart named after its file stem, de-duplicated with a "_2" suffix against existing parts. With several files, "name" instead names a parent part whose children are the per-source wrappers. weld welds coincident nodes ONCE across every seam via the same grid as mergeNodes, not once per file. A file that cannot be read is reported and skipped rather than discarding the ones that could. Compatible same-name fields concatenate; an imported field with a conflicting component count or known dimensions is preserved under a unique suffixed name. Fidelity: a merged file's Properties sets ARE carried over (rebased past the base's own Properties ids on collision), while its ModelPartData/Table blocks are not (the writer copies the base file's ModelPartData/Table verbatim) — all losses and automatic renames are reported. The single-path spelling {"op":"mergeMesh","path":"…"} is still accepted for recipes written before this was N-ary
@@ -424,6 +425,20 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshQuality)
+  );
+
+  server.registerTool(
+    "mesh_formula_preview",
+    {
+      description: "Evaluate a field-calculator formula over a mesh's fields with its units checked, without changing anything. `units` maps a name (a field, a vector field's own name or one of its _x/_y/_z components, x/y/z, or a global) to a unit such as \"MPa\", or a new name to a number with a unit such as \"250 MPa\", which makes it a constant of the formula. Fields that record their own dimensions need no entry. Inputs are converted to SI; adding or comparing different kinds of quantity is refused; `units` is \"unchecked\" and `missingUnits` names what has none when any name is unstated. Celsius and Fahrenheit are refused. Returns the count, min and max of the SI result. The fieldCalc operation of mesh_transform takes the same `units`.",
+      inputSchema: {
+        path: meshPath,
+        expr: z.string().describe("The formula, in fieldCalc's grammar"),
+        location: z.enum(["Nodal", "Elemental", "Conditional"]).optional().describe("Where the fields live (default Nodal)"),
+        units: z.record(z.string(), z.string()).optional().describe("name -> unit, or name -> \"value unit\" for a constant"),
+      },
+    },
+    runCancellable(meshFormulaPreview)
   );
 
   server.registerTool(
