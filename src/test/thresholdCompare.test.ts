@@ -11,7 +11,7 @@ import test from "node:test";
 import { parseMeshFile } from "../parser/meshFileParser";
 import { writeMeshFile } from "../parser/writers/meshWriter";
 import { fullDensityOf } from "../problemtype/optimization/cadExport";
-import { compareThresholds, thresholdSummary } from "../problemtype/optimization/thresholdCompare";
+import { compareThresholds, cutShape, thresholdSummary } from "../problemtype/optimization/thresholdCompare";
 
 /** A 7 x 1 x 1 bar of hexahedra, held on its x = 0 face and loaded on x = 7. */
 function barMdpa(densities?: number[]): string {
@@ -78,4 +78,21 @@ test("full material is read from the materials file, else from the field", () =>
   assert.equal(fullDensityOf(dir, "DENSITY", [80, 7500]), 7500);
   fs.writeFileSync(path.join(dir, "StructuralMaterials.json"), JSON.stringify({ properties: [{ Material: { Variables: { DENSITY: 7850 } } }] }));
   assert.equal(fullDensityOf(dir, "DENSITY", [80, 7500]), 7850);
+});
+
+test("a cut that keeps everything gives a mesh with the supports and loads", async () => {
+  const dir = await bar([1, 1, 1, 1, 1, 1, 1]);
+  const { row, model } = await cutShape(dir, { densityField: "DENSITY", threshold: 0.5 });
+  assert.equal(row.volume.toFixed(6), "7.000000");
+  assert.ok(model.blocks.every((b) => b.kind !== "Elements" || b.vtkCellType === 10));
+  assert.deepEqual(model.subModelParts.map((p) => p.name).sort(), ["Load", "Support"]);
+  for (const part of model.subModelParts) assert.ok(part.conditionIds.length > 0, part.name);
+  assert.equal(model.fields.length, 0);
+});
+
+test("a cut that splits the part or takes a loaded face is refused", async () => {
+  const split = await bar([1, 1, 0.4, 0.4, 0.4, 1, 1]);
+  await assert.rejects(() => cutShape(split, { densityField: "DENSITY", threshold: 0.5 }), /2 separate pieces/);
+  const unloaded = await bar([1, 1, 1, 1, 1, 0.1, 0.1]);
+  await assert.rejects(() => cutShape(unloaded, { densityField: "DENSITY", threshold: 0.5 }), /cuts through Load/);
 });

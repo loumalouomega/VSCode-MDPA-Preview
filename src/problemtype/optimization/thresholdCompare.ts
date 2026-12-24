@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { averageField } from "../../parser/fieldCalcHost";
 import { parseMeshFile } from "../../parser/meshFileParser";
 import { applyOp, applyOpAsync } from "../../parser/operations";
+import { deleteEntities } from "../../parser/selectCellsHost";
 import type { MdpaModel } from "../../parser/types";
 import { fullDensityOf, parseFrameModel, resolveOptimizedFrame } from "./cadExport";
 
@@ -216,14 +217,24 @@ function partArea(model: MdpaModel, name: string, faces?: Set<string>): { area: 
   return { area, count };
 }
 
-export async function compareThresholds(
-  caseDir: string,
-  opts: { densityField: string; thresholds?: number[]; meshPath?: string; excludeNewest?: boolean }
-): Promise<ThresholdComparison> {
-  const thresholds = opts.thresholds?.length ? [...opts.thresholds].sort((a, b) => a - b) : DEFAULT_COMPARE_THRESHOLDS;
-  if (thresholds.length > 6 || thresholds.some((t) => !(t > 0 && t < 1))) {
-    throw new Error("Give one to six thresholds between 0 and 1.");
-  }
+interface CutCase {
+  frame: string;
+  meshPath: string;
+  /** The case mesh in tetrahedra, with the frame's density on its nodes. */
+  nodal: MdpaModel;
+  domainVolume: number;
+  fullDensity: number;
+  /** Supports and loaded regions of the case. */
+  parts: string[];
+}
+
+export interface CutSource {
+  densityField: string;
+  meshPath?: string;
+  excludeNewest?: boolean;
+}
+
+async function loadCutCase(caseDir: string, opts: CutSource): Promise<CutCase> {
   const meshPath = opts.meshPath ?? caseMeshOf(caseDir);
   if (!meshPath) throw new Error("No case mesh with a .kratoscase.json beside it in the case folder.");
   const frame = resolveOptimizedFrame(caseDir, { excludeNewest: opts.excludeNewest });
@@ -232,51 +243,110 @@ export async function compareThresholds(
   const nodal = applyOp(averageField(mesh, { variable: opts.densityField, direction: "elementalToNodal" }).model, { op: "simplexify" }).model;
   const domain = tetrahedra(nodal);
   if (domain.nodes.size === 0) throw new Error("The case mesh has no solid elements to cut.");
-  const parts = supportAndLoadParts(meshPath).filter((name) => nodal.subModelParts.some((p) => p.name === name));
-  const full = fullDensityOf(caseDir, opts.densityField, mesh.fields[0].values);
-  const rows: ThresholdRow[] = [];
-  for (const threshold of thresholds) {
-    const field = nodal.fields.find((f) => f.kind === "Nodal" && f.variable === opts.densityField)!;
-    const value = threshold * full;
-    const all = field.values.every((v) => v >= value);
-    const none = field.values.every((v) => v < value);
-    let kept = nodal;
-    /** Elements of `kept` that stay; `null` keeps every element. */
-    let dense: Set<number> | null = all ? null : new Set();
-    if (!all && !none) {
-      const split = await applyOpAsync(nodal, { op: "levelset", variable: opts.densityField, isovalue: value });
-      if (split.noop) throw new Error(`The cut at ${threshold} failed: ${split.message ?? "no dense region"}`);
-      kept = split.model;
-      dense = new Set(kept.subModelParts.find((p) => p.name === "MMG_Domain_Inside")?.elementIds ?? []);
-    }
-    const inside = tetrahedra(kept, dense ?? undefined);
-    const regions = parts.map((name): KeptRegion => {
-      const before = partArea(nodal, name);
-      if (before.count > 0 && before.area > 0) {
-        return { name, fraction: Math.min(1, partArea(kept, name, inside.faces).area / before.area) };
-      }
-      const ids = nodal.subModelParts.find((p) => p.name === name)!.nodeIds;
-      const after = kept.subModelParts.find((p) => p.name === name)?.nodeIds ?? [];
-      return { name, fraction: ids.length ? Math.min(1, after.filter((id) => inside.nodes.has(id)).length / ids.length) : 0 };
-    });
-    const problems = [
-      ...(inside.volume === 0 ? ["nothing is left"] : []),
-      ...(inside.pieces > 1 ? [`${inside.pieces} separate pieces`] : []),
-      ...regions.filter((r) => r.fraction < KEPT_ENOUGH).map((r) => `cuts through ${r.name}`),
-    ];
-    rows.push({ threshold, value, volume: inside.volume, volumeFraction: inside.volume / domain.volume, pieces: inside.pieces, regions, problems });
-  }
   return {
     frame: frame.fileName,
-    densityField: opts.densityField,
+    meshPath,
+    nodal,
     domainVolume: domain.volume,
-    fullDensity: full,
+    fullDensity: fullDensityOf(caseDir, opts.densityField, mesh.fields[0].values),
+    parts: supportAndLoadParts(meshPath).filter((name) => nodal.subModelParts.some((p) => p.name === name)),
+  };
+}
+
+/** One cut: its row, the split mesh and the elements of it that stay (`null` keeps every element). */
+async function cutCase(source: CutCase, densityField: string, threshold: number) {
+  const { nodal, parts } = source;
+  const field = nodal.fields.find((f) => f.kind === "Nodal" && f.variable === densityField)!;
+  const value = threshold * source.fullDensity;
+  const all = field.values.every((v) => v >= value);
+  const none = field.values.every((v) => v < value);
+  let kept = nodal;
+  let dense: Set<number> | null = all ? null : new Set();
+  if (!all && !none) {
+    const split = await applyOpAsync(nodal, { op: "levelset", variable: densityField, isovalue: value });
+    if (split.noop) throw new Error(`The cut at ${threshold} failed: ${split.message ?? "no dense region"}`);
+    kept = split.model;
+    dense = new Set(kept.subModelParts.find((p) => p.name === "MMG_Domain_Inside")?.elementIds ?? []);
+  }
+  const inside = tetrahedra(kept, dense ?? undefined);
+  const regions = parts.map((name): KeptRegion => {
+    const before = partArea(nodal, name);
+    if (before.count > 0 && before.area > 0) {
+      return { name, fraction: Math.min(1, partArea(kept, name, inside.faces).area / before.area) };
+    }
+    const ids = nodal.subModelParts.find((p) => p.name === name)!.nodeIds;
+    const after = kept.subModelParts.find((p) => p.name === name)?.nodeIds ?? [];
+    return { name, fraction: ids.length ? Math.min(1, after.filter((id) => inside.nodes.has(id)).length / ids.length) : 0 };
+  });
+  const problems = [
+    ...(inside.volume === 0 ? ["nothing is left"] : []),
+    ...(inside.pieces > 1 ? [`${inside.pieces} separate pieces`] : []),
+    ...regions.filter((r) => r.fraction < KEPT_ENOUGH).map((r) => `cuts through ${r.name}`),
+  ];
+  const row: ThresholdRow = { threshold, value, volume: inside.volume, volumeFraction: inside.volume / source.domainVolume, pieces: inside.pieces, regions, problems };
+  return { row, kept, dense, inside };
+}
+
+export async function compareThresholds(
+  caseDir: string,
+  opts: CutSource & { thresholds?: number[] }
+): Promise<ThresholdComparison> {
+  const thresholds = opts.thresholds?.length ? [...opts.thresholds].sort((a, b) => a - b) : DEFAULT_COMPARE_THRESHOLDS;
+  if (thresholds.length > 6 || thresholds.some((t) => !(t > 0 && t < 1))) {
+    throw new Error("Give one to six thresholds between 0 and 1.");
+  }
+  const source = await loadCutCase(caseDir, opts);
+  const rows: ThresholdRow[] = [];
+  for (const threshold of thresholds) rows.push((await cutCase(source, opts.densityField, threshold)).row);
+  return {
+    frame: source.frame,
+    densityField: opts.densityField,
+    domainVolume: source.domainVolume,
+    fullDensity: source.fullDensity,
     rows,
     notes: [
       "Strength is not checked: solve the cut shape before using it.",
-      ...(parts.length ? [] : ["The case names no support or load region, so none is listed."]),
+      ...(source.parts.length ? [] : ["The case names no support or load region, so none is listed."]),
     ],
   };
+}
+
+export interface CutShape {
+  row: ThresholdRow;
+  /** Only the tetrahedra above the cut, the conditions on them and the case's regions. No fields. */
+  model: MdpaModel;
+}
+
+/**
+ * The mesh of one cut, for solving it. A cut that leaves loose pieces or takes
+ * part of a support or loaded face is refused: loads are never moved.
+ */
+export async function cutShape(caseDir: string, opts: CutSource & { threshold: number }): Promise<CutShape> {
+  if (!(opts.threshold > 0 && opts.threshold < 1)) throw new Error("Give a threshold between 0 and 1.");
+  const source = await loadCutCase(caseDir, opts);
+  const { row, kept, dense, inside } = await cutCase(source, opts.densityField, opts.threshold);
+  if (row.problems.length) {
+    throw new Error(`The cut at ${opts.threshold} cannot be solved as the same case: ${row.problems.join(", ")}.`);
+  }
+  const elements: number[] = [];
+  const conditions: number[] = [];
+  for (const b of kept.blocks) {
+    for (let c = 0; c < b.count; c++) {
+      const id = b.entityIds[c];
+      const ids = Array.from({ length: b.stride }, (_, k) => b.connectivity[c * b.stride + k]);
+      if (b.kind === "Elements") {
+        if (b.vtkCellType !== 10 || (dense && !dense.has(id))) elements.push(id);
+      } else if (b.kind === "Conditions") {
+        const stays = b.stride >= 3 ? inside.faces.has(faceKey(ids)) : ids.every((n) => inside.nodes.has(n));
+        if (!stays) conditions.push(id);
+      }
+    }
+  }
+  let model = deleteEntities({ ...kept, fields: [] }, { Elements: elements, Conditions: conditions }).model;
+  for (const name of ["MMG_Domain_Inside", "MMG_Domain_Outside"]) {
+    if (model.subModelParts.some((p) => p.name === name)) model = applyOp(model, { op: "deleteSubModelPart", path: name }).model;
+  }
+  return { row, model };
 }
 
 /** One line per row, for a picker or a report. */
