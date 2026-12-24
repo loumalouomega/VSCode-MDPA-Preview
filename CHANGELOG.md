@@ -8,8 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Compare topology thresholds.** The optimized-geometry export lists, for cuts at 30, 50 and 70 % of full material, the volume kept, the loose pieces and how much of each support and loaded face is left; `case_optimization_cad` returns the same table with `thresholds`.
 - **Topology runs keep their densities.** The primal solution now goes to its own folder instead of overwriting the design fields, and the topology CAD export cuts the solid from the volume when the material reaches the domain boundary (it could previously write a hole as the solid).
 - The field calculator takes optional units: inputs are converted to SI, incompatible units are refused and the new field records its unit. The read-only `mesh_formula_preview` MCP tool runs the same check.
+
+### Fixed
+
+- The topology export's default threshold was the number 0.5 even when the density field holds a physical density, which kept everything; it is now half of full material.
 
 ## [6.10.0] - 2026-12-23
 

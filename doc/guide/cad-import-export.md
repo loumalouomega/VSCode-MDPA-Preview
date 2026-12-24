@@ -47,9 +47,13 @@ export step to=solid.step overwrite=true
 An optimization run's final geometry goes through the same STEP pipeline: the Kratos Runs context menu (**Export Optimized Geometry as CAD…**) and the Optimization progress panel's **Export CAD** button build the solid from the latest finished design-field frame and ask the same fit question. Two modes, because the two control families leave different geometry behind:
 
 - **Shape** writes the frame mesh: vertex morphing moves the nodes, so the frame *is* the optimized geometry.
-- **Topology** contours a density field at a threshold first (an Elemental field is averaged to the nodes; a threshold the field never crosses is a refusal, not an empty solid). The threshold is always reported because it defines the solid.
+- **Topology** contours a density field at a threshold first (an Elemental field is averaged to the nodes; a threshold the field never crosses is a refusal, not an empty solid). The threshold is always reported because it defines the solid. It is a value of the field; the default is half of full material, which for `DENSITY` is the value in the case's materials file.
 
-MCP: `{ "tool": "case_optimization_cad", "args": { "meshPath": "case.mdpa", "mode": "topology", "densityField": "DENSITY", "threshold": 0.5 } }` — same core, `outputPath` defaulting to `<case>_optimized.step`, `fitCad` as in `mesh_convert`, `excludeNewest` dropping a possibly half-written newest frame.
+### Comparing thresholds
+
+Before asking for a threshold, **Export** cuts the densities at 30, 50 and 70 % of full material and lists for each the volume kept, the number of loose pieces and how much of every support and loaded face of the case is left. A cut that leaves pieces or removes part of a support or load says so; **Other value…** takes any field value. Strength is not checked: solve the cut shape before using it. Over MCP, pass `thresholds` (fractions of full material) to get the table without writing a file.
+
+MCP: `{ "tool": "case_optimization_cad", "args": { "meshPath": "case.mdpa", "mode": "topology", "densityField": "DENSITY", "threshold": 3925 } }` — same core, `outputPath` defaulting to `<case>_optimized.step`, `fitCad` as in `mesh_convert`, `excludeNewest` dropping a possibly half-written newest frame.
 
 ## IGA: refining and sampling NURBS
 
