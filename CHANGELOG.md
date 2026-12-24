@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Topology runs keep their densities.** The primal solution now goes to its own folder instead of overwriting the design fields, and the topology CAD export cuts the solid from the volume when the material reaches the domain boundary (it could previously write a hole as the solid).
 - The field calculator takes optional units: inputs are converted to SI, incompatible units are refused and the new field records its unit. The read-only `mesh_formula_preview` MCP tool runs the same check.
 
 ## [6.10.0] - 2026-12-23

@@ -168,7 +168,8 @@ test("material control + steepest descent: the shape of Kratos' algorithm_steepe
     auxiliary_processes: [{ python_module: "kkss_optimization_stop", process_name: "OptimizationStopProcess", Parameters: {} }],
   });
   const outputs = (processes.optimization_data_processes as JsonObject).output_processes as JsonObject[];
-  assert.deepEqual(outputs.map((o) => o.type), ["optimization_problem_ascii_output_process", "optimization_problem_vtu_output_process"]);
+  assert.deepEqual(outputs.map((o) => o.type), ["optimization_problem_ascii_output_process", "optimization_problem_vtu_output_process", "optimization_problem_vtu_output_process"]);
+  assert.equal((outputs[2].settings as JsonObject).output_path, "Optimization_Solution");
   assert.equal((outputs[0].settings as JsonObject).output_file_name, "summary.csv");
   assert.equal((outputs[1].settings as JsonObject).file_name, "<model_part_full_name>_0");
   assert.equal((outputs[1].settings as JsonObject).output_path, "Optimization_Results");

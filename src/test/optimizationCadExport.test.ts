@@ -1,15 +1,18 @@
+import { optimizationCaseInfo } from "../problemtype/optimization/summaryLog";
 /**
  * Exporting an optimization run's final geometry as CAD: frame resolution,
  * shape/topology refusals, and both STEP builds end to end (lean artifact for
  * the faceted STEP, full artifact for the fitted one — same split the .step
  * export's own tests use).
  */
+import { optimizationDocument } from "../problemtype/builtins/optimization";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 
+import { applyOp } from "../parser/operations";
 import { writeMeshFile } from "../parser/writers/meshWriter";
 import { parseMeshFile } from "../parser/meshFileParser";
 import {
@@ -54,7 +57,7 @@ const CUBE_SKIN_MDPA =
 // Elemental field, so the topology path must average it to the nodes first.
 // Nodal values peak at 1/8 (the center cell's nodes are shared 8 ways), so the
 // 0.05 level set wraps the center in a CLOSED solid strictly inside the block.
-function blockMdpa(): string {
+function blockMdpa(dense = (ix: number, iy: number, iz: number) => ix === 1 && iy === 1 && iz === 1): string {
   const id = (x: number, y: number, z: number): number => x + 4 * y + 16 * z + 1;
   const nodes: string[] = [];
   for (let z = 0; z <= 3; z++) for (let y = 0; y <= 3; y++) for (let x = 0; x <= 3; x++) nodes.push(`${id(x, y, z)} ${x} ${y} ${z}`);
@@ -67,7 +70,7 @@ function blockMdpa(): string {
       `${n} 0 ${id(ix, iy, iz)} ${id(ix + 1, iy, iz)} ${id(ix + 1, iy + 1, iz)} ${id(ix, iy + 1, iz)} ` +
       `${id(ix, iy, iz + 1)} ${id(ix + 1, iy, iz + 1)} ${id(ix + 1, iy + 1, iz + 1)} ${id(ix, iy + 1, iz + 1)}`
     );
-    densities.push(`${n} ${ix === 1 && iy === 1 && iz === 1 ? 1.0 : 0.0}`);
+    densities.push(`${n} ${dense(ix, iy, iz) ? 1.0 : 0.0}`);
   }
   return (
     "Begin Nodes\n" + nodes.join("\n") + "\nEnd Nodes\n" +
@@ -163,5 +166,47 @@ test("topology mode refuses an unknown field and an uncrossed threshold", async 
   await assert.rejects(
     buildOptimizedCad(dir, { mode: "topology", densityField: "DENSITY", threshold: 2, fitCad: false }),
     /never crosses 2/
+  );
+});
+
+test("the control fields and the primal solution are written to separate folders", () => {
+  const doc = optimizationDocument({
+    values: {},
+    modelPartName: "Structure",
+    domainSize: 3,
+    mdpaStem: "case",
+    assignments: [],
+    collections: { controls: [{ name: "topology", type: "simp", parts: ["Solid"], values: { densities: [78.5, 7850], youngModuli: [2.1e8, 2.1e11] } }] },
+  } as unknown as Parameters<typeof optimizationDocument>[0]);
+  const processes = (doc.processes as { optimization_data_processes: { output_processes: { settings: Record<string, unknown> }[] } }).optimization_data_processes.output_processes;
+  assert.deepEqual(processes.slice(1).map((p) => [p.settings.output_path, p.settings.list_of_output_components]), [
+    ["Optimization_Results", ["control.topology"]],
+    ["Optimization_Solution", ["execution_policy.primal"]],
+  ]);
+  assert.equal(optimizationCaseInfo(doc as unknown as Parameters<typeof optimizationCaseInfo>[0]).designFieldsFolder, "Optimization_Results");
+});
+
+/** The block as tetrahedra (what a SIMP run solves on), framed as a case's design field. */
+async function caseWithTets(dense: (ix: number, iy: number, iz: number) => boolean): Promise<string> {
+  const { file } = await modelFromText(blockMdpa(dense), "block.mdpa");
+  const tets = applyOp(await parseMeshFile(file), { op: "simplexify" }).model;
+  const dir = caseDir(true);
+  fs.mkdirSync(path.join(dir, "Optimization_Results"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "Optimization_Results", "Structure_0_1.vtu"), writeMeshFile(tets, ".vtu"));
+  return dir;
+}
+
+test("topology mode cuts the volume when the material reaches the domain boundary", async () => {
+  const dir = await caseWithTets((ix) => ix === 0);
+  const out = await buildOptimizedCad(dir, { mode: "topology", densityField: "DENSITY", fitCad: false });
+  assert.ok(out.notes.some((n) => n.includes("cut from the volume")), JSON.stringify(out.notes));
+  assert.ok(Buffer.from(out.data).toString("utf8", 0, 13) === "ISO-10303-21;");
+});
+
+test("topology mode refuses a design with an enclosed cavity", async () => {
+  const dir = await caseWithTets((ix, iy, iz) => !(ix === 1 && iy === 1 && iz === 1));
+  await assert.rejects(
+    buildOptimizedCad(dir, { mode: "topology", densityField: "DENSITY", threshold: 0.95, fitCad: false }),
+    /encloses 1 cavity/
   );
 });

@@ -40,6 +40,8 @@ export const PRIMAL_DOCUMENT = "primal_parameters.json";
 export const PRIMAL_ANALYSIS_NAME = "primal";
 /** Where the design fields go; `<model part>_0_<step>.vtm` groups as a timeline. */
 export const DESIGN_FIELDS_FOLDER = "Optimization_Results";
+/** The primal solution of each iteration, kept apart from the design fields. */
+export const SOLUTION_FIELDS_FOLDER = "Optimization_Solution";
 
 /** Algorithms that take constraints (the others only minimize an objective). */
 export const CONSTRAINED_ALGORITHMS = [
@@ -144,7 +146,7 @@ const algorithmFields: FieldSpec[] = [
   { id: "convMinimumIter", label: "Minimum iterations", type: "int", default: 100, min: 1, group: "convergence", visibleWhen: CONV("patience_conv_criterion") },
   { id: "convPatienceIter", label: "Patience iterations", type: "int", default: 50, min: 1, group: "convergence", visibleWhen: CONV("patience_conv_criterion") },
   { id: "summaryFile", label: "Summary file", type: "string", default: "summary.csv", group: "output" },
-  { id: "writeDesignFields", label: "Write design fields (VTU)", type: "bool", default: true, group: "output", help: `Controls, updates and gradients per iteration, under ${DESIGN_FIELDS_FOLDER}/.` },
+  { id: "writeDesignFields", label: "Write design fields (VTU)", type: "bool", default: true, group: "output", help: `Controls, updates and gradients per iteration, under ${DESIGN_FIELDS_FOLDER}/; the solution under Optimization_Solution/.` },
   {
     id: "designFieldsFormat",
     label: "VTU format",
@@ -606,7 +608,11 @@ export function optimizationDocument(ctx: GenContext): JsonObject {
     },
   ];
   if (asBool(v.writeDesignFields, true)) {
-    outputs.push({
+    // Kratos gives every model part its own writer but names all of them after
+    // the root, so a controlled sub-part's files were overwritten by the primal
+    // solution's and no densities survived (Kratos 10.4.3). Two processes with
+    // two folders keep both.
+    const frames = (folder: string, components: string[]): JsonValue => ({
       type: "optimization_problem_vtu_output_process",
       module: "KratosMultiphysics.OptimizationApplication.processes",
       settings: {
@@ -614,13 +620,16 @@ export function optimizationDocument(ctx: GenContext): JsonObject {
         // `<model part>_0_<step>.vtm`, the rank_step grammar the timeline groups.
         file_name: "<model_part_full_name>_0",
         file_format: asStr(v.designFieldsFormat, "binary"),
-        output_path: DESIGN_FIELDS_FOLDER,
+        output_path: folder,
         save_output_files_in_folder: true,
         write_deformed_configuration: false,
-        list_of_output_components: ["all"],
+        list_of_output_components: components,
         output_interval: 1,
       },
     });
+    const controls = (collections.controls ?? []).map((c) => `control.${c.name}`);
+    if (controls.length === 0) outputs.push(frames(DESIGN_FIELDS_FOLDER, ["all"]));
+    else outputs.push(frames(DESIGN_FIELDS_FOLDER, controls), frames(SOLUTION_FIELDS_FOLDER, ["execution_policy.primal"]));
   }
   const nodal = ctx.output?.nodalVariables?.length ? ctx.output.nodalVariables : structural.decl.output.nodalDefaults;
   return {
