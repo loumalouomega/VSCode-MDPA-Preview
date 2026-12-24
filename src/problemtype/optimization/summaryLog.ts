@@ -153,8 +153,9 @@ export function optimizationCaseInfo(doc: unknown): OptimizationCaseInfo {
         if (!name.endsWith(".csv")) name += ".csv";
         info.summaryFile = name;
       }
+      // The first one holds the design fields; a later one holds the solution.
       if (p.type === "optimization_problem_vtu_output_process") {
-        info.designFieldsFolder = str(p.settings.output_path) ?? "Optimization_Results";
+        info.designFieldsFolder ??= str(p.settings.output_path) ?? "Optimization_Results";
       }
     }
   }
