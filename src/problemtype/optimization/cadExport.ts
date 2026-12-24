@@ -43,7 +43,7 @@ import { readOptimization } from "./summaryLogFile";
 
 export type OptimizedCadMode = "shape" | "topology";
 
-/** The default density level set: material where density >= 0.5. */
+/** The default density level set, as a fraction of full material. */
 export const DEFAULT_DENSITY_THRESHOLD = 0.5;
 
 export interface OptimizedFrame {
@@ -89,6 +89,36 @@ export function resolveOptimizedFrame(
   return { caseDir, folder, fileName: latest.fileName, framePath: path.join(outDir, latest.fileName), step: latest.step, frameIndex: latest.frameIndex };
 }
 
+/**
+ * The value `field` takes where the material is full, so a cut can be given as a
+ * fraction of it: a topology run writes the physical density, not 0 to 1. Read
+ * from the case's materials file for DENSITY, else 1 for a field within 0 to 1,
+ * else its largest value.
+ */
+export function fullDensityOf(caseDir: string, variable: string, values: ArrayLike<number>): number {
+  if (variable === "DENSITY") {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(caseDir).filter((n) => /Materials\.json$/.test(n));
+    } catch {
+      /* fall through to the field's own range */
+    }
+    for (const name of names) {
+      try {
+        const doc = JSON.parse(fs.readFileSync(path.join(caseDir, name), "utf8"));
+        const all = (doc.properties ?? []).map((p: { Material?: { Variables?: { DENSITY?: number } } }) => p.Material?.Variables?.DENSITY ?? 0);
+        const full = Math.max(0, ...all);
+        if (full > 0) return full;
+      } catch {
+        /* not a materials file */
+      }
+    }
+  }
+  let max = 0;
+  for (let i = 0; i < values.length; i++) max = Math.max(max, values[i]);
+  return max > 1 ? max : 1;
+}
+
 /** One scalar field on a frame: a topology candidate when it reads as density. */
 export interface ScalarFieldRef {
   variable: string;
@@ -114,7 +144,7 @@ export interface OptimizedCadOptions {
   mode?: OptimizedCadMode;
   /** Topology only: the scalar field to contour (required there). */
   densityField?: string;
-  /** Topology only: material where the field >= this (default 0.5). */
+  /** Topology only: material where the field >= this (default: half of full material, see `fullDensityOf`). */
   threshold?: number;
   /** The `.step` fit controls (writeStepModel): undefined takes the kernel defaults, `false` writes faceted. */
   fitCad?: FitCadOptions | false;
@@ -223,7 +253,7 @@ function outwardWithoutCavities(skin: MdpaModel): MdpaModel {
  * volume cells instead: it is the frame's geometry, and conditions/nodes
  * carry nothing the solid needs.
  */
-async function parseFrameModel(framePath: string, preferredField?: string): Promise<MdpaModel> {
+export async function parseFrameModel(framePath: string, preferredField?: string): Promise<MdpaModel> {
   if (path.extname(framePath).toLowerCase() !== ".vtm") return parseMeshFile(framePath);
   const baseDir = path.dirname(framePath);
   const index = parseVtmIndex(await fs.promises.readFile(framePath));
@@ -291,7 +321,8 @@ export async function buildOptimizedCad(
       );
     }
     densityField = opts.densityField;
-    threshold = opts.threshold ?? DEFAULT_DENSITY_THRESHOLD;
+    const raw = frameModel.fields.find((f) => f.components === 1 && f.variable === densityField);
+    threshold = opts.threshold ?? DEFAULT_DENSITY_THRESHOLD * fullDensityOf(caseDir, densityField, raw?.values ?? []);
     if (!Number.isFinite(threshold)) throw new Error(`The density threshold must be a finite number (got ${String(opts.threshold)}).`);
     let field = frameModel.fields.find((f) => f.components === 1 && f.variable === densityField);
     if (!field) {

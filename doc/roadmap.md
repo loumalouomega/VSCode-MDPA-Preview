@@ -101,7 +101,7 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 154 | 2 | Frequencies of a part under load | M | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
-| 157 | 2 | Compare an optimised shape at several thresholds | M | Ready |
+| 157 | 2 | Compare an optimised shape at several thresholds | S | Ready |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
@@ -685,19 +685,17 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 
 **Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
 
-### 157. Compare an optimised shape at several thresholds — M
+### 157. Compare an optimised shape at several thresholds — S
 
-**State:** Ready · **Depends on:** — · **MCP:** extends `case_optimization_cad`, which takes one threshold at a time.
+**State:** Ready · **Depends on:** — · **MCP:** `case_optimization_cad` with `thresholds` returns the table; no change needed.
 
-**Why:** The optimiser returns densities between empty and full, and the shape depends on where they are cut. The default is 0.5, and nothing shows what another value would do. SimWB records that the stiffness of its test beam at a 50% cut varied from 0.60 to 0.75 over three runs.
+The table of volume kept, loose pieces and supports and loads left at several thresholds is in the export dialog and over MCP.
 
 **What remains:**
 
-- For a few thresholds, 30, 50 and 70% by default, list the volume kept, the number of loose pieces, and how much of each support and loaded face is left.
-- Show the shapes side by side with a shared camera. The chosen one goes to the existing export.
-- Mark any threshold that cuts through a support or a load, or that leaves the part in pieces.
+- Show the shapes side by side with a shared camera, and export the chosen one from there.
 
-**Done when:** a made-up density field with a thin bridge of 0.4 is one piece at 30% and two pieces at 50%, and the listed volumes match the exported solids within 1%. The table says that strength is not checked here; KKSS plans that step.
+**Done when:** two thresholds of one run can be looked at together and either can be exported.
 
 ### 158. Supports that only push — M
 

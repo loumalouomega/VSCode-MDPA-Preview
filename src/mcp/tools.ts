@@ -14,6 +14,7 @@ import { boundSteps, convergenceToCsv, summarizeConvergence, type ConvergenceSte
 import { convergenceSupportForCase, readConvergence } from '../problemtype/convergenceFile';
 import { optimizationFormulation, optimizationSummaryToCsv, summarizeOptimization } from "../problemtype/optimization/summaryLog";
 import { readOptimization } from "../problemtype/optimization/summaryLogFile";
+import { compareThresholds } from "../problemtype/optimization/thresholdCompare";
 import { buildOptimizedCad } from "../problemtype/optimization/cadExport";
 import { romStatus } from "../problemtype/rom/romResults";
 import { isRomCase, readRomResults } from "../problemtype/rom/romResultsFile";
@@ -6426,6 +6427,8 @@ export async function caseOptimizationCad(args: {
   mode?: "shape" | "topology";
   densityField?: string;
   threshold?: number;
+  /** Compare these cuts (fractions of full material) instead of writing a solid. */
+  thresholds?: number[];
   /** The `.step` fit controls (see StepFitOptions); `false` writes the faceted solid only. */
   fitCad?: StepFitOptions | false;
   outputPath?: string;
@@ -6437,6 +6440,16 @@ export async function caseOptimizationCad(args: {
   const { status } = readRun(abs);
   if (args.mode !== undefined && args.mode !== "shape" && args.mode !== "topology") {
     throw new Error(`mode must be "shape" or "topology" (got ${JSON.stringify(args.mode)}).`);
+  }
+  if (args.thresholds !== undefined) {
+    if (!args.densityField) throw new Error("thresholds needs densityField, the topology run's density.");
+    const comparison = await compareThresholds(caseDir, {
+      densityField: args.densityField,
+      thresholds: args.thresholds,
+      meshPath: abs,
+      excludeNewest: args.excludeNewest,
+    });
+    return { meshPath: abs, status: status ?? "none", written: false, ...comparison };
   }
   const out = await buildOptimizedCad(caseDir, {
     mode: args.mode,
