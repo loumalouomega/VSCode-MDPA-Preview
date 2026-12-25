@@ -400,15 +400,13 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **State:** Ready · **Depends on:** — · **MCP:** new selectors on the existing `refine` operation.
 
-**Why:** Refining by a field needs an absolute threshold, which has to be guessed again for every result. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
+**Why:** Refine by a field now also picks by share, range, standard deviations or the jump to a neighbour, with a smallest edge. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
 
 **What remains:**
 
-- Add the four criteria to the field selector, with a live count of the cells each would mark.
-- Add a minimum element size and a maximum level, below or beyond which a cell is left alone.
-- Refuse the statistics on fields with gaps unless the gaps are explicitly skipped.
+- A maximum level: the mesh does not record how often a cell was split, so that needs to be stored first.
 
-**Done when:** each criterion marks exactly the expected cells on a field with known statistics, equal values at the cut-off are treated the same way every time, and a constant field marks nothing under the jump criterion.
+**Done when:** a cell split that many times is left alone by a later refine.
 
 ### 141. Undo refinement where it is no longer needed — L
 

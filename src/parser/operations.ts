@@ -59,7 +59,7 @@ import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partition
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
 import { linearize } from "./linearizeHost";
 import { refineModel } from "./refineMeshHost";
-import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
+import { RefineSelector, REFINE_COMPARES, REFINE_CRITERIA, RefineCriterion, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { CropParams } from "./cropMesh";
 import { cropModel } from "./cropMeshHost";
@@ -2990,6 +2990,11 @@ export function opRecordFromMessage(
             compare,
             value,
             location,
+            ...(REFINE_CRITERIA.includes(raw.criterion as RefineCriterion) && raw.criterion !== "value"
+              ? { criterion: raw.criterion as RefineCriterion }
+              : {}),
+            ...(raw.skipGaps === true ? { skipGaps: true } : {}),
+            ...(Number(raw.minSize) > 0 ? { minSize: Number(raw.minSize) } : {}),
           },
         };
       }
@@ -3998,6 +4003,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
           : bad("refine: select.ids is required");
       }
       if (sel.by === "field") {
+        if (sel.criterion !== undefined && !REFINE_CRITERIA.includes(sel.criterion)) return bad("refine: invalid select.criterion");
         return sel.compare === undefined || REFINE_COMPARES.includes(sel.compare)
           ? true
           : bad("refine: invalid select.compare");

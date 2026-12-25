@@ -1,4 +1,5 @@
 import { shapes, partKind } from "./outlineKinds";
+import { resolveSelection } from "../src/parser/refineSelect";
 import { partDirection } from "../src/parser/partDirection";
 import { setupPanelNavigation } from "./panelNavigation";
 import { initAnalysisTools, isStaleAnalysisReply, requestAnalysis, showAnalysisResult } from "./analysisTools";
@@ -339,6 +340,7 @@ import type { DocumentInfoMessage, EngineStatusMessage } from "../src/documentIn
 import { isEngineState } from "../src/statusStats";
 import {
   initMeshMod,
+  setRefineCounter,
   setMeshModFields,
   setMeshModParts,
   setMeshModProgress,
@@ -5382,6 +5384,12 @@ initFileMenu((msg) => vscode.postMessage(msg));
 
 // --- Mesh Modification sidebar ------------------------------------------
 initMeshMod((msg) => vscode.postMessage(msg));
+setRefineCounter((select) => {
+  const scope = scopeModel(focusedPane());
+  if (!scope) return "";
+  const r = resolveSelection(scope, select);
+  return r.problem ?? `${r.count} cell(s) would be marked.`;
+});
 
 // --- Edit / operation history -------------------------------------------
 initEditHistory((msg) => vscode.postMessage(msg));

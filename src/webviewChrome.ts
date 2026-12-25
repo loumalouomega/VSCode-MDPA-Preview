@@ -615,6 +615,12 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   <label class="edit-field"><span>is</span><select id="refine-compare" class="edit-num"><option value="&gt;">&gt;</option><option value="&gt;=">&ge;</option><option value="&lt;">&lt;</option><option value="&lt;=">&le;</option><option value="==">=</option><option value="!=">&ne;</option></select></label>
                   <label class="edit-field"><span>value</span><input type="number" id="refine-value" class="edit-num" value="0.5" step="0.1"></label>
                 </div>
+                <div class="edit-form-row hidden" id="refine-limit-row">
+                  <label class="edit-field"><span>pick</span><select id="refine-criterion" class="edit-num"><option value="value">by value</option><option value="topPercent">top share of cells</option><option value="rangePercent">top share of the range</option><option value="sigma">above the mean</option><option value="jump">jump to a neighbour</option></select></label>
+                  <label class="edit-field"><span>smallest edge</span><input type="number" id="refine-min-size" class="edit-num" min="0" step="any" placeholder="any"></label>
+                  <label class="edit-check"><input type="checkbox" id="refine-skip-gaps"> skip cells with no value</label>
+                  <span id="refine-count" class="edit-hint"></span>
+                </div>
                 <div class="edit-form-row hidden" id="refine-part-row">
                   <label class="edit-field"><span>part</span><select id="refine-part" class="edit-num"></select></label>
                 </div>

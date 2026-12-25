@@ -24,7 +24,9 @@
  * `>`, and it is documented view-only. The duplication is deliberate.
  */
 
-import { EntityKind, FieldBlockKind, MdpaModel } from "./types";
+import { EntityBlock, EntityKind, FieldBlockKind, MdpaModel } from "./types";
+import { IdIndex } from "./idIndex";
+import { cellCategory, cornerCount, nodeIndexMap, volumeFaces } from "./writers/writerCommon";
 import { findSubModelPart } from "./subModelPartExtract";
 
 export type RefineCompare = "<" | "<=" | ">" | ">=" | "==" | "!=";
@@ -33,6 +35,11 @@ export const REFINE_COMPARES: readonly RefineCompare[] = ["<", "<=", ">", ">=", 
 
 /** The field `estimateError` writes, and the default this selector reads. */
 export const DEFAULT_SELECT_VARIABLE = "ERROR_MARKED";
+
+/** How `value` picks cells: against the field, or against the field's own spread. */
+export type RefineCriterion = "value" | "topPercent" | "rangePercent" | "sigma" | "jump";
+
+export const REFINE_CRITERIA: readonly RefineCriterion[] = ["value", "topPercent", "rangePercent", "sigma", "jump"];
 
 export type RefineSelector =
   /** A SubModelPart and its whole subtree. */
@@ -44,6 +51,14 @@ export type RefineSelector =
       compare?: RefineCompare;
       value?: number;
       location?: FieldBlockKind;
+      /** Default "value". topPercent/rangePercent read `value` as a percentage, sigma as a
+       * number of standard deviations above the mean, jump as the difference across a
+       * shared face or edge. */
+      criterion?: RefineCriterion;
+      /** Let a statistic ignore cells with no value, which it otherwise refuses. */
+      skipGaps?: boolean;
+      /** Leave alone any cell whose longest edge is below this. */
+      minSize?: number;
     }
   /** Explicit entity ids of one kind — the escape hatch, and what a future click-selection posts. */
   | { by: "ids"; kind: EntityKind; ids: number[] };
@@ -162,26 +177,105 @@ export function resolveSelection(model: MdpaModel, sel: RefineSelector): Selecti
   const byId = new Map<number, number>();
   for (let i = 0; i < field.ids.length; i++) byId.set(field.ids[i], field.values[i * field.components]);
 
+  const criterion = sel.criterion ?? "value";
+  const fail = (problem: string): Selection => ({ cells, count: 0, unresolved, problem });
   const seen = new Set<number>();
+  const found: { id: number; v: number; block: EntityBlock; c: number }[] = [];
+  let gaps = 0;
   for (const block of model.blocks) {
     if (block.kind !== kind) continue;
     for (let c = 0; c < block.count; c++) {
       const id = block.entityIds[c];
       seen.add(id);
       const v = byId.get(id);
-      if (v === undefined || !Number.isFinite(v)) continue; // NaN never selects
-      if (compare(op, v, value)) cells[kind].add(id);
+      if (v === undefined || !Number.isFinite(v)) gaps++; // NaN never selects
+      else found.push({ id, v, block, c });
     }
   }
   for (const id of byId.keys()) if (!seen.has(id)) unresolved++;
 
+  const statistic = criterion === "topPercent" || criterion === "rangePercent" || criterion === "sigma";
+  if (statistic && gaps > 0 && !sel.skipGaps) {
+    return fail(`${gaps} ${kind} cell(s) have no ${variable} value, so its statistics would cover only part of the mesh. Skip them explicitly to use what there is.`);
+  }
+  if ((criterion === "topPercent" || criterion === "rangePercent") && !(value > 0 && value <= 100)) {
+    return fail("The share must be above 0 and at most 100 %.");
+  }
+  let picked = found;
+  let asked = `${variable} ${op} ${value}`;
+  if (criterion === "value") {
+    picked = found.filter((f) => compare(op, f.v, value));
+  } else if (criterion === "topPercent" && found.length > 0) {
+    // Cells equal to the last one inside the share come with it, whatever their order.
+    const sorted = found.map((f) => f.v).sort((a, b) => b - a);
+    const cut = sorted[Math.ceil((sorted.length * value) / 100 - 1e-9) - 1];
+    picked = found.filter((f) => f.v >= cut);
+    asked = `a value in the top ${value} %`;
+  } else if (criterion === "rangePercent") {
+    let lo = Infinity, hi = -Infinity;
+    for (const f of found) { lo = Math.min(lo, f.v); hi = Math.max(hi, f.v); }
+    picked = hi > lo ? found.filter((f) => f.v >= hi - ((hi - lo) * value) / 100) : [];
+    asked = `a value in the top ${value} % of the range of ${variable}`;
+  } else if (criterion === "sigma") {
+    const mean = found.reduce((s, f) => s + f.v, 0) / (found.length || 1);
+    const sd = Math.sqrt(found.reduce((s, f) => s + (f.v - mean) ** 2, 0) / (found.length || 1));
+    // Rounding alone must not select cells of a constant field.
+    const cut = mean + value * sd + 1e-12 * Math.max(Math.abs(mean), 1);
+    picked = found.filter((f) => f.v > cut);
+    asked = `${variable} above the mean plus ${value} standard deviations`;
+  } else if (criterion === "jump") {
+    picked = jumping(found, value);
+    asked = `a jump in ${variable} above ${value} across a face or edge`;
+  }
+  const minSize = sel.minSize ?? 0;
+  if (minSize > 0 && picked.length > 0) {
+    const index = nodeIndexMap(model);
+    picked = picked.filter((f) => longestEdge(model, index, f.block, f.c) >= minSize);
+    asked += ` and an edge of at least ${minSize}`;
+  }
+  for (const f of picked) cells[kind].add(f.id);
+
   const count = cells[kind].size;
-  return count === 0
-    ? {
-        cells,
-        count: 0,
-        unresolved,
-        problem: `No ${kind} cell has ${variable} ${op} ${value}.`,
-      }
-    : { cells, count, unresolved };
+  return count === 0 ? fail(`No ${kind} cell has ${asked}.`) : { cells, count, unresolved };
+}
+
+/** Cells that differ by more than `limit` from a neighbour across a face (or, for surface cells, an edge). */
+function jumping<T extends { v: number; block: EntityBlock; c: number }>(found: T[], limit: number): T[] {
+  const sides = new Map<string, T[]>();
+  for (const f of found) {
+    const start = f.c * f.block.stride;
+    const corners = f.block.connectivity.subarray(start, start + cornerCount(f.block.vtkCellType));
+    const faces = volumeFaces(f.block.vtkCellType)?.map((face) => face.map((k) => corners[k]))
+      ?? (cellCategory(f.block.vtkCellType) === "surface"
+        ? Array.from(corners, (id, k) => [id, corners[(k + 1) % corners.length]])
+        : Array.from(corners, (id) => [id]));
+    for (const face of faces) {
+      const key = [...face].sort((a, b) => a - b).join(",");
+      const at = sides.get(key);
+      if (at) at.push(f);
+      else sides.set(key, [f]);
+    }
+  }
+  const out = new Set<T>();
+  for (const shared of sides.values()) {
+    if (shared.length < 2) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (const f of shared) { lo = Math.min(lo, f.v); hi = Math.max(hi, f.v); }
+    if (hi - lo <= limit) continue;
+    for (const f of shared) if (f.v - lo > limit || hi - f.v > limit) out.add(f);
+  }
+  return found.filter((f) => out.has(f));
+}
+
+function longestEdge(model: MdpaModel, index: IdIndex, block: EntityBlock, c: number): number {
+  const start = c * block.stride;
+  const points = Array.from(block.connectivity.subarray(start, start + cornerCount(block.vtkCellType)), (id) => index.get(id))
+    .filter((i): i is number => i !== undefined);
+  let longest = 0;
+  for (let a = 0; a < points.length; a++) {
+    for (let b = a + 1; b < points.length; b++) {
+      longest = Math.max(longest, Math.hypot(...[0, 1, 2].map((d) => model.coords[points[a] * 3 + d] - model.coords[points[b] * 3 + d])));
+    }
+  }
+  return longest;
 }

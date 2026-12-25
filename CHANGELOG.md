@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Refine by a field can pick the top share of cells, the top share of the range, cells above the mean or cells that jump from their neighbours, with a smallest edge and a live count.
+
+### Added
+
 - Beam and truss sections from their dimensions (rectangle, circle, pipe, ellipse, box), and a preflight warning for a section left at 1.0.
 - A free direction of a displacement or velocity constraint shows as **free**, and an empty box sets it free.
 - Shell elements are offered only the material laws they solve with: thin shells the plane stress laws, thick shells the shell and laminate laws.

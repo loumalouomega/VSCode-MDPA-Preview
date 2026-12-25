@@ -51,6 +51,7 @@ Uniform subdivision: triangles/quadrilaterals/tetrahedra/hexahedra/wedges split 
 - **whole mesh** — the uniform behaviour above, unchanged.
 - **marked by a field** — only the cells whose per-cell field passes a comparison. It defaults to `ERROR_MARKED > 0.5`, which is exactly what [Error estimate](#error-estimate) writes, so *estimate the error, then refine where it is* needs no extra step. Any per-cell field works: `ERROR_INDICATOR
   > 0.01` is just as valid, and needs no marking policy at all.
+  **Pick** changes what the number means: the **top share of cells** (a percentage; equal values come together), the **top share of the range**, cells **above the mean** by that many standard deviations, or cells with a **jump to a neighbour** above it across a shared face or edge. **Smallest edge** leaves alone cells already that small, and the form shows how many cells would be marked. A statistic over a field with missing values is refused until **skip cells with no value** is ticked.
 - **a SubModelPart** — that part and its whole subtree. "Refine the boundary layer" without touching the rest.
 
 Refining only part of a mesh normally leaves **hanging nodes** — a node sitting in the middle of a neighbouring element's edge, which most solvers refuse. They are resolved for you: a neighbour that inherits a refined edge is given the smallest partial split that keeps the mesh conforming, and that split spreads until nothing is left dangling. The operation reports how far it had to spread.
