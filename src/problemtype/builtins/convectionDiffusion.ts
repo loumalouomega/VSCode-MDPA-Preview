@@ -1,3 +1,4 @@
+import type { ConditionSpec } from "../types";
 import { monitoredMainScript } from "../mainKratosTemplate";
 /**
  * Built-in Convection-Diffusion (thermal) problemtype. Output shapes mirror
@@ -17,12 +18,21 @@ import {
   linearSolverFields,
   linearSolverSettings,
   scalarConstraint,
-  scalarOnConditions,
 } from "./common";
 
 const NONLINEAR = { field: "analysisType", equals: "non_linear" };
 const RESIDUAL = { field: "convergenceCriterion", oneOf: ["residual_criterion", "and_criterion", "or_criterion"] as JsonValue[] };
 const TEMPERATURE = { field: "convergenceCriterion", oneOf: ["displacement_criterion", "and_criterion", "or_criterion"] as JsonValue[] };
+
+/** A nodal value that is never fixed: it is a load, not an unknown. */
+function faceHeatFlux(): ConditionSpec {
+  const spec = scalarConstraint("FACE_HEAT_FLUX", { id: "faceHeatFlux", label: "Face heat flux", unit: "W/m²", target: "surface", category: "loads", icon: "ptLoad" });
+  return {
+    ...spec,
+    fields: spec.fields.filter((f) => f.id !== "constrained"),
+    processTemplate: { ...spec.processTemplate!, Parameters: { ...(spec.processTemplate!.Parameters as JsonObject), constrained: false } },
+  };
+}
 
 export const convectionDiffusion = defineProblemtype(
   {
@@ -185,13 +195,8 @@ export const convectionDiffusion = defineProblemtype(
           },
         },
       },
-      scalarOnConditions("FACE_HEAT_FLUX", {
-        id: "faceHeatFlux",
-        list: "constraints_process_list",
-        label: "Face heat flux",
-        unit: "W/m²",
-        icon: "ptLoad",
-      }),
+      // Written on the nodes, where ThermalFace reads it (faceFlux.ts).
+      faceHeatFlux(),
       {
         id: "thermalFace",
         label: "Thermal face (radiation / convection)",
