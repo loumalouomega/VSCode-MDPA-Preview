@@ -13,6 +13,7 @@
  * problemtypes are untrusted strings and must never reach innerHTML.
  */
 
+import type { DirectionKind, PartDirection } from "../src/parser/partDirection";
 import { t } from "../src/parser/i18n/runtime";
 import {
   Assignment,
@@ -147,6 +148,10 @@ function notifyCaseChanged(): void {
 }
 
 /** Preview button handler (roadmap item 100), registered by the viewer page. */
+let partDirectionHandler: ((smpPath: string, kind: DirectionKind) => PartDirection | undefined) | undefined;
+export function setPartDirectionHandler(fn: (smpPath: string, kind: DirectionKind) => PartDirection | undefined): void {
+  partDirectionHandler = fn;
+}
 let conditionPreviewHandler: ((assignment: Assignment) => void) | undefined;
 export function setConditionPreviewHandler(fn: ((assignment: Assignment) => void) | undefined): void {
   conditionPreviewHandler = fn;
@@ -1764,6 +1769,45 @@ function addRow(choices: AddChoice[], buttonTitle: string, onAdd: (choice: strin
 /** Set just before building a card so `appliedRow` can tag it for preflight scrolling. */
 let pendingCardTag: { conditionId?: string; lawId?: string } | undefined;
 
+/** Fill a load's direction from its part's face normal or edge, or reverse it. */
+function directionButtons(a: Assignment): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "pt-direction";
+  const write = (kind: DirectionKind | undefined, vector: number[], reversed: boolean): void => {
+    a.values.direction = vector;
+    if (kind) a.directionFrom = { kind, vector, ...(reversed ? { reversed: true as const } : {}) };
+    else delete a.directionFrom;
+    scheduleSend();
+    render();
+  };
+  const button = (label: string, title: string, onClick: () => void): void => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "panel-btn";
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener("click", onClick);
+    box.appendChild(b);
+  };
+  const read = (kind: DirectionKind) => () => {
+    const r = partDirectionHandler?.(a.smpPath, kind);
+    if (!r) return;
+    if (!("reason" in r)) return write(kind, r.direction, false);
+    const note = box.querySelector(".pt-preset-problem") ?? box.appendChild(Object.assign(document.createElement("span"), { className: "pt-preset-problem" }));
+    note.textContent = r.reason;
+  };
+  button(t("Face normal"), t("Point the load along the outward normal of this flat part"), read("normal"));
+  button(t("Edge"), t("Point the load along this straight edge"), read("edge"));
+  button(t("Reverse"), t("Point the load the opposite way"), () => {
+    const old = a.values.direction;
+    if (!Array.isArray(old) || !old.every((v) => typeof v === "number")) return;
+    const vector = (old as number[]).map((v) => -v + 0);
+    const from = a.directionFrom && JSON.stringify(a.directionFrom.vector) === JSON.stringify(old) ? a.directionFrom : undefined;
+    write(from?.kind, vector, !from?.reversed);
+  });
+  return box;
+}
+
 function appliedRow(
   title: string,
   smpPath: string,
@@ -2072,7 +2116,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
     for (const { a, i, cond } of rows) {
       pendingCardTag = { conditionId: a.conditionId };
       const previewable = !!conditionPreviewHandler && cond!.fields.some((f) => f.id === "value" || f.id === "modulus");
-      gbody.appendChild(
+      const row = gbody.appendChild(
         appliedRow(cond!.label, a.smpPath, cond!.fields, a.values, () => {
           state!.assignments.splice(i, 1);
           scheduleSend();
@@ -2087,6 +2131,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
           },
         })
       );
+      if (partDirectionHandler && cond!.fields.some((f) => f.id === "direction" && f.type === "vector3")) row.appendChild(directionButtons(a));
     }
     body.appendChild(group);
   }

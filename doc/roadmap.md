@@ -67,7 +67,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 120 | 2 | Linear buckling analysis | M | Ready |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 123 | 2 | Load direction from a picked face or edge | S | Ready |
 | 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
@@ -204,19 +203,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Refuse a node that already takes part in a rigid, cyclic or contact link, because two ties on one node conflict.
 
 **Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
-
-### 123. Load direction from a picked face or edge — S
-
-**State:** Ready · **Depends on:** — · **MCP:** an optional direction source on condition assignment.
-
-**Why:** Load directions are typed vectors, which is slow and easy to get wrong on inclined parts. FreeCAD's force constraint takes a face normal or an edge direction, with a reverse switch.
-
-**What remains:**
-
-- Add **Use face normal**, **Use edge direction** and **Reverse** next to the vector fields, filling in the numbers from the mesh selection.
-- Store the source region with the vector and flag it when a new mesh changes that direction.
-
-**Done when:** picking a face inclined by 30° fills the exact unit normal, and Reverse negates it. A curved selection is refused with its angular spread, never averaged silently.
 
 ### 125. Import FreeCAD material cards with source and licence — S–M
 

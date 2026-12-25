@@ -1,4 +1,5 @@
 import { shapes, partKind } from "./outlineKinds";
+import { partDirection } from "../src/parser/partDirection";
 import { setupPanelNavigation } from "./panelNavigation";
 import { initAnalysisTools, isStaleAnalysisReply, requestAnalysis, showAnalysisResult } from "./analysisTools";
 // The renderer is reached ONLY through webview/render/backend.ts (roadmap
@@ -372,6 +373,7 @@ import {
   setPreflightTargetHandler,
   setCaseStateListener,
   setConditionPreviewHandler,
+  setPartDirectionHandler,
   setConditionGlyphsToggleHandler,
   currentProblemtypeDecl,
   currentCaseState,
@@ -5400,6 +5402,10 @@ setConditionGlyphsToggleHandler((on) => {
   else clearConditionGlyphs();
 });
 setConditionPreviewHandler((assignment) => previewCondition(assignment));
+setPartDirectionHandler((smpPath, kind) => {
+  const scope = scopeModel(focusedPane());
+  return scope ? partDirection(scope, smpPath, kind) : undefined;
+});
 // Entity ids -> a transient-looking selection set ("Preflight"); a Properties id
 // -> the Properties editor scrolled to that set. Neither is an OpRecord.
 setPreflightTargetHandler((target) => {

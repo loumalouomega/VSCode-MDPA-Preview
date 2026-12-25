@@ -690,6 +690,9 @@ export interface Assignment {
   /** Slash-separated SubModelPart path as used by the outline tree. */
   smpPath: string;
   values: Record<string, JsonValue>;
+  /** Where the `direction` value was read from: the assigned part's normal or
+   * edge, and the vector written then (a later hand edit differs from it). */
+  directionFrom?: { kind: "normal" | "edge"; vector: number[]; reversed?: true };
   /** Present only when switched off; an assignment without it is on. */
   enabled?: false;
 }

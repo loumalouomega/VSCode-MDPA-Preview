@@ -19,6 +19,7 @@
  * `validate` hook), so the same problem never appears twice in two wordings.
  */
 
+import { partDirection } from "../parser/partDirection";
 import { SECTION_SHAPE } from "./beamSection";
 import { enabledState, switchedOffNote } from "./enabled";
 import { collectionProblems } from "./collections";
@@ -449,6 +450,18 @@ export async function preflightCase(
     const untouched = law.variables.filter((v) => ["CROSS_AREA", "I22", "I33", "TORSIONAL_INERTIA"].includes(v.id) && (m.values[v.id] ?? v.default) === 1).map((v) => v.id);
     if (untouched.length > 0) {
       add("warning", "section-untouched", `"${m.smpPath}": ${untouched.join(", ")} still at the default 1.0 — choose a section shape or type the section's values.`);
+    }
+  }
+
+  // A direction read from the mesh goes stale when the mesh changes under it.
+  for (const a of state.assignments) {
+    const from = a.directionFrom;
+    if (!from || JSON.stringify(a.values.direction) !== JSON.stringify(from.vector)) continue;
+    const now = partDirection(model, a.smpPath, from.kind);
+    const sign = from.reversed ? -1 : 1;
+    if ("reason" in now) add("warning", "direction-source", `The direction of "${a.smpPath}" was read from it, but ${now.reason}`);
+    else if (now.direction.some((v, i) => Math.abs(sign * v - from.vector[i]) > 0.02)) {
+      add("warning", "direction-source", `"${a.smpPath}" now points along [${now.direction.map((v) => sign * v + 0).join(", ")}], but the case still has [${from.vector.join(", ")}].`);
     }
   }
 
