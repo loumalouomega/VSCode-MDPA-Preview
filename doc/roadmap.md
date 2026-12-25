@@ -83,7 +83,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 139 | 2 | Choose what a field transfer preserves | S–M | Ready |
 | 140 | 2 | More ways to choose which cells to refine | S | Ready |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
-| 142 | 2 | Checks for over-constrained, duplicate and unskinned elements | S–M | Ready |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
@@ -420,20 +419,6 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, keep that record in a sidecar and offer refine and coarsen as one step with two thresholds.
 
 **Done when:** refining and then coarsening everything returns the original mesh, IDs included. A hot spot moving across a plate keeps the element count steady over ten steps. If the record is missing or no longer matches the mesh, the operation is refused with the reason.
-
-### 142. Checks for over-constrained, duplicate and unskinned elements — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** new sections in the `mesh_quality` report.
-
-**Why:** The quality panel measures shape, and `mesh_info` lists isolated nodes, but three common faults pass unnoticed. SMESH has a check for each: elements whose nodes are all on the boundary, which can lock when that boundary is fixed; two elements on the same nodes; and volumes at the surface with no boundary face to carry a load or support.
-
-**What remains:**
-
-- Add the three checks, each with a count, a highlight and a **save as selection** action.
-- For the first, use the case's own supports when there is one, and call it a risk otherwise. SMESH's documentation notes that it matters only when all of those boundaries have fixed values.
-- Compare nodes regardless of their order, so a reversed copy of an element is also found.
-
-**Done when:** a mesh with one planted fault of each kind reports exactly those three. Conditions lying on element faces are not reported as duplicates, and neither are the paired faces of an interface element.
 
 ### 143. Check settings against Kratos's own defaults — M
 

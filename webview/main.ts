@@ -1,4 +1,5 @@
 import { shapes, partKind } from "./outlineKinds";
+import { topologyChecks } from "../src/parser/topologyChecks";
 import { resolveSelection } from "../src/parser/refineSelect";
 import { partDirection } from "../src/parser/partDirection";
 import { setupPanelNavigation } from "./panelNavigation";
@@ -6036,11 +6037,25 @@ function showQualityPanel(): void {
     onStepWorst: (key, direction) => stepWorst(key, direction),
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
-  });
+    onSelectCheck: (check) => applySelectionSeed({ name: check.label, kinds: { Elements: check.elements, Conditions: check.conditions } }),
+  }, topologyChecks(model, supportedNodes()));
   qualityPanelEl.style.display = "";
   qualityVisible = true;
   scheduleViewSave();
   document.querySelector('#toolbar button[data-action="quality"]')?.classList.add("active");
+}
+
+/** Nodes the current case fixes, or undefined when it supports nothing. */
+function supportedNodes(): Set<number> | undefined {
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  if (!model || !decl || !state) return undefined;
+  const nodes = new Set<number>();
+  for (const a of state.assignments) {
+    if (a.enabled === false || decl.conditions.find((c) => c.id === a.conditionId)?.category !== "constraints") continue;
+    for (const id of findSubModelPart(model, a.smpPath)?.nodeIds ?? []) nodes.add(id);
+  }
+  return nodes.size > 0 ? nodes : undefined;
 }
 
 /** Take the panel off screen. Nothing else — see LEFT_DOCK. */

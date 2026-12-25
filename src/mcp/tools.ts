@@ -1,4 +1,5 @@
 import { fieldExtremes } from "../parser/fieldScalars";
+import { topologyChecks } from "../parser/topologyChecks";
 import { fieldCalcModel } from "../parser/fieldCalcHost";
 import { describeExponents } from "../parser/fieldDimensions";
 import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
@@ -1074,6 +1075,14 @@ export async function meshQuality(args: {
       failed: m.failed,
       badEntityIds: m.badEntityIds.slice(0, limit),
       badEntityTotal: m.badEntityIds.length,
+    })),
+    // Faults the shape metrics cannot see (no case here: the whole boundary).
+    topologyChecks: topologyChecks(model).map((c) => ({
+      key: c.key,
+      label: c.label,
+      count: c.elements.length + c.conditions.length,
+      elementIds: c.elements.slice(0, limit),
+      conditionIds: c.conditions.slice(0, limit),
     })),
     // Finite-volume face quality (meshio++ >= 21.0.0), for meshes with volume Elements.
     fvm: model.blocks.some((b) => b.kind === "Elements" && b.count > 0 && cellCategory(b.vtkCellType) === "volume")
