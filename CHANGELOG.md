@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The build retries the VTK-wasm runtime download after a server error instead of failing at once.
 - Saving a refined OpenFOAM case in place added a `0/REFINE_LEVEL` file the case did not have.
 - The concrete and soil parameter boxes in the Field panel were wider than the panel and unstyled.
 - A broken stylesheet rule lost the layout of the load direction buttons and the dimming of a switched-off assignment.

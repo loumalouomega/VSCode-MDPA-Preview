@@ -79,10 +79,20 @@ function typesDigest(entries) {
   return sha256(Buffer.from(lines.join("\n")));
 }
 
-async function download(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`GET ${url} -> HTTP ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+/** A server error, 429 or dropped connection is worth another try; a 404 is not. */
+export async function download(url, { attempts = 4, delayMs = 2000, fetchImpl = fetch } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    let retryable = true;
+    try {
+      const res = await fetchImpl(url);
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      retryable = res.status === 429 || res.status >= 500;
+      throw new Error(`GET ${url} -> HTTP ${res.status}`);
+    } catch (e) {
+      if (!retryable || attempt >= attempts) throw e;
+      await new Promise((done) => setTimeout(done, delayMs * attempt));
+    }
+  }
 }
 
 export function sourcesFor(m, spec) {
