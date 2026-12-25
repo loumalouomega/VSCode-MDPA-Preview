@@ -5921,3 +5921,6 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
 #refine-value {
   width: 5em;
 }
+
+.combine-slider { width: 100%; margin: 0 0 6px; accent-color: var(--vscode-focusBorder); }
+.combine-slider:disabled { opacity: 0.4; }

@@ -90,7 +90,7 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 150 | 2 | Show how a loose part can move | S–M | Ready |
 | 151 | 2 | Ranked list of hot spots | M | Ready |
-| 152 | 2 | Load sliders | S–M | Ready |
+| 152 | 2 | Load sliders | S–M | Needs probe |
 | 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 154 | 2 | Frequencies of a part under load | M | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
@@ -513,18 +513,13 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 ### 152. Load sliders — S–M
 
-**State:** Ready · **Depends on:** — · **MCP:** not needed; `mesh_combine` already evaluates any set of factors.
-
-**Why:** The combination panel takes typed factors and evaluates once. Dragging a factor and seeing the stress move is a quicker way to learn which load matters.
+**State:** Needs probe · **Depends on:** — · **MCP:** not needed; `mesh_combine` already evaluates any set of factors.
 
 **What remains:**
 
-- Add a slider beside each factor, with a range the user can set. Load the result files once, keep their arrays, and update the colours while dragging.
-- Combine the tensor first and work out von Mises stress afterwards. Adding von Mises values is wrong.
-- Hold the colour range still while dragging, and save the chosen factors as an ordinary combination.
-- Keep today's refusal for different meshes and the warning for non-linear cases.
+- Measure the frame rate on the reference machine. Recombining two cases of 104,000 nodes takes about 40 ms; with software rendering a whole frame took 200–350 ms, so drawing is what to look at if it is too slow on a GPU.
 
-**Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine, the final picture equals `mesh_combine` with the same factors, and two equal and opposite cases at factor 1 give zero stress everywhere.
+**Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine.
 
 ### 153. Lines along the principal stress — M
 

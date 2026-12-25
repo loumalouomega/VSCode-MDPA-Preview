@@ -121,7 +121,7 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   linearizeStress?: StressLinearizationParams;
   /** Load-combine kind: combination or envelope definition. */
   loadCombine?:
-    | { mode: "combine"; def: LoadCombinationDef }
+    | { mode: "combine"; def: LoadCombinationDef; keepTerms?: boolean }
     | { mode: "envelope"; def: EnvelopeDef; combinations?: LoadCombinationDef[] };
   /** Diagnose kind: run self-intersection check (default true). */
   checkIntersections?: boolean;
@@ -483,6 +483,12 @@ export async function runMeshAnalysis(
           ? combineLoadCases(m, p.loadedTerms, p.def)
           : computeLoadEnvelope(m, p.loadedSources, p.def)
       )))(model, workerParams, signal);
+      if (workerParams.mode === "combine" && lc.mode === "combine" && lc.keepTerms) {
+        const wanted = new Set(res.fields.map((f) => `${f.kind}:${f.variable}`));
+        (res as CombineResult).termFields = workerParams.loadedTerms.map((t) =>
+          t.caseData.model.fields.filter((f) => wanted.has(`${f.kind}:${f.variable}`))
+        );
+      }
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, loadCombineResult: res };
     }
     if (kind === "diagnose") {

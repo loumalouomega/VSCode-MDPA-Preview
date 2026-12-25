@@ -8,6 +8,7 @@ import {
   computeLoadEnvelope,
   computeMeshGeometryHash,
   detectNonlinearAnalysisType,
+  prepareLiveCombine,
   type LoadedLoadCase,
 } from "../parser/loadCaseCombine";
 import { emptyViewState, serializeViewState, validateViewState } from "../parser/viewState";
@@ -228,4 +229,43 @@ test("MCP mesh_combine and runMeshAnalysis loadCombine write derived mesh and em
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function stressModel(tensor: number[]): MdpaModel {
+  const model = twoTriModel(Array(12).fill(0));
+  const mises = (t: number[]) =>
+    Math.sqrt(0.5 * ((t[0] - t[1]) ** 2 + (t[1] - t[2]) ** 2 + (t[2] - t[0]) ** 2) + 3 * (t[3] ** 2 + t[4] ** 2 + t[5] ** 2));
+  model.fields = [
+    { kind: "Elemental", variable: "CAUCHY_STRESS_VECTOR", components: 6, ids: Int32Array.from([1, 2]), values: Float64Array.from([...tensor, ...tensor]) },
+    { kind: "Elemental", variable: "VON_MISES_STRESS", components: 1, ids: Int32Array.from([1, 2]), values: Float64Array.from([mises(tensor), mises(tensor)]) },
+  ];
+  return model;
+}
+
+test("von Mises comes from the combined tensor, so opposite cases give zero stress", () => {
+  const a = stressModel([100, 0, 0, 30, 0, 0]);
+  const b = stressModel([-100, 0, 0, -30, 0, 0]);
+  const loaded = [a, b].map((m, i) => ({ term: { path: `${i}.vtu`, factor: 1 }, caseData: asLoaded(`c${i}`, `${i}.vtu`, m) }));
+  const res = combineLoadCases(a, loaded, { name: "cancel", terms: loaded.map((l) => l.term) });
+  for (const f of res.fields) assert.ok(f.values.every((v) => v === 0), f.variable);
+  assert.equal(res.fields.length, 2);
+});
+
+test("a derived quantity with no tensor is left out and named", () => {
+  const a = stressModel([1, 0, 0, 0, 0, 0]);
+  const loaded = [{ term: { path: "a.vtu", factor: 2 }, caseData: asLoaded("a", "a.vtu", a) }];
+  const res = combineLoadCases(a, loaded, { name: "vm only", terms: [loaded[0].term], fields: ["VON_MISES_STRESS"] });
+  assert.equal(res.fields.length, 0);
+  assert.match(res.summary, /Left out.*VON_MISES_STRESS/);
+});
+
+test("the slider evaluation equals a fresh combination with the same factors", () => {
+  const a = stressModel([100, 20, 0, 30, 0, 0]);
+  const b = stressModel([-10, 40, 5, 0, 7, 0]);
+  const load = (fa: number, fb: number) =>
+    [a, b].map((m, i) => ({ term: { path: `${i}.vtu`, factor: i ? fb : fa }, caseData: asLoaded(`c${i}`, `${i}.vtu`, m) }));
+  const run = (fa: number, fb: number) =>
+    combineLoadCases(a, load(fa, fb), { name: "x", terms: load(fa, fb).map((l) => l.term) });
+  const evaluate = prepareLiveCombine(run(1, 1).fields, [a.fields, b.fields]);
+  assert.deepEqual(evaluate([1.25, -0.5]), run(1.25, -0.5).fields);
 });

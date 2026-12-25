@@ -8,6 +8,12 @@ Los análisis estructurales lineales se resuelven por caso de carga y se juzgan 
 
 Una combinación lineal evalúa $\sum_i f_i \cdot \phi_i$ a través de campos Nodal, Elemental y Conditional coincidentes de múltiples archivos de resultados (o fotogramas temporales específicos). Los huecos (`NaN` o entidades faltantes) se propagan en lugar de tratarse como cero.
 
+La tensión de von Mises no es lineal con la carga, así que se vuelve a calcular a partir del tensor de tensiones combinado (seis o nueve componentes). Un campo de von Mises sin ese tensor, y los campos principales o de Tresca, se omiten y se nombran en el resumen.
+
+### Deslizadores de factor
+
+Después de **Evaluar**, cada término tiene un deslizador. Al arrastrarlo se recombinan los resultados ya cargados y se repinta la vista; el rango de color se mantiene hasta que lo suelta. **Rango del deslizador** fija el factor mínimo y máximo. Los factores elegidos se guardan con la combinación. Si cambia un archivo o un fotograma, hay que **Evaluar** de nuevo.
+
 ## Envolventes
 
 Una envolvente evalúa el extremo por entidad (`max`, `min` o `absMax`) a través de una lista de archivos de resultados, fotogramas o combinaciones con nombre. Junto a cada campo envolvente, un campo escalar `<FIELD>_GOVERNING` registra el índice (base 1) de la fuente gobernante en cada entidad.
