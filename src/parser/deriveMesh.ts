@@ -1,5 +1,6 @@
 import { extractSubModelParts } from "./subModelPartExtract";
 import { featureEdges, FeatureEdgeOptions } from "./analysisOps";
+import { cutModelWithShape, type CutMode, type CutShape } from "./shapeCut";
 /**
  * Derived meshes: a NEW mesh computed from the open one, written out as a file
  * rather than applied as an edit. A slice through a plane, the isosurface of a
@@ -54,6 +55,10 @@ export interface SliceSpec {
    * the parts the viewer has on screen. Unknown paths are ignored; none found is an error.
    */
   parts?: string[];
+  /** Optional analytical cut shape (cylinder, sphere, or box; roadmap item 134). */
+  shape?: CutShape;
+  /** Cut surface (default) or kept cells inside/outside the shape (roadmap item 134). */
+  mode?: CutMode;
 }
 
 export interface IsosurfaceSpec {
@@ -272,6 +277,17 @@ export async function deriveMesh(
       return { model: r.model, raw: r.raw, denseLattice: r.denseLattice, summary: r.summary, suffix: r.suffix };
     }
     case "slice": {
+      if (signal?.aborted) throw new Error("cancelled");
+      if (spec.shape) {
+        let target = model;
+        if (spec.parts && spec.parts.length > 0) {
+          const sub = extractSubModelParts(model, spec.parts);
+          if (!sub) throw new Error(`None of the requested SubModelParts exist: ${spec.parts.join(", ")}.`);
+          target = sub;
+        }
+        const r = cutModelWithShape(target, { shape: spec.shape, mode: spec.mode });
+        return { model: r.model, summary: r.summary, suffix: `slice-${spec.shape.kind}` };
+      }
       if (!finite3(spec.origin) || !finite3(spec.normal)) throw new Error("A slice needs a finite origin and normal (3 numbers each).");
       if (spec.normal.every((v) => v === 0)) throw new Error("The slice normal must not be the zero vector.");
       if (signal?.aborted) throw new Error("cancelled");

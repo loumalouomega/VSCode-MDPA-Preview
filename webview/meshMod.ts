@@ -1268,6 +1268,8 @@ function buildTransferFieldMsg(): Record<string, unknown> | undefined {
   if (onConflict) msg.onConflict = onConflict;
   const fill = (document.getElementById("xfer-fill") as HTMLInputElement | null)?.value.trim();
   if (fill) msg.fill = Number(fill);
+  const preserve = (document.getElementById("xfer-preserve") as HTMLSelectElement | null)?.value;
+  if (preserve === "total") msg.preserve = preserve;
   return msg;
 }
 

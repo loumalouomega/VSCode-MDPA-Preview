@@ -771,3 +771,64 @@ test("refine: node ids too large to pack as numeric keys refine identically (str
     Array.from(a.model.blocks[0].connectivity, (v) => v + OFFSET)
   );
 });
+
+test("refine tracks REFINE_LEVEL and maxLevel leaves cells split that many times alone (item 140)", () => {
+  const model = parseMdpa(`Begin Properties 0
+End Properties
+
+Begin Nodes
+1 0.0 0.0 0.0
+2 1.0 0.0 0.0
+3 1.0 1.0 0.0
+4 0.0 1.0 0.0
+End Nodes
+
+Begin Elements Element2D3N
+1 0 1 2 3
+2 0 1 3 4
+End Elements
+
+Begin ElementalData ERROR_MARKED
+1 1.0
+2 1.0
+End ElementalData
+`);
+  const levelOf = (m: MdpaModel) => {
+    const f = m.fields.find((x) => x.kind === "Elemental" && x.variable === "REFINE_LEVEL");
+    const out = new Map<number, number>();
+    if (!f) return out;
+    for (let i = 0; i < f.ids.length; i++) out.set(f.ids[i], f.values[i]);
+    return out;
+  };
+
+  // Uniform refine sets REFINE_LEVEL = 1 on every split element.
+  const u1 = refineModel(model, 1);
+  const l1 = levelOf(u1.model);
+  assert.equal(u1.model.blocks[0].count, 8);
+  assert.equal(l1.size, 8);
+  for (const v of l1.values()) assert.equal(v, 1);
+
+  // Second uniform refine sets REFINE_LEVEL = 2 on every split element.
+  const u2 = refineModel(u1.model, 1);
+  const l2 = levelOf(u2.model);
+  assert.equal(u2.model.blocks[0].count, 32);
+  for (const v of l2.values()) assert.equal(v, 2);
+
+  // Selective refine with maxLevel: 1 on u1 leaves every element alone.
+  const blocked = refineModel(u1.model, { select: { by: "field", maxLevel: 1 } });
+  assert.equal(blocked.refinedCells, 0);
+  assert.match(blocked.problem ?? "", /level below 1/);
+
+  // Multi-level selective refine with levels: 2 and maxLevel: 1 splits only once.
+  const capped = refineModel(model, { levels: 2, select: { by: "field", maxLevel: 1 } });
+  assert.equal(capped.model.blocks[0].count, 8);
+  for (const v of levelOf(capped.model).values()) assert.equal(v, 1);
+
+  // Selective refine of element 1 leaves element 2 at level 1 (green closure) or 0;
+  // here only element 1 is split fully (4 children at level 1) and element 2 is split
+  // partially (2 children at level 1). Asking for maxLevel: 2 allows one more split.
+  const partial = refineModel(model, { select: { by: "ids", kind: "Elements", ids: [1] } });
+  const lp = levelOf(partial.model);
+  assert.equal(lp.size, partial.model.blocks[0].count);
+  for (const v of lp.values()) assert.equal(v, 1);
+});

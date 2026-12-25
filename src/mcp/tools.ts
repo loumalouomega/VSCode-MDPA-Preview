@@ -112,6 +112,8 @@ import type { SeriesStep } from "../parser/fieldSeries";
 import { serializeGroup } from "../seriesScanJob";
 import { poolSeriesSteps } from "../seriesStepPool";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
+import { checkProbeHeatmapBudget, parsePhysicalTimeLabel } from "../parser/probeTimeMap";
+import { computeFlowMeshScorecard, type FlowScorecardLimits } from "../parser/flowMeshScorecard";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
 import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
@@ -1808,6 +1810,32 @@ export async function meshFreeMotions(args: {
 }
 
 /**
+ * mesh_flow_scorecard (roadmap item 160): evaluate flow mesh resolution against
+ * practical CFD limits (wall cell size, cells across thinnest part, first-layer
+ * height, neighbour growth, near-field, wake, and y+ wall-area bands).
+ */
+export async function meshFlowScorecard(args: {
+  path: string;
+  bodyPart?: string;
+  flowDirection?: number[];
+  yPlusVariable?: string;
+  limits?: Partial<FlowScorecardLimits>;
+}, execution: PlotExecution = {}): Promise<object> {
+  const loaded = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const flowDirection =
+    args.flowDirection && args.flowDirection.length === 3
+      ? ([args.flowDirection[0], args.flowDirection[1], args.flowDirection[2]] as [number, number, number])
+      : undefined;
+  const r = computeFlowMeshScorecard(loaded.model, {
+    bodyPart: args.bodyPart,
+    flowDirection,
+    yPlusVariable: args.yPlusVariable,
+    limits: args.limits,
+  });
+  return { path: path.resolve(args.path), ...r };
+}
+
+/**
  * mesh_fit_primitives (roadmap item 31): segment a SURFACE mesh into smooth
  * patches (unless it already carries SEGMENT_PATCH) and report, per patch, the
  * plane/sphere/cylinder/cone/torus it matches, its parameters and the fit
@@ -3299,20 +3327,26 @@ export async function meshProbe(args: {
   const abs = path.resolve(args.path);
   if (!fs.existsSync(abs)) throw new Error(`File not found: ${abs}`);
   const { steps, source, files } = await discoverSeriesSteps(abs, execution.signal);
-  const results: { label: string; result?: Awaited<ReturnType<typeof probeAlongPath>>; error?: string }[] = [];
+  // Enforce the 65,536-cell heatmap budget before reading any step file (roadmap item 148).
+  const budget = checkProbeHeatmapBudget(params.samples, steps.length);
+  if (!budget.ok) {
+    throw new Error(budget.message!);
+  }
+  const results: { label: string; frameIndex: number; time: number | null; result?: Awaited<ReturnType<typeof probeAlongPath>>; error?: string }[] = [];
   // One model at a time, like the series scan; a long file series is read ahead by a few steps.
   await overSeries(files, steps, async (ahead) => {
     for (const step of ahead) {
       throwIfCancelled(execution.signal);
+      const time = parsePhysicalTimeLabel(step.label);
       try {
         // A lone file is not a series; `parseMeshFile` does not read .mdpa, so it goes through loadMesh like every other tool.
         const model = source === "single" ? (await loadMesh(abs, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : await step.load(execution.signal);
-        results.push({ label: step.label, result: await probeModel(model) });
+        results.push({ label: step.label, frameIndex: step.frameIndex, time, result: await probeModel(model) });
       } catch (err) {
         // A cancel is not a bad step: it must end the scan, not be recorded and skipped.
         throwIfCancelled(execution.signal);
         // A half-written file from a running solver is the normal case; one bad step must not lose the rest.
-        results.push({ label: step.label, error: err instanceof Error ? err.message : String(err) });
+        results.push({ label: step.label, frameIndex: step.frameIndex, time, error: err instanceof Error ? err.message : String(err) });
       }
     }
   });

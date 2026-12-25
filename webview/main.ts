@@ -43,7 +43,7 @@ import {
   stickImpostorSet,
 } from "../src/parser/render/glyphSets";
 import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
-import { computeTensorInvariants, TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
+import { CONCRETE_TENSOR_FIELDS, computeTensorInvariants, TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { DepthSnapshot, RPlaneWidget, RVolume } from "./render/backend";
@@ -9643,6 +9643,7 @@ function renderFieldPanelUI(): void {
     thresholdRule: fs.thresholdRule,
     tensorInvariant: fs.tensorInvariant,
     tensorCylindrical: fs.tensorCylindrical,
+    tensorConcrete: fs.tensorConcrete,
     gaussDisplayMode: fs.gaussDisplayMode,
     paneLabel: paneLabel(focusedPaneIndex(), panes.length),
     collapsed: fieldPanelCollapsed,
@@ -9714,6 +9715,13 @@ function renderFieldPanelUI(): void {
     },
     onSelectTensorCylindrical: (axis) => {
       fs.tensorCylindrical = axis;
+      fs.rangeOverride = undefined;
+      fs.thresholdRange = undefined;
+      renderFieldPanelUI();
+      rebuild();
+    },
+    onTensorConcreteChange: (params) => {
+      fs.tensorConcrete = params;
       fs.rangeOverride = undefined;
       fs.thresholdRange = undefined;
       renderFieldPanelUI();
@@ -10434,7 +10442,11 @@ let tensorSeq = 0;
 const tensorSeqKeys = new Map<number, string>();
 
 function tensorCacheKey(info: FieldInfo, pane: Pane): string {
-  return `${info.key}::${pane.field.tensorCylindrical ?? "none"}`;
+  const inv = pane.field.tensorInvariant;
+  const cMode = inv === "mohrCoulomb" ? "mc" : (inv === "rebarX" || inv === "rebarY" || inv === "rebarZ") ? "rb" : "";
+  const c = pane.field.tensorConcrete;
+  const concreteKey = cMode ? `${cMode}:${c?.yieldStrength ?? ""}:${c?.cohesion ?? ""}:${c?.frictionAngle ?? ""}` : "";
+  return `${info.key}::${pane.field.tensorCylindrical ?? "none"}::${concreteKey}`;
 }
 
 function requestTensorInvariants(info: FieldInfo, pane: Pane): void {
@@ -10446,6 +10458,14 @@ function requestTensorInvariants(info: FieldInfo, pane: Pane): void {
   const cyl = pane.field.tensorCylindrical ?? "none";
   const axis: [number, number, number] | undefined =
     cyl === "x" ? [1, 0, 0] : cyl === "y" ? [0, 1, 0] : cyl === "z" ? [0, 0, 1] : undefined;
+  const inv = pane.field.tensorInvariant;
+  const curC = pane.field.tensorConcrete ?? {};
+  const concrete =
+    inv === "rebarX" || inv === "rebarY" || inv === "rebarZ"
+      ? { yieldStrength: curC.yieldStrength ?? 500e6 }
+      : inv === "mohrCoulomb"
+        ? { cohesion: curC.cohesion ?? 0, frictionAngle: curC.frictionAngle ?? 30 }
+        : undefined;
   vscode.postMessage({
     type: "meshAnalysis",
     kind: "tensorInvariants",
@@ -10455,6 +10475,7 @@ function requestTensorInvariants(info: FieldInfo, pane: Pane): void {
       kind: info.field.kind as "Nodal" | "Elemental" | "Conditional",
       invariants: [...VIEWER_TENSOR_INVARIANTS],
       ...(axis ? { cylindrical: { axis } } : {}),
+      ...(concrete ? { concrete } : {}),
       includePrincipalGlyphs: true,
     },
   });
@@ -10501,7 +10522,10 @@ function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
   const inv = pane.field.tensorInvariant ?? "vonMises";
   if (inv === "raw") return raw;
   // A combined tensor exists only here, and the host would answer from the file's own field.
-  if (combineDerivedFields.includes(raw.field)) return combinedInvariant(raw, inv);
+  if (combineDerivedFields.includes(raw.field)) {
+    if ((CONCRETE_TENSOR_FIELDS as readonly string[]).includes(inv)) return raw;
+    return combinedInvariant(raw, inv as TensorInvariant);
+  }
   const key = tensorCacheKey(raw, pane);
   const cached = tensorCache.get(key);
   if (!cached) {

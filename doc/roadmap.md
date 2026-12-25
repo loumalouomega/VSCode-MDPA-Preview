@@ -52,7 +52,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 - **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them, and 165, a crash on a whole-number limit.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
-- **Short and useful:** 124, 123 and 140.
+- **Short and useful:** 124 and 123.
 - **Easier to understand results:** 152 and 150.
 - **New analysis:** 120 and 155, which KKSS items are waiting for.
 
@@ -67,7 +67,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 120 | 2 | Linear buckling analysis | M | Ready |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
 | 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
@@ -78,9 +77,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
 | 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
-| 138 | 2 | Interface elements between many parts at once | M | Ready |
-| 139 | 2 | Choose what a field transfer preserves | S–M | Ready |
-| 140 | 2 | More ways to choose which cells to refine | S | Ready |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
@@ -97,7 +93,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
-| 160 | 2 | Flow mesh scorecard | M | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -196,18 +191,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
 
-### 126. Reinforcement demand and Mohr-Coulomb fields — M
-
-**State:** Ready · **Depends on:** — · **MCP:** new derived fields in the existing tensor and field tools.
-
-**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. `mesh_derive` with `tensorInvariants` and `concrete` now computes both (checked against FreeCAD's eleven reinforcement vectors), for 3D stress only.
-
-**What remains:**
-
-- Offer them in the viewer, with inputs for the yield strength, cohesion and friction angle, and the note that this is not a design-code check.
-
-**Done when:** a solved result can be coloured by each of the four values from the Field panel.
-
 ### 128. Electrostatics on the diffusion solver — M
 
 **State:** Needs probe · **Depends on:** — · **MCP:** a new problemtype, inherited by the case tools.
@@ -226,14 +209,13 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** a section field on the existing Properties and case tools.
 
-**Why:** Shape dimensions, the computed constants and the preflight warning for an untouched `1.0` are done. The structural form used to ask for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
+**Why:** Shape dimensions, computed constants, the preflight warning for an untouched `1.0`, CAD-Preview handoff `sections` ingestion (`handoff.ts`, `handoffSuggestions.ts`), and `sectionProfilePolygon` in `beamSection.ts` are done.
 
 **What remains:**
 
-- Read the section table from a CAD-Preview handoff (`sections` in the manifest) into the same fields.
-- Draw a beam at its true section shape.
+- Draw a beam at its true section shape in the 3D renderer using `sectionProfilePolygon`.
 
-**Done when:** a case made from a CAD frame export carries each member's section without typing.
+**Done when:** a case made from a CAD frame export carries each member's section without typing and renders its cross-section shape.
 
 ### 130. Shear and moment diagrams along members — M
 
@@ -293,13 +275,11 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** new shapes on the existing slice derivation, plus a view setting.
 
-**Why:** The clip is always a plane, so the stress around a bore or inside a spherical region cannot be seen in one view. FreeCAD's result pipeline cuts with a plane, cylinder, sphere or box (`FemPostFunction.h`).
+**Why:** The clip was always a plane. `src/parser/shapeCut.ts` and `deriveMesh.ts` (`slice` with `shape` and `mode: "surface" | "inside" | "outside"`) now support cylinder, sphere, and box cuts with exact linear field interpolation, miss-distance reporting, `fitCylinderFromPart`, and `unrollCylinderCut`.
 
 **What remains:**
 
-- Add the three shapes to the slice derivation, showing either the cut surface or one side of it.
-- Place the cylinder from a picked round face.
-- For a cylinder, add an unrolled plot of angle against length.
+- Wire the cylinder/sphere/box picker (including picking a round face) and the unrolled angle-vs-length plot into the viewer UI.
 
 **Done when:** a linear field on a cylindrical cut matches its exact values, and the cut area converges to 2πrL. A shape that misses the mesh returns an empty result with the distance to the nearest cell.
 
@@ -346,45 +326,6 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, plot K along the front with both estimates, and mark points too close to the surface to trust.
 
 **Done when:** a small circular crack in a large block under tension gives K = 2σ√(a/π) within 5%, and the value stops changing as the integration radius grows. Plastic or large-deformation results are refused rather than given a linear-elastic number.
-
-### 138. Interface elements between many parts at once — M
-
-**State:** Ready · **Depends on:** — · **MCP:** extends the existing `splitInterface` derivation.
-
-**Why:** Layered, bonded or grained materials need interface elements on every shared boundary. `splitInterface` handles one pair of SubModelParts, and its result does not keep node or element IDs, so pairs cannot be chained safely. SMESH creates joint elements for a whole list of groups, with an option for all boundaries.
-
-**What remains:**
-
-- Accept a list of volume or surface SubModelParts, or all of them, and split every shared boundary in one pass.
-- Give nodes where three or more parts meet one copy per part.
-- Name each interface after its two parts, and keep original IDs for everything not duplicated.
-
-**Done when:** a cube of eight parts has eight nodes at its centre, and every interface has the area of the face it replaces. Pulling two parts apart leaves the others joined. Parts that overlap or do not share faces are named and refused.
-
-### 139. Choose what a field transfer preserves — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** new option and report on `transferField`.
-
-**Why:** **Transfer fields** keeps the range: each value is the source's average over the part it covers, places with no source are left empty (or filled), and the message gives the range before and after. That suits temperature and pressure. Sources and mass need the total over each entity kept instead, which needs the share of each entity that is covered; the kernel does not report it.
-
-**What remains:**
-
-- Offer keeping the total, computing each entity's covered share, and suggest it for sources without deciding by name alone.
-- Report the total before and after.
-
-**Done when:** the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 75.5 there, beside 86.29 keeping the range.
-
-### 140. More ways to choose which cells to refine — S
-
-**State:** Ready · **Depends on:** — · **MCP:** new selectors on the existing `refine` operation.
-
-**Why:** Refine by a field now also picks by share, range, standard deviations or the jump to a neighbour, with a smallest edge. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
-
-**What remains:**
-
-- A maximum level: the mesh does not record how often a cell was split, so that needs to be stored first.
-
-**Done when:** a cell split that many times is left alone by a later refine.
 
 ### 141. Undo refinement where it is no longer needed — L
 
@@ -606,20 +547,6 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 - Plot the parts and the total over time, with the drift as a share of the largest energy.
 
 **Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
-
-### 160. Flow mesh scorecard — M
-
-**State:** Ready · **Depends on:** — · **MCP:** a read-only tool; the virtual wind tunnel's report includes its result.
-
-**Why:** The usual mesh checks tell whether cells are well shaped, not whether there are enough of them where the flow needs them. The wind tunnel already plans the first layer and reports some sizes, but there is no single page that says "the wake is too coarse". SimWB scores its flow meshes this way.
-
-**What remains:**
-
-- Measure, for any flow mesh with a named body: cell size on the wall, cells across the thinnest part, first-layer height, growth between neighbours, and size near the body and in its wake.
-- Show each beside a limit that the user can change. SimWB's limits are a starting point: wall cells up to 1.5% of the body length, at least four cells across the thinnest part, growth up to 1.6 for 99% of the cells, near field up to 5% and wake up to 8%. They are practical rules, not a proof of accuracy.
-- After the run, add the share of wall area in each y⁺ band: below 5, 5–30, 30–300 and above 300. State whether y⁺ was measured at the cell centre or its first node.
-
-**Done when:** a wind-tunnel mesh with a deliberately coarse wake fails only on the wake row, and refining the wake clears it. Sizes agree with a mesh of known spacing. A mesh without a named body, or a run without wall results, shows **not checked** in those rows.
 
 ## Tier 4 — Long-term platform bets
 

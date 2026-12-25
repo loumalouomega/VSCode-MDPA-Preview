@@ -30,6 +30,7 @@ import { meshioToModel, modelToMeshio } from "./meshioConvert";
 import { loadMeshio, loadMeshioFull, meshioFullInstalled, type MeshioModule } from "./meshio";
 import { triangleSurfaceOf } from "./gridSample";
 import { withKratosBlockNames, legalFields, type KernelMeshResult } from "./kernelMeshes";
+import { splitMultiInterface } from "./splitMultiInterface";
 
 export const KERNEL_OP_KINDS = ["extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid"] as const;
 /** The kinds that need OpenCASCADE, which only the full artifact links (meshio++ 20.0.0). */
@@ -392,8 +393,14 @@ export async function kernelOpModel(model: MdpaModel, spec: KernelOpSpec, diagno
       };
     }
     case "splitInterface": {
+      const { regionA, regionB, regions, all, addCohesive, ...rest } = options as Record<string, unknown>;
+      if (all === true || Array.isArray(regions)) {
+        const parts: string[] | "all" =
+          all === true ? "all" : (regions as unknown[]).map((r) => String(r));
+        const r = splitMultiInterface(model, { parts, addCohesive: addCohesive !== false });
+        return { model: r.model, summary: r.summary, suffix: "split" };
+      }
       // The interface is found first (conforming, region A's side) and its facets become a Side region to split along.
-      const { regionA, regionB, addCohesive, ...rest } = options as Record<string, unknown>;
       const a = partCellRegion(input, regionA, "regionA", spec.kind);
       const b = partCellRegion(input, regionB, "regionB", spec.kind);
       const found = m.findInterface(input, a, b, { mode: "conforming", ...rest });

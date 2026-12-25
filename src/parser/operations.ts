@@ -139,7 +139,9 @@ import { remapFieldsOntoRemesh } from "./remeshFieldsHost";
 import {
   TransferFieldParams,
   TRANSFER_CONFLICTS,
+  TRANSFER_PRESERVES,
   TransferOnConflict,
+  TransferPreserve,
   transferFieldModel,
 } from "./transferField";
 import {
@@ -1556,7 +1558,18 @@ async function applyAsyncOpInProcess(
         r.dropped.length > 0 ? ` Dropped ${r.dropped.join(", ")} (entity count changed).` : "";
       const n = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(4)).toString() : "none");
       const ranges = r.report
-        .map((x) => `${x.variable} ${n(x.sourceMin)}…${n(x.sourceMax)} → ${n(x.min)}…${n(x.max)}${x.uncovered ? ` (${x.uncovered} of ${x.total} without source)` : ""}`)
+        .map((x) => {
+          const base =
+            x.preserve === "total"
+              ? `${x.variable} total ${n(x.sourceTotal)} → ${n(x.targetTotal)} (range ${n(x.min)}…${n(x.max)})`
+              : `${x.variable} ${n(x.sourceMin)}…${n(x.sourceMax)} → ${n(x.min)}…${n(x.max)}`;
+          const cov = x.uncovered ? ` (${x.uncovered} of ${x.total} without source)` : "";
+          const hint =
+            x.preserve === "range" && x.suggestedPreserve === "total"
+              ? ` [tip: use preserve="total" if this is a source/mass quantity]`
+              : "";
+          return `${base}${cov}${hint}`;
+        })
         .join("; ");
       return {
         model: r.model,
@@ -3254,6 +3267,11 @@ export function opRecordFromMessage(
         if (!Number.isFinite(fill)) return undefined;
         rec.fill = fill;
       }
+      const preserve = msg.preserve;
+      if (preserve !== undefined && preserve !== "") {
+        if (!TRANSFER_PRESERVES.includes(preserve as TransferPreserve)) return undefined;
+        rec.preserve = preserve as TransferPreserve;
+      }
       return rec;
     }
     case "averageField": {
@@ -4258,6 +4276,9 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
         return bad("invalid arrays");
       }
       if (rec.fill !== undefined && !Number.isFinite(rec.fill)) return bad("invalid fill");
+      if (rec.preserve !== undefined && !TRANSFER_PRESERVES.includes(rec.preserve)) {
+        return bad("invalid preserve");
+      }
       return rec.onConflict === undefined || TRANSFER_CONFLICTS.includes(rec.onConflict)
         ? true
         : bad("invalid onConflict");
