@@ -10,4 +10,4 @@
  */
 import type { OpName } from "./opLabels";
 
-export const ADOPTING_OPS: readonly OpName[] = ["repairSurface", "repairLadder", "repairStep", "tessellate", "surfaceRemesh", "volumeMesh", "optimizeVolume", "adaptVolume", "flipNormals", "removeIslands", "deviationRegions", "subdivideSurface"];
+export const ADOPTING_OPS: readonly OpName[] = ["repairSurface", "repairLadder", "repairStep", "tessellate", "surfaceRemesh", "volumeMesh", "optimizeVolume", "adaptVolume", "adaptSurface", "flipNormals", "removeIslands", "deviationRegions", "subdivideSurface"];

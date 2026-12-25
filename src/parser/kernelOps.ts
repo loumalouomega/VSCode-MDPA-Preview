@@ -32,7 +32,7 @@ import { triangleSurfaceOf } from "./gridSample";
 import { withKratosBlockNames, legalFields, type KernelMeshResult } from "./kernelMeshes";
 import { splitMultiInterface } from "./splitMultiInterface";
 
-export const KERNEL_OP_KINDS = ["extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid"] as const;
+export const KERNEL_OP_KINDS = ["extrude", "revolve", "mirror", "boundaryLayer", "tetrahedralize", "errorSize", "checkConformity", "findInterface", "splitInterface", "regionAdjacency", "adapt", "discretizeLevelset", "meshDomain", "metricFromHessian", "findIntersections", "tetToPoly", "convexHull", "delaunay2d", "delaunay3d", "reconstructSurface", "estimateNormals", "parameterize", "cutLevelSet", "cutQuadrature", "sections", "silhouette", "fitCurves", "clip", "thicken", "hollow", "exaggerate", "colorize", "profileSolid"] as const;
 /** The kinds that need OpenCASCADE, which only the full artifact links (meshio++ 20.0.0). */
 export const OCCT_KERNEL_KINDS: readonly KernelOpKind[] = ["profileSolid"];
 /** The kinds that need MMG, which only the full artifact links (meshio++ 18.0.0). */
@@ -243,6 +243,23 @@ export async function kernelOpModel(model: MdpaModel, spec: KernelOpSpec, diagno
           `Delaunay triangulation of the x, y plane: ${n(r.numTriangles)} triangle(s), ${n(r.numBoundary)} boundary edge(s)` +
           (r.numDuplicates > 0 ? `; ${n(r.numDuplicates)} point(s) coincide in x, y with an earlier one and are in no triangle` : "") + ".",
         suffix: "delaunay",
+      };
+    }
+    case "delaunay3d": {
+      const r = m.delaunay3d(input, options);
+      const parts = [
+        `Delaunay tetrahedralization: ${n(r.numTetrahedra)} tetrahedron(a), ${n(r.numBoundaryFacets)} boundary facet(s), volume ${f(r.volume)}`,
+      ];
+      if (r.numTrimmed > 0) parts.push(`${n(r.numTrimmed)} trimmed by alpha`);
+      if (r.numDuplicates > 0) parts.push(`${n(r.numDuplicates)} duplicate point(s) skipped`);
+      if (r.numUnused > 0) parts.push(`${n(r.numUnused)} unused point(s)`);
+      if (r.numOpenEdges > 0) parts.push(`${n(r.numOpenEdges)} open edge(s)`);
+      if (r.numNonManifoldEdges > 0) parts.push(`${n(r.numNonManifoldEdges)} non-manifold edge(s)`);
+      const warn = r.warnings.length ? " Warnings: " + r.warnings.join("; ") : "";
+      return {
+        model: read(r.mesh),
+        summary: parts.join(", ") + "." + warn,
+        suffix: "delaunay3d",
       };
     }
     case "reconstructSurface": {

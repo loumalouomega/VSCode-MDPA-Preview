@@ -509,6 +509,112 @@ export async function adaptVolumeModel(model: MdpaModel, params: AdaptVolumePara
   return { model: out, changed: true, message: parts.join(" ") };
 }
 
+// --- surface adaptation (meshio++ 23.0.0 adaptSurface) -------------------------------------
+
+export interface AdaptSurfaceParams {
+  hmin?: number;
+  hmax?: number;
+  hgrad?: number;
+  hausd?: number;
+  hausdRelative?: boolean;
+  sizeArray?: string;
+  sizing?: "geometry" | "input";
+  minAngle?: number;
+  featureAngle?: number;
+  cornerAngle?: number;
+  maxNormalDeviation?: number;
+  preserveBoundary?: boolean;
+  preserveFeatures?: boolean;
+  maxIterations?: number;
+  collapse?: boolean;
+  split?: boolean;
+  swap?: boolean;
+  smooth?: boolean;
+}
+
+const ADAPT_SURFACE_KEYS: readonly (keyof AdaptSurfaceParams)[] = [
+  "hmin", "hmax", "hgrad", "hausd", "hausdRelative", "sizeArray", "sizing", "minAngle", "featureAngle",
+  "cornerAngle", "maxNormalDeviation", "preserveBoundary", "preserveFeatures", "maxIterations",
+  "collapse", "split", "swap", "smooth",
+];
+const ADAPT_SURFACE_NUM_POS: readonly (keyof AdaptSurfaceParams)[] = ["hmin", "hmax", "hgrad", "hausd"];
+const ADAPT_SURFACE_NUM_NONNEG: readonly (keyof AdaptSurfaceParams)[] = ["minAngle", "featureAngle", "cornerAngle", "maxNormalDeviation"];
+const ADAPT_SURFACE_BOOL: readonly (keyof AdaptSurfaceParams)[] = ["hausdRelative", "preserveBoundary", "preserveFeatures", "collapse", "split", "swap", "smooth"];
+
+/** Validates an `adaptSurface` record's own options; returns the reason it is refused, or `undefined`. */
+export function adaptSurfaceProblem(rec: AdaptSurfaceParams): string | undefined {
+  for (const k of ADAPT_SURFACE_NUM_POS) if (rec[k] !== undefined && !(typeof rec[k] === "number" && Number.isFinite(rec[k]) && (rec[k] as number) > 0)) return `invalid ${k}`;
+  for (const k of ADAPT_SURFACE_NUM_NONNEG) if (rec[k] !== undefined && !(typeof rec[k] === "number" && Number.isFinite(rec[k]) && (rec[k] as number) >= 0)) return `invalid ${k}`;
+  for (const k of ADAPT_SURFACE_BOOL) if (rec[k] !== undefined && typeof rec[k] !== "boolean") return `invalid ${k}`;
+  if (rec.maxIterations !== undefined && !(Number.isInteger(rec.maxIterations) && rec.maxIterations >= 1)) return "invalid maxIterations";
+  if (rec.sizeArray !== undefined && !(typeof rec.sizeArray === "string" && rec.sizeArray.length > 0)) return "invalid sizeArray";
+  if (rec.sizing !== undefined && rec.sizing !== "input" && rec.sizing !== "geometry") return "sizing must be input or geometry";
+  if (rec.hmin !== undefined && rec.hmax !== undefined && rec.hmin > rec.hmax) return "hmin must not exceed hmax";
+  return undefined;
+}
+
+/** Builds the record from a raw message (webview / command line / MCP): empty strings are omitted, a bad value refuses the whole record. */
+export function adaptSurfaceFromMessage(msg: Record<string, unknown>): AdaptSurfaceParams | undefined {
+  const rec: Record<string, unknown> = {};
+  const given = (v: unknown): boolean => v !== undefined && v !== "" && v !== null;
+  for (const k of [...ADAPT_SURFACE_NUM_POS, ...ADAPT_SURFACE_NUM_NONNEG, "maxIterations"] as const) {
+    if (!given(msg[k])) continue;
+    const v = Number(msg[k]);
+    if (!Number.isFinite(v)) return undefined;
+    rec[k] = k === "maxIterations" ? Math.floor(v) : v;
+  }
+  for (const k of ADAPT_SURFACE_BOOL) if (given(msg[k])) rec[k] = msg[k] === "false" ? false : Boolean(msg[k]);
+  for (const k of ["sizeArray", "sizing"] as const) if (given(msg[k])) rec[k] = String(msg[k]);
+  return adaptSurfaceProblem(rec as AdaptSurfaceParams) ? undefined : (rec as AdaptSurfaceParams);
+}
+
+/**
+ * `adaptSurface`: remeshes surface Elements (triangles/quads in; triangles out) to a graded size field
+ * while staying within `hausd` of the original surface. Non-surface blocks, Conditional fields and
+ * constraints are dropped with a message because they cannot follow a surface topology change.
+ */
+export async function adaptSurfaceModel(model: MdpaModel, params: AdaptSurfaceParams = {}, diagnostics: MdpaDiagnostic[] = []): Promise<MeshingOutcome> {
+  const surfaceBlocks = model.blocks.filter((b) => b.kind === "Elements" && cellCategory(b.vtkCellType) === "surface");
+  if (surfaceBlocks.length === 0) return { model, changed: false, message: "The mesh has no surface Elements to adapt." };
+  if (params.sizeArray !== undefined) {
+    const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === params.sizeArray);
+    if (!f) return { model, changed: false, message: `sizeArray "${params.sizeArray}" is not a Nodal field of this mesh.` };
+    if (f.components !== 1) return { model, changed: false, message: `sizeArray "${params.sizeArray}" must be a scalar field (it has ${f.components} components).` };
+  }
+  const options: Record<string, unknown> = {};
+  for (const k of ADAPT_SURFACE_KEYS) if (params[k] !== undefined) options[k] = params[k];
+
+  const otherAside = model.blocks.filter((b) => !(b.kind === "Elements" && cellCategory(b.vtkCellType) === "surface"));
+  const surfModel: MdpaModel = { ...model, blocks: surfaceBlocks, subModelParts: [], constraints: undefined, fields: model.fields.filter((f) => f.kind === "Nodal") };
+  const run = await runAdoptingOp(surfModel, diagnostics, "adaptSurface", (m, mesh) => m.adaptSurface(mesh, options), { recoverBlockNames: true });
+  if (!run) return { model, changed: false, message: "Nothing to adapt." };
+  const r = run.result;
+  if (r.numCollapsed + r.numSplit + r.numSwapped + r.numSmoothed === 0) {
+    return { model, changed: false, message: `Nothing to change: the surface already satisfies the size field (least angle ${r.minAngleBefore.toFixed(1)}°).${r.warnings.length ? " " + r.warnings.join(" ") : ""}` };
+  }
+  const inh = inheritCellIdentity({ ...model, blocks: surfaceBlocks }, { ...run.model, constraints: undefined }, { category: "surface", matchByNodes: false });
+  const out: MdpaModel = {
+    ...inh.model,
+    fields: inh.model.fields.filter((f) => f.kind !== "Conditional"),
+    constraints: undefined,
+  };
+  const dropped: string[] = [];
+  if (otherAside.length > 0) dropped.push(`${otherAside.map((b) => b.name).join(", ")} (not surface Elements)`);
+  if (model.fields.some((f) => f.kind === "Conditional")) dropped.push("Conditional fields");
+  if (model.constraints?.length) dropped.push("constraints");
+  const parts: string[] = [
+    `Adapted ${r.numTrianglesBefore} → ${r.numTrianglesAfter} triangles (${r.numPointsBefore} → ${r.numPointsAfter} nodes) to sizes ${r.hmin.toPrecision(3)}–${r.hmax.toPrecision(3)}: ` +
+      `${r.numCollapsed} collapse(s), ${r.numSplit} split(s), ${r.numSwapped} swap(s), ${r.numSmoothed} smoothing move(s) in ${r.iterations} iteration(s). ` +
+      `Least angle ${r.minAngleBefore.toFixed(1)}° → ${r.minAngleAfter.toFixed(1)}°; area ${r.areaBefore.toPrecision(6)} → ${r.areaAfter.toPrecision(6)}; ` +
+      `max deviation ${r.maxDeviation.toExponential(2)} (hausd ${r.hausd.toPrecision(3)}).`,
+    `${inh.inherited} triangle(s) inherited block, property, SubModelPart membership and element-field values from the nearest original face.`,
+  ];
+  if (dropped.length > 0) parts.push(`Dropped: ${dropped.join("; ")} (they cannot follow a topology change).`);
+  const kernelWarnings = r.warnings.filter((w) => !/cell_data with no correspondence/.test(w));
+  if (kernelWarnings.length > 0) parts.push(`Kernel warnings: ${kernelWarnings.join("; ")}`);
+  return { model: out, changed: true, message: parts.join(" ") };
+}
+
 // --- tetrahedral optimization -------------------------------------------------------------
 
 export interface OptimizeVolumeParams {
