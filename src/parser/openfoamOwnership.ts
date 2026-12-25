@@ -68,6 +68,7 @@
  * the MCP server share one rulebook and cannot disagree about a refusal.
  */
 
+import { REFINE_LEVEL_VARIABLE } from "./refineSelect";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -635,6 +636,8 @@ async function planScopeFields(o: ScopeFieldOptions): Promise<void> {
     const v = q.field.variable;
     const file = path.join(o.caseDir, ...o.scopeDir.split("/"), v);
     const relName = [...o.scopeDir.split("/"), v].join("/");
+    // Refine's own bookkeeping is never added to a case that did not have it.
+    if (v === REFINE_LEVEL_VARIABLE && !exists(file)) continue;
     const before = o.baseline.fields.find((f) => f.kind === "Elemental" && f.variable === v);
     const unchanged =
       before !== undefined &&
@@ -1083,6 +1086,7 @@ async function planDecomposedTopology(
   const quals = qualifyingVolumeFields(opts.model, fieldDiagnostics, true);
   for (const q of quals) {
     const v = q.field.variable;
+    if (v === REFINE_LEVEL_VARIABLE && !exists(path.join(caseDir, `processor${sorted[0]}`, timeName, v))) continue;
     const dims = (q.field.dimensions?.exponents ?? [0, 0, 0, 0, 0, 0, 0]).join(" ");
     for (let i = 0; i < sorted.length; i++) {
       const relName = `processor${sorted[i]}/${timeName}/${v}`;

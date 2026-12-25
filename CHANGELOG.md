@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Saving a refined OpenFOAM case in place added a `0/REFINE_LEVEL` file the case did not have.
+- The concrete and soil parameter boxes in the Field panel were wider than the panel and unstyled.
 - A broken stylesheet rule lost the layout of the load direction buttons and the dimming of a switched-off assignment.
 - Load combinations added von Mises, principal and Tresca values as if they were linear. Von Mises now comes from the combined stress tensor, and the others are left out and named.
 - A combined stress tensor showed the invariants of the open file's own stress, and **Clear** removed fields that the combination had replaced.
