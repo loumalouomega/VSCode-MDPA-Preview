@@ -51,6 +51,8 @@ La geometría final de una corrida de optimización pasa por la misma canalizaci
 - **Shape** escribe la malla del fotograma: el vertex morphing mueve los nodos, así que el fotograma *es* la geometría optimizada.
 - **Topology** primero contornea un campo de densidad en un umbral (un campo Elemental se promedia a los nodos; un umbral que el campo nunca cruza es un rechazo, no un sólido vacío). El umbral se informa siempre porque define el sólido.
 
+**Mostrar dos cortes lado a lado…** (**Show two cuts side by side…**), en la misma lista, escribe la superficie exterior de dos de esos cortes en `threshold_compare/`, dentro de la carpeta del caso, y los abre en una sola vista que gira con una única cámara. Para exportar uno, ejecute **Export CAD** otra vez y elija su corte.
+
 MCP: `{ "tool": "case_optimization_cad", "args": { "meshPath": "case.mdpa", "mode": "topology", "densityField": "DENSITY", "threshold": 0.5 } }` —mismo núcleo, `outputPath` por defecto `<case>_optimized.step`, `fitCad` como en `mesh_convert`, `excludeNewest` descartando un fotograma más nuevo posiblemente a medio escribir—.
 
 ## IGA: refinar y muestrear NURBS

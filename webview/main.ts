@@ -961,6 +961,7 @@ function scheduleEmbedderSelectionChanged(): void {
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
+  syncSharedCamera();
   // Headless `view_render` polls this counter: the loop renders on demand, so
   // a settled count means the scene settled (no fixed sleep to race).
   (window as unknown as { __mdpaFramesDrawn?: number }).__mdpaFramesDrawn = captureSceneRevision;
@@ -1109,6 +1110,17 @@ function syncLayoutMenu(): void {
       .querySelector(`[data-action="layout:${id}"]`)
       ?.classList.toggle("active", id === paneLayout);
   }
+}
+
+/** Set by a saved view that compares two shapes: the compare pane follows the camera. */
+let sharedCamera = false;
+
+function syncSharedCamera(): void {
+  if (!sharedCamera || !compareState || panes.length < 2) return;
+  const from = focusedView();
+  eachPane((pane) => {
+    if (pane.view !== from) copyCamera(from, pane.view);
+  });
 }
 
 /** Copies a camera so a new pane starts where the kept one is, then diverges. */
@@ -13209,6 +13221,7 @@ function captureViewState(): ViewState {
   const v = emptyViewState();
   v.bookmarks = bookmarks.map((b) => ({ name: b.name, state: b.state }));
   v.paneLayout = paneLayout;
+  if (sharedCamera) v.sharedCamera = true;
   if (curvedLevel > 0) v.curvedLevel = curvedLevel;
   if (ribbon) {
     const rs = ribbon.getState();
@@ -13316,6 +13329,7 @@ function applyPendingView(): void {
     });
     if (view.bookmarks.length > 0) bookmarks = view.bookmarks.map((b) => ({ name: b.name, state: b.state }));
     if (view.paneLayout && view.paneLayout !== paneLayout) setPaneLayout(view.paneLayout);
+    sharedCamera = view.sharedCamera === true;
     if (view.curvedLevel !== undefined && view.curvedLevel !== curvedLevel) setCurvedLevel(view.curvedLevel);
     {
       const rs: Partial<RibbonState> = {

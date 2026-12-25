@@ -95,7 +95,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 154 | 2 | Frequencies of a part under load | M | Needs probe |
 | 155 | 2 | Apply a load in steps | S–M | Ready |
 | 156 | 2 | Keep or empty regions in topology optimisation | M | Needs probe |
-| 157 | 2 | Compare an optimised shape at several thresholds | S | Ready |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
@@ -535,7 +534,7 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **Done when:** a strip under plain tension gives straight parallel lines along the load. In a plate with a hole, lines bend around the hole and mirror each other across the centre line within one element size. A block under equal pressure from all sides gives no lines, with the reason stated.
 
-Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./roadmap-notes.md#second-elmerstudio-prepomax-and-simwb-review-—-2026-12-23). Suggested order: 155 and 157, which are ready and which KKSS is waiting for, then 160. Do 154 together with 120, because both start from a loaded part.
+Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./roadmap-notes.md#second-elmerstudio-prepomax-and-simwb-review-—-2026-12-23). Suggested order: 155, which is ready and which KKSS is waiting for, then 160. Do 154 together with 120, because both start from a loaded part.
 
 ### 154. Frequencies of a part under load — M
 
@@ -578,18 +577,6 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 - Count both regions in the volume target, and show the volume that is really free to change.
 
 **Done when:** a cantilever with a solid ring around a hole and an empty box ends with every ring element above 0.99 and every box element at the minimum density, and reaches its volume target. A support or load on an empty region is refused, and so is a target that the solid regions alone already exceed.
-
-### 157. Compare an optimised shape at several thresholds — S
-
-**State:** Ready · **Depends on:** — · **MCP:** `case_optimization_cad` with `thresholds` returns the table; no change needed.
-
-The table of volume kept, loose pieces and supports and loads left at several thresholds is in the export dialog and over MCP.
-
-**What remains:**
-
-- Show the shapes side by side with a shared camera, and export the chosen one from there.
-
-**Done when:** two thresholds of one run can be looked at together and either can be exported.
 
 ### 158. Supports that only push — M
 

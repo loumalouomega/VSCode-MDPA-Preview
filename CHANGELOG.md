@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Show two cuts side by side** when choosing a topology threshold, with one camera for both.
 - **Factor sliders** in the load combination panel repaint the view while you drag.
 - Structural **Bearing load**, **Gear load** and **Belt load** on a cylindrical face, with the cylinder fitted from the face.
 - `case_status` reports `loadShare`, the share of the load the last good step of a load-stepped run carried.

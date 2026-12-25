@@ -14,6 +14,9 @@ import { averageField } from "../../parser/fieldCalcHost";
 import { parseMeshFile } from "../../parser/meshFileParser";
 import { applyOp, applyOpAsync } from "../../parser/operations";
 import { deleteEntities } from "../../parser/selectCellsHost";
+import { extractSkinModel } from "../../parser/extractSkin";
+import { writeMeshFile } from "../../parser/writers/meshWriter";
+import { saveViewLayers } from "../../viewLayersIO";
 import type { MdpaModel } from "../../parser/types";
 import { fullDensityOf, parseFrameModel, resolveOptimizedFrame } from "./cadExport";
 
@@ -363,6 +366,43 @@ export async function cutShape(caseDir: string, opts: CutSource & { threshold: n
     .filter((p) => !p.name.startsWith("MMG_"))
     .map((p) => (p.name === materials[0] ? { ...p, elementIds, nodeIds: model.nodeIds } : p));
   return { row, model: { ...model, blocks, subModelParts } };
+}
+
+/**
+ * Writes the outer surface of two cuts, and a view sidecar beside the first
+ * that opens them side by side with one camera. Returns the first file.
+ */
+export async function writeCutsSideBySide(
+  caseDir: string,
+  opts: CutSource & { thresholds: readonly [number, number] }
+): Promise<{ first: string; second: string }> {
+  const source = await loadCutCase(caseDir, opts);
+  const folder = path.join(caseDir, "threshold_compare");
+  fs.mkdirSync(folder, { recursive: true });
+  const files: string[] = [];
+  for (const threshold of opts.thresholds) {
+    const { kept, dense } = await cutCase(source, opts.densityField, threshold);
+    const out: number[] = [];
+    for (const b of kept.blocks) {
+      for (let c = 0; c < b.count; c++) {
+        const id = b.entityIds[c];
+        if (b.kind !== "Elements" || b.vtkCellType !== 10 || (dense && !dense.has(id))) out.push(id);
+      }
+    }
+    const elements = new Set(kept.blocks.filter((b) => b.kind === "Elements").flatMap((b) => Array.from(b.entityIds)));
+    const solid = deleteEntities(
+      { ...kept, fields: [] },
+      { Elements: out.filter((id) => elements.has(id)), Conditions: kept.blocks.filter((b) => b.kind === "Conditions").flatMap((b) => Array.from(b.entityIds)) }
+    ).model;
+    const skin = extractSkinModel(solid).model;
+    if (skin.blocks.length === 0) throw new Error(`Nothing is left at ${Math.round(threshold * 100)}%.`);
+    const file = path.join(folder, `cut_${Math.round(threshold * 100)}.vtk`);
+    fs.writeFileSync(file, writeMeshFile({ ...skin, subModelParts: [] }, ".vtk"));
+    files.push(file);
+  }
+  const [first, second] = files;
+  saveViewLayers(first, undefined, undefined, { paneLayout: "1x2", sharedCamera: true, panes: [{}, { comparePeer: path.basename(second) }] });
+  return { first, second };
 }
 
 /** One line per row, for a picker or a report. */
