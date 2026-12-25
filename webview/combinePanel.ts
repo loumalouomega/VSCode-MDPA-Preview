@@ -29,6 +29,10 @@ export interface CombinePanelState {
   isError?: boolean;
   linearityWarnings: string[];
   hasOverlay: boolean;
+  /** Factor sliders move the colours: the term results are in memory and unchanged. */
+  live?: boolean;
+  sliderMin: number;
+  sliderMax: number;
 }
 
 export interface CombinePanelHandlers {
@@ -41,6 +45,9 @@ export interface CombinePanelHandlers {
   onEvaluate(): void;
   onClear(): void;
   onChanged(): void;
+  onSlideStart(): void;
+  onSlide(): void;
+  onSlideEnd(): void;
 }
 
 export function renderCombinePanel(
@@ -191,11 +198,30 @@ export function renderCombinePanel(
       factorInp.style.flex = "0 0 64px";
       factorInp.value = String(term.factor);
       factorInp.title = t("Scale factor");
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.className = "combine-slider";
+      slider.min = String(state.sliderMin);
+      slider.max = String(state.sliderMax);
+      slider.step = String((state.sliderMax - state.sliderMin) / 200);
+      slider.value = String(term.factor);
+      slider.disabled = !state.live;
+      slider.title = state.live ? t("Drag to change the factor") : t("Press Evaluate to use the slider");
+      slider.setAttribute("aria-label", t("Factor of result {n}", { n: rIdx + 1 }));
+      slider.addEventListener("input", () => {
+        handlers.onSlideStart();
+        term.factor = Math.round(Number(slider.value) * 1000) / 1000;
+        factorInp.value = String(term.factor);
+        handlers.onSlide();
+      });
+      slider.addEventListener("change", () => handlers.onSlideEnd());
       factorInp.addEventListener("input", () => {
         const n = Number(factorInp.value);
         if (Number.isFinite(n)) {
           term.factor = n;
+          slider.value = String(n);
           handlers.onChanged();
+          handlers.onSlide();
         }
       });
       termRow.appendChild(factorInp);
@@ -212,7 +238,33 @@ export function renderCombinePanel(
       });
       termRow.appendChild(rmBtn);
       container.appendChild(termRow);
+      container.appendChild(slider);
     });
+
+    const rangeBar = document.createElement("div");
+    rangeBar.className = "series-toolbar";
+    const rangeLabel = document.createElement("label");
+    rangeLabel.className = "field-label";
+    rangeLabel.textContent = t("Slider range");
+    rangeBar.appendChild(rangeLabel);
+    for (const [key, name] of [["sliderMin", t("Lowest factor")], ["sliderMax", t("Highest factor")]] as const) {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "any";
+      inp.className = "field-select";
+      inp.value = String(state[key]);
+      inp.setAttribute("aria-label", name);
+      inp.title = name;
+      inp.addEventListener("change", () => {
+        const n = Number(inp.value);
+        const min = key === "sliderMin" ? n : state.sliderMin;
+        const max = key === "sliderMax" ? n : state.sliderMax;
+        if (Number.isFinite(n) && min < max) state[key] = n;
+        renderCombinePanel(container, state, handlers);
+      });
+      rangeBar.appendChild(inp);
+    }
+    container.appendChild(rangeBar);
 
     const addTerm = document.createElement("button");
     addTerm.type = "button";

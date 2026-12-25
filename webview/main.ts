@@ -43,7 +43,7 @@ import {
   stickImpostorSet,
 } from "../src/parser/render/glyphSets";
 import { integrationFieldMeanPerElement, integrationValuesForElement } from "../src/parser/gaussPoints";
-import { TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
+import { computeTensorInvariants, TensorInvariant, VIEWER_TENSOR_INVARIANTS } from "../src/parser/tensorInvariants";
 import { transformFieldModel, type CoordinateFrame } from "../src/parser/transformField";
 import { ctfPointsFromStops, fieldColoring } from "../src/parser/render/scalarColoring";
 import type { DepthSnapshot, RPlaneWidget, RVolume } from "./render/backend";
@@ -92,7 +92,7 @@ import {
   type StressLinearizationReport,
 } from "../src/parser/sectionResultantTypes";
 import { renderCombinePanel, type CombinePanelState } from "./combinePanel";
-import type { CombineResult, EnvelopeResult } from "../src/parser/loadCaseCombine";
+import { prepareLiveCombine, type CombineResult, type EnvelopeResult } from "../src/parser/loadCaseCombine";
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
@@ -961,6 +961,7 @@ function scheduleEmbedderSelectionChanged(): void {
 /** Draws the scene now (every backend renders synchronously — see backend.ts). */
 function render(): void {
   captureSceneRevision++;
+  syncSharedCamera();
   // Headless `view_render` polls this counter: the loop renders on demand, so
   // a settled count means the scene settled (no fixed sleep to race).
   (window as unknown as { __mdpaFramesDrawn?: number }).__mdpaFramesDrawn = captureSceneRevision;
@@ -1109,6 +1110,17 @@ function syncLayoutMenu(): void {
       .querySelector(`[data-action="layout:${id}"]`)
       ?.classList.toggle("active", id === paneLayout);
   }
+}
+
+/** Set by a saved view that compares two shapes: the compare pane follows the camera. */
+let sharedCamera = false;
+
+function syncSharedCamera(): void {
+  if (!sharedCamera || !compareState || panes.length < 2) return;
+  const from = focusedView();
+  eachPane((pane) => {
+    if (pane.view !== from) copyCamera(from, pane.view);
+  });
 }
 
 /** Copies a camera so a new pane starts where the kept one is, then diverges. */
@@ -1349,7 +1361,17 @@ let combineState: CombinePanelState = {
   busy: false,
   linearityWarnings: [],
   hasOverlay: false,
+  sliderMin: -2,
+  sliderMax: 2,
 };
+const COMBINED_NOTE = "Combined from result files: a derived field, never saved or exported.";
+/** Fields of the model that the overlay is standing in for, put back on Clear. */
+let combineReplaced: FieldInfo[] = [];
+/** The last combination's term results, so the sliders can recombine them. */
+let combineLive: { key: string; evaluate: (factors: number[]) => FieldData[] } | undefined;
+/** Panes whose colour range is held only while a slider is dragged. */
+let combineHeld: Pane[] = [];
+let combineFrame: number | undefined;
 let flowState: FlowBalancePanelState = {
   form: defaultFlowBalanceForm(),
   vectors: [],
@@ -7529,8 +7551,10 @@ function clearCombineOverlay(): void {
   if (combineDerivedFields.length === 0) return;
   const dropKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
   combineDerivedFields = [];
+  combineLive = undefined;
   combineState = { ...combineState, hasOverlay: false, linearityWarnings: [], summary: undefined, isError: false };
-  fieldInfos = fieldInfos.filter((i) => !dropKeys.has(i.key));
+  fieldInfos = [...fieldInfos.filter((i) => !dropKeys.has(i.key)), ...combineReplaced];
+  combineReplaced = [];
   eachPane((p) => {
     const infos = scopeInfos(p);
     if (!infos.some((i) => i.key === p.field.selectedKey)) {
@@ -7562,7 +7586,55 @@ function setCombinePickedPath(paths: string[]): void {
   if (combineVisible) renderCombine();
 }
 
+/** What the term results were loaded from: a change here needs a new evaluation. */
+function combineKey(): string | undefined {
+  const def = combineState.mode === "combine" ? combineState.combinations[combineState.activeIndex] : undefined;
+  return def && JSON.stringify([def.name, def.fields ?? [], def.terms.map((t) => [t.path, t.frame ?? null])]);
+}
+
+/** Holds each pane's colour range so the colours stay comparable during a drag. */
+function holdCombineRange(): void {
+  if (combineHeld.length > 0) return;
+  const keys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
+  eachPane((pane) => {
+    if (pane.field.rangeOverride || !keys.has(pane.field.selectedKey)) return;
+    const info = resolvedFieldInfo(pane);
+    if (!info) return;
+    pane.field.rangeOverride = [...rangeForComponent(info, currentComponent(pane))];
+    combineHeld.push(pane);
+  });
+}
+
+function applyCombineFactors(): void {
+  combineFrame = undefined;
+  const def = combineState.combinations[combineState.activeIndex];
+  if (!combineLive || combineLive.key !== combineKey() || !def) return;
+  combineDerivedFields = combineLive.evaluate(def.terms.map((t) => t.factor));
+  const infos = new Map(combineDerivedFields.map((f) => [`${f.kind}:${f.variable}`, f]));
+  fieldInfos = fieldInfos.map((old) => {
+    const field = infos.get(old.key);
+    if (!field) return old;
+    const info = buildFieldInfo(field);
+    info.recovered = true;
+    info.derivedNote = COMBINED_NOTE;
+    return info;
+  });
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+}
+
+function releaseCombineRange(): void {
+  if (combineFrame !== undefined) cancelAnimationFrame(combineFrame);
+  applyCombineFactors();
+  for (const pane of combineHeld) pane.field.rangeOverride = undefined;
+  combineHeld = [];
+  if (fieldVisible) renderFieldPanelUI();
+  applyFieldModeAll();
+  scheduleViewSave();
+}
+
 function renderCombine(): void {
+  combineState.live = !!combineLive && combineLive.key === combineKey();
   renderCombinePanel(combinePanelEl, combineState, {
     onClose: hideCombinePanel,
     onModeChange: (mode) => {
@@ -7601,6 +7673,11 @@ function renderCombine(): void {
     onEvaluate: requestLoadCombine,
     onClear: clearCombineOverlay,
     onChanged: () => scheduleViewSave(),
+    onSlideStart: holdCombineRange,
+    onSlide: () => {
+      if (combineFrame === undefined) combineFrame = requestAnimationFrame(applyCombineFactors);
+    },
+    onSlideEnd: releaseCombineRange,
   });
 }
 
@@ -7620,7 +7697,7 @@ function requestLoadCombine(): void {
       type: "meshAnalysis",
       kind: "loadCombine",
       seq: combineSeq,
-      loadCombine: { mode: "combine", def },
+      loadCombine: { mode: "combine", def, keepTerms: true },
     });
   } else {
     const def = combineState.envelopes[combineState.activeIndex];
@@ -7662,6 +7739,7 @@ function applyLoadCombineResult(msg: {
   }
   const prevKeys = new Set(combineDerivedFields.map((f) => `${f.kind}:${f.variable}`));
   const rawFields = "governingFields" in res ? [...res.fields, ...res.governingFields] : res.fields;
+  const terms = "governingFields" in res ? undefined : res.termFields;
   combineDerivedFields = rawFields.map((f) => ({
     ...f,
     ids: Int32Array.from(f.ids),
@@ -7670,13 +7748,24 @@ function applyLoadCombineResult(msg: {
   const newInfos = combineDerivedFields.map((f) => {
     const info = buildFieldInfo(f);
     info.recovered = true;
+    info.derivedNote = COMBINED_NOTE;
     return info;
   });
   const newKeys = new Set(newInfos.map((i) => i.key));
+  const restored = combineReplaced.filter((i) => !newKeys.has(i.key));
+  const replaced = fieldInfos.filter((i) => !prevKeys.has(i.key) && newKeys.has(i.key));
+  combineReplaced = [...combineReplaced.filter((i) => newKeys.has(i.key)), ...replaced];
   fieldInfos = [
     ...fieldInfos.filter((i) => !prevKeys.has(i.key) && !newKeys.has(i.key)),
+    ...restored,
     ...newInfos,
   ];
+  combineLive = undefined;
+  const key = combineKey();
+  if (terms && key) {
+    const typed = terms.map((fields) => fields.map((f) => ({ ...f, ids: Int32Array.from(f.ids), values: Float64Array.from(f.values) })));
+    combineLive = { key, evaluate: prepareLiveCombine(combineDerivedFields, typed) };
+  }
   combineState = {
     ...combineState,
     busy: false,
@@ -10411,6 +10500,8 @@ function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
   if (!raw || !raw.isTensor) return raw;
   const inv = pane.field.tensorInvariant ?? "vonMises";
   if (inv === "raw") return raw;
+  // A combined tensor exists only here, and the host would answer from the file's own field.
+  if (combineDerivedFields.includes(raw.field)) return combinedInvariant(raw, inv);
   const key = tensorCacheKey(raw, pane);
   const cached = tensorCache.get(key);
   if (!cached) {
@@ -10418,6 +10509,23 @@ function resolvedFieldInfo(pane: Pane): FieldInfo | undefined {
     return raw;
   }
   return cached.byInvariant.get(inv) ?? raw;
+}
+
+const combinedInvariants = new WeakMap<FieldData, Map<string, FieldInfo>>();
+
+function combinedInvariant(raw: FieldInfo, invariant: TensorInvariant): FieldInfo {
+  let known = combinedInvariants.get(raw.field);
+  if (!known) combinedInvariants.set(raw.field, (known = new Map()));
+  let info = known.get(invariant);
+  if (!info) {
+    const result = computeTensorInvariants({ ...model!, fields: [raw.field] }, {
+      variable: raw.field.variable,
+      kind: raw.field.kind as "Nodal" | "Elemental" | "Conditional",
+      invariants: [invariant],
+    });
+    known.set(invariant, (info = buildFieldInfo(result.fields[0])));
+  }
+  return info;
 }
 
 function buildGaussGlyphLayer(pane: Pane, gpInfo: FieldInfo, displayInfo: FieldInfo): void {
@@ -13113,6 +13221,7 @@ function captureViewState(): ViewState {
   const v = emptyViewState();
   v.bookmarks = bookmarks.map((b) => ({ name: b.name, state: b.state }));
   v.paneLayout = paneLayout;
+  if (sharedCamera) v.sharedCamera = true;
   if (curvedLevel > 0) v.curvedLevel = curvedLevel;
   if (ribbon) {
     const rs = ribbon.getState();
@@ -13220,6 +13329,7 @@ function applyPendingView(): void {
     });
     if (view.bookmarks.length > 0) bookmarks = view.bookmarks.map((b) => ({ name: b.name, state: b.state }));
     if (view.paneLayout && view.paneLayout !== paneLayout) setPaneLayout(view.paneLayout);
+    sharedCamera = view.sharedCamera === true;
     if (view.curvedLevel !== undefined && view.curvedLevel !== curvedLevel) setCurvedLevel(view.curvedLevel);
     {
       const rs: Partial<RibbonState> = {

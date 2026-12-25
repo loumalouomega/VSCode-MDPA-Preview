@@ -85,6 +85,8 @@ export interface ViewState {
   /** Ribbon tab (omitted at the default tab), compact strip, and an explicit show/hide choice (tri-state: absent = follow the setting). */
   ribbonTab?: string;
   ribbonCompact?: true;
+  /** While comparing, every pane looks through the camera of the one being turned. */
+  sharedCamera?: true;
   ribbonHidden?: boolean;
   /** View-only mirror expansion: axis 0|1|2 (x|y|z) and the plane position (a number, or the bbox side). Omitted = off. */
   mirror?: { axis: 0 | 1 | 2; at: number | "min" | "max" };
@@ -200,6 +202,7 @@ export function isEmptyViewState(v: ViewState): boolean {
     v.curvedLevel === undefined &&
     v.ribbonTab === undefined &&
     v.ribbonCompact === undefined &&
+    v.sharedCamera === undefined &&
     v.ribbonHidden === undefined &&
     v.mirror === undefined &&
     v.revolve === undefined &&
@@ -393,6 +396,7 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
 
   if (typeof r.ribbonTab === "string" && sanitizeRibbonTab(r.ribbonTab) === r.ribbonTab && r.ribbonTab !== DEFAULT_RIBBON_TAB) view.ribbonTab = r.ribbonTab;
   if (r.ribbonCompact === true) view.ribbonCompact = true;
+  if (r.sharedCamera === true) view.sharedCamera = true;
   if (typeof r.ribbonHidden === "boolean") view.ribbonHidden = r.ribbonHidden;
   if (r.curvedLevel !== undefined) {
     if (typeof r.curvedLevel === "number" && Number.isFinite(r.curvedLevel)) {
@@ -746,6 +750,7 @@ export function serializeViewState(v: ViewState): Record<string, unknown> {
   if (v.curvedLevel) out.curvedLevel = v.curvedLevel;
   if (v.ribbonTab && v.ribbonTab !== DEFAULT_RIBBON_TAB) out.ribbonTab = v.ribbonTab;
   if (v.ribbonCompact) out.ribbonCompact = true;
+  if (v.sharedCamera) out.sharedCamera = true;
   if (typeof v.ribbonHidden === "boolean") out.ribbonHidden = v.ribbonHidden;
   if (v.mirror) out.mirror = { axis: v.mirror.axis, at: v.mirror.at };
   if (v.revolve) out.revolve = { ...v.revolve };

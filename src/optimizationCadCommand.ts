@@ -11,7 +11,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { t } from "./parser/i18n/runtime";
 
-import { pickStepFit } from "./meshExport";
+import { pickStepFit, viewTypeForMesh } from "./meshExport";
 import { parseMeshFile } from "./parser/meshFileParser";
 import {
   buildOptimizedCad,
@@ -21,7 +21,7 @@ import {
   resolveOptimizedFrame,
   scalarFieldsOf,
 } from "./problemtype/optimization/cadExport";
-import { compareThresholds, thresholdSummary } from "./problemtype/optimization/thresholdCompare";
+import { compareThresholds, thresholdSummary, type ThresholdComparison, writeCutsSideBySide } from "./problemtype/optimization/thresholdCompare";
 import { readOptimization } from "./problemtype/optimization/summaryLogFile";
 
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -79,11 +79,48 @@ async function pickThreshold(caseDir: string, densityField: string, excludeNewes
         value: row.value as number | undefined,
       })),
       { label: t("Other value…"), description: "", detail: "", value: undefined },
+      { label: t("Show two cuts side by side…"), description: "", detail: t("Look at two shapes with one camera before choosing"), value: Number.NEGATIVE_INFINITY },
     ],
     { title: t("Topology — density threshold"), placeHolder: t("Where to cut the density") }
   );
   if (!pick) return undefined;
+  if (pick.value === Number.NEGATIVE_INFINITY) {
+    await showSideBySide(caseDir, densityField, comparison, excludeNewest);
+    return undefined;
+  }
   return pick.value ?? askThreshold(comparison.fullDensity * DEFAULT_DENSITY_THRESHOLD);
+}
+
+async function showSideBySide(
+  caseDir: string,
+  densityField: string,
+  comparison: ThresholdComparison,
+  excludeNewest?: boolean
+): Promise<void> {
+  const picked = await vscode.window.showQuickPick(
+    comparison.rows.map((row) => ({
+      label: t("Cut at {percent}%", { percent: Math.round(row.threshold * 100) }),
+      description: thresholdSummary(row),
+      threshold: row.threshold,
+    })),
+    { title: t("Which two cuts?"), placeHolder: t("Choose two"), canPickMany: true }
+  );
+  if (!picked) return;
+  if (picked.length !== 2) {
+    void vscode.window.showWarningMessage(t("Choose exactly two cuts."));
+    return;
+  }
+  try {
+    const { first } = await writeCutsSideBySide(caseDir, {
+      densityField,
+      excludeNewest,
+      thresholds: [picked[0].threshold, picked[1].threshold],
+    });
+    await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(first), viewTypeForMesh(first));
+    void vscode.window.showInformationMessage(t("To export one of these shapes, run Export CAD again and choose its cut."));
+  } catch (err) {
+    void vscode.window.showErrorMessage(t("The cuts could not be shown: {err}", { err: errText(err) }));
+  }
 }
 
 async function askThreshold(suggested: number | undefined): Promise<number | undefined> {
