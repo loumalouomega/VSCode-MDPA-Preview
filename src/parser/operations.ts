@@ -87,6 +87,7 @@ import {
   ConditionFieldParams,
 } from "./fieldManage";
 import { repairSurfaceModel, RepairSurfaceParams } from "./repairSurface";
+import { repairLadderModel, repairStepModel, RepairLadderParams, RepairStepParams, RepairStepName } from "./repairLadder";
 import { tessellateModel, TessellateParams, TESSELLATE_MAX_LEVELS } from "./tessellate";
 import { OPS_181, is181Op, parse181, apply181, Op181Record } from "./meshio181";
 import { thicknessModel, describeThickness, THICKNESS_DIRECTIONS, THICKNESS_METHODS, ThicknessParams, ThicknessDirection, ThicknessMethod } from "./thickness";
@@ -369,6 +370,8 @@ export type OpRecord =
   | ({ op: "markComponents" } & MarkComponentsParams)
   // Adopting meshio++ ops (see adoptOp.ts): the result replaces the mesh.
   | ({ op: "repairSurface" } & RepairSurfaceParams)
+  | ({ op: "repairLadder" } & RepairLadderParams)
+  | ({ op: "repairStep" } & RepairStepParams)
   // Curved (quadratic) cells -> linear simplices, ADOPTED in place (see tessellate.ts).
   | ({ op: "tessellate" } & TessellateParams)
   // meshio++ surface/volume meshing, ADOPTED in place with an explicit cell-identity policy (see meshing.ts).
@@ -477,6 +480,8 @@ export function isAsyncOp(op: OpName): boolean {
  */
 const ASYNC_OPS = new Set<OpName>([
   "repairSurface",
+  "repairLadder",
+  "repairStep",
   "tessellate",
   "surfaceRemesh",
   "volumeMesh",
@@ -582,6 +587,8 @@ function runMmg(
  */
 const ORACLE_OPS: ReadonlySet<OpName> = new Set<OpName>([
   "repairSurface",
+  "repairLadder",
+  "repairStep",
   "tessellate",
   "surfaceRemesh",
   "volumeMesh",
@@ -1314,6 +1321,8 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
     case "remesh":
     case "levelset":
     case "repairSurface":
+    case "repairLadder":
+    case "repairStep":
     case "tessellate":
     case "surfaceRemesh":
     case "volumeMesh":
@@ -1762,6 +1771,16 @@ async function applyAsyncOpInProcess(
       if (!r.changed) return { model, noop: true, message: r.message };
       return { model: r.model, message: r.message };
     }
+    case "repairLadder": {
+      const r = await repairLadderModel(model, rec);
+      if (!r.changed) return { model, noop: true, message: r.message };
+      return { model: r.model, message: r.message };
+    }
+    case "repairStep": {
+      const r = await repairStepModel(model, rec);
+      if (!r.changed) return { model, noop: true, message: r.message };
+      return { model: r.model, message: r.message };
+    }
     case "smooth": {
       const r = await smoothModel(model, rec);
       if (r.numNodesMoved === 0) {
@@ -2000,6 +2019,8 @@ const KNOWN_OPS = new Set<OpName>([
   "convertFieldUnits",
   "markComponents",
   "repairSurface",
+  "repairLadder",
+  "repairStep",
   "tessellate",
   "surfaceRemesh",
   "volumeMesh",
@@ -2864,6 +2885,61 @@ export function opRecordFromMessage(
       if (msg.fillStyle !== undefined && msg.fillStyle !== "") {
         if (msg.fillStyle !== "fan" && msg.fillStyle !== "flat" && msg.fillStyle !== "curved") return undefined;
         if (msg.fillStyle !== "fan") rec.fillStyle = msg.fillStyle;
+      }
+      return rec;
+    }
+    case "repairLadder": {
+      const rec: Extract<OpRecord, { op: "repairLadder" }> = { op };
+      for (const k of ["relative", "checkIntersections", "resolveSelfIntersections", "removeIslands", "fallbackSharpEdges"] as const) {
+        if (msg[k] !== undefined) rec[k] = Boolean(msg[k]);
+      }
+      for (const k of ["maxRounds", "maxHoleEdges", "ring"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!Number.isFinite(v) || v < 0) return undefined;
+        rec[k] = Math.floor(v);
+      }
+      for (const k of ["weldTolerance", "stitchTolerance", "maxHoleSize", "needleRatio", "capAngle", "featureAngle", "minIslandDiagonal", "fallbackCellSize"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!Number.isFinite(v) || v < 0) return undefined;
+        rec[k] = v;
+      }
+      if (msg.fillStyle !== undefined && msg.fillStyle !== "") {
+        if (msg.fillStyle !== "fan" && msg.fillStyle !== "flat" && msg.fillStyle !== "curved") return undefined;
+        rec.fillStyle = msg.fillStyle;
+      }
+      if (msg.fallback !== undefined && msg.fallback !== "") {
+        if (msg.fallback !== "none" && msg.fallback !== "local" && msg.fallback !== "full") return undefined;
+        rec.fallback = msg.fallback;
+      }
+      return rec;
+    }
+    case "repairStep": {
+      const validSteps: readonly RepairStepName[] = [
+        "splitNonManifold", "fillHoles", "fixCellOrientation", "stitch",
+        "removeDegenerateFaces", "resolveSelfIntersections", "wrap",
+      ];
+      if (typeof msg.step !== "string" || !validSteps.includes(msg.step as RepairStepName)) return undefined;
+      const rec: Extract<OpRecord, { op: "repairStep" }> = { op, step: msg.step as RepairStepName };
+      for (const k of ["vertices", "edges", "relative", "refine", "tJunctions", "onlyWithinComponent", "preserveBoundary", "preserveFeatures", "project", "sharpEdges", "transferData", "local"] as const) {
+        if (msg[k] !== undefined) rec[k] = Boolean(msg[k]);
+      }
+      for (const k of ["maxHoleEdges", "maxIterations", "ring", "maxCells", "rings"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!Number.isFinite(v) || v < 0) return undefined;
+        rec[k] = Math.floor(v);
+      }
+      for (const k of ["maxHoleSize", "density", "tolerance", "needleRatio", "capAngle", "featureAngle", "cellSize", "offset", "isovalue", "closeGaps"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!Number.isFinite(v)) return undefined;
+        rec[k] = v;
+      }
+      if (msg.fillStyle !== undefined && msg.fillStyle !== "") {
+        if (msg.fillStyle !== "fan" && msg.fillStyle !== "flat" && msg.fillStyle !== "curved") return undefined;
+        rec.fillStyle = msg.fillStyle;
       }
       return rec;
     }
@@ -3954,6 +4030,20 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
           return bad(`invalid ${k}`);
         }
       }
+      if (rec.fillStyle !== undefined && rec.fillStyle !== "fan" && rec.fillStyle !== "flat" && rec.fillStyle !== "curved") return bad("invalid fillStyle");
+      return true;
+    }
+    case "repairLadder": {
+      if (rec.fillStyle !== undefined && rec.fillStyle !== "fan" && rec.fillStyle !== "flat" && rec.fillStyle !== "curved") return bad("invalid fillStyle");
+      if (rec.fallback !== undefined && rec.fallback !== "none" && rec.fallback !== "local" && rec.fallback !== "full") return bad("invalid fallback");
+      return true;
+    }
+    case "repairStep": {
+      const validSteps: readonly string[] = [
+        "splitNonManifold", "fillHoles", "fixCellOrientation", "stitch",
+        "removeDegenerateFaces", "resolveSelfIntersections", "wrap",
+      ];
+      if (!validSteps.includes(rec.step)) return bad("invalid step");
       if (rec.fillStyle !== undefined && rec.fillStyle !== "fan" && rec.fillStyle !== "flat" && rec.fillStyle !== "curved") return bad("invalid fillStyle");
       return true;
     }

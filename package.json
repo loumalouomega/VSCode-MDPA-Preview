@@ -1645,7 +1645,7 @@
     "@kitware/vtk.js": "^38.3.1",
     "@kratos-flowgraph/flowgraph": "^1.0.2",
     "@loumalouomega/mmg-wasm": "^0.1.0",
-    "@meshioplusplus/wasm": "^21.3.0",
+    "@meshioplusplus/wasm": "^22.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "cors": "^2.8.5",
     "ejs": "^7.0.2",

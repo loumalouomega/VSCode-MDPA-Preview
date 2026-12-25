@@ -58,6 +58,7 @@ import {
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
+import { diagnoseMeshModel, type DiagnoseSummary } from "./parser/repairLadder";
 import { geodesicPath, describeGeodesicPath, criticalPoints, describeCriticalPoints, type GeodesicPathParams, type GeodesicPathReport, type CriticalPointsParams, type CriticalPointsReport } from "./parser/surfaceAnalysis";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
@@ -119,6 +120,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   loadCombine?:
     | { mode: "combine"; def: LoadCombinationDef }
     | { mode: "envelope"; def: EnvelopeDef; combinations?: LoadCombinationDef[] };
+  /** Diagnose kind: run self-intersection check (default true). */
+  checkIntersections?: boolean;
 }
 
 /**
@@ -473,6 +476,17 @@ export async function runMeshAnalysis(
           : computeLoadEnvelope(m, p.loadedSources, p.def)
       )))(model, workerParams, signal);
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: res.summary, loadCombineResult: res };
+    }
+    if (kind === "diagnose") {
+      const diag: DiagnoseSummary = await diagnoseMeshModel(model, {
+        checkIntersections: msg.checkIntersections ?? true,
+        quality: false,
+      });
+      const count = diag.defects.reduce((a, d) => a + d.count, 0);
+      const summary = diag.verdict === "clean"
+        ? "Clean: no surface or volume defects."
+        : `${diag.verdict}: ${count} defect(s) across ${diag.defects.length} category/categories.`;
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary, diagnose: diag };
     }
     return { type: "meshAnalysisResult", kind, message: `Unknown analysis "${kind}".` };
   } catch (err) {

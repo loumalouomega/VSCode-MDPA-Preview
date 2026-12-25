@@ -1439,7 +1439,7 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
       adoptingOperations: string[];
     };
   };
-  assert.equal(caps.packageVersion, "21.3.0");
+  assert.equal(caps.packageVersion, "22.0.0");
   assert.ok(caps.backend.length > 0);
   assert.equal(caps.hasCgnslib, true);
   // 15.x bump (roadmap item 3) added vtkhdf/pvd/pvtu/pvtp/pcd/xyz/lsdyna/frd/
@@ -1487,8 +1487,9 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   // (`openscad`, lean 98/98, full 100/98): `.csg` routed through the full
   // artifact (OpenCASCADE); a `.scad` script stays unclaimed because evaluating
   // one needs an external `openscad` process the WASM build cannot run.
-  assert.equal(caps.live.readers.length, 98);
-  assert.equal(caps.live.writers.length, 98);
+  // The 22.0.0 bump adds the `vtpd` reader/writer key (lean 99/99, full 101/99), recorded in UNROUTED_READER_REASONS.
+  assert.equal(caps.live.readers.length, 99);
+  assert.equal(caps.live.writers.length, 99);
   // 17.2.0 ships a FULL artifact beside the lean one; mesh_capabilities
   // reports both, live (see meshCapabilities.ts's `full`). The lean build is
   // what `live`/`readers` describe; `build` names its flavour, and the full
@@ -1509,8 +1510,8 @@ test("mesh_capabilities reports the live build next to the routing tables", asyn
   assert.equal(caps.full.build?.lz4, true);
   assert.equal(caps.full.build?.bzip2, true);
   assert.equal((caps.full.build as { kahip?: boolean } | undefined)?.kahip, true, "KaHIP is linked into the full build");
-  assert.equal(caps.full.build?.readers.length, 100);
-  assert.equal(caps.full.build?.writers.length, 98);
+  assert.equal(caps.full.build?.readers.length, 101);
+  assert.equal(caps.full.build?.writers.length, 99);
   assert.ok(caps.full.build?.readers.includes("step"));
   assert.ok(caps.full.build?.readers.includes("iges"));
   assert.ok(caps.full.build?.readers.includes("openscad"));

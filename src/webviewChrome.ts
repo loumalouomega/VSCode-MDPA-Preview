@@ -356,6 +356,7 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
 export const TOOLBAR_HTML = `<button data-action="reset" title="Reset camera">${glyph("rotateCcw")} Reset</button>
         <button data-action="pan" title="Toggle pan mode">${glyph("move")} Pan</button>
         <button data-action="quality" title="Compute mesh quality">${glyph("activity")} Quality</button>
+        <button data-action="repairMesh" title="Diagnose and repair mesh defects">${glyph("wrench")} Repair</button>
         <button data-action="field" title="Visualize field data">${glyph("palette")} Field</button>
         <button data-action="find" title="Find entity by ID">${glyph("search")} Find</button>
         <button data-action="inspect" title="Click a node/element/condition to inspect its data">${glyph("crosshair")} Inspect</button>
@@ -599,6 +600,7 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
       <section class="sb-section" data-section="mesh-mod">
         ${sectionHeader("wrench", "Mesh Modification")}
         <div class="sb-section-body">
+          <button type="button" id="mesh-mod-repair" class="sb-action sb-action-primary" title="Diagnose and repair mesh defects (meshio++ 22.0.0)">${ic("normals")}<span>Repair mesh…</span></button>
           <div class="sb-subsection collapsed" data-subsection="topology">
             <button type="button" class="sb-subsection-header" aria-expanded="false"><span class="sb-chevron"></span>${ic("catTopology")}<span>Element order &amp; topology</span></button>
             <div class="sb-subsection-body">
