@@ -14,7 +14,8 @@ import { findSubModelPart } from "../parser/subModelPartExtract";
 import type { MdpaModel } from "../parser/types";
 import type { Assignment, JsonObject } from "./types";
 
-export const REMOTE_LOAD_ID = "remoteLoad";
+/** The condition's id; the coupled problemtypes prefix the structural ones with `s_`. */
+export const isRemoteLoad = (conditionId: string): boolean => conditionId === "remoteLoad" || conditionId === "s_remoteLoad";
 
 export interface FaceQuadrature {
   /** One entry per surface condition of the part. */

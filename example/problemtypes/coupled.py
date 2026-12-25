@@ -1715,6 +1715,19 @@ STRUCTURE_CONDITIONS = [
                   },
               },
               help="3D only.", category="loads", icon="ptLoad"),
+    # The formulas are filled in by the generator from the face's conditions.
+    condition("s_remoteLoad", "Remote force and moment", list="structure_loads_process_list", target="surface",
+              fields=[field("point", "Point", "vector3", default=[0, 0, 0]),
+                      field("force", "Force [N]", "vector3", default=[0, 0, 0]),
+                      field("moment", "Moment [N·m]", "vector3", default=[0, 0, 0])],
+              process_template={
+                  "python_module": "assign_vector_variable_to_conditions_process",
+                  "kratos_module": "KratosMultiphysics",
+                  "process_name": "AssignVectorVariableToConditionsProcess",
+                  "Parameters": {"model_part_name": "$path", "variable_name": "SURFACE_LOAD", "interval": [0.0, "End"]},
+              },
+              help="A force and moment acting at a point, spread over the face as a linearly varying load with the same resultant. The face stays free to deform. 3D only.",
+              category="loads", icon="ptLoad"),
     condition("s_surfacePressure", "Surface pressure", list="structure_loads_process_list", target="surface",
               fields=[field("value", "Value [Pa]", "number", default=0, temporal=True)],
               process_template={
