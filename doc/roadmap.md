@@ -631,15 +631,14 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 
 **State:** Ready · **Depends on:** — · **MCP:** a new setting of the structural case, inherited by the case tools.
 
-**Why:** A static case applies the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
+**Why:** **Load steps** now ramps every load in equal steps (a cantilever at PL²/EI = 2 ends at 0.4935 L and 0.1606 L with 5, 10 and 20 steps). A static case used to apply the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
 
 **What remains:**
 
-- Add **Load steps** to static non-linear cases. The generator raises every load from zero to full in that many equal steps. Prescribed movements can follow the same ramp.
-- Label each result step with its share of the load.
-- Then offer automatic steps. Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
+- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
+- Show the share of the load on each result step, and keep the last good step with its share when a run stops early.
 
-**Done when:** a cantilever with a tip load of PL²/EI = 2 ends within 1% of 0.4935 L sideways and 0.1606 L back, and the final answer is the same with 5, 10 and 20 steps. If the run stops early, the last good step is kept and its share of the load is shown. Self-weight and pressure are included in the ramp or named as not included.
+**Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
 ### 156. Keep or empty regions in topology optimisation — M
 

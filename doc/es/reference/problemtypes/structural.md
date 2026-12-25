@@ -31,6 +31,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | `timeStep` | Paso temporal | number | `0.1` | s |  |
 | `endTime` | Tiempo final | number | `1` | s |  |
 | `timeStepTable` | Tabla de pasos temporales | number | `0` | s |  |
+| `loadSteps` | Load steps | int | `0` |  |  |
 | `convergenceCriterion` | Criterio de convergencia | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Tol. rel. residual | number | `0.0001` |  |  |
 | `residualAbsTol` | Tol. abs. residual | number | `1e-9` |  |  |

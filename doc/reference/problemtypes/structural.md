@@ -29,6 +29,7 @@ Generated from the built-in `ProblemtypeDeclaration`; run `npm run docs:referenc
 | `timeStep` | Time step | number | `0.1` | s |  |
 | `endTime` | End time | number | `1` | s |  |
 | `timeStepTable` | Time-step table | number | `0` | s |  |
+| `loadSteps` | Load steps | int | `0` |  |  |
 | `convergenceCriterion` | Convergence criterion | enum | `"residual_criterion"` |  | residual_criterion, displacement_criterion, and_criterion, or_criterion |
 | `residualRelTol` | Residual rel. tol. | number | `0.0001` |  |  |
 | `residualAbsTol` | Residual abs. tol. | number | `1e-9` |  |  |

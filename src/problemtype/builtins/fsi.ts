@@ -49,7 +49,7 @@ const STRUCT_PARTS = `${S}parts`;
 const FLUID_SECTION = fluid.decl.sections[0];
 const STRUCT_SECTION = structural.decl.sections[0];
 const FLUID_OMIT = ["startTime", "endTime"];
-const STRUCT_OMIT = ["startTime", "timeStep", "endTime"];
+const STRUCT_OMIT = ["startTime", "timeStep", "endTime", "loadSteps"];
 
 const fluidFields = prefixFields(FLUID_SECTION.fields.filter((f) => !FLUID_OMIT.includes(f.id)), F);
 const structFields = prefixFields(STRUCT_SECTION.fields.filter((f) => !STRUCT_OMIT.includes(f.id) && f.group !== "time"), S);

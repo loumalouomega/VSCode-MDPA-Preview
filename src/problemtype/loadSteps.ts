@@ -1,0 +1,48 @@
+// Load steps for a static non-linear case: every load, and every prescribed
+// movement, rises from zero to its full value in equal steps, so a part that
+// bends far is solved through the shapes in between.
+
+import type { JsonObject, JsonValue } from "./types";
+
+export function loadStepsRequested(values: Record<string, JsonValue>): number {
+  const n = values.loadSteps;
+  return values.solverType === "static" && values.analysisType === "non_linear" && typeof n === "number" && Number.isInteger(n) && n > 1 ? n : 0;
+}
+
+/** The document with its loads ramped; unchanged when no load steps are asked for. */
+export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): JsonObject {
+  const steps = loadStepsRequested(values);
+  if (steps === 0) return document;
+  const out = JSON.parse(JSON.stringify(document)) as JsonObject;
+  const problem = out.problem_data as { start_time?: number; end_time?: number };
+  const solver = out.solver_settings as JsonObject;
+  const start = problem.start_time ?? 0;
+  const span = (problem.end_time ?? 1) - start;
+  solver.time_stepping = { time_step: span / steps };
+  // Half a step short: adding the steps up can land just under the end, and
+  // Kratos would then take one more step, past the full load.
+  problem.end_time = start + span * (1 - 0.5 / steps);
+  const share = start === 0 && span === 1 ? "t" : `(t-${start})/${span}`;
+  const left = new Set<string>();
+  const ramp = (v: JsonValue, where: string): JsonValue => {
+    if (typeof v === "number") return v === 0 ? v : `${v}*${share}`;
+    if (v !== null) left.add(where);
+    return v;
+  };
+  const processes = (out.processes ?? {}) as Record<string, unknown>;
+  for (const [list, entries] of Object.entries(processes)) {
+    const isLoad = list === "loads_process_list";
+    if (!Array.isArray(entries) || !(isLoad || list === "constraints_process_list")) continue;
+    for (const entry of entries as { Parameters?: JsonObject; python_module?: string }[]) {
+      const p = entry.Parameters ?? {};
+      const where = `${String(p.variable_name ?? entry.python_module)} on ${String(p.model_part_name ?? "the model")}`;
+      if (p.modulus !== undefined) p.modulus = ramp(p.modulus, where);
+      else if (Array.isArray(p.value)) p.value = p.value.map((v) => ramp(v, where));
+      else if (p.value !== undefined) p.value = ramp(p.value, where);
+      else if (isLoad) left.add(where);
+    }
+  }
+  warnings.push(`Load steps: loads rise in ${steps} equal steps; a result at time t carries the share ${share} of them.`);
+  if (left.size > 0) warnings.push(`Not ramped, because they are not plain numbers: ${[...left].join(", ")}.`);
+  return out;
+}

@@ -7,7 +7,11 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+<<<<<<< HEAD
 import { writeSection } from "./beamSection";
+=======
+import { applyLoadSteps } from "./loadSteps";
+>>>>>>> b40e7a32 (feat: load steps for static non-linear structural cases)
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
@@ -646,7 +650,7 @@ export async function generateCase(
   warnings.push(...parallelApplied.warnings);
   const contactApplied = applyContact(parallelApplied.document, state);
   warnings.push(...contactApplied.warnings);
-  let projectParameters = contactApplied.document;
+  let projectParameters = isMultistage ? contactApplied.document : applyLoadSteps(contactApplied.document, values, warnings);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
   // base gates, so the shared state is validated first. The wrapper module the

@@ -459,6 +459,16 @@ export const structural = defineProblemtype(
             help: "Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.",
           },
           {
+            id: "loadSteps",
+            label: "Load steps",
+            type: "int",
+            default: 0,
+            min: 0,
+            group: "nonlinear",
+            visibleWhen: [NONLINEAR, { field: "solverType", equals: "static" }],
+            help: "Raise every load and prescribed movement from zero to its full value in this many equal steps, instead of all at once. 0 or 1 applies them at once.",
+          },
+          {
             id: "convergenceCriterion",
             label: "Convergence criterion",
             type: "enum",
