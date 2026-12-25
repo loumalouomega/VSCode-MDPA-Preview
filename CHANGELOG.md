@@ -13,10 +13,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The Quality panel and `mesh_quality` list elements held entirely by the boundary or supports, elements on the same nodes, and solids with a bare outer face.
+- `mesh_derive` with `tensorInvariants` and `concrete` gives required reinforcement ratios (HERON 53-4) and the Mohr-Coulomb stress.
+- The **Deviation regions** entry no longer reads "undefined" before its name.
+- **Transfer fields** between partly overlapping meshes no longer mixes zeros into nodal values (a uniform 5 came out as 5, 2.5 and 0). Places with no source are left empty, or take a fill value, and the message gives the range before and after.
+- **Ranked hot spots**: **Rank hot spots** in the analysis panel (and `hotSpots` on `mesh_critical_points`) lists the separate places where a field peaks; clicking one goes there. With finer meshes, a peak that keeps rising is marked as possibly a sharp corner.
+- **Import FreeCAD material cards** (`.FCMat`) as material presets, with their author and licence.
+- Refine by a field can pick the top share of cells, the top share of the range, cells above the mean or cells that jump from their neighbours, with a smallest edge and a live count.
+
+### Added
+
 - Beam and truss sections from their dimensions (rectangle, circle, pipe, ellipse, box), and a preflight warning for a section left at 1.0.
 - A free direction of a displacement or velocity constraint shows as **free**, and an empty box sets it free.
 - Shell elements are offered only the material laws they solve with: thin shells the plane stress laws, thick shells the shell and laminate laws.
 - A whole-number optimisation limit no longer stops the run.
+- **Face heat flux** now heats the model: it is written on the nodes the solver reads, and the other faces are switched off so none leaks sideways. Before, it applied no heat.
+- A laminate material is solved in one step: on every further step Kratos 10.4.3 added the whole deflection again, so results were about ten times too large at the default time step. Non-linear and dynamic laminate cases are refused.
 - A load direction can be taken from its part’s face normal or edge, and reversed.
 - **Load steps** for static non-linear structural cases: loads and prescribed movements rise to full in equal steps.
 - A boundary condition can be switched off without deleting it.

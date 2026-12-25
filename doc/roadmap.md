@@ -67,7 +67,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 120 | 2 | Linear buckling analysis | M | Ready |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
@@ -83,7 +82,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 139 | 2 | Choose what a field transfer preserves | S–M | Ready |
 | 140 | 2 | More ways to choose which cells to refine | S | Ready |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
-| 142 | 2 | Checks for over-constrained, duplicate and unskinned elements | S–M | Ready |
 | 143 | 2 | Check settings against Kratos's own defaults | M | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
@@ -102,8 +100,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
-| 161 | 2 | Face heat flux has no effect | S | Ready |
-| 166 | 2 | A one-ply laminate deflects more than the same shell | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -166,6 +162,8 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Why:** Kratos 10.4.3's StructuralMechanicsApplication wheel ships `structural_mechanics_prebuckling_solver.py` and its own analysis class, but `structural.ts` offers static, dynamic, eigenvalue and harmonic only. A slender part can pass a stress check and still buckle. FreeCAD ships three such worked examples.
 
+**Tried on Kratos 10.4.3 (pip wheels), not working yet:** the solver crashes reading `use_block_builder`, which its own base class converts and removes; setting it again before the run gets past that. On a 1 m plane-stress column (`TotalLagrangianElement2D8N`, pinned or cantilever) the first eigen solve works, and the buckling solve then gives `nan` or meaningless eigenvalues with `eigen_eigensystem`, and fails in Spectra with `spectra_sym_g_eigs_shift`. Find a setup that reproduces Euler's load before writing any of the problemtype.
+
 **What remains:**
 
 - Offer a **Linear buckling** solver type and emit `solver_type: "prebuckling"`, `buckling_settings`, the eigensolver block and `problem_data.nsteps`, launched through `StructuralMechanicsPrebucklingAnalysis` rather than the usual analysis class.
@@ -202,31 +200,17 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
 
-### 125. Import FreeCAD material cards with source and licence — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** extend `material_preset_import`; no new tool.
-
-**Why:** The material catalogue has the rows shipped here plus workspace library files, and refuses a row without a source. FreeCAD carries 213 `.FCMat` files, many with units, author and licence, though some hold only colours or hatch patterns.
-
-**What remains:**
-
-- Read a user-selected `.FCMat` card: convert its units, resolve `Inherits` from neighbouring cards, and map density, elastic, thermal and fluid values to the existing preset fields.
-- Carry `Author`, `License` and the source reference into the preset. Copy no values into this repository.
-
-**Done when:** `CalculiX-Steel` imports as 210 GPa, 0.3 and 7,900 kg/m³ with its author and CC-BY-3.0 licence. A card with no source keeps today's refusal unless the user supplies one; unknown units, missing parents and unmapped models are each named.
-
 ### 126. Reinforcement demand and Mohr-Coulomb fields — M
 
 **State:** Ready · **Depends on:** — · **MCP:** new derived fields in the existing tensor and field tools.
 
-**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. FreeCAD computes both from the stress tensor (`femresult/resulttools.py`) after a published method (HERON 53-4).
+**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. `mesh_derive` with `tensorInvariants` and `concrete` now computes both (checked against FreeCAD's eleven reinforcement vectors), for 3D stress only.
 
 **What remains:**
 
-- Add required reinforcement ratios in x, y and z from a stress tensor and the steel yield strength, plus the Mohr-Coulomb stress from cohesion and friction angle.
-- Label them as a pointwise stress result, not a design-code check: no cover, bar spacing, crack width or minimum steel.
+- Offer them in the viewer, with inputs for the yield strength, cohesion and friction angle, and the note that this is not a design-code check.
 
-**Done when:** all eleven test vectors in FreeCAD's `femtest/app/test_result.py` agree. Missing strength inputs leave the field unavailable, and shell or plane results that lack tensor components say which are missing.
+**Done when:** a solved result can be coloured by each of the four values from the Field panel.
 
 ### 128. Electrostatics on the diffusion solver — M
 
@@ -386,29 +370,26 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **State:** Ready · **Depends on:** — · **MCP:** new option and report on `transferField`.
 
-**Why:** **Transfer fields** keeps the total, which is right for mass or heat and can be wrong for temperature where the two meshes only partly overlap. MEDCoupling makes the user state what kind of quantity a field is, because no formula keeps both the total and the range of values there. Cells with no source currently receive 0, with no count of how many.
+**Why:** **Transfer fields** keeps the range: each value is the source's average over the part it covers, places with no source are left empty (or filled), and the message gives the range before and after. That suits temperature and pressure. Sources and mass need the total over each entity kept instead, which needs the share of each entity that is covered; the kernel does not report it.
 
 **What remains:**
 
-- Ask whether to keep the total or keep the range. Suggest range for temperature and pressure, and total for sources, and never decide by name alone.
-- Report how much of each mesh is covered, the total before and after, and the minimum and maximum before and after.
-- Leave uncovered cells as gaps, as **Compare with another mesh** already does, unless the user gives a fill value.
+- Offer keeping the total, computing each entity's covered share, and suggest it for sources without deciding by name alone.
+- Report the total before and after.
 
-**Done when:** a uniform field stays uniform on a partly overlapping mesh in range mode, and the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 86.29 in range mode. The first check records what the kernel does today in partly covered cells.
+**Done when:** the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 75.5 there, beside 86.29 keeping the range.
 
 ### 140. More ways to choose which cells to refine — S
 
 **State:** Ready · **Depends on:** — · **MCP:** new selectors on the existing `refine` operation.
 
-**Why:** Refining by a field needs an absolute threshold, which has to be guessed again for every result. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
+**Why:** Refine by a field now also picks by share, range, standard deviations or the jump to a neighbour, with a smallest edge. HOMARD also offers the top share of elements, a share of the field's range, the mean plus a number of standard deviations, and the jump between neighbouring elements.
 
 **What remains:**
 
-- Add the four criteria to the field selector, with a live count of the cells each would mark.
-- Add a minimum element size and a maximum level, below or beyond which a cell is left alone.
-- Refuse the statistics on fields with gaps unless the gaps are explicitly skipped.
+- A maximum level: the mesh does not record how often a cell was split, so that needs to be stored first.
 
-**Done when:** each criterion marks exactly the expected cells on a field with known statistics, equal values at the cut-off are treated the same way every time, and a constant field marks nothing under the jump criterion.
+**Done when:** a cell split that many times is left alone by a later refine.
 
 ### 141. Undo refinement where it is no longer needed — L
 
@@ -422,20 +403,6 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, keep that record in a sidecar and offer refine and coarsen as one step with two thresholds.
 
 **Done when:** refining and then coarsening everything returns the original mesh, IDs included. A hot spot moving across a plate keeps the element count steady over ten steps. If the record is missing or no longer matches the mesh, the operation is refused with the reason.
-
-### 142. Checks for over-constrained, duplicate and unskinned elements — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** new sections in the `mesh_quality` report.
-
-**Why:** The quality panel measures shape, and `mesh_info` lists isolated nodes, but three common faults pass unnoticed. SMESH has a check for each: elements whose nodes are all on the boundary, which can lock when that boundary is fixed; two elements on the same nodes; and volumes at the surface with no boundary face to carry a load or support.
-
-**What remains:**
-
-- Add the three checks, each with a count, a highlight and a **save as selection** action.
-- For the first, use the case's own supports when there is one, and call it a risk otherwise. SMESH's documentation notes that it matters only when all of those boundaries have fixed values.
-- Compare nodes regardless of their order, so a reversed copy of an element is also found.
-
-**Done when:** a mesh with one planted fault of each kind reports exactly those three. Conditions lying on element faces are not reported as duplicates, and neither are the paired faces of an interface element.
 
 ### 143. Check settings against Kratos's own defaults — M
 
@@ -555,16 +522,14 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **State:** Ready · **Depends on:** — · **MCP:** extends `mesh_critical_points` with grouping, ranking and a second result.
 
-**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. The analysis panel can already select every local maximum, but gives neither a ranking nor a hint about which ones to believe.
+**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. **Rank hot spots** now lists separate peaks, goes to them, and with finer meshes marks those that keep rising.
 
 **What remains:**
 
-- Group neighbouring maxima into separate hot spots, and list each with its value, place and SubModelPart. Clicking a row goes there.
-- Let the user set how far apart, or how much lower between them, two peaks must be to count as separate.
-- With a second result on a finer mesh, match hot spots by place and show how each value changed.
-- Mark those that keep rising as "still growing with refinement: possibly a sharp corner".
+- Try it on solved results of KKSS's plate-with-a-hole and L-bracket cases, and adjust the default limits if they mislead. It has only been tested on fields with a known shape.
+- In the panel, accept more than one finer mesh, as the MCP tool does.
 
-**Done when:** on KKSS's plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On its L-bracket case, the inner corner is marked as still growing. One mesh alone never earns that mark.
+**Done when:** on the plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On the L-bracket case, the inner corner is marked as still growing.
 
 ### 152. Load sliders — S–M
 
@@ -693,31 +658,6 @@ The table of volume kept, loose pieces and supports and loads left at several th
 - After the run, add the share of wall area in each y⁺ band: below 5, 5–30, 30–300 and above 300. State whether y⁺ was measured at the cell centre or its first node.
 
 **Done when:** a wind-tunnel mesh with a deliberately coarse wake fails only on the wake row, and refining the wake clears it. Sizes agree with a mesh of known spacing. A mesh without a named body, or a run without wall results, shows **not checked** in those rows.
-
-### 161. Face heat flux has no effect — S
-
-**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator, so the case and run tools inherit it.
-
-**Why:** The **Face heat flux** condition of the convection–diffusion problemtype runs without error and applies no heat. The temperature field still looks plausible.
-
-**Reproduction (at `b71a285`, Kratos 10.4.3):** a stationary case on a cantilever with a held temperature and `faceHeatFlux` of 1000 W/m² on one face. In the solved output, nodal `FACE_HEAT_FLUX` sums to 0 and the net reaction flux is 1,800 W. Changing only that process to `assign_scalar_variable_process` on the nodes gives a nodal sum of 172,000 and a net reaction flux of 88,460 W.
-
-**Cause:** the case writes `FACE_HEAT_FLUX` on the conditions (`scalarOnConditions` in `src/problemtype/builtins/convectionDiffusion.ts`), and the `ThermalFace` condition reads it from the nodes.
-
-**What remains:**
-
-- Assign the face flux where the solver reads it, without spilling it onto faces that share only an edge or a corner with the loaded region.
-- Check transient cases too: the `ThermalFace` replacement is currently set only for stationary ones, and only the stationary case was run.
-
-**Done when:** a solver run of a slab with a face flux and a held temperature matches the one-dimensional answer, both stationary and transient.
-
-### 166. A one-ply laminate deflects more than the same shell — S
-
-**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator.
-
-**Why:** A clamped plate with a one-ply laminate carrying steel's properties (10 mm) deflects 5.2e-4 m, where the **Shell** law gives 6.4e-5 m on the same mesh and load, with `CSDSG3ThickShellLinearElement` and `MITCThickShellElement` (Kratos 10.4.3). The written ply data looked right on reading; the cause is not known.
-
-**Done when:** an isotropic one-ply laminate matches the shell law, or the difference is explained and stated in the guide.
 
 ## Tier 4 — Long-term platform bets
 

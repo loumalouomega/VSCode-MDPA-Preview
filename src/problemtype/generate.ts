@@ -7,9 +7,10 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { FACE_FLUX_MODULE, faceFluxProcessPy, isolateFaceFlux } from "./faceFlux";
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { writeSection } from "./beamSection";
-import { applyLoadSteps } from "./loadSteps";
+import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
@@ -662,6 +663,7 @@ export async function generateCase(
 
   // One materials document per domain (a coupled case) or the single one.
   const extraFiles: { name: string; content: string }[] = [];
+  if (!isMultistage && isolateFaceFlux(projectParameters, warnings)) extraFiles.push({ name: `${FACE_FLUX_MODULE}.py`, content: faceFluxProcessPy() });
   let materials: JsonObject;
   let materialsFileName = decl.materialsFileName;
   let materialsText: string;
@@ -680,6 +682,9 @@ export async function generateCase(
     // A problemtype whose materials schema is not the per-SubModelPart
     // properties shape (DEM, roadmap item 69) builds its own document.
     materials = (await runtime.materialsDocument?.(ctx, warnings)) ?? buildMaterials(ctx, state, runtime, warnings);
+    if (!isMultistage && state.materials.some((m) => runtime.decl.materialLaws.find((l) => l.id === m.lawId)?.laminate)) {
+      singleStepForLaminate(projectParameters, values, warnings);
+    }
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));

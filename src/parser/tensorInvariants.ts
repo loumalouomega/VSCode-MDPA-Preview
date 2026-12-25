@@ -6,6 +6,7 @@
  * 3D viewer / analysis worker / MCP tools. No DOM, I/O, or vscode imports.
  */
 
+import { mohrCoulombStress, reinforcementRatios } from "./concreteStress";
 import type { FieldData, FieldDimensions, MdpaModel } from "./types";
 
 export const TENSOR_INVARIANTS = [
@@ -379,6 +380,9 @@ export interface TensorInvariantsParams {
    * strain alpha·exp(−beta·triaxiality). `strain` names a scalar field of the
    * same kind; alpha is the material's, beta defaults to 1.5. */
   rupture?: { strain: string; alpha: number; beta?: number };
+  /** Adds `<prefix>rebarX/Y/Z` (steel ratios, from `yieldStrength`) and/or
+   * `<prefix>mohrCoulomb` (from `cohesion` and `frictionAngle` in degrees). */
+  concrete?: { yieldStrength?: number; cohesion?: number; frictionAngle?: number };
   /** Name prefix for derived fields (defaults to `${variable}_`). */
   prefix?: string;
 }
@@ -584,7 +588,58 @@ export function computeTensorInvariants(
   const invariantValues = asked.map((i) =>
     i === "triaxiality" ? buffer("hydrostatic").map((m, k) => triaxialityOf(m, buffer("vonMises")[k])) : buffer(i)
   );
-  return withRuptureRatio(assembleTensorResult(model, resolved, params, { ...out, invariantValues }), resolved, params);
+  return withConcreteFields(withRuptureRatio(assembleTensorResult(model, resolved, params, { ...out, invariantValues }), resolved, params), resolved, params);
+}
+
+/** Appends the reinforcement and Mohr-Coulomb fields `params.concrete` asks for. */
+function withConcreteFields(
+  result: TensorInvariantsResult,
+  resolved: ResolvedTensorInvariants,
+  params: TensorInvariantsParams
+): TensorInvariantsResult {
+  if (!params.concrete) return result;
+  const { yieldStrength: fy, cohesion, frictionAngle: angle } = params.concrete;
+  const rebar = fy !== undefined;
+  const mohr = cohesion !== undefined || angle !== undefined;
+  if (rebar && !(fy > 0 && Number.isFinite(fy))) throw new Error("concrete.yieldStrength must be positive.");
+  if (mohr && !(cohesion !== undefined && angle !== undefined && cohesion >= 0 && angle >= 0 && angle < 90)) {
+    throw new Error("Mohr-Coulomb needs both concrete.cohesion (0 or more) and concrete.frictionAngle (0 to 90 degrees).");
+  }
+  if (!rebar && !mohr) throw new Error("concrete needs yieldStrength, or cohesion and frictionAngle.");
+  const { kind, src, layout, shear, prefix } = resolved;
+  const ix = layoutIndices(layout);
+  const missing = (["zz", "yz", "xz"] as const).filter((k) => ix[k] === undefined);
+  if (missing.length) {
+    throw new Error(`"${src.variable}" has no ${missing.join(", ")} component(s), which the concrete results need.`);
+  }
+  const names = [...(rebar ? ["rebarX", "rebarY", "rebarZ"] : []), ...(mohr ? ["mohrCoulomb"] : [])];
+  const values = names.map(() => new Float64Array(src.ids.length));
+  for (let i = 0; i < src.ids.length; i++) {
+    const t = tensorFromTuple(src.values.subarray(i * src.components, (i + 1) * src.components), layout, shear);
+    const row: number[] = [];
+    if (rebar) row.push(...(t ? reinforcementRatios(t, fy) : [NaN, NaN, NaN]));
+    if (mohr) {
+      const p = t && principalValues(t);
+      row.push(p ? mohrCoulombStress(p[0], p[2], cohesion!, angle!) : NaN);
+    }
+    row.forEach((v, k) => (values[k][i] = v));
+  }
+  const added: FieldData[] = names.map((name, k) => ({
+    kind,
+    variable: `${prefix}${name}`,
+    components: 1,
+    ids: new Int32Array(src.ids),
+    values: values[k],
+    // A ratio has no unit; the Mohr-Coulomb stress keeps the stress's.
+    ...(name === "mohrCoulomb" && src.dimensions ? { dimensions: src.dimensions } : {}),
+  }));
+  const fields = result.model.fields.filter((f) => !added.some((a) => a.kind === f.kind && a.variable === f.variable));
+  return {
+    ...result,
+    model: { ...result.model, fields: [...fields, ...added] },
+    fields: [...result.fields, ...added],
+    summary: `${result.summary}, ${added.map((f) => f.variable).join(", ")}${rebar ? " (pointwise stress result, not a design-code check: no cover, spacing, crack width or minimum steel)" : ""}`,
+  };
 }
 
 /** Appends the ductile-rupture ratio when `params.rupture` asks for it. */
@@ -726,12 +781,12 @@ export function computeTensorInvariantsTs(
       }
     : undefined;
 
-  return withRuptureRatio({
+  return withConcreteFields(withRuptureRatio({
     model: outModel,
     fields: createdFields,
     ...(principalGlyphs ? { principalGlyphs } : {}),
     summary: createdFields.map((f) => f.variable).join(", "),
-  }, resolved, params);
+  }, resolved, params), resolved, params);
 }
 
 /**

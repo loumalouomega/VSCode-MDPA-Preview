@@ -10,6 +10,7 @@
  * the `.edit-form` blocks comes for free from `initEditHistory`'s generic wiring.
  */
 
+import type { RefineSelector } from "../src/parser/refineSelect";
 import { parseUnitsText } from "../src/parser/fieldCalcUnits";
 import { FORMS_181, form181Id, type Form181 } from "../src/parser/meshio181Forms";
 import { t } from "../src/parser/i18n/runtime";
@@ -94,7 +95,9 @@ export function initMeshMod(postMessage: PostMessage): void {
   updateCropKindUI();
 
   // Refine: the field/part rows follow the "where" select, same pattern.
-  document.getElementById("refine-select")?.addEventListener("change", updateRefineSelectUI);
+  for (const id of ["refine-select", "refine-criterion", "refine-variable", "refine-compare", "refine-value", "refine-min-size", "refine-skip-gaps"]) {
+    document.getElementById(id)?.addEventListener("change", updateRefineSelectUI);
+  }
   updateRefineSelectUI();
 
   // Error estimate: the marking value only means something for a policy that
@@ -1263,6 +1266,8 @@ function buildTransferFieldMsg(): Record<string, unknown> | undefined {
   if (arrays) msg.arrays = arrays;
   const onConflict = (document.getElementById("xfer-conflict") as HTMLSelectElement | null)?.value;
   if (onConflict) msg.onConflict = onConflict;
+  const fill = (document.getElementById("xfer-fill") as HTMLInputElement | null)?.value.trim();
+  if (fill) msg.fill = Number(fill);
   return msg;
 }
 
@@ -1311,6 +1316,9 @@ function buildRefineMsg(): Record<string, unknown> | undefined {
       compare:
         (document.getElementById("refine-compare") as HTMLSelectElement | null)?.value ?? ">",
       value: optNum("refine-value") ?? 0.5,
+      criterion: (document.getElementById("refine-criterion") as HTMLSelectElement | null)?.value ?? "value",
+      skipGaps: (document.getElementById("refine-skip-gaps") as HTMLInputElement | null)?.checked === true,
+      minSize: optNum("refine-min-size"),
     };
   } else if (mode === "part") {
     const path = (document.getElementById("refine-part") as HTMLSelectElement | null)?.value;
@@ -1326,6 +1334,26 @@ function updateRefineSelectUI(): void {
     (document.getElementById("refine-select") as HTMLSelectElement | null)?.value ?? "all";
   document.getElementById("refine-field-row")?.classList.toggle("hidden", mode !== "field");
   document.getElementById("refine-part-row")?.classList.toggle("hidden", mode !== "part");
+  document.getElementById("refine-limit-row")?.classList.toggle("hidden", mode !== "field");
+  const criterion = (document.getElementById("refine-criterion") as HTMLSelectElement | null)?.value ?? "value";
+  document.getElementById("refine-compare")?.closest("label")?.classList.toggle("hidden", criterion !== "value");
+  const statistic = ["topPercent", "rangePercent", "sigma"].includes(criterion);
+  document.getElementById("refine-skip-gaps")?.closest("label")?.classList.toggle("hidden", !statistic);
+  const caption = document.querySelector("#refine-value")?.closest("label")?.querySelector("span");
+  if (caption) caption.textContent = criterion === "topPercent" || criterion === "rangePercent" ? "%" : criterion === "sigma" ? "σ" : "value";
+  showRefineCount();
+}
+
+/** How many cells the field criterion would mark, before anything is split. */
+let refineCounter: ((select: RefineSelector) => string) | undefined;
+export function setRefineCounter(fn: (select: RefineSelector) => string): void {
+  refineCounter = fn;
+}
+function showRefineCount(): void {
+  const note = document.getElementById("refine-count");
+  if (!note) return;
+  const select = buildRefineMsg()?.select as RefineSelector | undefined;
+  note.textContent = select?.by === "field" && refineCounter ? refineCounter(select) : "";
 }
 
 /** Shows the box (lo/hi) or plane (point/normal) input rows to match `#crop-kind`. */

@@ -95,6 +95,7 @@ Choose a preset, choose a law and a SubModelPart, and press **+**. The water and
 - **A preset names the laws it fits.** It is refused — not partly applied — on a law it does not declare, so a fluid density can never half-fill a structural material.
 - **Units convert, or the preset does not apply.** `g/cm³`, `kg/L`, `cP`, `mPa·s`, `cSt`, `mm²/s`, `GPa`, `MPa`, `psi`, `mm` and more are recognised in both directions. A pair that is not the same physical quantity (a density into a viscosity field) is refused with a reason rather than passed through, and a value whose unit cannot be established on either side is only accepted as an exact match.
 - **Your own rows** live as JSON in the workspace — `.kratos/materials/*.json` by default, or wherever `kratos.materials.extraPaths` points. A file holds one preset or `{"version": 1, "presets": [ … ]}`. **import presets…** copies a file in; **save as preset** on a material row writes one out from the values on screen; and a row can be exported to share. A file that cannot be read is reported in the form rather than silently ignored, and a row with no `source` is rejected — a catalog entry that cannot cite anything is not an entry.
+- **FreeCAD material cards** (`.FCMat`) import the same way. Density, elastic, thermal and viscosity values are converted to SI, parent cards are read from the folders around the chosen one, and the author and licence go into the preset. A card that names no source asks for one. Units the reader does not know and missing parents are reported.
 
 ```json
 {
@@ -195,7 +196,7 @@ Each condition has a checkbox that switches it off without deleting it: its valu
 
 **Free directions.** In a displacement or velocity constraint, an empty box leaves that direction free to move; `0` holds it.
 
-**Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws.
+**Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws. A laminate is solved in one step and only as a linear static case, because Kratos adds its deflection again on every further step.
 
 **Load directions from the mesh.** A load with a direction has **Face normal**, **Edge** and **Reverse** buttons under it. They take the outward normal of the assigned part when it is flat, or its line when it is a straight edge; a curved part is refused with the angle its faces spread over. The preflight warns if a later mesh turns that face.
 

@@ -59,7 +59,7 @@ import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partition
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
 import { linearize } from "./linearizeHost";
 import { refineModel } from "./refineMeshHost";
-import { RefineSelector, REFINE_COMPARES, RefineCompare } from "./refineSelect";
+import { RefineSelector, REFINE_COMPARES, REFINE_CRITERIA, RefineCriterion, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { CropParams } from "./cropMesh";
 import { cropModel } from "./cropMeshHost";
@@ -1554,9 +1554,13 @@ async function applyAsyncOpInProcess(
       }
       const lost =
         r.dropped.length > 0 ? ` Dropped ${r.dropped.join(", ")} (entity count changed).` : "";
+      const n = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(4)).toString() : "none");
+      const ranges = r.report
+        .map((x) => `${x.variable} ${n(x.sourceMin)}…${n(x.sourceMax)} → ${n(x.min)}…${n(x.max)}${x.uncovered ? ` (${x.uncovered} of ${x.total} without source)` : ""}`)
+        .join("; ");
       return {
         model: r.model,
-        message: `Transferred ${r.transferred.join(", ")} from "${rec.path}".${lost}`,
+        message: `Transferred ${r.transferred.join(", ")} from "${rec.path}". ${ranges}.${lost}`,
       };
     }
     case "levelset":
@@ -3066,6 +3070,11 @@ export function opRecordFromMessage(
             compare,
             value,
             location,
+            ...(REFINE_CRITERIA.includes(raw.criterion as RefineCriterion) && raw.criterion !== "value"
+              ? { criterion: raw.criterion as RefineCriterion }
+              : {}),
+            ...(raw.skipGaps === true ? { skipGaps: true } : {}),
+            ...(Number(raw.minSize) > 0 ? { minSize: Number(raw.minSize) } : {}),
           },
         };
       }
@@ -3239,6 +3248,11 @@ export function opRecordFromMessage(
       if (onConflict !== undefined && onConflict !== "") {
         if (!TRANSFER_CONFLICTS.includes(onConflict as TransferOnConflict)) return undefined;
         rec.onConflict = onConflict as TransferOnConflict;
+      }
+      if (msg.fill !== undefined && msg.fill !== "") {
+        const fill = Number(msg.fill);
+        if (!Number.isFinite(fill)) return undefined;
+        rec.fill = fill;
       }
       return rec;
     }
@@ -4088,6 +4102,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
           : bad("refine: select.ids is required");
       }
       if (sel.by === "field") {
+        if (sel.criterion !== undefined && !REFINE_CRITERIA.includes(sel.criterion)) return bad("refine: invalid select.criterion");
         return sel.compare === undefined || REFINE_COMPARES.includes(sel.compare)
           ? true
           : bad("refine: invalid select.compare");
@@ -4242,6 +4257,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       ) {
         return bad("invalid arrays");
       }
+      if (rec.fill !== undefined && !Number.isFinite(rec.fill)) return bad("invalid fill");
       return rec.onConflict === undefined || TRANSFER_CONFLICTS.includes(rec.onConflict)
         ? true
         : bad("invalid onConflict");

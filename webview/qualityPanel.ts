@@ -3,6 +3,7 @@
 // canvas histogram. Pure DOM + Canvas 2D — no charting library (none is bundled
 // and the webview CSP forbids loading one from a CDN).
 
+import type { TopologyCheck } from "../src/parser/topologyChecks";
 import { ANALYSIS_EXPORT_ID_LIMIT } from "../src/parser/analysisExport";
 import { MetricResult, QualityBand, QualityReport } from "../src/parser/meshQuality";
 import { TOOLBAR_ICONS } from "../src/toolbarIcons";
@@ -20,6 +21,7 @@ export interface QualityPanelHandlers {
   /** Step through the metric's bad elements worst-first (roadmap item 93). */
   onStepWorst?(metricKey: string, direction: -1 | 1): void;
   onExport(): void;
+  onSelectCheck?(check: TopologyCheck): void;
   onGate?(require: string, maxInverted: number, maxDegenerate: number): void;
 }
 
@@ -50,7 +52,8 @@ function fmt(v: number): string {
 export function renderQualityPanel(
   container: HTMLElement,
   report: QualityReport,
-  handlers: QualityPanelHandlers
+  handlers: QualityPanelHandlers,
+  checks: TopologyCheck[] = []
 ): void {
   container.textContent = "";
   // Track which metric currently drives the highlight overlay.
@@ -111,6 +114,28 @@ export function renderQualityPanel(
   // --- one card per metric ---
   for (const m of report.metrics) {
     container.appendChild(buildCard(m, handlers, () => activeHighlight, (k) => (activeHighlight = k)));
+  }
+
+  for (const check of checks) {
+    const count = check.elements.length + check.conditions.length;
+    const card = document.createElement("div");
+    card.className = "quality-card";
+    const name = document.createElement("div");
+    name.className = "quality-card-name";
+    name.textContent = t(check.label);
+    const found = document.createElement("div");
+    found.className = "quality-range";
+    found.textContent = count ? t("{n} found", { n: count.toLocaleString() }) : t("none found");
+    card.append(name, found);
+    if (count && handlers.onSelectCheck) {
+      const select = document.createElement("button");
+      select.className = "quality-color-btn";
+      select.textContent = t("Save as selection");
+      select.title = t("Highlights them, ready to become a SubModelPart");
+      select.addEventListener("click", () => handlers.onSelectCheck?.(check));
+      card.appendChild(select);
+    }
+    container.appendChild(card);
   }
 
   // --- export (id lists over the cap arrive truncated; counts stay whole) ---

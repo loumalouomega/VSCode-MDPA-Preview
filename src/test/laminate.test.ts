@@ -57,6 +57,15 @@ test("ply rows parse with named refusals; z coordinates are mid-plane", () => {
   assert.throws(() => parsePlyRows(""), /table is empty/);
 });
 
+test("a laminate is solved in one step, and only as a linear static case", async () => {
+  const result = await genCase(structural, model, laminateState(), "plate");
+  assert.deepEqual(JSON.parse(result.projectParameters).solver_settings.time_stepping, { time_step: 1 });
+  assert.ok(result.warnings.some((w: string) => /one step/.test(w)));
+  const dynamic = laminateState();
+  (dynamic.values.problem as Record<string, unknown>).solverType = "dynamic";
+  await assert.rejects(genCase(structural, model, dynamic, "plate"), /linear static/);
+});
+
 test("laminate materials: layer vectors, THICKNESS sum, one sub-property per ply", async () => {
   const state = laminateState();
   state.output = { ...state.output, gaussInElements: ["VON_MISES_STRESS", "CAUCHY_STRESS_TENSOR"] };

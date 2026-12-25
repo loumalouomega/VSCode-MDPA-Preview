@@ -1,3 +1,5 @@
+import type { HotSpot } from "../src/parser/hotspots";
+
 /** Controls shared by the preview providers; all computation stays in the host. */
 type Post = (message: unknown) => void;
 let renderAnalysisResult: (message: unknown) => void = () => {};
@@ -5,7 +7,7 @@ let renderAnalysisResult: (message: unknown) => void = () => {};
 // The host runs these analyses in a cancellable worker (roadmap item 2): each
 // request carries a sequence tag, the newest of a kind wins, and a reply that
 // is stale (an older tag) or cancelled must not overwrite what is on screen.
-const TOOL_KINDS = ['qualityGate','hausdorff','periodicNodes','featureEdges','intersections','checkTetrahedra','massProperties','geodesicPath','criticalPoints'] as const;
+const TOOL_KINDS = ['qualityGate','hausdorff','periodicNodes','featureEdges','intersections','checkTetrahedra','massProperties','geodesicPath','criticalPoints','hotSpots'] as const;
 const latestSeq = new Map<string, number>();
 let nextSeq = 0;
 let rawPost: Post = () => {};
@@ -38,7 +40,8 @@ export function isStaleAnalysisReply(reply: { kind?: string; seq?: number; cance
   return reply.seq !== latestSeq.get(reply.kind);
 }
 
-export function initAnalysisTools(post: Post): void {
+/** `goTo` selects and frames a mesh node (the hot-spot rows). */
+export function initAnalysisTools(post: Post, goTo: (nodeId: number) => void): void {
   rawPost = post;
   const host = document.getElementById('analysis-tools');
   if (!host) return;
@@ -62,6 +65,9 @@ export function initAnalysisTools(post: Post): void {
   button('Shortest surface path (across faces)',()=>requestAnalysis({kind:'geodesicPath',from:Number(from.value),to:Number(to.value),method:'heat_trace'}));
   const critical=text('Field for critical points');
   button('Find minima, maxima and saddles',()=>requestAnalysis({kind:'criticalPoints',variable:critical.value.trim()}));
+  const apart=text('Hot spots closer than (model units)','0'), dip=text('Hot spots dip at least (share of range)','0.05');
+  button('Rank hot spots (comparison mesh path: a finer mesh)',()=>requestAnalysis({kind:'hotSpots',variable:critical.value.trim(),distance:Number(apart.value),drop:Number(dip.value),path:other.value.trim()||undefined}));
+  const spots=document.createElement('div');spots.id='hot-spot-list';host.append(spots);
   const angle=text('Feature angle (degrees)','30');
   const categories = ['feature','boundary','nonManifold','inconsistent'].map(name => {const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.checked=true;label.append(input,name);host.append(label);return {name,input};});
   const edgeOptions=()=>({featureAngle:Number(angle.value),...Object.fromEntries(categories.map(c=>[c.name,c.input.checked]))});
@@ -82,11 +88,26 @@ export function initAnalysisTools(post: Post): void {
   host.append(periodicExport);
   function acceptResult(message: unknown): void {
     latest=message;
+    showHotSpots(spots,message,goTo);
     report.textContent=JSON.stringify(message,null,2);
     periodicExport.hidden=!(message && typeof message==='object' && (message as {kind?:string}).kind==='periodicNodes');
   }
   // The host and the local validation catch both use this same presentation path.
   renderAnalysisResult=acceptResult;
+}
+function showHotSpots(list: HTMLElement, message: unknown, goTo: (nodeId: number) => void): void {
+  const r = message as { kind?: string; report?: { hotSpots?: HotSpot[] } } | undefined;
+  list.replaceChildren();
+  if (r?.kind !== 'hotSpots') return;
+  for (const spot of r.report?.hotSpots ?? []) {
+    const row = document.createElement('button');
+    row.className = 'panel-btn';
+    row.style.display = 'block';
+    const change = spot.change === undefined ? '' : ` · ${spot.change >= 0 ? '+' : ''}${(100 * spot.change).toFixed(1)}% on the finer mesh`;
+    row.textContent = `${spot.rank}. ${Number(spot.value.toPrecision(4))} at node ${spot.nodeId}${spot.subModelParts.length ? ` (${spot.subModelParts.join(', ')})` : ''}${change}${spot.stillGrowing ? ' · still growing with refinement: possibly a sharp corner' : ''}`;
+    row.onclick = () => goTo(spot.nodeId);
+    list.append(row);
+  }
 }
 export function showAnalysisResult(message: unknown): void {
   renderAnalysisResult(message);

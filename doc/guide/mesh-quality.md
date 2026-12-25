@@ -47,3 +47,13 @@ When a metric has elements in the **Bad** / **Unacceptable** bands, its card gai
 Scaled Jacobian is the smallest corner determinant divided by the product of the edge lengths, normalised so an ideal element reads 1; a negative value means an inverted element. On linear cells it equals the value meshio++ (and so CAD-Preview's quality gate) reports for hexahedra, tetrahedra, wedges, pyramids and quadrilaterals.
 On quadratic cells the tangent at each corner uses the mid-side node, so a curved element with valid corners and an inverted mid-side node reads negative; meshio++ reads corner nodes only, so CAD-Preview does not catch that case.
 Thresholds are advisory.
+
+## Faults the metrics cannot see
+
+Under the metric cards, three checks each give a count and a **Save as selection** button, which highlights what was found and keeps it ready to become a SubModelPart:
+
+- **Elements with every node on the boundary** can lock if that whole boundary is fixed. When the case has supports, only elements with every node supported are listed.
+- **Elements or conditions on the same nodes**, in any node order. Conditions lying on element faces are not counted.
+- **Solid elements with an outer face that has no condition**, where no load or support can act.
+
+`mesh_quality` reports the same as `topologyChecks`, using the whole boundary.

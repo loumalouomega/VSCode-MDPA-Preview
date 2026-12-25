@@ -51,6 +51,7 @@ Uniform subdivision: triangles/quadrilaterals/tetrahedra/hexahedra/wedges split 
 - **whole mesh** — the uniform behaviour above, unchanged.
 - **marked by a field** — only the cells whose per-cell field passes a comparison. It defaults to `ERROR_MARKED > 0.5`, which is exactly what [Error estimate](#error-estimate) writes, so *estimate the error, then refine where it is* needs no extra step. Any per-cell field works: `ERROR_INDICATOR
   > 0.01` is just as valid, and needs no marking policy at all.
+  **Pick** changes what the number means: the **top share of cells** (a percentage; equal values come together), the **top share of the range**, cells **above the mean** by that many standard deviations, or cells with a **jump to a neighbour** above it across a shared face or edge. **Smallest edge** leaves alone cells already that small, and the form shows how many cells would be marked. A statistic over a field with missing values is refused until **skip cells with no value** is ticked.
 - **a SubModelPart** — that part and its whole subtree. "Refine the boundary layer" without touching the rest.
 
 Refining only part of a mesh normally leaves **hanging nodes** — a node sitting in the middle of a neighbouring element's edge, which most solvers refuse. They are resolved for you: a neighbour that inherits a refined edge is given the smallest partial split that keeps the mesh conforming, and that split spreads until nothing is left dangling. The operation reports how far it had to spread.
@@ -301,7 +302,7 @@ Entities with no counterpart, and non-finite values, are gaps in every case. For
 
 ![Transfer fields: a coarse hexahedral block coloured by a DENSITY field conservatively transferred from a finer mesh, with the Transfer fields form showing on clash = overwrite](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-transferField.png)
 
-Maps another mesh's fields onto this one — mapping a coarse solution onto a refined mesh, or bringing a solver result back onto the geometry you are editing. It uses **conservative** interpolation: over the region the two meshes share, the measure-weighted sum is equal on both sides. For anything that is a density — mass, energy, a source term — pointwise sampling quietly changes the total, and the total is usually what mattered.
+Maps another mesh's fields onto this one — mapping a coarse solution onto a refined mesh, or bringing a solver result back onto the geometry you are editing. It uses **conservative** interpolation: each value is the measure-weighted average of the source over the part of the element the source covers, so a uniform field stays uniform and the sum over the shared region is equal on both sides. Places the source does not reach are left without a value; type a number in **fill** to give them one. The message gives each field's range before and after and how many places had no source.
 
 Two consequences are worth stating up front:
 
@@ -309,6 +310,10 @@ Two consequences are worth stating up front:
 - **A field that no longer fits is dropped, and named.** Both meshes are simplexified internally (a hexahedron fans into six tetrahedra), so a transferred cell array can come back with a different entity count than this mesh has. Rather than scatter values onto the wrong elements, such an array is discarded with a diagnostic naming it.
 
 Leave **fields** empty to transfer everything the source carries. **On clash** decides what happens to a name that already exists here: *overwrite* (the default, so re-running updates), *suffix*, or *error*.
+
+#### Hot spots
+
+**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. Give a finer mesh of the same solved case in **Comparison mesh path** to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark.
 
 #### Variables
 

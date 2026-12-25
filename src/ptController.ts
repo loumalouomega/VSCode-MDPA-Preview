@@ -306,16 +306,24 @@ export class PtController {
     const picked = await vscode.window.showOpenDialog({
       canSelectMany: true,
       openLabel: "Import material presets",
-      filters: { "Material presets": ["json"], "All files": ["*"] },
+      filters: { "Material presets": ["json", "FCMat"], "All files": ["*"] },
     });
     if (!picked || picked.length === 0) return;
     for (const file of picked) {
       try {
-        const imported = importPresetFile(file.fsPath, this.workspaceRoots(), this.libraryPaths());
+        let imported;
+        try {
+          imported = importPresetFile(file.fsPath, this.workspaceRoots(), this.libraryPaths());
+        } catch (err) {
+          if (!(err instanceof Error && /names no source/.test(err.message))) throw err;
+          const source = await vscode.window.showInputBox({ prompt: err.message, placeHolder: t("Where these values come from") });
+          if (!source?.trim()) throw err;
+          imported = importPresetFile(file.fsPath, this.workspaceRoots(), this.libraryPaths(), source.trim());
+        }
         this.post({
           type: "ptStatus",
           kind: "idle",
-          message: `Imported ${imported.presets.length} material preset(s) into ${path.basename(path.dirname(imported.written))}/.`,
+          message: `Imported ${imported.presets.length} material preset(s) into ${path.basename(path.dirname(imported.written))}/.${imported.warnings.length ? ` ${imported.warnings.join(" ")}` : ""}`,
         });
       } catch (err) {
         vscode.window.showErrorMessage(

@@ -233,7 +233,7 @@ export const FORMS_181: Form181[] = [
     ],
   },
   {
-    op: "deviationRegions", title: "Deviation regions", icon: "selection",
+    op: "deviationRegions", title: "Deviation regions", icon: "catSelection",
     hint: "Groups the cells beyond ± tolerance of a deviation field into connected excess / missing-material regions, each a SubModelPart named <prefix>excess_k or <prefix>missing_k (meshio++ 20.0.0).",
     fields: [
       { key: "tolerance", label: "tolerance", kind: "num", title: "Cells beyond ± this are excess or missing material.", placeholder: "0.1", required: true },

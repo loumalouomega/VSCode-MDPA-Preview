@@ -1,4 +1,5 @@
 import { fieldExtremes } from "../parser/fieldScalars";
+import { topologyChecks } from "../parser/topologyChecks";
 import { fieldCalcModel } from "../parser/fieldCalcHost";
 import { describeExponents } from "../parser/fieldDimensions";
 import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
@@ -48,6 +49,7 @@ import {
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "../parser/resampleFiles";
 import type { ResampleOptions } from "../parser/resampleSequence";
 import { cellCategory } from "../parser/writers/writerCommon";
+import { hotSpotsAcross } from "../parser/hotspots";
 import { geodesicPath, criticalPoints, fvmQuality, fvmStats } from "../parser/surfaceAnalysis";
 import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, massPropertiesReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
 import { assertFreshElmerDestination } from "../parser/caeFiles";
@@ -1075,6 +1077,14 @@ export async function meshQuality(args: {
       badEntityIds: m.badEntityIds.slice(0, limit),
       badEntityTotal: m.badEntityIds.length,
     })),
+    // Faults the shape metrics cannot see (no case here: the whole boundary).
+    topologyChecks: topologyChecks(model).map((c) => ({
+      key: c.key,
+      label: c.label,
+      count: c.elements.length + c.conditions.length,
+      elementIds: c.elements.slice(0, limit),
+      conditionIds: c.conditions.slice(0, limit),
+    })),
     // Finite-volume face quality (meshio++ >= 21.0.0), for meshes with volume Elements.
     fvm: model.blocks.some((b) => b.kind === "Elements" && b.count > 0 && cellCategory(b.vtkCellType) === "volume")
       ? await fvmQuality(model)
@@ -1711,10 +1721,20 @@ export async function meshGeodesicPath(
 
 /** mesh_critical_points: piecewise-linear minima, maxima and saddles of a Nodal field. Read-only. */
 export async function meshCriticalPoints(
-  args: { path: string; variable: string; component?: number; limit?: number },
+  args: {
+    path: string; variable: string; component?: number; limit?: number;
+    hotSpots?: { distance?: number; drop?: number; limit?: number; refinedPaths?: string[]; matchDistance?: number; tolerance?: number };
+  },
   execution: PlotExecution = {}
 ): Promise<object> {
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  if (args.hotSpots) {
+    const { refinedPaths = [], matchDistance, tolerance, ...grouping } = args.hotSpots;
+    const finer: MdpaModel[] = [];
+    for (const file of refinedPaths) finer.push((await loadMesh(file, undefined, undefined, undefined, undefined, undefined, execution.signal)).model);
+    const params = { variable: args.variable, component: args.component, ...grouping };
+    return { path: args.path, ...hotSpotsAcross(model, finer, params, { matchDistance, tolerance }) };
+  }
   const r = criticalPoints(model, args);
   const limit = args.limit ?? 200;
   return { path: args.path, ...r, points: r.points.slice(0, limit), truncated: r.points.length > limit };
@@ -3043,6 +3063,7 @@ export async function meshDerive(args: {
       shear: opts.shear as TensorShear | undefined,
       cylindrical: opts.cylindrical as CylindricalFrame | undefined,
       rupture: opts.rupture as { strain: string; alpha: number; beta?: number } | undefined,
+      concrete: opts.concrete as { yieldStrength?: number; cohesion?: number; frictionAngle?: number } | undefined,
       prefix: typeof opts.prefix === "string" ? opts.prefix : undefined,
     };
   } else if (args.kind === "particleSeed") {
@@ -5173,6 +5194,8 @@ export async function materialPresetList(args: {
 export async function materialPresetImport(args: {
   path: string;
   workspaceDirs?: string[];
+  /** Where the values come from, for a FreeCAD card that names none. */
+  source?: string;
 }): Promise<object> {
   const dirs = args.workspaceDirs ?? [];
   if (dirs.length === 0) {
@@ -5182,7 +5205,7 @@ export async function materialPresetImport(args: {
         `installing it with material_preset_list(outputPath).`
     );
   }
-  const imported = importPresetFile(args.path, dirs, DEFAULT_MATERIAL_LIBRARY_PATHS);
+  const imported = importPresetFile(args.path, dirs, DEFAULT_MATERIAL_LIBRARY_PATHS, args.source);
   const library = loadMaterialLibrary(dirs);
   return {
     written: imported.written,

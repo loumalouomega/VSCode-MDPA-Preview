@@ -46,3 +46,18 @@ export function applyLoadSteps(document: JsonObject, values: Record<string, Json
   if (left.size > 0) warnings.push(`Not ramped, because they are not plain numbers: ${[...left].join(", ")}.`);
   return out;
 }
+
+/**
+ * Kratos's composite shell law (checked at 10.4.3) adds the whole deflection
+ * again on every step after the first, so a laminate is solved in one step and
+ * only as a linear static case.
+ */
+export function singleStepForLaminate(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): void {
+  if (values.solverType !== "static" || values.analysisType === "non_linear") {
+    throw new Error("A laminate material solves only in a linear static analysis: on every further step Kratos adds its deflection again.");
+  }
+  const problem = document.problem_data as { start_time?: number; end_time?: number };
+  const span = (problem.end_time ?? 1) - (problem.start_time ?? 0);
+  (document.solver_settings as JsonObject).time_stepping = { time_step: span };
+  warnings.push("Laminate material: the case is solved in one step, since further steps would add the deflection again.");
+}
