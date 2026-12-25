@@ -202,14 +202,13 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** new derived fields in the existing tensor and field tools.
 
-**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. FreeCAD computes both from the stress tensor (`femresult/resulttools.py`) after a published method (HERON 53-4).
+**Why:** Concrete and soil models are judged by required steel and by shear-strength margin, not von Mises stress. `mesh_derive` with `tensorInvariants` and `concrete` now computes both (checked against FreeCAD's eleven reinforcement vectors), for 3D stress only.
 
 **What remains:**
 
-- Add required reinforcement ratios in x, y and z from a stress tensor and the steel yield strength, plus the Mohr-Coulomb stress from cohesion and friction angle.
-- Label them as a pointwise stress result, not a design-code check: no cover, bar spacing, crack width or minimum steel.
+- Offer them in the viewer, with inputs for the yield strength, cohesion and friction angle, and the note that this is not a design-code check.
 
-**Done when:** all eleven test vectors in FreeCAD's `femtest/app/test_result.py` agree. Missing strength inputs leave the field unavailable, and shell or plane results that lack tensor components say which are missing.
+**Done when:** a solved result can be coloured by each of the four values from the Field panel.
 
 ### 128. Electrostatics on the diffusion solver — M
 

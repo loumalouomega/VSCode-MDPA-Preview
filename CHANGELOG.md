@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The Quality panel and `mesh_quality` list elements held entirely by the boundary or supports, elements on the same nodes, and solids with a bare outer face.
+- `mesh_derive` with `tensorInvariants` and `concrete` gives required reinforcement ratios (HERON 53-4) and the Mohr-Coulomb stress.
 - **Import FreeCAD material cards** (`.FCMat`) as material presets, with their author and licence.
 - Refine by a field can pick the top share of cells, the top share of the range, cells above the mean or cells that jump from their neighbours, with a smallest edge and a live count.
 
