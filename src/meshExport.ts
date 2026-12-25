@@ -1265,6 +1265,7 @@ const KERNEL_OP_EXAMPLES: Record<KernelOpKind, { description: string; options: R
   tetToPoly: { description: "the polyhedral median dual of a tetrahedral mesh (a .vtu keeps the polyhedra)", options: { featureAngle: 1 } },
   convexHull: { description: "the convex hull of the points: a closed triangle surface (3-D) or a line loop (2-D); each vertex records its input point", options: {} },
   delaunay2d: { description: "Delaunay triangulation of the x, y coordinates (every point is kept)", options: {} },
+  delaunay3d: { description: "Delaunay tetrahedra of the points (optional alpha trims large circumradius cells)", options: {} },
   reconstructSurface: { description: "a triangle surface through an oriented point cloud (normals are estimated when absent)", options: { resolution: 64 } },
   parameterize: { description: "a UV atlas of a triangle surface: nodal field UV, points split at the seams, per-chart ids", options: { maxStretch: 2 } },
   cutLevelSet: { description: "keep the part of the mesh a level-set field selects, cutting cells exactly (full artifact)", options: { levelSets: ["phi"], selection: "phi < 0" } },
@@ -1302,6 +1303,7 @@ function kernelOpDescription(kind: KernelOpKind): string {
     case "tetToPoly": return t("the polyhedral median dual of a tetrahedral mesh (a .vtu keeps the polyhedra)");
     case "convexHull": return t("the convex hull of the points: a closed triangle surface (3-D) or a line loop (2-D); each vertex records its input point");
     case "delaunay2d": return t("Delaunay triangulation of the x, y coordinates (every point is kept)");
+    case "delaunay3d": return t("Delaunay tetrahedra of the points (optional alpha trims large circumradius cells)");
     case "reconstructSurface": return t("a triangle surface through an oriented point cloud (normals are estimated when absent)");
     case "parameterize": return t("a UV atlas of a triangle surface: nodal field UV, points split at the seams, per-chart ids");
     case "cutLevelSet": return t("keep the part of the mesh a level-set field selects, cutting cells exactly (full artifact)");

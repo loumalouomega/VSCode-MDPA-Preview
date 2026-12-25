@@ -539,6 +539,8 @@ export interface MeshioModule {
   convexHull(mesh: MeshioMesh, options?: Record<string, unknown>): { mesh: MeshioMesh; dimension: number; numVertices: number; numFacets: number; area: number; volume: number; perimeter: number };
   /** Delaunay triangulation of the x, y coordinates. */
   delaunay2d(mesh: MeshioMesh): { mesh: MeshioMesh; numTriangles: number; numDuplicates: number; numBoundary: number };
+  /** Delaunay tetrahedra of the points (meshio++ >= 23.0.0); `alpha` drops tetrahedra of larger circumradius. */
+  delaunay3d(mesh: MeshioMesh, options?: { alpha?: number }): { mesh: MeshioMesh; numTetrahedra: number; numDuplicates: number; numTrimmed: number; numUnused: number; numHullFacets: number; numBoundaryFacets: number; numOpenEdges: number; numNonManifoldEdges: number; volume: number; warnings: string[] };
   /** Cylindrical / spherical coordinates as point data; named vector / tensor arrays rewritten in the local basis. */
   convertCoordinates(mesh: MeshioMesh, options?: Record<string, unknown>): { mesh: MeshioMesh; numArrays: number; numSingular: number };
   /** Point (and cell) normals of a surface as the `normals` point_data array (meshio++ >= 9.x; point splitting off by default). */
@@ -1313,6 +1315,39 @@ export interface MeshioModule {
     hmin: number;
     hmax: number;
     hausd: number;
+    warnings: string[];
+  };
+
+  /**
+   * 23.0.0: remeshes a surface (triangles, quads or polygons in; triangles out) to a graded size field while
+   * staying within `hausd` of it, keeping corners, ridges, materials, regions and the rim.
+   */
+  adaptSurface(
+    mesh: MeshioMesh,
+    options?: Record<string, unknown>
+  ): {
+    mesh: MeshioMesh;
+    numTrianglesBefore: number;
+    numTrianglesAfter: number;
+    numPointsBefore: number;
+    numPointsAfter: number;
+    numCollapsed: number;
+    numSplit: number;
+    numSwapped: number;
+    numSmoothed: number;
+    minAngleBefore: number;
+    minAngleAfter: number;
+    maxAngleBefore: number;
+    maxAngleAfter: number;
+    meanMinAngleBefore: number;
+    meanMinAngleAfter: number;
+    maxDeviation: number;
+    hmin: number;
+    hmax: number;
+    hausd: number;
+    areaBefore: number;
+    areaAfter: number;
+    iterations: number;
     warnings: string[];
   };
 

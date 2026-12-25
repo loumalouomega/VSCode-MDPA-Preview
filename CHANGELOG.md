@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **`@meshioplusplus/wasm` upgraded from 22.0.0 to 23.0.0.** Format counts are unchanged (lean: 99 readers / 99 writers; full: 101 / 99 with `iges`/`step`), and the 8 shipped artifacts under `dist/meshio/` keep the same filenames and license expression. Upstream 23.0.0 fixes defects in `remesh`, `octree_mesh`, `optimize_volume`, and `adapt_volume` and adds `delaunay3d` and `adaptSurface` (recorded under `operations.unavailable` until exposed in the viewer/MCP).
+- **`@meshioplusplus/wasm` upgraded from 22.0.0 to 23.0.0.** Format counts are unchanged (lean: 99 readers / 99 writers; full: 101 / 99 with `iges`/`step`), and the 8 shipped artifacts under `dist/meshio/` keep the same filenames and license expression. Upstream 23.0.0 fixes defects in `remesh`, `octree_mesh`, `optimize_volume`, and `adapt_volume` and adds `delaunay3d` (now wired as a `mesh_derive` kind) and `adaptSurface` (now wired as an adopting `mesh_transform` / CLI op).
 
 ### Fixed
 

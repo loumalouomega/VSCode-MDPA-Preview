@@ -2819,6 +2819,7 @@ export async function meshDerive(args: {
     | "tetToPoly"
     | "convexHull"
     | "delaunay2d"
+    | "delaunay3d"
     | "reconstructSurface"
     | "estimateNormals"
     | "parameterize"
