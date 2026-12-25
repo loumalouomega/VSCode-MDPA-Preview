@@ -7,6 +7,7 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
 import { applyContact, contactRefusals } from "./contact";
@@ -519,6 +520,9 @@ export async function generateCase(
 ): Promise<GeneratedCase> {
   const warnings: string[] = [];
   const decl = runtime.decl;
+  const off = switchedOffNote(state);
+  if (off) warnings.push(off);
+  state = enabledState(state);
   // Unit-suffixed values and case parameters become plain numbers here, before any
   // document is built; a mismatch is a warning, a bad expression a refusal.
   const resolvedState = resolveStateExpressions(decl, state);

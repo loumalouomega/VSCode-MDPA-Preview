@@ -189,6 +189,8 @@ The sidebar's **From field…** button on initial values opens the file/field/ma
 
 ## Showing conditions on the model, and previewing a value
 
+Each condition has a checkbox that switches it off without deleting it: its values stay in the case file, the generated case leaves it out, and the preflight and preparation report list what is off.
+
 Before solving, the Conditions card's **Show conditions on model** toggle draws the assigned conditions: support markers on fixed parts, arrows for point/line loads and surface pressures scaled by magnitude, a gravity arrow, and inlet/outlet markers — never pickable, hidden with their SubModelPart, and gone the moment the toggle is off (toggling changes no case file). Each condition card's **Preview** button evaluates the value it will write — constant, expression in x/y/z/t, or time table — per node or per face at the case end time and shows it as a derived contour field, so a hydrostatic pressure's gradient (or a ramp that never arrives) is visible before a run. Display only; the preview is dropped with the next frame.
 
 ## Springs, point masses, rigid links (structural)

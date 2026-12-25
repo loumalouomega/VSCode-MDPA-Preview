@@ -20,6 +20,7 @@ export const TENSOR_INVARIANTS = [
   "principalMid",
   "principalMin",
   "maxShear",
+  "triaxiality",
 ] as const;
 export type TensorInvariant = (typeof TENSOR_INVARIANTS)[number];
 
@@ -33,6 +34,7 @@ export const VIEWER_TENSOR_INVARIANTS: readonly TensorInvariant[] = [
   "principalMin",
   "hydrostatic",
   "maxShear",
+  "triaxiality",
 ] as const;
 
 export const TENSOR_INVARIANT_LABELS: Readonly<Record<TensorInvariant, string>> = {
@@ -47,7 +49,14 @@ export const TENSOR_INVARIANT_LABELS: Readonly<Record<TensorInvariant, string>> 
   principalMid: "Principal 2 (mid)",
   principalMin: "Principal 3 (min)",
   maxShear: "Max shear",
+  triaxiality: "Stress triaxiality",
 };
+
+/** Mean stress over von Mises. NaN (a gap, never 0) where there is no shear
+ * beyond rounding, so a hydrostatic or unstressed state has no value. */
+export function triaxialityOf(hydrostatic: number, vonMises: number): number {
+  return vonMises > 1e-9 * Math.abs(hydrostatic) ? hydrostatic / vonMises : NaN;
+}
 
 /** Component indices of the stored tuple. zz/yz/xz absent means a plane problem: those entries are zero (disclosed by the caller). */
 export interface TensorIndices { xx: number; yy: number; zz?: number; xy: number; yz?: number; xz?: number }
@@ -58,7 +67,7 @@ export interface TensorSpec { layout: TensorLayout; invariant: TensorInvariant; 
 
 /** Invariants whose unit equals the source field's. j2 and deviatoricNorm-squared style quantities are handled by `invariantUnitPower`. */
 export function invariantUnitPower(invariant: TensorInvariant): number {
-  return invariant === "j2" ? 2 : 1;
+  return invariant === "j2" ? 2 : invariant === "triaxiality" ? 0 : 1;
 }
 
 export function layoutIndices(layout: TensorLayout): TensorIndices {
@@ -267,6 +276,7 @@ export function invariantOf(t: number[], invariant: TensorInvariant): number {
       const v = principalValues(t);
       return (v[0] - v[2]) / 2;
     }
+    case "triaxiality": return triaxialityOf(m, Math.sqrt(1.5 * dd));
   }
 }
 
@@ -365,6 +375,10 @@ export interface TensorInvariantsParams {
   cylindrical?: CylindricalFrame;
   /** When true, compute principal-direction glyph arrays for the viewer. */
   includePrincipalGlyphs?: boolean;
+  /** Adds `<prefix>ruptureRatio`: equivalent plastic strain over the critical
+   * strain alpha·exp(−beta·triaxiality). `strain` names a scalar field of the
+   * same kind; alpha is the material's, beta defaults to 1.5. */
+  rupture?: { strain: string; alpha: number; beta?: number };
   /** Name prefix for derived fields (defaults to `${variable}_`). */
   prefix?: string;
 }
@@ -562,8 +576,46 @@ export function computeTensorInvariants(
 ): TensorInvariantsResult {
   if (!kernel) return computeTensorInvariantsTs(model, params);
   const resolved = resolveTensorInvariantsParams(model, params);
-  const out = kernel.compute(model, params);
-  return assembleTensorResult(model, resolved, params, out);
+  // The kernel has no triaxiality of its own: it is derived from the two invariants it has.
+  const asked = resolved.invariants;
+  const computed = [...new Set(asked.flatMap((i): TensorInvariant[] => (i === "triaxiality" ? ["hydrostatic", "vonMises"] : [i])))];
+  const out = kernel.compute(model, { ...params, invariants: computed });
+  const buffer = (i: TensorInvariant) => out.invariantValues[computed.indexOf(i)];
+  const invariantValues = asked.map((i) =>
+    i === "triaxiality" ? buffer("hydrostatic").map((m, k) => triaxialityOf(m, buffer("vonMises")[k])) : buffer(i)
+  );
+  return withRuptureRatio(assembleTensorResult(model, resolved, params, { ...out, invariantValues }), resolved, params);
+}
+
+/** Appends the ductile-rupture ratio when `params.rupture` asks for it. */
+function withRuptureRatio(
+  result: TensorInvariantsResult,
+  resolved: ResolvedTensorInvariants,
+  params: TensorInvariantsParams
+): TensorInvariantsResult {
+  if (!params.rupture) return result;
+  const { strain, alpha, beta = 1.5 } = params.rupture;
+  if (!(typeof alpha === "number" && alpha > 0 && Number.isFinite(beta))) {
+    throw new Error("rupture needs a positive alpha and, optionally, a finite beta.");
+  }
+  const { kind, prefix } = resolved;
+  const triax = result.fields.find((f) => f.variable === `${prefix}triaxiality`);
+  if (!triax) throw new Error('rupture needs "triaxiality" among the invariants.');
+  const plastic = result.model.fields.find((f) => f.kind === kind && f.variable === strain);
+  if (!plastic || plastic.components !== 1) {
+    throw new Error(`The rupture ratio needs a scalar ${kind} plastic-strain field; "${strain}" is not one.`);
+  }
+  const strainOf = new Map<number, number>();
+  for (let i = 0; i < plastic.ids.length; i++) strainOf.set(plastic.ids[i], plastic.values[i]);
+  const values = triax.values.map((t, i) => (strainOf.get(triax.ids[i]) ?? NaN) / (alpha * Math.exp(-beta * t)));
+  const field: FieldData = { kind, variable: `${prefix}ruptureRatio`, components: 1, ids: new Int32Array(triax.ids), values };
+  const fields = result.model.fields.filter((f) => !(f.kind === kind && f.variable === field.variable));
+  return {
+    ...result,
+    model: { ...result.model, fields: [...fields, field] },
+    fields: [...result.fields, field],
+    summary: `${result.summary}, ${field.variable}`,
+  };
 }
 
 export function computeTensorInvariantsTs(
@@ -674,12 +726,12 @@ export function computeTensorInvariantsTs(
       }
     : undefined;
 
-  return {
+  return withRuptureRatio({
     model: outModel,
     fields: createdFields,
     ...(principalGlyphs ? { principalGlyphs } : {}),
     summary: createdFields.map((f) => f.variable).join(", "),
-  };
+  }, resolved, params);
 }
 
 /**

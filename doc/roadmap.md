@@ -68,10 +68,8 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 123 | 2 | Load direction from a picked face or edge | S | Ready |
-| 124 | 2 | Switch a condition off without deleting it | S | Ready |
 | 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
-| 127 | 2 | Stress triaxiality and ductile-rupture ratio | S | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
 | 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
@@ -220,19 +218,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Done when:** picking a face inclined by 30° fills the exact unit normal, and Reverse negates it. A curved selection is refused with its angular spread, never averaged silently.
 
-### 124. Switch a condition off without deleting it — S
-
-**State:** Ready · **Depends on:** — · **MCP:** an `enabled` field on assignments, readable and writable through the existing case tools.
-
-**Why:** Trying a case without one load means deleting the assignment and typing it back in. FreeCAD lets any constraint or material be suppressed (`SuppressibleExtension`).
-
-**What remains:**
-
-- Add an on/off switch to each condition; a case that lacks the field reads as on.
-- Leave switched-off conditions out of the generated case, and list them in the preparation report, preflight and run record.
-
-**Done when:** switching a load off and on again regenerates a byte-identical case. Switching off the last support still triggers the missing-support check, and a run's record shows which conditions were off.
-
 ### 125. Import FreeCAD material cards with source and licence — S–M
 
 **State:** Ready · **Depends on:** — · **MCP:** extend `material_preset_import`; no new tool.
@@ -258,19 +243,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Label them as a pointwise stress result, not a design-code check: no cover, bar spacing, crack width or minimum steel.
 
 **Done when:** all eleven test vectors in FreeCAD's `femtest/app/test_result.py` agree. Missing strength inputs leave the field unavailable, and shell or plane results that lack tensor components say which are missing.
-
-### 127. Stress triaxiality and ductile-rupture ratio — S
-
-**State:** Ready · **Depends on:** — · **MCP:** one tensor invariant plus one derived field.
-
-**Why:** Triaxiality shows where metal tears instead of yielding, and `tensorInvariants.ts` already has both parts of it: hydrostatic and von Mises stress. FreeCAD adds a critical-strain ratio from a VTT report.
-
-**What remains:**
-
-- Add `triaxiality` = hydrostatic / von Mises to the invariants.
-- Add the ratio of equivalent plastic strain to α·exp(−β·T), with user-supplied α and with β defaulting to 1.5.
-
-**Done when:** uniaxial tension gives 1/3, pure shear 0 and equal biaxial tension 2/3. Zero von Mises stress gives no value rather than 0, and the rupture ratio is unavailable without a plastic-strain field.
 
 ### 128. Electrostatics on the diffusion solver — M
 
