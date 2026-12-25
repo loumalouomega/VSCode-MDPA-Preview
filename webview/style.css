@@ -4462,6 +4462,9 @@ button.pt-chip:hover {
   flex-direction: column;
   gap: 3px;
 }
+.pt-assign.off > :not(.pt-direction { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pt-assign-head), .pt-assign.off .pt-assign-label, .pt-assign.off .pt-assign-path { opacity: 0.5; }
+.pt-assign-on { margin: 0 2px 0 0; }
 .pt-assign-head {
   display: flex;
   align-items: center;

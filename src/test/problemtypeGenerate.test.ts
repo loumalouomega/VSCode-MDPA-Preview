@@ -1,9 +1,11 @@
+import { isFieldVisible } from "../problemtype/layout";
 import { applicationCheckPy } from "../problemtype/applications";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parseMdpa } from "../parser/mdpaParser";
 import { generateCase, subModelPartPaths, resolveDomainSize } from "../problemtype/generate";
+import { parseCaseJson, serializeCase } from "../problemtype/caseFile";
 import { defaultCaseState } from "../problemtype/api";
 import { structural } from "../problemtype/builtins/structural";
 import { fluid } from "../problemtype/builtins/fluid";
@@ -636,7 +638,7 @@ test("structural formulations switch the DOF flags and the expected block names"
     state.materials = [{ smpPath: "Parts/Solid", lawId, values: { YOUNG_MODULUS: 2.0e11 } }];
     return JSON.parse((await generateCase(structural, model, state, "beam")).projectParameters).solver_settings;
   };
-  assert.equal((await settings("ShellThickElementCorotational", "shell")).rotation_dofs, true);
+  assert.equal((await settings("CSDSG3ThickShellLinearElement", "shell")).rotation_dofs, true);
   assert.equal((await settings("SmallDisplacementMixedStrainElement")).strain_dofs, true);
   assert.equal((await settings("SmallDisplacementMixedVolumetricStrainElement")).volumetric_strain_dofs, true);
   assert.equal((await settings("TotalLagrangianElement")).rotation_dofs, false);
@@ -830,4 +832,27 @@ test("shallow water: initial perturbation and minimum-height level reach their p
   assert.equal(bump.process_name, "SetInitialPerturbationProcess");
   assert.equal(bump.Parameters.source_type, "coordinates");
   assert.deepEqual(bump.Parameters.source_coordinates, [1, 2, 0]);
+});
+
+test("a condition switched off is left out, and switching it on again restores the same case", async () => {
+  const model = parseMdpa(MDPA_3D);
+  const on = await generateCase(structural, model, structuralState(), "beam");
+  const state = structuralState();
+  state.assignments[2].enabled = false;
+  const off = await generateCase(structural, model, state, "beam");
+  assert.equal(JSON.parse(off.projectParameters).processes.loads_process_list.length, 0);
+  assert.deepEqual(off.warnings, ["Switched off and left out of the case: selfWeight on Parts/Solid."]);
+  delete state.assignments[2].enabled;
+  assert.deepEqual(await generateCase(structural, model, state, "beam"), on);
+  state.assignments[1].enabled = false;
+  const read = parseCaseJson(serializeCase(state));
+  assert.deepEqual(read.state?.assignments.map((a) => a.enabled), [undefined, false, undefined]);
+});
+
+test("each shell element is offered only the laws that solve with it", () => {
+  const offered = (elementBase: string) =>
+    structural.decl.materialLaws.filter((l) => l.when && isFieldVisible({ visibleWhen: l.when }, { elementBase })).map((l) => l.id);
+  const thin = ["linear_elastic_plane_stress", "thermal_plane_stress", "kirchhoff_plane_stress", "plasticity_iso_plane_stress", "plasticity_finite_iso_plane_stress", "plasticity_finite_kin_plane_stress"];
+  for (const e of ["ShellThinElement", "ShellThinElementCorotational", "ShellThickElementCorotational"]) assert.deepEqual(offered(e).sort(), [...thin].sort(), e);
+  for (const e of ["MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"]) assert.deepEqual(offered(e).sort(), ["laminate", "shell"], e);
 });

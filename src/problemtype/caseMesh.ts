@@ -14,6 +14,7 @@
  * `planCaseMesh`, so the two cannot drift apart again.
  */
 
+import { enabledState } from "./enabled";
 import { orientBoundaryConditions } from "../parser/orientBoundary";
 import { MdpaModel, SubModelPart, SubModelPartDataEntry } from "../parser/types";
 import { extractSubModelParts } from "../parser/subModelPartExtract";
@@ -453,6 +454,7 @@ export function planCaseMesh(
 ): CaseMeshPlan {
   const scratch: string[] = []; // generateCase re-reports these warnings
   const decl = runtime.decl;
+  state = enabledState(state);
   const values = flattenValues(decl, state);
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);

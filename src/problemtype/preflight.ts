@@ -19,6 +19,9 @@
  * `validate` hook), so the same problem never appears twice in two wordings.
  */
 
+import { partDirection } from "../parser/partDirection";
+import { SECTION_SHAPE } from "./beamSection";
+import { enabledState, switchedOffNote } from "./enabled";
 import { collectionProblems } from "./collections";
 import { EntityKind, MdpaModel, SubModelPart } from "../parser/types";
 import { computeMeshQuality } from "../parser/meshGeometryHost";
@@ -323,6 +326,9 @@ export async function preflightCase(
     findings.push(target ? { severity, code, message, target } : { severity, code, message });
   };
   const decl = runtime.decl;
+  const off = switchedOffNote(state);
+  if (off) add("info", "conditions-off", off);
+  state = enabledState(state);
   const parts = indexParts(model.subModelParts);
   const knownPaths = new Set(subModelPartPaths(model.subModelParts));
   const partIds = new Set(partsConditionIds(decl));
@@ -435,6 +441,28 @@ export async function preflightCase(
       .filter((a) => a.conditionId !== "parts" && !a.conditionId.startsWith("initial") && !FLUID_NOT_BOUNDARY.has(a.conditionId) && !NO_SKIN.has(a.conditionId))
       .map((a) => a.smpPath);
     for (const message of ransPeriodicIdProblems(model, state.assignments, skinPaths)) add("warning", "periodic-condition-ids", message);
+  }
+
+  // A beam or truss left at the form's 1.0 m² / 1.0 m⁴ runs and is far too stiff.
+  for (const m of state.materials) {
+    const law = decl.materialLaws.find((l) => l.id === m.lawId);
+    if (!law?.variables.some((v) => v.id === SECTION_SHAPE) || (m.values[SECTION_SHAPE] ?? "custom") !== "custom") continue;
+    const untouched = law.variables.filter((v) => ["CROSS_AREA", "I22", "I33", "TORSIONAL_INERTIA"].includes(v.id) && (m.values[v.id] ?? v.default) === 1).map((v) => v.id);
+    if (untouched.length > 0) {
+      add("warning", "section-untouched", `"${m.smpPath}": ${untouched.join(", ")} still at the default 1.0 — choose a section shape or type the section's values.`);
+    }
+  }
+
+  // A direction read from the mesh goes stale when the mesh changes under it.
+  for (const a of state.assignments) {
+    const from = a.directionFrom;
+    if (!from || JSON.stringify(a.values.direction) !== JSON.stringify(from.vector)) continue;
+    const now = partDirection(model, a.smpPath, from.kind);
+    const sign = from.reversed ? -1 : 1;
+    if ("reason" in now) add("warning", "direction-source", `The direction of "${a.smpPath}" was read from it, but ${now.reason}`);
+    else if (now.direction.some((v, i) => Math.abs(sign * v - from.vector[i]) > 0.02)) {
+      add("warning", "direction-source", `"${a.smpPath}" now points along [${now.direction.map((v) => sign * v + 0).join(", ")}], but the case still has [${from.vector.join(", ")}].`);
+    }
   }
 
   // --- 3. Computing parts and their materials. ---

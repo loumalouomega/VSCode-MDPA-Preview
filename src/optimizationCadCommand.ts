@@ -21,6 +21,7 @@ import {
   resolveOptimizedFrame,
   scalarFieldsOf,
 } from "./problemtype/optimization/cadExport";
+import { compareThresholds, thresholdSummary } from "./problemtype/optimization/thresholdCompare";
 import { readOptimization } from "./problemtype/optimization/summaryLogFile";
 
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -57,11 +58,39 @@ async function pickDensityField(variables: string[], preselect?: string): Promis
   return pick?.label;
 }
 
-async function pickThreshold(): Promise<number | undefined> {
+/** Offers the usual cuts with what each one keeps; "Other value" asks for a field value. */
+async function pickThreshold(caseDir: string, densityField: string, excludeNewest?: boolean): Promise<number | undefined> {
+  let comparison;
+  try {
+    comparison = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: t("Comparing density thresholds") },
+      () => compareThresholds(caseDir, { densityField, excludeNewest })
+    );
+  } catch (err) {
+    void vscode.window.showWarningMessage(t("The thresholds could not be compared: {err}", { err: errText(err) }));
+    return askThreshold(undefined);
+  }
+  const pick = await vscode.window.showQuickPick(
+    [
+      ...comparison.rows.map((row) => ({
+        label: t("Cut at {percent}%", { percent: Math.round(row.threshold * 100) }),
+        description: thresholdSummary(row),
+        detail: row.problems.length ? row.problems.join("; ") : t("One piece, supports and loads kept. Strength is not checked."),
+        value: row.value as number | undefined,
+      })),
+      { label: t("Other value…"), description: "", detail: "", value: undefined },
+    ],
+    { title: t("Topology — density threshold"), placeHolder: t("Where to cut the density") }
+  );
+  if (!pick) return undefined;
+  return pick.value ?? askThreshold(comparison.fullDensity * DEFAULT_DENSITY_THRESHOLD);
+}
+
+async function askThreshold(suggested: number | undefined): Promise<number | undefined> {
   const raw = await vscode.window.showInputBox({
     title: t("Topology — density threshold"),
     prompt: t("Material where the density field is at or above this value"),
-    value: String(DEFAULT_DENSITY_THRESHOLD),
+    value: suggested === undefined ? "" : String(suggested),
     validateInput: (v) => {
       const trimmed = v.trim();
       if (trimmed === "") return null;
@@ -69,7 +98,7 @@ async function pickThreshold(): Promise<number | undefined> {
     },
   });
   if (raw === undefined) return undefined;
-  return raw.trim() === "" ? DEFAULT_DENSITY_THRESHOLD : Number(raw);
+  return raw.trim() === "" ? (suggested ?? Number.NaN) : Number(raw);
 }
 
 /**
@@ -107,8 +136,9 @@ export async function runExportOptimizedCad(
     const scalars = scalarFieldsOf(frameModel).map((f) => f.variable);
     densityField = await pickDensityField(scalars, guessDensityField(frameModel));
     if (!densityField) return;
-    threshold = await pickThreshold();
+    threshold = await pickThreshold(caseDir, densityField, opts.excludeNewest);
     if (threshold === undefined) return;
+    if (!Number.isFinite(threshold)) threshold = undefined; // the export's own default
   }
   const fitCad = await pickStepFit();
   if (fitCad === undefined) return; // cancelled dialog: write nothing

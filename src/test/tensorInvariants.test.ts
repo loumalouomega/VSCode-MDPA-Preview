@@ -214,3 +214,23 @@ test("MCP mesh_derive tensorInvariants and mesh_probe with derived name", async 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("stress triaxiality: tension 1/3, shear 0, biaxial 2/3, no value without shear", () => {
+  const tensor = (xx: number, yy: number, zz: number, xy = 0) => [xx, xy, 0, xy, yy, 0, 0, 0, zz];
+  close(invariantOf(tensor(200, 0, 0), "triaxiality"), 1 / 3);
+  close(invariantOf(tensor(0, 0, 0, 50), "triaxiality"), 0);
+  close(invariantOf(tensor(100, 100, 0), "triaxiality"), 2 / 3);
+  assert.ok(Number.isNaN(invariantOf(tensor(70, 70, 70), "triaxiality")));
+  assert.ok(Number.isNaN(invariantOf(tensor(0, 0, 0), "triaxiality")));
+});
+
+test("rupture ratio: plastic strain over alpha·exp(-beta·triaxiality), refused without the strain", () => {
+  const model = withTensorField("CAUCHY_STRESS_TENSOR", 6, () => [200, 0, 0, 0, 0, 0]);
+  const stress = model.fields.find((f) => f.variable === "CAUCHY_STRESS_TENSOR")!;
+  const strain = { kind: "Nodal" as const, variable: "PEEQ", components: 1, ids: stress.ids, values: new Float64Array(stress.ids.length).fill(0.1) };
+  const params = { variable: "CAUCHY_STRESS_TENSOR", invariants: ["triaxiality" as const], rupture: { strain: "PEEQ", alpha: 2 } };
+  const r = computeTensorInvariants({ ...model, fields: [...model.fields, strain] }, params);
+  const ratio = r.fields.find((f) => f.variable === "CAUCHY_STRESS_TENSOR_ruptureRatio")!;
+  close(ratio.values[0], 0.1 / (2 * Math.exp(-1.5 / 3)));
+  assert.throws(() => computeTensorInvariants(model, params), /plastic-strain field/);
+});

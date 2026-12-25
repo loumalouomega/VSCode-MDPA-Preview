@@ -7,7 +7,7 @@ import { JsonValue, ProblemtypeRuntime } from './types';
  * a user-entered 300 (or a template's 0.0, which JSON.stringify emits as
  * the int literal `0`) must reach Kratos as a double.
  */
-export const DOUBLE_PARAMETER_KEYS: ReadonlySet<string> = new Set([
+export const DOUBLE_PARAMETER_KEYS: ReadonlySet<string> = new Set(["scaled_ref_value", 
   "ambient_temperature",
   "emissivity",
   "convection_coefficient",

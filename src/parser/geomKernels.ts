@@ -656,6 +656,7 @@ const TENSOR_INVARIANT_CODE: Record<TensorInvariant, number> = {
   principalMid: 8,
   principalMin: 9,
   maxShear: 10,
+  triaxiality: 11, // never sent: derived from hydrostatic and vonMises
 };
 
 /** The invariant/cylindrical/glyph pass on a `WasmTensorInvariants` handle (roadmap item 87 follow-up). */

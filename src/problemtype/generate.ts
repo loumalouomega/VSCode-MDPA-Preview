@@ -7,6 +7,10 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { PLANE_STRESS_SHELLS } from "./builtins/structural";
+import { writeSection } from "./beamSection";
+import { applyLoadSteps } from "./loadSteps";
+import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
 import { applyContact, contactRefusals } from "./contact";
@@ -285,7 +289,9 @@ export function buildMaterials(
     }
     // A law restricted to one mesh dimension (`plane-strain` laws, the 2D beam
     // law) means nothing on a mesh of the other size.
-    if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize) {
+    // A plane stress law is also what a thin shell takes, in a 3D case.
+    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(ctx.values.elementBase ?? ""));
+    if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize && !onShell) {
       problems.push(
         `"${m.smpPath}": material law "${law.name || law.id}" is written for a ${law.domainSize}D mesh, but this case is ${ctx.domainSize}D.`
       );
@@ -303,6 +309,11 @@ export function buildMaterials(
     for (const v of law.variables) {
       if (tableFields.has(v.id)) continue;
       variables[v.id] = m.values[v.id] !== undefined ? m.values[v.id] : fieldDefault(v);
+    }
+    try {
+      writeSection(variables, m.values);
+    } catch (err) {
+      problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
     }
     runtime.materialProperties?.(ctx, m, variables);
     const tables: JsonObject = {};
@@ -519,6 +530,9 @@ export async function generateCase(
 ): Promise<GeneratedCase> {
   const warnings: string[] = [];
   const decl = runtime.decl;
+  const off = switchedOffNote(state);
+  if (off) warnings.push(off);
+  state = enabledState(state);
   // Unit-suffixed values and case parameters become plain numbers here, before any
   // document is built; a mismatch is a warning, a bad expression a refusal.
   const resolvedState = resolveStateExpressions(decl, state);
@@ -636,7 +650,7 @@ export async function generateCase(
   warnings.push(...parallelApplied.warnings);
   const contactApplied = applyContact(parallelApplied.document, state);
   warnings.push(...contactApplied.warnings);
-  let projectParameters = contactApplied.document;
+  let projectParameters = isMultistage ? contactApplied.document : applyLoadSteps(contactApplied.document, values, warnings);
   // Multi-stage cases write a project file (the orchestrator's shape) instead
   // of a single solver document (roadmap item 57); the branch runs after the
   // base gates, so the shared state is validated first. The wrapper module the

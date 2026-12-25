@@ -13,8 +13,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Beam and truss sections from their dimensions (rectangle, circle, pipe, ellipse, box), and a preflight warning for a section left at 1.0.
+- A free direction of a displacement or velocity constraint shows as **free**, and an empty box sets it free.
+- Shell elements are offered only the material laws they solve with: thin shells the plane stress laws, thick shells the shell and laminate laws.
+- A whole-number optimisation limit no longer stops the run.
+- A load direction can be taken from its part’s face normal or edge, and reversed.
+- **Load steps** for static non-linear structural cases: loads and prescribed movements rise to full in equal steps.
+- A boundary condition can be switched off without deleting it.
+- Stress triaxiality as a derived tensor invariant, and the ductile-rupture ratio through `mesh_derive` (`tensorInvariants` with `rupture`).
+- The viewer's keyboard shortcuts are exported as a list (`meshShortcutCatalog`) for embedders.
+- An embedder can ask the viewer to show a field, component and colour range (`setFieldDisplay`), and gets back what was applied or the fields available.
+- **Compare topology thresholds.** The optimized-geometry export lists, for cuts at 30, 50 and 70 % of full material, the volume kept, the loose pieces and how much of each support and loaded face is left; `case_optimization_cad` returns the same table with `thresholds`.
+- `cutShape` returns the solvable tetrahedral mesh of one topology cut with its supports and loaded faces, and refuses a cut with loose pieces or a cut-through region.
 - **Topology runs keep their densities.** The primal solution now goes to its own folder instead of overwriting the design fields, and the topology CAD export cuts the solid from the volume when the material reaches the domain boundary (it could previously write a hole as the solid).
 - The field calculator takes optional units: inputs are converted to SI, incompatible units are refused and the new field records its unit. The read-only `mesh_formula_preview` MCP tool runs the same check.
+
+### Fixed
+
+- The topology export's default threshold was the number 0.5 even when the density field holds a physical density, which kept everything; it is now half of full material.
 
 ## [6.10.0] - 2026-12-23
 
