@@ -8,7 +8,24 @@
  */
 
 import type { MdpaModel } from "../parser/types";
-import { handoffSectionToFields, type HandoffManifest, type HandoffMaterial, type HandoffSection } from "./handoff";
+import type { HandoffManifest, HandoffMaterial, HandoffSection } from "./handoff";
+
+/** Map a handoff section entry into beamSection.ts material field values (kept here so webview bundle stays Node-free). */
+function handoffSectionToFields(sec: HandoffSection): Record<string, string | number> {
+  const out: Record<string, string | number> = {};
+  if (sec.shape) out.sectionShape = sec.shape;
+  if (sec.width !== undefined) out.sectionWidth = sec.width;
+  if (sec.height !== undefined) out.sectionHeight = sec.height;
+  if (sec.diameter !== undefined) out.sectionDiameter = sec.diameter;
+  if (sec.wall !== undefined) out.sectionWall = sec.wall;
+  if (!sec.shape || sec.shape === "custom") {
+    if (sec.area !== undefined) out.CROSS_AREA = sec.area;
+    if (sec.i22 !== undefined) out.I22 = sec.i22;
+    if (sec.i33 !== undefined) out.I33 = sec.i33;
+    if (sec.torsionalInertia !== undefined) out.TORSIONAL_INERTIA = sec.torsionalInertia;
+  }
+  return out;
+}
 import {
   BUILTIN_PRESETS,
   presetFitsLaw,
