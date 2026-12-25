@@ -56,6 +56,7 @@ import { caseEndTime, resolveStateTables } from "./caseTables";
 import { collectFieldSources, isFieldSourcedAssignment } from "./fieldSource";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { parsePlyRows, plyZCoordinates } from "../parser/laminate";
+import { applyRemoteLoad, faceQuadrature, REMOTE_LOAD_ID } from "./remoteLoad";
 import { applyTotalLoad, isTotalLoad, LoadMeasure } from "./totalLoad";
 import { periodicPairProblems } from "./periodicCheck";
 import { DEFAULT_PRIMARY_DOCUMENT, DEFAULT_DRIVER_SCRIPT } from "./documentNames";
@@ -188,6 +189,8 @@ export function buildGenContext(
   }
   // Measures are computed only when a load asks for a total force.
   if (state.assignments.some(isTotalLoad)) ctx.partMeasures = computePartMeasures(model).parts;
+  const remote = state.assignments.filter((a) => a.conditionId === REMOTE_LOAD_ID);
+  if (remote.length) ctx.remoteFaces = Object.fromEntries(remote.map((a) => [a.smpPath, faceQuadrature(model, a.smpPath)]));
   if (decl.domains && decl.domains.length > 0) {
     const domains: Record<string, DomainContext> = {};
     for (const d of decl.domains) {
@@ -206,6 +209,7 @@ export function buildGenContext(
         skinModelParts: own.filter((a) => a.conditionId !== d.partsCondition).map((a) => dottedModelPart(d.modelPartName, a.smpPath)),
         subModelParts: paths,
         ...(ctx.partMeasures ? { partMeasures: ctx.partMeasures } : {}),
+        ...(ctx.remoteFaces ? { remoteFaces: ctx.remoteFaces } : {}),
       };
     }
     ctx.domains = domains;
@@ -453,6 +457,7 @@ export async function buildProcesses(
     // A coupled problemtype builds each condition against ITS domain's model part.
     const owner = domainOfCondition(decl, cond.id);
     let process = await runtime.buildProcess(cond, a, owner && ctx.domains ? { ...ctx.domains[owner.id], domains: ctx.domains } : ctx);
+    if (cond.id === REMOTE_LOAD_ID) process = applyRemoteLoad(process, a, ctx.remoteFaces?.[a.smpPath]);
     if (isTotalLoad(a)) {
       const applied = applyTotalLoad(process, a, ctx.partMeasures);
       process = applied.process;

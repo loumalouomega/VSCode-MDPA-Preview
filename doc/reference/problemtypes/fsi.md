@@ -482,6 +482,16 @@ List: `structure_loads_process_list`
 | `direction` | Direction | vector3 | `[0,0,-1]` |  |  |
 | `loadMode` | Modulus is | enum | `"distributed"` |  | distributed, total |
 
+### Remote force and moment (`s_remoteLoad`)
+
+List: `structure_loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `point` | Point | vector3 | `[0,0,0]` |  |  |
+| `force` | Force [N] | vector3 | `[0,0,0]` |  |  |
+| `moment` | Moment [N·m] | vector3 | `[0,0,0]` |  |  |
+
 ### Surface pressure (`s_surfacePressure`)
 
 List: `structure_loads_process_list`

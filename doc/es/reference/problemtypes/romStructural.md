@@ -319,6 +319,16 @@ Lista: `loads_process_list`
 | `direction` | Dirección | vector3 | `[0,0,-1]` |  |  |
 | `loadMode` | El módulo es | enum | `"distributed"` |  | distributed, total |
 
+### Remote force and moment (`remoteLoad`)
+
+Lista: `loads_process_list`
+
+| Campo | Etiqueta | Tipo | Predeterminado | Unidad | Elecciones |
+| --- | --- | --- | --- | --- | --- |
+| `point` | Point | vector3 | `[0,0,0]` |  |  |
+| `force` | Force [N] | vector3 | `[0,0,0]` |  |  |
+| `moment` | Moment [N·m] | vector3 | `[0,0,0]` |  |  |
+
 ### Presión superficial (`surfacePressure`)
 
 Lista: `loads_process_list`

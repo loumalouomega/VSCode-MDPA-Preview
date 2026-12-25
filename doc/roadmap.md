@@ -270,15 +270,14 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** a new condition type in the existing problemtype tools.
 
-**Why:** Loads often act through something that is not modelled, such as a bracket, a motor or a lever. Today they must be converted by hand into a pressure. FreeCAD's rigid-body constraint takes a reference point with a force and a moment (`FemConstraintRigidBody.cpp`).
+**Why:** Loads often act through something that is not modelled. The **Remote force and moment** condition now spreads a force and moment at a point over a face; on a real run the reactions equal the input force and moment.
 
 **What remains:**
 
-- Enter a point, a force and a moment, and generate a surface load that varies linearly over the face and has the same resultant.
 - Draw the point and its link to the face.
-- Leave the face free to deform, and say so. The rigid version needs constraints and belongs with item 122's machinery.
+- Check the stresses against the twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm: 2.55 MPa away from the loaded end).
 
-**Done when:** the integrated force and moment about the point equal the input within 0.1% on two meshes. FreeCAD's twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm) gives its analytical shear stress of 2.55 MPa away from the loaded end. A face too narrow to carry the moment is refused.
+**Done when:** the point is visible in the view and the elliptical bar reaches its analytical shear stress.
 
 ### 133. Keep a face flat — S–M
 

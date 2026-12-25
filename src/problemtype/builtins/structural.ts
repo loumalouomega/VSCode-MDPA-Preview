@@ -836,6 +836,26 @@ export const structural = defineProblemtype(
         help: "3D only.",
         totalMode: true,
       }),
+      {
+        id: "remoteLoad",
+        label: "Remote force and moment",
+        list: "loads_process_list",
+        target: "surface",
+        category: "loads",
+        icon: "ptLoad",
+        help: "A force and moment acting at a point, spread over the face as a linearly varying load with the same resultant. The face stays free to deform. 3D only.",
+        fields: [
+          { id: "point", label: "Point", type: "vector3", default: [0, 0, 0] },
+          { id: "force", label: "Force [N]", type: "vector3", default: [0, 0, 0] },
+          { id: "moment", label: "Moment [N·m]", type: "vector3", default: [0, 0, 0] },
+        ],
+        processTemplate: {
+          python_module: "assign_vector_variable_to_conditions_process",
+          kratos_module: "KratosMultiphysics",
+          process_name: "AssignVectorVariableToConditionsProcess",
+          Parameters: { model_part_name: "$path", variable_name: "SURFACE_LOAD", interval: [0.0, "End"] },
+        },
+      },
       scalarOnConditions("POSITIVE_FACE_PRESSURE", {
         id: "surfacePressure",
         label: "Surface pressure",
