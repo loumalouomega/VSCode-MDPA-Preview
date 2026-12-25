@@ -20,7 +20,7 @@
 
 import { FieldComponent } from "./fieldScalars";
 import { ThresholdRule } from "./thresholdCells";
-import type { TensorInvariant } from "./tensorInvariants";
+import type { TensorConcreteParams, ViewerTensorChoice } from "./tensorInvariants";
 
 /**
  * The independently-combinable field-visualization modes.
@@ -80,9 +80,11 @@ export interface PaneFieldState {
   thresholdRange?: [number, number];
   thresholdRule: ThresholdRule;
   /** Derived tensor invariant for symmetric tensor fields ("raw" uses raw components). */
-  tensorInvariant?: TensorInvariant | "raw";
+  tensorInvariant?: ViewerTensorChoice | "raw";
   /** Optional cylindrical coordinate transform axis for tensor fields. */
   tensorCylindrical?: "none" | "x" | "y" | "z";
+  /** User parameters for concrete reinforcement demand and Mohr-Coulomb stress (roadmap item 126). */
+  tensorConcrete?: TensorConcreteParams;
   /** Display mode when viewing an integration-point field (roadmap item 47). */
   gaussDisplayMode?: GaussDisplayMode;
 }

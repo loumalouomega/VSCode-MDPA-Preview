@@ -32,9 +32,13 @@ import { computeFieldHistogramW as computeFieldHistogram } from "./wasmCore";
 import { setupChartCanvas } from "./panelWidgets";
 import { FieldMode, GaussDisplayMode, ScalarBarOrientation } from "../src/parser/paneView";
 import {
+  CONCRETE_FIELD_LABELS,
+  CONCRETE_TENSOR_FIELDS,
+  ConcreteTensorField,
   TENSOR_INVARIANT_LABELS,
-  TensorInvariant,
+  TensorConcreteParams,
   VIEWER_TENSOR_INVARIANTS,
+  ViewerTensorChoice,
 } from "../src/parser/tensorInvariants";
 
 // Defined in the pure src/parser/paneView.ts (which holds the per-pane field
@@ -86,9 +90,11 @@ export interface FieldPanelState {
   /** Nodal fields only: does a cell need every node in range, or just one? */
   thresholdRule: ThresholdRule;
   /** Derived tensor invariant for symmetric tensor fields ("raw" uses raw components). */
-  tensorInvariant?: TensorInvariant | "raw";
+  tensorInvariant?: ViewerTensorChoice | "raw";
   /** Optional cylindrical coordinate transform axis for tensor fields. */
   tensorCylindrical?: "none" | "x" | "y" | "z";
+  /** Parameters for reinforcement demand and Mohr-Coulomb stress (roadmap item 126). */
+  tensorConcrete?: TensorConcreteParams;
   /**
    * "Pane 2 of 4" while the split view is showing more than one viewport —
    * the panel edits the FOCUSED pane, so it has to say which one that is.
@@ -115,8 +121,9 @@ export interface FieldPanelHandlers {
   onToggleMode(mode: FieldMode): void;
   onSelectColormap(name: string): void;
   onSelectComponent(c: FieldComponent): void;
-  onSelectTensorInvariant(inv: TensorInvariant | "raw"): void;
+  onSelectTensorInvariant(inv: ViewerTensorChoice | "raw"): void;
   onSelectTensorCylindrical(axis: "none" | "x" | "y" | "z"): void;
+  onTensorConcreteChange?(params: TensorConcreteParams): void;
   onSelectDisplayUnit(unit: string | undefined): void;
   onSelectGaussDisplayMode?(mode: GaussDisplayMode): void;
   onRangeOverride(range: [number, number] | undefined): void;
@@ -355,6 +362,10 @@ export function renderFieldPanel(
   // --- tensor invariant & cylindrical frame controls ---
   if (info?.isTensor) {
     container.appendChild(buildTensorInvariantSelect(state, handlers));
+    const curInv = state.tensorInvariant;
+    if (curInv && (CONCRETE_TENSOR_FIELDS as readonly string[]).includes(curInv)) {
+      container.appendChild(buildTensorConcreteInputs(curInv as ConcreteTensorField, state, handlers));
+    }
     container.appendChild(buildTensorCylindricalSelect(state, handlers));
   }
 
@@ -525,15 +536,60 @@ function buildTensorInvariantSelect(state: FieldPanelState, handlers: FieldPanel
     if (inv === current) opt.selected = true;
     sel.appendChild(opt);
   }
+  const group = document.createElement("optgroup");
+  group.label = t("Concrete / Soil");
+  for (const cf of CONCRETE_TENSOR_FIELDS) {
+    const opt = document.createElement("option");
+    opt.value = cf;
+    opt.textContent = `${CONCRETE_FIELD_LABELS[cf]} (derived)`;
+    if (cf === current) opt.selected = true;
+    group.appendChild(opt);
+  }
+  sel.appendChild(group);
   const raw = document.createElement("option");
   raw.value = "raw";
   raw.textContent = t("Raw components");
   if (current === "raw") raw.selected = true;
   sel.appendChild(raw);
   sel.addEventListener("change", () => {
-    handlers.onSelectTensorInvariant(sel.value as TensorInvariant | "raw");
+    handlers.onSelectTensorInvariant(sel.value as ViewerTensorChoice | "raw");
   });
   return labeledRow("Invariant", sel);
+}
+
+function buildTensorConcreteInputs(
+  choice: ConcreteTensorField,
+  state: FieldPanelState,
+  handlers: FieldPanelHandlers
+): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "field-concrete-params";
+  const cur = state.tensorConcrete ?? {};
+  const makeNum = (label: string, key: keyof TensorConcreteParams, value: number | undefined, fallback: number, titleText: string) => {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "field-input";
+    input.step = "any";
+    input.value = String(value ?? fallback);
+    input.title = titleText;
+    input.addEventListener("change", () => {
+      const n = Number(input.value);
+      if (!Number.isFinite(n)) return;
+      handlers.onTensorConcreteChange?.({ ...cur, [key]: n });
+    });
+    return labeledRow(label, input);
+  };
+  if (choice === "mohrCoulomb") {
+    wrap.appendChild(makeNum("Cohesion c", "cohesion", cur.cohesion, 0, "Shear cohesion (>= 0) in stress units"));
+    wrap.appendChild(makeNum("Friction φ [°]", "frictionAngle", cur.frictionAngle, 30, "Friction angle in degrees (0–90)"));
+  } else {
+    wrap.appendChild(makeNum("Yield fy", "yieldStrength", cur.yieldStrength, 500e6, "Steel yield strength (> 0) in stress units"));
+  }
+  const note = document.createElement("div");
+  note.className = "field-hint";
+  note.textContent = t("Derived indicator only — not a design-code check.");
+  wrap.appendChild(note);
+  return wrap;
 }
 
 function buildTensorCylindricalSelect(state: FieldPanelState, handlers: FieldPanelHandlers): HTMLElement {

@@ -53,6 +53,24 @@ export const TENSOR_INVARIANT_LABELS: Readonly<Record<TensorInvariant, string>> 
   triaxiality: "Stress triaxiality",
 };
 
+/** Concrete reinforcement demand and Mohr-Coulomb derived fields offered in the viewer Field panel (roadmap item 126). */
+export const CONCRETE_TENSOR_FIELDS = ["rebarX", "rebarY", "rebarZ", "mohrCoulomb"] as const;
+export type ConcreteTensorField = (typeof CONCRETE_TENSOR_FIELDS)[number];
+export type ViewerTensorChoice = TensorInvariant | ConcreteTensorField;
+
+export const CONCRETE_FIELD_LABELS: Readonly<Record<ConcreteTensorField, string>> = {
+  rebarX: "Reinforcement ratio ρx",
+  rebarY: "Reinforcement ratio ρy",
+  rebarZ: "Reinforcement ratio ρz",
+  mohrCoulomb: "Mohr-Coulomb stress",
+};
+
+export interface TensorConcreteParams {
+  yieldStrength?: number;
+  cohesion?: number;
+  frictionAngle?: number;
+}
+
 /** Mean stress over von Mises. NaN (a gap, never 0) where there is no shear
  * beyond rounding, so a hydrostatic or unstressed state has no value. */
 export function triaxialityOf(hydrostatic: number, vonMises: number): number {
