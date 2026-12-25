@@ -111,6 +111,63 @@ export async function collectPlotHistorySteps(sources: HistorySource[],steps:Ser
   return tables;
 }
 
+/** Positions × steps a whole-run probe may produce: the heatmap's cell budget. */
+export const PROBE_MAP_CELLS = 65536;
+const PROBE_MAP_POSITIONS = 200;
+
+/** A line probe at every step: rows of distance, time (or step number) and value. */
+async function probeHistory(source: Extract<PlotSource,{type:"probe"}> & {points:[number,number,number][]}, opts: PlotExecution): Promise<PlotTable> {
+  const {steps,source:kind}=await discoverSeriesSteps(source.path,opts.signal);
+  if(steps.length<2)throw new Error("A probe over the whole run needs a series with at least two steps.");
+  const samples=Math.min(source.samples??101,PROBE_MAP_POSITIONS);
+  // Chosen before any file is read, so the grid fits without loading what it would drop.
+  const stride=Math.max(1,Math.ceil(steps.length/Math.floor(PROBE_MAP_CELLS/samples)));
+  const taken=steps.filter((_,i)=>i%stride===0);
+  const physical=kind==="inFile"&&taken.every(s=>s.label.trim()!==""&&Number.isFinite(Number(s.label)));
+  const rows: PlotTable["rows"]=[], origins: NonNullable<PlotTable["origins"]>=[], diagnostics:string[]=[];
+  let width=0, unit:string|undefined, coords:string|undefined, timeUnit:string|undefined, distances:number[]=[], failed=0;
+  const missing:{time:number;frameIndex:number}[]=[];
+  for(let i=0;i<taken.length;i++) {
+    opts.signal?.throwIfAborted();const step=taken[i];opts.progress?.(i,taken.length,step.label);
+    const time=physical?Number(step.label):step.frameIndex;
+    try {
+      const model=await step.load(opts.signal);
+      const probe=await probeAlongPath(model,{...source,samples});
+      if(!width) {
+        width=probe.columns.length;distances=probe.rows.map(r=>r.distance);
+        unit=model.source?.units?.fields?.[source.variable]??probe.unit;coords=model.source?.units?.coords;
+        timeUnit=physical?model.source?.units?.time:undefined;
+      } else if(probe.columns.length!==width)throw new Error("Field width changed.");
+      for(const r of probe.rows) {
+        const values=r.values.map(v=>v!==null&&Number.isFinite(v)?v:null);
+        const magnitude=values.every(v=>v!==null)?Math.hypot(...(values as number[])):null;
+        rows.push([r.distance,time,...values,...(width>1?[magnitude]:[])]);
+        origins.push({source:source.id,frameIndex:step.frameIndex});
+      }
+    } catch(e) {
+      opts.signal?.throwIfAborted();
+      failed++;missing.push({time,frameIndex:step.frameIndex});
+      if(diagnostics.length<64)diagnostics.push(`${step.label}: ${e instanceof Error?e.message:String(e)}`);
+    }
+  }
+  if(!width)throw new Error(`No step could be sampled. ${diagnostics[0]??""}`);
+  // A step that could not be read stays a blank column rather than vanishing from the time axis.
+  for(const m of missing)for(const d of distances) {
+    rows.push([d,m.time,...new Array(width+(width>1?1:0)).fill(null)]);origins.push({source:source.id,frameIndex:m.frameIndex});
+  }
+  const value=(id:string,label:string)=>({id,label,type:"number" as const,...(unit?{unit,dimensions:exponentsForUnitName(unit)}:{})});
+  const columns:PlotColumn[]=[
+    {id:"distance",label:"Distance",type:"number",...(coords?{unit:coords,dimensions:exponentsForUnitName(coords)}:{})},
+    {id:"time",label:physical?"Physical time":"Step number",type:"number",domain:physical?"physicalTime":"frameIndex",...(timeUnit?{unit:timeUnit,dimensions:exponentsForUnitName(timeUnit)}:{})},
+    ...Array.from({length:width},(_,c)=>value(`v${c}`,width>1?`${source.variable} [${c+1}]`:source.variable)),
+    ...(width>1?[value("magnitude",`${source.variable} magnitude`)]:[]),
+  ];
+  if(!physical)diagnostics.unshift("The series records no physical time; the axis is the step number.");
+  if(stride>1)diagnostics.unshift(`Every ${stride}. step of ${steps.length} is shown, to stay within ${PROBE_MAP_CELLS} cells.`);
+  if(samples<(source.samples??101))diagnostics.unshift(`${samples} positions along the line.`);
+  return {columns,rows,origins,diagnostics,partial:failed>0||rows.some(r=>r.slice(2).some(v=>v===null)),revision:hash(JSON.stringify(rows))};
+}
+
 async function currentPlotModel(source:Extract<PlotSource,{type:"mesh"|"probe"|"region"}>,snapshot?:MdpaModel):Promise<MdpaModel> {
   if(snapshot)return snapshot;
   if(source.timeStep!==undefined&&timelineKindFor(source.path)==="filename") {
@@ -212,6 +269,7 @@ async function loadUnownedPlotSource(source: PlotSource, opts: PlotExecution = {
     return {...table, origins: table.rows.map((_, rowIndex) => ({source:source.id,rowIndex}))};
   }
   if(source.type==="history" || source.type==="region"&&source.scope==="history") return (await loadPlotHistories([source],opts))[source.id];
+  if(source.type==="probe"&&"points" in source&&source.scope==="history") return probeHistory(source,opts);
   if(source.type==="region") return persistentExtraction(source,opts,async()=>{
     const model=await currentPlotModel(source,snapshot);
     const sample=sampleRegion(model,source);

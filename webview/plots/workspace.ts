@@ -99,7 +99,9 @@ function syncProfile(point?:PlotPoint){
   if(!options.onProfile)return;
   const source=point?.origin?recipe.sources.find(s=>s.id===point.origin!.source):undefined;
   const line=source&&source.type==="probe"&&"points" in source?source.points:profileLine();
-  const cursor=line&&source?.type==="probe"&&typeof point?.x==="number"?pointAlongLine(line,point.x):undefined;
+  // A whole-run map has time across and distance up.
+  const along=source&&"scope" in source&&source.scope==="history"?point?.y:point?.x;
+  const cursor=line&&source?.type==="probe"&&typeof along==="number"?pointAlongLine(line,along):undefined;
   options.onProfile(line,cursor);
 }
 function draw(data: PlotDataset) {
@@ -301,8 +303,8 @@ function renderCurves(){
   for(const [i,curve] of recipe.series.entries()){
     const row=document.createElement("div");row.className="plot-curve-row";row.classList.toggle("plot-curve-hidden",curve.visible===false);row.dataset.series=curve.id;curves.appendChild(row);
     const swatch=document.createElement("i");swatch.className="plot-curve-swatch";swatch.style.background=curve.color??`var(--vscode-charts-${["blue","orange","green","purple","red","yellow"][i%6]}, var(--ds-focus))`;row.appendChild(swatch);
-    const source=recipe.sources.find(s=>s.id===curve.source),curveLabel=document.createElement("button");curveLabel.type="button";curveLabel.className="plot-curve-name plot-curve-select"+(curve.id===activeId?" active":"");curveLabel.setAttribute("aria-pressed",String(curve.id===activeId));curveLabel.textContent=curve.name+(source?.type==="probe"?` · frame ${(source.timeStep??0)+1}${following(source)?" (following)":source.followTimeline?" (paused)":" (fixed)"}`:"");curveLabel.title=tr("Show this curve in the linked result strip");curveLabel.addEventListener("click",()=>{activeSeriesId=curve.id;renderCurves();updateLinkedState(true);});row.appendChild(curveLabel);
-    if(source?.type==="probe"&&options.embedded)followControl(row,source);
+    const source=recipe.sources.find(s=>s.id===curve.source),curveLabel=document.createElement("button");curveLabel.type="button";curveLabel.className="plot-curve-name plot-curve-select"+(curve.id===activeId?" active":"");curveLabel.setAttribute("aria-pressed",String(curve.id===activeId));curveLabel.textContent=curve.name+(source?.type==="probe"&&"scope" in source&&source.scope==="history"?" · whole run":source?.type==="probe"?` · frame ${(source.timeStep??0)+1}${following(source)?" (following)":source.followTimeline?" (paused)":" (fixed)"}`:"");curveLabel.title=tr("Show this curve in the linked result strip");curveLabel.addEventListener("click",()=>{activeSeriesId=curve.id;renderCurves();updateLinkedState(true);});row.appendChild(curveLabel);
+    if(source?.type==="probe"&&!("scope" in source&&source.scope==="history")&&options.embedded)followControl(row,source);
     button(row,curve.visible===false?"Show":"Hide",()=>{curve.visible=curve.visible===false;renderQuick();renderLegend();schedule();},curve.visible===false?"eyeOff":"eye",true);
     button(row,"Remove",()=>{recipe.series=recipe.series.filter(s=>s!==curve);if(!recipe.series.some(s=>s.source===curve.source)){recipe.sources=recipe.sources.filter(s=>s.id!==curve.source);followBindings.delete(curve.source);}if(activeSeriesId===curve.id)activeSeriesId=undefined;renderQuick();renderConfig();schedule();},"trash",true);
   }

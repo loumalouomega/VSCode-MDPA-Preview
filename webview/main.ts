@@ -11464,6 +11464,7 @@ function renderProbeUI(): void {
   renderProbePanel(probePanelEl, state, {
     onClose: hideProbePanel,
     onBuildPlot: state.variable && probePoints && probePoints.length >= 2 ? () => vscode.postMessage({ type: "plotOpen", preset: { type: "probe", points: probePoints, samples: state.samples, variable: state.variable } }) : undefined,
+    onMapOverRun: timelineVisible && state.variable && probePoints && probePoints.length >= 2 ? () => vscode.postMessage({ type: "plotOpen", preset: { type: "probe", scope: "history", points: probePoints, samples: state.samples, variable: state.variable } }) : undefined,
     onVariable: (variable) => {
       if (probeState) probeState = { ...probeState, variable };
       requestProbe();

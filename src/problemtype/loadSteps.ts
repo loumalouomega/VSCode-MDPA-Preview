@@ -9,6 +9,25 @@ export function loadStepsRequested(values: Record<string, JsonValue>): number {
   return values.solverType === "static" && values.analysisType === "non_linear" && typeof n === "number" && Number.isInteger(n) && n > 1 ? n : 0;
 }
 
+/**
+ * For a load-stepped case, the share of the load carried by the last step of the
+ * unbroken run of good steps: 0 when the first one failed, undefined when the
+ * case has no load steps.
+ */
+export function loadShareReached(values: Record<string, JsonValue>, steps: readonly { time: number; converged: boolean | null; error?: string }[]): number | undefined {
+  if (loadStepsRequested(values) === 0) return undefined;
+  const start = typeof values.startTime === "number" ? values.startTime : 0;
+  const span = (typeof values.endTime === "number" ? values.endTime : 1) - start;
+  if (!(span > 0)) return undefined;
+  let share = 0;
+  for (const s of steps) {
+    if (s.converged === false || s.error !== undefined) break;
+    share = Math.min(1, Math.max(0, (s.time - start) / span));
+  }
+  // Summed time steps land a rounding error away from the share they stand for.
+  return Math.round(share * 1e9) / 1e9;
+}
+
 /** The document with its loads ramped; unchanged when no load steps are asked for. */
 export function applyLoadSteps(document: JsonObject, values: Record<string, JsonValue>, warnings: string[]): JsonObject {
   const steps = loadStepsRequested(values);

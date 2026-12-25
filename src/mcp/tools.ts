@@ -5,7 +5,8 @@ import { describeExponents } from "../parser/fieldDimensions";
 import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
 import { openFoamCaseDir } from "../parser/openfoamCase";
 import { listOpenFoamClouds } from "../parser/openfoamCloud";
-import { preparedRestart } from "../problemtype/preparation";
+import { preparedRestart, preparedValues } from "../problemtype/preparation";
+import { loadShareReached } from "../problemtype/loadSteps";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { measureName, PartMeasures } from "../parser/partMeasures";
@@ -189,6 +190,7 @@ import {
 } from "../parser/writers/exportFormats";
 import { exportEligibility } from "../parser/writers/exportEligibility";
 import { extractSubModelPart, findSubModelPart } from "../parser/subModelPartExtract";
+import { freeMotions, type Support } from "../parser/freeMotions";
 import { extractSkinModel } from "../parser/extractSkin";
 import { TABLE_KINDS, csvChunks, isTableKind, prepareTable } from "../parser/dataTable";
 import { FieldSeriesSpec, seriesToCsv, type FieldSeries } from "../parser/fieldSeries";
@@ -1775,6 +1777,38 @@ export async function meshContactPairs(args: {
 }
 
 /**
+ * mesh_free_motions (roadmap item 150): the rigid motions each connected body
+ * still has under the given supports, and optionally a mesh carrying one
+ * displacement field per motion for the mode animation. Nothing is solved.
+ */
+export async function meshFreeMotions(args: {
+  path: string;
+  supports: Support[];
+  outputPath?: string;
+  provenance?: ProvenanceMode;
+  verify?: boolean;
+}, execution: PlotExecution = {}): Promise<object> {
+  const loaded = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const r = freeMotions(loaded.model, args.supports);
+  let written: string | undefined;
+  const warnings: string[] = [];
+  if (args.outputPath && r.fields.length > 0) {
+    const names = new Set(r.fields.map((f) => f.variable));
+    const model = { ...loaded.model, fields: [...loaded.model.fields.filter((f) => !names.has(f.variable)), ...r.fields] };
+    ({ path: written } = await writeModelReported(model, args.outputPath, loaded.sourceText, undefined, warnings, { sourceFile: args.path, ops: [], provenance: args.provenance, verify: args.verify }));
+  }
+  let field = 0;
+  return {
+    path: args.path,
+    bodies: r.bodies.map((b) => ({ nodes: b.nodes, motions: b.motions.map((m) => ({ ...m, field: r.fields[field++].variable })) })),
+    unread: r.unread,
+    note: "These are the motions the supports allow, not a solved result. A mechanism inside a body is not detected.",
+    ...(written ? { outputPath: written } : {}),
+    ...(warnings.length ? { warnings } : {}),
+  };
+}
+
+/**
  * mesh_fit_primitives (roadmap item 31): segment a SURFACE mesh into smooth
  * patches (unless it already carries SEGMENT_PATCH) and report, per patch, the
  * plane/sphere/cylinder/cone/torus it matches, its parameters and the fit
@@ -3292,11 +3326,13 @@ export async function meshProbe(args: {
   const first = results.find((x) => x.result)?.result;
   if (first) {
     const angleCol = first.anglesDegrees ? ["angle_deg"] : [];
-    const lines = [["step", "time", ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
+    // The step labels of a series that records its times in the file are those times.
+    const timed = source === "inFile" && results.every((r) => r.label.trim() !== "" && Number.isFinite(Number(r.label)));
+    const lines = [["step", ...(timed ? ["time"] : []), ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
     for (const r of results) {
       if (!r.result) continue;
       r.result.rows.forEach((row, rowIndex) => {
-        lines.push([JSON.stringify(r.label), r.time ?? "", ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
+        lines.push([JSON.stringify(r.label), ...(timed ? [Number(r.label)] : []), ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
       });
     }
     writeCsv(lines.join("\n") + "\n");
@@ -6124,11 +6160,14 @@ export async function caseStatus(args: { meshPath?: string; requestId?: string; 
   const optimization = briefOptimization(path.dirname(abs), status);
   const rom = briefRom(path.dirname(abs));
   const restartedFrom = preparedRestart(path.dirname(abs));
+  const values = preparedValues(path.dirname(abs));
+  const loadShare = values && convergenceRead.parsed ? loadShareReached(values, convergenceRead.parsed.steps) : undefined;
   return {
     meshPath: abs,
     status,
     ...(restartedFrom ? { restartedFrom } : {}),
     ...(convergence ? { convergence } : {}),
+    ...(loadShare !== undefined ? { loadShare } : {}),
     ...(optimization ? { optimization } : {}),
     ...(rom ? { rom } : {}),
     ...(sidecar.resultExport ? { resultExport: sidecar.resultExport } : {}),

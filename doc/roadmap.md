@@ -52,7 +52,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 - **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them, and 165, a crash on a whole-number limit.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
-- **Short and useful:** 124, 123 and 148.
+- **Short and useful:** 124 and 123.
 - **Easier to understand results:** 152 and 150.
 - **New analysis:** 120 and 155, which KKSS items are waiting for.
 
@@ -83,7 +83,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
-| 148 | 2 | Map of a value along a line over the whole run | S | Ready |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 150 | 2 | Show how a loose part can move | S–M | Ready |
 | 151 | 2 | Ranked list of hot spots | M | Ready |
@@ -172,15 +171,13 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** new condition types appear in the existing problemtype tools.
 
-**Why:** A uniform pressure on a bolt hole or shaft seat puts load where there is no contact. FreeCAD models these as separate constraints with physical inputs (`FemConstraintBearing`, `FemConstraintGear`, `FemConstraintPulley`), although its solver writers do not export them, so only the input design transfers.
+**Why:** **Bearing load**, **Gear load** and **Belt load** now fit the cylinder, give exactly the intended force and torque on coarse and fine meshes (checked on a real run) and refuse a face that is not a cylinder.
 
 **What remains:**
 
-- **Bearing:** a total force and direction spread over the loaded half of a cylinder with a cosine distribution.
-- **Gear:** diameter, torque or force, and pressure angle. **Belt:** two diameters, centre distance and tension, giving the resultant on the shaft.
-- Fit the cylinder's axis and radius from the assigned SubModelPart, show them, and extend `totalLoad.ts` so the distribution is scaled by its measured integral.
+- Show the fitted axis in the view; today it is named in the generation notes.
 
-**Done when:** the integrated force and moment on a coarse and a fine mesh equal the input within 0.1%, and the unloaded half carries nothing. A region that is not a cylinder is refused with the fit error.
+**Done when:** the axis is visible on the model before the case is generated.
 
 ### 122. Supports in rotated or cylindrical axes — M
 
@@ -254,15 +251,14 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** a new condition type in the existing problemtype tools.
 
-**Why:** Loads often act through something that is not modelled, such as a bracket, a motor or a lever. Today they must be converted by hand into a pressure. FreeCAD's rigid-body constraint takes a reference point with a force and a moment (`FemConstraintRigidBody.cpp`).
+**Why:** Loads often act through something that is not modelled. The **Remote force and moment** condition now spreads a force and moment at a point over a face; on a real run the reactions equal the input force and moment.
 
 **What remains:**
 
-- Enter a point, a force and a moment, and generate a surface load that varies linearly over the face and has the same resultant.
 - Draw the point and its link to the face.
-- Leave the face free to deform, and say so. The rigid version needs constraints and belongs with item 122's machinery.
+- Check the stresses against the twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm: 2.55 MPa away from the loaded end).
 
-**Done when:** the integrated force and moment about the point equal the input within 0.1% on two meshes. FreeCAD's twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm) gives its analytical shear stress of 2.55 MPa away from the loaded end. A face too narrow to carry the moment is refused.
+**Done when:** the point is visible in the view and the elliptical bar reaches its analytical shear stress.
 
 ### 133. Keep a face flat — S–M
 
@@ -388,7 +384,7 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
 
-Items 146–149 come from the second pass of the same review. Start with 148, which builds on a shipped tool. Then probe 146, because 147 uses the same way of finding the real surface.
+Items 146–149 come from the second pass of the same review. Start by probing 146, because 147 uses the same way of finding the real surface.
 
 ### 146. Keep curved surfaces round when refining — M
 
@@ -417,18 +413,6 @@ Items 146–149 come from the second pass of the same review. Start with 148, wh
 
 **Done when:** the eight-element circle reaches 99.9% of its area, every Jacobian stays positive, and the pressurised cylinder is closer to the exact solution than with straight edges. The message says how many edges were curved and how many were kept straight.
 
-### 148. Map of a value along a line over the whole run — S
-
-**State:** Ready · **Depends on:** — · **MCP:** a new source for the existing plot tools; `mesh_probe` already reads the data.
-
-**Why:** One picture can show how a temperature front, a pressure wave or a water level moves along a line. `mesh_probe` now writes physical `time` beside `step` in its table/response, enforces the 65,536-cell budget before reading any step file, and `src/parser/probeTimeMap.ts` builds the heatmap grid and click-to-step/position lookup.
-
-**What remains:**
-
-- Add the **Over the whole run** choice in the probe line UI wired to `buildProbeSpaceTimeMap`, and wire heatmap click to jump the timeline and mark the 3D position via `pickProbeSpaceTimeCell`.
-
-**Done when:** a front moving at constant speed appears as a straight band with the right slope, also when the time steps are uneven. Positions outside the mesh and steps that could not be read stay blank, and unknown time is labelled as step number.
-
 ### 149. Sew two open borders whose nodes do not match — M
 
 **State:** Needs probe · **Depends on:** — · **MCP:** a new operation in `mesh_transform`.
@@ -453,8 +437,7 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **What remains:**
 
-- Move the calculation here, where the mesh and supports are, so that VS Code users get it too and KKSS can call it instead of keeping its own copy.
-- Turn each free motion into a displacement field and play it with the mode animation, one motion at a time, with the existing supports highlighted.
+- A panel that reads the case's supports, plays one motion at a time and highlights the supports. The calculation and the fields are done (`mesh_free_motions`); today the supports are given to the tool and the field is animated by hand.
 - Say in the panel that this is what the supports allow, not a solved result.
 
 **Done when:** a block held only against vertical movement shows three motions, two slides and one turn. A block held along one edge shows one swing about that edge. A fully fixed block shows none. Meshes over the size limit and supports the check cannot read are reported as not checked.
@@ -526,7 +509,7 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 **What remains:**
 
 - Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
-- Show the share of the load on each result step, and keep the last good step with its share when a run stops early.
+- `case_status` now reports the share reached (`loadShare`). Still to do: show the share on each result step in the viewer and the Runs panel.
 
 **Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
