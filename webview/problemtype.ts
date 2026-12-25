@@ -1774,7 +1774,8 @@ function appliedRow(
   onEdit?: () => void,
   customField?: (f: FieldSpec) => HTMLElement | undefined,
   allowFieldSource = false,
-  onPreview?: () => void
+  onPreview?: () => void,
+  toggle?: { on: boolean; change: (on: boolean) => void }
 ): HTMLElement {
   const box = document.createElement("div");
   box.className = "pt-assign";
@@ -1805,6 +1806,17 @@ function appliedRow(
   del.textContent = "×";
   del.title = t("Remove");
   del.addEventListener("click", onDelete);
+  if (toggle) {
+    const on = document.createElement("input");
+    on.type = "checkbox";
+    on.className = "pt-assign-on";
+    on.checked = toggle.on;
+    on.title = t("Switch this condition off without deleting it");
+    on.setAttribute("aria-label", `${title} — ${smpPath}: ${t("on")}`);
+    on.addEventListener("change", () => toggle.change(on.checked));
+    head.appendChild(on);
+    box.classList.toggle("off", !toggle.on);
+  }
   head.append(label, path);
   if (onPreview) {
     const prev = document.createElement("button");
@@ -2063,7 +2075,15 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();
-        }, cond!.icon ?? branch.icon, undefined, undefined, true, previewable ? () => conditionPreviewHandler?.(a) : undefined)
+        }, cond!.icon ?? branch.icon, undefined, undefined, true, previewable ? () => conditionPreviewHandler?.(a) : undefined, {
+          on: a.enabled !== false,
+          change: (on) => {
+            if (on) delete a.enabled;
+            else a.enabled = false;
+            scheduleSend();
+            render();
+          },
+        })
       );
     }
     body.appendChild(group);

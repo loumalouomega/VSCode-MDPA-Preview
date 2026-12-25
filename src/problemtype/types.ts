@@ -690,6 +690,8 @@ export interface Assignment {
   /** Slash-separated SubModelPart path as used by the outline tree. */
   smpPath: string;
   values: Record<string, JsonValue>;
+  /** Present only when switched off; an assignment without it is on. */
+  enabled?: false;
 }
 
 export interface MaterialAssignment {

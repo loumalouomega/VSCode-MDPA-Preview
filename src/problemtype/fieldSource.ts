@@ -32,6 +32,7 @@
  * collects the usages a caller must resolve.
  */
 
+import { enabledState } from "./enabled";
 import type { Assignment, CaseState, ConditionSpec, FieldSpec, JsonValue, ProblemtypeDeclaration } from "./types";
 
 export type FieldSourceMatch = "same" | "spatial";
@@ -125,7 +126,7 @@ function valueFieldOf(cond: ConditionSpec): FieldSpec | undefined {
 export function collectFieldSources(decl: ProblemtypeDeclaration, state: CaseState): FieldSourceUse[] {
   const out: FieldSourceUse[] = [];
   const byId = new Map(decl.conditions.map((c) => [c.id, c]));
-  for (const a of state.assignments) {
+  for (const a of enabledState(state).assignments) {
     const cond = byId.get(a.conditionId);
     if (!cond) continue;
     const target = targetOf(cond);

@@ -19,6 +19,7 @@
  * `validate` hook), so the same problem never appears twice in two wordings.
  */
 
+import { enabledState, switchedOffNote } from "./enabled";
 import { collectionProblems } from "./collections";
 import { EntityKind, MdpaModel, SubModelPart } from "../parser/types";
 import { computeMeshQuality } from "../parser/meshGeometryHost";
@@ -323,6 +324,9 @@ export async function preflightCase(
     findings.push(target ? { severity, code, message, target } : { severity, code, message });
   };
   const decl = runtime.decl;
+  const off = switchedOffNote(state);
+  if (off) add("info", "conditions-off", off);
+  state = enabledState(state);
   const parts = indexParts(model.subModelParts);
   const knownPaths = new Set(subModelPartPaths(model.subModelParts));
   const partIds = new Set(partsConditionIds(decl));

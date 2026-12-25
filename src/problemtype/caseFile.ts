@@ -39,12 +39,13 @@ function readAssignments(raw: unknown, warnings: string[], what: string): Assign
   }
   const out: Assignment[] = [];
   for (const entry of raw) {
-    const a = entry as { conditionId?: unknown; smpPath?: unknown; values?: unknown };
+    const a = entry as { conditionId?: unknown; smpPath?: unknown; values?: unknown; enabled?: unknown };
     if (typeof a?.conditionId === "string" && typeof a?.smpPath === "string") {
       out.push({
         conditionId: a.conditionId,
         smpPath: a.smpPath,
         values: isRecord(a.values) ? ({ ...a.values } as Record<string, JsonValue>) : {},
+        ...(a.enabled === false ? { enabled: false as const } : {}),
       });
     } else {
       warnings.push(`Skipped a malformed entry in "${what}".`);

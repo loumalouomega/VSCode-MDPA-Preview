@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import { parseMdpa } from "../parser/mdpaParser";
 import { generateCase, subModelPartPaths, resolveDomainSize } from "../problemtype/generate";
+import { parseCaseJson, serializeCase } from "../problemtype/caseFile";
 import { defaultCaseState } from "../problemtype/api";
 import { structural } from "../problemtype/builtins/structural";
 import { fluid } from "../problemtype/builtins/fluid";
@@ -830,4 +831,19 @@ test("shallow water: initial perturbation and minimum-height level reach their p
   assert.equal(bump.process_name, "SetInitialPerturbationProcess");
   assert.equal(bump.Parameters.source_type, "coordinates");
   assert.deepEqual(bump.Parameters.source_coordinates, [1, 2, 0]);
+});
+
+test("a condition switched off is left out, and switching it on again restores the same case", async () => {
+  const model = parseMdpa(MDPA_3D);
+  const on = await generateCase(structural, model, structuralState(), "beam");
+  const state = structuralState();
+  state.assignments[2].enabled = false;
+  const off = await generateCase(structural, model, state, "beam");
+  assert.equal(JSON.parse(off.projectParameters).processes.loads_process_list.length, 0);
+  assert.deepEqual(off.warnings, ["Switched off and left out of the case: selfWeight on Parts/Solid."]);
+  delete state.assignments[2].enabled;
+  assert.deepEqual(await generateCase(structural, model, state, "beam"), on);
+  state.assignments[1].enabled = false;
+  const read = parseCaseJson(serializeCase(state));
+  assert.deepEqual(read.state?.assignments.map((a) => a.enabled), [undefined, false, undefined]);
 });

@@ -68,7 +68,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
 | 123 | 2 | Load direction from a picked face or edge | S | Ready |
-| 124 | 2 | Switch a condition off without deleting it | S | Ready |
 | 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
@@ -218,19 +217,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Store the source region with the vector and flag it when a new mesh changes that direction.
 
 **Done when:** picking a face inclined by 30° fills the exact unit normal, and Reverse negates it. A curved selection is refused with its angular spread, never averaged silently.
-
-### 124. Switch a condition off without deleting it — S
-
-**State:** Ready · **Depends on:** — · **MCP:** an `enabled` field on assignments, readable and writable through the existing case tools.
-
-**Why:** Trying a case without one load means deleting the assignment and typing it back in. FreeCAD lets any constraint or material be suppressed (`SuppressibleExtension`).
-
-**What remains:**
-
-- Add an on/off switch to each condition; a case that lacks the field reads as on.
-- Leave switched-off conditions out of the generated case, and list them in the preparation report, preflight and run record.
-
-**Done when:** switching a load off and on again regenerates a byte-identical case. Switching off the last support still triggers the missing-support check, and a run's record shows which conditions were off.
 
 ### 125. Import FreeCAD material cards with source and licence — S–M
 

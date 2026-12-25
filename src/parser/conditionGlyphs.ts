@@ -141,6 +141,7 @@ export function conditionGlyphs(
   };
 
   for (const a of state.assignments) {
+    if (a.enabled === false) continue;
     const cond = byId.get(a.conditionId);
     if (!cond) continue;
     if (cond.id === decl.partsCondition) continue;

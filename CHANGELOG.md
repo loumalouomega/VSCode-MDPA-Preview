@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A boundary condition can be switched off without deleting it.
 - Stress triaxiality as a derived tensor invariant, and the ductile-rupture ratio through `mesh_derive` (`tensorInvariants` with `rupture`).
 - The viewer's keyboard shortcuts are exported as a list (`meshShortcutCatalog`) for embedders.
 - An embedder can ask the viewer to show a field, component and colour range (`setFieldDisplay`), and gets back what was applied or the fields available.
