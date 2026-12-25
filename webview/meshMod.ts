@@ -1266,6 +1266,8 @@ function buildTransferFieldMsg(): Record<string, unknown> | undefined {
   if (arrays) msg.arrays = arrays;
   const onConflict = (document.getElementById("xfer-conflict") as HTMLSelectElement | null)?.value;
   if (onConflict) msg.onConflict = onConflict;
+  const fill = (document.getElementById("xfer-fill") as HTMLInputElement | null)?.value.trim();
+  if (fill) msg.fill = Number(fill);
   return msg;
 }
 

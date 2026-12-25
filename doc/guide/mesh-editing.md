@@ -302,7 +302,7 @@ Entities with no counterpart, and non-finite values, are gaps in every case. For
 
 ![Transfer fields: a coarse hexahedral block coloured by a DENSITY field conservatively transferred from a finer mesh, with the Transfer fields form showing on clash = overwrite](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-transferField.png)
 
-Maps another mesh's fields onto this one — mapping a coarse solution onto a refined mesh, or bringing a solver result back onto the geometry you are editing. It uses **conservative** interpolation: over the region the two meshes share, the measure-weighted sum is equal on both sides. For anything that is a density — mass, energy, a source term — pointwise sampling quietly changes the total, and the total is usually what mattered.
+Maps another mesh's fields onto this one — mapping a coarse solution onto a refined mesh, or bringing a solver result back onto the geometry you are editing. It uses **conservative** interpolation: each value is the measure-weighted average of the source over the part of the element the source covers, so a uniform field stays uniform and the sum over the shared region is equal on both sides. Places the source does not reach are left without a value; type a number in **fill** to give them one. The message gives each field's range before and after and how many places had no source.
 
 Two consequences are worth stating up front:
 

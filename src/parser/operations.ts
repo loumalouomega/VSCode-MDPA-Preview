@@ -1545,9 +1545,13 @@ async function applyAsyncOpInProcess(
       }
       const lost =
         r.dropped.length > 0 ? ` Dropped ${r.dropped.join(", ")} (entity count changed).` : "";
+      const n = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(4)).toString() : "none");
+      const ranges = r.report
+        .map((x) => `${x.variable} ${n(x.sourceMin)}…${n(x.sourceMax)} → ${n(x.min)}…${n(x.max)}${x.uncovered ? ` (${x.uncovered} of ${x.total} without source)` : ""}`)
+        .join("; ");
       return {
         model: r.model,
-        message: `Transferred ${r.transferred.join(", ")} from "${rec.path}".${lost}`,
+        message: `Transferred ${r.transferred.join(", ")} from "${rec.path}". ${ranges}.${lost}`,
       };
     }
     case "levelset":
@@ -3169,6 +3173,11 @@ export function opRecordFromMessage(
         if (!TRANSFER_CONFLICTS.includes(onConflict as TransferOnConflict)) return undefined;
         rec.onConflict = onConflict as TransferOnConflict;
       }
+      if (msg.fill !== undefined && msg.fill !== "") {
+        const fill = Number(msg.fill);
+        if (!Number.isFinite(fill)) return undefined;
+        rec.fill = fill;
+      }
       return rec;
     }
     case "averageField": {
@@ -4158,6 +4167,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       ) {
         return bad("invalid arrays");
       }
+      if (rec.fill !== undefined && !Number.isFinite(rec.fill)) return bad("invalid fill");
       return rec.onConflict === undefined || TRANSFER_CONFLICTS.includes(rec.onConflict)
         ? true
         : bad("invalid onConflict");

@@ -1543,7 +1543,10 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
                   <label class="edit-field edit-field-grow" title="Comma-separated. Leave empty to transfer every field the source carries."><span>fields</span><input type="text" id="xfer-arrays" class="edit-text" placeholder="all"></label>
                 </div>
                 <div class="edit-form-row">
-                  <label class="edit-field" title="Mass-preserving: over the region the two meshes share, the measure-weighted sum is equal on both sides. Nodal data is transferred by a cell round trip, so it is SMOOTHED rather than resampled."><span>on clash</span><select id="xfer-conflict" class="edit-sel edit-sel-grow">
+                  <label class="edit-field edit-field-grow" title="Value for places the source mesh does not cover. Empty leaves them without a value."><span>fill</span><input type="number" id="xfer-fill" class="edit-num edit-num-wide" placeholder="none" step="any"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field" title="Conservative: each value is the average of the source over the part it covers. Nodal data is transferred by a cell round trip, so it is SMOOTHED rather than resampled."><span>on clash</span><select id="xfer-conflict" class="edit-sel edit-sel-grow">
                     <option value="overwrite" selected>overwrite</option>
                     <option value="suffix">suffix</option>
                     <option value="error">error</option>

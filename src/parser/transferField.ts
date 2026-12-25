@@ -94,6 +94,8 @@ export interface TransferFieldParams {
   arrays?: string[];
   /** Default `overwrite`: re-running the op should update, not fail. */
   onConflict?: TransferOnConflict;
+  /** Value for entities the source does not cover; omitted leaves them without one. */
+  fill?: number;
 }
 
 export interface TransferFieldResult {
@@ -102,6 +104,38 @@ export interface TransferFieldResult {
   transferred: string[];
   /** Arrays whose tuple count no longer matched, and were dropped. */
   dropped: string[];
+  /** Per transferred field: what was covered, and the range on either side. */
+  report: TransferReport[];
+}
+
+export interface TransferReport {
+  variable: string;
+  /** Nodes or cells of this mesh with no source. */
+  uncovered: number;
+  total: number;
+  sourceMin: number;
+  sourceMax: number;
+  min: number;
+  max: number;
+}
+
+/** Cells in one block, however the block stores them. */
+function entityCount(block: unknown): number {
+  const b = block as { data: ArrayLike<unknown>; num_nodes_per_cell?: number };
+  return b.num_nodes_per_cell ? b.data.length / b.num_nodes_per_cell : b.data.length;
+}
+
+/** A name no real field uses: the field of ones that measures coverage. */
+const COVERAGE = "KKSS_COVERAGE";
+
+function range(values: ArrayLike<number>): [number, number] {
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) continue;
+    if (values[i] < min) min = values[i];
+    if (values[i] > max) max = values[i];
+  }
+  return [min, max];
 }
 
 export async function transferFieldModel(
@@ -110,7 +144,7 @@ export async function transferFieldModel(
   params: TransferFieldParams = {},
   diagnostics: MdpaDiagnostic[] = []
 ): Promise<TransferFieldResult> {
-  const noop: TransferFieldResult = { model, transferred: [], dropped: [] };
+  const noop: TransferFieldResult = { model, transferred: [], dropped: [], report: [] };
   if (model.nodeCount === 0) return noop;
 
   const targetMesh = modelToMeshio(model, diagnostics, { dim: 3 });
@@ -147,6 +181,25 @@ export async function transferFieldModel(
     0,
     params.onConflict ?? "overwrite"
   );
+  // The kernel fills what the source does not reach with 0, and averages nodal
+  // values over those zeros. Fields of ones sent the same way give the share of
+  // each entity's average that had a source, to divide the zeros back out.
+  const sourcePoints = sourceMesh.points.length / (sourceMesh.dim ?? 3);
+  const coverage = m.conservativeInterpolate(
+    {
+      ...sourceMesh,
+      point_data: { [`${COVERAGE}_P`]: new Float64Array(sourcePoints).fill(1) },
+      cell_data: { [`${COVERAGE}_C`]: sourceMesh.cells.map((c) => new Float64Array(entityCount(c)).fill(1)) },
+      point_data_components: {},
+      cell_data_components: {},
+    },
+    { ...targetMesh, point_data: {}, cell_data: {}, point_data_components: {}, cell_data_components: {} },
+    [],
+    0,
+    "overwrite"
+  );
+  const nodeShare = meshioDataToNumbers(coverage.point_data![`${COVERAGE}_P`]);
+  const cellShare = flattenMeshioData(coverage.cell_data![`${COVERAGE}_C`]);
 
   // Verifies the SAME 1:1 correspondence partitionMesh.ts/errorEstimate.ts
   // apply to their own mesh — the guard this module was previously missing.
@@ -157,6 +210,34 @@ export async function transferFieldModel(
   const transferred: string[] = [];
   const dropped: string[] = [];
   const added: FieldData[] = [];
+  const report: TransferReport[] = [];
+  // Divides the coverage out, then drops (or fills) what had no source.
+  const covered = (
+    name: string,
+    kind: "Nodal" | "Elemental",
+    components: number,
+    ids: Int32Array,
+    raw: Float64Array,
+    share: ArrayLike<number>,
+    sourceValues: ArrayLike<number>
+  ): FieldData => {
+    const keep: number[] = [];
+    const values: number[] = [];
+    let uncovered = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const has = share[i] > 1e-9;
+      if (!has) {
+        uncovered++;
+        if (params.fill === undefined) continue;
+      }
+      keep.push(ids[i]);
+      for (let k = 0; k < components; k++) values.push(has ? raw[i * components + k] / share[i] : params.fill!);
+    }
+    const [sourceMin, sourceMax] = range(sourceValues);
+    const [min, max] = range(values);
+    report.push({ variable: name, uncovered, total: ids.length, sourceMin, sourceMax, min, max });
+    return { kind, variable: name, components, ids: Int32Array.from(keep), values: Float64Array.from(values) };
+  };
   const names = wanted.length > 0 ? wanted : [...sourceNames];
   // Dimensions ride the sanitized meshio name, like the values do: the same
   // field keeps its units across the transfer (first sanitized match wins —
@@ -171,14 +252,8 @@ export async function transferFieldModel(
     if (pt) {
       const components = out.point_data_components?.[name] ?? 1;
       if (components >= 1 && pt.length === components * model.nodeCount) {
-        added.push({
-          kind: "Nodal",
-          variable: name,
-          components,
-          ids: nodeIds,
-          values: Float64Array.from(meshioDataToNumbers(pt)),
-          ...(dims ? { dimensions: dims } : {}),
-        });
+        const field = covered(name, "Nodal", components, nodeIds, Float64Array.from(meshioDataToNumbers(pt)), nodeShare, meshioDataToNumbers(sourceMesh.point_data![name]));
+        added.push({ ...field, ...(dims ? { dimensions: dims } : {}) });
         transferred.push(name);
       } else {
         dropped.push(name);
@@ -190,14 +265,8 @@ export async function transferFieldModel(
       const components = out.cell_data_components?.[name] ?? 1;
       const flat = flattenMeshioData(cd);
       if (components >= 1 && flat.length === components * cellCount) {
-        added.push({
-          kind: "Elemental",
-          variable: name,
-          components,
-          ids: entityIds,
-          values: Float64Array.from(flat),
-          ...(dims ? { dimensions: dims } : {}),
-        });
+        const field = covered(name, "Elemental", components, entityIds, Float64Array.from(flat), cellShare, flattenMeshioData(sourceMesh.cell_data![name]));
+        added.push({ ...field, ...(dims ? { dimensions: dims } : {}) });
         transferred.push(name);
       } else {
         // The simplexification case this module exists to catch.
@@ -216,12 +285,17 @@ export async function transferFieldModel(
         `tets). Adopting it would put values on the wrong entities.`,
     });
   }
-  if (added.length === 0) return { model, transferred: [], dropped };
+  for (const r of report) {
+    if (r.uncovered) {
+      diagnostics.push({ line: 0, message: `Field "${r.variable}": ${r.uncovered} of ${r.total} have no source and ${params.fill === undefined ? "were left without a value" : `were filled with ${params.fill}`}.` });
+    }
+  }
+  if (added.length === 0) return { model, transferred: [], dropped, report };
 
   const replacing = new Set(added.map((f) => `${f.kind}:${f.variable}`));
   const fields = [
     ...model.fields.filter((f) => !replacing.has(`${f.kind}:${f.variable}`)),
     ...added,
   ];
-  return { model: { ...model, fields }, transferred, dropped };
+  return { model: { ...model, fields }, transferred, dropped, report };
 }

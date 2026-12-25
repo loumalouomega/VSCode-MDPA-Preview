@@ -368,15 +368,14 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **State:** Ready · **Depends on:** — · **MCP:** new option and report on `transferField`.
 
-**Why:** **Transfer fields** keeps the total, which is right for mass or heat and can be wrong for temperature where the two meshes only partly overlap. MEDCoupling makes the user state what kind of quantity a field is, because no formula keeps both the total and the range of values there. Cells with no source currently receive 0, with no count of how many.
+**Why:** **Transfer fields** keeps the range: each value is the source's average over the part it covers, places with no source are left empty (or filled), and the message gives the range before and after. That suits temperature and pressure. Sources and mass need the total over each entity kept instead, which needs the share of each entity that is covered; the kernel does not report it.
 
 **What remains:**
 
-- Ask whether to keep the total or keep the range. Suggest range for temperature and pressure, and total for sources, and never decide by name alone.
-- Report how much of each mesh is covered, the total before and after, and the minimum and maximum before and after.
-- Leave uncovered cells as gaps, as **Compare with another mesh** already does, unless the user gives a fill value.
+- Offer keeping the total, computing each entity's covered share, and suggest it for sources without deciding by name alone.
+- Report the total before and after.
 
-**Done when:** a uniform field stays uniform on a partly overlapping mesh in range mode, and the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 86.29 in range mode. The first check records what the kernel does today in partly covered cells.
+**Done when:** the total over the shared region is equal in total mode. MEDCoupling's documented case (values 4 and 100, overlaps 0.125 and 0.75) gives 75.5 there, beside 86.29 keeping the range.
 
 ### 140. More ways to choose which cells to refine — S
 
