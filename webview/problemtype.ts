@@ -1829,14 +1829,16 @@ function appliedRow(
   }
   head.appendChild(del);
   box.appendChild(head);
-  for (const f of fields) {
-    if (values[f.id] === undefined) values[f.id] = fieldDefault(f);
+  for (const f of fields) if (values[f.id] === undefined) values[f.id] = fieldDefault(f);
+  const controlling = new Set(fields.flatMap((f) => [f.visibleWhen ?? []].flat().map((rule) => rule.field)));
+  for (const f of fields.filter((field) => isFieldVisible(field, values))) {
     box.appendChild(
       customField?.(f) ??
         fieldInput(f, values[f.id], (v) => {
           values[f.id] = v;
           scheduleSend();
           onEdit?.();
+          if (controlling.has(f.id)) render();
         }, allowFieldSource)
     );
   }

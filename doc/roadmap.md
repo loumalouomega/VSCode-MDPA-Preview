@@ -262,15 +262,14 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** a section field on the existing Properties and case tools.
 
-**Why:** The structural form asks for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
+**Why:** Shape dimensions, the computed constants and the preflight warning for an untouched `1.0` are done. The structural form used to ask for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
 
 **What remains:**
 
-- Choose a shape, type its dimensions, and fill `CROSS_AREA`, `I22`, `I33` and `TORSIONAL_INERTIA` from exact or documented formulas. Keep the dimensions so the section can be edited later and drawn at its true shape.
-- Read the section table from a CAD-Preview handoff the same way.
-- Make preflight flag any beam or truss still using an untouched `1.0`.
+- Read the section table from a CAD-Preview handoff (`sections` in the manifest) into the same fields.
+- Draw a beam at its true section shape.
 
-**Done when:** each shape matches textbook values, including the torsion constant of a non-circular section, which is not the polar moment. A wall thicker than the section allows is refused, and existing cases with typed numbers keep them.
+**Done when:** a case made from a CAD frame export carries each member's section without typing.
 
 ### 130. Shear and moment diagrams along members — M
 

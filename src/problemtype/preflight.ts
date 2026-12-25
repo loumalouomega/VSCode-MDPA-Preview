@@ -19,6 +19,7 @@
  * `validate` hook), so the same problem never appears twice in two wordings.
  */
 
+import { SECTION_SHAPE } from "./beamSection";
 import { enabledState, switchedOffNote } from "./enabled";
 import { collectionProblems } from "./collections";
 import { EntityKind, MdpaModel, SubModelPart } from "../parser/types";
@@ -439,6 +440,16 @@ export async function preflightCase(
       .filter((a) => a.conditionId !== "parts" && !a.conditionId.startsWith("initial") && !FLUID_NOT_BOUNDARY.has(a.conditionId) && !NO_SKIN.has(a.conditionId))
       .map((a) => a.smpPath);
     for (const message of ransPeriodicIdProblems(model, state.assignments, skinPaths)) add("warning", "periodic-condition-ids", message);
+  }
+
+  // A beam or truss left at the form's 1.0 m² / 1.0 m⁴ runs and is far too stiff.
+  for (const m of state.materials) {
+    const law = decl.materialLaws.find((l) => l.id === m.lawId);
+    if (!law?.variables.some((v) => v.id === SECTION_SHAPE) || (m.values[SECTION_SHAPE] ?? "custom") !== "custom") continue;
+    const untouched = law.variables.filter((v) => ["CROSS_AREA", "I22", "I33", "TORSIONAL_INERTIA"].includes(v.id) && (m.values[v.id] ?? v.default) === 1).map((v) => v.id);
+    if (untouched.length > 0) {
+      add("warning", "section-untouched", `"${m.smpPath}": ${untouched.join(", ")} still at the default 1.0 — choose a section shape or type the section's values.`);
+    }
   }
 
   // --- 3. Computing parts and their materials. ---

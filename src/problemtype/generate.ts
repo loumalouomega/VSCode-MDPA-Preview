@@ -7,6 +7,7 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { writeSection } from "./beamSection";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
@@ -304,6 +305,11 @@ export function buildMaterials(
     for (const v of law.variables) {
       if (tableFields.has(v.id)) continue;
       variables[v.id] = m.values[v.id] !== undefined ? m.values[v.id] : fieldDefault(v);
+    }
+    try {
+      writeSection(variables, m.values);
+    } catch (err) {
+      problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
     }
     runtime.materialProperties?.(ctx, m, variables);
     const tables: JsonObject = {};

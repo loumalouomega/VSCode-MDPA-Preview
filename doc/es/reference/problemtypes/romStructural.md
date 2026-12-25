@@ -417,6 +417,11 @@ Ley constitutiva: `BeamConstitutiveLaw`, 2D solo
 | `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
+| `sectionShape` | Section | enum | `"custom"` |  | custom, rectangle, circle, pipe, ellipse, box |
+| `sectionWidth` | Width b [m] | number | `0.1` | m |  |
+| `sectionHeight` | Height h [m] | number | `0.1` | m |  |
+| `sectionDiameter` | Outer diameter [m] | number | `0.1` | m |  |
+| `sectionWall` | Wall thickness [m] | number | `0.005` | m |  |
 | `CROSS_AREA` | Área de sección [m²] | number | `1` | m² |  |
 | `I33` | Inercia de flexión I33 [m⁴] | number | `1` | m⁴ |  |
 
@@ -429,6 +434,11 @@ Ley constitutiva: `BeamConstitutiveLaw`, 3D solo
 | `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
 | `POISSON_RATIO` | Coeficiente de Poisson | number | `0.29` |  |  |
+| `sectionShape` | Section | enum | `"custom"` |  | custom, rectangle, circle, pipe, ellipse, box |
+| `sectionWidth` | Width b [m] | number | `0.1` | m |  |
+| `sectionHeight` | Height h [m] | number | `0.1` | m |  |
+| `sectionDiameter` | Outer diameter [m] | number | `0.1` | m |  |
+| `sectionWall` | Wall thickness [m] | number | `0.005` | m |  |
 | `CROSS_AREA` | Área de sección [m²] | number | `1` | m² |  |
 | `TORSIONAL_INERTIA` | Inercia torsional [m⁴] | number | `1` | m⁴ |  |
 | `I22` | Inercia de flexión I22 [m⁴] | number | `1` | m⁴ |  |
@@ -442,6 +452,11 @@ Ley constitutiva: `TrussConstitutiveLaw`
 | --- | --- | --- | --- | --- | --- |
 | `DENSITY` | Densidad [kg/m³] | number | `7850` | kg/m³ |  |
 | `YOUNG_MODULUS` | Módulo de Young [Pa] | number | `210000000000` | Pa |  |
+| `sectionShape` | Section | enum | `"custom"` |  | custom, rectangle, circle, pipe, ellipse, box |
+| `sectionWidth` | Width b [m] | number | `0.1` | m |  |
+| `sectionHeight` | Height h [m] | number | `0.1` | m |  |
+| `sectionDiameter` | Outer diameter [m] | number | `0.1` | m |  |
+| `sectionWall` | Wall thickness [m] | number | `0.005` | m |  |
 | `CROSS_AREA` | Área de sección [m²] | number | `1` | m² |  |
 | `TRUSS_PRESTRESS_PK2` | Pretensión [Pa] | number | `0` | Pa |  |
 
