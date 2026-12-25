@@ -8,7 +8,7 @@
  */
 
 import type { MdpaModel } from "../parser/types";
-import type { HandoffManifest, HandoffMaterial } from "./handoff";
+import { handoffSectionToFields, type HandoffManifest, type HandoffMaterial, type HandoffSection } from "./handoff";
 import {
   BUILTIN_PRESETS,
   presetFitsLaw,
@@ -484,6 +484,37 @@ export function suggestHandoffAssignments(
     if (targetPart && !state.materials.some((m) => m.smpPath === targetPart) && !suggestions.some((s) => s.kind === "material" && s.part === targetPart)) {
       const s = buildMaterialSuggestion(targetPart, manifest.material, lawsForMatch, presets);
       if (s) suggestions.push(s);
+    }
+  }
+
+  // Beam cross-section table from CAD-Preview handoff (roadmap item 129).
+  const sectionEntries: Array<{ part: string; section: HandoffSection }> = [];
+  for (const sec of manifest.sections ?? []) {
+    if (sec.part) sectionEntries.push({ part: sec.part, section: sec });
+  }
+  for (const p of manifest.parts) {
+    if (p.section) sectionEntries.push({ part: p.name, section: p.section });
+  }
+  if (sectionEntries.length > 0 && lawsForMatch.length > 0) {
+    const beamLaw =
+      lawsForMatch.find((l) => l.variables.some((v) => v.id === "sectionShape")) ?? lawsForMatch[0];
+    for (const entry of sectionEntries) {
+      const secFields = handoffSectionToFields(entry.section);
+      if (Object.keys(secFields).length === 0) continue;
+      const existing = suggestions.find((s) => s.kind === "material" && s.part === entry.part);
+      if (existing && existing.kind === "material") {
+        existing.values = { ...existing.values, ...secFields };
+        existing.description += ` Section: ${entry.section.shape ?? "custom"}.`;
+      } else if (!state.materials.some((m) => m.smpPath === entry.part)) {
+        const values = { ...defaultLawValues(beamLaw), ...secFields };
+        suggestions.push({
+          kind: "material",
+          part: entry.part,
+          lawId: beamLaw.id,
+          values,
+          description: `Assign ${entry.section.shape ?? "custom"} beam section (${beamLaw.name || beamLaw.id}) to "${entry.part}".`,
+        });
+      }
     }
   }
 

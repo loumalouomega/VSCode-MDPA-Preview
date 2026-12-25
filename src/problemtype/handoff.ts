@@ -48,6 +48,20 @@ export interface HandoffMaterial {
   values?: Record<string, number>;
 }
 
+export interface HandoffSection {
+  /** SubModelPart name when listed in the top-level `sections` table. */
+  part?: string;
+  shape?: "custom" | "rectangle" | "circle" | "pipe" | "ellipse" | "box";
+  width?: number;
+  height?: number;
+  diameter?: number;
+  wall?: number;
+  area?: number;
+  i22?: number;
+  i33?: number;
+  torsionalInertia?: number;
+}
+
 export interface HandoffPart {
   name: string;
   /** `empty`: the Part had no entities; `unresolved`: entities landed in no group. */
@@ -57,6 +71,8 @@ export interface HandoffPart {
   role?: string;
   /** Optional material hint for this Part. */
   material?: HandoffMaterial;
+  /** Optional beam cross-section hint for this Part (roadmap item 129). */
+  section?: HandoffSection;
   /** Optional named local coordinate system. */
   localAxes?: string;
   /** Optional recommended element size from CAD-Preview. */
@@ -76,6 +92,8 @@ export interface HandoffManifest {
   mesh: { nodeCount: number; elementCount: number };
   outputs: Array<{ path: string; format: string; sha256: string }>;
   parts: HandoffPart[];
+  /** Optional beam cross-section table from CAD-Preview (roadmap item 129). */
+  sections?: HandoffSection[];
   /** Optional top-level material hint from CAD-Preview. */
   material?: HandoffMaterial;
   /**
@@ -147,6 +165,54 @@ function parseHandoffMaterial(raw: unknown): HandoffMaterial | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+const SECTION_SHAPES = new Set(["custom", "rectangle", "circle", "pipe", "ellipse", "box"]);
+
+function parseHandoffSection(raw: unknown): HandoffSection | undefined {
+  if (!isObject(raw)) return undefined;
+  const optPos = (v: unknown): number | undefined =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+  const out: HandoffSection = {};
+  if (typeof raw.part === "string" && raw.part.trim()) out.part = raw.part.trim();
+  if (typeof raw.shape === "string" && SECTION_SHAPES.has(raw.shape.trim().toLowerCase())) {
+    out.shape = raw.shape.trim().toLowerCase() as HandoffSection["shape"];
+  }
+  const width = optPos(raw.width ?? raw.b);
+  if (width !== undefined) out.width = width;
+  const height = optPos(raw.height ?? raw.h);
+  if (height !== undefined) out.height = height;
+  const diameter = optPos(raw.diameter ?? raw.d ?? raw.outerDiameter);
+  if (diameter !== undefined) out.diameter = diameter;
+  const wall = optPos(raw.wall ?? raw.thickness ?? raw.t);
+  if (wall !== undefined) out.wall = wall;
+  const area = optPos(raw.area ?? raw.CROSS_AREA);
+  if (area !== undefined) out.area = area;
+  const i22 = optPos(raw.i22 ?? raw.I22);
+  if (i22 !== undefined) out.i22 = i22;
+  const i33 = optPos(raw.i33 ?? raw.I33);
+  if (i33 !== undefined) out.i33 = i33;
+  const torsionalInertia = optPos(raw.torsionalInertia ?? raw.TORSIONAL_INERTIA);
+  if (torsionalInertia !== undefined) out.torsionalInertia = torsionalInertia;
+  const keys = Object.keys(out).filter((k) => k !== "part");
+  return keys.length > 0 ? out : undefined;
+}
+
+/** Map a handoff section entry into beamSection.ts material field values. */
+export function handoffSectionToFields(sec: HandoffSection): Record<string, string | number> {
+  const out: Record<string, string | number> = {};
+  if (sec.shape) out.sectionShape = sec.shape;
+  if (sec.width !== undefined) out.sectionWidth = sec.width;
+  if (sec.height !== undefined) out.sectionHeight = sec.height;
+  if (sec.diameter !== undefined) out.sectionDiameter = sec.diameter;
+  if (sec.wall !== undefined) out.sectionWall = sec.wall;
+  if (!sec.shape || sec.shape === "custom") {
+    if (sec.area !== undefined) out.CROSS_AREA = sec.area;
+    if (sec.i22 !== undefined) out.I22 = sec.i22;
+    if (sec.i33 !== undefined) out.I33 = sec.i33;
+    if (sec.torsionalInertia !== undefined) out.TORSIONAL_INERTIA = sec.torsionalInertia;
+  }
+  return out;
+}
+
 /**
  * Tolerant parse of a v1 handoff. Returns null for anything else, so a stray
  * JSON file named like a manifest is reported rather than misread.
@@ -170,6 +236,7 @@ export function parseHandoff(text: string): HandoffManifest | null {
     .filter((p): p is Record<string, unknown> => isObject(p) && typeof p.name === "string" && p.name.length > 0)
     .map((p) => {
       const partMat = parseHandoffMaterial(p.material);
+      const partSec = parseHandoffSection(p.section);
       const part: HandoffPart = {
         name: p.name as string,
         status: p.status === "resolved" || p.status === "unresolved" || p.status === "empty" ? p.status : "unresolved",
@@ -184,6 +251,7 @@ export function parseHandoff(text: string): HandoffManifest | null {
       };
       if (typeof p.role === "string" && p.role.trim()) part.role = p.role.trim();
       if (partMat) part.material = partMat;
+      if (partSec) part.section = partSec;
       if (typeof p.localAxes === "string" && p.localAxes.trim()) part.localAxes = p.localAxes.trim();
       if (typeof p.recommendedElementSize === "number" && Number.isFinite(p.recommendedElementSize) && p.recommendedElementSize > 0) {
         part.recommendedElementSize = p.recommendedElementSize;
@@ -198,6 +266,11 @@ export function parseHandoff(text: string): HandoffManifest | null {
       }
       return part;
     });
+  const sections: HandoffSection[] = Array.isArray(raw.sections)
+    ? raw.sections
+        .map(parseHandoffSection)
+        .filter((s): s is HandoffSection => s !== undefined && !!s.part)
+    : [];
   const coverage = isObject(raw.coverage) ? raw.coverage : {};
   const mesh = isObject(raw.mesh) ? raw.mesh : {};
   const unit = isObject(raw.unit) ? raw.unit : {};
@@ -212,6 +285,7 @@ export function parseHandoff(text: string): HandoffManifest | null {
     mesh: { nodeCount: number(mesh.nodeCount), elementCount: number(mesh.elementCount) },
     outputs,
     parts,
+    ...(sections.length > 0 ? { sections } : {}),
     ...(topMat ? { material: topMat } : {}),
     ...(typeof raw.recommendedElementSize === "number" && Number.isFinite(raw.recommendedElementSize) && raw.recommendedElementSize > 0
       ? { recommendedElementSize: raw.recommendedElementSize }

@@ -102,3 +102,59 @@ export function writeSection(variables: Record<string, JsonValue>, values: Recor
     if (key === "CROSS_AREA" || key in variables) variables[key] = value;
   }
 }
+
+export interface SectionProfile {
+  /** Closed outer contour in local (y, z) section coordinates. */
+  outer: Array<[number, number]>;
+  /** Closed inner cutout contour for hollow sections (pipe, box). */
+  inner?: Array<[number, number]>;
+}
+
+/** 2D cross-section polygon in local (y, z) axes for rendering a beam at its true shape. */
+export function sectionProfilePolygon(
+  values: Record<string, JsonValue>,
+  segments = 24
+): SectionProfile | undefined {
+  const shape = values[SECTION_SHAPE] ?? "custom";
+  if (shape === "custom") return undefined;
+  const num = (id: (typeof DIMENSIONS)[number]): number => {
+    const v = values[id] ?? SECTION_FIELDS.find((f) => f.id === id)!.default;
+    return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+  };
+  const ring = (rx: number, ry: number): Array<[number, number]> => {
+    const pts: Array<[number, number]> = [];
+    for (let i = 0; i < segments; i++) {
+      const a = (2 * Math.PI * i) / segments;
+      pts.push([rx * Math.cos(a), ry * Math.sin(a)]);
+    }
+    return pts;
+  };
+  const rect = (b: number, h: number): Array<[number, number]> => [
+    [-b / 2, -h / 2],
+    [b / 2, -h / 2],
+    [b / 2, h / 2],
+    [-b / 2, h / 2],
+  ];
+  if (shape === "circle") {
+    const r = num("sectionDiameter") / 2;
+    return r > 0 ? { outer: ring(r, r) } : undefined;
+  }
+  if (shape === "pipe") {
+    const r = num("sectionDiameter") / 2;
+    const t = num("sectionWall");
+    const ri = r - t;
+    return r > 0 && ri > 0 ? { outer: ring(r, r), inner: ring(ri, ri) } : undefined;
+  }
+  const b = num("sectionWidth");
+  const h = num("sectionHeight");
+  if (!(b > 0 && h > 0)) return undefined;
+  if (shape === "rectangle") return { outer: rect(b, h) };
+  if (shape === "ellipse") return { outer: ring(b / 2, h / 2) };
+  if (shape === "box") {
+    const t = num("sectionWall");
+    const bi = b - 2 * t;
+    const hi = h - 2 * t;
+    return bi > 0 && hi > 0 ? { outer: rect(b, h), inner: rect(bi, hi) } : undefined;
+  }
+  return undefined;
+}
