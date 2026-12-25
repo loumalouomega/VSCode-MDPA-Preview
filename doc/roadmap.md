@@ -67,7 +67,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 120 | 2 | Linear buckling analysis | M | Ready |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
 | 129 | 2 | Beam sections from dimensions | S | Ready |
@@ -200,19 +199,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Refuse a node that already takes part in a rigid, cyclic or contact link, because two ties on one node conflict.
 
 **Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
-
-### 125. Import FreeCAD material cards with source and licence — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** extend `material_preset_import`; no new tool.
-
-**Why:** The material catalogue has the rows shipped here plus workspace library files, and refuses a row without a source. FreeCAD carries 213 `.FCMat` files, many with units, author and licence, though some hold only colours or hatch patterns.
-
-**What remains:**
-
-- Read a user-selected `.FCMat` card: convert its units, resolve `Inherits` from neighbouring cards, and map density, elastic, thermal and fluid values to the existing preset fields.
-- Carry `Author`, `License` and the source reference into the preset. Copy no values into this repository.
-
-**Done when:** `CalculiX-Steel` imports as 210 GPa, 0.3 and 7,900 kg/m³ with its author and CC-BY-3.0 licence. A card with no source keeps today's refusal unless the user supplies one; unknown units, missing parents and unmapped models are each named.
 
 ### 126. Reinforcement demand and Mohr-Coulomb fields — M
 

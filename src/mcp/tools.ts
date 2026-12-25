@@ -5182,6 +5182,8 @@ export async function materialPresetList(args: {
 export async function materialPresetImport(args: {
   path: string;
   workspaceDirs?: string[];
+  /** Where the values come from, for a FreeCAD card that names none. */
+  source?: string;
 }): Promise<object> {
   const dirs = args.workspaceDirs ?? [];
   if (dirs.length === 0) {
@@ -5191,7 +5193,7 @@ export async function materialPresetImport(args: {
         `installing it with material_preset_list(outputPath).`
     );
   }
-  const imported = importPresetFile(args.path, dirs, DEFAULT_MATERIAL_LIBRARY_PATHS);
+  const imported = importPresetFile(args.path, dirs, DEFAULT_MATERIAL_LIBRARY_PATHS, args.source);
   const library = loadMaterialLibrary(dirs);
   return {
     written: imported.written,

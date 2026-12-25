@@ -1671,10 +1671,11 @@ export function registerAllTools(server: McpServer): void {
     "material_preset_import",
     {
       description:
-        "Install a JSON preset file into the material library of the first listed workspace folder (.kratos/materials/<id>.json), where the extension's Materials form and material_preset_list pick it up. Validates every entry first: a row without a source, a non-numeric value or a malformed document is refused and nothing is written. Refuses to overwrite a different file with the same id.",
+        "Install a JSON preset file, or a FreeCAD .FCMat material card (units converted, inherited parent cards read from around it, author and licence kept), into the material library of the first listed workspace folder (.kratos/materials/<id>.json), where the extension's Materials form and material_preset_list pick it up. Validates every entry first: a row without a source, a non-numeric value or a malformed document is refused and nothing is written. Refuses to overwrite a different file with the same id.",
       inputSchema: {
-        path: z.string().describe("Path to a JSON preset file (one object, or {version, presets:[…]})"),
+        path: z.string().describe("Path to a JSON preset file (one object, or {version, presets:[…]}) or a .FCMat card"),
         workspaceDirs: WORKSPACE_DIRS,
+        source: z.string().optional().describe("Where the values come from, for a .FCMat card that names no source"),
       },
     },
     run(materialPresetImport)

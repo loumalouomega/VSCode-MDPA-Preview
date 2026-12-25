@@ -11,6 +11,7 @@
  * `materialCatalog.ts`, which is.
  */
 
+import { FreeCadCard, parseFreeCadCard, presetFromCard } from "./freecadCard";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -92,6 +93,37 @@ export function existingLibraryDirs(roots: string[], extraPaths: string[]): stri
   return dirs;
 }
 
+/** A `.FCMat` card, with the parents it inherits looked for around it. */
+function readFreeCadCard(file: string, cardSource?: string): { presets: MaterialPreset[]; warnings: string[] } {
+  let neighbours: FreeCadCard[] | undefined;
+  const scan = (dir: string, depth: number, found: FreeCadCard[]): FreeCadCard[] => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (found.length >= 500) break;
+      const child = path.join(dir, entry.name);
+      if (entry.isDirectory() && depth > 0) scan(child, depth - 1, found);
+      else if (entry.isFile() && /\.fcmat$/i.test(entry.name)) found.push(parseFreeCadCard(fs.readFileSync(child, "utf8")));
+    }
+    return found;
+  };
+  // FreeCAD keeps parents anywhere under its "Materials" folder; elsewhere
+  // only the card's own folder and the one above it are read.
+  const around = (): FreeCadCard[] => {
+    let dir = path.dirname(file);
+    for (let up = 0; up < 6 && path.dirname(dir) !== dir; up++, dir = path.dirname(dir)) {
+      if (path.basename(dir) === "Materials") return scan(dir, 6, []);
+    }
+    return [...scan(path.dirname(file), 0, []), ...scan(path.dirname(path.dirname(file)), 1, [])];
+  };
+  const lookup = (parent: { name: string; uuid?: string }) => {
+    neighbours ??= around();
+    return (
+      neighbours.find((c) => parent.uuid && c.general.UUID === parent.uuid) ?? neighbours.find((c) => c.general.Name === parent.name)
+    );
+  };
+  const read = presetFromCard(parseFreeCadCard(fs.readFileSync(file, "utf8")), path.basename(file), lookup, cardSource);
+  return { presets: [read.preset], warnings: read.warnings };
+}
+
 /**
  * Copies an external preset file into the first library directory, validating
  * it on the way in. Refuses to overwrite a different file unless told to,
@@ -101,10 +133,10 @@ export function existingLibraryDirs(roots: string[], extraPaths: string[]): stri
 export function importPresetFile(
   source: string,
   roots: string[],
-  extraPaths: string[]
+  extraPaths: string[],
+  cardSource?: string
 ): { written: string; presets: MaterialPreset[]; warnings: string[] } {
-  const text = fs.readFileSync(source, "utf8");
-  const read = parsePresetFile(text, source);
+  const read = /\.fcmat$/i.test(source) ? readFreeCadCard(source, cardSource) : parsePresetFile(fs.readFileSync(source, "utf8"), source);
   if (read.presets.length === 0) {
     throw new Error(`No usable preset in ${source}. ${read.warnings.join(" ")}`.trim());
   }
