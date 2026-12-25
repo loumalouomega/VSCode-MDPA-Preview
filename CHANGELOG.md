@@ -6,8 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A broken stylesheet rule lost the layout of the load direction buttons and the dimming of a switched-off assignment.
+- Load combinations added von Mises, principal and Tresca values as if they were linear. Von Mises now comes from the combined stress tensor, and the others are left out and named.
+- A combined stress tensor showed the invariants of the open file's own stress, and **Clear** removed fields that the combination had replaced.
+
 ### Added
 
+- **Show two cuts side by side** when choosing a topology threshold, with one camera for both.
+- **Factor sliders** in the load combination panel repaint the view while you drag.
 - Structural **Bearing load**, **Gear load** and **Belt load** on a cylindrical face, with the cylinder fitted from the face.
 - `case_status` reports `loadShare`, the share of the load the last good step of a load-stepped run carried.
 - Structural **Remote force and moment**: a force and moment at a point, applied to a face as a linearly varying load with the same resultant.

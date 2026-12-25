@@ -7,6 +7,7 @@
  * results that share the exact same mesh geometry (verified by hash).
  */
 
+import { invariantOf, isSymmetricTensorField, tensorFromTuple, defaultTensorLayout } from "./tensorInvariants";
 import { FieldBlockKind, FieldData, MdpaModel } from "./types";
 
 export interface CombinationTerm {
@@ -61,6 +62,8 @@ export interface CombineResult {
   linearityWarnings: string[];
   gaps: number;
   summary: string;
+  /** Each term's own values of the summed fields, kept for the panel's factor sliders. */
+  termFields?: FieldData[][];
 }
 
 export interface EnvelopeResult {
@@ -241,6 +244,96 @@ function selectCommonFields(
   return out;
 }
 
+/** Quantities that are not linear in the load, so adding them up gives a wrong value. */
+export function isDerivedStressQuantity(variable: string): boolean {
+  return /von_?mises|tresca|principal|max_?shear/i.test(variable);
+}
+
+/**
+ * Replaces summed von Mises values with ones worked out from the summed stress
+ * tensor. A derived quantity with no tensor to work from is dropped.
+ */
+export function rederiveStressQuantities(fields: readonly FieldData[]): { fields: FieldData[]; dropped: string[] } {
+  const out: FieldData[] = [];
+  const dropped: string[] = [];
+  const tensors = fields.filter(
+    (f) => /stress/i.test(f.variable) && !isDerivedStressQuantity(f.variable) && (f.components === 6 || f.components === 9) && isSymmetricTensorField(f)
+  );
+  for (const f of fields) {
+    if (!isDerivedStressQuantity(f.variable)) {
+      out.push(f);
+      continue;
+    }
+    const sameEntities = tensors.filter((t) => t.kind === f.kind);
+    const tensor = sameEntities.find((t) => /cauchy/i.test(t.variable)) ?? sameEntities[0];
+    const index = tensor && buildIdIndexMap(tensor.ids);
+    if (!index || f.components !== 1 || !/von_?mises/i.test(f.variable) || /strain/i.test(f.variable) || !f.ids.every((id) => index.has(id))) {
+      dropped.push(f.variable);
+      continue;
+    }
+    const layout = defaultTensorLayout(tensor.components)!;
+    const values = new Float64Array(f.ids.length);
+    for (let i = 0; i < f.ids.length; i++) {
+      const at = index.get(f.ids[i])! * tensor.components;
+      const t = tensorFromTuple(tensor.values.subarray(at, at + tensor.components), layout);
+      values[i] = t ? invariantOf(t, "vonMises") : Number.NaN;
+    }
+    out.push({ ...f, values });
+  }
+  return { fields: out, dropped };
+}
+
+function withDerivedStress(result: CombineResult): CombineResult {
+  const { fields, dropped } = rederiveStressQuantities(result.fields);
+  const summary = result.summary.replace(/\(\d+ field\(s\)\)$/, `(${fields.length} field(s))`);
+  return {
+    ...result,
+    fields,
+    summary: dropped.length ? `${summary}. Left out, because adding them gives wrong values: ${dropped.join(", ")}` : summary,
+  };
+}
+
+/**
+ * Prepares a combination for repeated evaluation with changing factors: the
+ * term arrays are lined up once, then each call is a plain weighted sum.
+ */
+export function prepareLiveCombine(
+  combined: readonly FieldData[],
+  termFields: readonly (readonly FieldData[])[]
+): (factors: readonly number[]) => FieldData[] {
+  const prepared = combined.map((field) => {
+    if (isDerivedStressQuantity(field.variable)) return { field, terms: undefined };
+    const terms = termFields.map((fields) => {
+      const source = fields.find((s) => s.kind === field.kind && s.variable === field.variable && s.components === field.components);
+      const aligned = new Float64Array(field.ids.length * field.components).fill(Number.NaN);
+      if (!source) return aligned;
+      const index = buildIdIndexMap(source.ids);
+      for (let i = 0; i < field.ids.length; i++) {
+        const at = index.get(field.ids[i]);
+        if (at === undefined) continue;
+        for (let c = 0; c < field.components; c++) {
+          const v = source.values[at * field.components + c];
+          if (Number.isFinite(v)) aligned[i * field.components + c] = v;
+        }
+      }
+      return aligned;
+    });
+    return { field, terms };
+  });
+  return (factors) =>
+    rederiveStressQuantities(
+      prepared.map(({ field, terms }) => {
+        if (!terms) return field;
+        const values = new Float64Array(field.values.length);
+        terms.forEach((term, t) => {
+          const factor = factors[t] ?? 0;
+          for (let k = 0; k < values.length; k++) values[k] += factor * term[k];
+        });
+        return { ...field, values };
+      })
+    ).fields;
+}
+
 /**
  * Evaluates a linear combination `sum(factor_i * field_i)` across loaded cases
  * sharing the exact same mesh.
@@ -296,7 +389,7 @@ export function combineLoadCases(
   const termDesc = loadedTerms.map((t) => `${t.term.factor}×${t.caseData.label}`).join(" + ");
   const summary = `${def.name}: ${termDesc} (${fields.length} field(s))`;
 
-  return {
+  return withDerivedStress({
     name: def.name,
     fields,
     baseHash,
@@ -304,7 +397,7 @@ export function combineLoadCases(
     linearityWarnings,
     gaps: totalGaps,
     summary,
-  };
+  });
 }
 
 export function combineLoadCasesTs(
@@ -384,7 +477,7 @@ export function combineLoadCasesTs(
   const termDesc = loadedTerms.map((t) => `${t.term.factor}×${t.caseData.label}`).join(" + ");
   const summary = `${def.name}: ${termDesc} (${fields.length} field(s))`;
 
-  return {
+  return withDerivedStress({
     name: def.name,
     fields,
     baseHash,
@@ -392,7 +485,7 @@ export function combineLoadCasesTs(
     linearityWarnings,
     gaps: totalGaps,
     summary,
-  };
+  });
 }
 
 /**

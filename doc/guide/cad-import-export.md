@@ -53,6 +53,8 @@ An optimization run's final geometry goes through the same STEP pipeline: the Kr
 
 Before asking for a threshold, **Export** cuts the densities at 30, 50 and 70 % of full material and lists for each the volume kept, the number of loose pieces and how much of every support and loaded face of the case is left. A cut that leaves pieces or removes part of a support or load says so; **Other value…** takes any field value. Strength is not checked: solve the cut shape before using it. Over MCP, pass `thresholds` (fractions of full material) to get the table without writing a file.
 
+**Show two cuts side by side…** in the same list writes the outer surface of two of those cuts to `threshold_compare/` in the case folder and opens them in one preview, turning together with one camera. To export one, run **Export CAD** again and choose its cut.
+
 MCP: `{ "tool": "case_optimization_cad", "args": { "meshPath": "case.mdpa", "mode": "topology", "densityField": "DENSITY", "threshold": 3925 } }` — same core, `outputPath` defaulting to `<case>_optimized.step`, `fitCad` as in `mesh_convert`, `excludeNewest` dropping a possibly half-written newest frame.
 
 ## IGA: refining and sampling NURBS

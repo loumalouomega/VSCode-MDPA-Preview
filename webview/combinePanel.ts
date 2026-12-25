@@ -29,8 +29,10 @@ export interface CombinePanelState {
   isError?: boolean;
   linearityWarnings: string[];
   hasOverlay: boolean;
-  /** Optional [min, max] range for the live factor sliders (default [-2, 2]). */
-  sliderRange?: [number, number];
+  /** Factor sliders move the colours: the term results are in memory and unchanged. */
+  live?: boolean;
+  sliderMin: number;
+  sliderMax: number;
 }
 
 export interface CombinePanelHandlers {
@@ -43,8 +45,9 @@ export interface CombinePanelHandlers {
   onEvaluate(): void;
   onClear(): void;
   onChanged(): void;
-  onSliderRangeChange?(range: [number, number]): void;
-  onFactorSlide?(): void;
+  onSlideStart(): void;
+  onSlide(): void;
+  onSlideEnd(): void;
 }
 
 export function renderCombinePanel(
@@ -165,43 +168,6 @@ export function renderCombinePanel(
     });
     row(t("Name"), nameInp);
 
-    const [sMin, sMax] = state.sliderRange ?? [-2, 2];
-    const rangeBar = document.createElement("div");
-    rangeBar.className = "series-toolbar";
-    const rangeLbl = document.createElement("span");
-    rangeLbl.className = "field-label";
-    rangeLbl.textContent = t("Slider range");
-    rangeBar.appendChild(rangeLbl);
-    const minInp = document.createElement("input");
-    minInp.type = "number";
-    minInp.step = "any";
-    minInp.className = "field-select";
-    minInp.style.width = "56px";
-    minInp.style.flex = "0 0 56px";
-    minInp.value = String(sMin);
-    minInp.title = t("Slider minimum");
-    const maxInp = document.createElement("input");
-    maxInp.type = "number";
-    maxInp.step = "any";
-    maxInp.className = "field-select";
-    maxInp.style.width = "56px";
-    maxInp.style.flex = "0 0 56px";
-    maxInp.value = String(sMax);
-    maxInp.title = t("Slider maximum");
-    const updateRange = () => {
-      const a = Number(minInp.value);
-      const b = Number(maxInp.value);
-      if (Number.isFinite(a) && Number.isFinite(b) && a < b) {
-        handlers.onSliderRangeChange?.([a, b]);
-        renderCombinePanel(container, { ...state, sliderRange: [a, b] }, handlers);
-      }
-    };
-    minInp.addEventListener("change", updateRange);
-    maxInp.addEventListener("change", updateRange);
-    rangeBar.appendChild(minInp);
-    rangeBar.appendChild(maxInp);
-    container.appendChild(rangeBar);
-
     def.terms.forEach((term: CombinationTerm, rIdx: number) => {
       const termRow = document.createElement("div");
       termRow.className = "series-toolbar";
@@ -232,33 +198,30 @@ export function renderCombinePanel(
       factorInp.style.flex = "0 0 64px";
       factorInp.value = String(term.factor);
       factorInp.title = t("Scale factor");
-
       const slider = document.createElement("input");
       slider.type = "range";
-      slider.className = "combine-factor-slider";
-      slider.min = String(sMin);
-      slider.max = String(sMax);
-      slider.step = String(Math.max(0.01, (sMax - sMin) / 200));
-      slider.value = String(Math.min(sMax, Math.max(sMin, term.factor)));
-      slider.style.flex = "1 1 80px";
-      slider.title = t("Drag to adjust scale factor");
-      slider.setAttribute("aria-label", `${t("Scale factor")} ${rIdx + 1}`);
+      slider.className = "combine-slider";
+      slider.min = String(state.sliderMin);
+      slider.max = String(state.sliderMax);
+      slider.step = String((state.sliderMax - state.sliderMin) / 200);
+      slider.value = String(term.factor);
+      slider.disabled = !state.live;
+      slider.title = state.live ? t("Drag to change the factor") : t("Press Evaluate to use the slider");
+      slider.setAttribute("aria-label", t("Factor of result {n}", { n: rIdx + 1 }));
       slider.addEventListener("input", () => {
-        const n = Number(slider.value);
-        if (Number.isFinite(n)) {
-          term.factor = n;
-          factorInp.value = String(Number(n.toPrecision(4)));
-          handlers.onChanged();
-          handlers.onFactorSlide?.();
-        }
+        handlers.onSlideStart();
+        term.factor = Math.round(Number(slider.value) * 1000) / 1000;
+        factorInp.value = String(term.factor);
+        handlers.onSlide();
       });
-
+      slider.addEventListener("change", () => handlers.onSlideEnd());
       factorInp.addEventListener("input", () => {
         const n = Number(factorInp.value);
         if (Number.isFinite(n)) {
           term.factor = n;
-          slider.value = String(Math.min(sMax, Math.max(sMin, n)));
+          slider.value = String(n);
           handlers.onChanged();
+          handlers.onSlide();
         }
       });
       termRow.appendChild(factorInp);
@@ -275,12 +238,33 @@ export function renderCombinePanel(
       });
       termRow.appendChild(rmBtn);
       container.appendChild(termRow);
-
-      const sliderRow = document.createElement("div");
-      sliderRow.className = "series-toolbar";
-      sliderRow.appendChild(slider);
-      container.appendChild(sliderRow);
+      container.appendChild(slider);
     });
+
+    const rangeBar = document.createElement("div");
+    rangeBar.className = "series-toolbar";
+    const rangeLabel = document.createElement("label");
+    rangeLabel.className = "field-label";
+    rangeLabel.textContent = t("Slider range");
+    rangeBar.appendChild(rangeLabel);
+    for (const [key, name] of [["sliderMin", t("Lowest factor")], ["sliderMax", t("Highest factor")]] as const) {
+      const inp = document.createElement("input");
+      inp.type = "number";
+      inp.step = "any";
+      inp.className = "field-select";
+      inp.value = String(state[key]);
+      inp.setAttribute("aria-label", name);
+      inp.title = name;
+      inp.addEventListener("change", () => {
+        const n = Number(inp.value);
+        const min = key === "sliderMin" ? n : state.sliderMin;
+        const max = key === "sliderMax" ? n : state.sliderMax;
+        if (Number.isFinite(n) && min < max) state[key] = n;
+        renderCombinePanel(container, state, handlers);
+      });
+      rangeBar.appendChild(inp);
+    }
+    container.appendChild(rangeBar);
 
     const addTerm = document.createElement("button");
     addTerm.type = "button";

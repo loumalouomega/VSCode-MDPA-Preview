@@ -11,7 +11,7 @@ import test from "node:test";
 import { parseMeshFile } from "../parser/meshFileParser";
 import { writeMeshFile } from "../parser/writers/meshWriter";
 import { fullDensityOf } from "../problemtype/optimization/cadExport";
-import { compareThresholds, cutShape, thresholdSummary } from "../problemtype/optimization/thresholdCompare";
+import { compareThresholds, cutShape, thresholdSummary, writeCutsSideBySide } from "../problemtype/optimization/thresholdCompare";
 
 /** A 7 x 1 x 1 bar of hexahedra, held on its x = 0 face and loaded on x = 7. */
 function barMdpa(densities?: number[]): string {
@@ -65,6 +65,18 @@ test("a bridge of 0.4 is one piece at 30% and two at 50%", async () => {
   // Averaged to the nodes the density runs 1, 1, 0.7, 0.4, 0.4, 0.7, 1, 1 along x,
   // so 0.5 is crossed at x = 8/3 and 13/3.
   assert.ok(Math.abs(result.rows[1].volume - 16 / 3) < 0.01 * (16 / 3), String(result.rows[1].volume));
+});
+
+test("two cuts are written with a sidecar that opens them side by side", async () => {
+  const dir = await bar([1, 1, 0.4, 0.4, 0.4, 1, 1]);
+  const { first, second } = await writeCutsSideBySide(dir, { densityField: "DENSITY", thresholds: [0.3, 0.5] });
+  const whole = await parseMeshFile(first);
+  const split = await parseMeshFile(second);
+  assert.ok(whole.blocks.every((b) => b.stride <= 4) && whole.nodeCount > 0 && split.nodeCount > 0);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "threshold_compare", "cut_30.kratosview.json"), "utf8"));
+  assert.equal(saved.view.paneLayout, "1x2");
+  assert.equal(saved.view.sharedCamera, true);
+  assert.equal(saved.view.panes[1].comparePeer, "cut_50.vtk");
 });
 
 test("a cut that removes a loaded face says so", async () => {

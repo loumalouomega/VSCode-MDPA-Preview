@@ -6,6 +6,12 @@ Linear structural analyses are solved per load case and judged in combination. *
 
 A linear combination evaluates $\sum_i f_i \cdot \phi_i$ across matching Nodal, Elemental, and Conditional fields from multiple result files (or specific timeline frames). Gaps (`NaN` or missing entities) are propagated rather than treated as zero.
 
+Von Mises stress is not linear in the load, so it is worked out again from the combined stress tensor (six or nine components). A von Mises field with no such tensor, and principal or Tresca fields, are left out and named in the summary.
+
+### Factor sliders
+
+After **Evaluate**, each term has a slider. Dragging it recombines the results already in memory and repaints the view; the colour range is held until you let go. **Slider range** sets the lowest and highest factor. The chosen factors are saved with the combination. A changed file or frame needs **Evaluate** again.
+
 ## Envelopes
 
 An envelope evaluates the per-entity extreme (`max`, `min`, or `absMax`) across a list of result files, frames, or named combinations. Alongside each envelope field, a `<FIELD>_GOVERNING` scalar field records the 1-based index of the governing source at every entity.
