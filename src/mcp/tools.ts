@@ -5,7 +5,8 @@ import { describeExponents } from "../parser/fieldDimensions";
 import { checkFormulaUnits, unitSentence } from "../parser/fieldCalcUnits";
 import { openFoamCaseDir } from "../parser/openfoamCase";
 import { listOpenFoamClouds } from "../parser/openfoamCloud";
-import { preparedRestart } from "../problemtype/preparation";
+import { preparedRestart, preparedValues } from "../problemtype/preparation";
+import { loadShareReached } from "../problemtype/loadSteps";
 import { checkRestart, resolveStateRestart, restartIdentity } from "../problemtype/restartFile";
 import { computePartMeasures } from "../parser/partMeasuresHost";
 import { measureName, PartMeasures } from "../parser/partMeasures";
@@ -6152,11 +6153,14 @@ export async function caseStatus(args: { meshPath?: string; requestId?: string; 
   const optimization = briefOptimization(path.dirname(abs), status);
   const rom = briefRom(path.dirname(abs));
   const restartedFrom = preparedRestart(path.dirname(abs));
+  const values = preparedValues(path.dirname(abs));
+  const loadShare = values && convergenceRead.parsed ? loadShareReached(values, convergenceRead.parsed.steps) : undefined;
   return {
     meshPath: abs,
     status,
     ...(restartedFrom ? { restartedFrom } : {}),
     ...(convergence ? { convergence } : {}),
+    ...(loadShare !== undefined ? { loadShare } : {}),
     ...(optimization ? { optimization } : {}),
     ...(rom ? { rom } : {}),
     ...(sidecar.resultExport ? { resultExport: sidecar.resultExport } : {}),

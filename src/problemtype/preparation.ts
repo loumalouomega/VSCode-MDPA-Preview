@@ -181,6 +181,15 @@ export function preparedPythonModules(directory: string): string[] | undefined {
 }
 
 /** The restart a prepared case started from, from its preparation record; undefined when none. */
+/** The case values the files in `directory` were generated from, when recorded. */
+export function preparedValues(directory: string): Record<string, import("./types").JsonValue> | undefined {
+  try {
+    return parsePreparationReport(fs.readFileSync(path.join(directory, PREPARATION_FILE), "utf8")).settings.values;
+  } catch {
+    return undefined;
+  }
+}
+
 export function preparedRestart(directory: string): PreparationRestart | undefined {
   try {
     return parsePreparationReport(fs.readFileSync(path.join(directory, PREPARATION_FILE), "utf8")).restart;

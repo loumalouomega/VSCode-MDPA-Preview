@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `case_status` reports `loadShare`, the share of the load the last good step of a load-stepped run carried.
 - Structural **Remote force and moment**: a force and moment at a point, applied to a face as a linearly varying load with the same resultant.
 - `mesh_free_motions` lists the motions that a model's supports still allow, per connected body, and can write each one as a field to animate.
 - **Over the whole run** on the line probe: a map of distance against time, coloured by the value. `mesh_probe` tables of a series that records times now carry a `time` column.

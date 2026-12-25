@@ -567,7 +567,7 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 **What remains:**
 
 - Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
-- Show the share of the load on each result step, and keep the last good step with its share when a run stops early.
+- `case_status` now reports the share reached (`loadShare`). Still to do: show the share on each result step in the viewer and the Runs panel.
 
 **Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
