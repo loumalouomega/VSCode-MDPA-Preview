@@ -66,7 +66,7 @@ export function initAnalysisTools(post: Post, goTo: (nodeId: number) => void): v
   const critical=text('Field for critical points');
   button('Find minima, maxima and saddles',()=>requestAnalysis({kind:'criticalPoints',variable:critical.value.trim()}));
   const apart=text('Hot spots closer than (model units)','0'), dip=text('Hot spots dip at least (share of range)','0.05');
-  button('Rank hot spots (comparison mesh path: a finer mesh)',()=>requestAnalysis({kind:'hotSpots',variable:critical.value.trim(),distance:Number(apart.value),drop:Number(dip.value),path:other.value.trim()||undefined}));
+  button('Rank hot spots (finer meshes: path;path)',()=>requestAnalysis({kind:'hotSpots',variable:critical.value.trim(),distance:Number(apart.value),drop:Number(dip.value),path:other.value.trim()||undefined}));
   const spots=document.createElement('div');spots.id='hot-spot-list';host.append(spots);
   const angle=text('Feature angle (degrees)','30');
   const categories = ['feature','boundary','nonManifold','inconsistent'].map(name => {const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.checked=true;label.append(input,name);host.append(label);return {name,input};});
@@ -103,7 +103,9 @@ function showHotSpots(list: HTMLElement, message: unknown, goTo: (nodeId: number
     const row = document.createElement('button');
     row.className = 'panel-btn';
     row.style.display = 'block';
-    const change = spot.change === undefined ? '' : ` · ${spot.change >= 0 ? '+' : ''}${(100 * spot.change).toFixed(1)}% on the finer mesh`;
+    const several = (spot.refined?.length ?? 0) > 1;
+    const series = several ? ` · then ${spot.refined!.map(v => v === null ? 'not found' : Number(v.toPrecision(4))).join(', ')}` : '';
+    const change = series + (spot.change === undefined ? '' : ` · ${spot.change >= 0 ? '+' : ''}${(100 * spot.change).toFixed(1)}% on the ${several ? 'finest' : 'finer'} mesh`);
     row.textContent = `${spot.rank}. ${Number(spot.value.toPrecision(4))} at node ${spot.nodeId}${spot.subModelParts.length ? ` (${spot.subModelParts.join(', ')})` : ''}${change}${spot.stillGrowing ? ' · still growing with refinement: possibly a sharp corner' : ''}`;
     row.onclick = () => goTo(spot.nodeId);
     list.append(row);

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Rank hot spots** in the panel accepts several finer meshes, as the MCP tool does.
+
 ### Fixed
 
 - Saving a refined OpenFOAM case in place added a `0/REFINE_LEVEL` file the case did not have.

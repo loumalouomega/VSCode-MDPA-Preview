@@ -313,7 +313,7 @@ Leave **fields** empty to transfer everything the source carries. **On clash** d
 
 #### Hot spots
 
-**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. Give a finer mesh of the same solved case in **Comparison mesh path** to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark.
+**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. Give one or more finer meshes of the same solved case in **Comparison mesh path** (coarsest first, separated by `;`) to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark.
 
 #### Variables
 
