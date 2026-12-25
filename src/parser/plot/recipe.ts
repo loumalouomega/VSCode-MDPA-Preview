@@ -88,6 +88,7 @@ export function validatePlotRecipe(value: unknown): PlotRecipe {
       } else {
         requireValue(Array.isArray(s.points) && s.points.length >= 2 && s.points.length <= 1000 && s.points.every((p: any) => Array.isArray(p) && p.length === 3 && p.every(number)) && text(s.variable), "Probe needs finite XYZ endpoints and a Nodal field.");
         requireValue(s.samples === undefined || (Number.isInteger(s.samples) && s.samples >= 2 && s.samples <= 100000), "Probe samples must be 2–100000.");
+        requireValue(s.scope === undefined || (s.scope === "history" && !s.followTimeline && s.timeStep === undefined && !s.run), "A probe over the whole run takes no frame, timeline following or run binding.");
       }
     }
   }

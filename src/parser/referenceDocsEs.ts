@@ -333,6 +333,7 @@ const TOOL_DESC_ES: Record<string, string> = {
   mesh_capabilities: "Inventario de capacidades de la build WASM de meshio++ instalada, el enrutamiento de la extensión (incluida `exportFidelity`), sin argumentos.",
   mesh_frequency_response: "Lee de vuelta un barrido de respuesta en frecuencia: pico de desplazamiento/aceleración (y amplitud de von Mises con una disposición suministrada) contra frecuencia.",
   mesh_check_tetrahedra: "Cuenta tetraedros invertidos, degenerados y solapados de las celdas Tetrahedra3D. Solo conteos; solo lectura.",
+  mesh_free_motions: "Cómo puede moverse todavía una pieza suelta: los movimientos de sólido rígido (deslizamientos, giros) que los apoyos dados permiten en cada cuerpo conexo, y opcionalmente una malla con un campo de desplazamiento por movimiento para animarlo. No resuelve nada.",
   mesh_contact_pairs: "Emparejamiento nodo-slave a faceta-master para una definición de contacto, con hueco, punto más cercano y normal del master por par.",
   mesh_measure: "Metrología sobre una exploración o malla: construye elementos ajustados (planos, esferas, cilindros, líneas…) y evalúa dimensiones y tolerancias GD&T contra límites desde una especificación JSON.",
   mesh_symmetry_plane: "El plano sobre el que una malla o exploración es más casi simétrica: origen, normal unitaria, RMS de los puntos reflejados y cuota dentro de tolerancia.",

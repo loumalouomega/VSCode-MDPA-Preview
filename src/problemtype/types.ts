@@ -892,6 +892,8 @@ export interface GenContext {
    * when an assignment asks for a total force (roadmap item 42).
    */
   partMeasures?: Record<string, import("../parser/partMeasures").Measure | null>;
+  /** Condition centres and areas of the faces that carry a remote load. */
+  remoteFaces?: Record<string, import("./remoteLoad").FaceQuadrature>;
   /** Mixed-variable LinearMasterSlaveConstraint rows to recreate at runtime (Kratos MDPA reader quirk). */
   constraintRepair?: import("./constraintsDriver").ConstraintRepairBlock[];
 }

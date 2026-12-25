@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Structural **Bearing load**, **Gear load** and **Belt load** on a cylindrical face, with the cylinder fitted from the face.
+- `case_status` reports `loadShare`, the share of the load the last good step of a load-stepped run carried.
+- Structural **Remote force and moment**: a force and moment at a point, applied to a face as a linearly varying load with the same resultant.
+- `mesh_free_motions` lists the motions that a model's supports still allow, per connected body, and can write each one as a field to animate.
+- **Over the whole run** on the line probe: a map of distance against time, coloured by the value. `mesh_probe` tables of a series that records times now carry a `time` column.
+
 - **`@meshioplusplus/wasm` upgraded from 21.3.0 to 22.0.0.** Adds the new `vtpd` reader/writer key (FULL artifact: 101 readers / 99 writers; lean: 99 / 99) and the new repair & diagnose suite (`diagnose`, `repairLadder`, `splitNonManifold`, `fillHoles`, `fixCellOrientation`, `stitch`, `removeDegenerateFaces`, `resolveSelfIntersections`, `wrap`). `recognizeHoles` and `intrinsicDelaunay` are recorded under `operations.unavailable` until they have a viewer/model slot.
 - **New `repairLadder` and `repairStep` operations** (`src/parser/repairLadder.ts`), adopting meshio++ 22.0.0's `repair:created` cell marker so new fill faces merge into the source block and join `Repair_Fill`, plus read-only `diagnose` via `meshAnalysis` (`kind: "diagnose"`).
 - **Prominent Repair mesh UI:** added a **Repair** button directly on the main viewport toolbar beside **Quality**, a top-level **Repair** group at the start of the Mesh ribbon tab, a pinned **Repair mesh…** launcher at the top of the **Mesh Modification** sidebar section, and a floating **Repair mesh** panel (`webview/repairPanel.ts`) with verdict banner, defect counts, one-click repair ladder, fallback selector (`none` / `local` / `full`), Undo button, and collapsible **Advanced steps** fold.
