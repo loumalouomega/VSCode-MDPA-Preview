@@ -258,7 +258,7 @@ const OPERATIONS: CommandSpec[] = [
   op("fieldHessian", "Hessian of a scalar nodal field", `variable:field! method(${GM}) output`, "fieldHessian variable=T"),
   op("estimateError", "Zienkiewicz-Zhu error indicator of a nodal field (or structural stressError preset)", "variable:field! preset(zz|stressError) marking(none|absolute|fraction|dorfler) markingValue:number output materials:json planeStrain:bool cornerShareThreshold:number", "estimateError variable=T marking=fraction markingValue=0.3"),
   op("sdfDistance", "Signed distance to a surface (file, SubModelPart or the mesh skin)", "path part:part skin:bool sign(pseudonormal|winding|none) band:number output", "sdfDistance part=Wall"),
-  op("transferField", "Conservative field transfer from another mesh file", "path! arrays:list onConflict(error|overwrite|suffix) fill:number", "transferField path=other.vtu"),
+  op("transferField", "Conservative field transfer from another mesh file", "path! arrays:list onConflict(error|overwrite|suffix) fill:number preserve(range|total)", "transferField path=other.vtu"),
   op("compareField", "Difference field against another mesh file", `path! variable:field! kind(${LOC})! sourceVariable correspondence(id|spatial) output atol:number rtol:number`, "compareField path=other.vtu variable=T kind=Nodal"),
   // Smoothing, quality, surface repair
   op("smooth", "Taubin / Laplacian / ODT smoothing", "method(laplacian|taubin|odt) iterations:int lambda:number mu:number fixBoundary:bool preserveFeatures:bool featureAngle:number guardInversion:bool", "smooth method=taubin iterations=10"),

@@ -67,6 +67,8 @@ import { modelToMeshio, sanitizeVariable, meshioDataToNumbers } from "./meshioCo
 import { loadMeshio } from "./meshio";
 import { FieldData, MdpaDiagnostic, MdpaModel } from "./types";
 import { meshioCorrespondence, flattenMeshioData, entityIdsInBlockOrder, nodeIdsOf } from "./meshioAdapter";
+import { VtkCellType } from "./geometryMap";
+import { cornerCount, nodeIndexMap } from "./writers/writerCommon";
 
 /**
  * What to do when a transferred name already exists on the target — upstream's
@@ -85,6 +87,21 @@ export const TRANSFER_CONFLICTS: readonly TransferOnConflict[] = [
   "suffix",
 ];
 
+export type TransferPreserve = "range" | "total";
+
+export const TRANSFER_PRESERVES: readonly TransferPreserve[] = ["range", "total"];
+
+/**
+ * Hint only — never changes the mode by itself. Names commonly used for
+ * extensive/source quantities suggest `"total"` so the user can opt in.
+ */
+export function suggestTransferPreserve(name: string): TransferPreserve | undefined {
+  if (/(^|_)(source|mass|energy|power|heat|force|load|charge|flux|rate)(_|$)/i.test(name)) {
+    return "total";
+  }
+  return undefined;
+}
+
 export interface TransferFieldParams {
   /**
    * Which source arrays to transfer. Empty/omitted means every `point_data`
@@ -96,6 +113,14 @@ export interface TransferFieldParams {
   onConflict?: TransferOnConflict;
   /** Value for entities the source does not cover; omitted leaves them without one. */
   fill?: number;
+  /**
+   * What to preserve on partial overlap (roadmap item 139):
+   * - `"range"` (default): divide by the covered share so values stay in the source range
+   *   (temperature, pressure).
+   * - `"total"`: keep the overlap-weighted integral without dividing by covered share
+   *   (sources, mass).
+   */
+  preserve?: TransferPreserve;
 }
 
 export interface TransferFieldResult {
@@ -104,12 +129,16 @@ export interface TransferFieldResult {
   transferred: string[];
   /** Arrays whose tuple count no longer matched, and were dropped. */
   dropped: string[];
-  /** Per transferred field: what was covered, and the range on either side. */
+  /** Per transferred field: what was covered, and the range/total on either side. */
   report: TransferReport[];
 }
 
 export interface TransferReport {
   variable: string;
+  /** Mode used for this transfer. */
+  preserve: TransferPreserve;
+  /** Suggested mode when the name looks like a source/extensive quantity (hint only). */
+  suggestedPreserve?: TransferPreserve;
   /** Nodes or cells of this mesh with no source. */
   uncovered: number;
   total: number;
@@ -117,6 +146,9 @@ export interface TransferReport {
   sourceMax: number;
   min: number;
   max: number;
+  /** Sum of values before and after transfer (raw sum for nodal; unweighted sum for elemental). */
+  sourceTotal: number;
+  targetTotal: number;
 }
 
 /** Cells in one block, however the block stores them. */
@@ -136,6 +168,14 @@ function range(values: ArrayLike<number>): [number, number] {
     if (values[i] > max) max = values[i];
   }
   return [min, max];
+}
+
+function sumFinite(values: ArrayLike<number>): number {
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    if (Number.isFinite(values[i])) sum += values[i];
+  }
+  return sum;
 }
 
 export async function transferFieldModel(
@@ -211,7 +251,15 @@ export async function transferFieldModel(
   const dropped: string[] = [];
   const added: FieldData[] = [];
   const report: TransferReport[] = [];
-  // Divides the coverage out, then drops (or fills) what had no source.
+  const preserve: TransferPreserve = params.preserve === "total" ? "total" : "range";
+  // The kernel always returns cell_data averaged over the covered overlap
+  // (e.g. 86.29 on MEDCoupling's documented case). For `preserve: "total"`,
+  // multiply by the exact covered fraction of each target cell to recover the
+  // integral (75.5 on that case).
+  const exactCellShare =
+    preserve === "total" ? computeCellCoveredShares(model, source) : undefined;
+  const targetMeasures = preserve === "total" ? exactCellShare?.targetMeasures : undefined;
+  const sourceMeasures = preserve === "total" ? exactCellShare?.sourceMeasures : undefined;
   const covered = (
     name: string,
     kind: "Nodal" | "Elemental",
@@ -219,7 +267,8 @@ export async function transferFieldModel(
     ids: Int32Array,
     raw: Float64Array,
     share: ArrayLike<number>,
-    sourceValues: ArrayLike<number>
+    sourceValues: ArrayLike<number>,
+    overrideCellShare?: Float64Array
   ): FieldData => {
     const keep: number[] = [];
     const values: number[] = [];
@@ -231,11 +280,52 @@ export async function transferFieldModel(
         if (params.fill === undefined) continue;
       }
       keep.push(ids[i]);
-      for (let k = 0; k < components; k++) values.push(has ? raw[i * components + k] / share[i] : params.fill!);
+      for (let k = 0; k < components; k++) {
+        let v: number;
+        if (!has) {
+          v = params.fill!;
+        } else if (preserve === "total") {
+          v = overrideCellShare ? raw[i * components + k] * overrideCellShare[i] : raw[i * components + k];
+        } else {
+          v = raw[i * components + k] / share[i];
+        }
+        values.push(v);
+      }
     }
     const [sourceMin, sourceMax] = range(sourceValues);
     const [min, max] = range(values);
-    report.push({ variable: name, uncovered, total: ids.length, sourceMin, sourceMax, min, max });
+    const suggestedPreserve = suggestTransferPreserve(name);
+    let sourceTotal = sumFinite(sourceValues);
+    let targetTotal = sumFinite(values);
+    if (kind === "Elemental" && preserve === "total" && sourceMeasures && targetMeasures) {
+      sourceTotal = 0;
+      for (let i = 0; i < sourceMeasures.length; i++) {
+        const v = sourceValues[i * components];
+        if (Number.isFinite(v)) sourceTotal += v * sourceMeasures[i];
+      }
+      targetTotal = 0;
+      let vi = 0;
+      for (let i = 0; i < ids.length; i++) {
+        const has = share[i] > 1e-9;
+        if (!has && params.fill === undefined) continue;
+        const v = values[vi * components];
+        if (Number.isFinite(v)) targetTotal += v * targetMeasures[i];
+        vi++;
+      }
+    }
+    report.push({
+      variable: name,
+      preserve,
+      ...(suggestedPreserve ? { suggestedPreserve } : {}),
+      uncovered,
+      total: ids.length,
+      sourceMin,
+      sourceMax,
+      min,
+      max,
+      sourceTotal,
+      targetTotal,
+    });
     return { kind, variable: name, components, ids: Int32Array.from(keep), values: Float64Array.from(values) };
   };
   const names = wanted.length > 0 ? wanted : [...sourceNames];
@@ -265,7 +355,7 @@ export async function transferFieldModel(
       const components = out.cell_data_components?.[name] ?? 1;
       const flat = flattenMeshioData(cd);
       if (components >= 1 && flat.length === components * cellCount) {
-        const field = covered(name, "Elemental", components, entityIds, Float64Array.from(flat), cellShare, flattenMeshioData(sourceMesh.cell_data![name]));
+        const field = covered(name, "Elemental", components, entityIds, Float64Array.from(flat), cellShare, flattenMeshioData(sourceMesh.cell_data![name]), exactCellShare?.shares);
         added.push({ ...field, ...(dims ? { dimensions: dims } : {}) });
         transferred.push(name);
       } else {
@@ -298,4 +388,169 @@ export async function transferFieldModel(
     ...added,
   ];
   return { model: { ...model, fields }, transferred, dropped, report };
+}
+
+type Pt2 = [number, number];
+
+interface Box3 {
+  minX: number; minY: number; minZ: number;
+  maxX: number; maxY: number; maxZ: number;
+}
+
+function isPlanarZ(model: MdpaModel): boolean {
+  if (model.nodeCount === 0) return true;
+  const z0 = model.coords[2];
+  for (let i = 1; i < model.nodeCount; i++) {
+    if (Math.abs(model.coords[i * 3 + 2] - z0) > 1e-9) return false;
+  }
+  return true;
+}
+
+function triArea2D(a: Pt2, b: Pt2, c: Pt2): number {
+  return 0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+}
+
+function clipPolyAgainstEdge2D(poly: Pt2[], a: Pt2, b: Pt2): Pt2[] {
+  if (poly.length === 0) return [];
+  const ex = b[0] - a[0];
+  const ey = b[1] - a[1];
+  const side = (p: Pt2) => ex * (p[1] - a[1]) - ey * (p[0] - a[0]);
+  const out: Pt2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const nxt = poly[(i + 1) % poly.length];
+    const sc = side(cur);
+    const sn = side(nxt);
+    const ic = sc >= -1e-12;
+    const inxt = sn >= -1e-12;
+    if (ic && inxt) {
+      out.push(nxt);
+    } else if (ic && !inxt) {
+      const t = sc / (sc - sn);
+      out.push([cur[0] + t * (nxt[0] - cur[0]), cur[1] + t * (nxt[1] - cur[1])]);
+    } else if (!ic && inxt) {
+      const t = sc / (sc - sn);
+      out.push([cur[0] + t * (nxt[0] - cur[0]), cur[1] + t * (nxt[1] - cur[1])]);
+      out.push(nxt);
+    }
+  }
+  return out;
+}
+
+function triTriOverlapArea2D(t1: [Pt2, Pt2, Pt2], t2: [Pt2, Pt2, Pt2]): number {
+  const ccw = (t: [Pt2, Pt2, Pt2]): [Pt2, Pt2, Pt2] =>
+    triArea2D(t[0], t[1], t[2]) < 0 ? [t[0], t[2], t[1]] : t;
+  const a = ccw(t1);
+  let poly: Pt2[] = ccw(t2).slice();
+  for (let i = 0; i < 3; i++) {
+    poly = clipPolyAgainstEdge2D(poly, a[i], a[(i + 1) % 3]);
+    if (poly.length < 3) return 0;
+  }
+  let area = 0;
+  for (let i = 1; i + 1 < poly.length; i++) {
+    area += triArea2D(poly[0], poly[i], poly[i + 1]);
+  }
+  return Math.max(0, area);
+}
+
+function cellTriangles2D(pts: Pt2[]): [Pt2, Pt2, Pt2][] {
+  const tris: [Pt2, Pt2, Pt2][] = [];
+  for (let i = 1; i + 1 < pts.length; i++) {
+    tris.push([pts[0], pts[i], pts[i + 1]]);
+  }
+  return tris;
+}
+
+function cellBox3(pts: number[][]): Box3 {
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const p of pts) {
+    if (p[0] < minX) minX = p[0];
+    if (p[1] < minY) minY = p[1];
+    if (p[2] < minZ) minZ = p[2];
+    if (p[0] > maxX) maxX = p[0];
+    if (p[1] > maxY) maxY = p[1];
+    if (p[2] > maxZ) maxZ = p[2];
+  }
+  return { minX, minY, minZ, maxX, maxY, maxZ };
+}
+
+function boxesOverlap(a: Box3, b: Box3): boolean {
+  return (
+    a.minX <= b.maxX + 1e-12 &&
+    a.maxX >= b.minX - 1e-12 &&
+    a.minY <= b.maxY + 1e-12 &&
+    a.maxY >= b.minY - 1e-12 &&
+    a.minZ <= b.maxZ + 1e-12 &&
+    a.maxZ >= b.minZ - 1e-12
+  );
+}
+
+function collectCells(model: MdpaModel): { pts: number[][][]; boxes: Box3[]; measures: Float64Array } {
+  const idx = nodeIndexMap(model);
+  const pts: number[][][] = [];
+  const boxes: Box3[] = [];
+  const measures: number[] = [];
+  for (const block of model.blocks) {
+    const nc = cornerCount(block.vtkCellType);
+    const is2D =
+      block.vtkCellType === VtkCellType.TRIANGLE ||
+      block.vtkCellType === VtkCellType.QUAD ||
+      block.vtkCellType === VtkCellType.QUADRATIC_TRIANGLE ||
+      block.vtkCellType === VtkCellType.QUADRATIC_QUAD;
+    for (let c = 0; c < block.count; c++) {
+      const off = c * block.stride;
+      const cp: number[][] = [];
+      for (let k = 0; k < nc; k++) {
+        const ni = idx.get(block.connectivity[off + k]);
+        if (ni === undefined) { cp.push([0, 0, 0]); continue; }
+        cp.push([model.coords[ni * 3], model.coords[ni * 3 + 1], model.coords[ni * 3 + 2]]);
+      }
+      pts.push(cp);
+      boxes.push(cellBox3(cp));
+      let m = 0;
+      if (is2D) {
+        const p2: Pt2[] = cp.map((p) => [p[0], p[1]]);
+        for (const t of cellTriangles2D(p2)) m += Math.abs(triArea2D(t[0], t[1], t[2]));
+      }
+      measures.push(m);
+    }
+  }
+  return { pts, boxes, measures: Float64Array.from(measures) };
+}
+
+/**
+ * Compute exact covered fraction `|T ∩ S| / |T|` for each target cell in 2D
+ * (planar meshes) so `preserve: "total"` recovers the overlap-weighted integral.
+ */
+function computeCellCoveredShares(
+  target: MdpaModel,
+  source: MdpaModel
+): { shares: Float64Array; targetMeasures: Float64Array; sourceMeasures: Float64Array } {
+  const tCells = collectCells(target);
+  const sCells = collectCells(source);
+  const shares = new Float64Array(tCells.pts.length);
+  if (!isPlanarZ(target) || !isPlanarZ(source)) {
+    // Non-planar fallback: keep 1.0 (unscaled) until 3D polyhedral clipping is needed.
+    shares.fill(1);
+    return { shares, targetMeasures: tCells.measures, sourceMeasures: sCells.measures };
+  }
+  const sTris = sCells.pts.map((cp) => cellTriangles2D(cp.map((p) => [p[0], p[1]] as Pt2)));
+  for (let ti = 0; ti < tCells.pts.length; ti++) {
+    const tArea = tCells.measures[ti];
+    if (tArea <= 0) continue;
+    const tBox = tCells.boxes[ti];
+    const tTris = cellTriangles2D(tCells.pts[ti].map((p) => [p[0], p[1]] as Pt2));
+    let overlap = 0;
+    for (let si = 0; si < sCells.pts.length; si++) {
+      if (!boxesOverlap(tBox, sCells.boxes[si])) continue;
+      for (const tt of tTris) {
+        for (const st of sTris[si]) {
+          overlap += triTriOverlapArea2D(tt, st);
+        }
+      }
+    }
+    shares[ti] = Math.min(1, overlap / tArea);
+  }
+  return { shares, targetMeasures: tCells.measures, sourceMeasures: sCells.measures };
 }

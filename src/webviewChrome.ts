@@ -1546,6 +1546,10 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
                 </div>
                 <div class="edit-form-row">
                   <label class="edit-field edit-field-grow" title="Value for places the source mesh does not cover. Empty leaves them without a value."><span>fill</span><input type="number" id="xfer-fill" class="edit-num edit-num-wide" placeholder="none" step="any"></label>
+                  <label class="edit-field" title="range keeps each value as the average over the covered part (temperature, pressure). total keeps the overlap-weighted integral without dividing out uncovered area (sources, mass)."><span>preserve</span><select id="xfer-preserve" class="edit-sel edit-sel-grow">
+                    <option value="range" selected>range</option>
+                    <option value="total">total</option>
+                  </select></label>
                 </div>
                 <div class="edit-form-row">
                   <label class="edit-field" title="Conservative: each value is the average of the source over the part it covers. Nodal data is transferred by a cell round trip, so it is SMOOTHED rather than resampled."><span>on clash</span><select id="xfer-conflict" class="edit-sel edit-sel-grow">

@@ -31,10 +31,26 @@ test("values are averaged over the covered part, and uncovered cells have none",
   const source = mesh([[0, 0.125], [0.125, 0.875]], { cells: [4, 100] });
   const r = await transferFieldModel(target, source);
   assert.deepEqual(field(r, "Q"), { ids: [1], values: [86.29] });
+  assert.equal(r.report[0].preserve, "range");
   assert.equal(r.report[0].uncovered, 1);
   assert.deepEqual([r.report[0].sourceMin, r.report[0].sourceMax], [4, 100]);
   const filled = await transferFieldModel(target, source, { fill: -1 });
   assert.deepEqual(field(filled, "Q"), { ids: [1, 2], values: [86.29, -1] });
+
+  // MEDCoupling documented case (item 139): values 4 and 100 with overlaps 0.125 and 0.75
+  // give 75.5 in total-preserving mode beside 86.29 in range-preserving mode.
+  const total = await transferFieldModel(target, source, { preserve: "total" });
+  assert.deepEqual(field(total, "Q"), { ids: [1], values: [75.5] });
+  assert.equal(total.report[0].preserve, "total");
+  assert.ok(Math.abs(total.report[0].sourceTotal - 75.5) < 1e-6);
+  assert.ok(Math.abs(total.report[0].targetTotal - 75.5) < 1e-6);
+});
+
+test("suggestTransferPreserve only hints for source-like names without deciding", async () => {
+  const { suggestTransferPreserve } = await import("../parser/transferField");
+  assert.equal(suggestTransferPreserve("HEAT_SOURCE"), "total");
+  assert.equal(suggestTransferPreserve("MASS"), "total");
+  assert.equal(suggestTransferPreserve("TEMPERATURE"), undefined);
 });
 
 test("a uniform nodal field stays uniform on a partly overlapping mesh", async () => {
