@@ -327,6 +327,40 @@ List: `loads_process_list`
 | `force` | Force [N] | vector3 | `[0,0,0]` |  |  |
 | `moment` | Moment [N·m] | vector3 | `[0,0,0]` |  |  |
 
+### Bearing load (`bearingLoad`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `force` | Force [N] | vector3 | `[0,0,0]` |  |  |
+| `seat` | Cylinder | enum | `"hole"` |  | hole, shaft |
+
+### Gear load (`gearLoad`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `diameter` | Pitch diameter [m] | number | `0.1` |  |  |
+| `torque` | Torque on the shaft [N·m] | number | `0` |  |  |
+| `pressureAngle` | Pressure angle [deg] | number | `20` |  |  |
+| `meshDirection` | Direction from the axis to the mesh point | vector3 | `[0,1,0]` |  |  |
+
+### Belt load (`beltLoad`)
+
+List: `loads_process_list`
+
+| Field | Label | Type | Default | Unit | Choices |
+| --- | --- | --- | --- | --- | --- |
+| `diameter` | This pulley's diameter [m] | number | `0.1` |  |  |
+| `otherDiameter` | Other pulley's diameter [m] | number | `0.1` |  |  |
+| `centreDistance` | Centre distance [m] | number | `0.5` |  |  |
+| `towards` | Direction to the other pulley | vector3 | `[0,1,0]` |  |  |
+| `tightTension` | Tight side tension [N] | number | `0` |  |  |
+| `slackTension` | Slack side tension [N] | number | `0` |  |  |
+| `torqueSense` | Torque sense | enum | `"positive"` |  | positive, negative |
+
 ### Surface pressure (`surfacePressure`)
 
 List: `loads_process_list`
