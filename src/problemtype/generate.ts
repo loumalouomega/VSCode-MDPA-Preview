@@ -9,7 +9,7 @@ import { materialJson, parametersJson } from "./materialJson";
 
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { writeSection } from "./beamSection";
-import { applyLoadSteps } from "./loadSteps";
+import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
@@ -680,6 +680,9 @@ export async function generateCase(
     // A problemtype whose materials schema is not the per-SubModelPart
     // properties shape (DEM, roadmap item 69) builds its own document.
     materials = (await runtime.materialsDocument?.(ctx, warnings)) ?? buildMaterials(ctx, state, runtime, warnings);
+    if (!isMultistage && state.materials.some((m) => runtime.decl.materialLaws.find((l) => l.id === m.lawId)?.laminate)) {
+      singleStepForLaminate(projectParameters, values, warnings);
+    }
     materialsText = materialJson(materials, runtime);
   }
   extraFiles.push(...(await runtime.extraFiles(ctx, materials)));

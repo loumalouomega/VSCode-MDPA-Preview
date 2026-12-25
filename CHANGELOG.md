@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A free direction of a displacement or velocity constraint shows as **free**, and an empty box sets it free.
 - Shell elements are offered only the material laws they solve with: thin shells the plane stress laws, thick shells the shell and laminate laws.
 - A whole-number optimisation limit no longer stops the run.
+- A laminate material is solved in one step: on every further step Kratos 10.4.3 added the whole deflection again, so results were about ten times too large at the default time step. Non-linear and dynamic laminate cases are refused.
 - A load direction can be taken from its part’s face normal or edge, and reversed.
 - **Load steps** for static non-linear structural cases: loads and prescribed movements rise to full in equal steps.
 - A boundary condition can be switched off without deleting it.

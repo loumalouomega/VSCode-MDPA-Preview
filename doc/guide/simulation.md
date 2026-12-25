@@ -196,7 +196,7 @@ Each condition has a checkbox that switches it off without deleting it: its valu
 
 **Free directions.** In a displacement or velocity constraint, an empty box leaves that direction free to move; `0` holds it.
 
-**Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws.
+**Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws. A laminate is solved in one step and only as a linear static case, because Kratos adds its deflection again on every further step.
 
 **Load directions from the mesh.** A load with a direction has **Face normal**, **Edge** and **Reverse** buttons under it. They take the outward normal of the assigned part when it is flat, or its line when it is a straight edge; a curved part is refused with the angle its faces spread over. The preflight warns if a later mesh turns that face.
 

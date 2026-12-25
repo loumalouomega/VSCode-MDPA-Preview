@@ -101,7 +101,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
 | 161 | 2 | Face heat flux has no effect | S | Ready |
-| 166 | 2 | A one-ply laminate deflects more than the same shell | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -679,14 +678,6 @@ The table of volume kept, loose pieces and supports and loads left at several th
 - Check transient cases too: the `ThermalFace` replacement is currently set only for stationary ones, and only the stationary case was run.
 
 **Done when:** a solver run of a slab with a face flux and a held temperature matches the one-dimensional answer, both stationary and transient.
-
-### 166. A one-ply laminate deflects more than the same shell — S
-
-**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator.
-
-**Why:** A clamped plate with a one-ply laminate carrying steel's properties (10 mm) deflects 5.2e-4 m, where the **Shell** law gives 6.4e-5 m on the same mesh and load, with `CSDSG3ThickShellLinearElement` and `MITCThickShellElement` (Kratos 10.4.3). The written ply data looked right on reading; the cause is not known.
-
-**Done when:** an isotropic one-ply laminate matches the shell law, or the difference is explained and stated in the guide.
 
 ## Tier 4 — Long-term platform bets
 
