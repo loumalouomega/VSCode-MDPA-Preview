@@ -75,3 +75,22 @@ test("the build wires the prepare step", () => {
   assert.ok(esb.includes("copyVtkWasmPlugin") && esb.includes("plugins: [copyStylePlugin, copyVtkWasmPlugin, recordingWorkerPlugin, copyMdpaCoreWebPlugin]"));
   assert.ok(read(".github/workflows/package.yml").includes("verify-vsix.mjs"));
 });
+
+test("the runtime download retries a server error, but not a missing file", () => {
+  const url = pathToFileURL(path.join(ROOT, "scripts/vtk-wasm/fetch.mjs")).href;
+  const got = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { download } from ${JSON.stringify(url)};
+    const run = async (statuses) => {
+      let calls = 0;
+      const fetchImpl = async () => new Response("ok", { status: statuses[Math.min(calls++, statuses.length - 1)] });
+      const result = await download("https://example.invalid/x", { delayMs: 1, fetchImpl }).then(String, (e) => e.message);
+      return [calls, result];
+    };
+    console.log(JSON.stringify([await run([503, 200]), await run([404]), await run([503])]));
+  `], { encoding: "utf8" }));
+  assert.deepEqual(got, [
+    [2, "ok"],
+    [1, "GET https://example.invalid/x -> HTTP 404"],
+    [4, "GET https://example.invalid/x -> HTTP 503"],
+  ]);
+});
