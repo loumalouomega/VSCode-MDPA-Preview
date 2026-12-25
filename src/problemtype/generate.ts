@@ -7,11 +7,8 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
-<<<<<<< HEAD
 import { writeSection } from "./beamSection";
-=======
 import { applyLoadSteps } from "./loadSteps";
->>>>>>> b40e7a32 (feat: load steps for static non-linear structural cases)
 import { enabledState, switchedOffNote } from "./enabled";
 import { applyRestart, restartRefusals } from "./restart";
 import { applyParallel, MPI_APPLICATIONS, parallelRefusals } from "./parallel";
