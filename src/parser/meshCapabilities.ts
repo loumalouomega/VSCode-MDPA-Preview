@@ -335,7 +335,8 @@ export async function getMeshCapabilities(): Promise<MeshCapabilities> {
       { name: "openvdb read/write", reason: "The key routes (.vdb) but the build links no OpenVDB provider, so it throws naming the pip add-on instead of reading." },
       { name: "undoGreenFine", reason: "Single-mesh green undo needs the fine mesh's own closure hierarchy; the extension's selective refine tracks green cells itself (REFINE_GREEN) instead." },
       { name: ".scad script evaluation", reason: "OpenSCAD scripts need a user-installed openscad executable, which the WASM build cannot run; pass an evaluated .csg instead (meshio++ 21.1.0)." },
-      { name: "recognizeHoles / intrinsicDelaunay", reason: "meshio++ 22.0.0 geometry-recognition and intrinsic-triangulation kernels with no editable-model slot or viewer/MCP surface yet; recorded here while the repair suite is adopted." }
+      { name: "recognizeHoles / intrinsicDelaunay", reason: "meshio++ 22.0.0 geometry-recognition and intrinsic-triangulation kernels with no editable-model slot or viewer/MCP surface yet; recorded here while the repair suite is adopted." },
+      { name: "delaunay3d / adaptSurface", reason: "meshio++ 23.0.0 mesh-generation kernels not yet exposed in the viewer or MCP surface." }
     ] },
     extensions: {
       supported: [...SUPPORTED_MESH_EXTENSIONS],

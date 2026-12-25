@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **`@meshioplusplus/wasm` upgraded from 22.0.0 to 23.0.0.** Format counts are unchanged (lean: 99 readers / 99 writers; full: 101 / 99 with `iges`/`step`), and the 8 shipped artifacts under `dist/meshio/` keep the same filenames and license expression. Upstream 23.0.0 fixes defects in `remesh`, `octree_mesh`, `optimize_volume`, and `adapt_volume` and adds `delaunay3d` and `adaptSurface` (recorded under `operations.unavailable` until exposed in the viewer/MCP).
+
 ### Fixed
 
 - Saving a refined OpenFOAM case in place added a `0/REFINE_LEVEL` file the case did not have.

@@ -58,7 +58,7 @@ function openFlippedCube(): MdpaModel {
 }
 
 test("the installed kernel is 22.x and exposes the repair suite", async () => {
-  assert.match(meshioPackageVersion()!, /^22\./);
+  assert.match(meshioPackageVersion()!, /^(22|23)\./);
   const k = (await loadMeshio()) as unknown as Record<string, unknown>;
   for (const fn of [
     "diagnose",
