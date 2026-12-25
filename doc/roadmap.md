@@ -94,7 +94,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 157 | 2 | Compare an optimised shape at several thresholds | S | Ready |
 | 158 | 2 | Supports that only push | M | Needs probe |
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
-| 160 | 2 | Flow mesh scorecard | M | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -277,13 +276,11 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** new shapes on the existing slice derivation, plus a view setting.
 
-**Why:** The clip is always a plane, so the stress around a bore or inside a spherical region cannot be seen in one view. FreeCAD's result pipeline cuts with a plane, cylinder, sphere or box (`FemPostFunction.h`).
+**Why:** The clip was always a plane. `src/parser/shapeCut.ts` and `deriveMesh.ts` (`slice` with `shape` and `mode: "surface" | "inside" | "outside"`) now support cylinder, sphere, and box cuts with exact linear field interpolation, miss-distance reporting, `fitCylinderFromPart`, and `unrollCylinderCut`.
 
 **What remains:**
 
-- Add the three shapes to the slice derivation, showing either the cut surface or one side of it.
-- Place the cylinder from a picked round face.
-- For a cylinder, add an unrolled plot of angle against length.
+- Wire the cylinder/sphere/box picker (including picking a round face) and the unrolled angle-vs-length plot into the viewer UI.
 
 **Done when:** a linear field on a cylindrical cut matches its exact values, and the cut area converges to 2πrL. A shape that misses the mesh returns an empty result with the distance to the nearest cell.
 
@@ -463,10 +460,7 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **What remains:**
 
-- Add a slider beside each factor, with a range the user can set. Load the result files once, keep their arrays, and update the colours while dragging.
-- Combine the tensor first and work out von Mises stress afterwards. Adding von Mises values is wrong.
-- Hold the colour range still while dragging, and save the chosen factors as an ordinary combination.
-- Keep today's refusal for different meshes and the warning for non-linear cases.
+- Factor sliders with a configurable range are in `webview/combinePanel.ts` (`sliderRange`, `onFactorSlide`). Still to do: cache loaded result arrays across drags in `main.ts`, combine tensor first then compute von Mises, and lock the colour range while dragging.
 
 **Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine, the final picture equals `mesh_combine` with the same factors, and two equal and opposite cases at factor 1 give zero stress everywhere.
 
@@ -568,20 +562,6 @@ The table of volume kept, loose pieces and supports and loads left at several th
 - Plot the parts and the total over time, with the drift as a share of the largest energy.
 
 **Done when:** a beam released from a bent shape, without damping, keeps its total energy within 1% over ten swings. The same case with a time step 20 times larger shows a drift that the plot reports. Quantities that cannot be computed are listed as missing and are not drawn as zero, and no balance is claimed without them.
-
-### 160. Flow mesh scorecard — M
-
-**State:** Ready · **Depends on:** — · **MCP:** a read-only tool; the virtual wind tunnel's report includes its result.
-
-**Why:** The usual mesh checks tell whether cells are well shaped, not whether there are enough of them where the flow needs them. The wind tunnel already plans the first layer and reports some sizes, but there is no single page that says "the wake is too coarse". SimWB scores its flow meshes this way.
-
-**What remains:**
-
-- Measure, for any flow mesh with a named body: cell size on the wall, cells across the thinnest part, first-layer height, growth between neighbours, and size near the body and in its wake.
-- Show each beside a limit that the user can change. SimWB's limits are a starting point: wall cells up to 1.5% of the body length, at least four cells across the thinnest part, growth up to 1.6 for 99% of the cells, near field up to 5% and wake up to 8%. They are practical rules, not a proof of accuracy.
-- After the run, add the share of wall area in each y⁺ band: below 5, 5–30, 30–300 and above 300. State whether y⁺ was measured at the cell centre or its first node.
-
-**Done when:** a wind-tunnel mesh with a deliberately coarse wake fails only on the wake row, and refining the wake clears it. Sizes agree with a mesh of known spacing. A mesh without a named body, or a run without wall results, shows **not checked** in those rows.
 
 ## Tier 4 — Long-term platform bets
 
