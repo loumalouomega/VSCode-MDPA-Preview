@@ -162,6 +162,8 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Why:** Kratos 10.4.3's StructuralMechanicsApplication wheel ships `structural_mechanics_prebuckling_solver.py` and its own analysis class, but `structural.ts` offers static, dynamic, eigenvalue and harmonic only. A slender part can pass a stress check and still buckle. FreeCAD ships three such worked examples.
 
+**Tried on Kratos 10.4.3 (pip wheels), not working yet:** the solver crashes reading `use_block_builder`, which its own base class converts and removes; setting it again before the run gets past that. On a 1 m plane-stress column (`TotalLagrangianElement2D8N`, pinned or cantilever) the first eigen solve works, and the buckling solve then gives `nan` or meaningless eigenvalues with `eigen_eigensystem`, and fails in Spectra with `spectra_sym_g_eigs_shift`. Find a setup that reproduces Euler's load before writing any of the problemtype.
+
 **What remains:**
 
 - Offer a **Linear buckling** solver type and emit `solver_type: "prebuckling"`, `buckling_settings`, the eigensolver block and `problem_data.nsteps`, launched through `StructuralMechanicsPrebucklingAnalysis` rather than the usual analysis class.
