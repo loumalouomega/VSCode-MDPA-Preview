@@ -40,7 +40,7 @@ const PLIES = "0.001,0,135000000000,10000000000,0.3,5000000000; 0.001,90,1350000
 
 function laminateState(): CaseState {
   const s = defaultCaseState(structural.decl);
-  (s.values.problem as Record<string, unknown>).elementBase = "ShellThinElement";
+  (s.values.problem as Record<string, unknown>).elementBase = "CSDSG3ThickShellLinearElement";
   s.assignments = [{ conditionId: "parts", smpPath: "Parts", values: {} }];
   s.materials = [{ smpPath: "Parts", lawId: "laminate", values: { DENSITY: 1600, plies: PLIES } }];
   return s;

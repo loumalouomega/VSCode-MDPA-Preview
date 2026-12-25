@@ -795,12 +795,15 @@ function fieldInput(
       input.type = "text";
       input.inputMode = "decimal";
       input.className = "edit-num";
-      input.value = String(vec[i] ?? 0);
-      input.title = f.temporal
+      input.value = f.freeable ? String(vec[i] ?? "") : String(vec[i] ?? 0);
+      if (f.freeable) input.placeholder = t("free");
+      input.title = f.freeable
+        ? t("Leave empty to let this direction move")
+        : f.temporal
         ? t("A number, a unit such as 10[mm], a case parameter, or a Kratos function of x, y, z, t")
         : t("A number, a value with a unit such as 10[mm], or an expression over the case parameters");
       input.addEventListener("change", () => {
-        vec[i] = parseNumericText(input.value);
+        vec[i] = f.freeable && input.value.trim() === "" ? null : parseNumericText(input.value);
         onChange([...vec] as JsonValue);
       });
       wrap.appendChild(input);
@@ -1769,6 +1772,12 @@ function addRow(choices: AddChoice[], buttonTitle: string, onAdd: (choice: strin
 /** Set just before building a card so `appliedRow` can tag it for preflight scrolling. */
 let pendingCardTag: { conditionId?: string; lawId?: string } | undefined;
 
+/** A nodal vector constraint may leave a direction free; other vectors may not. */
+function constraintFields(cond: ConditionSpec): FieldSpec[] {
+  if (cond.processTemplate?.python_module !== "assign_vector_variable_process" || cond.list !== "constraints_process_list") return cond.fields;
+  return cond.fields.map((f) => (f.id === "value" ? { ...f, freeable: true } : f));
+}
+
 /** Fill a load's direction from its part's face normal or edge, or reverse it. */
 function directionButtons(a: Assignment): HTMLElement {
   const box = document.createElement("div");
@@ -2117,7 +2126,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
       pendingCardTag = { conditionId: a.conditionId };
       const previewable = !!conditionPreviewHandler && cond!.fields.some((f) => f.id === "value" || f.id === "modulus");
       const row = gbody.appendChild(
-        appliedRow(cond!.label, a.smpPath, cond!.fields, a.values, () => {
+        appliedRow(cond!.label, a.smpPath, constraintFields(cond!), a.values, () => {
           state!.assignments.splice(i, 1);
           scheduleSend();
           render();

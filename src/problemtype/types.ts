@@ -91,6 +91,8 @@ export interface FieldSpec {
    */
   unit?: string;
   help?: string;
+  /** vector3 whose empty component is `null`: that direction is left free. */
+  freeable?: boolean;
   /**
    * Id of one of the owning section's `groups`: the field is drawn inside that
    * collapsible sub-group instead of loose at the top of the section. Purely

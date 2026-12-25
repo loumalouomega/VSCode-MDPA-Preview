@@ -103,9 +103,7 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
 | 161 | 2 | Face heat flux has no effect | S | Ready |
-| 162 | 2 | A free vector component looks like a fixed zero | S | Ready |
-| 163 | 2 | Shell elements reject the materials offered for them | S | Ready |
-| 165 | 2 | A whole-number limit crashes the optimisation | S | Ready |
+| 166 | 2 | A one-ply laminate deflects more than the same shell | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -713,61 +711,13 @@ The table of volume kept, loose pieces and supports and loads left at several th
 
 **Done when:** a solver run of a slab with a face flux and a held temperature matches the one-dimensional answer, both stationary and transient.
 
-### 162. A free vector component looks like a fixed zero — S
-
-**State:** Ready · **Depends on:** — · **MCP:** UI only; the tools already accept `null`.
-
-**Why:** A `null` component of a vector constraint leaves that direction free. The sidebar shows it as `0`, the same as a fixed zero, so a roller support reads as a clamp. Clearing the box writes `0`, so a direction cannot be set free from the sidebar.
-
-**Cause (read, not clicked through):** `webview/problemtype.ts` renders a vector input with `String(vec[i] ?? 0)`, and `parseNumericText("")` returns `0`. Editing one component leaves the other components as they were.
-
-**What remains:**
-
-- Show a free component as free, and give a way to set and clear it.
-
-**Done when:** a displacement card loaded with `[0, null, null]` shows two free directions, and the user can free and fix each direction and see the difference in the generated case.
-
-### 163. Shell elements reject the materials offered for them — S
-
-**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared problemtype, so the case and run tools inherit it.
-
-**Why:** A structural case with shell elements passes case setup and then fails at solve time. With the thin shell elements there is no material choice that works.
-
-**Reproduction (at `7cbb094`, Kratos 10.4.3):** a clamped flat plate of triangles under a surface load, linear static.
-
-| `elementBase` | **Shell** law | **LinearElastic3DLaw** |
-|---|---|---|
-| `ShellThinElement` | fails | fails |
-| `ShellThinElementCorotational` | fails | fails |
-| `ShellThickElementCorotational` | fails | fails |
-| `CSDSG3ThickShellLinearElement` | solves, centre deflection within 0.1 % of plate theory | fails |
-
-- With the **Shell** law (`ReissnerMindlinShellElasticConstitutiveLaw`) the first three stop with "needs a ConstitutiveLaw with 3 or 6 components, instead of 8".
-- With `LinearElastic3DLaw` they stop with "THICKNESS not provided": the law's variables in `builtins/structural.ts` have no thickness, so none is written.
-- `CSDSG3ThickShellLinearElement` with `LinearElastic3DLaw` stops with "the StrainSize is NOT 8".
-
-The MITC quadrilateral elements and the laminate law were not tried.
-
-**What remains:**
-
-- Offer each shell element only the laws it accepts, and write `THICKNESS` for every law used with a shell.
-- Add a solver-backed test that runs each shell element with each law offered for it.
-
-**Done when:** every shell element and material pair that the sidebar offers solves on a clamped plate.
-
-### 165. A whole-number limit crashes the optimisation — S
+### 166. A one-ply laminate deflects more than the same shell — S
 
 **State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator.
 
-**Why:** A constraint with **Reference: value** and a whole number, such as a mass of 1403600, stops with "Argument must be a string".
+**Why:** A clamped plate with a one-ply laminate carrying steel's properties (10 mm) deflects 5.2e-4 m, where the **Shell** law gives 6.4e-5 m on the same mesh and load, with `CSDSG3ThickShellLinearElement` and `MITCThickShellElement` (Kratos 10.4.3). The written ply data looked right on reading; the cause is not known.
 
-**Reproduction (at `7cbb094`, Kratos 10.4.3):** the number is written as `1403600`, which Kratos reads as an integer; `standardized_rgp_constraint.py` accepts only a decimal or `"initial_value"`. The same limit written as `1403600.5` solves. The plain gradient projection reads the value the same way (read, not run).
-
-**What remains:**
-
-- Write `scaled_ref_value` so that Kratos reads a decimal, for example `1403600.0`, which `JSON.stringify` does not do by itself.
-
-**Done when:** a whole-number limit solves with both projection algorithms.
+**Done when:** an isotropic one-ply laminate matches the shell law, or the difference is explained and stated in the guide.
 
 ## Tier 4 — Long-term platform bets
 

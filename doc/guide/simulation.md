@@ -193,6 +193,10 @@ The sidebar's **From field…** button on initial values opens the file/field/ma
 
 Each condition has a checkbox that switches it off without deleting it: its values stay in the case file, the generated case leaves it out, and the preflight and preparation report list what is off.
 
+**Free directions.** In a displacement or velocity constraint, an empty box leaves that direction free to move; `0` holds it.
+
+**Shell materials.** The thin shell elements take the plane stress laws, and the thick ones (MITC, CS-DSG3) take the **Shell** and laminate laws.
+
 **Load directions from the mesh.** A load with a direction has **Face normal**, **Edge** and **Reverse** buttons under it. They take the outward normal of the assigned part when it is flat, or its line when it is a straight edge; a curved part is refused with the angle its faces spread over. The preflight warns if a later mesh turns that face.
 
 **Load steps.** A static non-linear structural case with **Load steps** above 1 raises every load and prescribed movement from zero to its full value in that many equal steps, so a part that bends far is solved through the shapes in between. With the default start and end times, a result's time is the share of the load it carries. Values that are already functions or tables are left as they are and named in the generation warnings.

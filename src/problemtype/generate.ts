@@ -7,6 +7,7 @@ import { materialJson, parametersJson } from "./materialJson";
  * Pure module: no vscode / DOM / vtk.js imports so it stays Node-testable.
  */
 
+import { PLANE_STRESS_SHELLS } from "./builtins/structural";
 import { writeSection } from "./beamSection";
 import { applyLoadSteps } from "./loadSteps";
 import { enabledState, switchedOffNote } from "./enabled";
@@ -288,7 +289,9 @@ export function buildMaterials(
     }
     // A law restricted to one mesh dimension (`plane-strain` laws, the 2D beam
     // law) means nothing on a mesh of the other size.
-    if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize) {
+    // A plane stress law is also what a thin shell takes, in a 3D case.
+    const onShell = law.id.endsWith("plane_stress") && PLANE_STRESS_SHELLS.includes(String(ctx.values.elementBase ?? ""));
+    if (law.domainSize !== undefined && law.domainSize !== ctx.domainSize && !onShell) {
       problems.push(
         `"${m.smpPath}": material law "${law.name || law.id}" is written for a ${law.domainSize}D mesh, but this case is ${ctx.domainSize}D.`
       );
