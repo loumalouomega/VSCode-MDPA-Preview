@@ -447,7 +447,6 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 **What remains:**
 
 - Try it on solved results of KKSS's plate-with-a-hole and L-bracket cases, and adjust the default limits if they mislead. It has only been tested on fields with a known shape.
-- In the panel, accept more than one finer mesh, as the MCP tool does.
 
 **Done when:** on the plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On the L-bracket case, the inner corner is marked as still growing.
 

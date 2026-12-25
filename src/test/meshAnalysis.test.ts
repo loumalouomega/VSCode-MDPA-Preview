@@ -147,3 +147,18 @@ test("the probe analysis hands its signal to the probe runner and keeps seq on a
   assert.equal(r.seq, 21);
   assert.equal(r.message, undefined);
 });
+
+test("hot spots take several finer meshes, separated by semicolons", async () => {
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hot-"));
+  const files = await Promise.all([10, 20].map(async (peak, i) => {
+    const file = path.join(dir, `fine${i}.mdpa`);
+    await fs.writeFile(file, SQUARE.replace("3 0 3\n", `3 0 ${peak}\n`));
+    return file;
+  }));
+  const r = await runMeshAnalysis(msg("hotSpots", { variable: "T", path: files.join(" ; ") }), model(SQUARE));
+  const spot = (r.report as { hotSpots: { refined?: (number | null)[] }[] }).hotSpots[0];
+  assert.deepEqual(spot.refined, [10, 20]);
+});

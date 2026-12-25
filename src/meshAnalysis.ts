@@ -221,7 +221,12 @@ export async function runMeshAnalysis(
       return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeCriticalPoints(report), selection: report.points.length ? selection : undefined };
     }
     if (kind === "hotSpots") {
-      const finer = msg.path ? [meshExtname(msg.path) === ".mdpa" ? parseMdpa(await fs.readFile(msg.path, "utf8")) : await parseMeshFile(msg.path)] : [];
+      // Several finer meshes may be given, coarsest first, separated by ";".
+      const finer: MdpaModel[] = [];
+      for (const file of (msg.path ?? "").split(";").map((p) => p.trim()).filter(Boolean)) {
+        const other = meshExtname(file) === ".mdpa" ? parseMdpa(await fs.readFile(file, "utf8")) : await parseMeshFile(file);
+        finer.push((other as { model?: MdpaModel }).model ?? (other as MdpaModel));
+      }
       const report = hotSpotsAcross(model, finer, { variable: msg.variable ?? "", distance: msg.distance, drop: msg.drop });
       return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeHotSpots(report) };
     }
