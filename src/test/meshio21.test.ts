@@ -15,7 +15,7 @@ import { gradientFieldModel } from "../parser/gradientField";
 import { MdpaModel } from "../parser/types";
 
 test("the installed kernel is 21.x and exposes the new surface", async () => {
-  assert.match(meshioPackageVersion()!, /^(21|22)\./);
+  assert.match(meshioPackageVersion()!, /^(21|22|23)\./);
   const k = (await loadMeshio()) as unknown as Record<string, unknown>;
   for (const fn of [
     "massProperties", "mergePartitions", "filterPoints", "subsamplePoints",

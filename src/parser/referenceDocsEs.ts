@@ -103,6 +103,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
   volumeMesh: "Generar una malla volumétrica tetraédrica desde una superficie",
   optimizeVolume: "Voltear/reubicar para mejorar la calidad de tetraedros",
   adaptVolume: "Adaptar tetraedros a un campo de tamaño graduado (colapsar/dividir/intercambiar/suavizar)",
+  adaptSurface: "Adaptar una superficie a un campo de tamaño graduado (colapsar/dividir/intercambiar/suavizar)",
   decimate: "Simplificar una superficie triangular o volumen tetraédrico por colapso de aristas, conservando ids, campos y partes supervivientes",
   remesh: "Remallado MMG (factor, hsiz, optimize, expr, aniso o wall)",
   levelset: "División por level set MMG a lo largo de un isovalor de un campo nodal",
@@ -203,6 +204,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
 
 const OP_LABEL_ES: Record<string, string> = {
   adaptVolume: "Adaptar tetraedros a un campo de tamaño",
+  adaptSurface: "Adaptar superficie a un campo de tamaño",
   addHangingNodeConstraints: "Atar nodos colgantes (restricciones)",
   addSubModelPartEntities: "Agregar entidades a un SubModelPart",
   applyDisplacement: "Aplicar campo de desplazamiento",

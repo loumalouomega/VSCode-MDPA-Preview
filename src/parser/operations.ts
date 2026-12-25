@@ -107,6 +107,10 @@ import {
   adaptVolumeFromMessage,
   adaptVolumeProblem,
   AdaptVolumeParams,
+  adaptSurfaceModel,
+  adaptSurfaceFromMessage,
+  adaptSurfaceProblem,
+  AdaptSurfaceParams,
   SurfaceRemeshParams,
   VolumeMeshParams,
   OptimizeVolumeParams,
@@ -381,6 +385,7 @@ export type OpRecord =
   | ({ op: "volumeMesh" } & VolumeMeshParams)
   | ({ op: "optimizeVolume" } & OptimizeVolumeParams)
   | ({ op: "adaptVolume" } & AdaptVolumeParams)
+  | ({ op: "adaptSurface" } & AdaptSurfaceParams)
   // Edge-collapse simplification (decimate.ts): meshio++ returnMaps rebuilds surviving ids/kinds/fields/parts natively.
   | ({ op: "decimate" } & DecimateOpParams)
   // meshio++ as an ORACLE (see curvature.ts): per-node curvature fields, cells untouched.
@@ -489,6 +494,7 @@ const ASYNC_OPS = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "adaptSurface",
   "decimate",
   "curvature",
   "thickness",
@@ -596,6 +602,7 @@ const ORACLE_OPS: ReadonlySet<OpName> = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "adaptSurface",
   "decimate",
   "curvature",
   "thickness",
@@ -1330,6 +1337,7 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
     case "volumeMesh":
     case "optimizeVolume":
     case "adaptVolume":
+    case "adaptSurface":
     case "decimate":
     case "curvature":
     case "thickness":
@@ -1766,6 +1774,11 @@ async function applyAsyncOpInProcess(
       const r = await adaptVolumeModel(model, params);
       return r.changed ? { model: r.model, message: r.message } : { model, noop: true, message: r.message };
     }
+    case "adaptSurface": {
+      const { op: _op, ...params } = rec;
+      const r = await adaptSurfaceModel(model, params);
+      return r.changed ? { model: r.model, message: r.message } : { model, noop: true, message: r.message };
+    }
     case "decimate": {
       const { op: _op, mode, ...params } = rec;
       const r = mode === "volume" ? await decimateVolumeModel(model, params) : await decimateModel(model, params);
@@ -2043,6 +2056,7 @@ const KNOWN_OPS = new Set<OpName>([
   "volumeMesh",
   "optimizeVolume",
   "adaptVolume",
+  "adaptSurface",
   "decimate",
   "curvature",
   "thickness",
@@ -2849,6 +2863,10 @@ export function opRecordFromMessage(
     }
     case "adaptVolume": {
       const params = adaptVolumeFromMessage(msg);
+      return params ? ({ op, ...params } as OpRecord) : undefined;
+    }
+    case "adaptSurface": {
+      const params = adaptSurfaceFromMessage(msg);
       return params ? ({ op, ...params } as OpRecord) : undefined;
     }
     case "decimate": {
@@ -4037,6 +4055,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
     }
     case "adaptVolume": {
       const problem = adaptVolumeProblem(rec);
+      return problem ? bad(problem) : true;
+    }
+    case "adaptSurface": {
+      const problem = adaptSurfaceProblem(rec);
       return problem ? bad(problem) : true;
     }
     case "decimate": {
