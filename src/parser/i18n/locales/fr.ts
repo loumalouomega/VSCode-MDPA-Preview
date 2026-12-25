@@ -22,6 +22,8 @@ export const fr: Catalogue = {
   "One column per connectivity slot instead of one joined cell": "Une colonne par position de connectivité au lieu d'une cellule unique",
   "Zoom the 3D view to the selected row": "Zoomer la vue 3D sur la ligne sélectionnée",
   "Plot builder…": "Générateur de graphiques…",
+  "Over the whole run": "Sur tout le calcul",
+  "Plot distance against time, coloured by the value": "Distance en fonction du temps, colorée selon la valeur",
   "row #": "ligne n°",
   "Jump to a row number (1-based)": "Aller à un numéro de ligne (à partir de 1)",
   "No operations applied.": "Aucune opération appliquée.",

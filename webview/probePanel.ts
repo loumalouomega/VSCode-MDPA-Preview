@@ -48,6 +48,8 @@ export interface ProbePanelHandlers {
   onSamples(n: number): void;
   onExport(): void;
   onBuildPlot?(): void;
+  /** Distance against time, coloured by the value; absent without a timeline. */
+  onMapOverRun?(): void;
 }
 
 /** Finite component value at a sample, or undefined for a gap. */
@@ -145,6 +147,11 @@ export function renderProbePanel(
   if (handlers.onBuildPlot) {
     const build = document.createElement("button"); build.className = "panel-btn"; build.textContent = t("Plot builder…");
     build.addEventListener("click", handlers.onBuildPlot); bar.appendChild(build);
+  }
+  if (handlers.onMapOverRun) {
+    const map = document.createElement("button"); map.className = "panel-btn"; map.textContent = t("Over the whole run");
+    map.title = t("Plot distance against time, coloured by the value");
+    map.addEventListener("click", handlers.onMapOverRun); bar.appendChild(map);
   }
   container.appendChild(bar);
 

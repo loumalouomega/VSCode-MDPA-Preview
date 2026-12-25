@@ -52,7 +52,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 
 - **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them, and 165, a crash on a whole-number limit.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
-- **Short and useful:** 124, 123, 140 and 148.
+- **Short and useful:** 124, 123 and 140.
 - **Easier to understand results:** 152 and 150.
 - **New analysis:** 120 and 155, which KKSS items are waiting for.
 
@@ -87,7 +87,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 145 | 2 | Particles hitting a flexible structure | L | Needs probe |
 | 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
-| 148 | 2 | Map of a value along a line over the whole run | S | Ready |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 150 | 2 | Show how a loose part can move | S–M | Ready |
 | 151 | 2 | Ranked list of hot spots | M | Ready |
@@ -444,7 +443,7 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **Done when:** the ball's rebound and the plate's peak deflection settle as the time step is reduced, and total momentum balances with the support reactions. A ball that passes through the plate is reported as a failure, not shown as a result.
 
-Items 146–149 come from the second pass of the same review. Start with 148, which builds on a shipped tool. Then probe 146, because 147 uses the same way of finding the real surface.
+Items 146–149 come from the second pass of the same review. Start by probing 146, because 147 uses the same way of finding the real surface.
 
 ### 146. Keep curved surfaces round when refining — M
 
@@ -472,21 +471,6 @@ Items 146–149 come from the second pass of the same review. Start with 148, wh
 - If it passes, add the option for the same surfaces as item 146. Where an element would fold, keep that edge straight and count it.
 
 **Done when:** the eight-element circle reaches 99.9% of its area, every Jacobian stays positive, and the pressurised cylinder is closer to the exact solution than with straight edges. The message says how many edges were curved and how many were kept straight.
-
-### 148. Map of a value along a line over the whole run — S
-
-**State:** Ready · **Depends on:** — · **MCP:** a new source for the existing plot tools; `mesh_probe` already reads the data.
-
-**Why:** One picture can show how a temperature front, a pressure wave or a water level moves along a line. ParaVis has *Depth Vs Time* and *Spatial Profile* for this. Here `mesh_probe` can already sample a line at every step, and the Plots pane already draws heatmaps, but nothing joins them: a probe curve in the pane holds one frame, and the table from `mesh_probe` names each step by its label, not its physical time.
-
-**What remains:**
-
-- Add an **Over the whole run** choice to the probe line. It draws distance against physical time, coloured by the value.
-- Write the physical time beside the step label in the `mesh_probe` table.
-- Clicking a point of the map moves the timeline to that step and marks the position on the mesh.
-- Stay within the 65,536-cell limit for heatmaps by offering fewer positions or steps before reading any file.
-
-**Done when:** a front moving at constant speed appears as a straight band with the right slope, also when the time steps are uneven. Positions outside the mesh and steps that could not be read stay blank, and unknown time is labelled as step number.
 
 ### 149. Sew two open borders whose nodes do not match — M
 

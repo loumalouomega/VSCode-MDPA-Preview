@@ -3285,11 +3285,13 @@ export async function meshProbe(args: {
   const first = results.find((x) => x.result)?.result;
   if (first) {
     const angleCol = first.anglesDegrees ? ["angle_deg"] : [];
-    const lines = [["step", ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
+    // The step labels of a series that records its times in the file are those times.
+    const timed = source === "inFile" && results.every((r) => r.label.trim() !== "" && Number.isFinite(Number(r.label)));
+    const lines = [["step", ...(timed ? ["time"] : []), ...angleCol, "distance", "x", "y", "z", ...first.columns].join(",")];
     for (const r of results) {
       if (!r.result) continue;
       r.result.rows.forEach((row, rowIndex) => {
-        lines.push([JSON.stringify(r.label), ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
+        lines.push([JSON.stringify(r.label), ...(timed ? [Number(r.label)] : []), ...(r.result!.anglesDegrees ? [r.result!.anglesDegrees[rowIndex]] : []), row.distance, ...row.position, ...row.values.map((v) => (v === null ? "" : v))].join(","));
       });
     }
     writeCsv(lines.join("\n") + "\n");
