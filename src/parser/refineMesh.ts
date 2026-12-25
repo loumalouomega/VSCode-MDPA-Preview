@@ -37,7 +37,14 @@ import { VtkCellType } from "./geometryMap";
 import { nodeIndexMap } from "./writers/writerCommon";
 import { cellEdges } from "./meshTopology";
 import { promoteMask, splitChildren } from "./refineTemplates";
-import { RefineSelector, Selection, resolveSelection } from "./refineSelect";
+import {
+  REFINE_LEVEL_VARIABLE,
+  RefineSelector,
+  Selection,
+  readRefineLevels,
+  resolveSelection,
+} from "./refineSelect";
+export { REFINE_LEVEL_VARIABLE };
 import { carryFieldMeta } from "./fieldDimensions";
 import { maxOf } from "./arrayExtent";
 
@@ -279,11 +286,16 @@ export function refineModelTs(
   let degenerated = false;
   let skippedBlocks: string[] = [];
 
+  const maxLevel = params.select?.by === "field" ? params.select.maxLevel : undefined;
   let carried = selection;
   for (let level = 0; level < n; level++) {
+    if (carried && maxLevel !== undefined) {
+      carried = filterByMaxLevel(current, carried, maxLevel);
+      if (carried.count === 0) break;
+    }
     const r = refineOnce(current, carried);
     carried = carryForward(carried, r.children);
-    current = r.model;
+    current = r.refinedCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
     totalRed += r.redCells;
     totalGreen += r.greenCells;
     totalProduced += r.producedCells;
@@ -943,6 +955,100 @@ export interface RefineKernelSet {
   selective?: RefineSelectiveKernel;
 }
 
+function filterByMaxLevel(
+  model: MdpaModel,
+  sel: Selection,
+  maxLevel: number | undefined
+): Selection {
+  if (maxLevel === undefined || !Number.isFinite(maxLevel)) return sel;
+  const cells: Record<EntityKind, Set<number>> = {
+    Elements: new Set(),
+    Conditions: new Set(),
+    Geometries: new Set(sel.cells.Geometries),
+  };
+  const elemLevels = readRefineLevels(model, "Elemental");
+  for (const id of sel.cells.Elements) {
+    if ((elemLevels.get(id) ?? 0) < maxLevel) cells.Elements.add(id);
+  }
+  const condLevels = readRefineLevels(model, "Conditional");
+  for (const id of sel.cells.Conditions) {
+    if ((condLevels.get(id) ?? 0) < maxLevel) cells.Conditions.add(id);
+  }
+  const count = cells.Elements.size + cells.Conditions.size + cells.Geometries.size;
+  return { cells, count, unresolved: sel.unresolved };
+}
+
+/**
+ * Increment REFINE_LEVEL on every cell that was split between `before` and `after`.
+ *
+ * A cell is unchanged iff its entity id existed in `before` with the exact same
+ * node connectivity. Any cell that is new (sibling child) or whose connectivity
+ * changed (child 0 keeping the parent id) gets `replicatedParentLevel + 1`.
+ */
+function bumpRefineLevels(before: MdpaModel, after: MdpaModel): MdpaModel {
+  const fields = after.fields.slice();
+  let changed = false;
+  for (const [kind, location] of [
+    ["Elements", "Elemental"],
+    ["Conditions", "Conditional"],
+  ] as [EntityKind, "Elemental" | "Conditional"][]) {
+    const prevLevels = readRefineLevels(before, location);
+    const afterLevels = readRefineLevels(after, location);
+    const prevRow = new Map<number, { block: EntityBlock; offset: number; len: number }>();
+    for (const block of before.blocks) {
+      if (block.kind !== kind) continue;
+      for (let c = 0; c < block.count; c++) {
+        prevRow.set(block.entityIds[c], {
+          block,
+          offset: c * block.stride,
+          len: block.stride,
+        });
+      }
+    }
+    const ids: number[] = [];
+    const vals: number[] = [];
+    for (const block of after.blocks) {
+      if (block.kind !== kind) continue;
+      for (let c = 0; c < block.count; c++) {
+        const id = block.entityIds[c];
+        const prev = prevRow.get(id);
+        let same = false;
+        if (prev && prev.len === block.stride) {
+          same = true;
+          const off = c * block.stride;
+          for (let k = 0; k < block.stride; k++) {
+            if (prev.block.connectivity[prev.offset + k] !== block.connectivity[off + k]) {
+              same = false;
+              break;
+            }
+          }
+        }
+        const level = same ? prevLevels.get(id) ?? 0 : (afterLevels.get(id) ?? 0) + 1;
+        if (level > 0) {
+          ids.push(id);
+          vals.push(level);
+        }
+      }
+    }
+    const idx = fields.findIndex(
+      (f) => f.kind === location && f.variable === REFINE_LEVEL_VARIABLE
+    );
+    if (idx >= 0) fields.splice(idx, 1);
+    if (ids.length === 0) continue;
+    // Keep ids sorted for deterministic parity across TS and WASM.
+    const order = ids.map((id, i) => ({ id, v: vals[i] })).sort((a, b) => a.id - b.id);
+    fields.push({
+      kind: location,
+      variable: REFINE_LEVEL_VARIABLE,
+      components: 1,
+      ids: Int32Array.from(order, (e) => e.id),
+      values: Float64Array.from(order, (e) => e.v),
+    });
+    changed = true;
+  }
+  return changed ? { ...after, fields } : after;
+}
+
 export function refineUniformWithKernel(
   model: MdpaModel,
   levels: number,
@@ -955,7 +1061,7 @@ export function refineUniformWithKernel(
   let skippedBlocks: string[] = [];
   for (let level = 0; level < levels; level++) {
     const r = kernel.refineLevel(current);
-    current = r.model;
+    current = r.redCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
     totalRed += r.redCells;
     totalProduced += r.producedCells;
     totalAdded += r.addedNodes;
@@ -982,7 +1088,8 @@ export function refineSelectiveWithKernel(
   model: MdpaModel,
   levels: number,
   selection: Selection,
-  kernel: RefineSelectiveKernel
+  kernel: RefineSelectiveKernel,
+  maxLevel?: number
 ): RefineResult {
   const noop = emptyResult(model);
   let current = model;
@@ -996,6 +1103,10 @@ export function refineSelectiveWithKernel(
   let skippedBlocks: string[] = [];
 
   for (let level = 0; level < levels; level++) {
+    if (maxLevel !== undefined) {
+      carried = filterByMaxLevel(current, carried, maxLevel);
+      if (carried.count === 0) break;
+    }
     const selected: RefineSelectedCells = {
       Elements: Int32Array.from(carried.cells.Elements),
       Conditions: Int32Array.from(carried.cells.Conditions),
@@ -1009,7 +1120,7 @@ export function refineSelectiveWithKernel(
     maxPasses = Math.max(maxPasses, r.closurePasses);
     degenerated = degenerated || r.degeneratedToUniform;
     skippedBlocks = r.skippedBlocks;
-    current = r.model;
+    current = r.refinedCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
     if (r.refinedCells === 0) break;
     const cells = {
       Elements: new Set<number>(),
@@ -1071,7 +1182,8 @@ export function refineModelWithKernels(
         problem: selection.problem,
       };
     }
-    return refineSelectiveWithKernel(model, n, selection, kernels.selective);
+    const maxLevel = params.select.by === "field" ? params.select.maxLevel : undefined;
+    return refineSelectiveWithKernel(model, n, selection, kernels.selective, maxLevel);
   }
   if (!kernels.uniform) return refineModelTs(model, levelsOrParams);
   return refineUniformWithKernel(model, n, kernels.uniform);

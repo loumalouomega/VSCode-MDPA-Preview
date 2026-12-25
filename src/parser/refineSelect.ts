@@ -36,6 +36,9 @@ export const REFINE_COMPARES: readonly RefineCompare[] = ["<", "<=", ">", ">=", 
 /** The field `estimateError` writes, and the default this selector reads. */
 export const DEFAULT_SELECT_VARIABLE = "ERROR_MARKED";
 
+/** The field `refineModel` maintains to record how many times each cell was split. */
+export const REFINE_LEVEL_VARIABLE = "REFINE_LEVEL";
+
 /** How `value` picks cells: against the field, or against the field's own spread. */
 export type RefineCriterion = "value" | "topPercent" | "rangePercent" | "sigma" | "jump";
 
@@ -59,6 +62,8 @@ export type RefineSelector =
       skipGaps?: boolean;
       /** Leave alone any cell whose longest edge is below this. */
       minSize?: number;
+      /** Leave alone any cell already split this many times (tracked in REFINE_LEVEL). */
+      maxLevel?: number;
     }
   /** Explicit entity ids of one kind — the escape hatch, and what a future click-selection posts. */
   | { by: "ids"; kind: EntityKind; ids: number[] };
@@ -233,10 +238,28 @@ export function resolveSelection(model: MdpaModel, sel: RefineSelector): Selecti
     picked = picked.filter((f) => longestEdge(model, index, f.block, f.c) >= minSize);
     asked += ` and an edge of at least ${minSize}`;
   }
+  const maxLevel = sel.maxLevel;
+  if (maxLevel !== undefined && Number.isFinite(maxLevel) && picked.length > 0) {
+    const levelOf = readRefineLevels(model, location);
+    picked = picked.filter((f) => (levelOf.get(f.id) ?? 0) < maxLevel);
+    asked += ` and level below ${maxLevel}`;
+  }
   for (const f of picked) cells[kind].add(f.id);
 
   const count = cells[kind].size;
   return count === 0 ? fail(`No ${kind} cell has ${asked}.`) : { cells, count, unresolved };
+}
+
+/** Read current REFINE_LEVEL values for one entity location (missing ids are level 0). */
+export function readRefineLevels(model: MdpaModel, location: FieldBlockKind): Map<number, number> {
+  const out = new Map<number, number>();
+  const f = model.fields.find((x) => x.kind === location && x.variable === REFINE_LEVEL_VARIABLE);
+  if (!f) return out;
+  for (let i = 0; i < f.ids.length; i++) {
+    const v = f.values[i * f.components];
+    if (Number.isFinite(v) && v > 0) out.set(f.ids[i], v);
+  }
+  return out;
 }
 
 /** Cells that differ by more than `limit` from a neighbour across a face (or, for surface cells, an edge). */
