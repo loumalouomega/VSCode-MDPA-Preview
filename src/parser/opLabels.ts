@@ -70,6 +70,8 @@ export const OP_LABELS: Record<OpName, string> = {
   convertFieldUnits: "Convert kinematic pressure to Pa",
   markComponents: "Mark connected components",
   repairSurface: "Repair surface",
+  repairLadder: "Repair mesh",
+  repairStep: "Repair step",
   tessellate: "Tessellate curved cells",
   surfaceRemesh: "Remesh surface (redistribute vertices)",
   volumeMesh: "Generate volume mesh (retetrahedralize)",

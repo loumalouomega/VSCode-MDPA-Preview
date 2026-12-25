@@ -183,6 +183,12 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
   ],
   mesh: [
     {
+      label: "Repair",
+      items: [
+        it("repairMesh", "Repair mesh", "Diagnose and repair mesh defects", "ic:normals", true),
+      ],
+    },
+    {
       label: "Derive",
       items: [
         it("generateMesh", "Generate", "Write a procedural mesh from nothing", "ic:remesh"),

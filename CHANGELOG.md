@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **`@meshioplusplus/wasm` upgraded from 21.3.0 to 22.0.0.** Adds the new `vtpd` reader/writer key (FULL artifact: 101 readers / 99 writers; lean: 99 / 99) and the new repair & diagnose suite (`diagnose`, `repairLadder`, `splitNonManifold`, `fillHoles`, `fixCellOrientation`, `stitch`, `removeDegenerateFaces`, `resolveSelfIntersections`, `wrap`). `recognizeHoles` and `intrinsicDelaunay` are recorded under `operations.unavailable` until they have a viewer/model slot.
+- **New `repairLadder` and `repairStep` operations** (`src/parser/repairLadder.ts`), adopting meshio++ 22.0.0's `repair:created` cell marker so new fill faces merge into the source block and join `Repair_Fill`, plus read-only `diagnose` via `meshAnalysis` (`kind: "diagnose"`).
+- **Prominent Repair mesh UI:** added a **Repair** button directly on the main viewport toolbar beside **Quality**, a top-level **Repair** group at the start of the Mesh ribbon tab, a pinned **Repair mesh…** launcher at the top of the **Mesh Modification** sidebar section, and a floating **Repair mesh** panel (`webview/repairPanel.ts`) with verdict banner, defect counts, one-click repair ladder, fallback selector (`none` / `local` / `full`), Undo button, and collapsible **Advanced steps** fold.
+
+
 ### Added
 
 - **Topology runs keep their densities.** The primal solution now goes to its own folder instead of overwriting the design fields, and the topology CAD export cuts the solid from the volume when the material reaches the domain boundary (it could previously write a hole as the solid).
