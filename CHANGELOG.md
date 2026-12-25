@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Beam and truss sections from their dimensions (rectangle, circle, pipe, ellipse, box), and a preflight warning for a section left at 1.0.
+- A free direction of a displacement or velocity constraint shows as **free**, and an empty box sets it free.
+- Shell elements are offered only the material laws they solve with: thin shells the plane stress laws, thick shells the shell and laminate laws.
+- A whole-number optimisation limit no longer stops the run.
+- A load direction can be taken from its part’s face normal or edge, and reversed.
+- **Load steps** for static non-linear structural cases: loads and prescribed movements rise to full in equal steps.
 - A boundary condition can be switched off without deleting it.
 - Stress triaxiality as a derived tensor invariant, and the ductile-rupture ratio through `mesh_derive` (`tensorInvariants` with `rupture`).
 - The viewer's keyboard shortcuts are exported as a list (`meshShortcutCatalog`) for embedders.

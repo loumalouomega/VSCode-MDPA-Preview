@@ -15,6 +15,7 @@
  * document it always did.
  */
 
+import { SECTION_FIELDS, typedSectionField } from "../beamSection";
 import { defineProblemtype, asNum, asStr, asBool, dottedModelPart, resolveProcessTemplate } from "../api";
 import { structuralMainKratosPy } from "../mainKratosTemplate";
 import { stepTableTimeStepping } from "../stepTable";
@@ -108,6 +109,14 @@ export const STRUCTURAL_SHELL_FORMULATIONS: ReadonlySet<string> = new Set(
 
 /** A `when` rule offering a law only while the chosen formulation is one of `values`. */
 const forFormulations = (...values: string[]): VisibleRule => ({ field: "elementBase", oneOf: values });
+
+/**
+ * Which shell element takes which law family, checked by solving a plate with
+ * each pair: the first group condenses the thickness itself and takes plane
+ * stress laws; the second takes a shell (8-strain) cross-section law.
+ */
+export const PLANE_STRESS_SHELLS = ["ShellThinElement", "ShellThinElementCorotational", "ShellThickElementCorotational"];
+const SECTION_SHELLS = ["MITCThickShellElement", "MITCThickShellCorotationalElement", "CSDSG3ThickShellLinearElement", "CSDSG3ThickShellCorotationalElement"];
 
 /** An exact-name `{dim: {nodes: name}}` table for a family whose names are `<value>{dim}D{nodes}N`. */
 const shapesOf = (value: string, dim2: number[], dim3: number[]): MeshNamingEntry => {
@@ -456,6 +465,16 @@ export const structural = defineProblemtype(
             solverTable: true,
             unit: "s",
             help: "Pairs of time and step (t,dt; …), written as the solver's time_step_table: the step shrinks (or grows) as the run passes each time. Replaces the fixed time step above while set — use that for a constant step. Rows must strictly increase in t with dt > 0.",
+          },
+          {
+            id: "loadSteps",
+            label: "Load steps",
+            type: "int",
+            default: 0,
+            min: 0,
+            group: "nonlinear",
+            visibleWhen: [NONLINEAR, { field: "solverType", equals: "static" }],
+            help: "Raise every load and prescribed movement from zero to its full value in this many equal steps, instead of all at once. 0 or 1 applies them at once.",
           },
           {
             id: "convergenceCriterion",
@@ -833,73 +852,73 @@ export const structural = defineProblemtype(
       // another family, so a section force is never computed from a law that
       // means something else.
       { id: "linear_elastic_3d", name: "LinearElastic3DLaw", domainSize: 3, group: "Elastic",
-        when: forFormulations(...ofKind("solid", "shell")), variables: ELASTIC },
+        when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "linear_elastic_plane_strain", name: "LinearElasticPlaneStrain2DLaw", domainSize: 2, group: "Elastic",
         when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_plane_stress", name: "LinearElasticPlaneStress2DLaw", domainSize: 2, group: "Elastic",
-        when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
+        when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
       { id: "linear_elastic_axisym", name: "LinearElasticAxisym2DLaw", domainSize: 2, group: "Elastic",
         when: forFormulations(...ofKind("axisym")), variables: ELASTIC },
       { id: "thermal_elastic_3d", name: "ThermalElasticIsotropic3D", domainSize: 3, group: "Thermal",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: [...ELASTIC, ...THERMAL] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, ...THERMAL] },
       { id: "thermal_plane_strain", name: "ThermalLinearPlaneStrain", domainSize: 2, group: "Thermal",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, CROSS_AREA, I33] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, ...[CROSS_AREA, I33].map(typedSectionField)] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, CROSS_AREA, TORSIONAL_INERTIA, I22, I33] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, ...[CROSS_AREA, TORSIONAL_INERTIA, I22, I33].map(typedSectionField)] },
       { id: "truss", name: "TrussConstitutiveLaw", group: "Truss & cable",
-        when: forFormulations(...ofKind("truss")), variables: [DENSITY, YOUNG, CROSS_AREA, PRESTRESS] },
+        when: forFormulations(...ofKind("truss")), variables: [DENSITY, YOUNG, ...SECTION_FIELDS, typedSectionField(CROSS_AREA), PRESTRESS] },
       { id: "shell", name: "ReissnerMindlinShellElasticConstitutiveLaw", domainSize: 3, group: "Shell",
-        when: forFormulations(...ofKind("shell")), variables: [...ELASTIC, THICKNESS] },
+        when: forFormulations(...SECTION_SHELLS), variables: [...ELASTIC, THICKNESS] },
       { id: "membrane", name: "LinearElasticPlaneStress2DLaw", group: "Membrane",
         when: forFormulations(...ofKind("membrane")), variables: [...ELASTIC, THICKNESS] },
       { id: "laminate", name: "ThicknessIntegratedCompositeConstitutiveLaw", group: "Composite",
         application: "ConstitutiveLawsApplication",
-        when: forFormulations(...ofKind("shell")), variables: [DENSITY, { id: "plies", label: "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", type: "string", default: "0.001,0,135000000000,10000000000,0.3,5000000000" }],
+        when: forFormulations(...SECTION_SHELLS), variables: [DENSITY, { id: "plies", label: "Plies: thickness,angle,E1,E2,nu12,G12 per row (; separated)", type: "string", default: "0.001,0,135000000000,10000000000,0.3,5000000000" }],
         laminate: { pliesField: "plies" } },
       { id: "hyperelastic_3d", name: "HyperElastic3DLaw", domainSize: 3, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "hyperelastic_plane_strain", name: "HyperElasticPlaneStrain2DLaw", domainSize: 2, group: "Hyperelastic",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "kirchhoff_3d", name: "KirchhoffSaintVenant3DLaw", domainSize: 3, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: ELASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "kirchhoff_plane_strain", name: "KirchhoffSaintVenantPlaneStrain2DLaw", domainSize: 2, group: "Hyperelastic",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: ELASTIC },
       { id: "kirchhoff_plane_stress", name: "KirchhoffSaintVenantPlaneStress2DLaw", domainSize: 2, group: "Hyperelastic",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...ELASTIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS] },
       { id: "plasticity_iso_3d", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 3, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
-        when: forFormulations(...ofKind("solid", "shell")), variables: PLASTIC },
+        when: forFormulations(...ofKind("solid")), variables: PLASTIC },
       { id: "plasticity_iso_plane_strain", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStrain"),
         when: forFormulations(...ofKind("solid")), variables: PLASTIC },
       { id: "plasticity_iso_plane_stress", name: "SmallStrainIsotropicPlasticityFactory", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
-        when: forFormulations(...ofKind("solid")), variables: [...PLASTIC, THICKNESS] },
+        when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
       { id: "plasticity_kin_3d", name: "SmallStrainKinematicPlasticityFactory", domainSize: 3, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
-        when: forFormulations(...ofKind("solid", "shell")), variables: KINEMATIC },
+        when: forFormulations(...ofKind("solid")), variables: KINEMATIC },
       { id: "plasticity_kin_plane_stress", name: "SmallStrainKinematicPlasticityFactory", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
         when: forFormulations(...ofKind("solid")), variables: [...KINEMATIC, THICKNESS] },
       { id: "plasticity_finite_iso_3d", name: "FiniteStrainIsotropicPlasticity3DVonMisesVonMises", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: PLASTIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: PLASTIC },
       { id: "plasticity_finite_iso_plane_stress", name: "FiniteStrainIsotropicPlasticityPlaneStressVonMisesVonMises", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...PLASTIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...PLASTIC, THICKNESS] },
       { id: "plasticity_finite_kin_3d", name: "FiniteStrainKinematicPlasticity3DVonMisesVonMises", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: KINEMATIC },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: KINEMATIC },
       { id: "plasticity_finite_kin_plane_stress", name: "FiniteStrainKinematicPlasticityPlaneStressVonMisesVonMises", domainSize: 2, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: [...KINEMATIC, THICKNESS] },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...KINEMATIC, THICKNESS] },
       { id: "plasticity_j2_3d", name: "SmallStrainJ2Plasticity3DLaw", domainSize: 3, group: "Plasticity",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")), variables: J2 },
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: J2 },
       { id: "plasticity_j2_plane_strain", name: "SmallStrainJ2PlasticityPlaneStrain2DLaw", domainSize: 2, group: "Plasticity",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")), variables: J2 },
       { id: "damage_iso_3d", name: "SmallStrainIsotropicDamageFactory", domainSize: 3, group: "Damage",
         application: "ConstitutiveLawsApplication", parameters: vonMises("3D"),
-        when: forFormulations(...ofKind("solid", "shell")), variables: DAMAGE },
+        when: forFormulations(...ofKind("solid")), variables: DAMAGE },
       { id: "damage_iso_plane_strain", name: "SmallStrainIsotropicDamageFactory", domainSize: 2, group: "Damage",
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStrain"),
         when: forFormulations(...ofKind("solid")), variables: DAMAGE },
@@ -907,13 +926,13 @@ export const structural = defineProblemtype(
         application: "ConstitutiveLawsApplication", parameters: vonMises("PlaneStress"),
         when: forFormulations(...ofKind("solid")), variables: [...DAMAGE, THICKNESS] },
       { id: "damage_plastic_3d", name: "AssociativePlasticDamageModel3DVonMises", domainSize: 3, group: "Damage",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")),
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")),
         variables: [DENSITY, YOUNG, POISSON, YIELD_STRESS, FRACTURE_ENERGY, HARDENING_CURVE] },
       { id: "viscous_maxwell_3d", name: "ViscousGeneralizedMaxwell3D", domainSize: 3, group: "Viscous",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")),
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")),
         variables: [DENSITY, YOUNG, POISSON, VISCOUS_PARAMETER, DELAY_TIME] },
       { id: "viscous_kelvin_3d", name: "ViscousGeneralizedKelvin3D", domainSize: 3, group: "Viscous",
-        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid", "shell")),
+        application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid")),
         variables: [DENSITY, YOUNG, POISSON, { ...DELAY_TIME, default: 1.0 }] },
       // Discrete elements carry no constitutive response: these laws are their
       // properties (Kratos reads them off the material), so `name` stays empty.

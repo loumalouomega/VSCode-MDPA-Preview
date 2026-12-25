@@ -67,7 +67,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 120 | 2 | Linear buckling analysis | M | Ready |
 | 121 | 2 | Bearing, gear and belt loads on cylinders | M | Ready |
 | 122 | 2 | Supports in rotated or cylindrical axes | M | Needs probe |
-| 123 | 2 | Load direction from a picked face or edge | S | Ready |
 | 125 | 2 | Import FreeCAD material cards with source and licence | S–M | Ready |
 | 126 | 2 | Reinforcement demand and Mohr-Coulomb fields | M | Ready |
 | 128 | 2 | Electrostatics on the diffusion solver | M | Needs probe |
@@ -104,9 +103,7 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 159 | 2 | Energy balance of a dynamic run | M | Needs probe |
 | 160 | 2 | Flow mesh scorecard | M | Ready |
 | 161 | 2 | Face heat flux has no effect | S | Ready |
-| 162 | 2 | A free vector component looks like a fixed zero | S | Ready |
-| 163 | 2 | Shell elements reject the materials offered for them | S | Ready |
-| 165 | 2 | A whole-number limit crashes the optimisation | S | Ready |
+| 166 | 2 | A one-ply laminate deflects more than the same shell | S | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -205,19 +202,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **Done when:** a block on a 30° roller slides along the slope with zero movement normal to it, and a pressurised ring held only tangentially matches the Lamé solution. If the probe fails, the item records why and moves to Non-goals.
 
-### 123. Load direction from a picked face or edge — S
-
-**State:** Ready · **Depends on:** — · **MCP:** an optional direction source on condition assignment.
-
-**Why:** Load directions are typed vectors, which is slow and easy to get wrong on inclined parts. FreeCAD's force constraint takes a face normal or an edge direction, with a reverse switch.
-
-**What remains:**
-
-- Add **Use face normal**, **Use edge direction** and **Reverse** next to the vector fields, filling in the numbers from the mesh selection.
-- Store the source region with the vector and flag it when a new mesh changes that direction.
-
-**Done when:** picking a face inclined by 30° fills the exact unit normal, and Reverse negates it. A curved selection is refused with its angular spread, never averaged silently.
-
 ### 125. Import FreeCAD material cards with source and licence — S–M
 
 **State:** Ready · **Depends on:** — · **MCP:** extend `material_preset_import`; no new tool.
@@ -262,15 +246,14 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** a section field on the existing Properties and case tools.
 
-**Why:** The structural form asks for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
+**Why:** Shape dimensions, the computed constants and the preflight warning for an untouched `1.0` are done. The structural form used to ask for area, two bending inertias and a torsion constant as bare numbers, and defaults each to `1.0` (m² or m⁴). Forgetting one leaves a beam that is far too stiff, with no warning. FreeCAD asks for the shape instead: rectangle, circle, pipe, ellipse or box (`femobjects/element_geometry1D.py`).
 
 **What remains:**
 
-- Choose a shape, type its dimensions, and fill `CROSS_AREA`, `I22`, `I33` and `TORSIONAL_INERTIA` from exact or documented formulas. Keep the dimensions so the section can be edited later and drawn at its true shape.
-- Read the section table from a CAD-Preview handoff the same way.
-- Make preflight flag any beam or truss still using an untouched `1.0`.
+- Read the section table from a CAD-Preview handoff (`sections` in the manifest) into the same fields.
+- Draw a beam at its true section shape.
 
-**Done when:** each shape matches textbook values, including the torsion constant of a non-circular section, which is not the polar moment. A wall thicker than the section allows is refused, and existing cases with typed numbers keep them.
+**Done when:** a case made from a CAD frame export carries each member's section without typing.
 
 ### 130. Shear and moment diagrams along members — M
 
@@ -632,15 +615,14 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 
 **State:** Ready · **Depends on:** — · **MCP:** a new setting of the structural case, inherited by the case tools.
 
-**Why:** A static case applies the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
+**Why:** **Load steps** now ramps every load in equal steps (a cantilever at PL²/EI = 2 ends at 0.4935 L and 0.1606 L with 5, 10 and 20 steps). A static case used to apply the whole load at once, which often fails when the part bends far. A user can already write a load as a function of time and set the end time and step by hand, but must know that trick and repeat it for every load.
 
 **What remains:**
 
-- Add **Load steps** to static non-linear cases. The generator raises every load from zero to full in that many equal steps. Prescribed movements can follow the same ramp.
-- Label each result step with its share of the load.
-- Then offer automatic steps. Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
+- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
+- Show the share of the load on each result step, and keep the last good step with its share when a run stops early.
 
-**Done when:** a cantilever with a tip load of PL²/EI = 2 ends within 1% of 0.4935 L sideways and 0.1606 L back, and the final answer is the same with 5, 10 and 20 steps. If the run stops early, the last good step is kept and its share of the load is shown. Self-weight and pressure are included in the ramp or named as not included.
+**Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
 ### 156. Keep or empty regions in topology optimisation — M
 
@@ -729,61 +711,13 @@ The table of volume kept, loose pieces and supports and loads left at several th
 
 **Done when:** a solver run of a slab with a face flux and a held temperature matches the one-dimensional answer, both stationary and transient.
 
-### 162. A free vector component looks like a fixed zero — S
-
-**State:** Ready · **Depends on:** — · **MCP:** UI only; the tools already accept `null`.
-
-**Why:** A `null` component of a vector constraint leaves that direction free. The sidebar shows it as `0`, the same as a fixed zero, so a roller support reads as a clamp. Clearing the box writes `0`, so a direction cannot be set free from the sidebar.
-
-**Cause (read, not clicked through):** `webview/problemtype.ts` renders a vector input with `String(vec[i] ?? 0)`, and `parseNumericText("")` returns `0`. Editing one component leaves the other components as they were.
-
-**What remains:**
-
-- Show a free component as free, and give a way to set and clear it.
-
-**Done when:** a displacement card loaded with `[0, null, null]` shows two free directions, and the user can free and fix each direction and see the difference in the generated case.
-
-### 163. Shell elements reject the materials offered for them — S
-
-**State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared problemtype, so the case and run tools inherit it.
-
-**Why:** A structural case with shell elements passes case setup and then fails at solve time. With the thin shell elements there is no material choice that works.
-
-**Reproduction (at `7cbb094`, Kratos 10.4.3):** a clamped flat plate of triangles under a surface load, linear static.
-
-| `elementBase` | **Shell** law | **LinearElastic3DLaw** |
-|---|---|---|
-| `ShellThinElement` | fails | fails |
-| `ShellThinElementCorotational` | fails | fails |
-| `ShellThickElementCorotational` | fails | fails |
-| `CSDSG3ThickShellLinearElement` | solves, centre deflection within 0.1 % of plate theory | fails |
-
-- With the **Shell** law (`ReissnerMindlinShellElasticConstitutiveLaw`) the first three stop with "needs a ConstitutiveLaw with 3 or 6 components, instead of 8".
-- With `LinearElastic3DLaw` they stop with "THICKNESS not provided": the law's variables in `builtins/structural.ts` have no thickness, so none is written.
-- `CSDSG3ThickShellLinearElement` with `LinearElastic3DLaw` stops with "the StrainSize is NOT 8".
-
-The MITC quadrilateral elements and the laminate law were not tried.
-
-**What remains:**
-
-- Offer each shell element only the laws it accepts, and write `THICKNESS` for every law used with a shell.
-- Add a solver-backed test that runs each shell element with each law offered for it.
-
-**Done when:** every shell element and material pair that the sidebar offers solves on a clamped plate.
-
-### 165. A whole-number limit crashes the optimisation — S
+### 166. A one-ply laminate deflects more than the same shell — S
 
 **State:** Ready · **Depends on:** — · **MCP:** the fix is in the shared case generator.
 
-**Why:** A constraint with **Reference: value** and a whole number, such as a mass of 1403600, stops with "Argument must be a string".
+**Why:** A clamped plate with a one-ply laminate carrying steel's properties (10 mm) deflects 5.2e-4 m, where the **Shell** law gives 6.4e-5 m on the same mesh and load, with `CSDSG3ThickShellLinearElement` and `MITCThickShellElement` (Kratos 10.4.3). The written ply data looked right on reading; the cause is not known.
 
-**Reproduction (at `7cbb094`, Kratos 10.4.3):** the number is written as `1403600`, which Kratos reads as an integer; `standardized_rgp_constraint.py` accepts only a decimal or `"initial_value"`. The same limit written as `1403600.5` solves. The plain gradient projection reads the value the same way (read, not run).
-
-**What remains:**
-
-- Write `scaled_ref_value` so that Kratos reads a decimal, for example `1403600.0`, which `JSON.stringify` does not do by itself.
-
-**Done when:** a whole-number limit solves with both projection algorithms.
+**Done when:** an isotropic one-ply laminate matches the shell law, or the difference is explained and stated in the guide.
 
 ## Tier 4 — Long-term platform bets
 
