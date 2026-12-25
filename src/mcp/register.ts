@@ -32,6 +32,7 @@ import {
   meshCriticalPoints,
   meshContactPairs,
   meshFreeMotions,
+  meshFlowScorecard,
   meshMeasure,
   meshSymmetryPlane,
   meshFitCadIterate,
@@ -629,6 +630,28 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshFreeMotions)
+  );
+
+  server.registerTool(
+    "mesh_flow_scorecard",
+    {
+      description:
+        "Flow mesh scorecard: checks wall cell size, cells across the thinnest body dimension, first-layer height, growth ratio between neighbours, near-field size, wake size, and (when a y+ field is present) wall-area shares in <5, 5-30, 30-300, >300 bands stating cell-centre vs first-node location. Default limits follow SimWB practical rules (wall <=1.5%, >=4 cells across thinnest part, growth <=1.6 p99, near field <=5%, wake <=8%) and can be overridden. Rows without a named body or y+ field report not_checked.",
+      inputSchema: {
+        path: meshPath,
+        bodyPart: z.string().optional().describe("SubModelPart naming the body wall surface"),
+        flowDirection: z.array(z.number()).length(3).optional().describe("Flow direction vector (default [1, 0, 0])"),
+        yPlusVariable: z.string().optional().describe("Optional explicit y+ field name"),
+        limits: z.object({
+          wallSizeFraction: z.number().positive().optional(),
+          minCellsAcrossThin: z.number().positive().optional(),
+          growthP99: z.number().positive().optional(),
+          nearFieldSizeFraction: z.number().positive().optional(),
+          wakeSizeFraction: z.number().positive().optional(),
+        }).optional(),
+      },
+    },
+    runCancellable(meshFlowScorecard)
   );
 
   server.registerTool(

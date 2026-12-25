@@ -113,6 +113,7 @@ import { serializeGroup } from "../seriesScanJob";
 import { poolSeriesSteps } from "../seriesStepPool";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { checkProbeHeatmapBudget, parsePhysicalTimeLabel } from "../parser/probeTimeMap";
+import { computeFlowMeshScorecard, type FlowScorecardLimits } from "../parser/flowMeshScorecard";
 import { formulationRevolveAxis } from "../problemtype/revolveAxis";
 import { probeCompanion } from "../problemtype/companionProbe";
 import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../problemtype/companion";
@@ -1806,6 +1807,32 @@ export async function meshFreeMotions(args: {
     ...(written ? { outputPath: written } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
+}
+
+/**
+ * mesh_flow_scorecard (roadmap item 160): evaluate flow mesh resolution against
+ * practical CFD limits (wall cell size, cells across thinnest part, first-layer
+ * height, neighbour growth, near-field, wake, and y+ wall-area bands).
+ */
+export async function meshFlowScorecard(args: {
+  path: string;
+  bodyPart?: string;
+  flowDirection?: number[];
+  yPlusVariable?: string;
+  limits?: Partial<FlowScorecardLimits>;
+}, execution: PlotExecution = {}): Promise<object> {
+  const loaded = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const flowDirection =
+    args.flowDirection && args.flowDirection.length === 3
+      ? ([args.flowDirection[0], args.flowDirection[1], args.flowDirection[2]] as [number, number, number])
+      : undefined;
+  const r = computeFlowMeshScorecard(loaded.model, {
+    bodyPart: args.bodyPart,
+    flowDirection,
+    yPlusVariable: args.yPlusVariable,
+    limits: args.limits,
+  });
+  return { path: path.resolve(args.path), ...r };
 }
 
 /**
