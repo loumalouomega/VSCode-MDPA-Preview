@@ -21,11 +21,15 @@ export interface FaceQuadrature {
   /** One entry per surface condition of the part. */
   centres: [number, number, number][];
   areas: number[];
+  /** Unit normal of each condition, and the corner nodes of the part, for fitting a cylinder. */
+  normals?: number[][];
+  points?: number[][];
 }
 
 /** Centre and area of every surface condition the part lists. */
 export function faceQuadrature(model: MdpaModel, smpPath: string): FaceQuadrature {
-  const out: FaceQuadrature = { centres: [], areas: [] };
+  const out: Required<FaceQuadrature> = { centres: [], areas: [], normals: [], points: [] };
+  const used = new Set<number>();
   const part = findSubModelPart(model, smpPath);
   if (!part) return out;
   const wanted = new Set<number>(part.conditionIds);
@@ -41,11 +45,23 @@ export function faceQuadrature(model: MdpaModel, smpPath: string): FaceQuadratur
       const p: number[][] = [];
       for (let k = 0; k < corners; k++) {
         const i = index.get(block.connectivity[c * block.stride + k]);
-        if (i !== undefined) p.push([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
+        if (i === undefined) continue;
+        p.push([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
+        if (!used.has(i)) {
+          used.add(i);
+          out.points.push(p[p.length - 1]);
+        }
       }
       if (p.length !== corners) continue;
       let area = 0;
-      for (let k = 1; k + 1 < corners; k++) area += 0.5 * Math.hypot(...cross(sub(p[k], p[0]), sub(p[k + 1], p[0])));
+      const normal = [0, 0, 0];
+      for (let k = 1; k + 1 < corners; k++) {
+        const n = cross(sub(p[k], p[0]), sub(p[k + 1], p[0]));
+        area += 0.5 * Math.hypot(...n);
+        for (let d = 0; d < 3; d++) normal[d] += n[d];
+      }
+      const length = Math.hypot(...normal) || 1;
+      out.normals.push(normal.map((v) => v / length));
       out.areas.push(area);
       out.centres.push([0, 1, 2].map((d) => p.reduce((s, q) => s + q[d], 0) / corners) as [number, number, number]);
     }

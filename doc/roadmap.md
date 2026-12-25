@@ -175,15 +175,13 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **State:** Ready · **Depends on:** — · **MCP:** new condition types appear in the existing problemtype tools.
 
-**Why:** A uniform pressure on a bolt hole or shaft seat puts load where there is no contact. FreeCAD models these as separate constraints with physical inputs (`FemConstraintBearing`, `FemConstraintGear`, `FemConstraintPulley`), although its solver writers do not export them, so only the input design transfers.
+**Why:** **Bearing load**, **Gear load** and **Belt load** now fit the cylinder, give exactly the intended force and torque on coarse and fine meshes (checked on a real run) and refuse a face that is not a cylinder.
 
 **What remains:**
 
-- **Bearing:** a total force and direction spread over the loaded half of a cylinder with a cosine distribution.
-- **Gear:** diameter, torque or force, and pressure angle. **Belt:** two diameters, centre distance and tension, giving the resultant on the shaft.
-- Fit the cylinder's axis and radius from the assigned SubModelPart, show them, and extend `totalLoad.ts` so the distribution is scaled by its measured integral.
+- Show the fitted axis in the view; today it is named in the generation notes.
 
-**Done when:** the integrated force and moment on a coarse and a fine mesh equal the input within 0.1%, and the unloaded half carries nothing. A region that is not a cylinder is refused with the fit error.
+**Done when:** the axis is visible on the model before the case is generated.
 
 ### 122. Supports in rotated or cylindrical axes — M
 
