@@ -2366,6 +2366,7 @@ input.outline-label-input {
   .edit-sizepart-expr,
   .field-select,
   .field-range-input,
+  .field-input,
   .outline-label-input,
   .outline-membership-kind,
   .dt-goto,
@@ -2390,6 +2391,7 @@ input.outline-label-input {
   .edit-sizepart-expr,
   .field-select,
   .field-range-input,
+  .field-input,
   .outline-label-input,
   .outline-membership-kind,
   .dt-goto,
@@ -2463,6 +2465,7 @@ input.outline-label-input {
   .edit-num,
   .edit-op-num,
   .field-range-input,
+  .field-input,
   .field-slider-value,
   .inspect-row-value,
   .outline-opacity-value,
@@ -3527,6 +3530,18 @@ Previous / Next buttons, not a button itself. */
 }
 
 /* Editable color-range inputs (min/max) + reset button. */
+/* Concrete and soil parameters: one number per row, sized to the card. */
+.field-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-hint {
+  opacity: 0.7;
+  margin: var(--ui-s-2) 0;
+  line-height: 1.4;
+}
+
 .field-range-row {
   align-items: center;
 }
