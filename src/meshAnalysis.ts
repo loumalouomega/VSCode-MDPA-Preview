@@ -58,12 +58,13 @@ import {
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
+import { hotSpotsAcross, describeHotSpots } from "./parser/hotspots";
 import { geodesicPath, describeGeodesicPath, criticalPoints, describeCriticalPoints, type GeodesicPathParams, type GeodesicPathReport, type CriticalPointsParams, type CriticalPointsReport } from "./parser/surfaceAnalysis";
 
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
-  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "geodesicPath", "criticalPoints", "recoverFlux", "tensorInvariants",
+  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "geodesicPath", "criticalPoints", "hotSpots", "recoverFlux", "tensorInvariants",
   "sectionResultant", "linearizeStress", "loadCombine",
 ]);
 
@@ -74,6 +75,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   zeroVolumeFactor?: number;
   /** geodesicPath kind: the two node ids and the method (`variable` names a field for criticalPoints). */
   from?: number; to?: number; method?: "dijkstra" | "heat_trace";
+  /** hotSpots kind: how far apart, and how deep a dip, separate two peaks. */
+  distance?: number; drop?: number;
   /** massProperties kind: density of every cell, and the shell thickness. */
   density?: number; thickness?: number;
   /** Intersections kind: keep at most this many facet pairs (counts still cover all). `path` names an optional SECOND surface. */
@@ -213,6 +216,11 @@ export async function runMeshAnalysis(
       const report = await (opts.criticalRunner ?? (async (m, p) => criticalPoints(m, p)))(model, { variable: msg.variable ?? "" }, signal);
       const selection = { name: `Critical points of ${report.variable}`, nodes: report.points.map((p) => p.nodeId), kinds: {} };
       return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeCriticalPoints(report), selection: report.points.length ? selection : undefined };
+    }
+    if (kind === "hotSpots") {
+      const finer = msg.path ? [meshExtname(msg.path) === ".mdpa" ? parseMdpa(await fs.readFile(msg.path, "utf8")) : await parseMeshFile(msg.path)] : [];
+      const report = hotSpotsAcross(model, finer, { variable: msg.variable ?? "", distance: msg.distance, drop: msg.drop });
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, report, summary: describeHotSpots(report) };
     }
     if (kind === "periodicNodes") {
       const params: PeriodicOptions = {

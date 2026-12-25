@@ -1443,7 +1443,11 @@ function navDockHeight(): number {
 }
 
 // --- Timeline (VTK time-series) -----------------------------------------
-initAnalysisTools(message => vscode.postMessage(message));
+initAnalysisTools(message => vscode.postMessage(message), (nodeId) => {
+  applySelectionSeed({ name: "Hot spot", nodes: [nodeId], kinds: {} });
+  renderSelectionUI();
+  frameNode(nodeId);
+});
 
 const timeline = new TimelineControl(vtkSub, {
   onResample: message => { timeline.stopPlayback(); vscode.postMessage(message); },
@@ -2935,7 +2939,7 @@ function handleHostMessage(event: MessageEvent): void {
 
     case "meshAnalysisResult": {
       const r = msg as { kind?: string; seq?: number; cancelled?: boolean; edges?: { points: number[]; lines: number[] }; selection?: Record<string, unknown> };
-      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra","massProperties","geodesicPath","criticalPoints"].includes(r.kind ?? "")) {
+      if (["qualityGate","hausdorff","periodicNodes","featureEdges","intersections","checkTetrahedra","massProperties","geodesicPath","criticalPoints","hotSpots"].includes(r.kind ?? "")) {
         // A cancelled or superseded worker run must not overwrite the current report.
         if (isStaleAnalysisReply(r)) break;
         showAnalysisResult(msg);
@@ -4045,6 +4049,22 @@ function frameLayer(layerId: string): void {
     render();
     if (showNodeIds) requestLabelUpdate();
   }
+}
+
+/** Frames the surroundings of one node: a tenth of the model to each side. */
+function frameNode(nodeId: number): void {
+  const at = model ? model.nodeIds.indexOf(nodeId) : -1;
+  if (!model || at < 0) return;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < model.nodeCount * 3; i++) {
+    lo[i % 3] = Math.min(lo[i % 3], model.coords[i]);
+    hi[i % 3] = Math.max(hi[i % 3], model.coords[i]);
+  }
+  const reach = 0.1 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  stopFollow();
+  focusedView().resetCamera([0, 1, 2].flatMap((k) => [model!.coords[3 * at + k] - reach, model!.coords[3 * at + k] + reach]) as [number, number, number, number, number, number]);
+  render();
+  if (showNodeIds) requestLabelUpdate();
 }
 
 function resetCamera(): void {

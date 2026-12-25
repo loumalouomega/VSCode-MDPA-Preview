@@ -311,6 +311,10 @@ Two consequences are worth stating up front:
 
 Leave **fields** empty to transfer everything the source carries. **On clash** decides what happens to a name that already exists here: *overwrite* (the default, so re-running updates), *suffix*, or *error*.
 
+#### Hot spots
+
+**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. Give a finer mesh of the same solved case in **Comparison mesh path** to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark.
+
 #### Variables
 
 The **Variables** sidebar section is the named registry over all of the above: every field on the mesh — parsed from the file, computed by any of these forms, mapped across a remesh, or made headlessly — has a row here, so this panel and the [Field panel](./field-visualization) (which lists the same inventory, badging row-claimed fields with a ● and a reveal jump) can never disagree about what exists.

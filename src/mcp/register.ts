@@ -573,12 +573,22 @@ export function registerAllTools(server: McpServer): void {
     "mesh_critical_points",
     {
       description:
-        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude or `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). Read-only.",
+        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude or `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). With `hotSpots` it returns instead the separate places where the field peaks, ranked, each with its SubModelParts: peaks closer than `distance`, or with a dip between them smaller than `drop` (share of the field's range, default 0.05), count as one; `refinedPaths` (the same case on finer meshes, coarsest first) matches them by place, gives the change, and marks `stillGrowing` for a peak that rose on every one (possibly a sharp corner; one mesh alone never earns it). Read-only.",
       inputSchema: {
         path: meshPath,
         variable: z.string().describe("Nodal field"),
         component: z.number().int().nonnegative().optional().describe("Vector component (default magnitude)"),
         limit: z.number().int().positive().optional(),
+        hotSpots: z
+          .object({
+            distance: z.number().nonnegative().optional(),
+            drop: z.number().min(0).max(1).optional(),
+            limit: z.number().int().positive().optional(),
+            refinedPaths: z.array(z.string()).optional(),
+            matchDistance: z.number().positive().optional(),
+            tolerance: z.number().nonnegative().optional(),
+          })
+          .optional(),
       },
     },
     runCancellable(meshCriticalPoints)

@@ -50,7 +50,7 @@ const scalarOf = (f: FieldData, row: number, component?: number): number => {
   return Math.hypot(...Array.from({ length: f.components }, (_, k) => f.values[o + k]));
 };
 
-function nodalValues(model: MdpaModel, variable: string, component?: number): Map<number, number> {
+export function nodalValues(model: MdpaModel, variable: string, component?: number): Map<number, number> {
   const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === variable);
   if (!f) throw new Error(`No Nodal field named "${variable}".`);
   if (component !== undefined && !(Number.isInteger(component) && component >= 0 && component < f.components)) {

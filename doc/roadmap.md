@@ -522,16 +522,14 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **State:** Ready · **Depends on:** — · **MCP:** extends `mesh_critical_points` with grouping, ranking and a second result.
 
-**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. The analysis panel can already select every local maximum, but gives neither a ranking nor a hint about which ones to believe.
+**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. **Rank hot spots** now lists separate peaks, goes to them, and with finer meshes marks those that keep rising.
 
 **What remains:**
 
-- Group neighbouring maxima into separate hot spots, and list each with its value, place and SubModelPart. Clicking a row goes there.
-- Let the user set how far apart, or how much lower between them, two peaks must be to count as separate.
-- With a second result on a finer mesh, match hot spots by place and show how each value changed.
-- Mark those that keep rising as "still growing with refinement: possibly a sharp corner".
+- Try it on solved results of KKSS's plate-with-a-hole and L-bracket cases, and adjust the default limits if they mislead. It has only been tested on fields with a known shape.
+- In the panel, accept more than one finer mesh, as the MCP tool does.
 
-**Done when:** on KKSS's plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On its L-bracket case, the inner corner is marked as still growing. One mesh alone never earns that mark.
+**Done when:** on the plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On the L-bracket case, the inner corner is marked as still growing.
 
 ### 152. Load sliders — S–M
 

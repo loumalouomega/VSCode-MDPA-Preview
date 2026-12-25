@@ -49,6 +49,7 @@ import {
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "../parser/resampleFiles";
 import type { ResampleOptions } from "../parser/resampleSequence";
 import { cellCategory } from "../parser/writers/writerCommon";
+import { hotSpotsAcross } from "../parser/hotspots";
 import { geodesicPath, criticalPoints, fvmQuality, fvmStats } from "../parser/surfaceAnalysis";
 import { qualityGate, hausdorff, periodicNodes, findIntersectionsReport, checkTetrahedraReport, massPropertiesReport, contactPairsReport, PeriodicOptions } from "../parser/analysisOps";
 import { assertFreshElmerDestination } from "../parser/caeFiles";
@@ -1720,10 +1721,20 @@ export async function meshGeodesicPath(
 
 /** mesh_critical_points: piecewise-linear minima, maxima and saddles of a Nodal field. Read-only. */
 export async function meshCriticalPoints(
-  args: { path: string; variable: string; component?: number; limit?: number },
+  args: {
+    path: string; variable: string; component?: number; limit?: number;
+    hotSpots?: { distance?: number; drop?: number; limit?: number; refinedPaths?: string[]; matchDistance?: number; tolerance?: number };
+  },
   execution: PlotExecution = {}
 ): Promise<object> {
   const { model } = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  if (args.hotSpots) {
+    const { refinedPaths = [], matchDistance, tolerance, ...grouping } = args.hotSpots;
+    const finer: MdpaModel[] = [];
+    for (const file of refinedPaths) finer.push((await loadMesh(file, undefined, undefined, undefined, undefined, undefined, execution.signal)).model);
+    const params = { variable: args.variable, component: args.component, ...grouping };
+    return { path: args.path, ...hotSpotsAcross(model, finer, params, { matchDistance, tolerance }) };
+  }
   const r = criticalPoints(model, args);
   const limit = args.limit ?? 200;
   return { path: args.path, ...r, points: r.points.slice(0, limit), truncated: r.points.length > limit };

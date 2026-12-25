@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `mesh_derive` with `tensorInvariants` and `concrete` gives required reinforcement ratios (HERON 53-4) and the Mohr-Coulomb stress.
 - The **Deviation regions** entry no longer reads "undefined" before its name.
 - **Transfer fields** between partly overlapping meshes no longer mixes zeros into nodal values (a uniform 5 came out as 5, 2.5 and 0). Places with no source are left empty, or take a fill value, and the message gives the range before and after.
+- **Ranked hot spots**: **Rank hot spots** in the analysis panel (and `hotSpots` on `mesh_critical_points`) lists the separate places where a field peaks; clicking one goes there. With finer meshes, a peak that keeps rising is marked as possibly a sharp corner.
 - **Import FreeCAD material cards** (`.FCMat`) as material presets, with their author and licence.
 - Refine by a field can pick the top share of cells, the top share of the range, cells above the mean or cells that jump from their neighbours, with a smallest edge and a live count.
 
