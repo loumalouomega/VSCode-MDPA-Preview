@@ -31,6 +31,7 @@ import {
   meshGeodesicPath,
   meshCriticalPoints,
   meshContactPairs,
+  meshFreeMotions,
   meshMeasure,
   meshSymmetryPlane,
   meshFitCadIterate,
@@ -612,6 +613,22 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshContactPairs)
+  );
+
+  server.registerTool(
+    "mesh_free_motions",
+    {
+      description:
+        "How a loose part can still move: for each connected body, the rigid motions (slides, turns about an axis, combined ones) that the given supports allow. Each support names a SubModelPart and the directions it holds (all three when omitted). With `outputPath` the mesh is written with one Nodal vector field per motion (FREE_MOTION_1, …) that the mode animation can play. It reads supports only: nothing is solved and a mechanism inside a body is not detected; a support naming a missing or empty SubModelPart is listed in `unread` and not counted.",
+      inputSchema: {
+        path: meshPath,
+        supports: z.array(z.object({ part: z.string(), directions: z.array(z.enum(["x", "y", "z"])).optional() })).describe("Held SubModelParts"),
+        outputPath: z.string().optional().describe("Write the mesh with one displacement field per free motion"),
+        provenance: z.enum(["auto", "sidecar", "none"]).optional(),
+        verify: z.boolean().optional(),
+      },
+    },
+    runCancellable(meshFreeMotions)
   );
 
   server.registerTool(

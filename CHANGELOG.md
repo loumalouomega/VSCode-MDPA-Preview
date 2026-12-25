@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `mesh_free_motions` lists the motions that a model's supports still allow, per connected body, and can write each one as a field to animate.
 - **Over the whole run** on the line probe: a map of distance against time, coloured by the value. `mesh_probe` tables of a series that records times now carry a `time` column.
 
 - **`@meshioplusplus/wasm` upgraded from 21.3.0 to 22.0.0.** Adds the new `vtpd` reader/writer key (FULL artifact: 101 readers / 99 writers; lean: 99 / 99) and the new repair & diagnose suite (`diagnose`, `repairLadder`, `splitNonManifold`, `fillHoles`, `fixCellOrientation`, `stitch`, `removeDegenerateFaces`, `resolveSelfIntersections`, `wrap`). `recognizeHoles` and `intrinsicDelaunay` are recorded under `operations.unavailable` until they have a viewer/model slot.

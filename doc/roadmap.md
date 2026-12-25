@@ -496,8 +496,7 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 
 **What remains:**
 
-- Move the calculation here, where the mesh and supports are, so that VS Code users get it too and KKSS can call it instead of keeping its own copy.
-- Turn each free motion into a displacement field and play it with the mode animation, one motion at a time, with the existing supports highlighted.
+- A panel that reads the case's supports, plays one motion at a time and highlights the supports. The calculation and the fields are done (`mesh_free_motions`); today the supports are given to the tool and the field is animated by hand.
 - Say in the panel that this is what the supports allow, not a solved result.
 
 **Done when:** a block held only against vertical movement shows three motions, two slides and one turn. A block held along one edge shows one swing about that edge. A fully fixed block shows none. Meshes over the size limit and supports the check cannot read are reported as not checked.

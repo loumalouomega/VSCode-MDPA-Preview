@@ -188,6 +188,7 @@ import {
 } from "../parser/writers/exportFormats";
 import { exportEligibility } from "../parser/writers/exportEligibility";
 import { extractSubModelPart, findSubModelPart } from "../parser/subModelPartExtract";
+import { freeMotions, type Support } from "../parser/freeMotions";
 import { extractSkinModel } from "../parser/extractSkin";
 import { TABLE_KINDS, csvChunks, isTableKind, prepareTable } from "../parser/dataTable";
 import { FieldSeriesSpec, seriesToCsv, type FieldSeries } from "../parser/fieldSeries";
@@ -1771,6 +1772,38 @@ export async function meshContactPairs(args: {
   }
   const limit = args.limit ?? 200;
   return { path: args.path, ...r, pairs: r.pairs.slice(0, limit), pairsReturned: Math.min(limit, r.pairs.length), ...(written ? { outputPath: written } : {}) };
+}
+
+/**
+ * mesh_free_motions (roadmap item 150): the rigid motions each connected body
+ * still has under the given supports, and optionally a mesh carrying one
+ * displacement field per motion for the mode animation. Nothing is solved.
+ */
+export async function meshFreeMotions(args: {
+  path: string;
+  supports: Support[];
+  outputPath?: string;
+  provenance?: ProvenanceMode;
+  verify?: boolean;
+}, execution: PlotExecution = {}): Promise<object> {
+  const loaded = await loadMesh(args.path, undefined, undefined, undefined, undefined, undefined, execution.signal);
+  const r = freeMotions(loaded.model, args.supports);
+  let written: string | undefined;
+  const warnings: string[] = [];
+  if (args.outputPath && r.fields.length > 0) {
+    const names = new Set(r.fields.map((f) => f.variable));
+    const model = { ...loaded.model, fields: [...loaded.model.fields.filter((f) => !names.has(f.variable)), ...r.fields] };
+    ({ path: written } = await writeModelReported(model, args.outputPath, loaded.sourceText, undefined, warnings, { sourceFile: args.path, ops: [], provenance: args.provenance, verify: args.verify }));
+  }
+  let field = 0;
+  return {
+    path: args.path,
+    bodies: r.bodies.map((b) => ({ nodes: b.nodes, motions: b.motions.map((m) => ({ ...m, field: r.fields[field++].variable })) })),
+    unread: r.unread,
+    note: "These are the motions the supports allow, not a solved result. A mechanism inside a body is not detected.",
+    ...(written ? { outputPath: written } : {}),
+    ...(warnings.length ? { warnings } : {}),
+  };
 }
 
 /**
