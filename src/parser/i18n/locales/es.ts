@@ -668,6 +668,8 @@ export const es: Catalogue = {
   "Quantity of {v} over the whole mesh": "Magnitud de {v} sobre toda la malla",
   "Data": "Datos",
   "Mesh": "Malla",
+  "Repair": "Reparar",
+  "Repair mesh": "Reparar malla",
   "Evaluation table": "Tabla de evaluación",
   "ALE mesh quality": "Calidad de malla ALE",
   "Displacement": "Desplazamiento",

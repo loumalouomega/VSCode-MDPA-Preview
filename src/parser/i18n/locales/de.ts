@@ -668,6 +668,8 @@ export const de: Catalogue = {
   "Quantity of {v} over the whole mesh": "Größe von {v} über das gesamte Netz",
   "Data": "Daten",
   "Mesh": "Netz",
+  "Repair": "Reparieren",
+  "Repair mesh": "Netz reparieren",
   "Evaluation table": "Auswertungstabelle",
   "ALE mesh quality": "ALE-Netzqualität",
   "Displacement": "Verschiebung",

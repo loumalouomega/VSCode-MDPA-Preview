@@ -1479,6 +1479,16 @@ export interface MeshioModule {
 
   subdivide(mesh: MeshioMesh, recordParentIds?: boolean, returnMaps?: boolean): MeshioMesh | { mesh: MeshioMesh; cellMaps: Int32Array[] };
   agglomerate(mesh: MeshioMesh, targetGroupSize?: number, returnMaps?: boolean, options?: AgglomerateOptions): MeshioMesh | { mesh: MeshioMesh; cellMap: Int32Array };
+  // --- meshio++ 22.0.0 repair & diagnose suite -------------------------------
+  diagnose(mesh: MeshioMesh, options?: MeshioDiagnoseOptions): MeshioDiagnoseReport;
+  repairLadder(mesh: MeshioMesh, options?: MeshioRepairLadderOptions): { mesh: MeshioMesh; report: MeshioRepairLadderReport };
+  splitNonManifold(mesh: MeshioMesh, options?: MeshioSplitNonManifoldOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  fillHoles(mesh: MeshioMesh, options?: MeshioFillHolesOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  fixCellOrientation(mesh: MeshioMesh, options?: MeshioFixCellOrientationOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  stitch(mesh: MeshioMesh, options?: MeshioStitchOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  removeDegenerateFaces(mesh: MeshioMesh, options?: MeshioRemoveDegenerateFacesOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  resolveSelfIntersections(mesh: MeshioMesh, options?: MeshioResolveSelfIntersectionsOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
+  wrap(mesh: MeshioMesh, options?: MeshioWrapOptions): { mesh: MeshioMesh; report: MeshioRepairStepReport };
 }
 
 /** upstream's `SurfaceQualityInfo`, shared by repair / curvature / shrinkwrap / computeSdf. */
@@ -1506,6 +1516,135 @@ export interface MeshioRepairResult {
   numFacesAdded: number;
   numPointsAdded: number;
   pointsWelded: number;
+}
+
+export interface MeshioSplitNonManifoldOptions {
+  vertices?: boolean;
+  edges?: boolean;
+  recordParentIds?: boolean;
+}
+
+export interface MeshioFillHolesOptions {
+  maxHoleEdges?: number;
+  maxHoleSize?: number;
+  relative?: boolean;
+  fillStyle?: "fan" | "flat" | "curved";
+  refine?: boolean;
+  density?: number;
+  keepBoundaries?: string[];
+  fillValue?: number;
+  regionForNewCells?: string;
+  recordParentIds?: boolean;
+}
+
+export interface MeshioFixCellOrientationOptions {
+  types?: string[];
+}
+
+export interface MeshioStitchOptions {
+  tolerance?: number;
+  relative?: boolean;
+  tJunctions?: boolean;
+  onlyWithinComponent?: boolean;
+  recordParentIds?: boolean;
+}
+
+export interface MeshioRemoveDegenerateFacesOptions {
+  needleRatio?: number;
+  capAngle?: number;
+  maxIterations?: number;
+  preserveBoundary?: boolean;
+  preserveFeatures?: boolean;
+  featureAngle?: number;
+  recordParentIds?: boolean;
+}
+
+export interface MeshioResolveSelfIntersectionsOptions {
+  ring?: number;
+  maxIterations?: number;
+  maxHoleEdges?: number;
+  fillValue?: number;
+  regionForNewCells?: string;
+  recordParentIds?: boolean;
+}
+
+export interface MeshioWrapOptions {
+  cellSize?: number;
+  offset?: number;
+  relative?: boolean;
+  isovalue?: number;
+  project?: boolean;
+  maxCells?: number;
+  sharpEdges?: boolean;
+  featureAngle?: number;
+  closeGaps?: number;
+  transferData?: boolean;
+  local?: boolean;
+  rings?: number;
+  maxHoleSize?: number;
+  keepBoundaries?: string[];
+}
+
+export interface MeshioRepairLadderOptions {
+  steps?: string[];
+  maxRounds?: number;
+  weldTolerance?: number;
+  relative?: boolean;
+  checkIntersections?: boolean;
+  resolveSelfIntersections?: boolean;
+  removeIslands?: boolean;
+  stitchTolerance?: number;
+  maxHoleEdges?: number;
+  maxHoleSize?: number;
+  fillStyle?: "fan" | "flat" | "curved";
+  keepBoundaries?: string[];
+  needleRatio?: number;
+  capAngle?: number;
+  featureAngle?: number;
+  ring?: number;
+  minIslandDiagonal?: number;
+  fillValue?: number;
+  regionForNewCells?: string;
+  recordParentIds?: boolean;
+  fallback?: "none" | "local" | "full";
+  fallbackCellSize?: number;
+  fallbackSharpEdges?: boolean;
+}
+
+export interface MeshioRepairStepReport {
+  defects_remain: boolean;
+  examples: Record<string, number[] | number[][]>;
+  skipped: { what: string; reason: string }[];
+  warnings: string[];
+  [count: string]: unknown;
+}
+
+export interface MeshioDiagnoseOptions {
+  tolerance?: number;
+  relative?: boolean;
+  checkIntersections?: boolean;
+  quality?: boolean;
+  needleRatio?: number;
+  capAngle?: number;
+  maxListed?: number;
+}
+
+export interface MeshioDiagnoseReport {
+  surface: Record<string, number | boolean | number[] | null> | null;
+  volume: Record<string, number | Record<string, number | null>> | null;
+  quality: Record<string, unknown> | null;
+  verdict: "clean" | "repairable" | "defective";
+  examples: Record<string, number[] | [number, number][]>;
+  skipped: { what: string; reason: string }[];
+  warnings: string[];
+}
+
+export interface MeshioRepairLadderReport {
+  before: MeshioDiagnoseReport;
+  after: MeshioDiagnoseReport;
+  steps: { round: number; step: string; report: MeshioRepairStepReport }[];
+  rounds: number;
+  fully_repaired: boolean;
 }
 
 /** One array's difference as `diff` reports it (measured against the 12.0.0 build). */

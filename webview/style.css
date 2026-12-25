@@ -2294,6 +2294,7 @@ input.outline-label-input {
    value (10 = the dense form-panel gutter); everything else is on the scale. */
 :is(
   #quality-panel,
+  #repair-panel,
   #export-report-panel,
   #field-panel,
   #inspect-panel,
@@ -2347,7 +2348,7 @@ input.outline-label-input {
    out of the top of the viewport. The panels scroll internally
    (`overflow-y: auto`), so the lost height costs nothing but a scrollbar on a
    short window. */
-:is(#quality-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
+:is(#quality-panel, #repair-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel, #ale-panel, #shape-history-panel, #link-panel, #optimization-panel, #wind-tunnel-panel, #inspect-panel, #selection-panel) {
@@ -2591,13 +2592,158 @@ input.outline-label-input {
 }
 
 /* --- Mesh quality panel --- */
-#quality-panel, #export-report-panel {
+#quality-panel, #repair-panel, #export-report-panel {
   position: absolute;
   top: var(--below-toolbar-left, 8px);
   left: 8px;
   width: 320px;
   z-index: 20;
   overflow-y: auto;
+}
+#repair-panel {
+  height: fit-content;
+  max-height: calc(100% - var(--below-toolbar-left, 8px) - var(--nav-rest, 8px) - var(--nav-height, 0px) - var(--ui-s-3));
+}
+
+.repair-section {
+  border-top: 1px solid var(--ds-widget-border);
+  padding-top: var(--ui-s-2);
+  margin-top: var(--ui-s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-s-2);
+}
+.repair-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-s-2);
+}
+.repair-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--ui-fs-sm);
+  flex: 1;
+  min-width: 0;
+}
+.repair-input {
+  background: var(--vscode-input-background, var(--ds-input-bg));
+  color: var(--vscode-input-foreground, var(--ds-fg));
+  border: 1px solid var(--vscode-input-border, var(--ds-widget-border));
+  border-radius: var(--ui-r-sm);
+  height: 24px;
+  padding: 0 6px;
+  font-size: var(--ui-fs-sm);
+  width: 100%;
+  box-sizing: border-box;
+}
+.repair-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-fs-sm);
+  cursor: pointer;
+}
+.repair-defects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.repair-defect-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--ui-fs-sm);
+  padding: 2px 6px;
+  border-radius: var(--ui-r-xs);
+  background: var(--vscode-editorWidget-background, rgba(127, 127, 127, 0.08));
+}
+.repair-defect-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.repair-btn-primary {
+  background: var(--vscode-button-background, #0e639c);
+  color: var(--vscode-button-foreground, #ffffff);
+  border: 1px solid transparent;
+  border-radius: var(--ui-r-sm);
+  padding: 5px 12px;
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  flex: 1;
+}
+.repair-btn-primary:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+.repair-btn-secondary {
+  background: var(--vscode-button-secondaryBackground, rgba(127, 127, 127, 0.16));
+  color: var(--vscode-button-secondaryForeground, var(--ds-fg));
+  border: 1px solid var(--ds-widget-border);
+  border-radius: var(--ui-r-sm);
+  padding: 4px 8px;
+  font-size: var(--ui-fs-sm);
+  cursor: pointer;
+}
+.repair-btn-secondary:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(127, 127, 127, 0.28));
+}
+.repair-btn-primary:disabled,
+.repair-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.repair-warning {
+  font-size: var(--ui-fs-sm);
+  color: var(--ds-warning, #d4a72c);
+  border-left: 3px solid var(--ds-warning, #d4a72c);
+  padding-left: var(--ui-s-2);
+}
+.repair-note, .repair-empty {
+  font-size: var(--ui-fs-sm);
+  opacity: 0.8;
+}
+.repair-result {
+  font-size: var(--ui-fs-sm);
+  padding: 6px 8px;
+  border-radius: var(--ui-r-sm);
+  border: 1px solid var(--ds-widget-border);
+  background: var(--vscode-editorWidget-background, rgba(127, 127, 127, 0.06));
+}
+.repair-steps {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  font-size: var(--ui-fs-sm);
+  opacity: 0.85;
+}
+.repair-advanced {
+  border-top: 1px solid var(--ds-widget-border);
+  margin-top: var(--ui-s-2);
+  padding-top: var(--ui-s-2);
+}
+.repair-advanced summary {
+  cursor: pointer;
+  font-size: var(--ui-fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--ui-s-2);
+}
+.repair-step-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.quality-verdict.warn {
+  border-color: var(--ds-warning, #d4a72c);
+  color: var(--ds-warning, #d4a72c);
+}
+.quality-verdict.repair-busy {
+  opacity: 0.85;
+}
+.sb-action-primary {
+  font-weight: 600;
 }
 
 #export-report-panel { width: min(440px, calc(100% - 16px)); overflow-wrap: anywhere; }

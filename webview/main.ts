@@ -159,6 +159,8 @@ import {
   EXPORT_MENU_GROUPS,
 } from "../src/parser/writers/exportFormats";
 import { renderQualityPanel } from "./qualityPanel";
+import { renderRepairPanel, type RepairPanelState } from "./repairPanel";
+import type { DiagnoseSummary, RepairStepName } from "../src/parser/repairLadder";
 import { renderExportReportPanel } from "./exportReportPanel";
 import {
   MeshSizeColor,
@@ -614,6 +616,10 @@ const qualityPanelEl = document.createElement("div");
 qualityPanelEl.id = "quality-panel";
 qualityPanelEl.style.display = "none";
 vtkSub.appendChild(qualityPanelEl);
+const repairPanelEl = document.createElement("div");
+repairPanelEl.id = "repair-panel";
+repairPanelEl.style.display = "none";
+vtkSub.appendChild(repairPanelEl);
 
 const exportReportPanelEl = document.createElement("div");
 exportReportPanelEl.id = "export-report-panel";
@@ -1477,6 +1483,17 @@ let conditionById = new Map<number, Cell>();
 let geometryById = new Map<number, Cell>();
 let qualityReport: QualityReport | undefined;
 let qualityVisible = false;
+let repairVisible = false;
+let repairState: RepairPanelState = {
+  status: "idle",
+  diagnosis: null,
+  lastResult: null,
+  skipIntersections: false,
+  fallback: "none",
+  maxHoleSize: 0.1,
+  hasSurface: false,
+  hasVolume: false,
+};
 /** Worst-cell stepping position (roadmap item 93): metric key + index into its worst-first order. */
 let worstStep: { metricKey: string; index: number } | undefined;
 const QUALITY_HIGHLIGHT_ID = "quality:highlight";
@@ -2717,6 +2734,7 @@ function handleHostMessage(event: MessageEvent): void {
     }
     case "opState":
       renderOpHistory(msg as unknown as Parameters<typeof renderOpHistory>[0]);
+      settleRepairAfterOp(msg as unknown as { canUndo?: boolean });
       // A finished op that posted no model was a noop — settle any Variables
       // row still waiting on a field that will never arrive (the host now
       // posts opState even for noops; see opApply.ts). Drain the field
@@ -2965,6 +2983,7 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "linearizeStress") applyLinearizeStressResult(msg as Parameters<typeof applyLinearizeStressResult>[0]);
       else if (r.kind === "loadCombine") applyLoadCombineResult(msg as Parameters<typeof applyLoadCombineResult>[0]);
       else if (r.kind === "tensorInvariants") applyTensorInvariantsResult(msg as Parameters<typeof applyTensorInvariantsResult>[0]);
+      else if (r.kind === "diagnose") applyDiagnoseResult(msg as { diagnose?: DiagnoseSummary; message?: string; cancelled?: boolean });
       break;
     }
     case "mergeMeshPicked": {
@@ -5625,6 +5644,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
     setOutlineView({ ...outlineView, flattenSubModelParts: !outlineView.flattenSubModelParts }, true);
   }
   else if (action === "quality") toggleQualityPanel();
+  else if (action === "repairMesh") toggleRepairPanel();
   else if (action === "exportReport") {
     if (exportReportPanelEl.style.display === "none") showExportReportPanel();
     else exportReportPanelEl.style.display = "none";
@@ -5996,6 +6016,7 @@ const commandLine = initCommandLine({
 // the panel, so re-opening finds it as it was; an explicit close is unchanged.
 const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "quality", dismiss: () => dismissQualityPanel() },
+  { action: "repairMesh", dismiss: () => dismissRepairPanel() },
   { action: "exportReport", dismiss: () => { exportReportPanelEl.style.display = "none"; } },
   { action: "meshSize", dismiss: () => dismissMeshSizePanel() },
   { action: "spheres", dismiss: () => dismissSpherePanel() },
@@ -6087,6 +6108,120 @@ function dismissQualityPanel(): void {
     .querySelector('#toolbar button[data-action="quality"]')
     ?.classList.remove("active");
 }
+
+// --- Repair mesh (meshio++ 22.0.0 diagnose + repairLadder) --------------
+function modelCellFlags(): { hasSurface: boolean; hasVolume: boolean } {
+  if (!model) return { hasSurface: false, hasVolume: false };
+  let hasSurface = false;
+  let hasVolume = false;
+  for (const b of model.blocks) {
+    const t = b.vtkCellType;
+    if (t === 5 || t === 9 || t === 22 || t === 23 || t === 28) hasSurface = true;
+    else if (t === 10 || t === 12 || t === 13 || t === 14 || t === 24 || t === 25 || t === 26 || t === 27 || t === 29) hasVolume = true;
+  }
+  return { hasSurface, hasVolume };
+}
+
+function drawRepairPanel(): void {
+  const flags = modelCellFlags();
+  repairState = { ...repairState, ...flags };
+  renderRepairPanel(repairPanelEl, repairState, {
+    onClose: () => hideRepairPanel(),
+    onDiagnose: ({ skipIntersections }) => {
+      repairState = { ...repairState, skipIntersections, status: "diagnosing", error: undefined };
+      drawRepairPanel();
+      requestAnalysis({ kind: "diagnose", checkIntersections: !skipIntersections });
+    },
+    onRepair: ({ fallback, maxHoleSize, skipIntersections }) => {
+      repairState = { ...repairState, fallback, maxHoleSize, skipIntersections, status: "repairing", error: undefined };
+      drawRepairPanel();
+      vscode.postMessage({
+        type: "applyOp",
+        op: "repairLadder",
+        fallback,
+        maxHoleSize,
+        checkIntersections: !skipIntersections,
+      });
+    },
+    onStep: (step: RepairStepName) => {
+      repairState = { ...repairState, status: "repairing", error: undefined };
+      drawRepairPanel();
+      vscode.postMessage({
+        type: "applyOp",
+        op: "repairStep",
+        step,
+      });
+    },
+    onUndo: () => {
+      repairState = { ...repairState, lastResult: null, diagnosis: null, status: "diagnosing" };
+      drawRepairPanel();
+      vscode.postMessage({ type: "opUndo" });
+    },
+  });
+}
+
+/** After any op settles while a repair run is in flight: report it and re-diagnose. */
+function settleRepairAfterOp(state: { canUndo?: boolean }): void {
+  if (repairState.status === "repairing") {
+    repairState = { ...repairState, lastResult: { message: t("Repair applied. Re-checking the mesh…"), canUndo: !!state.canUndo }, diagnosis: null, status: "diagnosing" };
+  } else if (repairState.status === "diagnosing" && !repairState.diagnosis && !repairState.lastResult) {
+    return;
+  } else {
+    return;
+  }
+  if (repairVisible) {
+    drawRepairPanel();
+    requestAnalysis({ kind: "diagnose", checkIntersections: !repairState.skipIntersections });
+  }
+}
+
+function applyDiagnoseResult(msg: { diagnose?: DiagnoseSummary; message?: string; cancelled?: boolean }): void {
+  if (msg.cancelled) {
+    repairState = { ...repairState, status: "idle" };
+  } else if (msg.diagnose) {
+    repairState = { ...repairState, status: "ready", diagnosis: msg.diagnose, error: undefined };
+  } else {
+    repairState = { ...repairState, status: "error", error: msg.message || "Diagnosis failed." };
+  }
+  if (repairVisible) drawRepairPanel();
+}
+
+function toggleRepairPanel(): void {
+  if (repairVisible) hideRepairPanel();
+  else showRepairPanel();
+}
+
+function showRepairPanel(): void {
+  closeLeftDockExcept("repairMesh");
+  const flags = modelCellFlags();
+  if (!model || (!flags.hasSurface && !flags.hasVolume)) {
+    repairState = { ...repairState, status: "empty", hasSurface: false, hasVolume: false };
+    drawRepairPanel();
+  } else {
+    repairState = { ...repairState, ...flags, status: repairState.diagnosis ? "ready" : "diagnosing", error: undefined };
+    drawRepairPanel();
+    if (!repairState.diagnosis) {
+      requestAnalysis({ kind: "diagnose", checkIntersections: !repairState.skipIntersections });
+    }
+  }
+  repairPanelEl.style.display = "";
+  repairVisible = true;
+  document.querySelector('#toolbar button[data-action="repairMesh"]')?.classList.add("active");
+}
+
+function dismissRepairPanel(): void {
+  repairPanelEl.style.display = "none";
+  repairVisible = false;
+  document.querySelector('#toolbar button[data-action="repairMesh"]')?.classList.remove("active");
+}
+
+function hideRepairPanel(): void {
+  dismissRepairPanel();
+}
+
+document.getElementById("mesh-mod-repair")?.addEventListener("click", () => {
+  showRepairPanel();
+});
 
 function hideQualityPanel(): void {
   dismissQualityPanel();

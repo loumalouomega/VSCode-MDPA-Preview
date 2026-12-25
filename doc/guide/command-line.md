@@ -102,6 +102,8 @@ For the full, generated parameter and example tables, see [Command reference](..
 | `compareField path=<text> variable=<field> kind=<Nodal\|Elemental\|Conditional> [sourceVariable=<text>] [correspondence=<id\|spatial>] [output=<text>] [atol=<number>] [rtol=<number>]` | Difference field against another mesh file |
 | `smooth [method=<laplacian\|taubin\|odt>] [iterations=<int>] [lambda=<number>] [mu=<number>] [fixBoundary=<bool>] [preserveFeatures=<bool>] [featureAngle=<number>] [guardInversion=<bool>]` | Taubin / Laplacian / ODT smoothing |
 | `repairSurface [fixOrientation=<bool>] [orientOutward=<bool>] [fillHoles=<bool>] [splitNonManifold=<bool>] [maxHoleEdges=<int>] [weldTolerance=<number>]` | Fix winding, fill holes, weld a surface mesh |
+| `repairLadder [maxRounds=<int>] [maxHoleSize=<number>] [fillStyle=<fan|flat|curved>] [fallback=<none|local|full>]` | Diagnose and repair a surface mesh in rounds (meshio++ 22) |
+| `repairStep step=<name> [maxHoleEdges=<int>] [tolerance=<number>]` | Run one repair step (stitch, fillHoles, wrap, …) |
 | `curvature [mean=<bool>] [gaussian=<bool>] [principal=<bool>] [area=<bool>] [includeBoundary=<bool>] [dualArea=<mixed-voronoi\|barycentric>] [outputPrefix=<text>]` | Surface curvature fields (mean, gaussian, principal) |
 | `shrinkwrap [path=<text>] [part=<part>] [skin=<bool>] [offset=<number>] [blend=<number>] [maxDistance=<number>] [movePart=<part>] [pinPart=<part>] [normalWeight=<angle\|area>] [recordDistance=<bool>]` | Project nodes onto a target surface (file, SubModelPart or skin) |
 | `sobolevDeform variable=<field> lengthScale=<number> [fixedPart=<part>] [fixBoundary=<bool>] [maxIterations=<int>] [tolerance=<number>]` | Smooth deformation of the mesh from a displacement field |

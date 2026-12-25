@@ -200,6 +200,7 @@ export interface OperationFidelityRow {
 const UNROUTED_READER_REASONS: Record<string, string> = {
   mdpa: "parsed natively everywhere, never routed through meshio++",
   gmsh22: "write-only MSH 2.2 alias; .msh writes 4.1",
+  vtpd: "meshio++ 22.0.0 VTK PartitionedDataSet; not probed for a round trip with MDPA blocks yet, so left unrouted (recorded, not forgotten)",
   vti: "read natively by vtkXmlParser; the writer needs a dense lattice",
   vts: "read natively by vtkXmlParser; the writer needs a dense lattice",
   vtr: "read natively by vtkXmlParser; the writer needs a uniform lattice",
@@ -333,7 +334,8 @@ export async function getMeshCapabilities(): Promise<MeshCapabilities> {
       { name: "metis / scotch partitioners", reason: "meshio++ 21.0.0 resolves partition methods by name, but neither artifact registers those providers (graphPartitionerNames() empty); sfc/kahip/auto behave as before." },
       { name: "openvdb read/write", reason: "The key routes (.vdb) but the build links no OpenVDB provider, so it throws naming the pip add-on instead of reading." },
       { name: "undoGreenFine", reason: "Single-mesh green undo needs the fine mesh's own closure hierarchy; the extension's selective refine tracks green cells itself (REFINE_GREEN) instead." },
-      { name: ".scad script evaluation", reason: "OpenSCAD scripts need a user-installed openscad executable, which the WASM build cannot run; pass an evaluated .csg instead (meshio++ 21.1.0)." }
+      { name: ".scad script evaluation", reason: "OpenSCAD scripts need a user-installed openscad executable, which the WASM build cannot run; pass an evaluated .csg instead (meshio++ 21.1.0)." },
+      { name: "recognizeHoles / intrinsicDelaunay", reason: "meshio++ 22.0.0 geometry-recognition and intrinsic-triangulation kernels with no editable-model slot or viewer/MCP surface yet; recorded here while the repair suite is adopted." }
     ] },
     extensions: {
       supported: [...SUPPORTED_MESH_EXTENSIONS],
@@ -455,6 +457,8 @@ const FIDELITY_CAPABILITIES: MeshFidelityCapabilities = {
   adoptingOperations: [...ADOPTING_OPS],
   operationFidelity: [
     { op: "repairSurface", kernel: "repair", measuredDate: "2026-12-01", wasmVersion: "20.1.0", status: "adopting", returnsMaps: "none", carriersSurvived: ["mdpa:id", "kratos:kind", "gmsh:physical", "kratos:smp"], note: "Surviving entities keep carriers; newly added fill faces get generated ids in adoptMeshioMesh." },
+    { op: "repairLadder", kernel: "repairLadder", measuredDate: "2026-12-24", wasmVersion: "22.0.0", status: "adopting", returnsMaps: "none", carriersSurvived: ["mdpa:id", "kratos:kind", "gmsh:physical", "kratos:smp"], note: "Marks new cells with repair:created; merged into source block and listed in Repair_Fill SubModelPart." },
+    { op: "repairStep", kernel: "splitNonManifold / fillHoles / fixCellOrientation / stitch / removeDegenerateFaces / resolveSelfIntersections / wrap", measuredDate: "2026-12-24", wasmVersion: "22.0.0", status: "adopting", returnsMaps: "none", carriersSurvived: ["mdpa:id", "kratos:kind", "gmsh:physical", "kratos:smp"], note: "Marks new cells with repair:created; wrap discards original topology when used." },
     { op: "tessellate", kernel: "tessellate", measuredDate: "2026-12-01", wasmVersion: "20.1.0", status: "adopting", returnsMaps: "source-arrays", carriersSurvived: ["mdpa:id", "kratos:kind", "gmsh:physical", "kratos:smp"], note: "Writes tessellate:source_point, tessellate:source_cell, tessellate:sub_index; consumed by tessellate.ts." },
     { op: "surfaceRemesh", kernel: "remesh", measuredDate: "2026-12-01", wasmVersion: "20.1.0", status: "adopting", returnsMaps: "none", carriersSurvived: [], note: "Drops point_data, cell_data and regions; remaps fields spatially." },
     { op: "volumeMesh", kernel: "remeshVolume", measuredDate: "2026-12-01", wasmVersion: "20.1.0", status: "adopting", returnsMaps: "none", carriersSurvived: [], note: "Drops point_data, cell_data and regions; remaps fields spatially." },

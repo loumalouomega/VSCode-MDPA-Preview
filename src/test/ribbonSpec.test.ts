@@ -49,7 +49,7 @@ test("the bar holds the everyday commands; the rest are behind each section's ar
     view: ["reset", "pan", "parallelProjection", "edges", "wireframe", "grid", "layout:1x1", "layout:1x2", "layout:2x2", "mirror", "screenshot", "record"],
     results: ["field", "cut", "plots", "dataTable", "streamlines", "integrals"],
     inspect: ["inspect", "find", "selection", "quality", "meshSize", "propertiesEditor"],
-    mesh: ["generateMesh", "simplify", "exportSkin", "splitMesh", "spheres", "beams"],
+    mesh: ["repairMesh", "generateMesh", "simplify", "exportSkin", "splitMesh", "spheres", "beams"],
     tools: ["commandLine", "compareSplit", "linkPreviews", "windTunnel", "exportReport"],
   });
   for (const t of RIBBON_TABS) for (const g of RIBBON_GROUPS[t]) assert.ok(g.items.some((i) => !i.more), `${t}/${g.label} would show an empty section`);

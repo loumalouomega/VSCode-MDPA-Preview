@@ -229,7 +229,7 @@ test("#toolbar is one container: every data-action button is inside it, with gly
   const end = html.indexOf(`id="view-popup"`);
   assert.ok(start > -1 && end > start);
   const toolbar = html.slice(start, end);
-  for (const a of ["reset", "pan", "quality", "field", "find", "inspect", "plots", "selection", "viewMenu", "advanced"]) {
+  for (const a of ["reset", "pan", "quality", "repairMesh", "field", "find", "inspect", "plots", "selection", "viewMenu", "advanced"]) {
     assert.ok(toolbar.includes(`<button data-action="${a}"`), `#toolbar lacks button[data-action=${a}]`);
   }
   // Every leading glyph is a uiGlyph (15px in CSS), not the TikZ menu-item set.
@@ -245,7 +245,7 @@ test("#toolbar is one container: every data-action button is inside it, with gly
     assert.ok(btn.endsWith("</span>") || /<\/span>\s*$/.test(btn), `${a} ends with the chevron glyph`);
     assert.ok(!btn.includes("▾"));
   }
-  assert.equal((toolbar.match(/data-action="/g) ?? []).length, 10, "the toolbar holds exactly the 10 buttons");
+  assert.equal((toolbar.match(/data-action="/g) ?? []).length, 11, "the toolbar holds exactly the 11 buttons");
 });
 
 test("the View and Advanced popups are menus of buttons the JS dispatches by data-action", () => {
