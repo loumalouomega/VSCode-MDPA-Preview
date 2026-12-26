@@ -148,6 +148,12 @@ jobs:
 
       - run: npm ci
 
+      - name: Cache VTK-wasm tarball
+        uses: actions/cache@v4
+        with:
+          path: out/vtk-wasm/cache
+          key: vtk-wasm-cache-${{ hashFiles('scripts/vtk-wasm/manifest.json') }}
+
       - name: Prepare and verify the VTK-wasm runtime
         run: npm run vtkwasm:prepare
 
