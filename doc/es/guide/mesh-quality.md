@@ -43,6 +43,10 @@ Cuando una métrica tiene elementos en las bandas **Bad** / **Unacceptable**, su
 
 **Export CSV** escribe una fila por métrica (agregados, conteos y cuotas de bandas, umbrales e IDs de elementos malos) a un archivo `.csv`. Las listas de IDs de más de 100 llegan truncadas con un remate `…(+N more)`; los conteos son enteros.
 
+## Movimientos libres
+
+Con un caso configurado, **Show what the supports allow** enumera los deslizamientos y giros que los apoyos de desplazamiento dejan libres en cada cuerpo conexo; **Play** anima uno. Es lo que los apoyos permiten, no un resultado calculado, y no se detecta una articulación dentro de un cuerpo. `mesh_free_motions` responde a lo mismo por MCP.
+
 ## Métricas orientadas al solver (MCP)
 
 `mesh_quality` acepta una lista `metrics` que agrega jacobiano escalado, asimetría (skewness), alabeo (warpage), ahusamiento (taper), razón de radios (tetraedros lineales) y tamaño contra la mediana del bloque.

@@ -8,6 +8,7 @@
  */
 
 import { MdpaModel, SubModelPart, FieldData } from "./types";
+import type { CaseState, ProblemtypeDeclaration } from "../problemtype/types";
 import { findSubModelPart } from "./subModelPartExtract";
 
 export const FREE_MOTION_VARIABLE = "FREE_MOTION";
@@ -216,4 +217,23 @@ export function freeMotions(model: MdpaModel, supports: Support[]): FreeMotionsR
     bodies.push({ nodes: nodes.length, motions });
   }
   return { bodies, unread, fields };
+}
+
+/**
+ * The supports a case puts on the displacement: each enabled displacement
+ * constraint, holding the components that have a value (`null` leaves one free).
+ */
+export function caseSupports(decl: ProblemtypeDeclaration, state: CaseState): Support[] {
+  const out: Support[] = [];
+  for (const a of state.assignments) {
+    const condition = decl.conditions.find((c) => c.id === a.conditionId);
+    if (a.enabled === false || condition?.category !== "constraints") continue;
+    if ((condition.processTemplate?.Parameters as { variable_name?: unknown } | undefined)?.variable_name !== "DISPLACEMENT") continue;
+    const values: Record<string, unknown> = { ...Object.fromEntries(condition.fields.map((f) => [f.id, f.default])), ...a.values };
+    if (values.constrained === false) continue;
+    const value = Array.isArray(values.value) ? values.value : [0, 0, 0];
+    const directions = AXES.filter((_, i) => value[i] !== null);
+    if (directions.length > 0) out.push({ part: a.smpPath, directions: [...directions] });
+  }
+  return out;
 }

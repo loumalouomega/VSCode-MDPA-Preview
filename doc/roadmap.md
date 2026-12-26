@@ -53,7 +53,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 - **Cannot be solved today:** 163, because most shell elements accept none of the materials offered for them, and 165, a crash on a whole-number limit.
 - **Wrong answers today:** 161, because a face heat flux is ignored by the solver, then 129, because the default beam section values can give wrong results.
 - **Short and useful:** 124 and 123.
-- **Easier to understand results:** 152 and 150.
+- **Easier to understand results:** 152.
 - **New analysis:** 120 and 155, which KKSS items are waiting for.
 
 Of the items marked "Needs probe", start with 143, 136 and 144, because each decides whether a larger piece of work follows.
@@ -83,7 +83,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
-| 150 | 2 | Show how a loose part can move | S–M | Ready |
 | 152 | 2 | Load sliders | S–M | Needs probe |
 | 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 154 | 2 | Frequencies of a part under load | M | Needs probe |
@@ -408,20 +407,7 @@ Items 146–149 come from the second pass of the same review. Start by probing 1
 
 **Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
 
-Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Suggested order: 152 and 150, which mostly connect parts that exist. Item 153 starts with a probe.
-
-### 150. Show how a loose part can move — S–M
-
-**State:** Ready · **Depends on:** — · **MCP:** a read-only tool that returns the free motions of each connected body.
-
-**Why:** "Rigid-body motion survives" is hard to picture. Watching the part slide or swing shows at once which support is missing. KKSS's pre-solve check already computes these motions, but shows only the names of the free directions. Mode animation already moves a mesh along a vector field.
-
-**What remains:**
-
-- A panel that reads the case's supports, plays one motion at a time and highlights the supports. The calculation and the fields are done (`mesh_free_motions`); today the supports are given to the tool and the field is animated by hand.
-- Say in the panel that this is what the supports allow, not a solved result.
-
-**Done when:** a block held only against vertical movement shows three motions, two slides and one turn. A block held along one edge shows one swing about that edge. A fully fixed block shows none. Meshes over the size limit and supports the check cannot read are reported as not checked.
+Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Item 152 mostly connects parts that exist. Item 153 starts with a probe.
 
 ### 152. Load sliders — S–M
 
@@ -471,8 +457,7 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 
 **What remains:**
 
-- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
-- `case_status` now reports the share reached (`loadShare`). Still to do: show the share on each result step in the viewer and the Runs panel.
+- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it. Tried on 2026-12-26 with a bar that fails in two fixed steps: the geometric step controller shortened the failed step and ran to the end, but every result had zero displacement, so it is not usable as shipped. The likely cause, not confirmed, is that the loads are lost when it reloads the model part after a failure. The convergence monitor also records no steps under that analysis.
 
 **Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 

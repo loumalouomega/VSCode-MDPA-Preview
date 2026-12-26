@@ -1,3 +1,4 @@
+import { preparedLoadSteps } from "./problemtype/preparation";
 import { SequenceResampler, ResampleOptions } from "./parser/resampleSequence";
 import { t } from "./parser/i18n/runtime";
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "./parser/resampleFiles";
@@ -797,6 +798,7 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
               subParts: found.group.subParts,
               ranks: found.group.ranks,
             },
+            loadSteps: preparedLoadSteps(path.dirname(fsPath)),
           });
         }
 

@@ -3,6 +3,7 @@ import { resampleControls } from "./resampleControls";
 /** Timeline playback control for mesh time-series previews. */
 
 import { glyph } from "../src/uiGlyphs";
+import { loadShareOfLabel, type LoadStepInfo } from "../src/problemtype/loadSteps";
 
 export interface TimelineCallbacks {
   onResample?: (message: unknown) => void;
@@ -29,9 +30,12 @@ export class TimelineControl {
     private readonly callbacks: TimelineCallbacks
   ) {}
 
+  private loadSteps: LoadStepInfo | undefined;
+
   /** Show the timeline bar sized for `total` frames. */
-  show(total: number, steps: string[], resampled = false): void {
+  show(total: number, steps: string[], resampled = false, loadSteps?: LoadStepInfo): void {
     this.totalFrames = total;
+    this.loadSteps = loadSteps;
 
     if (total <= 1 && !resampled) {
       this.hide();
@@ -195,6 +199,8 @@ export class TimelineControl {
 
   private makeLabel(index: number, stepLabel: string, total: number): string {
     const stepPart = stepLabel ? `Step ${stepLabel}` : `Frame ${index + 1}`;
-    return `${stepPart}  (${index + 1}/${total})`;
+    const share = this.loadSteps ? loadShareOfLabel(this.loadSteps, stepLabel) : undefined;
+    const load = share === undefined ? "" : ` · ${Math.round(100 * share)} % load`;
+    return `${stepPart}${load}  (${index + 1}/${total})`;
   }
 }
