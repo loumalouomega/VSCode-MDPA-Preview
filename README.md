@@ -330,6 +330,8 @@ Exporting such a mesh to `.exo` writes the radius back as an Exodus element attr
 
 #### Beam / line elements
 
+Use [Section Designer](BEAM_SECTIONS.md) for editable profiles, equivalent section properties, Timoshenko material export and stress recovery.
+
 ![A portal frame drawn as tubes: thick columns and beam, thin diagonal braces, and a line condition still drawn as a plain line](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/beams.png)
 
 A frame or a truss is made of **line elements** with a cross-section. They have no extent either, so by default they draw as fixed-width screen polylines — a 6 mm tie rod and a 600 mm girder look identical at every zoom.

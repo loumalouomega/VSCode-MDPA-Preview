@@ -155,3 +155,19 @@ test("coupled structural laws and domains carry the prefixed field rules", () =>
   const table = (structural.decl.meshNaming!.elements as FormulationMeshNaming).names;
   assert.deepEqual(naming.names, table);
 });
+
+test("nonlinear Timoshenko exports the 3D law and requires a capable runtime", async () => {
+  const state = barState("NonLinearTimoshenkoBeamElement", "beam_3d");
+  state.materials[0].values = {
+    CROSS_AREA: 0.02, TORSIONAL_INERTIA: 1e-5, I22: 2e-5, I33: 4e-5,
+    AREA_EFFECTIVE_Y: 0.015, AREA_EFFECTIVE_Z: 0.016,
+  };
+  const out = await generateCase(structural, parseMdpa(BAR_3D), state, "beam");
+  const material = JSON.parse(out.materials).properties[0].Material;
+  assert.equal(material.constitutive_law.name, "TimoshenkoBeamElasticConstitutiveLaw3D");
+  assert.equal(material.Variables.IT, 1e-5);
+  assert.equal(material.Variables.AREA_EFFECTIVE_Z, 0.016);
+  assert.equal(JSON.parse(out.projectParameters).solver_settings.analysis_type, "non_linear");
+  assert.match(out.mainScript, /part.CreateNewElement\(name/);
+  assert.match(out.mainScript, /_beam_write\(self\._GetSolver/);
+});

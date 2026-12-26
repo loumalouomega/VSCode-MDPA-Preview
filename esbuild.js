@@ -336,9 +336,9 @@ const copyVtkWasmPlugin = {
 const recordingWorkerPlugin = {
   name: "recording-worker",
   setup(build) {
-    build.onResolve({ filter: /\.worker-source$/ }, () => ({ path: "recording-worker", namespace: "recording-worker" }));
-    build.onLoad({ filter: /.*/, namespace: "recording-worker" }, async () => {
-      const result = await esbuild.build({ entryPoints: ["webview/recordEncoder.ts"], bundle: true, write: false, format: "iife", platform: "browser", target: "es2021", minify: production, metafile: true });
+    build.onResolve({ filter: /\.worker-source$/ }, ({path}) => ({ path, namespace: "recording-worker" }));
+    build.onLoad({ filter: /.*/, namespace: "recording-worker" }, async (args) => {
+      const result = await esbuild.build({ entryPoints: [args.path.includes("sectionWorker") ? "webview/sectionWorker.ts" : "webview/recordEncoder.ts"], bundle: true, write: false, format: "iife", platform: "browser", target: "es2021", minify: production, metafile: true });
       return { contents: `export default ${JSON.stringify(result.outputFiles[0].text)}`, loader: "js", watchFiles: Object.keys(result.metafile.inputs).map(file => path.resolve(file)) };
     });
     build.onEnd(() => {

@@ -1,3 +1,4 @@
+import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
 import { resolveSelection } from "../src/parser/refineSelect";
@@ -3080,6 +3081,7 @@ function handleHostMessage(event: MessageEvent): void {
     case "spheres":
       toggleSpherePanel();
       break;
+    case "beamDesigner": openDesigner(); break;
     case "beams":
       toggleBeamPanel();
       break;
@@ -5685,6 +5687,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
     if (name) vscode.postMessage({ type: "viewTemplateApply", name });
   }
   else if (action === "spheres") toggleSpherePanel();
+  else if (action === "beamDesigner") openDesigner();
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();
