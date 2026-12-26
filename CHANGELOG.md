@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.12.0] - 2026-12-26
+
+### Added
+
+- **FlowGraph 1.1.0 integration:** **Generate** now writes companion material JSON files (from `problem_files.materials`) and `MainKratos.py` (when **Include MainKratos.py** is enabled on the export node) alongside `ProjectParameters.json`, validating JSON and sanitizing material filenames before writing.
+- **FlowGraph preflight bridging:** clicking **Validate** inside the embedded FlowGraph editor mirrors `{ ok, errors, warnings, requiredApps }` into the Problemtype status line without re-running the graph.
+- **FlowGraph iframe notices:** `window.alert()` calls inside the sandboxed FlowGraph iframe (such as invalid JSON during **Import Params**) are forwarded to VS Code as warning notifications and status messages.
+
+### Changed
+
+- Updated `@kratos-flowgraph/flowgraph` from `^1.0.2` to `^1.1.0` (including starter Kratos 10.4 templates, preflight validation, and single-stage `ProjectParameters.json` round-trip support). Updated the English and Spanish FlowGraph guides.
+
+### Fixed
+
+- Cached the downloaded VTK-wasm tarball and extended download retry backoff during builds (`#309`).
+
+### Security
+
+- Resolved `npm audit` / Dependabot advisories by updating `hono` (`4.13.19` → `4.13.28`, override floor `^4.13.26`), `parse5` (`8.0.1` → `8.1.1`), and `semver` (`7.8.5` → `7.8.6`).
+
 ## [6.11.0] - 2026-12-26
 
 ### Changed
@@ -2547,7 +2567,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.11.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.12.0...HEAD
+[6.12.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.11.0...v6.12.0
 [6.11.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.10.0...v6.11.0
 [6.10.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.9.0...v6.10.0
 [6.9.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...v6.9.0
