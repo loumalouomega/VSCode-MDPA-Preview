@@ -30,6 +30,7 @@
   "command.kratos.mdpa.computeQuality.title": "Calculer la qualité du maillage",
   "command.kratos.mdpa.fieldVisualization.title": "Visualisation des champs",
   "command.kratos.mdpa.sphereGlyphs.title": "Sphères (rendu des particules)",
+  "command.kratos.mdpa.beamDesigner.title": "Conception de sections de poutres",
   "command.kratos.mdpa.beamGlyphs.title": "Poutres (rendu des éléments linéiques)",
   "command.kratos.mdpa.shellSections.title": "Coques (sections de coque)",
   "command.kratos.mdpa.localAxes.title": "Axes locaux (axes par élément)",

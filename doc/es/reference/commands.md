@@ -166,6 +166,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `meshSize` | Panel de tamaño de malla | `state` (enum: on/off) | `meshSize` |
 | `spheres` | Panel de renderizado esfera/partícula | `state` (enum: on/off) | `spheres` |
 | `beams` | Panel de renderizado de vigas | `state` (enum: on/off) | `beams` |
+| `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
 | `shells` | Panel de losa de secciones de lámina | `state` (enum: on/off) | `shells` |
 | `axes` | Panel de ejes locales | `state` (enum: on/off) | `axes` |
 | `normals` | Superposición de normales de cara | `state` (enum: on/off) | `normals` |

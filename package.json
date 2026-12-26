@@ -666,6 +666,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.beamDesigner",
+        "title": "%command.kratos.mdpa.beamDesigner.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.shellSections",
         "title": "%command.kratos.mdpa.shellSections.title%",
         "category": "%category.KratosMdpa%"

@@ -515,6 +515,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ["bookmarks", t("manage camera bookmarks")],
         ["record", t("record the viewport")],
         ["propertiesEditor", t("open the Properties editor")],
+        ["beamDesigner", t("design a beam section")],
         ["commandLine", t("focus the command line")],
       ] as const
     ).map(([action, what]) =>

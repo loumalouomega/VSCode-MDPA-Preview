@@ -34,6 +34,7 @@
   "command.kratos.mdpa.computeQuality.title": "Compute Mesh Quality",
   "command.kratos.mdpa.fieldVisualization.title": "Field Visualization",
   "command.kratos.mdpa.sphereGlyphs.title": "Spheres (Particle Rendering)",
+  "command.kratos.mdpa.beamDesigner.title": "Beam Section Designer",
   "command.kratos.mdpa.beamGlyphs.title": "Beams (Line-Element Rendering)",
   "command.kratos.mdpa.shellSections.title": "Shells (Shell-Section Slabs)",
   "command.kratos.mdpa.localAxes.title": "Local Axes (Per-Element Frames)",

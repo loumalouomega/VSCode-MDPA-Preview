@@ -164,6 +164,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `meshSize` | Mesh size panel | `state` (enum: on/off) | `meshSize` |
 | `spheres` | Sphere/particle rendering panel | `state` (enum: on/off) | `spheres` |
 | `beams` | Beam rendering panel | `state` (enum: on/off) | `beams` |
+| `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
 | `shells` | Shell section slab panel | `state` (enum: on/off) | `shells` |
 | `axes` | Local axes panel | `state` (enum: on/off) | `axes` |
 | `normals` | Face normals overlay | `state` (enum: on/off) | `normals` |

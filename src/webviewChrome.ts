@@ -205,6 +205,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   meshSize: "kratos.mdpa.meshSize",
   spheres: "kratos.mdpa.sphereGlyphs",
   beams: "kratos.mdpa.beamGlyphs",
+  beamDesigner: "kratos.mdpa.beamDesigner",
   shells: "kratos.mdpa.shellSections",
   axes: "kratos.mdpa.localAxes",
   volume: "kratos.mdpa.volume",
