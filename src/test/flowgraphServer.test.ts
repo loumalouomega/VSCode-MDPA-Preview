@@ -98,6 +98,21 @@ test(
     assert.equal(res.status, 200);
     assert.match(res.contentType, /javascript/);
     assert.match(res.body, /kratos-flowgraph-bridge/);
+    assert.match(res.body, /preflightResult/);
+    assert.match(res.body, /window\.alert/);
+    assert.match(res.body, /generateMainKratosPy/);
+    assert.match(res.body, /harvestMaterials/);
+  })
+);
+
+test(
+  "serves Flowgraph 1.1.0 templates and preflight helpers",
+  withServer(async (base) => {
+    const html = await get(`${base}/`);
+    assert.match(html.body, /js\/templates\.js/);
+    assert.match(html.body, /js\/preflight\.js/);
+    assert.equal((await get(`${base}/js/templates.js`)).status, 200);
+    assert.equal((await get(`${base}/js/preflight.js`)).status, 200);
   })
 );
 

@@ -30,6 +30,16 @@
     }
   }
 
+  // VS Code webview iframes block/suppress window.alert(). Forward alerts (such
+  // as Import Params parse/schema errors in Flowgraph 1.1.0) to the extension host.
+  try {
+    window.alert = function (msg) {
+      toParent({ type: "notice", message: String(msg == null ? "" : msg) });
+    };
+  } catch (e) {
+    /* ignore if read-only */
+  }
+
   // --- inbound: parent -> iframe -------------------------------------------
   window.addEventListener("message", function (event) {
     // Only trust our embedder.
@@ -63,6 +73,7 @@
       clearInterval(poll);
       graphReady = true;
       hookGenerate();
+      hookPreflight();
       hookResize();
       toParent({ type: "frameReady" });
       if (pendingLoad != null) {
@@ -89,6 +100,34 @@
     });
   }
 
+  // Wrap Flowgraph 1.1.0's validateFlowgraph so clicking Validate also relays
+  // the structured preflight report to the host without re-running the graph.
+  function hookPreflight() {
+    try {
+      var orig = window.validateFlowgraph;
+      if (typeof orig !== "function" || orig.__vscodeWrapped) return;
+      var wrapped = function () {
+        var report = orig.apply(this, arguments);
+        if (report && typeof report === "object") {
+          toParent({
+            type: "preflightResult",
+            report: {
+              ok: Boolean(report.ok),
+              errors: Array.isArray(report.errors) ? report.errors.map(String) : [],
+              warnings: Array.isArray(report.warnings) ? report.warnings.map(String) : [],
+              requiredApps: Array.isArray(report.requiredApps) ? report.requiredApps.map(String) : [],
+            },
+          });
+        }
+        return report;
+      };
+      wrapped.__vscodeWrapped = true;
+      window.validateFlowgraph = wrapped;
+    } catch (e) {
+      /* preflight helper unavailable in older Flowgraph builds */
+    }
+  }
+
   // Litegraph fits its canvas to the container only on the iframe window's own
   // 'resize' event, which does NOT fire reliably when the host resizes the
   // iframe element (e.g. flipping the split orientation or dragging the sash).
@@ -113,11 +152,33 @@
   }
 
   function harvestAndPost() {
-    var json = harvestProjectParameters();
-    if (json != null) toParent({ type: "exportParams", json: json });
+    var payload = harvestExportBundle();
+    if (payload != null) toParent(payload);
   }
 
-  function harvestProjectParameters() {
+  function harvestMaterials() {
+    var out = [];
+    try {
+      // problem_manager.js declares `let problem_files = {}` at script scope.
+      if (typeof problem_files === "undefined" || !problem_files || !problem_files.materials) {
+        return out;
+      }
+      var mats = problem_files.materials;
+      var keys = Object.keys(mats);
+      for (var i = 0; i < keys.length; i++) {
+        var entry = mats[keys[i]];
+        if (!entry || !entry.name || entry.data === undefined) continue;
+        var name = String(entry.name);
+        if (!name.endsWith(".json")) name += ".json";
+        out.push({ name: name, json: JSON.stringify(entry.data) });
+      }
+    } catch (e) {
+      /* no materials registered */
+    }
+    return out;
+  }
+
+  function harvestExportBundle() {
     try {
       var g = window.graph;
       if (!g || !g._nodes) return null;
@@ -127,9 +188,28 @@
           (n.constructor && n.constructor.title === "Export case files") ||
           n.type === "IO/DownloadProblem";
         if (isExport && n.value != null) {
-          return n.value.constructor === String
-            ? n.value
-            : JSON.stringify(n.value);
+          var rawObj = null;
+          var jsonStr = null;
+          if (n.value.constructor === String) {
+            jsonStr = n.value;
+            try { rawObj = JSON.parse(jsonStr); } catch (e) { rawObj = null; }
+          } else {
+            rawObj = n.value;
+            jsonStr = JSON.stringify(n.value);
+          }
+          var msg = { type: "exportParams", json: jsonStr };
+          var includeMain = !n.include_main_widget || Boolean(n.include_main_widget.value);
+          if (includeMain && rawObj && typeof window.generateMainKratosPy === "function") {
+            try {
+              var py = window.generateMainKratosPy(rawObj);
+              if (typeof py === "string" && py.length > 0) msg.mainKratos = py;
+            } catch (e) {
+              /* skip MainKratos.py if generator throws */
+            }
+          }
+          var materials = harvestMaterials();
+          if (materials.length > 0) msg.materials = materials;
+          return msg;
         }
       }
     } catch (e) {

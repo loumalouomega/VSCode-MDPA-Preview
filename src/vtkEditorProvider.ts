@@ -1192,7 +1192,14 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       } else if (msg?.type === "flowgraphStop") {
         session.stopFlowgraph();
       } else if (msg?.type === "flowgraphExport") {
-        void session.ptController?.applyExternalProjectParameters(msg.json as string);
+        void session.ptController?.applyExternalProjectParameters(msg.json as string, {
+          mainKratos: typeof msg.mainKratos === "string" ? msg.mainKratos : undefined,
+          materials: Array.isArray(msg.materials) ? msg.materials : undefined,
+        });
+      } else if (msg?.type === "flowgraphPreflight") {
+        session.ptController?.applyFlowgraphPreflight(msg.report as Parameters<NonNullable<typeof session.ptController>["applyFlowgraphPreflight"]>[0]);
+      } else if (msg?.type === "flowgraphNotice") {
+        session.ptController?.showFlowgraphNotice(String(msg.message ?? ""));
       } else if (
         msg?.type === "menuOpen" ||
         msg?.type === "menuImport" ||

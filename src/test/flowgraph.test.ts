@@ -34,7 +34,27 @@ test("isBridgeMessage only accepts namespaced messages", () => {
     isBridgeMessage({ ns: FLOWGRAPH_BRIDGE_NS, type: "frameReady" })
   );
   assert.ok(
-    isBridgeMessage({ ns: FLOWGRAPH_BRIDGE_NS, type: "exportParams", json: "{}" })
+    isBridgeMessage({
+      ns: FLOWGRAPH_BRIDGE_NS,
+      type: "exportParams",
+      json: "{}",
+      mainKratos: "print('ok')",
+      materials: [{ name: "StructuralMaterials.json", json: "{}" }],
+    })
+  );
+  assert.ok(
+    isBridgeMessage({
+      ns: FLOWGRAPH_BRIDGE_NS,
+      type: "preflightResult",
+      report: { ok: true, errors: [], warnings: [], requiredApps: ["StructuralMechanicsApplication"] },
+    })
+  );
+  assert.ok(
+    isBridgeMessage({
+      ns: FLOWGRAPH_BRIDGE_NS,
+      type: "notice",
+      message: "Invalid JSON file",
+    })
   );
   assert.equal(isBridgeMessage({ type: "frameReady" }), false);
   assert.equal(isBridgeMessage(null), false);

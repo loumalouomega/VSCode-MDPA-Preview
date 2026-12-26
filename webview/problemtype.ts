@@ -528,6 +528,8 @@ export function setProblemtypeStatus(status: {
     box.textContent = status.message ?? "Running (status not tracked).";
   } else if (status.kind === "orphaned") {
     box.textContent = status.message ?? "This run ended without recording a result.";
+  } else if (status.kind === "preflight") {
+    box.textContent = status.message ?? "";
   } else if (status.kind === "failed" || status.kind === "error") {
     box.textContent = status.message ?? "Failed.";
     box.classList.add("error");

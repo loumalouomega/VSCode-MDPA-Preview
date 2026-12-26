@@ -8,6 +8,20 @@
 // The iframe half is spoken by `flowgraph-bridge/vscode-bridge.js`, injected
 // into the served flowgraph page.
 
+/** A material JSON file produced by Flowgraph alongside ProjectParameters.json. */
+export interface FlowgraphMaterialFile {
+  name: string;
+  json: string;
+}
+
+/** Preflight validation summary produced by Flowgraph's validateFlowgraph(). */
+export interface FlowgraphPreflightReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  requiredApps: string[];
+}
+
 /** webview -> host: ask the host to (start and) hand back the server URL. */
 export interface FlowgraphStartMsg {
   type: "flowgraphStart";
@@ -16,10 +30,22 @@ export interface FlowgraphStartMsg {
 export interface FlowgraphStopMsg {
   type: "flowgraphStop";
 }
-/** webview -> host: flowgraph produced a ProjectParameters.json (relayed from the iframe). */
+/** webview -> host: flowgraph produced a ProjectParameters.json (and optional companion files). */
 export interface FlowgraphExportMsg {
   type: "flowgraphExport";
   json: string;
+  mainKratos?: string;
+  materials?: FlowgraphMaterialFile[];
+}
+/** webview -> host: flowgraph ran preflight validation (relayed from the iframe). */
+export interface FlowgraphPreflightMsg {
+  type: "flowgraphPreflight";
+  report: FlowgraphPreflightReport;
+}
+/** webview -> host: flowgraph attempted window.alert() inside the sandboxed iframe. */
+export interface FlowgraphNoticeMsg {
+  type: "flowgraphNotice";
+  message: string;
 }
 
 /** host -> webview: the server is up; embed `url` (an asExternalUri result), whose `origin` gates postMessage. */
@@ -46,7 +72,9 @@ export type FlowgraphHostToWebview =
 export type FlowgraphWebviewToHost =
   | FlowgraphStartMsg
   | FlowgraphStopMsg
-  | FlowgraphExportMsg;
+  | FlowgraphExportMsg
+  | FlowgraphPreflightMsg
+  | FlowgraphNoticeMsg;
 
 // --- webview <-> iframe (cross-origin) -------------------------------------
 // These ride raw `window.postMessage`, so they carry a distinct namespace tag
@@ -59,11 +87,25 @@ export interface BridgeFrameReadyMsg {
   ns: typeof FLOWGRAPH_BRIDGE_NS;
   type: "frameReady";
 }
-/** iframe -> webview: the user hit Generate; here is the resulting ProjectParameters. */
+/** iframe -> webview: the user hit Generate; here is the resulting ProjectParameters and optional companions. */
 export interface BridgeExportParamsMsg {
   ns: typeof FLOWGRAPH_BRIDGE_NS;
   type: "exportParams";
   json: string;
+  mainKratos?: string;
+  materials?: FlowgraphMaterialFile[];
+}
+/** iframe -> webview: preflight validation completed inside Flowgraph. */
+export interface BridgePreflightResultMsg {
+  ns: typeof FLOWGRAPH_BRIDGE_NS;
+  type: "preflightResult";
+  report: FlowgraphPreflightReport;
+}
+/** iframe -> webview: Flowgraph called window.alert() (blocked in sandboxed iframes). */
+export interface BridgeNoticeMsg {
+  ns: typeof FLOWGRAPH_BRIDGE_NS;
+  type: "notice";
+  message: string;
 }
 /** webview -> iframe: load these ProjectParameters into the graph. */
 export interface BridgeLoadParamsMsg {
@@ -72,7 +114,11 @@ export interface BridgeLoadParamsMsg {
   json: string;
 }
 
-export type BridgeFromFrame = BridgeFrameReadyMsg | BridgeExportParamsMsg;
+export type BridgeFromFrame =
+  | BridgeFrameReadyMsg
+  | BridgeExportParamsMsg
+  | BridgePreflightResultMsg
+  | BridgeNoticeMsg;
 export type BridgeToFrame = BridgeLoadParamsMsg;
 
 /** Type guard for messages arriving from the flowgraph iframe. */

@@ -979,7 +979,14 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
     } else if (msg?.type === "flowgraphStop") {
       session.stopFlowgraph();
     } else if (msg?.type === "flowgraphExport") {
-      await session.ptController?.applyExternalProjectParameters(String(msg.json ?? ""));
+      await session.ptController?.applyExternalProjectParameters(String(msg.json ?? ""), {
+        mainKratos: typeof msg.mainKratos === "string" ? msg.mainKratos : undefined,
+        materials: Array.isArray(msg.materials) ? msg.materials : undefined,
+      });
+    } else if (msg?.type === "flowgraphPreflight") {
+      session.ptController?.applyFlowgraphPreflight(msg.report as Parameters<NonNullable<typeof session.ptController>["applyFlowgraphPreflight"]>[0]);
+    } else if (msg?.type === "flowgraphNotice") {
+      session.ptController?.showFlowgraphNotice(String(msg.message ?? ""));
     } else if (msg?.type === "pickMeshFile") {
       const target = typeof msg.target === "string" ? msg.target : "mergeMesh";
       const spec = MESH_PICK_TARGETS[target] ?? MESH_PICK_TARGETS.mergeMesh;
