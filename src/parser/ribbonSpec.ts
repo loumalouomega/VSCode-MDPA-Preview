@@ -216,6 +216,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
         it("spheres", "Spheres", "Particle (sphere) rendering", "ic:spheres", true),
         it("beams", "Beams", "Beam (line member) rendering", "ic:beam", true),
         ...more(
+          it("beamDesigner", "Section Designer", "Design beam sections and inspect Timoshenko results", "ic:beam"),
           it("shells", "Shell sections", "Extrude shell surfaces by their thickness", "ic:crop", true),
           it("axes", "Local axes", "Draw per-element local axes", "ic:fieldQuiver", true),
           it("volume", "Volume view", "Volume view of a regular lattice", "ic:view", true),
