@@ -85,7 +85,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 150 | 2 | Show how a loose part can move | S–M | Ready |
-| 151 | 2 | Ranked list of hot spots | M | Ready |
 | 152 | 2 | Load sliders | S–M | Needs probe |
 | 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 154 | 2 | Frequencies of a part under load | M | Needs probe |
@@ -423,7 +422,7 @@ Items 146–149 come from the second pass of the same review. Start by probing 1
 
 **Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
 
-Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Suggested order: 152 and 150, which mostly connect parts that exist, then 151. Item 153 starts with a probe.
+Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Suggested order: 152 and 150, which mostly connect parts that exist. Item 153 starts with a probe.
 
 ### 150. Show how a loose part can move — S–M
 
@@ -437,18 +436,6 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Say in the panel that this is what the supports allow, not a solved result.
 
 **Done when:** a block held only against vertical movement shows three motions, two slides and one turn. A block held along one edge shows one swing about that edge. A fully fixed block shows none. Meshes over the size limit and supports the check cannot read are reported as not checked.
-
-### 151. Ranked list of hot spots — M
-
-**State:** Ready · **Depends on:** — · **MCP:** extends `mesh_critical_points` with grouping, ranking and a second result.
-
-**Why:** A single maximum hides the second and third problem areas, and often sits at a sharp corner where the value has no limit. **Rank hot spots** now lists separate peaks, goes to them, and with finer meshes marks those that keep rising.
-
-**What remains:**
-
-- Try it on solved results of KKSS's plate-with-a-hole and L-bracket cases, and adjust the default limits if they mislead. It has only been tested on fields with a known shape.
-
-**Done when:** on the plate-with-a-hole case, the hot spot at the hole settles as the mesh is refined. On the L-bracket case, the inner corner is marked as still growing.
 
 ### 152. Load sliders — S–M
 
