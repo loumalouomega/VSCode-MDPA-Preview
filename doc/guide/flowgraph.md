@@ -14,8 +14,10 @@ In the **Problemtype** sidebar section, pick **Flowgraph (node editor)** from th
 
 The editor is connected to your case in both directions:
 
-- **On open** — the current case's `ProjectParameters.json` (computed from your mesh and settings) is loaded into the graph, so Flowgraph reflects your current setup.
-- **On Generate** — Flowgraph's **Generate** button writes the resulting `ProjectParameters.json` next to the `.mdpa`. You can then use **Run case** (from the standard problemtype flow) to launch it, or open the JSON directly.
+- **On open** — the current case's `ProjectParameters.json` (single-stage or multi-stage, computed from your mesh and settings) is loaded into the graph, so Flowgraph reflects your current setup. You can also start from the built-in Kratos 10.4 **Templates…** menu, import another file via **Import Params**, or clear the canvas with **Clear**.
+- **On Generate** — Flowgraph's **Generate** button writes the resulting `ProjectParameters.json` next to the `.mdpa`, together with any material JSON files defined in the graph and `MainKratos.py` (when **Include MainKratos.py** is enabled on the export node). You can then use **Run case** (from the standard problemtype flow) to launch it, or open the JSON directly.
+- **On Validate** — clicking **Validate** runs Flowgraph's preflight checks inside the editor (including MPI vs. serial-only linear solver compatibility and required Kratos applications) and mirrors the summary to the Problemtype status line.
+- **Notices** — any `alert()` emitted by Flowgraph inside the sandboxed iframe (such as invalid JSON during **Import Params**) is forwarded to VS Code as a warning notification and status message.
 
 ## How it runs
 

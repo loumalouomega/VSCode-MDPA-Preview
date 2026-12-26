@@ -79,7 +79,16 @@ export function initFlowgraphPane(
         pendingParams = null;
       }
     } else if (data.type === "exportParams") {
-      post({ type: "flowgraphExport", json: data.json });
+      post({
+        type: "flowgraphExport",
+        json: data.json,
+        ...(typeof data.mainKratos === "string" ? { mainKratos: data.mainKratos } : {}),
+        ...(Array.isArray(data.materials) ? { materials: data.materials } : {}),
+      });
+    } else if (data.type === "preflightResult") {
+      post({ type: "flowgraphPreflight", report: data.report });
+    } else if (data.type === "notice") {
+      post({ type: "flowgraphNotice", message: data.message });
     }
   });
 }

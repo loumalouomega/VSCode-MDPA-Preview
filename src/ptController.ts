@@ -18,6 +18,7 @@ import * as fs from "node:fs";
 import { MdpaModel } from "./parser/types";
 import { meshExtname, meshStem } from "./parser/meshFormats";
 import { CaseState, ProblemtypeRuntime, ProblemtypeSource } from "./problemtype/types";
+import type { FlowgraphMaterialFile, FlowgraphPreflightReport } from "./flowgraphMessages";
 import { BUILTIN_PROBLEMTYPES } from "./problemtype/builtins";
 import { generateCase } from "./problemtype/generate";
 import { readMonitors } from "./problemtype/monitorsFile";
@@ -582,22 +583,74 @@ export class PtController {
   }
 
   /**
-   * Writes a ProjectParameters.json produced by the embedded Flowgraph editor
-   * back next to the mdpa (flowgraph → case) and reveals it. The JSON is parsed
-   * to validate + normalize before writing.
+   * Writes a ProjectParameters.json (plus optional material JSON files and
+   * MainKratos.py) produced by the embedded Flowgraph editor back next to the
+   * mdpa (flowgraph → case) and reveals ProjectParameters.json. Every JSON
+   * payload is parsed to validate + normalize before writing.
    */
-  async applyExternalProjectParameters(json: string): Promise<void> {
+  async applyExternalProjectParameters(
+    json: string,
+    extras?: { mainKratos?: string; materials?: FlowgraphMaterialFile[] }
+  ): Promise<void> {
     try {
       const pretty = JSON.stringify(JSON.parse(json), null, 2);
       const ppPath = path.join(this.caseDir, "ProjectParameters.json");
       fs.writeFileSync(ppPath, pretty);
-      this.post({ type: "ptStatus", kind: "generated", files: ["ProjectParameters.json"] });
+      const written = ["ProjectParameters.json"];
+
+      if (Array.isArray(extras?.materials)) {
+        for (const mat of extras.materials) {
+          if (!mat || typeof mat.name !== "string" || typeof mat.json !== "string") continue;
+          const base = path.basename(mat.name.trim());
+          if (!base || base === "." || base === "..") continue;
+          const safeName = base.endsWith(".json") ? base : `${base}.json`;
+          const matPretty = JSON.stringify(JSON.parse(mat.json), null, 2);
+          fs.writeFileSync(path.join(this.caseDir, safeName), matPretty);
+          written.push(safeName);
+        }
+      }
+
+      if (typeof extras?.mainKratos === "string" && extras.mainKratos.trim().length > 0) {
+        fs.writeFileSync(path.join(this.caseDir, "MainKratos.py"), extras.mainKratos);
+        written.push("MainKratos.py");
+      }
+
+      this.post({ type: "ptStatus", kind: "generated", files: written });
       const doc = await vscode.workspace.openTextDocument(ppPath);
       await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.post({ type: "ptStatus", kind: "error", message: `Flowgraph import failed: ${message}` });
     }
+  }
+
+  /** Surfaces a Flowgraph 1.1.0 preflight validation summary in the status line. */
+  applyFlowgraphPreflight(report?: FlowgraphPreflightReport): void {
+    if (!report || typeof report !== "object") return;
+    const errors = Array.isArray(report.errors) ? report.errors : [];
+    const warnings = Array.isArray(report.warnings) ? report.warnings : [];
+    const apps = Array.isArray(report.requiredApps) ? report.requiredApps : [];
+    if (!report.ok || errors.length > 0) {
+      const first = errors[0] ? `: ${errors[0]}` : "";
+      this.post({
+        type: "ptStatus",
+        kind: "error",
+        message: `Flowgraph preflight: ${errors.length} error(s)${warnings.length ? `, ${warnings.length} warning(s)` : ""}${first}`,
+      });
+      return;
+    }
+    const parts = ["Flowgraph preflight: OK"];
+    if (warnings.length > 0) parts.push(`${warnings.length} warning(s)`);
+    if (apps.length > 0) parts.push(`apps: ${apps.join(", ")}`);
+    this.post({ type: "ptStatus", kind: "preflight", message: parts.join(" — ") });
+  }
+
+  /** Surfaces a notice forwarded from window.alert() inside the Flowgraph iframe. */
+  showFlowgraphNotice(message: string): void {
+    const text = message.trim();
+    if (!text) return;
+    this.post({ type: "ptStatus", kind: "error", message: `Flowgraph: ${text}` });
+    void vscode.window.showWarningMessage(`Flowgraph: ${text}`);
   }
 
   /** The CAD export identity of this panel's mesh, when it has a handoff beside it. */
