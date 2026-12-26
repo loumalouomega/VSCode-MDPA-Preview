@@ -91,6 +91,6 @@ test("the runtime download retries a server error, but not a missing file", () =
   assert.deepEqual(got, [
     [2, "ok"],
     [1, "GET https://example.invalid/x -> HTTP 404"],
-    [4, "GET https://example.invalid/x -> HTTP 503"],
+    [5, "GET https://example.invalid/x -> HTTP 503"],
   ]);
 });

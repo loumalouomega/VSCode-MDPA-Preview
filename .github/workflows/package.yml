@@ -45,6 +45,12 @@ jobs:
       # re-verified, backend API audited, licences staged. vscode:prepublish's
       # production build would do this too; running it as its own step makes a
       # pin or network failure fail HERE, with its own log.
+      - name: Cache VTK-wasm tarball
+        uses: actions/cache@v4
+        with:
+          path: out/vtk-wasm/cache
+          key: vtk-wasm-cache-${{ hashFiles('scripts/vtk-wasm/manifest.json') }}
+
       - name: Prepare the VTK-wasm renderer runtime
         run: npm run vtkwasm:prepare
 

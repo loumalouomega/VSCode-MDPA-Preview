@@ -80,7 +80,7 @@ function typesDigest(entries) {
 }
 
 /** A server error, 429 or dropped connection is worth another try; a 404 is not. */
-export async function download(url, { attempts = 4, delayMs = 2000, fetchImpl = fetch } = {}) {
+export async function download(url, { attempts = 5, delayMs = 15000, fetchImpl = fetch } = {}) {
   for (let attempt = 1; ; attempt++) {
     let retryable = true;
     try {
@@ -90,7 +90,9 @@ export async function download(url, { attempts = 4, delayMs = 2000, fetchImpl = 
       throw new Error(`GET ${url} -> HTTP ${res.status}`);
     } catch (e) {
       if (!retryable || attempt >= attempts) throw e;
-      await new Promise((done) => setTimeout(done, delayMs * attempt));
+      const waitMs = delayMs * attempt;
+      console.error(`attempt ${attempt}/${attempts} failed (${e.message || e}); retrying in ${waitMs / 1000} s`);
+      await new Promise((done) => setTimeout(done, waitMs));
     }
   }
 }
