@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Show conditions on model** draws the point of a **Remote force and moment** load, lines from it to the face and the force there.
+
+### Fixed
+
+- **Show conditions on model** drew nothing for a SubModelPart that had never been switched on.
+
 ## [6.12.0] - 2026-12-26
 
 ### Added

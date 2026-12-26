@@ -2,7 +2,8 @@
  * Condition glyphs and load preview (roadmap item 100).
  *
  * Pure (no vscode / DOM): from a case's assignments, derive what the viewer can
- * draw before solving — support markers on fixed parts, load/pressure arrows
+ * draw before solving — the point of a remote force and its link to the face,
+ * support markers on fixed parts, load/pressure arrows
  * scaled by their values, a gravity arrow, inlet/outlet markers — and the
  * per-node/per-face values a condition will write, evaluated through the same
  * expression/table machinery generation uses (items 56, 92), so the preview is
@@ -16,6 +17,7 @@ import { findSubModelPart } from "../parser/subModelPartExtract";
 import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "../problemtype/caseExpressions";
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
 import { parseSizeExpr } from "../parser/sizeExpr";
+import { isRemoteLoad } from "../problemtype/remoteLoad";
 
 export interface ConditionGlyphData {
   /** Support marker positions (xyz per marker). */
@@ -24,12 +26,17 @@ export interface ConditionGlyphData {
   arrowPoints: Float32Array;
   arrowVectors: Float32Array;
   arrowMagnitudes: Float32Array;
+  /** Points a load acts at away from the mesh (xyz per point). */
+  remotePoints: Float32Array;
+  /** Segments from such a point to its face (xyz xyz per segment). */
+  links: Float32Array;
   /** Human-readable reasons nothing was drawn for an assignment. */
   notes: string[];
 }
 
 const MAX_SUPPORTS_PER_ASSIGNMENT = 1000;
 const MAX_ARROWS_PER_ASSIGNMENT = 300;
+const MAX_LINKS_PER_ASSIGNMENT = 24;
 
 function asNum(v: JsonValue | undefined): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
@@ -129,6 +136,8 @@ export function conditionGlyphs(
   const arrowPoints: number[] = [];
   const arrowVectors: number[] = [];
   const arrowMagnitudes: number[] = [];
+  const remotePoints: number[] = [];
+  const links: number[] = [];
   const notes: string[] = [];
   const centre = modelCentroid(model);
 
@@ -147,6 +156,21 @@ export function conditionGlyphs(
     if (cond.id === decl.partsCondition) continue;
     const isFixed = a.values.constrained === true;
     const label = `${cond.label} on ${a.smpPath}`;
+
+    // Remote force and moment: the point, spokes to the face, and the force at the point.
+    if (isRemoteLoad(cond.id)) {
+      const point = asVec3(a.values.point);
+      const faces = point ? partFaces(model, a.smpPath, MAX_LINKS_PER_ASSIGNMENT) : [];
+      if (!point) notes.push(`${label}: the point needs three numbers — nothing drawn.`);
+      else if (faces.length === 0) notes.push(`${label}: the part has no faces in this mesh — nothing drawn.`);
+      else {
+        remotePoints.push(...point);
+        for (const f of faces) links.push(...point, ...f.centroid);
+        const force = asVec3(a.values.force);
+        if (force) pushArrow(point, force);
+      }
+      continue;
+    }
 
     if ((cond.category ?? derivedCategory(cond)) === "constraints" && isFixed) {
       const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
@@ -280,6 +304,8 @@ export function conditionGlyphs(
     arrowPoints: Float32Array.from(arrowPoints),
     arrowVectors: Float32Array.from(arrowVectors),
     arrowMagnitudes: Float32Array.from(arrowMagnitudes),
+    remotePoints: Float32Array.from(remotePoints),
+    links: Float32Array.from(links),
     notes,
   };
 }

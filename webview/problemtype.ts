@@ -2106,7 +2106,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
     const ck = document.createElement("input");
     ck.type = "checkbox";
     ck.id = "pt-glyphs-toggle";
-    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, gravity, inlet/outlet). Display only.");
+    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, remote-load points, gravity, inlet/outlet). Display only.");
     ck.addEventListener("change", () => conditionGlyphsToggleHandler?.(ck.checked));
     toggleRow.append(ck, document.createTextNode(t("Show conditions on model")));
     body.appendChild(toggleRow);
