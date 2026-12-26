@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [6.11.0] - 2026-12-26
+
 ### Changed
 
 - **Rank hot spots** in the panel accepts several finer meshes, as the MCP tool does.
@@ -2545,7 +2547,8 @@ Four silent-correctness fixes. None of them threw, and none was visible in the m
 
 - Initial release: custom editor preview for `.mdpa` files.
 
-[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.10.0...HEAD
+[Unreleased]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.11.0...HEAD
+[6.11.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.10.0...v6.11.0
 [6.10.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.9.0...v6.10.0
 [6.9.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.8.0...v6.9.0
 [6.8.0]: https://github.com/loumalouomega/VSCode-MDPA-Preview/compare/v6.7.0...v6.8.0
