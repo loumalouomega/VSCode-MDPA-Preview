@@ -68,6 +68,7 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
+import type { LoadStepInfo } from "../src/problemtype/loadSteps";
 import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
 import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
 import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
@@ -2672,7 +2673,8 @@ function handleHostMessage(event: MessageEvent): void {
       timeline.show(
         (msg.group as { steps: string[] }).steps.length,
         (msg.group as { steps: string[] }).steps,
-        Boolean(msg.resampled)
+        Boolean(msg.resampled),
+        msg.loadSteps as LoadStepInfo | undefined
       );
       timelineFrameCount = (msg.group as { steps: string[] }).steps.length;
       timelineVisible = true;
