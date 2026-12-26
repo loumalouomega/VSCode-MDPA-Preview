@@ -9,12 +9,41 @@ export function loadStepsRequested(values: Record<string, JsonValue>): number {
   return values.solverType === "static" && values.analysisType === "non_linear" && typeof n === "number" && Number.isInteger(n) && n > 1 ? n : 0;
 }
 
+/** The settings in one record: a saved case groups them by section. */
+export const flatLoadValues = (values: Record<string, JsonValue>): Record<string, JsonValue> =>
+  Object.assign({}, values, ...Object.values(values).filter((v) => v !== null && typeof v === "object" && !Array.isArray(v)));
+
+/** What a result series of a load-stepped case needs to show the load each step carries. */
+export interface LoadStepInfo {
+  steps: number;
+  controlType: "step" | "time";
+  start: number;
+  span: number;
+}
+
+export function loadStepInfo(values: Record<string, JsonValue>, controlType: "step" | "time"): LoadStepInfo | undefined {
+  const flat = flatLoadValues(values);
+  const steps = loadStepsRequested(flat);
+  const start = typeof flat.startTime === "number" ? flat.startTime : 0;
+  const span = (typeof flat.endTime === "number" ? flat.endTime : 1) - start;
+  return steps > 0 && span > 0 ? { steps, controlType, start, span } : undefined;
+}
+
+/** The share of the load at the result labelled `label` (a step number, or a time). */
+export function loadShareOfLabel(info: LoadStepInfo, label: string): number | undefined {
+  const n = label.trim() === "" ? Number.NaN : Number(label);
+  if (!Number.isFinite(n)) return undefined;
+  const share = info.controlType === "step" ? n / info.steps : (n - info.start) / info.span;
+  return Math.min(1, Math.max(0, share));
+}
+
 /**
  * For a load-stepped case, the share of the load carried by the last step of the
  * unbroken run of good steps: 0 when the first one failed, undefined when the
  * case has no load steps.
  */
 export function loadShareReached(values: Record<string, JsonValue>, steps: readonly { time: number; converged: boolean | null; error?: string }[]): number | undefined {
+  values = flatLoadValues(values);
   if (loadStepsRequested(values) === 0) return undefined;
   const start = typeof values.startTime === "number" ? values.startTime : 0;
   const span = (typeof values.endTime === "number" ? values.endTime : 1) - start;

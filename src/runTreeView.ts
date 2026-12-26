@@ -56,7 +56,8 @@ import {
 import { RunManager } from "./runManager";
 import { packSeries } from "./sequenceExport";
 import { t } from "./parser/i18n/runtime";
-import { preparedNames } from "./problemtype/preparation";
+import { preparedNames, preparedValues } from "./problemtype/preparation";
+import { loadShareReached } from "./problemtype/loadSteps";
 
 type Node =
   | { kind: "run"; record: RunRecord }
@@ -162,6 +163,11 @@ class RunTreeProvider implements vscode.TreeDataProvider<Node> {
         label: convergenceRowText(r.progress.convergence),
         icon: convergenceIconId(r.progress.convergence),
       });
+      const values = preparedValues(r.caseDir);
+      const share = values ? loadShareReached(values, readConvergence(r.caseDir).parsed?.steps ?? []) : undefined;
+      if (share !== undefined) {
+        out.push({ kind: "detail", label: t("Load reached: {p} %", { p: Math.round(100 * share) }), icon: share < 1 ? "warning" : "check" });
+      }
     }
     if (r.progress?.optimization) {
       out.push({

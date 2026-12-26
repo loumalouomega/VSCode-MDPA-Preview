@@ -1,4 +1,5 @@
 /** Portable, versioned evidence shared by host and MCP case generation. */
+import { loadStepInfo, type LoadStepInfo } from "./loadSteps";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -185,6 +186,17 @@ export function preparedPythonModules(directory: string): string[] | undefined {
 export function preparedValues(directory: string): Record<string, import("./types").JsonValue> | undefined {
   try {
     return parsePreparationReport(fs.readFileSync(path.join(directory, PREPARATION_FILE), "utf8")).settings.values;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The load steps of the case whose results are in `resultsDir`, when it has any. */
+export function preparedLoadSteps(resultsDir: string): LoadStepInfo | undefined {
+  if (path.basename(resultsDir) !== "vtk_output") return undefined;
+  try {
+    const { settings } = parsePreparationReport(fs.readFileSync(path.join(path.dirname(resultsDir), PREPARATION_FILE), "utf8"));
+    return loadStepInfo(settings.values as Record<string, import("./types").JsonValue>, settings.output?.controlType ?? "step");
   } catch {
     return undefined;
   }

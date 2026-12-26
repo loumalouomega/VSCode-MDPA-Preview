@@ -471,8 +471,7 @@ Items 154–160 come from a [second look at ElmerStudio, PrePoMax and SimWB](./r
 
 **What remains:**
 
-- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it.
-- `case_status` now reports the share reached (`loadShare`). Still to do: show the share on each result step in the viewer and the Runs panel.
+- Automatic steps: Kratos 10.4.3 ships `structural_mechanics_load_stepping_analysis.py` with a step controller that shortens a failed step and tries again from the last good state. Check that analysis on a real run before relying on it. Tried on 2026-12-26 with a bar that fails in two fixed steps: the geometric step controller shortened the failed step and ran to the end, but every result had zero displacement, so it is not usable as shipped. The likely cause, not confirmed, is that the loads are lost when it reloads the model part after a failure. The convergence monitor also records no steps under that analysis.
 
 **Done when:** a case whose full load fails in the chosen steps still finishes, or reports the share it reached.
 
