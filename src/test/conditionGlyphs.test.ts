@@ -147,3 +147,25 @@ test("preview names an unknown part instead of inventing values", () => {
   const r = previewConditionField(model, convectionDiffusion.decl, s, s.assignments[0], 0);
   assert.ok("problem" in r && r.problem.includes("Nowhere"));
 });
+
+test("a remote force draws its point, spokes to the face and the force there", () => {
+  const s = state(structural.decl, {
+    assignments: [{ conditionId: "remoteLoad", smpPath: "Parts", values: { point: [0, 0, 2], force: [0, 0, -5], moment: [0, 0, 1] } }],
+  });
+  const g = conditionGlyphs(model, structural.decl, s);
+  assert.deepEqual([...g.remotePoints], [0, 0, 2]);
+  assert.equal(g.links.length, 2 * 6, "one segment to each face");
+  assert.deepEqual([...g.links.slice(0, 3)], [0, 0, 2]);
+  assert.deepEqual([...g.arrowPoints], [0, 0, 2]);
+  assert.equal(g.arrowMagnitudes[0], 5);
+});
+
+test("a remote force on a part without faces says so and draws nothing", () => {
+  const s = state(structural.decl, {
+    assignments: [{ conditionId: "remoteLoad", smpPath: "Nowhere", values: { point: [0, 0, 2], force: [0, 0, -5], moment: [0, 0, 0] } }],
+  });
+  const g = conditionGlyphs(model, structural.decl, s);
+  assert.equal(g.remotePoints.length, 0);
+  assert.equal(g.links.length, 0);
+  assert.match(g.notes[0], /no faces/);
+});

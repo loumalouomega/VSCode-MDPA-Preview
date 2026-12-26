@@ -71,7 +71,6 @@ Of the items marked "Needs probe", start with 143, 136 and 144, because each dec
 | 129 | 2 | Beam sections from dimensions | S | Ready |
 | 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
 | 131 | 2 | Hinged member ends | M | Needs probe |
-| 132 | 2 | Remote force and moment on a face | M | Ready |
 | 133 | 2 | Keep a face flat | S–M | Needs probe |
 | 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
 | 135 | 2 | Resistive (Joule) heating | M | Needs probe |
@@ -146,7 +145,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
-Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125, 121 and 132, then the rest.
+Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125 and 121, then the rest.
 
 ### 120. Linear buckling analysis — M
 
@@ -243,19 +242,6 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 - Check for mechanisms before a run: a node where every member is released can spin freely.
 
 **Done when:** a beam fixed at one end and hinged at the other carries zero moment at the hinge and matches the closed-form deflection. An unstable frame is refused by naming the free node, and an element type that ignores the setting is not offered it.
-
-### 132. Remote force and moment on a face — M
-
-**State:** Ready · **Depends on:** — · **MCP:** a new condition type in the existing problemtype tools.
-
-**Why:** Loads often act through something that is not modelled. The **Remote force and moment** condition now spreads a force and moment at a point over a face; on a real run the reactions equal the input force and moment.
-
-**What remains:**
-
-- Draw the point and its link to the face.
-- Check the stresses against the twisted elliptical bar (1 kN·m, half-axes 100 and 50 mm: 2.55 MPa away from the loaded end).
-
-**Done when:** the point is visible in the view and the elliptical bar reaches its analytical shear stress.
 
 ### 133. Keep a face flat — S–M
 

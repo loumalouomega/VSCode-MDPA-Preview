@@ -8124,11 +8124,17 @@ function renderShapeHistory(): void {
 
 const CONDITION_GLYPH_SUPPORTS_ID = "condition-glyphs:supports";
 const CONDITION_GLYPH_ARROWS_ID = "condition-glyphs:arrows";
+const CONDITION_GLYPH_REMOTE_ID = "condition-glyphs:remote-points";
+const CONDITION_GLYPH_LINKS_ID = "condition-glyphs:links";
+
+const REMOTE_LOAD_COLOR: RGB = [0.95, 0.35, 0.75];
 
 function clearConditionGlyphs(): void {
   const pane = focusedPane();
   removePaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID);
   removePaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_LINKS_ID);
   render();
 }
 
@@ -8145,7 +8151,9 @@ function applyConditionGlyphs(): void {
     ...state,
     assignments: state.assignments.filter((a) => {
       const layer = layers.get(`smp:${a.smpPath}`);
-      return !layer || layerShouldDraw(layer, paneIndex);
+      // A part never shown has no geometry yet; parts start off, so only hide
+      // the glyphs of one that was shown and then turned off.
+      return !layer || !layer.built || layerShouldDraw(layer, paneIndex);
     }),
   };
   const g = computeConditionGlyphs(scope, decl, visibleState);
@@ -8166,6 +8174,18 @@ function applyConditionGlyphs(): void {
     );
     const prop = glyphProp(geometry, quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 0, maxMag || 1, [0.2, 0.55, 1]));
     registerPaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID, prop);
+  }
+  if (g.remotePoints.length > 0) {
+    const radii = new Float32Array(g.remotePoints.length / 3).fill(diag * 0.02);
+    const sphere = backend.createGlyphGeometry(sphereImpostorSet({ points: g.remotePoints, radii }, 1));
+    registerPaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID, glyphProp(sphere, radiusColoring(REMOTE_LOAD_COLOR, undefined)));
+    const segments = g.links.length / 6;
+    const lines = new Uint32Array(segments * 3);
+    for (let i = 0; i < segments; i++) lines.set([2, i * 2, i * 2 + 1], i * 3);
+    const prop = backend.createProp();
+    prop.setGeometry(backend.createGeometry({ points: g.links, lines }));
+    prop.setStyle({ color: REMOTE_LOAD_COLOR, lineWidth: 1.5 });
+    registerPaneOverlay(pane, CONDITION_GLYPH_LINKS_ID, prop);
   }
   if (g.notes.length > 0) toast(g.notes[0]);
   render();
