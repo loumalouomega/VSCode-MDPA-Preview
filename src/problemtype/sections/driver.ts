@@ -4,7 +4,7 @@ import type { GenContext } from "../types";
 // native order and local signs. The header pins the profile to the solved run.
 export function beamDriver(driver: string, ctx: Pick<GenContext, "domainSize" | "materials" | "values">) {
   const form = String(ctx.values.elementBase);
-  if (!form.includes("Timoshenko") || !["static", "dynamic"].includes(String(ctx.values.solverType))) return driver;
+  if ((!form.includes("Timoshenko") && !ctx.values.portal) || !["static", "dynamic"].includes(String(ctx.values.solverType))) return driver;
   const nonlinear = form.startsWith("NonLinear"),
     d = ctx.domainSize;
   const sections = ctx.materials.map((m) => ({
@@ -56,7 +56,7 @@ def _beam_write(part):
             forces = [[k*v for v in read(key)] for key,k in zip(strains,stiffness)]
             source = "Elastic recovery from Kratos generalized strains"
         else:
-            forces = [read(name) for name in names]
+            forces = ${form === "CrLinearBeamElement" ? 'list(zip(*read("FORCE"))) + list(zip(*read("MOMENT")))' : '[read(name) for name in names]'}
         if not points or any(len(v)!=len(points) for v in forces):
             raise RuntimeError("Missing beam integration-point values for element " + str(el.Id))
         frame["members"].append({
@@ -72,7 +72,7 @@ def _beam_write(part):
 `;
   if (form.includes("Curved")) return driver;
   return driver
-    .replace("def CreateAnalysisStageWithFlushInstance", helpers + "def CreateAnalysisStageWithFlushInstance")
+    .replace("def CreateAnalysisStageWithFlushInstance", () => helpers + "def CreateAnalysisStageWithFlushInstance")
     .replace(
       "    global_model = KratosMultiphysics.Model()",
       "    _beam_start()\n    global_model = KratosMultiphysics.Model()",

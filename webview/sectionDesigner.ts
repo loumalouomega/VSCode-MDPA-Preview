@@ -72,7 +72,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
  <label>Angle · °<input id="angle" type="number" value="90"></label><button id="rotate">Rotate</button> <button id="mirror">Mirror z</button> <button id="move">Shift by z,y</button></aside>
  <section><nav><button id="sketch">Section</button><button id="mesh">Triangles</button><button id="finish">Close polygon</button><button id="clear">Clear</button></nav>
  <div id="run" hidden><nav><button id="diagram">Diagram</button><button id="ribbons">Frame</button><button id="motion">Displacement</button><button id="cut">Stress</button><button id="sweep">3D</button><button id="csv">CSV</button></nav>
- <select id="step" aria-label="Step"></select> <select id="path" aria-label="Path"></select>
+ <select id="scope" hidden aria-label="Member filter"></select> <select id="step" aria-label="Step"></select> <select id="path" aria-label="Path"></select>
  <div id="frameTools" hidden><button id="low">Min</button> <button id="high">Max</button> <label style="display:inline">Ribbon × <input id="gain" type="number" value="1" min="0" max="10" step=".25"></label></div>
  <div id="motionTools" hidden><button id="play">Animate</button> <button id="auto">Auto scale</button> <select id="speed" aria-label="Animation speed"><option value=".5">½ speed</option><option value="1" selected>Normal speed</option><option value="2">Double speed</option></select></div>
  <select id="quantity" aria-label="Diagram"></select> <select id="field" aria-label="Field"></select> <span id="multiple">×</span> <input id="scale" type="number" value="100" aria-label="Deformation scale"><input id="station" type="range" min="0" aria-label="Station"></div>
@@ -386,9 +386,12 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
             return;
           }
           run = readRun(text);
+          scopes = ["All members", ...new Set(run.frames[0].members.flatMap(tags))];
+          options("scope", scopes);
+          get("scope").hidden = scopes.length === 1;
           options(
             "step",
-            run.frames.map((f) => "Step " + f.step + " · " + fmt(f.time) + " s"),
+            run.frames.map((f) => f.case ?? "Step " + f.step + " · " + fmt(f.time) + " s"),
           );
           get("step").value = String(run.frames.length - 1);
           options(
@@ -405,9 +408,18 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
       };
       file.click();
     });
+  let scopes: string[] = [];
+  function tags(m: ReturnType<typeof readRun>["frames"][number]["members"][number]) {
+    return m.group ? [m.group, m.frame ? "Frame " + m.frame : "Bay " + m.bay] : [];
+  }
+  function visibleMembers() {
+    const index = +get("scope").value;
+    return run!.frames[+get("step").value].members.filter(m => !index || tags(m).includes(scopes[index]));
+  }
+  get("scope").onchange = step;
   function step() {
     stop();
-    chains = paths(run!.frames[+get("step").value].members);
+    chains = paths(visibleMembers());
     samples = frameSamples(chains);
     options(
       "path",
@@ -493,7 +505,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
       const current = samples.find((r) => r.path === +get("path").value && r.index === number("station"))!;
       picks = drawFrame(
         c,
-        run!.frames[+get("step").value].members,
+        visibleMembers(),
         samples,
         current,
         q,

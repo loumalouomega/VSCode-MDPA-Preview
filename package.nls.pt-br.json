@@ -31,6 +31,7 @@
   "command.kratos.mdpa.fieldVisualization.title": "Visualização de campos",
   "command.kratos.mdpa.sphereGlyphs.title": "Esferas (renderização de partículas)",
   "command.kratos.mdpa.beamDesigner.title": "Projetista de seções de vigas",
+  "command.kratos.mdpa.industrialPortal.title": "Pórtico industrial",
   "command.kratos.mdpa.beamGlyphs.title": "Vigas (renderização de elementos de linha)",
   "command.kratos.mdpa.shellSections.title": "Cascas (seções de casca)",
   "command.kratos.mdpa.localAxes.title": "Eixos locais (eixos por elemento)",

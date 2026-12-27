@@ -1,3 +1,4 @@
+import { portalDriver } from "./sections/portalDriver";
 import { materialJson, parametersJson } from "./materialJson";
 /**
  * The case generator: assembles the GiD-shaped ProjectParameters.json,
@@ -322,6 +323,12 @@ export function buildMaterials(
       writeSection(variables, m.values);
       if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
         lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
+        if (ctx.values.portal && m.smpPath === "Braces") {
+          lawName = "TrussConstitutiveLaw";
+          for (const key of Object.keys(variables)) {
+            if (!["DENSITY", "YOUNG_MODULUS", "POISSON_RATIO", "CROSS_AREA"].includes(key)) delete variables[key];
+          }
+        }
       }
     } catch (err) {
       problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
@@ -561,6 +568,7 @@ export async function generateCase(
   // runs in the caller, which owns fs and the case mesh file (fieldSourceResolve).
   collectFieldSources(decl, state);
   const ctx = buildGenContext(runtime, model, state, mdpaStem, warnings);
+  if (decl.id === "structural" && state.values.problem?.portal) ctx.values.portal = state.values.problem.portal;
   const values = ctx.values;
   const loadMeasures: LoadMeasure[] = [];
   // Option-level contact refusals gate the pair checks: a wrong problemtype,
@@ -727,6 +735,7 @@ export async function generateCase(
     );
   }
   const finalParameters = withAdditional.primary as JsonObject;
+  if (ctx.values.portal) (finalParameters.solver_settings as JsonObject).move_mesh_flag = false;
   const finalExtraFiles = withAdditional.extraFiles;
   const collectionValues = Object.values(state.collections ?? {}).flatMap((entries) => entries.map((e) => e.values));
   const applications = requiredApplications(
@@ -746,7 +755,7 @@ export async function generateCase(
   // The prelude checks the applications before the driver reads or writes anything.
   const mpiPrelude = state.parallel ? "import KratosMultiphysics.mpi  # distributed data communicator (MPI variant)\n" : "";
   const driverScript = isMultistage ? multistageMainKratosPy(decl.primaryDocumentName ?? DEFAULT_PRIMARY_DOCUMENT) : await runtime.mainScript(ctx);
-  const mainScript = applicationCheckPy(applications) + mpiPrelude + driverScript;
+  const mainScript = applicationCheckPy(applications) + mpiPrelude + portalDriver(driverScript, ctx);
 
   // Physics-based size advice (roadmap item 33): computed from the same
   // inputs case_validate reports; published into the handoff manifest by

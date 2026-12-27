@@ -459,6 +459,13 @@ export function planCaseMesh(
   const domainSize = resolveDomainSize(runtime, model, scratch, values.elementBase);
   const naming = resolveMeshNaming(decl, values, domainSize);
   const adapted = adaptMeshNames(model, naming, domainSize);
+  // Generic line adaptation selects the primary beam for every two-node block.
+  // Axial braces must keep their truss DOFs in a mixed portal model.
+  if (decl.id === "structural" && state.values.problem?.portal) {
+    adapted.model.blocks.forEach((block, i) => {
+      if (model.blocks[i].name === "TrussLinearElement3D2N") block.name = model.blocks[i].name;
+    });
+  }
   refuseMesh(adapted.problems);
   const warnings = [...adapted.warnings];
   // Point, moment and moving loads synthesize their Kratos conditions from

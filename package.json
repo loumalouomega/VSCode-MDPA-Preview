@@ -671,6 +671,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.industrialPortal",
+        "title": "%command.kratos.mdpa.industrialPortal.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.shellSections",
         "title": "%command.kratos.mdpa.shellSections.title%",
         "category": "%category.KratosMdpa%"
