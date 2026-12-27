@@ -1,5 +1,6 @@
 import { displayAxis, setDisplayAxis } from "./render/displayAxis";
 import { openPortalWizard } from "./portalWizard";
+import { assignmentCheck, sectionValues } from "../src/problemtype/sections/assignment";
 import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
@@ -371,7 +372,7 @@ import { noteFieldFire, drainPendingFieldFire } from "./fieldRegistry";
 import { setRuntimeLocale, t } from "../src/parser/i18n/runtime";
 import { initOpQueue, stageLoadedOps } from "./opQueue";
 import {
-  initProblemtype,
+  initProblemtype, setSectionDesigner,
   setProblemtypeCatalog,
   setProblemtypeCase,
   setProblemtypeRestartPicked,
@@ -5474,6 +5475,14 @@ initOpQueue((msg) => vscode.postMessage(msg));
 
 // --- Variables panel -----------------------------------------------------
 initVariablesPanel((msg) => vscode.postMessage(msg));
+setSectionDesigner((material, changed) => {
+  openDesigner(material.values.sectionDesign ? JSON.parse(String(material.values.sectionDesign)) : undefined, (section, result) => {
+    assignmentCheck(result, material.lawId === "beam_2d" ? 2 : 3);
+    Object.assign(material.values, sectionValues(section, result));
+    delete material.preset;
+    changed();
+  });
+});
 initProblemtype((msg) => vscode.postMessage(msg));
 setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
 // Condition glyphs + load preview (roadmap item 100): the sidebar owns the

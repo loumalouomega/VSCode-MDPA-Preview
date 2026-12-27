@@ -550,3 +550,9 @@ flow, slip-wall channel flow and still water. Material numbers preserve Kratos'
 real-valued JSON representation when their declarations require it.
 
 </details>
+
+## Shared problem types
+
+Use KKSS-Problemtypes for shared case definitions, generation, forms, tests, reference pages and solver examples.
+
+Run `git submodule update --init --recursive` before building. Edit shared sources in [KKSS-Problemtypes](https://github.com/loumalouomega/KKSS-Problemtypes). See the [Problemtypes roadmap](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/roadmap.md) for open solver and case work. Run `npm run problemtypes:stage` after editing the submodule. The staged paths in `mesh-files.json` are generated copies.
