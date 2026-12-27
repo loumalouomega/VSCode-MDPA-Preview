@@ -1137,7 +1137,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         seriesScans.cancelModes();
       } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
         // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
-      } else if (session.handleWindTunnelMessage(msg as Record<string, unknown>)) {
+      } else if (session.handleGeneratorMessage(msg as Record<string, unknown>)) {
       // Virtual wind tunnel wizard (windTunnelHost.ts)
     } else if (session.handleOptimizationMessage(msg as Record<string, unknown>)) {
         // handled by the session (Optimization progress panel)

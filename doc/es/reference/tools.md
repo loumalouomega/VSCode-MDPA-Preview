@@ -7,6 +7,7 @@ Cada herramienta registrada por el servidor MCP independiente (`src/mcp/register
 <!-- BEGIN GENERATED: mcp-tools -->
 | Herramienta | Qué hace |
 | --- | --- |
+| `industrial_portal` | Build an industrial portal mesh and structural case in memory. Optional version 1 overrides include spatial, span, height, rise, ridge (1 for mono), bays, spacing, pinned, braced, snow, live and wind. SI lengths and kN/m². Returns parameters, MDPA and case JSON. |
 | `beam_section` | Analyse a bonded linear elastic section. Supply version 1, name, size (mesh spacing mm), materials [{name,E (MPa),nu,density (kg/m³)}], regions [{outline:[[z,y],…] in mm, optional holes, material:zero-based index}]. Returns mm/N section properties and SI beam material values. |
 | `plot_table_read` | Lee CSV/TSV independientemente de una malla, con correcciones de delimitador/encabezado, mapeo numérico explícito, unidades suministradas y revisión SHA-256; JSON paginado. |
 | `plot_dataset` | Evalúa una receta de gráfico científico versión 1 (fuentes de tabla/en línea/malla/historial/sonda/región), con estadísticas, transformaciones ordenadas y reticulado enmascarado explícito; JSON acotado por defecto, CSV completo opcional. |

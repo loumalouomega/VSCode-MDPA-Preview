@@ -13,6 +13,9 @@ interface End {
   r: Vec;
 }
 export interface Member {
+  group?: string;
+  frame?: number;
+  bay?: number;
   element: number;
   property: number;
   source: string;
@@ -20,6 +23,7 @@ export interface Member {
   samples: Station[];
 }
 interface Frame {
+  case?: string;
   step: number;
   time: number;
   members: Member[];

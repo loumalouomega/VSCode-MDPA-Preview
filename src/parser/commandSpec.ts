@@ -450,6 +450,7 @@ const PANELS: CommandSpec[] = [
   ui("spheres", "panel", "Sphere/particle rendering panel", "spheres"),
   ui("beams", "panel", "Beam rendering panel", "beams"),
   ui("beamDesigner", "panel", "Design a beam section and inspect Timoshenko results", "beamDesigner", { toggle: false }),
+  ui("industrialPortal", "panel", "Generate an industrial portal", "industrialPortal", { toggle: false }),
   ui("shells", "panel", "Shell section slab panel", "shells"),
   ui("axes", "panel", "Local axes panel", "axes"),
   ui("normals", "panel", "Face normals overlay", "normals"),

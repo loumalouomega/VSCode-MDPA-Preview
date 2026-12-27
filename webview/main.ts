@@ -1,3 +1,4 @@
+import { openPortalWizard } from "./portalWizard";
 import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
@@ -3082,6 +3083,7 @@ function handleHostMessage(event: MessageEvent): void {
       toggleSpherePanel();
       break;
     case "beamDesigner": openDesigner(); break;
+    case "industrialPortal": openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params })); break;
     case "beams":
       toggleBeamPanel();
       break;
@@ -5688,6 +5690,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   }
   else if (action === "spheres") toggleSpherePanel();
   else if (action === "beamDesigner") openDesigner();
+  else if (action === "industrialPortal") openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params }));
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();

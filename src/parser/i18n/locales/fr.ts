@@ -2,6 +2,7 @@
 import type { Catalogue } from "../messages";
 
 export const fr: Catalogue = {
+  "Industrial portal": "Portique industriel",
   "Section Designer": "Concepteur de sections",
   "Beams": "Poutres",
   "Close": "Fermer",
