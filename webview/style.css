@@ -4857,6 +4857,9 @@ button.pt-preflight-row:hover,
 .series-toolbar .field-select {
   flex: 1;
 }
+#probe-panel .series-toolbar { flex-wrap: wrap; }
+#probe-panel .field-select { flex: 1 1 8em; min-width: 6em; }
+#selection-panel .inspect-actions .edit-sel { flex: 1 1 9em; min-width: 0; }
 
 /* 132 must match CHART_H in webview/seriesPanel.ts. */
 .series-chart {

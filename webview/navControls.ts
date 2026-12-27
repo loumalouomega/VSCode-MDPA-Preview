@@ -1,3 +1,5 @@
+import { modelVector } from "../src/parser/render/upAxis";
+import { displayAxis } from "./render/displayAxis";
 /**
  * The bottom-centre navigation DOCK for the 3D viewport — CAD-Preview's
  * `#view-controls`: ONE wrapping row of the everyday controls
@@ -542,7 +544,10 @@ export class NavControls {
   /** Back to the default (front, +Y up) orientation, then frame everything. */
   private resetView(): void {
     const cam = this.renderer.getActiveCamera();
-    const { position, viewUp } = defaultViewCamera(cam.getFocalPoint() as [number, number, number]);
+    const center = cam.getFocalPoint();
+    const home = defaultViewCamera([0, 0, 0]);
+    const position = modelVector(home.position, displayAxis).map((v, i) => v + center[i]);
+    const viewUp = modelVector(home.viewUp, displayAxis);
     cam.setPosition(position[0], position[1], position[2]);
     cam.setViewUp(viewUp[0], viewUp[1], viewUp[2]);
     this.fit();
