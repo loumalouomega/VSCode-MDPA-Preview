@@ -2,6 +2,7 @@
 import type { Catalogue } from "../messages";
 
 export const es: Catalogue = {
+  "Section Designer": "Diseñador de secciones",
   "Beams": "Vigas",
   "Close": "Cerrar",
   "No line (1D) cells in this mesh.": "Esta malla no tiene celdas de línea (1D).",

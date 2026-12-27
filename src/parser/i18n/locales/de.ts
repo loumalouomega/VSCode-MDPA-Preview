@@ -2,6 +2,7 @@
 import type { Catalogue } from "../messages";
 
 export const de: Catalogue = {
+  "Section Designer": "Querschnittseditor",
   "Beams": "Balken",
   "Close": "Schließen",
   "No line (1D) cells in this mesh.": "Dieses Netz enthält keine Linienzellen (1D).",
