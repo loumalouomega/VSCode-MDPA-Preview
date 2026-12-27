@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Use KKSS-Problemtypes for shared case definitions, generation, forms, tests, reference pages and solver examples.
+
 ### Added
 
 - Accept an optional Y/Z up direction from an embedder for camera snaps, Home and cube rendering. Wrap line probe controls and give selection fields room to display their names.

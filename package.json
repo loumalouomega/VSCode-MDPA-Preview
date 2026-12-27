@@ -1529,6 +1529,12 @@
     ]
   },
   "scripts": {
+    "problemtypes:stage": "node problemtypes/stage.mjs .",
+    "precompile": "npm run problemtypes:stage",
+    "prewatch": "npm run problemtypes:stage",
+    "prepackage": "npm run problemtypes:stage",
+    "pretypecheck": "npm run problemtypes:stage",
+    "prebuild:tests": "npm run problemtypes:stage",
     "vscode:prepublish": "npm run package",
     "compile": "node esbuild.js",
     "watch": "node esbuild.js --watch",
