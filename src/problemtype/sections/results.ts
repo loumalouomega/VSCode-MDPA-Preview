@@ -119,3 +119,28 @@ export function stress(a: Analysis, i: number, values: Vec) {
   const tau = Math.hypot(...twist.map((v, j) => (v * T * 1000) / p.GJ + y[j] * Vy + z[j] * Vz));
   return [sigma, tau, Math.hypot(sigma, Math.sqrt(3) * tau), strain];
 }
+
+// Keep samples on their own member. Interpolating through joints would hide load jumps.
+export function frameSamples(chains: Member[][]) {
+  return chains.flatMap((chain, path) => stations(chain).map((row, index) => ({ ...row, path, index })));
+}
+export type FrameSample = ReturnType<typeof frameSamples>[number];
+export function extrema(samples: FrameSample[], component: number) {
+  let min = samples[0],
+    max = min;
+  for (const sample of samples) {
+    if (sample.values[component] < min.values[component]) min = sample;
+    if (sample.values[component] > max.values[component]) max = sample;
+  }
+  return { min, max, limit: Math.max(Math.abs(min.values[component]), Math.abs(max.values[component])) };
+}
+
+// Default Kratos member frame, shared by the extruded shape and the diagram.
+export function transverseAxes(m: Member) {
+  const [a, b] = m.nodes;
+  const x = delta(b.x, a.x).map((v) => v / lengthOf(m));
+  const h = Math.hypot(x[0], x[1]);
+  const y = h < 1e-10 ? [0, 1, 0] : [-x[1] / h, x[0] / h, 0];
+  const z = [-x[2] * y[1], x[2] * y[0], x[0] * y[1] - x[1] * y[0]];
+  return { y, z };
+}

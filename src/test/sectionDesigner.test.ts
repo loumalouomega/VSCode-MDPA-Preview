@@ -4,7 +4,16 @@ import assert from "node:assert/strict";
 import { profile, combine, rectangle, validate, steel } from "../problemtype/sections/profile";
 import { analyse } from "../problemtype/sections/analysis";
 import { assignmentCheck, beamLaw, sectionValues } from "../problemtype/sections/assignment";
-import { paths, readRun, stations, stress, type Member } from "../problemtype/sections/results";
+import {
+  extrema,
+  frameSamples,
+  transverseAxes,
+  paths,
+  readRun,
+  stations,
+  stress,
+  type Member,
+} from "../problemtype/sections/results";
 const close = (v: number, ref: number, tol = 1e-8) =>
   assert.ok(Math.abs(v - ref) <= tol * Math.max(1, Math.abs(ref)), v + " vs " + ref);
 test("rectangle exact moments, shear and Saint-Venant torsion, SI conversion", () => {
@@ -92,4 +101,30 @@ test("DXF round trip preserves holes and rejects open profiles", () => {
   const dxf = writeDxf(s);
   assert.deepEqual(readDxf(dxf).regions, s.regions);
   assert.throws(() => readDxf(dxf.replace("70\n1\n", "70\n0\n")), /Close/);
+});
+
+test("whole-frame extrema keep path and sample indices across a branch", () => {
+  const end = (id: number, x: number[]) => ({ id, x, u: [0, 0, 0], r: [0, 0, 0] });
+  const origin = end(1, [0, 0, 0]);
+  const members: Member[] = [
+    [4, -12],
+    [10, -5],
+    [2, 1],
+  ].map((forces, i) => {
+    const x = [0, 0, 0];
+    x[i] = 1;
+    return {
+      element: i + 1,
+      source: "Kratos",
+      property: 1,
+      nodes: [origin, end(i + 2, x)],
+      samples: forces.map((v, k) => ({ x: x.map((n) => n * (0.25 + 0.5 * k)), values: [0, v, 0] })),
+    };
+  });
+  const samples = frameSamples(paths(members));
+  const { min, max, limit } = extrema(samples, 1);
+  assert.deepEqual([min.path, min.index, min.station, max.path, max.index, limit], [0, 1, 0.75, 1, 0, 12]);
+  assert.equal(extrema(samples, 0).limit, 0);
+  assert.equal(transverseAxes(members[1]).y[0], -1);
+  assert.equal(transverseAxes(members[2]).z[0], -1);
 });

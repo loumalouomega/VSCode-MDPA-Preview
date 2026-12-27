@@ -23,8 +23,14 @@ The generated driver records two-node straight Timoshenko members in `beam-resul
 ![Stress recovery in an uncracked reinforced section](images/section-recovery.png)
 
 - Select a path, step and component. Each diagram uses actual Gauss samples in local element order. Distance runs along the undeformed chain in metres. Branches or reversed connectivity split paths. Gaps at joints preserve jumps. CSV retains the local signs.
+![Portal frame with the largest sampled moment selected](images/beam-frame.png)
+
+- Choose **Frame** to see a signed ribbon on every member of the current step. Teal is positive and orange is negative. The offset uses local z for My and Vz, local y otherwise. Scale changes the ribbon width. The diagram stops at the outermost Gauss points of each element. **Min** and **Max** search all paths for the selected component. Click a sample to select its path and station, then open **Stress** for that cut. CSV exports the selected path.
+- Choose **Displacement** to compare the frame with its dashed reference. The colours and peak label show the solved nodal magnitudes in millimetres. **Auto scale** sets the largest displayed displacement to 12% of the frame bounding diagonal. **Animate** cycles between zero and the selected step at the chosen speed. This illustrates the deflected shape, without simulating a time history. The lines connect displaced nodes and omit section rotation.
 - Slide to a station for the section cut. Positive N denotes tension. Normal stress combines axial strain, positive My acting at positive z and positive Mz acting at negative y. Shear combines transverse and torsional fields. Values are evaluated at triangle centroids. The von Mises field is an elastic diagnostic, unsuitable for assessing concrete failure.
 - Drag **3D** to orbit. Scale multiplies nodal displacement and rotation. Each element sweeps between its two ends and uses its middle sample for surface colours. This view assumes standard local axes and a single section per path. Custom orientation, higher-order interpolation and curved members are outside this reconstruction.
+
+![Displacement magnitude and undeformed reference](images/beam-displacement.png)
 
 Linear tutorials target Kratos 10.4.3. The nonlinear option requires a StructuralMechanicsApplication build registering NonLinearTimoshenkoBeamElement2D2N or NonLinearTimoshenkoBeamElement3D2N. See [the upstream source revision](https://github.com/KratosMultiphysics/Kratos/tree/73bf8969349f8d115fc0ede7bc252c3895b8e50f/applications/StructuralMechanicsApplication). Select the interpreter containing that build before running. The driver reports a missing element and stops. Nonlinear 3D resultants use elastic recovery from generalized strains.
 

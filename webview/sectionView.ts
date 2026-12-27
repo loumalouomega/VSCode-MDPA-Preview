@@ -1,5 +1,5 @@
 import type { Analysis } from "../src/problemtype/sections/analysis";
-import { delta, stress, type Member, type Vec } from "../src/problemtype/sections/results";
+import { transverseAxes, stress, type Member, type Vec } from "../src/problemtype/sections/results";
 
 export function colour(value: number, limit: number, signed: boolean) {
   const t = limit ? (signed ? 0.5 + (0.5 * value) / limit : value / limit) : 0.5;
@@ -37,10 +37,7 @@ export function sweep(
   );
   const project = (v: Vec) => rotate(rotate(v, [0, yaw, 0]), [pitch, 0, 0]);
   path.forEach((m, index) => {
-    const [start, end] = m.nodes,
-      x = normal(delta(end.x, start.x));
-    const y = Math.abs(x[2]) > 0.999999 ? [0, 1, 0] : normal(cross([0, 0, 1], x)),
-      z = cross(x, y);
+    const { y, z } = transverseAxes(m);
     const views = m.nodes.map((n) => {
       const cache = new Map<number, Vec>();
       return (id: number) => {
