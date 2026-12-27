@@ -1,3 +1,5 @@
+import { modelVector, snapUp } from "../../src/parser/render/upAxis";
+import { displayAxis } from "./displayAxis";
 // Backend-neutral camera operations shared by the orientation cube, the
 // Standard Views shortcuts (1–6, i) and anything else that snaps a pane's view.
 
@@ -14,15 +16,9 @@ export function snapCamera(view: RView, normal: ArrayLike<number>, render: () =>
   const focal: Vec3 = camera.getFocalPoint();
   const dist = camera.getDistance();
 
-  camera.setPosition(focal[0] + normal[0] * dist, focal[1] + normal[1] * dist, focal[2] + normal[2] * dist);
-
-  // When looking along ±Y the default [0,1,0] viewUp is parallel to the view
-  // direction, so switch to ±Z instead.
-  if (Math.abs(normal[1]) > 0.9) {
-    camera.setViewUp(0, 0, normal[1] > 0 ? -1 : 1);
-  } else {
-    camera.setViewUp(0, 1, 0);
-  }
+  const direction = modelVector(normal, displayAxis);
+  camera.setPosition(focal[0] + direction[0] * dist, focal[1] + direction[1] * dist, focal[2] + direction[2] * dist);
+  camera.setViewUp(...snapUp(normal, displayAxis));
 
   view.resetCameraClippingRange();
   render();
@@ -65,8 +61,8 @@ export function animateSnapCamera(
   const pos = camera.getPosition();
   const fromDir = unit([pos[0] - focal[0], pos[1] - focal[1], pos[2] - focal[2]]);
   const fromUp = unit(camera.getViewUp());
-  const toDir = up ? fromDir : unit(normal);
-  const toUp = up ? unit(up) : Math.abs(toDir[1]) > 0.9 ? ([0, 0, toDir[1] > 0 ? -1 : 1] as Vec3) : ([0, 1, 0] as Vec3);
+  const toDir = up ? fromDir : unit(modelVector(normal, displayAxis));
+  const toUp = up ? unit(modelVector(up, displayAxis)) : snapUp(normal, displayAxis);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const apply = (d: Vec3, u: Vec3): void => {
     camera.setPosition(focal[0] + d[0] * dist, focal[1] + d[1] * dist, focal[2] + d[2] * dist);

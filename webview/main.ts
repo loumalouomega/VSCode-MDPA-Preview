@@ -1,3 +1,4 @@
+import { displayAxis, setDisplayAxis } from "./render/displayAxis";
 import { openPortalWizard } from "./portalWizard";
 import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
@@ -3121,6 +3122,12 @@ function handleHostMessage(event: MessageEvent): void {
         emitEmbedderCameraChangedNow();
       }
       break;
+    case "setUpAxis":
+      if (msg.axis === "y" || msg.axis === "z") {
+        setDisplayAxis(msg.axis);
+        if (!model && panes.length) snapCamera(focusedView(), [0, 0, 1], () => {});
+      }
+      break;
     case "setNavPreset":
       if (isNavPreset(msg.preset)) backend?.setNavPreset?.(msg.preset);
       break;
@@ -4117,6 +4124,7 @@ function frameNode(nodeId: number): void {
 
 function resetCamera(): void {
   stopFollow();
+  if (displayAxis === "z") snapCamera(focusedView(), [0, 0, 1], () => {});
   focusedView().resetCamera();
   render();
   if (showNodeIds) requestLabelUpdate();
