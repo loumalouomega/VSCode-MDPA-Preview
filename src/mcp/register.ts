@@ -1,3 +1,6 @@
+import { portalCase, portalDefaults, type Portal } from "../problemtype/sections/portal";
+import { defaultCaseState } from "../problemtype/api";
+import { structural } from "../problemtype/builtins/structural";
 import { meshPeriodic, meshResample } from "./tools";
 /**
  * Binds the SDK-free handlers in tools.ts to an McpServer with zod input
@@ -7,6 +10,9 @@ import { meshPeriodic, meshResample } from "./tools";
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { analyse } from "../problemtype/sections/analysis";
+import { sectionValues } from "../problemtype/sections/assignment";
+import type { Section } from "../problemtype/sections/profile";
 import { z } from "zod";
 import {
   meshInfo,
@@ -208,6 +214,30 @@ export function registerAllTools(server: McpServer): void {
     const progressToken = extra._meta?.progressToken;
     if (progressToken !== undefined) void extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress: done, total, message: label } }).catch(() => undefined);
   } });
+  server.registerTool("industrial_portal", {
+    description: "Build an industrial portal mesh and structural case in memory. Optional version 1 overrides include spatial, span, height, rise, ridge (1 for mono), bays, spacing, pinned, braced, snow, live and wind. SI lengths and kN/m². Returns parameters, MDPA and case JSON.",
+    inputSchema: { overrides: z.object({}).passthrough().optional() },
+  }, async ({ overrides }) => {
+    try {
+      const params = { ...portalDefaults, ...overrides } as Portal;
+      const { mesh, state } = portalCase(params, defaultCaseState(structural.decl));
+      return { content: [{ type: "text", text: JSON.stringify({ params, mesh, state }) }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: "text", text: String(error) }] };
+    }
+  });
+  server.registerTool("beam_section", {
+    description: "Analyse a bonded linear elastic section. Supply version 1, name, size (mesh spacing mm), materials [{name,E (MPa),nu,density (kg/m³)}], regions [{outline:[[z,y],…] in mm, optional holes, material:zero-based index}]. Returns mm/N section properties and SI beam material values.",
+    inputSchema: { section: z.object({}).passthrough() },
+  }, async ({section}) => {
+    try {
+      const design = section as unknown as Section;
+      const result = analyse(design);
+      return {content: [{type:"text", text:JSON.stringify({properties:result.properties, triangles:result.cells.length, shearCoupling:result.shearCoupling, values:sectionValues(design,result)})}]};
+    } catch (error) {
+      return { isError: true, content: [{ type: "text", text: String(error) }] };
+    }
+  });
   server.registerTool("plot_table_read", {
     description: "Inspect a CSV/TSV table without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000.",
     inputSchema: { path: z.string(), options: z.object({ delimiter: z.enum([",", "\t", ";", "|"]).optional(), header: z.boolean().optional(), missing: z.array(z.string()).optional(), numericColumns: z.array(z.string()).optional(), units: z.record(z.string(), z.string()).optional() }).optional(), offset: z.number().int().nonnegative().optional(), limit: z.number().int().positive().optional() },

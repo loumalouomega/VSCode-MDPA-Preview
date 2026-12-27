@@ -1,3 +1,5 @@
+import { displayVector } from "../../src/parser/render/upAxis";
+import { displayAxis } from "./displayAxis";
 import type { OrientationMarker, RView, Vec3 } from "./backend";
 import { NavigationCube } from "./navigationCube";
 
@@ -25,7 +27,7 @@ export class ViewMarker implements OrientationMarker {
     // Downsample once per pose. Browser scaling of an accelerated canvas
     // can otherwise lose the small, angled lettering at 1x display scale.
     const size = Math.round(112 * (window.devicePixelRatio || 1));
-    if (!this.cube.draw([-x, -y, -z], camera.getViewUp()) && this.overlay.width === size) return;
+    if (!this.cube.draw(displayVector([-x, -y, -z], displayAxis), displayVector(camera.getViewUp(), displayAxis)) && this.overlay.width === size) return;
     if (this.overlay.width !== size) this.overlay.width = this.overlay.height = size;
     const ctx = this.overlay.getContext("2d")!;
     ctx.clearRect(0, 0, size, size);

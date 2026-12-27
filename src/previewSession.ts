@@ -1,3 +1,6 @@
+import { portalCase, type Portal } from "./problemtype/sections/portal";
+import { defaultCaseState } from "./problemtype/api";
+import { structural } from "./problemtype/builtins/structural";
 /**
  * The per-panel preview session (former roadmap item 14).
  *
@@ -257,9 +260,30 @@ export class PreviewSession {
     return this.optimization.handle(msg);
   }
 
-  /** Routes one `windTunnel*` webview message (the virtual wind tunnel wizard); false for any other. */
-  public handleWindTunnelMessage(msg: Record<string, unknown>): boolean {
+  /** Route the wind tunnel and industrial portal project generators. */
+  public handleGeneratorMessage(msg: Record<string, unknown>): boolean {
+    if (msg.type === "portalCreate") {
+      void this.createPortal(msg.params as Portal).catch(e => vscode.window.showErrorMessage(String(e)));
+      return true;
+    }
     return this.windTunnel.handle(msg);
+  }
+
+  private async createPortal(params: Portal) {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      title: "Choose a parent folder for a new industrial portal project",
+    });
+    if (!picked?.length) return;
+    const { mesh, state } = portalCase(params, defaultCaseState(structural.decl));
+    const files = await import("node:fs/promises");
+    const folder = await files.mkdtemp(resolvePath(picked[0].fsPath, "industrial-portal-"));
+    const stem = resolvePath(folder, "mesh");
+    await files.writeFile(stem + ".kratosportal.json", JSON.stringify(params, null, 2) + "\n");
+    await files.writeFile(stem + ".kratoscase.json", JSON.stringify(state, null, 2) + "\n");
+    const meshPath = stem + ".mdpa";
+    await files.writeFile(meshPath, mesh);
+    await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(meshPath), viewTypeForMesh(meshPath));
   }
 
   /** Routes one `link*` webview message to the hub; false for any other message. */

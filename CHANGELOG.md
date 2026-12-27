@@ -6,7 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Use KKSS-Problemtypes for shared case definitions, generation, forms, tests, reference pages and solver examples.
+
 ### Added
+
+- Accept an optional Y/Z up direction from an embedder for camera snaps, Home and cube rendering. Wrap line probe controls and give selection fields room to display their names.
+- Share deterministic plot fixtures with the KKSS Electron benchmark.
 
 - The quality panel shows how a loose part can still move: **Free motions** lists what the case's supports allow and animates each one.
 - **Show conditions on model** draws the point of a **Remote force and moment** load, lines from it to the face and the force there.

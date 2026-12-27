@@ -1,3 +1,7 @@
+import { displayAxis, setDisplayAxis } from "./render/displayAxis";
+import { openPortalWizard } from "./portalWizard";
+import { assignmentCheck, sectionValues } from "../src/problemtype/sections/assignment";
+import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
 import { resolveSelection } from "../src/parser/refineSelect";
@@ -368,7 +372,7 @@ import { noteFieldFire, drainPendingFieldFire } from "./fieldRegistry";
 import { setRuntimeLocale, t } from "../src/parser/i18n/runtime";
 import { initOpQueue, stageLoadedOps } from "./opQueue";
 import {
-  initProblemtype,
+  initProblemtype, setSectionDesigner,
   setProblemtypeCatalog,
   setProblemtypeCase,
   setProblemtypeRestartPicked,
@@ -3080,6 +3084,8 @@ function handleHostMessage(event: MessageEvent): void {
     case "spheres":
       toggleSpherePanel();
       break;
+    case "beamDesigner": openDesigner(); break;
+    case "industrialPortal": openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params })); break;
     case "beams":
       toggleBeamPanel();
       break;
@@ -3115,6 +3121,12 @@ function handleHostMessage(event: MessageEvent): void {
       if (msg.camera && model && panes.length > 0) {
         applyCameraState(msg.camera as CameraState);
         emitEmbedderCameraChangedNow();
+      }
+      break;
+    case "setUpAxis":
+      if (msg.axis === "y" || msg.axis === "z") {
+        setDisplayAxis(msg.axis);
+        if (!model && panes.length) snapCamera(focusedView(), [0, 0, 1], () => {});
       }
       break;
     case "setNavPreset":
@@ -4113,6 +4125,7 @@ function frameNode(nodeId: number): void {
 
 function resetCamera(): void {
   stopFollow();
+  if (displayAxis === "z") snapCamera(focusedView(), [0, 0, 1], () => {});
   focusedView().resetCamera();
   render();
   if (showNodeIds) requestLabelUpdate();
@@ -5462,6 +5475,14 @@ initOpQueue((msg) => vscode.postMessage(msg));
 
 // --- Variables panel -----------------------------------------------------
 initVariablesPanel((msg) => vscode.postMessage(msg));
+setSectionDesigner((material, changed) => {
+  openDesigner(material.values.sectionDesign ? JSON.parse(String(material.values.sectionDesign)) : undefined, (section, result) => {
+    assignmentCheck(result, material.lawId === "beam_2d" ? 2 : 3);
+    Object.assign(material.values, sectionValues(section, result));
+    delete material.preset;
+    changed();
+  });
+});
 initProblemtype((msg) => vscode.postMessage(msg));
 setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
 // Condition glyphs + load preview (roadmap item 100): the sidebar owns the
@@ -5685,6 +5706,8 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
     if (name) vscode.postMessage({ type: "viewTemplateApply", name });
   }
   else if (action === "spheres") toggleSpherePanel();
+  else if (action === "beamDesigner") openDesigner();
+  else if (action === "industrialPortal") openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params }));
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();

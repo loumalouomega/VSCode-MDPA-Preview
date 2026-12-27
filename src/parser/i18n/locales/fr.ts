@@ -2,6 +2,8 @@
 import type { Catalogue } from "../messages";
 
 export const fr: Catalogue = {
+  "Industrial portal": "Portique industriel",
+  "Section Designer": "Concepteur de sections",
   "Beams": "Poutres",
   "Close": "Fermer",
   "No line (1D) cells in this mesh.": "Ce maillage ne contient aucune cellule linéique (1D).",
