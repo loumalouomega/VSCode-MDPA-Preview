@@ -2,6 +2,7 @@
 import type { Catalogue } from "../messages";
 
 export const pt: Catalogue = {
+  "Section Designer": "Projetista de seções",
   "Beams": "Vigas",
   "Close": "Fechar",
   "No line (1D) cells in this mesh.": "Esta malha não tem células de linha (1D).",
@@ -1481,4 +1482,14 @@ export const pt: Catalogue = {
   "No matches": "Nenhum resultado",
   "Icons only": "Somente ícones",
   "Show or hide the ribbon": "Mostrar ou ocultar a faixa de opções",
+  "Free motions": "Movimentos livres",
+  "Show what the supports allow": "Mostrar o que os apoios permitem",
+  "Body {n}": "Corpo {n}",
+  "No free motion: the supports hold it.": "Sem movimentos livres: os apoios seguram-no.",
+  "Play": "Reproduzir",
+  "Play: {motion}": "Reproduzir: {motion}",
+  "Support not read: {part}": "Apoio não lido: {part}",
+  "What the supports allow, not a solved result. A hinge inside a body is not detected.": "O que os apoios permitem, não um resultado calculado. Uma articulação dentro de um corpo não é detetada.",
+  "Free motion: {motion}. Not a solved result.": "Movimento livre: {motion}. Não é um resultado calculado.",
+  "No case is set up.": "Não há nenhum caso configurado.",
 };

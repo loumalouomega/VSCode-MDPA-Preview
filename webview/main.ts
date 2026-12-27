@@ -1,3 +1,4 @@
+import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
 import { resolveSelection } from "../src/parser/refineSelect";
@@ -68,6 +69,7 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
+import type { LoadStepInfo } from "../src/problemtype/loadSteps";
 import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
 import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
 import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
@@ -240,6 +242,7 @@ import { SeriesPanelState, renderSeriesPanel } from "./seriesPanel";
 import { initPlotPane } from "./plots/pane";
 import { femPlotContext } from "../src/parser/plot/fem";
 import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPartExtract";
+import { caseSupports, freeMotions, FREE_MOTION_VARIABLE, type FreeMotionsResult } from "../src/parser/freeMotions";
 import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
 import type { ProbeResult } from "../src/parser/pathProbe";
 import { RecordPanelState, renderRecordPanel } from "./recordPanel";
@@ -2672,7 +2675,8 @@ function handleHostMessage(event: MessageEvent): void {
       timeline.show(
         (msg.group as { steps: string[] }).steps.length,
         (msg.group as { steps: string[] }).steps,
-        Boolean(msg.resampled)
+        Boolean(msg.resampled),
+        msg.loadSteps as LoadStepInfo | undefined
       );
       timelineFrameCount = (msg.group as { steps: string[] }).steps.length;
       timelineVisible = true;
@@ -3077,6 +3081,7 @@ function handleHostMessage(event: MessageEvent): void {
     case "spheres":
       toggleSpherePanel();
       break;
+    case "beamDesigner": openDesigner(); break;
     case "beams":
       toggleBeamPanel();
       break;
@@ -5682,6 +5687,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
     if (name) vscode.postMessage({ type: "viewTemplateApply", name });
   }
   else if (action === "spheres") toggleSpherePanel();
+  else if (action === "beamDesigner") openDesigner();
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();
@@ -6101,11 +6107,37 @@ function showQualityPanel(): void {
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
     onSelectCheck: (check) => applySelectionSeed({ name: check.label, kinds: { Elements: check.elements, Conditions: check.conditions } }),
+    ...(currentProblemtypeDecl() && currentCaseState() ? { onFreeMotions: showFreeMotions, onPlayMotion: playFreeMotion } : {}),
   }, topologyChecks(model, supportedNodes()));
   qualityPanelEl.style.display = "";
   qualityVisible = true;
   scheduleViewSave();
   document.querySelector('#toolbar button[data-action="quality"]')?.classList.add("active");
+}
+
+/** The rigid motions the case's supports leave, with one field per motion added for the animation. */
+function showFreeMotions(): FreeMotionsResult | string {
+  const decl = currentProblemtypeDecl();
+  const state = currentCaseState();
+  if (!model || !decl || !state) return t("No case is set up.");
+  try {
+    const result = freeMotions(model, caseSupports(decl, state));
+    const others = (name: string) => !name.startsWith(`${FREE_MOTION_VARIABLE}_`);
+    model = { ...model, fields: [...model.fields.filter((f) => others(f.variable)), ...result.fields] };
+    fieldInfos = [...fieldInfos.filter((i) => others(i.field.variable)), ...result.fields.map(buildFieldInfo)];
+    refreshModeChoices();
+    return result;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
+function playFreeMotion(variable: string, description: string): void {
+  showModePanel();
+  setModeOn(false);
+  modeState = { ...modeState, vector: variable, frequency: "", motion: description };
+  setModeOn(true);
+  startModePlayback();
 }
 
 /** Nodes the current case fixes, or undefined when it supports nothing. */
@@ -7832,7 +7864,7 @@ function renderMode(): void {
   renderModeAnimationPanel(modePanelEl, modeState, {
     onClose: hideModePanel,
     onToggle: setModeOn,
-    onVector: (name) => { modeState = { ...modeState, vector: name, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(name) }; if (modeState.on) setModeOn(true); else renderMode(); },
+    onVector: (name) => { modeState = { ...modeState, vector: name, motion: undefined, frequency: modeFrequencyLabel(currentStepLabel) ?? modeFrequencyLabel(name) }; if (modeState.on) setModeOn(true); else renderMode(); },
     onPlay: (playing) => (playing ? startModePlayback() : stopModePlayback()),
     onFrames: (n) => { modeState = { ...modeState, frames: Math.min(240, Math.max(4, Math.round(n) || 24)) }; renderMode(); },
     onPhase: (phase) => setModePhase(phase),
@@ -8124,11 +8156,17 @@ function renderShapeHistory(): void {
 
 const CONDITION_GLYPH_SUPPORTS_ID = "condition-glyphs:supports";
 const CONDITION_GLYPH_ARROWS_ID = "condition-glyphs:arrows";
+const CONDITION_GLYPH_REMOTE_ID = "condition-glyphs:remote-points";
+const CONDITION_GLYPH_LINKS_ID = "condition-glyphs:links";
+
+const REMOTE_LOAD_COLOR: RGB = [0.95, 0.35, 0.75];
 
 function clearConditionGlyphs(): void {
   const pane = focusedPane();
   removePaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID);
   removePaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID);
+  removePaneOverlay(pane, CONDITION_GLYPH_LINKS_ID);
   render();
 }
 
@@ -8145,7 +8183,9 @@ function applyConditionGlyphs(): void {
     ...state,
     assignments: state.assignments.filter((a) => {
       const layer = layers.get(`smp:${a.smpPath}`);
-      return !layer || layerShouldDraw(layer, paneIndex);
+      // A part never shown has no geometry yet; parts start off, so only hide
+      // the glyphs of one that was shown and then turned off.
+      return !layer || !layer.built || layerShouldDraw(layer, paneIndex);
     }),
   };
   const g = computeConditionGlyphs(scope, decl, visibleState);
@@ -8166,6 +8206,18 @@ function applyConditionGlyphs(): void {
     );
     const prop = glyphProp(geometry, quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 0, maxMag || 1, [0.2, 0.55, 1]));
     registerPaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID, prop);
+  }
+  if (g.remotePoints.length > 0) {
+    const radii = new Float32Array(g.remotePoints.length / 3).fill(diag * 0.02);
+    const sphere = backend.createGlyphGeometry(sphereImpostorSet({ points: g.remotePoints, radii }, 1));
+    registerPaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID, glyphProp(sphere, radiusColoring(REMOTE_LOAD_COLOR, undefined)));
+    const segments = g.links.length / 6;
+    const lines = new Uint32Array(segments * 3);
+    for (let i = 0; i < segments; i++) lines.set([2, i * 2, i * 2 + 1], i * 3);
+    const prop = backend.createProp();
+    prop.setGeometry(backend.createGeometry({ points: g.links, lines }));
+    prop.setStyle({ color: REMOTE_LOAD_COLOR, lineWidth: 1.5 });
+    registerPaneOverlay(pane, CONDITION_GLYPH_LINKS_ID, prop);
   }
   if (g.notes.length > 0) toast(g.notes[0]);
   render();

@@ -9,6 +9,7 @@ import { materialJson, parametersJson } from "./materialJson";
 
 import { FACE_FLUX_MODULE, faceFluxProcessPy, isolateFaceFlux } from "./faceFlux";
 import { PLANE_STRESS_SHELLS } from "./builtins/structural";
+import { beamLaw } from "./sections/assignment";
 import { writeSection } from "./beamSection";
 import { applyLoadSteps, singleStepForLaminate } from "./loadSteps";
 import { enabledState, switchedOffNote } from "./enabled";
@@ -224,7 +225,7 @@ export function vtkOutputProcess(ctx: GenContext, state: CaseState, gauss: strin
   // extrapolates VON_MISES_STRESS through its generalized CalculateValue; keep
   // the nodal solution fields and omit that default for laminate cases.
   const laminate = ctx.materials.some((m) => m.lawId === "laminate");
-  const extrapolated = laminate ? gauss.filter((v) => v !== "VON_MISES_STRESS") : gauss;
+  const extrapolated = laminate || String(ctx.values.elementBase).includes("Timoshenko") ? gauss.filter((v) => v !== "VON_MISES_STRESS") : gauss;
   return {
     python_module: "vtk_output_process",
     kratos_module: "KratosMultiphysics",
@@ -316,8 +317,12 @@ export function buildMaterials(
       if (tableFields.has(v.id)) continue;
       variables[v.id] = m.values[v.id] !== undefined ? m.values[v.id] : fieldDefault(v);
     }
+    let lawName = law.name;
     try {
       writeSection(variables, m.values);
+      if (law.name === "BeamConstitutiveLaw" && (law.id === "beam_2d" || law.id === "beam_3d")) {
+        lawName = beamLaw(String(ctx.values.elementBase), ctx.domainSize, variables, m.values, ctx.values.solverType !== "static");
+      }
     } catch (err) {
       problems.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -336,7 +341,7 @@ export function buildMaterials(
     }
     const material: JsonObject = { Variables: variables, Tables: tables };
     if (law.name.length > 0) {
-      material.constitutive_law = { name: law.name, ...(law.parameters ?? {}) };
+      material.constitutive_law = { name: lawName, ...(law.parameters ?? {}) };
     }
     // Laminate (roadmap item 96): layer vectors + one sub-property per ply.
     let laminateSubProperties: JsonValue[] | undefined;

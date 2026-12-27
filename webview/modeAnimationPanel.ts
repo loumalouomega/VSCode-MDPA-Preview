@@ -25,6 +25,8 @@ export interface ModePanelState {
   phase: number;
   /** Frequency / eigenvalue text from the frame label, when it states one. */
   frequency?: string;
+  /** Set for a free motion of the supports, which has no frequency. */
+  motion?: string;
   /** Complex pairs found by the listed name rules; empty = no complex control. */
   pairs: ComplexPair[];
   pair: string;
@@ -162,7 +164,8 @@ export function renderModeAnimationPanel(container: HTMLElement, state: ModePane
     actions.appendChild(play);
     container.appendChild(actions);
 
-    container.appendChild(note(state.frequency ? t("Frequency: {value}", { value: state.frequency }) : t("Frequency: not stated by this result's label.")));
+    if (state.motion) container.appendChild(note(t("Free motion: {motion}. Not a solved result.", { motion: state.motion })));
+    else container.appendChild(note(state.frequency ? t("Frequency: {value}", { value: state.frequency }) : t("Frequency: not stated by this result's label.")));
 
     // Effective modal mass (roadmap item 89): a host scan over every frame.
     const modesActions = document.createElement("div");

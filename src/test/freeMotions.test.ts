@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseMdpa } from "../parser/mdpaParser";
-import { freeMotions } from "../parser/freeMotions";
+import { caseSupports, freeMotions } from "../parser/freeMotions";
+import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
+import type { CaseState } from "../problemtype/types";
 
 // A unit cube block with the bottom face, one bottom edge and every node as parts.
 const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
@@ -44,4 +46,21 @@ test("a held block moves nowhere, a free one six ways, and a missing part is rep
   const free = freeMotions(cube, [{ part: "Nope" }]);
   assert.equal(free.bodies[0].motions.length, 6);
   assert.deepEqual(free.unread, ["Nope"]);
+});
+
+test("caseSupports reads the displacement constraints, leaving null components free", () => {
+  const decl = BUILTIN_PROBLEMTYPES.find((p) => p.decl.id === "structural")!.decl;
+  const state = {
+    problemtypeId: "structural",
+    assignments: [
+      { smpPath: "Base", conditionId: "displacement", values: { value: [null, null, 0] } },
+      { smpPath: "Fixed", conditionId: "displacement", values: {} },
+      { smpPath: "Off", conditionId: "displacement", values: { constrained: false } },
+      { smpPath: "Disabled", conditionId: "displacement", values: {}, enabled: false },
+    ],
+  } as unknown as CaseState;
+  assert.deepEqual(caseSupports(decl, state), [
+    { part: "Base", directions: ["z"] },
+    { part: "Fixed", directions: ["x", "y", "z"] },
+  ]);
 });

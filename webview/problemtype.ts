@@ -1,3 +1,5 @@
+import {assignmentCheck, sectionValues} from "../src/problemtype/sections/assignment";
+import {openDesigner} from "./sectionDesigner";
 /**
  * Problemtype sidebar wiring for the webview. The static skeleton lives in
  * src/webviewChrome.ts (SIDEBAR_HTML, `#pt-*` ids); everything inside is built
@@ -2106,7 +2108,7 @@ function renderAssignments(decl: ProblemtypeDeclaration): void {
     const ck = document.createElement("input");
     ck.type = "checkbox";
     ck.id = "pt-glyphs-toggle";
-    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, gravity, inlet/outlet). Display only.");
+    ck.title = t("Draw the assigned conditions on the model (supports, load arrows, remote-load points, gravity, inlet/outlet). Display only.");
     ck.addEventListener("change", () => conditionGlyphsToggleHandler?.(ck.checked));
     toggleRow.append(ck, document.createTextNode(t("Show conditions on model")));
     body.appendChild(toggleRow);
@@ -2390,6 +2392,24 @@ function renderMaterials(decl: ProblemtypeDeclaration): void {
             });
       }
     );
+    if (m.lawId === "beam_2d" || m.lawId === "beam_3d") {
+      const designer = document.createElement("button");
+      designer.textContent = "Section Designer…";
+      designer.onclick = () => openDesigner(m.values.sectionDesign ? JSON.parse(String(m.values.sectionDesign)) : undefined, (section, result) => {
+        assignmentCheck(result, m.lawId === "beam_2d" ? 2 : 3);
+        Object.assign(m.values, sectionValues(section, result));
+        delete m.preset;
+        scheduleSend();
+        render();
+      });
+      row.append(designer);
+      if (m.values.sectionDesign) {
+        const detach = document.createElement("button");
+        detach.textContent = "Detach section";
+        detach.onclick = () => { delete m.values.sectionDesign; scheduleSend(); render(); };
+        row.append(detach);
+      }
+    }
     refreshDerived();
     body.appendChild(row);
   });

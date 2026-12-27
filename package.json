@@ -666,6 +666,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.beamDesigner",
+        "title": "%command.kratos.mdpa.beamDesigner.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.shellSections",
         "title": "%command.kratos.mdpa.shellSections.title%",
         "category": "%category.KratosMdpa%"
@@ -1647,12 +1652,14 @@
     "@loumalouomega/mmg-wasm": "^0.1.0",
     "@meshioplusplus/wasm": "^23.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "cdt2d": "^1.0.0",
     "cors": "^2.8.5",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
     "gifenc": "1.0.3",
     "mediabunny": "1.66.8",
     "plotly.js-strict-dist-min": "4.3.1",
+    "polygon-clipping": "^0.15.7",
     "pyodide": "^314.0.8",
     "seek-bzip": "^2.0.0",
     "zod": "^4.6.7"

@@ -26,6 +26,7 @@ NAME = "Structural Mechanics (Python example)"
 
 # Element formulations and the DOF flags each switches on in solver_settings.
 FORMULATIONS = {
+    "NonLinearTimoshenkoBeamElement": {"rotation": True},
     "LinearTimoshenkoBeamElement": {"rotation": True},
     "LinearTimoshenkoCurvedBeamElement": {"rotation": True},
     "CrBeamElement": {"rotation": True},
@@ -127,7 +128,7 @@ def solver_settings(values, ctx):
                 "complex_linear_solver_settings": {"solver_type": "pardiso_lu_complex"},
             }
         return settings
-    non_linear = values["analysisType"] == "non_linear"
+    non_linear = values["elementBase"] == "NonLinearTimoshenkoBeamElement" or values["analysisType"] == "non_linear"
     settings["analysis_type"] = "non_linear" if non_linear else "linear"
     if dynamic:
         settings["time_integration_method"] = "explicit" if explicit else "implicit"
@@ -401,7 +402,7 @@ def post_process(project_parameters, ctx):
 SECTION_0 = section("problem", "Problem data",
     field("solverType", "Analysis", "enum", default="static", options=[{"value": "static", "label": "Static"}, {"value": "dynamic", "label": "Dynamic"}, {"value": "eigen_value", "label": "Eigenvalues"}, {"value": "harmonic_analysis", "label": "Harmonic"}], group="analysis"),
     field("analysisType", "Linearity", "enum", default="linear", options=[{"value": "linear", "label": "Linear"}, {"value": "non_linear", "label": "Non-linear"}], visible_when={"field": "solverType", "one_of": ["static", "dynamic", "harmonic_analysis"]}, group="analysis"),
-    field("elementBase", "Element formulation", "enum", default="SmallDisplacementElement", options=[{"value": "SmallDisplacementElement", "label": "Solid small displacements"}, {"value": "SmallDisplacementBbarElement", "label": "Solid small displacements B-bar"}, {"value": "SmallDisplacementMixedVolumetricStrainElement", "label": "Solid small displacements mixed u-εvol"}, {"value": "SmallDisplacementMixedVolumetricStrainOssElement", "label": "Solid small displacements mixed u-εvol (OSS)"}, {"value": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "label": "Solid small displacements mixed u-εvol (OSS, non-linear)"}, {"value": "SmallDisplacementMixedStrainElement", "label": "Solid small displacements mixed u-ε"}, {"value": "TotalLagrangianElement", "label": "Solid total Lagrangian"}, {"value": "UpdatedLagrangianElement", "label": "Solid updated Lagrangian"}, {"value": "TotalLagrangianMixedVolumetricStrainElement", "label": "Solid total Lagrangian mixed u-εvol"}, {"value": "TotalLagrangianQ1P0MixedElement", "label": "Solid total Lagrangian Q1P0"}, {"value": "AxisymSmallDisplacementElement", "label": "Axisymmetric small displacements"}, {"value": "AxisymTotalLagrangianElement", "label": "Axisymmetric total Lagrangian"}, {"value": "AxisymUpdatedLagrangianElement", "label": "Axisymmetric updated Lagrangian"}, {"value": "SolidShellElementSprism", "label": "Solid-shell (SPRISM 3D6N)"}, {"value": "LinearTimoshenkoBeamElement", "label": "Beam small displacements (Timoshenko)"}, {"value": "LinearTimoshenkoCurvedBeamElement", "label": "Beam small displacements (curved Timoshenko)"}, {"value": "CrBeamElement", "label": "Beam large displacements (corotational)"}, {"value": "CrLinearBeamElement", "label": "Beam small displacements (corotational)"}, {"value": "LinearTrussElement", "label": "Truss small displacements"}, {"value": "TotalLagrangianTrussElement", "label": "Truss large displacements"}, {"value": "TrussElement", "label": "Truss large displacements (legacy)"}, {"value": "TrussLinearElement", "label": "Truss small displacements (legacy)"}, {"value": "CableElement", "label": "Cable"}, {"value": "ShellThinElementCorotational", "label": "Shell thin corotational"}, {"value": "ShellThickElementCorotational", "label": "Shell thick corotational"}, {"value": "ShellThinElement", "label": "Shell thin"}, {"value": "MITCThickShellElement", "label": "Shell thick (MITC)"}, {"value": "MITCThickShellCorotationalElement", "label": "Shell thick corotational (MITC)"}, {"value": "CSDSG3ThickShellLinearElement", "label": "Shell thick CS-DSG3"}, {"value": "CSDSG3ThickShellCorotationalElement", "label": "Shell thick corotational CS-DSG3"}, {"value": "MembraneElement", "label": "Membrane"}, {"value": "NodalConcentratedElement", "label": "Point mass"}, {"value": "NodalConcentratedDampedElement", "label": "Point mass (damped)"}, {"value": "LineMassElement", "label": "Line mass"}, {"value": "SurfaceMassElement", "label": "Surface mass"}, {"value": "BushingElement", "label": "Bushing"}, {"value": "SpringDamperElement", "label": "Spring / damper"}], group="analysis"),
+    field("elementBase", "Element formulation", "enum", default="SmallDisplacementElement", options=[{"value": "SmallDisplacementElement", "label": "Solid small displacements"}, {"value": "SmallDisplacementBbarElement", "label": "Solid small displacements B-bar"}, {"value": "SmallDisplacementMixedVolumetricStrainElement", "label": "Solid small displacements mixed u-εvol"}, {"value": "SmallDisplacementMixedVolumetricStrainOssElement", "label": "Solid small displacements mixed u-εvol (OSS)"}, {"value": "SmallDisplacementMixedVolumetricStrainOssNonLinearElement", "label": "Solid small displacements mixed u-εvol (OSS, non-linear)"}, {"value": "SmallDisplacementMixedStrainElement", "label": "Solid small displacements mixed u-ε"}, {"value": "TotalLagrangianElement", "label": "Solid total Lagrangian"}, {"value": "UpdatedLagrangianElement", "label": "Solid updated Lagrangian"}, {"value": "TotalLagrangianMixedVolumetricStrainElement", "label": "Solid total Lagrangian mixed u-εvol"}, {"value": "TotalLagrangianQ1P0MixedElement", "label": "Solid total Lagrangian Q1P0"}, {"value": "AxisymSmallDisplacementElement", "label": "Axisymmetric small displacements"}, {"value": "AxisymTotalLagrangianElement", "label": "Axisymmetric total Lagrangian"}, {"value": "AxisymUpdatedLagrangianElement", "label": "Axisymmetric updated Lagrangian"}, {"value": "SolidShellElementSprism", "label": "Solid-shell (SPRISM 3D6N)"}, {"value": "NonLinearTimoshenkoBeamElement", "label": "Beam large displacements (nonlinear Timoshenko, recent Kratos required)"}, {"value": "LinearTimoshenkoBeamElement", "label": "Beam small displacements (Timoshenko)"}, {"value": "LinearTimoshenkoCurvedBeamElement", "label": "Beam small displacements (curved Timoshenko)"}, {"value": "CrBeamElement", "label": "Beam large displacements (corotational)"}, {"value": "CrLinearBeamElement", "label": "Beam small displacements (corotational)"}, {"value": "LinearTrussElement", "label": "Truss small displacements"}, {"value": "TotalLagrangianTrussElement", "label": "Truss large displacements"}, {"value": "TrussElement", "label": "Truss large displacements (legacy)"}, {"value": "TrussLinearElement", "label": "Truss small displacements (legacy)"}, {"value": "CableElement", "label": "Cable"}, {"value": "ShellThinElementCorotational", "label": "Shell thin corotational"}, {"value": "ShellThickElementCorotational", "label": "Shell thick corotational"}, {"value": "ShellThinElement", "label": "Shell thin"}, {"value": "MITCThickShellElement", "label": "Shell thick (MITC)"}, {"value": "MITCThickShellCorotationalElement", "label": "Shell thick corotational (MITC)"}, {"value": "CSDSG3ThickShellLinearElement", "label": "Shell thick CS-DSG3"}, {"value": "CSDSG3ThickShellCorotationalElement", "label": "Shell thick corotational CS-DSG3"}, {"value": "MembraneElement", "label": "Membrane"}, {"value": "NodalConcentratedElement", "label": "Point mass"}, {"value": "NodalConcentratedDampedElement", "label": "Point mass (damped)"}, {"value": "LineMassElement", "label": "Line mass"}, {"value": "SurfaceMassElement", "label": "Surface mass"}, {"value": "BushingElement", "label": "Bushing"}, {"value": "SpringDamperElement", "label": "Spring / damper"}], group="analysis"),
     field("schemeType", "Scheme", "enum", default="bossak", options=[{"value": "newmark", "label": "Newmark"}, {"value": "bossak", "label": "Bossak"}], visible_when=[{"field": "solverType", "equals": "dynamic"}, {"field": "timeIntegration", "equals": "implicit"}], help="Bossak damps high-frequency accelerations; Newmark does not.", group="analysis"),
     field("timeIntegration", "Time integration", "enum", default="implicit", options=[{"value": "implicit", "label": "Implicit"}, {"value": "explicit", "label": "Explicit"}], visible_when={"field": "solverType", "equals": "dynamic"}, help="Explicit advances with central differences and no system solve; the step must resolve the shortest wave transit.", group="analysis"),
     field("explicitScheme", "Explicit scheme", "enum", default="central_differences", options=[{"value": "central_differences", "label": "Central differences"}, {"value": "multi_stage", "label": "Multi-stage"}], visible_when=[{"field": "solverType", "equals": "dynamic"}, {"field": "timeIntegration", "equals": "explicit"}], group="analysis"),
@@ -905,10 +906,11 @@ MATERIAL_LAWS = [
                             field("sectionHeight", "Height h [m]", "number", default=0.1, unit="m", visible_when={"field": "sectionShape", "one_of": ["rectangle", "ellipse", "box"]}),
                             field("sectionDiameter", "Outer diameter [m]", "number", default=0.1, unit="m", visible_when={"field": "sectionShape", "one_of": ["circle", "pipe"]}),
                             field("sectionWall", "Wall thickness [m]", "number", default=0.005, unit="m", visible_when={"field": "sectionShape", "one_of": ["pipe", "box"]}),
+                            field("AREA_EFFECTIVE_Y", "Effective shear area Y [m²]", "number", default=0, unit="m²", help="Timoshenko only. Use Section Designer, or enter an effective area. Zero uses 5/6 A for rectangles or 0.9 A for circles."),
                             field("CROSS_AREA", "Cross area [m²]", "number", default=1, unit="m²", visible_when={"field": "sectionShape", "equals": "custom"}),
                             field("I33", "Bending inertia I33 [m⁴]", "number", default=1, unit="m⁴", visible_when={"field": "sectionShape", "equals": "custom"})],
                  group="Beam",
-                 when={"field": "elementBase", "one_of": ["LinearTimoshenkoBeamElement", "LinearTimoshenkoCurvedBeamElement", "CrBeamElement", "CrLinearBeamElement"]},
+                 when={"field": "elementBase", "one_of": ["NonLinearTimoshenkoBeamElement", "LinearTimoshenkoBeamElement", "LinearTimoshenkoCurvedBeamElement", "CrBeamElement", "CrLinearBeamElement"]},
                  domain_size=2),
     material_law("beam_3d", "BeamConstitutiveLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
@@ -919,12 +921,14 @@ MATERIAL_LAWS = [
                             field("sectionHeight", "Height h [m]", "number", default=0.1, unit="m", visible_when={"field": "sectionShape", "one_of": ["rectangle", "ellipse", "box"]}),
                             field("sectionDiameter", "Outer diameter [m]", "number", default=0.1, unit="m", visible_when={"field": "sectionShape", "one_of": ["circle", "pipe"]}),
                             field("sectionWall", "Wall thickness [m]", "number", default=0.005, unit="m", visible_when={"field": "sectionShape", "one_of": ["pipe", "box"]}),
+                            field("AREA_EFFECTIVE_Y", "Effective shear area Y [m²]", "number", default=0, unit="m²", help="Timoshenko only. Use Section Designer, or enter an effective area. Zero uses 5/6 A for rectangles or 0.9 A for circles."),
+                            field("AREA_EFFECTIVE_Z", "Effective shear area Z [m²]", "number", default=0, unit="m²", help="Timoshenko only. Use Section Designer, or enter an effective area. Zero uses 5/6 A for rectangles or 0.9 A for circles."),
                             field("CROSS_AREA", "Cross area [m²]", "number", default=1, unit="m²", visible_when={"field": "sectionShape", "equals": "custom"}),
                             field("TORSIONAL_INERTIA", "Torsional inertia [m⁴]", "number", default=1, unit="m⁴", visible_when={"field": "sectionShape", "equals": "custom"}),
                             field("I22", "Bending inertia I22 [m⁴]", "number", default=1, unit="m⁴", visible_when={"field": "sectionShape", "equals": "custom"}),
                             field("I33", "Bending inertia I33 [m⁴]", "number", default=1, unit="m⁴", visible_when={"field": "sectionShape", "equals": "custom"})],
                  group="Beam",
-                 when={"field": "elementBase", "one_of": ["LinearTimoshenkoBeamElement", "LinearTimoshenkoCurvedBeamElement", "CrBeamElement", "CrLinearBeamElement"]},
+                 when={"field": "elementBase", "one_of": ["NonLinearTimoshenkoBeamElement", "LinearTimoshenkoBeamElement", "LinearTimoshenkoCurvedBeamElement", "CrBeamElement", "CrLinearBeamElement"]},
                  domain_size=3),
     material_law("truss", "TrussConstitutiveLaw",
                  variables=[field("DENSITY", "Density [kg/m³]", "number", default=7850, unit="kg/m³"),
@@ -1475,6 +1479,14 @@ MATERIAL_LAWS = [
 #                       "6": "SolidShellElementSprism3D6N",
 #                   },
 #               },
+#               "NonLinearTimoshenkoBeamElement": {
+#                   "2": {
+#                       "2": "NonLinearTimoshenkoBeamElement2D2N",
+#                   },
+#                   "3": {
+#                       "2": "NonLinearTimoshenkoBeamElement3D2N",
+#                   },
+#               },
 #               "LinearTimoshenkoBeamElement": {
 #                   "2": {
 #                       "2": "LinearTimoshenkoBeamElement2D2N",
@@ -1855,6 +1867,14 @@ define_problemtype(
                 "SolidShellElementSprism": {
                     "3": {
                         "6": "SolidShellElementSprism3D6N",
+                    },
+                },
+                "NonLinearTimoshenkoBeamElement": {
+                    "2": {
+                        "2": "NonLinearTimoshenkoBeamElement2D2N",
+                    },
+                    "3": {
+                        "2": "NonLinearTimoshenkoBeamElement3D2N",
                     },
                 },
                 "LinearTimoshenkoBeamElement": {

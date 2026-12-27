@@ -41,6 +41,10 @@ When a metric has elements in the **Bad** / **Unacceptable** bands, its card gai
 
 **Export CSV** writes one row per metric — aggregates, band counts and shares, thresholds, and the bad-element ids — to a `.csv` file. Id lists over 100 arrive truncated with a `…(+N more)` trailer; the counts are whole.
 
+## Free motions
+
+With a case set up, **Show what the supports allow** lists the slides and turns that the displacement supports leave free on each connected body; **Play** animates one. It is what the supports allow, not a solved result, and a hinge inside a body is not detected. `mesh_free_motions` answers the same question over MCP.
+
 ## Solver-oriented metrics (MCP)
 
 `mesh_quality` accepts a `metrics` list that appends scaled Jacobian, skewness, warpage, taper, radius ratio (linear tetrahedra) and size against the block median.

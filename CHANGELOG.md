@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The quality panel shows how a loose part can still move: **Free motions** lists what the case's supports allow and animates each one.
+- **Show conditions on model** draws the point of a **Remote force and moment** load, lines from it to the face and the force there.
+- A load-stepped case shows the share of the load on each result step in the timeline, and the share reached in the Runs panel.
+
+### Fixed
+
+- **Show conditions on model** drew nothing for a SubModelPart that had never been switched on.
+- `case_status` never reported `loadShare`: it read the load steps from the wrong level of the saved settings.
+
 ## [6.12.0] - 2026-12-26
 
 ### Added

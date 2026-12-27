@@ -1,3 +1,4 @@
+import {openDesigner} from "./sectionDesigner";
 // Floating panel for the Beams action: turns line cells into true tube glyphs,
 // sized by the mesh's CROSS_AREA (from the cell's Properties, or an Elemental
 // field) or by a constant when it has none. Pure DOM — mirrors spherePanel.ts,
@@ -90,6 +91,10 @@ export function renderBeamPanel(
   closeBtn.addEventListener("click", () => handlers.onClose());
   header.appendChild(closeBtn);
   container.appendChild(header);
+  const design = document.createElement("button");
+  design.textContent = "Section Designer…";
+  design.onclick = () => openDesigner();
+  container.appendChild(design);
 
   if (info.cells === 0) {
     const empty = document.createElement("div");

@@ -83,7 +83,7 @@ Generado desde la `ProblemtypeDeclaration` incorporada; ejecute `npm run docs:re
 | --- | --- | --- | --- | --- | --- |
 | `s_solverType` | Análisis | enum | `"static"` |  | static, dynamic, eigen_value, harmonic_analysis |
 | `s_analysisType` | Linealidad | enum | `"linear"` |  | linear, non_linear |
-| `s_elementBase` | Formulación del elemento | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
+| `s_elementBase` | Formulación del elemento | enum | `"SmallDisplacementElement"` |  | SmallDisplacementElement, SmallDisplacementBbarElement, SmallDisplacementMixedVolumetricStrainElement, SmallDisplacementMixedVolumetricStrainOssElement, SmallDisplacementMixedVolumetricStrainOssNonLinearElement, SmallDisplacementMixedStrainElement, TotalLagrangianElement, UpdatedLagrangianElement, TotalLagrangianMixedVolumetricStrainElement, TotalLagrangianQ1P0MixedElement, AxisymSmallDisplacementElement, AxisymTotalLagrangianElement, AxisymUpdatedLagrangianElement, SolidShellElementSprism, NonLinearTimoshenkoBeamElement, LinearTimoshenkoBeamElement, LinearTimoshenkoCurvedBeamElement, CrBeamElement, CrLinearBeamElement, LinearTrussElement, TotalLagrangianTrussElement, TrussElement, TrussLinearElement, CableElement, ShellThinElementCorotational, ShellThickElementCorotational, ShellThinElement, MITCThickShellElement, MITCThickShellCorotationalElement, CSDSG3ThickShellLinearElement, CSDSG3ThickShellCorotationalElement, MembraneElement, NodalConcentratedElement, NodalConcentratedDampedElement, LineMassElement, SurfaceMassElement, BushingElement, SpringDamperElement |
 | `s_schemeType` | Esquema | enum | `"bossak"` |  | newmark, bossak |
 | `s_timeIntegration` | Integración temporal | enum | `"implicit"` |  | implicit, explicit |
 | `s_explicitScheme` | Esquema explícito | enum | `"central_differences"` |  | central_differences, multi_stage |
@@ -706,6 +706,7 @@ Ley constitutiva: `BeamConstitutiveLaw`, 2D solo
 | `sectionHeight` | Height h [m] | number | `0.1` | m |  |
 | `sectionDiameter` | Outer diameter [m] | number | `0.1` | m |  |
 | `sectionWall` | Wall thickness [m] | number | `0.005` | m |  |
+| `AREA_EFFECTIVE_Y` | Effective shear area Y [m²] | number | `0` | m² |  |
 | `CROSS_AREA` | Área de sección [m²] | number | `1` | m² |  |
 | `I33` | Inercia de flexión I33 [m⁴] | number | `1` | m⁴ |  |
 
@@ -723,6 +724,8 @@ Ley constitutiva: `BeamConstitutiveLaw`, 3D solo
 | `sectionHeight` | Height h [m] | number | `0.1` | m |  |
 | `sectionDiameter` | Outer diameter [m] | number | `0.1` | m |  |
 | `sectionWall` | Wall thickness [m] | number | `0.005` | m |  |
+| `AREA_EFFECTIVE_Y` | Effective shear area Y [m²] | number | `0` | m² |  |
+| `AREA_EFFECTIVE_Z` | Effective shear area Z [m²] | number | `0` | m² |  |
 | `CROSS_AREA` | Área de sección [m²] | number | `1` | m² |  |
 | `TORSIONAL_INERTIA` | Inercia torsional [m⁴] | number | `1` | m⁴ |  |
 | `I22` | Inercia de flexión I22 [m⁴] | number | `1` | m⁴ |  |

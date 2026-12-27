@@ -1,3 +1,4 @@
+import { beamDriver } from "../sections/driver";
 /**
  * Built-in Structural Mechanics problemtype. Output shapes mirror what
  * GiDInterface's Structural app writes (apps/Structural/write/writeProjectParameters.tcl):
@@ -68,6 +69,7 @@ const FORMULATIONS: FormulationSpec[] = [
   { value: "AxisymTotalLagrangianElement", label: "Axisymmetric total Lagrangian", kind: "axisym" },
   { value: "AxisymUpdatedLagrangianElement", label: "Axisymmetric updated Lagrangian", kind: "axisym" },
   { value: "SolidShellElementSprism", label: "Solid-shell (SPRISM 3D6N)", kind: "solid" },
+  { value: "NonLinearTimoshenkoBeamElement", label: "Beam large displacements (nonlinear Timoshenko, recent Kratos required)", kind: "beam", rotation: true },
   { value: "LinearTimoshenkoBeamElement", label: "Beam small displacements (Timoshenko)", kind: "beam", rotation: true },
   { value: "LinearTimoshenkoCurvedBeamElement", label: "Beam small displacements (curved Timoshenko)", kind: "beam", rotation: true },
   { value: "CrBeamElement", label: "Beam large displacements (corotational)", kind: "beam", rotation: true },
@@ -153,6 +155,7 @@ export const STRUCTURAL_ELEMENT_NAMES: { [value: string]: MeshNamingEntry } = {
   AxisymTotalLagrangianElement: shapesOf("AxisymTotalLagrangianElement", AXISYM_2D, []),
   AxisymUpdatedLagrangianElement: shapesOf("AxisymUpdatedLagrangianElement", AXISYM_2D, []),
   SolidShellElementSprism: shapesOf("SolidShellElementSprism", [], [6]),
+  NonLinearTimoshenkoBeamElement: shapesOf("NonLinearTimoshenkoBeamElement", [2], [2]),
   LinearTimoshenkoBeamElement: shapesOf("LinearTimoshenkoBeamElement", [2, 3], [2]),
   LinearTimoshenkoCurvedBeamElement: shapesOf("LinearTimoshenkoCurvedBeamElement", [3], [3]),
   CrBeamElement: shapesOf("CrBeamElement", [2], [2]),
@@ -209,6 +212,10 @@ const THICKNESS = { id: "THICKNESS", label: "Thickness [m]", type: "number" as c
 const CROSS_AREA = { id: "CROSS_AREA", label: "Cross area [m²]", type: "number" as const, default: 1.0, unit: "m²" };
 const I22 = { id: "I22", label: "Bending inertia I22 [m⁴]", type: "number" as const, default: 1.0, unit: "m⁴" };
 const I33 = { id: "I33", label: "Bending inertia I33 [m⁴]", type: "number" as const, default: 1.0, unit: "m⁴" };
+const shearArea = (axis: string): FieldSpec => ({
+  id: "AREA_EFFECTIVE_" + axis, type: "number", label: "Effective shear area " + axis + " [m²]", unit: "m²", default: 0,
+  help: "Timoshenko only. Use Section Designer, or enter an effective area. Zero uses 5/6 A for rectangles or 0.9 A for circles."
+});
 const TORSIONAL_INERTIA = { id: "TORSIONAL_INERTIA", label: "Torsional inertia [m⁴]", type: "number" as const, default: 1.0, unit: "m⁴" };
 const PRESTRESS = { id: "TRUSS_PRESTRESS_PK2", label: "Prestress [Pa]", type: "number" as const, default: 0, unit: "Pa" };
 const NODAL_MASS = { id: "NODAL_MASS", label: "Point mass [kg]", type: "number" as const, default: 1.0, unit: "kg" };
@@ -950,9 +957,9 @@ export const structural = defineProblemtype(
       { id: "thermal_plane_stress", name: "ThermalLinearPlaneStress", domainSize: 2, group: "Thermal",
         application: "ConstitutiveLawsApplication", when: forFormulations(...ofKind("solid"), ...PLANE_STRESS_SHELLS), variables: [...ELASTIC, THICKNESS, ...THERMAL] },
       { id: "beam_2d", name: "BeamConstitutiveLaw", domainSize: 2, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, ...[CROSS_AREA, I33].map(typedSectionField)] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), ...[CROSS_AREA, I33].map(typedSectionField)] },
       { id: "beam_3d", name: "BeamConstitutiveLaw", domainSize: 3, group: "Beam",
-        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, ...[CROSS_AREA, TORSIONAL_INERTIA, I22, I33].map(typedSectionField)] },
+        when: forFormulations(...ofKind("beam")), variables: [...ELASTIC, ...SECTION_FIELDS, shearArea("Y"), shearArea("Z"), ...[CROSS_AREA, TORSIONAL_INERTIA, I22, I33].map(typedSectionField)] },
       { id: "truss", name: "TrussConstitutiveLaw", group: "Truss & cable",
         when: forFormulations(...ofKind("truss")), variables: [DENSITY, YOUNG, ...SECTION_FIELDS, typedSectionField(CROSS_AREA), PRESTRESS] },
       { id: "shell", name: "ReissnerMindlinShellElasticConstitutiveLaw", domainSize: 3, group: "Shell",
@@ -1050,7 +1057,7 @@ export const structural = defineProblemtype(
     output: { nodalDefaults: ["DISPLACEMENT", "REACTION"], gaussDefaults: ["VON_MISES_STRESS"] },
   },
   {
-    mainScript: (ctx) => structuralMainKratosPy(ctx),
+    mainScript: (ctx) => beamDriver(structuralMainKratosPy(ctx), ctx),
     solverSettings: (v, ctx) => {
       const type = asStr(v.solverType, "static");
       const dynamic = type === "dynamic";
@@ -1123,7 +1130,7 @@ export const structural = defineProblemtype(
         }
         return settings;
       }
-      const nonLinear = asStr(v.analysisType, "linear") === "non_linear";
+      const nonLinear = v.elementBase === "NonLinearTimoshenkoBeamElement" || asStr(v.analysisType, "linear") === "non_linear";
       settings.analysis_type = nonLinear ? "non_linear" : "linear";
       if (dynamic) {
         settings.time_integration_method = explicit ? "explicit" : "implicit";

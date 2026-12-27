@@ -3,6 +3,7 @@
 // canvas histogram. Pure DOM + Canvas 2D — no charting library (none is bundled
 // and the webview CSP forbids loading one from a CDN).
 
+import type { FreeMotionsResult } from "../src/parser/freeMotions";
 import type { TopologyCheck } from "../src/parser/topologyChecks";
 import { ANALYSIS_EXPORT_ID_LIMIT } from "../src/parser/analysisExport";
 import { MetricResult, QualityBand, QualityReport } from "../src/parser/meshQuality";
@@ -22,6 +23,9 @@ export interface QualityPanelHandlers {
   onStepWorst?(metricKey: string, direction: -1 | 1): void;
   onExport(): void;
   onSelectCheck?(check: TopologyCheck): void;
+  /** The motions the case's supports leave free (absent without a case). */
+  onFreeMotions?(): FreeMotionsResult | string;
+  onPlayMotion?(variable: string, description: string): void;
   onGate?(require: string, maxInverted: number, maxDegenerate: number): void;
 }
 
@@ -115,6 +119,8 @@ export function renderQualityPanel(
   for (const m of report.metrics) {
     container.appendChild(buildCard(m, handlers, () => activeHighlight, (k) => (activeHighlight = k)));
   }
+
+  if (handlers.onFreeMotions) container.appendChild(freeMotionsCard(handlers));
 
   for (const check of checks) {
     const count = check.elements.length + check.conditions.length;
@@ -328,4 +334,50 @@ function drawHistogram(canvas: HTMLCanvasElement, m: MetricResult): void {
   ctx.fillText(fmt(edges[0]), padL, cssH);
   ctx.textAlign = "right";
   ctx.fillText(fmt(edges[edges.length - 1]), cssW - padR, cssH);
+}
+
+function freeMotionsCard(handlers: QualityPanelHandlers): HTMLElement {
+  const card = document.createElement("div");
+  card.className = "quality-card";
+  const name = document.createElement("div");
+  name.className = "quality-card-name";
+  name.textContent = t("Free motions");
+  const button = document.createElement("button");
+  button.className = "quality-color-btn";
+  button.textContent = t("Show what the supports allow");
+  const list = document.createElement("div");
+  const line = (text: string): HTMLElement => {
+    const div = document.createElement("div");
+    div.className = "quality-range";
+    div.textContent = text;
+    list.appendChild(div);
+    return div;
+  };
+  button.addEventListener("click", () => {
+    list.textContent = "";
+    const result = handlers.onFreeMotions?.();
+    if (result === undefined || typeof result === "string") {
+      line(result ?? "");
+      return;
+    }
+    let field = 0;
+    result.bodies.forEach((body, i) => {
+      if (result.bodies.length > 1) line(t("Body {n}", { n: i + 1 }));
+      if (body.motions.length === 0) line(t("No free motion: the supports hold it."));
+      for (const motion of body.motions) {
+        const variable = result.fields[field++].variable;
+        const row = line(motion.description);
+        const play = document.createElement("button");
+        play.className = "quality-color-btn";
+        play.textContent = t("Play");
+        play.setAttribute("aria-label", t("Play: {motion}", { motion: motion.description }));
+        play.addEventListener("click", () => handlers.onPlayMotion?.(variable, motion.description));
+        row.append(" ", play);
+      }
+    });
+    for (const part of result.unread) line(t("Support not read: {part}", { part }));
+    line(t("What the supports allow, not a solved result. A hinge inside a body is not detected."));
+  });
+  card.append(name, button, list);
+  return card;
 }
