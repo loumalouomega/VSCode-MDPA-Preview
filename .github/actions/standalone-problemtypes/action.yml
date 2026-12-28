@@ -1,0 +1,11 @@
+name: Standalone Problemtypes
+description: Prepare the shared sibling checkout for standalone extension builds
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        git init ../problemtypes
+        git -C ../problemtypes fetch --depth 1 https://github.com/loumalouomega/KKSS-Problemtypes.git f33d1759b2d84da91f8e8b040a85325bd7b5e7c9
+        git -C ../problemtypes checkout --detach FETCH_HEAD

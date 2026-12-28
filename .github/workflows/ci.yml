@@ -35,8 +35,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
+
+      - uses: ./.github/actions/standalone-problemtypes
 
       - uses: actions/setup-node@v7
         with:
@@ -143,8 +143,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
 
       - uses: actions/setup-node@v7
         with:
@@ -170,8 +168,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
+
+      - uses: ./.github/actions/standalone-problemtypes
 
       - uses: actions/setup-node@v7
         with:

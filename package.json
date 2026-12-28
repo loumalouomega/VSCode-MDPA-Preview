@@ -1529,7 +1529,7 @@
     ]
   },
   "scripts": {
-    "problemtypes:stage": "node problemtypes/stage.mjs .",
+    "problemtypes:stage": "node ../problemtypes/stage.mjs .",
     "precompile": "npm run problemtypes:stage",
     "prewatch": "npm run problemtypes:stage",
     "prepackage": "npm run problemtypes:stage",
