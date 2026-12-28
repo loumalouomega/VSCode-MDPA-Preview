@@ -5942,3 +5942,37 @@ button.outline-swatch.entity-shape:hover { outline: 1px solid currentColor; }
 
 .combine-slider { width: 100%; margin: 0 0 6px; accent-color: var(--vscode-focusBorder); }
 .combine-slider:disabled { opacity: 0.4; }
+
+#mpc-editor {
+  color: var(--vscode-foreground);
+  background: var(--ds-widget-bg, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-contrastBorder, var(--ds-widget-border));
+  border-radius: 6px;
+  width: min(520px, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 18px;
+}
+#mpc-editor::backdrop { background: rgb(0 0 0 / 35%); }
+#mpc-editor form, #mpc-editor label { display: grid; gap: 6px; min-width: 0; }
+#mpc-editor form { gap: 12px; }
+#mpc-editor h2 { font-size: 16px; margin: 0; }
+#mpc-editor .mpc-row { display: grid; gap: 8px; grid-template-columns: 1fr 2fr 1fr auto; align-items: end; margin-bottom: 5px; }
+#mpc-editor input, #mpc-editor select {
+  min-width: 0; width: 100%; padding: 6px; box-sizing: border-box;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--ds-widget-border));
+}
+#mpc-editor button, #pt-mpc {
+  padding: 6px 10px; cursor: pointer; border: 1px solid var(--vscode-contrastBorder, transparent);
+  background: var(--vscode-button-secondaryBackground, #45494e); color: var(--vscode-button-secondaryForeground, white);
+}
+#mpc-editor button:disabled { opacity: .5; cursor: default; }
+#mpc-editor button[type=submit] { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+#mpc-editor .mpc-actions { display: flex; justify-content: end; align-items: center; gap: 8px; margin: 4px 0; }
+#mpc-editor details button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+#mpc-editor output { font-family: var(--vscode-editor-font-family, monospace); overflow-wrap: anywhere; padding: 9px; background: var(--vscode-textCodeBlock-background); }
+#mpc-editor [role=alert] { color: var(--vscode-errorForeground); }
+#mpc-editor [role=alert]:empty { display: none; }
+#mpc-editor summary { cursor: pointer; margin-bottom: 6px; }
+@media (max-width: 540px) { #mpc-editor .mpc-row { grid-template-columns: 1fr 2fr; } }

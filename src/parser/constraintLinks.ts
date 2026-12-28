@@ -138,7 +138,15 @@ export function segmentsOfConstraint(links: ConstraintLinks, constraintId: numbe
  * `node` is a participant — the format Inspect's node card has always shown.
  * Without a node (the whole-constraint view) the line names the slave side.
  */
-export function linearConstraintLine(variables: string, row: LinearConstraint, node?: number): string {
+export function constraintEquation(variables: string[], row: LinearConstraint): string {
+  const terms = row.masterIds.map((id, i) =>
+    `${row.weights[i]} × ${variables[i + 1] ?? variables[0]}(${id})`);
+  if (row.constant) terms.push(String(row.constant));
+  return `${variables[0]}(${row.slaveIds.join(", ")}) = ${terms.join(" + ").replace(/\+ -/g, "− ")}`;
+}
+
+export function linearConstraintLine(variables: string, row: LinearConstraint, node?: number, header?: string[]): string {
+  if (header && new Set(header).size > 1) return `#${row.id} ${constraintEquation(header, row)}`;
   if (node !== undefined && !row.slaveIds.includes(node)) {
     return `#${row.id} ${variables}: master of ${row.slaveIds.join(", ")} (weight ${+row.weights[row.masterIds.indexOf(node)].toPrecision(4)})`;
   }
@@ -159,7 +167,7 @@ export function describeConstraint(model: MdpaModel, id: number): DescribedConst
     const rows = b.rows.filter((r): r is LinearConstraint => r.kind === "linear" && r.id === id);
     if (rows.length === 0) continue;
     const variables = [...new Set(b.variables)].join(" ");
-    return { id, variables, lines: rows.map((r) => linearConstraintLine(variables, r)) };
+    return { id, variables, lines: rows.map((r) => linearConstraintLine(variables, r, undefined, b.variables)) };
   }
   return undefined;
 }

@@ -54,6 +54,22 @@ El botón **Inspect** de la barra de herramientas convierte los clics en la mall
 
 Dentro del panel, un alternador **Measure** cambia a una herramienta de distancia de dos clics: haga clic en un primer nodo, luego en un segundo, y el panel informa la distancia y Δx/Δy/Δz entre ellos con una línea dibujada en la vista 3D. Mientras mide, **Angle** cambia a tres clics: el panel informa el ángulo en el segundo nodo y la longitud de la trayectoria a través de los tres. **Probe line** toma dos clics para abrir su perfil; clics adicionales extienden la sonda a una polilínea. En una línea temporal, **Follow this node** mantiene el nodo elegido en el mismo punto de pantalla al avanzar, reproducir y grabar —la cámara se traslada con su posición (deformada)—; cualquier movimiento de cámara, cambio de diseño o Escape lo detiene, declarado en la barra de estado mientras está activo.
 
+## Restricciones multipunto
+
+![Editor de restricciones multipunto](../../../images/manual-mpc.png)
+
+En modo malla, abre **Ver → Restricciones multipunto…** o accede desde las condiciones de mecánica estructural. Si seleccionas nodos antes de abrir el editor, el primero será el esclavo y los demás serán maestros con pesos iguales. También puedes escribir los ID. Elige la variable esclava, añade una fila por grado de libertad maestro e indica los pesos con su signo y una constante opcional. Si dejas una variable maestra en blanco, se usará la esclava.
+
+Por ejemplo, impón al desplazamiento X del nodo 3 la mitad del desplazamiento Y del nodo 1 menos el doble de su desplazamiento X más 3. Revisa la ecuación, elige un SubModelPart si procede y crea la restricción. Inspecciona los enlaces en la vista o despliega las restricciones existentes para buscar y borrar una por ID. Guarda el MDPA para conservar las ecuaciones independientemente del JSON del caso.
+
+Usa grados de libertad disponibles en el solver. Si combinas variables, ejecuta el caso generado de mecánica estructural con su proceso Python. El lector MDPA de Kratos 10.4.3 puede asignar componentes maestros incorrectos al leer solo el MDPA.
+
+Usa `mpc` para abrir el editor. Para crear el ejemplo en la parte Plate, ejecuta
+
+```text
+createConstraint slave=3 masters=1,1 weights=0.5,-2 variable=DISPLACEMENT_X masterVariables=DISPLACEMENT_Y,DISPLACEMENT_X constant=3 part=Plate
+```
+
 ## Extras
 
 - **Clip**: un plano de recorte interactivo para cortar dentro de una malla sólida, en el grupo **CLIP** del dock: el alternador **Off / On**, los segmentos de eje X / Y / Z / Free (**Free** para un corte oblicuo —escriba los componentes X/Y/Z de un vector normal en el popover ⋯), el deslizador de posición con su lectura en vivo, y **Flip** (en el popover) para la dirección. La sección se tapa con una superficie rellena (coloreada por el campo Contour activo, cuando se muestra uno) y sus aristas de intersección con elementos, no solo un recorte hueco. **Export slice…** (en el popover ⋯, mientras Clip está activo) escribe esa sección transversal como un archivo de malla, cortada desde las propias celdas de la malla con meshio++ y portando los campos nodales interpolados y la celda fuente de cada cara (`SOURCE_ENTITY_ID` / `SOURCE_ENTITY_KIND`).

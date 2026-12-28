@@ -52,6 +52,22 @@ The **Inspect** toolbar button turns clicks on the mesh into a probe — no id n
 
 Inside the panel, a **Measure** toggle switches to a two-click distance tool: click a first node, then a second, and the panel reports the distance and Δx/Δy/Δz between them with a line drawn in the 3D view. While measuring, **Angle** switches to three clicks: the panel reports the angle at the second node and the length of the path through all three. **Probe line** takes two clicks to open its profile; further clicks extend the probe into a polyline. On a timeline, **Follow this node** keeps the picked node at the same screen point while stepping, playing and recording — the camera translates with its (deformed) position; any camera move, layout change or Escape stops it, stated in the status bar while active.
 
+## Multi-point constraints
+
+![Multi-point constraint editor](../../images/manual-mpc.png)
+
+In Mesh mode, choose **View → Multi-point constraints…** or open the editor from **Structural Mechanics → Conditions**. Select nodes first to use the first node as the slave and the others as equally weighted masters. You can also enter IDs directly. Set the slave variable, add one row per master degree of freedom and enter signed weights and an optional constant. A blank master variable inherits the slave variable.
+
+For example, set node 3's X displacement to half of node 1's Y displacement minus twice its X displacement plus 3. Check the equation preview, optionally select an existing SubModelPart and choose **Create constraint**. Inspect the links in the viewport or expand **Existing constraints** to find and delete a row by ID. Save the MDPA to persist the equations independently of the case JSON.
+
+Use degrees of freedom available in your solver. For mixed variables, run the generated Structural Mechanics case with its accompanying Python process. The [Kratos MDPA reader](https://github.com/KratosMultiphysics/Kratos/blob/master/kratos/sources/model_part_io.cpp#L2421) in 10.4.3 can assign the wrong master components when reading the MDPA alone.
+
+Use `mpc` to open the editor. To create the example in a part called Plate, run
+
+```text
+createConstraint slave=3 masters=1,1 weights=0.5,-2 variable=DISPLACEMENT_X masterVariables=DISPLACEMENT_Y,DISPLACEMENT_X constant=3 part=Plate
+```
+
 ## Extras
 
 - **Clip** — an interactive clipping plane to slice into a solid mesh, in the dock's **CLIP** group: the **Off / On** toggle, the X / Y / Z / Free axis segments (**Free** for an oblique cut — type a normal vector's X/Y/Z components in the ⋯ popover), the position slider with its live readout, and **Flip** (in the popover) for the direction. The section is capped with a filled surface (colored by the active Contour field, when one is shown) and its element intersection edges, not just a hollow clip. **Export slice…** (in the ⋯ popover, while Clip is on) writes that cross-section as a mesh file, cut from the mesh's own cells with meshio++ and carrying the interpolated nodal fields and the source cell of every face (`SOURCE_ENTITY_ID` / `SOURCE_ENTITY_KIND`).

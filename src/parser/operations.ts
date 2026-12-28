@@ -425,7 +425,7 @@ export type OpRecord =
   // Multi-point constraints (roadmap item 23). `addHangingNodeConstraints` ties every
   // hanging node of a hexahedral/quad mesh to its edge or face masters.
   | { op: "addHangingNodeConstraints"; variables?: string[] }
-  | { op: "createConstraint"; slave: number; masters: number[]; weights: number[]; variable: string; constant?: number; part?: string }
+  | { op: "createConstraint"; slave: number; masters: number[]; weights: number[]; variable: string; masterVariables?: string[]; constant?: number; part?: string }
   | { op: "deleteConstraint"; ids: number[] }
   // `path` is the pre-N-ary spelling, kept optional so an old recipe still
   // type-checks on its way through parseOpsJson; mergeSourcePaths resolves both.
@@ -3478,6 +3478,11 @@ export function opRecordFromMessage(
       const variable = typeof msg.variable === "string" ? msg.variable.trim() : "";
       if (!Number.isInteger(slave) || !masters || !weights || !variable) return undefined;
       const rec: Extract<OpRecord, { op: "createConstraint" }> = { op, slave, masters, weights, variable };
+      if (msg.masterVariables !== undefined) {
+        const vars = typeof msg.masterVariables === "string" ? msg.masterVariables.split(/[,\s]+/) : msg.masterVariables;
+        if (!Array.isArray(vars) || vars.length !== masters.length || !vars.every(v => typeof v === "string" && v.trim())) return undefined;
+        rec.masterVariables = vars.map(v => v.trim());
+      }
       if (msg.constant !== undefined && msg.constant !== "") {
         const c = Number(msg.constant);
         if (!Number.isFinite(c)) return undefined;
@@ -4314,6 +4319,8 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       if (!Number.isInteger(rec.slave)) return bad("missing/invalid slave");
       if (!Array.isArray(rec.masters) || rec.masters.length === 0 || !rec.masters.every(Number.isFinite)) return bad("missing/invalid masters");
       if (!Array.isArray(rec.weights) || rec.weights.length !== rec.masters.length || !rec.weights.every(Number.isFinite)) return bad("one weight per master is required");
+      if (rec.masterVariables !== undefined && (!Array.isArray(rec.masterVariables) || rec.masterVariables.length !== rec.masters.length || !rec.masterVariables.every(v => typeof v === "string" && v.length))) return bad("one variable per master is required");
+      if (rec.constant !== undefined && !Number.isFinite(rec.constant)) return bad("invalid constant");
       return typeof rec.variable === "string" && rec.variable.length > 0 ? true : bad("missing variable");
     }
     case "deleteConstraint": {

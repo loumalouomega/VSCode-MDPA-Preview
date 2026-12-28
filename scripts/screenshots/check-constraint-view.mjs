@@ -18,7 +18,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
 page.on("pageerror", (e) => fail(`page error: ${e.message}`));
 try {
-  await page.goto("file://" + path.join(harnessDir, "index.html"));
+  await page.goto(process.env.HARNESS_URL ?? "file://" + path.join(harnessDir, "index.html"));
   await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
   await page.waitForTimeout(3000);
 
@@ -94,6 +94,35 @@ try {
   }
   if (!found) console.log("note: no pick landed on a constrained node in the sweep (view-dependent)");
   else console.log("ok: Inspect shows a constraint line");
+  // 4. Author two terms on the same node, using distinct components.
+  await page.reload();
+  await page.waitForTimeout(3000);
+  if (process.env.MPC_SCREENSHOTS) await page.screenshot({ path: "/tmp/mpc-before.png" });
+  await page.click('#toolbar button[data-action="viewMenu"]');
+  await page.click('#view-popup button[data-action="editConstraints"]');
+  const dialog = page.locator("#mpc-editor");
+  const numbers = dialog.locator("input[type=number]");
+  await numbers.nth(0).fill("3");
+  await numbers.nth(2).fill("1");
+  await numbers.nth(3).fill("0.5");
+  await dialog.locator("input[type=text]").nth(1).fill("DISPLACEMENT_Y");
+  await dialog.getByText("Add master").click();
+  await numbers.nth(4).fill("1");
+  await numbers.nth(5).fill("-2");
+  await numbers.nth(1).fill("3");
+  const equation = await dialog.locator("output").innerText();
+  if (equation !== "DISPLACEMENT_X(3) = 0.5 × DISPLACEMENT_Y(1) − 2 × DISPLACEMENT_X(1) + 3") fail(equation);
+  if (process.env.MPC_SCREENSHOTS) {
+    await page.screenshot({ path: "/tmp/mpc-after.png" });
+    await page.setViewportSize({ width: 440, height: 720 });
+    await page.emulateMedia({ forcedColors: "active" });
+    await page.screenshot({ path: "/tmp/mpc-narrow.png" });
+  }
+  await dialog.locator("button[type=submit]").click();
+  const op = await page.evaluate(() => window.SENT_MESSAGES.find(m => m.op === "createConstraint"));
+  if (op?.slave !== 3 || op.masterVariables.join() !== "DISPLACEMENT_Y,DISPLACEMENT_X" ||
+      op.masters.join() !== "1,1" || op.weights.join() !== "0.5,-2" || op.constant !== 3) fail(JSON.stringify(op));
+  else console.log("ok:", equation);
 } finally {
   await browser.close();
 }
