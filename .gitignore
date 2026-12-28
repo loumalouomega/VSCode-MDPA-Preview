@@ -181,3 +181,11 @@ doc/.vitepress/cache/
 /doc/es/guide/optimization.md
 /doc/es/guide/reduced-order-models.md
 /doc/es/guide/simulation.md
+/src/flowgraphController.ts
+/src/flowgraphMessages.ts
+/src/flowgraphServer.ts
+/src/test/flowgraphServer.test.ts
+/webview/flowgraphPane.ts
+/flowgraph-bridge/vscode-bridge.js
+/doc/guide/flowgraph.md
+/doc/es/guide/flowgraph.md
