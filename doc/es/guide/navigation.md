@@ -54,6 +54,14 @@ El botón **Inspect** de la barra de herramientas convierte los clics en la mall
 
 Dentro del panel, un alternador **Measure** cambia a una herramienta de distancia de dos clics: haga clic en un primer nodo, luego en un segundo, y el panel informa la distancia y Δx/Δy/Δz entre ellos con una línea dibujada en la vista 3D. Mientras mide, **Angle** cambia a tres clics: el panel informa el ángulo en el segundo nodo y la longitud de la trayectoria a través de los tres. **Probe line** toma dos clics para abrir su perfil; clics adicionales extienden la sonda a una polilínea. En una línea temporal, **Follow this node** mantiene el nodo elegido en el mismo punto de pantalla al avanzar, reproducir y grabar —la cámara se traslada con su posición (deformada)—; cualquier movimiento de cámara, cambio de diseño o Escape lo detiene, declarado en la barra de estado mientras está activo.
 
+## Apoyos deslizantes
+
+![Apoyos con líneas inclinadas](../../../images/roller-support.png)
+
+En un caso estático lineal de mecánica estructural, asigna **Roller support (XY)** a un grupo de nodos. Con **Normal to slope**, introduce el ángulo de la pendiente en sentido antihorario desde +X. A 30°, el nodo se desliza por la pendiente y cumple `uy = tan(30°) ux`. Para un apoyo cilíndrico, indica el centro XY del eje paralelo a Z. **Radial** impide cambios de radio. **Tangential** permite que un anillo se dilate sin movimiento circunferencial.
+
+Activa la visualización de condiciones para ver una línea corta en la dirección bloqueada. El apoyo deja libre Z. Restringe por separado los movimientos rígidos restantes. Evita solapar los nodos con otras restricciones y excluye los del eje en los modos cilíndricos. Usa elementos cartesianos y el proceso Python generado. La dirección se fija en la geometría inicial.
+
 ## Restricciones multipunto
 
 ![Editor de restricciones multipunto](../../../images/manual-mpc.png)

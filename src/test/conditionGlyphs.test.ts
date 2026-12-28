@@ -169,3 +169,18 @@ test("a remote force on a part without faces says so and draws nothing", () => {
   assert.equal(g.links.length, 0);
   assert.match(g.notes[0], /no faces/);
 });
+
+test("roller glyphs mark the blocked axis without contributing load arrows", () => {
+  const s = state(structural.decl, { assignments: [
+    { conditionId: "rollerXY", smpPath: "Parts", values: { angle: 30 } },
+  ] });
+  const g = conditionGlyphs(model, structural.decl, s);
+  assert.equal(g.supports.length, 12);
+  assert.equal(g.links.length, 24);
+  assert.equal(g.arrowPoints.length, 0);
+  assert.ok(Math.abs((g.links[3] - g.links[0]) / (g.links[4] - g.links[1]) + Math.tan(Math.PI / 6)) < 1e-6);
+  s.assignments[0].values = { mode: "radial" };
+  const invalid = conditionGlyphs(model, structural.decl, s);
+  assert.equal(invalid.links.length, 0);
+  assert.match(invalid.notes.join(" "), /cylinder axis/);
+});
