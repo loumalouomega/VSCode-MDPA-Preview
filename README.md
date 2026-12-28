@@ -2,6 +2,10 @@
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/kratos-multiphysics.vscode-mdpa?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=kratos-multiphysics.vscode-mdpa) [![Installs](https://img.shields.io/visual-studio-marketplace/i/kratos-multiphysics.vscode-mdpa)](https://marketplace.visualstudio.com/items?itemName=kratos-multiphysics.vscode-mdpa) [![GitHub Release](https://img.shields.io/github/v/release/loumalouomega/VSCode-MDPA-Preview)](https://github.com/loumalouomega/VSCode-MDPA-Preview/releases) [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE) [![Build](https://img.shields.io/github/actions/workflow/status/loumalouomega/VSCode-MDPA-Preview/package.yml?label=build)](https://github.com/loumalouomega/VSCode-MDPA-Preview/actions) [![Documentation](https://img.shields.io/badge/docs-online-brightgreen)](https://loumalouomega.github.io/VSCode-MDPA-Preview/) [![Rust](https://img.shields.io/badge/Rust-WASM%20core-dea584?logo=rust&logoColor=white)](https://github.com/loumalouomega/VSCode-MDPA-Preview/tree/master/crates/mdpa-core)
 
+<a href="https://github.com/loumalouomega/meshioplusplus">
+  <img src="https://raw.githubusercontent.com/loumalouomega/meshioplusplus/master/doc/logo/powered-by-meshioplusplus.svg" alt="Powered by meshio++" width="240">
+</a>
+
 📖 **[Read the full documentation »](https://loumalouomega.github.io/VSCode-MDPA-Preview/)**
 
 [![MDPA Preview walkthrough showing layer isolation, mesh transforms, quadratic conversion, MMG remeshing settings, quality checks, face normals, refinement, partitioning, material assignment, and pressure contours and isosurfaces.](images/workflow.gif)](https://loumalouomega.github.io/VSCode-MDPA-Preview/guide/getting-started)
