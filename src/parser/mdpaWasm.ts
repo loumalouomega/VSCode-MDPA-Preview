@@ -24,6 +24,7 @@ import type {
 import type { PropertySet, PropertyValue } from "./propertiesParser";
 import type { ConstraintBlock } from "./constraintsParser";
 import type { MdpaScanResult } from "./mdpaParser";
+import { separateBeamVectors } from "./writers/beamVectors";
 import type { MdpaWriteOptions } from "./writers/mdpaWriter";
 import {
   PARTIAL_PARSE_FRACTIONS,
@@ -2472,6 +2473,7 @@ export function writeMdpaBytesWasm(
     };
   });
 
+  const { fields, suffix } = separateBeamVectors(model.fields);
   const meta = {
     nodeCount: model.nodeCount,
     blocks: model.blocks.map((b) => ({
@@ -2481,7 +2483,7 @@ export function writeMdpaBytesWasm(
       stride: b.stride,
     })),
     subModelParts: model.subModelParts.map(collectSubpart),
-    fields: model.fields.map((f) => ({
+    fields: fields.map((f) => ({
       kind: f.kind,
       variable: f.variable,
       components: f.components,
@@ -2497,13 +2499,14 @@ export function writeMdpaBytesWasm(
     for (const b of model.blocks) {
       writer.addBlock(b.entityIds, b.propertyIds, b.connectivity);
     }
-    for (const f of model.fields) {
+    for (const f of fields) {
       writer.addField(f.ids, f.values, f.fixed);
     }
     for (const arr of subpartArrays) {
       writer.addSubpartIds(arr);
     }
-    return writer.buildBytes();
+    const bytes = writer.buildBytes();
+    return suffix ? Buffer.concat([bytes, Buffer.from(suffix)]) : bytes;
   } finally {
     freeQuietly(writer);
   }

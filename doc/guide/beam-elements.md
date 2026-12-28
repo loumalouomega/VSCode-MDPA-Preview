@@ -93,3 +93,9 @@ The tubes follow the [deformed-shape warp](./field-visualization) like every oth
 - **A quadratic line draws straight.** Its mid node is dropped and the tube chords its two end nodes, exactly as the underlying line already did.
 - **`Line2D3` and `CrLinearBeamElement3D3N` are read as triangles.** A name of the form `<X>3D3N` is ambiguous — `Element3D3N` is a triangle far more often than it is a quadratic beam — and the extension resolves it that way. Only a suffix-less name such as `Line3` is read as a quadratic edge.
 - **The section is read, not written.** There is no operation that edits `CROSS_AREA`: it belongs in the `Properties` block, which a Save emits from the model so the round-trip preserves it. The panel's constant is a viewing aid, not mesh data.
+
+## Preserving beam end releases
+
+When saving MDPA, Mesh writes explicit vector sizes for elemental `LOCAL_AXIS_2` and `CONDENSED_DOF_LIST`, including a release of just one rotation. Keep release lists of different lengths in separate blocks as in the CAD export. Mesh stores each block as a rectangular field. Mixing lengths inside one block can add zero padding, and Kratos interprets index zero as a translation.
+
+For the static `CrLinearBeamElement3D2N` check in KKSS, local axis 2 follows profile height. The three reported `FORCE` and `MOMENT` samples are interior values. Check the end moment by extrapolating the linear diagram on an unloaded segment. A nonzero first sample alone does not mean a hinge transmits bending.

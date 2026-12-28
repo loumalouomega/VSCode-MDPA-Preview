@@ -130,7 +130,7 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 **What remains:**
 
-- **Probe:** on the pinned Kratos, find which beam elements write `FORCE` and `MOMENT` at integration points, and in which axes.
+- **Probe so far.** KKSS’s five-member frame on Kratos 10.4.3 checks local `FORCE` component 2 and `MOMENT` component 3 for `CrLinearBeamElement3D2N`. Three interior samples give the expected shear and extrapolated joint moment after [MDPA export](./guide/beam-elements.md#preserving-beam-end-releases). Check the other beam formulations and result-file conventions.
 - If it passes, order the elements of a member, draw N, V, M and T along it in the plot pane and as filled diagrams in the 3D view, and mark the extremes.
 - State the sign convention next to every diagram.
 
