@@ -57,6 +57,7 @@ Start with load sliders (152) or cutting result fields (134). Probe crack insert
 | 0 | 0 | Track upstream meshio++ releases | S | Standing |
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
+| 161 | 1 | [Restore MIT licensing for standalone Mesh](#standalone-mit) | L | Ready |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
 | 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
@@ -103,6 +104,23 @@ Admission criterion: work that enables multiple subsequent features or improves 
 **Shipped baseline:** KKSS `tools/e2e/plot-budget.mjs` verifies the 1M-node MDPA summary and bounded surface preview in Electron. All WASM-backed analyses, meshio++ reads/writes and adopting ops already execute in cancellable worker threads with latest-request-wins semantics (`npm run bench:heartbeat` reduces slice host stall from 462 ms to 10 ms; bounded probe replies cap displayed rows at 4,000 while MCP keeps full resolution). Early LOD before full parse (`parseMdpaFile` partial snapshot via `WasmMdpaStreamParser::partialSnapshot` / `earlyPreviewHost.ts` at ≥ 8 MiB) and the block-wise bounded streaming preview past `summaryThresholdMb` (`mdpaBlockReader.ts` / `mdpaPreviewHost.ts`, 12k-cell / 60k-node sample caps) are implemented and locally verified: `mdpaBlockReader.test.ts` (5/5), `earlyPreview.test.ts` (9/9), Chromium `check-lod-preview.mjs` (11/11), `scripts/vscode-host/lod-preview.mjs` (2/2 in code-server 4.151.0), and `npm run bench:stream-mesh` on a 10,077,696-cell / 882.9 MB `.mdpa` fixture (scan median 2,197 ms, sampled LOD median 708 ms, peak 281 MB RSS vs 800 MB Node budget). Packaged host coverage (`npm run check:staged:providers`, `marks.mjs`, `autosave.mjs`, `hot-exit.mjs`, `evaluation-timeline.mjs`, `responsiveness.mjs`, `commands.mjs`, `sidebar-expressions.mjs`) passes in local code-server. Transferable buffers (`transfer-bench.mjs`, ~18–21 ms saving below the 50 ms gate) and `runPipeline` history-carrying batching (no intermediate checkpoints or cancel handle) were evaluated and deliberately not adopted (see Non-goals and [Roadmap notes](./roadmap-notes.md)).
 
 **Done when:** large reads, edits and streamed previews leave the extension host responsive in desktop and Remote-SSH sessions within published latency and memory budgets, cancellation releases resources and leaves geometry and history unchanged, and early/streamed previews supersede cleanly without posting stale geometry.
+
+### 161. Restore MIT licensing for standalone Mesh — L {#standalone-mit}
+
+**State:** Ready · **Depends on:** a rights review for changes made since the MIT release · **MCP:** keep mesh tools available without loading solver integrations.
+
+**Goal:** Distribute the current viewer and mesh editing tools under MIT while keeping the full AGPL build for KKSS. Users should be able to install the viewer without installing a simulation editor.
+
+**Shipped baseline:** [Mesh 1.6.0](https://github.com/loumalouomega/VSCode-MDPA-Preview/tree/042b72c26bb330bc2025d16d0a1a9dfd42de83d7) built under [MIT](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/042b72c26bb330bc2025d16d0a1a9dfd42de83d7/LICENSE) before [Problemtypes](https://github.com/loumalouomega/VSCode-MDPA-Preview/pull/34) and [Flowgraph](https://github.com/loumalouomega/VSCode-MDPA-Preview/pull/35). The production bundles built and all 257 historical tests passed on Node 24 when invoked with `node --test out/test/*.test.js` after compilation. Use this snapshot to trace ownership and compare behaviour. The current extension still stages AGPL Problemtypes sources into the build through `problemtypes/stage.mjs`. Independently, `esbuild.js` bundles the Flowgraph server and copies its editor assets. Moving Problemtypes to a submodule left both paths in place.
+
+**What remains:**
+
+- Trace later changes and third-party assets to their licences. Preserve the original MIT copyright notice. Obtain permission for contributions that need relicensing, replace them or keep them in the AGPL build. Review the distribution terms for the bundled WASM libraries separately.
+- Separate viewer, editor and mesh MCP entry points from simulation, case generation and Flowgraph. Give the standalone build its own dependency manifest and packaging rules. Move solver integrations into optional, separately distributed components. Keep the existing KKSS build working during the split.
+- Build the viewer in CI from a clean checkout without the Problemtypes submodule or Flowgraph package. Inspect the dependency graph, bundle inputs and unpacked VSIX for solver code, editor assets and stale build output. Fail packaging on unexpected inputs or missing third-party notices.
+- Align the licence file, package metadata, Marketplace listing and documentation with each distribution after the review. Retain the current AGPL terms for the combined extension.
+
+**Done when:** Install the standalone VSIX in a clean VS Code profile, open MDPA and VTK fixtures, inspect results, edit and export a mesh, then reopen it and verify IDs, fields and SubModelParts. Check that mesh MCP tools work and unavailable simulation commands are absent. In the full build, open a saved case, edit it in Flowgraph and run it through KKSS. Publish the reviewed source and notices for each artifact.
 
 ## Tier 2 — Extension workflows and maintainability
 
