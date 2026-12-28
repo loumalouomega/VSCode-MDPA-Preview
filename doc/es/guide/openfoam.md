@@ -23,7 +23,6 @@ Un caso exportado desde esta extensión ya tiene uno.
 
 - Las **celdas volumétricas** como Elements.
 - Las **caras de frontera** como Conditions.
-- Un **SubModelPart por parche de frontera**, nombrado como lo nombra `constant/polyMesh/boundary` — `inlet`, `outlet`, `movingWall`—. Esto es lo que le permite asignar condiciones de frontera en la sección [Problemtype](/guide/simulation) (en inglés); sin los nombres la frontera sería una única superficie anónima.
 
 `points.gz`, `faces.gz` y demás se descomprimen automáticamente, así que un caso escrito con `writeCompression on` se abre normalmente.
 

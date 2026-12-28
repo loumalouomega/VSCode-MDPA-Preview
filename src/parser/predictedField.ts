@@ -15,7 +15,7 @@ import * as os from "node:os";
 import { createHash } from "node:crypto";
 import { parseMeshFile } from "./meshFileParser";
 import type { FieldBlockKind, FieldData, MdpaModel } from "./types";
-import { companionMeshConvert, resolveCompanionPython } from "../problemtype/companion";
+import { companionMeshConvert, resolveCompanionPython } from "../results/companion";
 
 export interface PredictedComparisonSpec {
   variable: string;

@@ -1,9 +1,7 @@
 /**
  * Where named recipe presets live on disk: JSON files under the workspace
  * directories named by `kratos.recipes.extraPaths` (default
- * `.kratos/recipes`), the same discovery shape as
- * `kratos.problemtypes.extraPaths` and `kratos.materials.extraPaths`, and for
- * the same reason — a curated recipe is something you review, diff and share,
+ * `.kratos/recipes`), so a curated recipe is something you review, diff and share,
  * not something hidden in `globalState`.
  *
  * `node:fs` only, and therefore NOT importable from the webview: the pure

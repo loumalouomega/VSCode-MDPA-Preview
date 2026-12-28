@@ -37,7 +37,6 @@ export interface EmbedderAvailabilityContext {
   canRedo?: boolean;
   hasHistory?: boolean;
   isBusy?: boolean;
-  hasProblemtype?: boolean;
 }
 
 export interface EmbedderCommandEntry {
@@ -97,9 +96,6 @@ function commandAvailability(
     return hasModel
       ? { available: true }
       : { available: false, unavailableReason: "No mesh is loaded." };
-  }
-  if (spec.category === "case" && ctx.hasProblemtype === false) {
-    return { available: false, unavailableReason: "Problemtype panel is not open." };
   }
   return { available: true };
 }
@@ -344,7 +340,6 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   clip: { id: "clip", title: "Clip Plane", guidePage: "doc/guide/viewer.md" },
   selection: { id: "selection", title: "Selection", guidePage: "doc/guide/selection.md" },
   outline: { id: "outline", title: "Model Outline", guidePage: "doc/guide/viewer.md" },
-  problemtype: { id: "problemtype", title: "Kratos Case / Problemtype", guidePage: "doc/guide/problemtypes.md" },
   meshEdit: { id: "meshEdit", title: "Mesh Modification", guidePage: "doc/guide/operations.md" },
   remesh: { id: "remesh", title: "Remesh (MMG)", guidePage: "doc/guide/remeshing.md" },
   analysis: { id: "analysis", title: "Mesh Analysis", guidePage: "doc/guide/analysis.md" },
@@ -368,10 +363,7 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   volume: { id: "volume", title: "Volume Rendering", guidePage: "doc/guide/fields.md" },
   beams: { id: "beams", title: "Beams", guidePage: "doc/guide/viewer.md" },
   exportReport: { id: "exportReport", title: "Export Fidelity Report", guidePage: "doc/guide/export.md" },
-  optimizationProgress: { id: "optimizationProgress", title: "Optimization Progress", guidePage: "doc/guide/optimization.md" },
-  windTunnel: { id: "windTunnel", title: "Virtual Wind Tunnel", guidePage: "doc/guide/wind-tunnel.md" },
   commandLine: { id: "commandLine", title: "Command Line", guidePage: "doc/guide/command-line.md" },
-  flowgraph: { id: "flowgraph", title: "Flowgraph", guidePage: "doc/guide/flowgraph.md" },
 };
 
 export interface PanelFocusedPayload {

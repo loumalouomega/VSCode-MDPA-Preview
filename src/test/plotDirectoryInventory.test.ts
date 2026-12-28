@@ -1,3 +1,4 @@
+import { freezeExecutionResult } from "../results/runResultInventory";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as fs from "node:fs/promises";
@@ -7,8 +8,7 @@ import { gzipSync } from "node:zlib";
 import { plotDirectoryInventory, PLOT_INVENTORY_ENTRIES } from "../parser/plot/directoryInventory";
 import { plotSourceIdentity, plotHash } from "../parser/plot/revision";
 import { bindPlotRun, verifyPlotRun, plotReceiptRevision } from "../parser/plot/runs";
-import { freezeExecutionResult } from "../problemtype/runResultInventory";
-import { EXECUTION_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
+import { EXECUTION_FILE, type ExecutionReceipt } from "../results/runReceipt";
 import { PlotWorkerSession } from "../plotWorkerClient";
 import { plotRunBind, plotDataset } from "../mcp/tools";
 import { emptyPlotRecipe } from "../parser/plot/recipe";

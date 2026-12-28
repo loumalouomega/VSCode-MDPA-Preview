@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Tier 0 VTK-wasm spike static server. Zero dependencies (not express — the
 // point of this server is to be auditably header-minimal, unlike
-// src/flowgraphServer.ts, which legitimately needs express/ejs).
 //
 // file:// cannot serve this spike: @kitware/vtk-wasm's loader does a real
 // fetch() of the glue .mjs/.wasm, and Chromium blocks fetch() of file:// URLs

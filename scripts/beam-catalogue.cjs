@@ -1,6 +1,6 @@
 // Run after npm run build:tests. The library displays these nominal values before remeshing.
-const { catalogue, profile } = require("../out/problemtype/sections/profile");
-const { analyse } = require("../out/problemtype/sections/analysis");
+const { catalogue, profile } = require("../out/sections/profile");
+const { analyse } = require("../out/sections/analysis");
 const data = catalogue.map(([name, shape, b, h, t, f]) => {
   const { A, I22, I33, J } = analyse(profile(shape, b, h, t, f, name)).properties;
   return [A, I22, I33, J].map((v) => Number(v.toPrecision(7)));

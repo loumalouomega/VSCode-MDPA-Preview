@@ -50,7 +50,7 @@ test("the bar holds the everyday commands; the rest are behind each section's ar
     results: ["field", "cut", "plots", "dataTable", "streamlines", "integrals"],
     inspect: ["inspect", "find", "selection", "quality", "meshSize", "propertiesEditor"],
     mesh: ["repairMesh", "generateMesh", "simplify", "exportSkin", "splitMesh", "spheres", "beams"],
-    tools: ["commandLine", "compareSplit", "linkPreviews", "windTunnel", "exportReport"],
+    tools: ["commandLine", "compareSplit", "linkPreviews", "exportReport"],
   });
   for (const t of RIBBON_TABS) for (const g of RIBBON_GROUPS[t]) assert.ok(g.items.some((i) => !i.more), `${t}/${g.label} would show an empty section`);
 });

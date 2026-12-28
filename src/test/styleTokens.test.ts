@@ -43,7 +43,6 @@ test("style.css: no bare hex colours outside var(..., #...) fallbacks", () => {
   // Strip `var(--..., #...)` fallbacks, then check no `#hex` remains.
   const withoutFallbacks = CSS.replace(/var\([^)]*#[0-9a-fA-F]{3,8}[^)]*\)/g, "");
   const hits = withoutFallbacks.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
-  // Filter out CSS id selectors like #flowgraph-frame? Id selectors start with # followed by letters, wait: #fff is hex!
   // Only match hex literals in property values (after `:`):
   const valHits = (withoutFallbacks.match(/:\s*[^;{}]*#[0-9a-fA-F]{3,8}\b/g) ?? []);
   assert.deepStrictEqual(valHits, []);

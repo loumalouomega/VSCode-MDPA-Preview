@@ -43,7 +43,6 @@ export type CommandCategory =
   | "view"
   | "panel"
   | "file"
-  | "case"
   | "help";
 
 export type CommandExec =
@@ -451,7 +450,6 @@ const PANELS: CommandSpec[] = [
   ui("spheres", "panel", "Sphere/particle rendering panel", "spheres"),
   ui("beams", "panel", "Beam rendering panel", "beams"),
   ui("beamDesigner", "panel", "Design a beam section and inspect Timoshenko results", "beamDesigner", { toggle: false }),
-  ui("industrialPortal", "panel", "Generate an industrial portal", "industrialPortal", { toggle: false }),
   ui("shells", "panel", "Shell section slab panel", "shells"),
   ui("axes", "panel", "Local axes panel", "axes"),
   ui("normals", "panel", "Face normals overlay", "normals"),
@@ -464,7 +462,6 @@ const PANELS: CommandSpec[] = [
   ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),
   ui("aleQuality", "panel", "ALE mesh quality panel (per-frame element quality of the deformed mesh)", "aleQuality"),
   ui("shapeHistory", "panel", "Shape history panel (boundary outline over a run, coloured by time)", "shapeHistory"),
-  ui("windTunnel", "panel", "Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate", "windTunnel"),
   ui("linkPreviews", "panel", "Link two previews", "linkPreviews"),
   ui("compareSplit", "panel", "Compare a second mesh in a split pane", "compareSplit"),
   ui("exportReport", "panel", "Export report inspector", "exportReport"),
@@ -505,13 +502,6 @@ const FILES: CommandSpec[] = [
   post("loadProblem", "file", "Load a problem archive", "menuLoadProblem", "file:string into:string", "loadProblem case.kratosproblem.zip into=unpacked", { positional: ["file"] }),
 ];
 
-const CASES: CommandSpec[] = [
-  post("generate", "case", "Generate ProjectParameters/materials/MainKratos.py", "ptGenerate"),
-  post("run", "case", "Generate and run the Kratos solve", "ptRun"),
-  post("stop", "case", "Stop the running solve", "ptStop"),
-  post("results", "case", "Open the latest results", "ptOpenResults"),
-];
-
 const META: CommandSpec[] = [
   cmd("help", "help", "Show usage of a command (or a summary)", "command", { kind: "meta", fn: "help" }, "help translate", { positional: ["command"], aliases: ["?"] }),
   cmd("list", "help", "List commands (optionally of one category)", "category", { kind: "meta", fn: "list" }, "list operation", { positional: ["category"] }),
@@ -523,7 +513,6 @@ export const COMMANDS: readonly CommandSpec[] = [
   ...VIEW,
   ...PANELS,
   ...FILES,
-  ...CASES,
   ...META,
 ];
 
@@ -533,7 +522,6 @@ export const COMMAND_CATEGORIES: readonly CommandCategory[] = [
   "view",
   "panel",
   "file",
-  "case",
   "help",
 ];
 

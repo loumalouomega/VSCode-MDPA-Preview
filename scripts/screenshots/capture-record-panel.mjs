@@ -37,7 +37,7 @@ async function main() {
   // The reference screenshot uses the default double-arch model behind the
   // recording dialog. Rebuild explicitly so it cannot inherit another scene.
   execFileSync("node", [path.join(ROOT, "scripts", "screenshots", "build-harness.mjs")], {
-    env: { ...process.env, HARNESS_SCENE: "problemtype" },
+    env: { ...process.env, HARNESS_SCENE: "mesh" },
     stdio: "pipe",
   });
 
@@ -56,7 +56,7 @@ async function main() {
   await page.waitForTimeout(4000);
 
   await page.evaluate(() => {
-    for (const name of ["edit", "mesh-mod", "problemtype"]) {
+    for (const name of ["edit", "mesh-mod"]) {
       document
         .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

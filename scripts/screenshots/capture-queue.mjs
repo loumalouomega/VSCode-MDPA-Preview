@@ -58,7 +58,7 @@ async function main() {
   // expand the Scale form so a real staged row (not just removeOrphanNodes)
   // is visible.
   await page.evaluate(() => {
-    for (const name of ["mesh-mod", "problemtype"]) {
+    for (const name of ["mesh-mod"]) {
       document
         .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

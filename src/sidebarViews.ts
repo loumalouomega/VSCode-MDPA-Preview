@@ -6,8 +6,7 @@
  * rows cannot share one view — the buttons would disappear the moment a first
  * mesh was remembered. Splitting them is what keeps both permanently visible.
  *
- * `kratos.recentMeshes` is a dumb projection over `recentMeshesCore.ts`, the
- * same rule `runTreeView.ts` follows: this repo has no VS Code integration
+ * `kratos.recentMeshes` is a dumb projection over `recentMeshesCore.ts`, because this repo has no VS Code integration
  * harness, so every decision worth testing stays below the vscode line.
  */
 

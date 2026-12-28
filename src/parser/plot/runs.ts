@@ -2,9 +2,9 @@
  * management, active-case lookup or implicit adoption of legacy output paths. */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "../../problemtype/runReceipt";
-import { parseRunJson } from "../../problemtype/runFile";
-import { runFilePath } from "../../problemtype/caseFile";
+import { EXECUTION_FILE, LEGACY_EVIDENCE_FILE, parseExecutionReceipt, parseLegacyEvidence, legacyEvidenceReceipt, terminalExecution, type ExecutionReceipt } from "../../results/runReceipt";
+import { parseRunJson } from "../../results/runFile";
+import { runFilePath } from "../../results/sidecars";
 import { plotFileRevision, plotHash, plotSourceIdentity, type PlotSourceIdentity } from "./revision";
 import { matchPlotTime } from "./timeCursor";
 import type { PlotRunBinding } from "./types";

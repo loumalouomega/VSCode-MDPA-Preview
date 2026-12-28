@@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
 test("every Spanish guide page states its translation status and links to its English source", () => {
   const english = filesIn("doc/guide").filter((f) => !f.endsWith("index.md")).sort();
   const spanish = filesIn("doc/es/guide").filter((f) => !f.endsWith("index.md")).sort();
-  assert.equal(english.length, 62);
-  assert.equal(spanish.length, 62);
+  assert.equal(english.length, 50);
+  assert.equal(spanish.length, 50);
   for (const file of english) {
     const slug = path.basename(file, ".md");
     const es = path.join("doc/es/guide", path.basename(file));
@@ -37,7 +37,7 @@ test("every Spanish guide page states its translation status and links to its En
 test("every Spanish generated reference page states its translation status and links to the English source", () => {
   const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
   const pages = esReferencePages(tools);
-  assert.equal(pages.length, 27);
+  assert.equal(pages.length, 3);
   for (const page of pages) {
     const content = fs.readFileSync(path.join(root, page.file), "utf8");
     const head = content.split("\n").slice(0, 8).join("\n");

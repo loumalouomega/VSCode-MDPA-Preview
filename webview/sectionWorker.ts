@@ -1,4 +1,4 @@
-import { analyse } from "../src/problemtype/sections/analysis";
+import { analyse } from "../src/sections/analysis";
 self.onmessage = ({ data }) => {
   try {
     self.postMessage({ analysis: analyse(data) });

@@ -10,7 +10,6 @@ El panel **Plots** es un espacio de trabajo de análisis de solo lectura **dentr
 
 ## Abrir el espacio de trabajo
 
-- Con una vista previa de malla abierta, elija el botón **Plots** de la barra de herramientas o **Advanced ▸ Plot builder…**. Plots se abre a la derecha **dentro de esa vista previa**, no como otra pestaña de editor. **Dock below / Dock beside**, un separador redimensionable con puntero/teclado y **Hide / Plots** le permiten ajustar o colapsar la división sin perder curvas. Plots y Flowgraph se turnan en el espacio auxiliar; revelar uno colapsa el otro sin descargar su trabajo.
 - **Inspect ▸ Plot over time**, y **Plot** junto a un valor de campo, agregan el historial de la entidad. La **Data table**, el panel heredado de historiales y el panel **Probe line** también ofrecen atajos **Plot builder…**, preseleccionando su asociación/historial/perfil.
 - Sin una malla, ejecute **Kratos Mesh: Scientific Plot Builder** en la Paleta de comandos. Elija **Add source**, luego un archivo CSV/TSV. La vista previa vacía de malla existente permanece un lanzador de malla; no se requiere para graficar tablas.
 

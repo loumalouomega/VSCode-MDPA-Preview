@@ -3,14 +3,12 @@
 // The real preview runs inside a VS Code webview; this harness loads the exact
 // same bundle (media/webview.js + media/style.css) in a plain page, stubs
 // acquireVsCodeApi, defines the --vscode-* theme variables (Dark Modern), and
-// posts the same messages the extension host would (model / opState /
-// ptCatalog / ptCase). The result renders the true UI — vtk.js scene included —
+// posts the same messages the extension host would (model and opState)
 // without VS Code.
 //
 // Usage (from the repo root):
 //   npm run compile && npm run build:tests
 //   node scripts/screenshots/build-harness.mjs      # → out/screenshot-harness/
-//   node scripts/screenshots/capture.mjs            # → images/problemtype.png
 //
 // HARNESS_MESH=<path> loads any readable mesh instead of the default
 // double_arch.mdpa — needed to exercise UI that depends on field data, which
@@ -53,9 +51,6 @@ const OPEN_FOLDS = `try{localStorage.setItem("viewer.menu.mesh.view",${JSON.stri
 const { parseMdpaFile } = require(path.join(ROOT, "out", "parser", "mdpaParser"));
 const { parseMeshFile } = require(path.join(ROOT, "out", "parser", "meshFileParser"));
 const { setElementRadius } = require(path.join(ROOT, "out", "parser", "setElementRadius"));
-const { BUILTIN_PROBLEMTYPES } = require(path.join(ROOT, "out", "problemtype", "builtins"));
-const { defaultCaseState } = require(path.join(ROOT, "out", "problemtype", "api"));
-const { BUILTIN_PRESETS } = require(path.join(ROOT, "out", "problemtype", "materialCatalog"));
 const { smoothModel } = require(path.join(ROOT, "out", "parser", "smoothMesh"));
 const { reorderModel } = require(path.join(ROOT, "out", "parser", "reorderMesh"));
 const { partitionModel } = require(path.join(ROOT, "out", "parser", "partitionMesh"));
@@ -293,14 +288,14 @@ export { TOOLBAR_ICONS } from "${path.join(ROOT, "src", "toolbarIcons").replace(
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const { SIDEBAR_HTML, MENUBAR_HTML, RIBBON_HTML, STATUSBAR_HTML, COMMANDLINE_HTML, ADVANCED_MENU_HTML, VIEW_MENU_HTML, TOOLBAR_HTML, CUT_PANEL_HTML, LOADING_HTML, FLOWGRAPH_PANE_HTML, PLOT_PANE_HTML, buildCsp, localizeHtml, pickCatalogue } =
+  const { SIDEBAR_HTML, MENUBAR_HTML, RIBBON_HTML, STATUSBAR_HTML, COMMANDLINE_HTML, ADVANCED_MENU_HTML, VIEW_MENU_HTML, TOOLBAR_HTML, CUT_PANEL_HTML, LOADING_HTML, PLOT_PANE_HTML, buildCsp, localizeHtml, pickCatalogue } =
     await loadChrome();
 
   // HARNESS_SCENE=spheres swaps in the particle mesh from issue #63, with a
   // radius authored onto it, so the Spheres panel + glyphs can be captured;
   // HARNESS_SCENE=panefields builds a body carrying two nodal fields for the
   // per-pane field shot. Anything else keeps the default structural scene.
-  const scene = process.env.HARNESS_SCENE ?? "problemtype";
+  const scene = process.env.HARNESS_SCENE ?? "mesh";
   let model;
   // HARNESS_SCENE=op + HARNESS_OP=<name> builds a synthetic before/after (or
   // field-carrying) scene for one of the additional mesh operations — see
@@ -386,39 +381,6 @@ async function main() {
     model = await parseMdpaFile(path.join(ROOT, "example", "MDPA", "double_arch.mdpa"));
   }
 
-  // The material catalog the host would post: the shipped rows plus whatever
-  // HARNESS_MATERIAL_LIBRARY points at (a JSON preset file, or a directory of
-  // them), so the Materials form's picker can be driven and screenshotted with
-  // a user row present.
-  const harnessLibrary = () => {
-    const target = process.env.HARNESS_MATERIAL_LIBRARY;
-    if (!target) return { presets: [], problems: [] };
-    const abs = path.resolve(ROOT, target);
-    const { discoverMaterialLibrary } = require(path.join(ROOT, "out", "problemtype", "materialLibrary"));
-    // discoverMaterialLibrary(roots, dirs) joins them, so a directory is its
-    // own root and a file is one file inside its own folder.
-    return fs.statSync(abs).isDirectory()
-      ? discoverMaterialLibrary([abs], ["."])
-      : discoverMaterialLibrary([path.dirname(abs)], [path.basename(abs)]);
-  };
-  const harnessLibraryFiles = harnessLibrary();
-
-  // A representative structural case: domain + support + loads + material.
-  const structural = BUILTIN_PROBLEMTYPES.find((p) => p.decl.id === "structural");  const state = defaultCaseState(structural.decl);
-  state.assignments = [
-    { conditionId: "parts", smpPath: "Parts_Parts_Auto1", values: {} },
-    {
-      conditionId: "displacement",
-      smpPath: "DISPLACEMENT_Displacement_Auto1",
-      values: { value: [0, 0, 0], constrained: true },
-    },
-    { conditionId: "selfWeight", smpPath: "Parts_Parts_Auto1", values: {} },
-    { conditionId: "surfacePressure", smpPath: "CONTACT_Contact_Auto1", values: { value: 1000 } },
-  ];
-  state.materials = [
-    { smpPath: "Parts_Parts_Auto1", lawId: "linear_elastic_3d", values: {} },
-  ];
-
   const fileName =
     scene === "op" || scene === "badquality"
       ? "example.mdpa"
@@ -449,18 +411,9 @@ async function main() {
       dirty: false,
       unsavedEdits: 0,
     },
-    { type: "engineStatus", state: { meshio: "idle", mmg: "idle", pyodide: "idle" } },
+    { type: "engineStatus", state: { meshio: "idle", mmg: "idle" } },
     { type: "model", model, fileName },
     opState,
-    {
-      type: "ptCatalog",
-      problemtypes: BUILTIN_PROBLEMTYPES.map((p) => ({ decl: p.decl, source: p.source })),
-    },
-    { type: "ptCase", state },
-    // The material catalog the host posts: the shipped rows, and (via
-    // HARNESS_MATERIAL_LIBRARY) any workspace library file, so the Materials
-    // form's picker can be driven and screenshotted.
-    { type: "ptPresets", presets: [...BUILTIN_PRESETS, ...harnessLibraryFiles.presets], problems: harnessLibraryFiles.problems },
   ];
   fs.writeFileSync(
     path.join(OUT_DIR, "harness-data.js"),

@@ -59,34 +59,6 @@ test("view ids are globally unique across every container", () => {
   );
 });
 
-test("Kratos Runs is contributed to both containers, under two ids", () => {
-  const explorer = contributes.views.explorer.map((v: any) => v.id);
-  const sidebar = contributes.views.kratosMdpa.map((v: any) => v.id);
-  assert.ok(explorer.includes("kratos.runs"));
-  assert.ok(sidebar.includes("kratos.runsSidebar"));
-});
-
-test("every run-command menu entry names BOTH run views", () => {
-  // `&&` binds tighter than `||`, so the disjunction must also be parenthesised
-  // or `A || B && C` silently means `A || (B && C)`.
-  for (const [section, entries] of Object.entries(contributes.menus) as [string, any[]][]) {
-    for (const e of entries) {
-      const when: string | undefined = e.when;
-      if (!when || !when.includes("kratos.runs")) continue;
-      assert.ok(
-        when.includes("kratos.runsSidebar"),
-        `${section}/${e.command}: "${when}" forgets the sidebar view`
-      );
-      if (when.includes("&&")) {
-        assert.ok(
-          when.includes("(view == kratos.runs || view == kratos.runsSidebar)"),
-          `${section}/${e.command}: the || must be parenthesised`
-        );
-      }
-    }
-  }
-});
-
 test("every command the welcome view links to is declared", () => {
   const declared = new Set(contributes.commands.map((c: any) => c.command));
   const welcome = contributes.viewsWelcome.find((w: any) => w.view === "kratos.start");

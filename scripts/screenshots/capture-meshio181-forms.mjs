@@ -41,7 +41,7 @@ await page.waitForTimeout(3500);
 const staged = await page.evaluate(() => {
   const click = (el) => el?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   // Collapse everything above so the forms have the room.
-  for (const s of ["problemtype", "view-layers", "edit", "variables"]) click(document.querySelector(`.sb-section[data-section="${s}"] .sb-section-header .panel-chevron`));
+  for (const s of ["view-layers", "edit", "variables"]) click(document.querySelector(`.sb-section[data-section="${s}"] .sb-section-header .panel-chevron`));
   const host = document.getElementById("untangle-form")?.closest(".sb-subsection");
   if (host?.classList.contains("collapsed")) click(host.querySelector(".sb-subsection-header"));
   const set = (id, v) => { const el = document.getElementById(id); if (!el) throw new Error(`no #${id}`); if (el.type === "checkbox") el.checked = v; else el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };

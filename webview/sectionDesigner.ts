@@ -1,4 +1,4 @@
-import { readDxf, writeDxf } from "../src/problemtype/sections/dxf";
+import { readDxf, writeDxf } from "../src/sections/dxf";
 import {
   catalogue,
   profile,
@@ -12,8 +12,8 @@ import {
   validate,
   type Point,
   type Section,
-} from "../src/problemtype/sections/profile";
-import type { Analysis } from "../src/problemtype/sections/analysis";
+} from "../src/sections/profile";
+import type { Analysis } from "../src/sections/analysis";
 import { drawFrame, type Pick } from "./beamFrame";
 import {
   frameSamples,
@@ -24,7 +24,7 @@ import {
   stations,
   stress,
   type Member,
-} from "../src/problemtype/sections/results";
+} from "../src/sections/results";
 import workerSource from "./sectionWorker.worker-source";
 import { colour, sweep } from "./sectionView";
 import { nominal } from "./nominal";

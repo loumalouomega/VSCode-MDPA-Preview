@@ -201,13 +201,9 @@ async function stageAndShoot(page, spec, errors) {
   await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
   await page.waitForTimeout(3500);
 
-  // Sidebar: collapse Problemtype (irrelevant here), open the operation's
   // subcategory and its own form, so the shot pairs the result with the
   // controls that produced it.
   await page.evaluate((s) => {
-    document
-      .querySelector('.sb-section[data-section="problemtype"] .sb-section-header .panel-chevron')
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     document
       .querySelector(`.sb-subsection[data-subsection="${s.sub}"] .sb-subsection-header`)
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

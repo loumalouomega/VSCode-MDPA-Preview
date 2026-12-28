@@ -47,7 +47,7 @@ test("extension stages require the provider host, workers, media and wasm artifa
   }
   const withoutWebview = s.REQUIRED_EXTENSION_ARTIFACTS.filter((p) => p !== "media/webview.js");
   assert.deepEqual(s.missingArtifacts(withoutWebview, s.REQUIRED_EXTENSION_ARTIFACTS), ["media/webview.js"]);
-  assert.deepEqual(s.unexpectedRequires('require("vscode"); require("pyodide");', s.ALLOWED_EXTENSION_BARE_REQUIRES), []);
+  assert.deepEqual(s.unexpectedRequires('require("vscode");', s.ALLOWED_EXTENSION_BARE_REQUIRES), []);
   assert.deepEqual(s.unexpectedRequires('require("vscode"); require("express");', s.ALLOWED_EXTENSION_BARE_REQUIRES), ["express"]);
 });
 
@@ -61,16 +61,16 @@ test("bare requires ignore builtins and relative paths and report the package", 
   const s = await load();
   const text = [
     'const a = require("node:fs"); const b = require("path"); const c = require("./local");',
-    'const d = require("pyodide"); const e = require("@scope/pkg/deep/file"); const f = require("lodash/fp");',
+    'const d = require("yaml"); const e = require("@scope/pkg/deep/file"); const f = require("lodash/fp");',
     "const g = require('fs/promises'); const h = require(\"../up\");",
   ].join("\n");
-  assert.deepEqual(s.bareRequires(text), ["@scope/pkg", "lodash", "pyodide"]);
+  assert.deepEqual(s.bareRequires(text), ["@scope/pkg", "lodash", "yaml"]);
 });
 
 test("only unlisted packages are unexpected", async () => {
   const s = await load();
-  assert.deepEqual(s.unexpectedRequires('require("pyodide"); require("ajv/dist/runtime/equal");'), []);
-  assert.deepEqual(s.unexpectedRequires('require("pyodide"); require("express");'), ["express"]);
+  assert.deepEqual(s.unexpectedRequires('require("ajv/dist/runtime/equal");'), []);
+  assert.deepEqual(s.unexpectedRequires('require("express");'), ["express"]);
 });
 
 test("paths under the repo root are found, siblings with the same prefix are not", async () => {

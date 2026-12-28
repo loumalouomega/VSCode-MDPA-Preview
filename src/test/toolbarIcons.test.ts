@@ -20,7 +20,7 @@ const EXPECTED_IDS: ToolbarIconId[] = [
   "fieldCalc", "fieldContour", "fieldDeformed", "fieldHessian", "fieldIso", "fieldQuiver",
   "fieldThreshold",
   "fileMenu", "find",
-  "generateCase", "grid", "info", "inspect", "levelset", "lighting",
+  "grid", "info", "inspect", "levelset", "lighting",
   // the loading overlay's brand mark (src/webviewChrome.ts's LOADING_HTML) —
   // the extension's own logo as a monochrome wireframe, so it inherits the
   // theme foreground instead of shipping images/icon.png, which the webview
@@ -28,17 +28,9 @@ const EXPECTED_IDS: ToolbarIconId[] = [
   "loading",
   "material", "measure", "merge",
   "mergeMesh", "meshSize",
-  "nodeIds", "normals", "opacity", "open", "ortho", "orphan", "pan", "partition", "play", "problemtype", "ptFlowgraph",
-  "ptFluid", "ptPotentialFlow", "ptShallowWater", "ptStructural", "ptThermal",
-  // the Problemtype sidebar's group/concept glyphs and the logos of the
-  // GiDInterface-derived problemtypes (hand-authored on a 24-unit grid)
-  "ptBuoyancy", "ptCompressible", "ptConjugateHeat", "ptConstraint", "ptCoupling", "ptDem",
-  "ptEmbedded", "ptFreeSurface", "ptFsi", "ptGravity", "ptInitial", "ptLoad", "ptMpm",
-  "ptParallel", "ptParts", "ptSolver", "ptTime",
-  // the Structural Optimization and ROM problemtypes and their Setup collections
-  "ptControl", "ptOptimization", "ptResponse", "ptRom",
+  "nodeIds", "normals", "opacity", "open", "ortho", "orphan", "pan", "partition", "play",
   "quadratic",
-  "quality", "redo", "refine", "reload", "remesh", "renumber", "reorder", "reset", "results", "rotate", "runCase",
+  "quality", "redo", "refine", "reload", "remesh", "renumber", "reorder", "reset", "results", "rotate",
   "save", "saveAs", "scale", "screenshot", "sdf", "simplexify", "smooth",
   "spheres", "stop", "transferField", "translate", "tree", "undo",
   // the View ▾ toolbar dropdown's trigger glyph, copied verbatim from the

@@ -8,7 +8,6 @@ The **Plots** pane is a read-only analysis workspace **inside the mesh editor**,
 
 ## Open the workspace
 
-- With a mesh preview open, choose the toolbar's **Plots** button or **Advanced ▸ Plot builder…**. Plots opens to the right **within that preview**, not as another editor tab. **Dock below / Dock beside**, a pointer/keyboard-resizable separator and **Hide / Plots** let you adjust or collapse the split without losing curves. Plots and Flowgraph take turns in the auxiliary space; revealing one collapses the other without unloading its work.
 - **Inspect ▸ Plot over time**, and **Plot** beside a field value, add the entity's history. The **Data table**, legacy history panel and **Probe line** panel also offer **Plot builder…** shortcuts, preselecting their association/history/profile.
 - Without a mesh, run **Kratos Mesh: Scientific Plot Builder** in the Command Palette. Choose **Add source**, then a CSV/TSV file. The existing empty-mesh preview remains a mesh launcher; it is not required for table plotting.
 

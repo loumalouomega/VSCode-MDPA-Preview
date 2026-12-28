@@ -12,7 +12,7 @@
  * File ownership stays explicit: the session records the bound path for recent
  * meshes, problem cases and the document chip, and the hot-exit, dirty-marker
  * and save hooks live on the session rather than being duplicated per
- * provider. The shared `RunManager` is injected, never owned. `WebviewPanel`
+ * provider. `WebviewPanel`
  * tabs have no VS Code dirty dot, so edits show in the document chip and in a
  * `•` title suffix that clears on save/revert, mimicking the custom-editor
  * latch; window reloads revive the panel through the registered serializer,
@@ -36,8 +36,6 @@ import {
   resolveOpenPath,
 } from "./meshExport";
 import { loadProblem, registerPendingOps, takePendingOps } from "./problemArchive";
-import { FlowgraphController } from "./flowgraphController";
-import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { parseMdpaFile } from "./parser/mdpaParser";
 import { runLodInWorker } from "./analysisWorkerClient";
@@ -86,7 +84,6 @@ import { replayWithProgress, saveOps, loadOps } from "./opHistory";
 import { saveScreenshot } from "./mediaExport";
 import { RecordingController } from "./recordingController";
 import { createPlotController } from "./plotController";
-import { saveMonitorFromViewer } from "./monitorSave";
 import { MmgRunOptions } from "./parser/operations";
 import {
   dirtyPanelTitle,
@@ -104,8 +101,6 @@ interface PersistedEmptySession {
 }
 
 export interface EmptyPreviewDeps {
-  flowgraph: FlowgraphController;
-  runs: RunManager;
   recents: RecentMeshStore;
 }
 
@@ -219,8 +214,6 @@ function attachEmptyPanel(
 
   const session = new PreviewSession({
     context,
-    flowgraph: deps.flowgraph,
-    runs: deps.runs,
     recents: deps.recents,
     panel,
     onDirty: () => {
@@ -422,7 +415,7 @@ function attachEmptyPanel(
         midNodes: [],
       });
       panel.webview.postMessage({ type: "opState", ...session.history.state() });
-      session.ensurePt();
+
     } catch (err) {
       if (err instanceof Error && err.message === "cancelled") return;
       if (!session.disposed) {
@@ -464,7 +457,7 @@ function attachEmptyPanel(
         midNodes: [],
       });
       panel.webview.postMessage({ type: "opState", ...session.history.state() });
-      session.ensurePt();
+
     } catch (err) {
       if (!session.disposed) {
         panel.webview.postMessage({
@@ -501,7 +494,7 @@ function attachEmptyPanel(
             fileName: session.fileName ?? path.basename(fsPath),
             summary,
           });
-          session.ensurePt();
+
           const pending = takePendingOps(fsPath);
           if (pending && pending.length > 0) {
             registerPendingOps(fsPath, pending);
@@ -563,7 +556,7 @@ function attachEmptyPanel(
           });
           panel.webview.postMessage({ type: "opState", ...session.history.state() });
         }
-        session.ensurePt();
+
         await applyPendingRecipe();
         return;
       }
@@ -638,7 +631,7 @@ function attachEmptyPanel(
         midNodes: [],
       });
       panel.webview.postMessage({ type: "opState", ...session.history.state() });
-      session.ensurePt();
+
       await applyPendingRecipe();
     } catch (err) {
       previewRun?.cancel();
@@ -954,39 +947,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       void panel.webview.postMessage({ type: "plotReveal", preset: msg.preset });
     } else if (plots?.receive(msg)) {
       // Read-only plot requests belong to this panel.
-    } else if (msg?.type === "ptState") {
-      session.ptController?.onState(msg.state as Parameters<NonNullable<PreviewSession["ptController"]>["onState"]>[0]);
-    } else if (msg?.type === "ptPreflightRequest") {
-      session.ptController?.requestPreflight();
-    } else if (msg?.type === "ptGenerate" || msg?.type === "ptRun" || msg?.type === "ptOpenResults") {
-      session.ptController?.dispatch(msg.type === "ptGenerate" ? "generate" : msg.type === "ptRun" ? "run" : "openResults");
-    } else if (msg?.type === "ptStop") {
-      session.ptController?.dispatch("stop");
-    } else if (msg?.type === "ptPresetSave") {
-      await session.ptController?.savePreset(msg as { lawId: string; name: string; values: Record<string, number> });
-    } else if (msg?.type === "ptPresetImport") {
-      await session.ptController?.importPresets();
-    } else if (msg?.type === "ptRestartPick") {
-      await session.ptController?.pickRestartRun();
-    } else if (msg?.type === "ptTableImport") {
-      await session.ptController?.importTableCsv(String(msg.key ?? ""));
-    } else if (msg?.type === "ptPresetExport") {
-      await session.ptController?.exportPreset(String(msg.preset ?? ""));
-    } else if (msg?.type === "ptPreviewTables") {
-      session.ptController?.previewMaterialTables();
-    } else if (msg?.type === "flowgraphStart") {
-      await session.startFlowgraph();
-    } else if (msg?.type === "flowgraphStop") {
-      session.stopFlowgraph();
-    } else if (msg?.type === "flowgraphExport") {
-      await session.ptController?.applyExternalProjectParameters(String(msg.json ?? ""), {
-        mainKratos: typeof msg.mainKratos === "string" ? msg.mainKratos : undefined,
-        materials: Array.isArray(msg.materials) ? msg.materials : undefined,
-      });
-    } else if (msg?.type === "flowgraphPreflight") {
-      session.ptController?.applyFlowgraphPreflight(msg.report as Parameters<NonNullable<typeof session.ptController>["applyFlowgraphPreflight"]>[0]);
-    } else if (msg?.type === "flowgraphNotice") {
-      session.ptController?.showFlowgraphNotice(String(msg.message ?? ""));
     } else if (msg?.type === "pickMeshFile") {
       const target = typeof msg.target === "string" ? msg.target : "mergeMesh";
       const spec = MESH_PICK_TARGETS[target] ?? MESH_PICK_TARGETS.mergeMesh;
@@ -1015,8 +975,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         analyses.cancel(typeof msg.kind === "string" ? msg.kind : undefined);
     } else if (msg?.type === "streamlineCancel") {
       streamlines.cancel();
-    } else if (msg?.type === "saveMonitor") {
-      if (session.fsPath) void saveMonitorFromViewer(session.fsPath, msg as Record<string, unknown>);
     } else if (msg?.type === "fieldSeries") {
       await runFieldSeries(msg as Record<string, unknown>);
     } else if (msg?.type === "fieldSeriesCancel") {
@@ -1041,10 +999,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       seriesScans.cancelModes();
     } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
       // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
-    } else if (session.handleGeneratorMessage(msg as Record<string, unknown>)) {
-      // Virtual wind tunnel wizard (windTunnelHost.ts)
-    } else if (session.handleOptimizationMessage(msg as Record<string, unknown>)) {
-      // handled by the session (Optimization progress panel)
     } else if (session.handleCompareMessage(msg as Record<string, unknown>)) {
       // In-preview comparison: the peer file is picked and parsed here
       // (pure core in parser/comparePeer.ts); the model lives in the webview.

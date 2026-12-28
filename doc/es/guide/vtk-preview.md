@@ -45,7 +45,6 @@ Kratos escribe un archivo VTK por model-part por paso temporal (p. ej. `Main_0_2
 
 La barra lateral muestra el mismo [árbol de capas](./viewer-outline) que la vista previa MDPA. El archivo raíz del model-part suministra la malla completa; cada archivo de submodelpart (p. ej. `FixedEdgeNodes`, `MovingNodes`) aparece como una capa superpuesta oculta por defecto que puede alternar independientemente. Los submodelparts de solo nodos se renderizan como vértices puntuales.
 
-La sección **Problemtype** está disponible también aquí, así que un caso puede construirse directamente desde cualquier formato previsualizado — véase [Running Kratos Simulations](/guide/simulation) (en inglés). Generar convierte primero la malla a una malla de caso `<name>_case.mdpa`, ya que el solver lee `.mdpa`.
 
 ## Limitaciones conocidas
 

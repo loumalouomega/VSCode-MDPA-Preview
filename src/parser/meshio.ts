@@ -31,8 +31,7 @@ import type {
  *     and _scriptName), which an esbuild ESM->CJS rewrite turns into
  *     `undefined`.  So the package stays `external`, is copied verbatim into
  *     dist/meshio/, and is pulled in through a real dynamic import that
- *     survives esbuild's and tsc's CJS downlevelling — the same "ship it
- *     verbatim and load it at runtime" shape as pyodide.
+ *     survives esbuild's and tsc's CJS downlevelling.
  *
  *  2. `{ wasmBinary }` does NOT work here (Emscripten pruned it from this
  *     build's INCOMING_MODULE_JS_API — it is silently ignored, so the mmg

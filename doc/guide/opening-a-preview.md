@@ -18,7 +18,6 @@ The **Kratos** icon in the activity bar opens a panel that works from a cold win
 - **Load Problem…** — extract a `.kratosproblem.zip` and open its mesh, edits and case setup (see **Load problem…** below).
 - **Recent Meshes** — the last ten meshes you opened, newest first. Click a row to reopen it; the inline **✕** forgets one and the title-bar button clears the list. Meshes that have since been moved or deleted drop off by themselves.
 
-**Kratos Runs** — the list of tracked solver runs — appears here too while any run exists, alongside its usual home in the Explorer, so a solve can be watched without leaving the panel. See [Running a Case](./running-a-case).
 
 ## A tour of the window
 
@@ -34,7 +33,6 @@ A scrollable panel of collapsible sections. The top level holds only what **edit
 - **Edit** — the undoable operation history, the transform forms and the recipe save/load (see [Mesh Editing & History](./mesh-editing)).
 - **Variables** — the named registry over every field on the mesh, and where a new one is defined (see [Variables](./mesh-editing#variables)).
 - **Mesh Modification** — the additional operations, in six subcategories: Element order & topology, Remeshing (MMG), Smoothing & renumbering, Selection & combination, Fields, and Sphere elements (see [Mesh Editing & History](./mesh-editing) and [MMG Remesh & Level-set](./mmg-remeshing)).
-- **Problemtype** — build and run a Kratos case against the previewed mesh (see [Simulation](./simulation)); hidden unless a problemtype is loaded.
 - **Advanced** — collapsed by default, holding the read-only and diagnostic sections: the analysis tools, then **Information** — the stats panel with node / element / condition / geometry counts, `SubModelParts` count, detected **2D / 3D** dimensionality, the mesh **bounding box**, and any element type names that could not be mapped to a drawable cell.
 
 Drag the divider between the sidebar and the 3D view to **resize** the sidebar (clamped between 160 and 640 px); the viewport re-fits automatically.
@@ -101,7 +99,6 @@ The **File** dropdown (top-left of the viewport) mirrors the `kratos.mesh.*` pal
 - **Save** — re-serialize the (possibly edited) mesh back to its **source format** and overwrite the file (with a one-time overwrite warning).
 - **Save As…** — write to a new file in the source format.
 - **Export as ▸** — write the mesh to a different format. The ~30 targets are folded into **collapsible categories** so the list stays scannable: **Structural CAE**, **Code_Aster** (`.mail`) / **FEBio**, **Kratos** (`.mdpa`), **VTK** (`.vtk`, `.vtu`, `.vtp`, `.vts`, `.vtr`, `.vti`, `.vtm`, `.xdmf`, `.xmf`, `.pvd`, `.pvtu`), **Surface** (`.stl`, `.obj`, `.ply`, `.off`, `.wkt`), **Solvers** (`.msh`, `.mesh`, `.inp`, `.bdf`, `.unv`, `.vol`, `.su2`, `.dat`, and more via meshio++), **HDF5 / netCDF** (`.cgns`, `.h5m`, `.h5`, `.xda`…), **Fields** (`.dex`, and more) and **Figures** (`.svg`, TikZ). Click a category to expand it in place.
-- **Problem (zip) ▸ Save problem…** — bundle the whole setup into one portable zip: the original mesh file, the applied edit operations as a recipe, the problemtype case state (`<name>.kratoscase.json`) and the generated case files (`ProjectParameters.json`, the materials JSON, `MainKratos.py`, `<name>_case.mdpa`) — whichever exist.
 - **Problem (zip) ▸ Load problem…** — extract such an archive into a folder of your choice; the mesh opens in the preview, the bundled edits are replayed automatically and the case setup is restored.
 
 Everything you do in the **Edit** / **Mesh Modification** sections is what Save and Export write — the edited mesh, not the original file text.

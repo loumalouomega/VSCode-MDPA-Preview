@@ -166,8 +166,6 @@ try {
 
   await step("bundles name no package outside the documented allow-list", async () => {
     const bad = {};
-    // The server and the workers it spawns. extension.js (vscode) and the Flowgraph
-    // server (express's optional deps) are other products of the same dist/.
     const reachable = (x) => x === "dist/mcpServer.js" || /^dist\/(mmg|oracleOp|derived|meshioRead|meshioWrite)Worker\.js$/.test(x);
     for (const f of full.files.filter(reachable)) {
       const un = unexpectedRequires(readFileSync(join(full.root, f), "utf8"));

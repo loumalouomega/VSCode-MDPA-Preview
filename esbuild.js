@@ -78,42 +78,10 @@ const copyMdpaCorePlugin = {
   },
 };
 
-// Python problemtypes: the pyodide runtime files are copied verbatim into
-// dist/pyodide/ (the loader locates its .wasm/.zip siblings relative to its
-// own file, so it must never be bundled — see the `external` entry), and the
-// python authoring module ships as dist/problemtypes/kratos_problemtype.py.
-const PYODIDE_FILES = [
-  "pyodide.js",
-  "pyodide.mjs",
-  "pyodide.asm.mjs",
-  "pyodide.asm.wasm",
-  "python_stdlib.zip",
-  "pyodide-lock.json",
-];
-const copyPyodidePlugin = {
-  name: "copy-pyodide",
-  setup(build) {
-    build.onEnd(() => {
-      const src = path.join(__dirname, "node_modules", "pyodide");
-      const out = path.join(__dirname, "dist", "pyodide");
-      fs.mkdirSync(out, { recursive: true });
-      for (const file of PYODIDE_FILES) {
-        fs.copyFileSync(path.join(src, file), path.join(out, file));
-      }
-      const ptOut = path.join(__dirname, "dist", "problemtypes");
-      fs.mkdirSync(ptOut, { recursive: true });
-      fs.copyFileSync(
-        path.join(__dirname, "assets", "kratos_problemtype.py"),
-        path.join(ptOut, "kratos_problemtype.py")
-      );
-    });
-  },
-};
-
 // Extended mesh formats: @meshioplusplus/wasm is ESM-only and its Emscripten
 // glue reads import.meta.url, which an esbuild ESM->CJS rewrite would turn
 // into undefined — so it is never bundled (see the `external` entry) and ships
-// verbatim instead, like pyodide. src/parser/meshio.ts pulls it in through a
+// verbatim instead. src/parser/meshio.ts pulls it in through a
 // runtime dynamic import and hands it a locateFile pointing at the .wasm here.
 // The src/ <- dist/ layout MUST be preserved: src/index.mjs imports
 // '../dist/meshioplusplus_wasm.mjs'.
@@ -169,39 +137,6 @@ const copyMeshioPlugin = {
   },
 };
 
-// Flowgraph (the embedded node editor) ships as a static asset tree that its
-// Express server serves. dist/flowgraphServer.js (a third extension entry, see
-// below) serves these on an ephemeral port; here we copy the pristine public/
-// + views/ from the installed package into dist/flowgraph/, plus our own
-// cross-origin bridge client. The package's own app.js/config are not shipped.
-const copyFlowgraphPlugin = {
-  name: "copy-flowgraph",
-  setup(build) {
-    build.onEnd(() => {
-      const src = path.join(
-        __dirname,
-        "node_modules",
-        "@kratos-flowgraph",
-        "flowgraph"
-      );
-      const out = path.join(__dirname, "dist", "flowgraph");
-      fs.mkdirSync(out, { recursive: true });
-      for (const dir of ["public", "views"]) {
-        fs.cpSync(path.join(src, dir), path.join(out, dir), {
-          recursive: true,
-        });
-      }
-      // Flowgraph is AGPL-3.0 — ship its licence next to the served assets.
-      fs.copyFileSync(path.join(src, "LICENSE"), path.join(out, "LICENSE"));
-      // Our bridge client, injected into the served page by flowgraphServer.ts.
-      fs.copyFileSync(
-        path.join(__dirname, "flowgraph-bridge", "vscode-bridge.js"),
-        path.join(out, "vscode-bridge.js")
-      );
-    });
-  },
-};
-
 /** @type {import('esbuild').BuildOptions} */
 const extensionConfig = {
   // mmgWorker.js is the worker-thread entry the extension spawns per MMG run
@@ -242,20 +177,17 @@ const extensionConfig = {
     // One per extra thread of a series scan (src/seriesStepPool.ts).
     "src/seriesStepWorker.ts",
     "src/mcpServer.ts",
-    "src/flowgraphServer.ts",
   ],
   bundle: true,
   format: "cjs",
   platform: "node",
   target: "node18",
   outdir: "dist",
-  // pyodide stays external: in dev it resolves from node_modules; in the
-  // packaged extension pyRuntime.ts falls back to dist/pyodide/pyodide.js.
   // @meshioplusplus/wasm likewise (see copyMeshioPlugin): ESM-only, and its
   // glue's import.meta.url does not survive a CJS bundle. The "/*" entry
   // matters — meshio.ts's require.resolve("@meshioplusplus/wasm/package.json")
   // is a literal esbuild would otherwise try to resolve at build time.
-  external: ["vscode", "pyodide", "@meshioplusplus/wasm", "@meshioplusplus/wasm/*"],
+  external: ["vscode", "@meshioplusplus/wasm", "@meshioplusplus/wasm/*"],
   sourcemap: !production,
   minify: production,
   logLevel: "info",
@@ -271,7 +203,7 @@ const extensionConfig = {
       "mmg.cjs"
     ),
   },
-  plugins: [copyWasmPlugin, copyMdpaCorePlugin, copyPyodidePlugin, copyFlowgraphPlugin, copyMeshioPlugin],
+  plugins: [copyWasmPlugin, copyMdpaCorePlugin, copyMeshioPlugin],
 };
 
 // The VTK-wasm renderer runtime (roadmap item 12): the patched glue, the wasm
@@ -408,15 +340,9 @@ async function main() {
     "node_modules/plotly.js-strict-dist-min/plotly-strict.min.js",
     "node_modules/plotly.js-strict-dist-min/LICENSE",
     "node_modules/@loumalouomega/mmg-wasm/dist/mmg-core.wasm",
-    "node_modules/pyodide/pyodide.js",
     "node_modules/@meshioplusplus/wasm/src/index.mjs",
     "node_modules/@meshioplusplus/wasm/dist/meshioplusplus_wasm_full.wasm",
     "node_modules/@meshioplusplus/wasm/THIRD_PARTY_NOTICES.md",
-    "node_modules/@kratos-flowgraph/flowgraph/public",
-    "node_modules/@kratos-flowgraph/flowgraph/views",
-    "node_modules/@kratos-flowgraph/flowgraph/LICENSE",
-    "flowgraph-bridge/vscode-bridge.js",
-    "assets/kratos_problemtype.py",
     "webview/plots/plots.css",
   ];
   const missing = need.filter((f) => !fs.existsSync(path.join(__dirname, f)));

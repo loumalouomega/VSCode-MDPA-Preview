@@ -1,4 +1,4 @@
-import { extrema, transverseAxes, type FrameSample, type Member, type Vec } from "../src/problemtype/sections/results";
+import { extrema, transverseAxes, type FrameSample, type Member, type Vec } from "../src/sections/results";
 import { colour } from "./sectionView";
 
 const fmt = (x: number) => Number(x.toPrecision(4)).toString();

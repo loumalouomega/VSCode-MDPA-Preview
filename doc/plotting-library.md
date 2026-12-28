@@ -63,7 +63,6 @@ CHROMIUM_PATH=/home/vicente/.cache/ms-playwright/chromium-1243/chrome-linux64/ch
 node scripts/screenshots/check-plots-vsix.mjs
 ```
 
-The same environment runs `check-fem-plots-vsix.mjs` and `check-plot-runs-vsix.mjs` (and the later `check-plot-matrix-vsix.mjs`). `check-plots-vsix.mjs` writes `large.csv` (1,000,000 rows x 8 numeric columns) and a fresh `cache-<timestamp>.mdpa` per invocation, so a previous cache entry cannot satisfy the first extraction. `check-fem-plots-vsix.mjs` uses three one-tetra MDPA steps with `TEMPERATURE` nodal values `step+1..step+4`, an `ENERGY` elemental value `6*(step+1)`, and `Wall`/`Inlet` SubModelParts. `check-plot-runs-vsix.mjs` dispatches a real child Node process through the packaged MCP `case_run`, then writes **synthetic** version-1 `.kkss-execution.json` receipts for VTK, MDPA, a PVD→PVTU→VTU chain and a two-region OpenFOAM case; it is not a Kratos solve and makes no solver-output claim.
 
 Observed results on that tree (all three checks exit 0 with no page error and no CSP violation). The same 2026-10-21 tree passed the whole Node suite: **2,965 tests across 262 files, 0 failures** (run in batches, because an environment restart interrupted a single serial run). These measurements predate the merge onto 5.23.0 and were not re-run for the merged tree.
 
@@ -99,7 +98,6 @@ This is packaged-behaviour evidence only: it does not replace the real desktop V
 
 ## Directory-result receipt contract
 
-`src/problemtype/runResultInventory.ts` exports `freezeExecutionResult(source, signal)` for an owning receipt writer or explicit importer. It reads the complete source closure twice and refuses changes/missing files, returning the entrypoint as `role: "result"` with its byte `revision` and directory `inventoryRevision`, plus `role: "result-companion"` revisions for dependencies. Store those artifacts in the existing `.kkss-execution.json` while freezing the owning execution's terminal receipt. MCP receipt collection uses the same helper for explicitly recorded directory result entrypoints; this adds no solver output-process adapter, automatic folder adoption, run manager or retrospective legacy ownership resolution. Terminal status polling preserves the frozen artifacts.
 
 The version-1 `inventoryRevision` is SHA-256 over the UTF-8 JSON serialization of `[1, meshExtension, entrypointBasename, timelineKind, framePairs, fileTuples, directoryPaths]`. `timelineKind` is `single`, `files` or `inFile` from shared discovery; `framePairs` are its ordered `[label, frameIndex]` pairs. `fileTuples` contain `[relativePath, byteLength, sha256Revision]` for every dependency and the selected entrypoint, relative to its parent directory with `/` separators, sorted by their JSON serialization using lexical code-unit ordering. `directoryPaths` are relative `/` paths sorted lexically, including empty selected directories. Absolute paths, timestamps and realpaths do not enter this portable closure. The recipe binding still pins its exact source/realpath identity, so relocating a saved run requires explicit rebinding even when the frozen closure remains valid. The packaged harness's independent fixture writer implements this contract without importing checkout runtime code.
 
@@ -127,7 +125,6 @@ The `resample` recipe transform (`src/parser/plot/numerics.ts`, validated in `re
 
 ## Legacy evidence import format
 
-`src/problemtype/runReceipt.ts` defines `LEGACY_EVIDENCE_FILE = ".kkss-legacy-evidence.json"` and `parseLegacyEvidence`; `src/parser/plot/runs.ts` accepts it wherever an execution-receipt `recordPath` is resolved (`plot_run_resolve`, `plot_run_bind`, `plot_runs` explicit path). A version-1 document is:
 
 ```json
 {

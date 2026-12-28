@@ -30,7 +30,6 @@ To add a new toolbar icon: create `tikz-ui/<newId>.tex`, run `make ts` (the scri
 
 ## Contact sheet & raster validation
 
-`npm run icons:sheet` (`node icons/icon-sheet.mjs`) checks every `TOOLBAR_ICONS` and `UI_GLYPHS` reference in `src/webviewChrome.ts` and `src/problemtype/builtins/`, compares `tikz-ui/*.tex` against `svg-ui/*.svg` when TeX is installed, and rasterises every icon at 14, 16, and 24 px on dark and light backgrounds into [`icon-sheet.png`](./icon-sheet.png), failing on blank or sub-threshold icons and warning on outer-ring touches.
 
 ## Icons
 

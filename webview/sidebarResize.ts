@@ -10,7 +10,7 @@
 /** Minimum usable width — below this the Edit forms' field rows wrap badly. */
 export const SIDEBAR_MIN_PX = 176;
 /**
- * CAD-Preview stops at 420, but mesh's Remesh / Level-set / Problemtype forms
+ * CAD-Preview stops at 420, but mesh's Remesh / Level-set / mesh forms
  * carry up to five fields per row, so a user who wants them on one line needs
  * the older, wider ceiling.
  */

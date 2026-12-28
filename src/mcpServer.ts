@@ -1,7 +1,7 @@
 /**
  * The standalone stdio MCP server entry (own esbuild entry → dist/mcpServer.js;
  * runnable with plain `node`, no VS Code). Exposes the extension's pure
- * mesh/problemtype capabilities as MCP tools — see src/mcp/tools.ts (handlers)
+ * mesh/mesh capabilities as MCP tools — see src/mcp/tools.ts (handlers)
  * and src/mcp/register.ts (schemas). Register with an MCP client, e.g.:
  *
  *   claude mcp add kratos-mdpa -- node <repo>/dist/mcpServer.js

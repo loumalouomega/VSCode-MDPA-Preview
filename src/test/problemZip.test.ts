@@ -7,7 +7,6 @@ import {
   parseProblemZip,
   detectMeshEntry,
   isSafeEntryName,
-  materialsFileNamesFrom,
 } from "../parser/problemZip";
 import { createZip } from "../parser/zip";
 
@@ -18,16 +17,14 @@ test("problem zip round-trips manifest and files", () => {
     {
       mesh: "beam.mdpa",
       ops: "beam.ops.json",
-      case: "beam.kratoscase.json",
-      generated: ["ProjectParameters.json", "StructuralMaterials.json", "MainKratos.py"],
+      generated: ["beam.kratosexport.json", "beam.meta.json", "notes.txt"],
     },
     [
       { name: "beam.mdpa", data: enc("Begin Nodes\nEnd Nodes\n") },
       { name: "beam.ops.json", data: enc('{"version":1,"operations":[]}') },
-      { name: "beam.kratoscase.json", data: enc("{}") },
-      { name: "ProjectParameters.json", data: enc("{}") },
-      { name: "StructuralMaterials.json", data: enc("{}") },
-      { name: "MainKratos.py", data: enc("print()") },
+      { name: "beam.kratosexport.json", data: enc("{}") },
+      { name: "beam.meta.json", data: enc("{}") },
+      { name: "notes.txt", data: enc("mesh notes") },
     ]
   );
   const parsed = parseProblemZip(zip);
@@ -35,13 +32,12 @@ test("problem zip round-trips manifest and files", () => {
   assert.equal(parsed.manifest?.mesh, "beam.mdpa");
   assert.equal(parsed.mesh, "beam.mdpa");
   assert.equal(parsed.ops, "beam.ops.json");
-  assert.equal(parsed.manifest?.case, "beam.kratoscase.json");
   assert.deepEqual(parsed.manifest?.generated, [
-    "ProjectParameters.json",
-    "StructuralMaterials.json",
-    "MainKratos.py",
+    "beam.kratosexport.json",
+    "beam.meta.json",
+    "notes.txt",
   ]);
-  assert.equal(parsed.entries.length, 7); // manifest + 6 files
+  assert.equal(parsed.entries.length, 6); // manifest + 5 files
   assert.ok(parsed.entries.some((e) => e.name === PROBLEM_MANIFEST_NAME));
 });
 
@@ -102,22 +98,4 @@ test("isSafeEntryName rejects zip-slip attempts", () => {
   assert.ok(!isSafeEntryName("./a"));
   assert.ok(!isSafeEntryName(""));
   assert.ok(!isSafeEntryName("a//b"));
-});
-
-test("materialsFileNamesFrom deep-searches ProjectParameters.json", () => {
-  const pp = JSON.stringify({
-    solver_settings: {
-      material_import_settings: { materials_filename: "StructuralMaterials.json" },
-      sub_solver: {
-        material_import_settings: { materials_filename: "FluidMaterials.json" },
-      },
-    },
-    processes: { list: [{ Parameters: { materials_filename: "StructuralMaterials.json" } }] },
-  });
-  assert.deepEqual(materialsFileNamesFrom(pp), [
-    "StructuralMaterials.json",
-    "FluidMaterials.json",
-  ]);
-  assert.deepEqual(materialsFileNamesFrom("not json"), []);
-  assert.deepEqual(materialsFileNamesFrom("{}"), []);
 });

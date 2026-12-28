@@ -26,7 +26,7 @@ import {
 } from "./parser/userLayers";
 import { MeasuresCache, validateMeasuresCache } from "./parser/partMeasures";
 import { ViewState, validateViewState } from "./parser/viewState";
-import { viewFilePath } from "./problemtype/caseFile";
+import { viewFilePath } from "./results/sidecars";
 
 /**
  * Loads the sidecar for `meshFsPath`; missing/unreadable → empty + warning.

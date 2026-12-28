@@ -5,7 +5,7 @@
  * A field either KNOWS its dimensions (`FieldData.dimensions` is set — today only an OpenFOAM
  * field file states them, as its seven-exponent `dimensions [..]` vector) or it does not
  * (absent). Absent means UNKNOWN, never "dimensionless": a Kratos `PRESSURE` is in Pa by the
- * problemtype's own convention but nothing in the file says so, and a field named `p` is not
+ * mesh's own convention but nothing in the file says so, and a field named `p` is not
  * evidence of pressure. Nothing here infers a dimension from a name.
  */
 import type { FieldData, FieldDimensions } from "./types";

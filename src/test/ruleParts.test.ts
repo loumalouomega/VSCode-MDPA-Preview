@@ -1,8 +1,7 @@
 /**
  * Rule-defined SubModelParts (roadmap item 66): the pure core (`ruleParts.ts`),
  * the sidecar I/O (`rulePartsIO.ts`), the preflight findings, and the MCP
- * loop (`mesh_select` saveAsRule → `mesh_info` → `mesh_transform` →
- * `case_validate`/`case_generate` refusal).
+ * loop (`mesh_select` saveAsRule → `mesh_info` → `mesh_transform`).
  */
 
 import assert from "node:assert/strict";
@@ -24,11 +23,8 @@ import {
 } from "../parser/ruleParts";
 import { applyOp } from "../parser/operations";
 import { loadRuleParts, rulePreflightStates, saveRuleParts } from "../rulePartsIO";
-import { ruleFilePath } from "../problemtype/caseFile";
-import { rulePartFindings } from "../problemtype/preflight";
-import { defaultCaseState } from "../problemtype/api";
-import { structural } from "../problemtype/builtins/structural";
-import { caseGenerate, caseValidate, meshInfo, meshSelect, meshTransform } from "../mcp/tools";
+import { ruleFilePath } from "../results/sidecars";
+import { meshInfo, meshSelect, meshTransform } from "../mcp/tools";
 
 /**
  * A 2x1 strip of quads with line conditions on the bottom (y = 0) and the top
@@ -338,20 +334,6 @@ test("the rule sidecar round-trips beside the mesh and tolerates damage", () => 
   }
 });
 
-test("rulePartFindings maps empty to an error and missing to a warning", () => {
-  const findings = rulePartFindings([
-    { path: "Top", status: "empty", reason: "The rule matched no entities in this mesh." },
-    { path: "Gone", status: "missing" },
-  ]);
-  assert.equal(findings.length, 2);
-  assert.equal(findings[0].severity, "error");
-  assert.equal(findings[0].code, "rule-part-empty");
-  assert.deepEqual(findings[0].target, { smpPath: "Top" });
-  assert.match(findings[0].message, /kept/);
-  assert.equal(findings[1].severity, "warning");
-  assert.equal(findings[1].code, "rule-part-missing");
-});
-
 test("rulePreflightStates evaluates the sidecar against the model", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruleparts-"));
   try {
@@ -438,31 +420,6 @@ test("mesh_transform re-derives the rule after a refinement and carries the side
     const carried = loadRuleParts(out);
     assert.deepEqual(carried.rules.map((r) => r.path), ["Top"]);
     assert.ok((carried.rules[0].lastEvaluation?.conditions ?? 0) > 2);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("an empty rule refuses case_generate and fails case_validate", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ruleparts-"));
-  try {
-    const mesh = path.join(dir, "case.mdpa");
-    fs.writeFileSync(mesh, RULE_SRC);
-    // The rule is saved through the real path, so the sidecar remembers the
-    // materialized ids it must restore when the rule later matches nothing.
-    await meshSelect({ path: mesh, seed: { kind: "formula", expr: "y >= 2", rule: "all" }, saveAsRule: { name: "Top" } });
-    // A healthy rule validates.
-    const state = defaultCaseState(structural.decl);
-    const ok = (await caseValidate({ meshPath: mesh, state })) as { ok: boolean; issues: string[] };
-    assert.ok(!ok.issues.some((i) => i.includes("matched nothing")), `unexpected rule issue: ${ok.issues.join(" | ")}`);
-    // Remove the top face: the rule now matches nothing and the old ids stay.
-    await meshTransform({ path: mesh, ops: [{ op: "deleteEntities", conditions: [3, 4] }] });
-    const reread = parseMdpa(fs.readFileSync(mesh, "utf8"));
-    assert.deepEqual([...topPart(reread).conditionIds], [3, 4]);
-    const bad = (await caseValidate({ meshPath: mesh, state })) as { ok: boolean; issues: string[] };
-    assert.equal(bad.ok, false);
-    assert.ok(bad.issues.some((i) => i.includes('Rule-defined SubModelPart "Top" matched nothing')), bad.issues.join(" | "));
-    await assert.rejects(caseGenerate({ meshPath: mesh, state }), /matched nothing/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

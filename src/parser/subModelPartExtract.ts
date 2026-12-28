@@ -213,7 +213,7 @@ export function extractSubModelPart(
  * part re-rooted as a top-level part. A path lying inside another selected
  * path's subtree is already included by it and is not repeated; an unknown path
  * is skipped, and `undefined` comes back only when none of them exists. This is
- * how a coupled problemtype slices one mesh into its per-physics meshes.
+ * how a coupled mesh slices one mesh into its per-physics meshes.
  */
 export function extractSubModelParts(
   model: MdpaModel,

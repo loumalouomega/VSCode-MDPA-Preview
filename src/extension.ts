@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import { openFoamCloud } from "./openFoamCloudCommand";
-import { lastStageOutputFolder } from "./problemtype/outputDiscovery";
 import { setRuntimeLocale, t } from "./parser/i18n/runtime";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -9,8 +8,6 @@ import { VtkEditorProvider } from "./vtkEditorProvider";
 import { MenuMessage, exportFormats, openMesh } from "./meshExport";
 import { TABLE_KINDS } from "./parser/dataTable";
 import { loadProblem } from "./problemArchive";
-import { PtAction } from "./ptController";
-import { resolveKratosInstall } from "./problemtype/kratosEnv";
 import { configureMmg } from "./parser/remesh";
 import { configureMmgRunner, configureOracleRunner } from "./parser/operations";
 import { configureDerivedRunner } from "./parser/derivedRunner";
@@ -23,14 +20,10 @@ import { configureMeshioWriteRunner } from "./parser/writers/meshWriter";
 import { configureMeshioReadRunner } from "./parser/meshio";
 import { runMeshioWriteInWorker } from "./meshioWriteWorkerClient";
 import { runMeshioReadInWorker } from "./meshioReadWorkerClient";
-import { FlowgraphController } from "./flowgraphController";
-import { RunManager } from "./runManager";
-import { registerRunTreeView } from "./runTreeView";
 import { RecentMeshStore } from "./recentMeshes";
 import { registerSidebarViews } from "./sidebarViews";
 import { openEmptyPreview, restoreEmptyPreview, VIEW_TYPE as EMPTY_VIEW_TYPE } from "./emptyPreview";
 import { MENU_ACTION_COMMANDS } from "./webviewChrome";
-import { latestResultFile } from "./problemtype/runCore";
 import { TIMELINE_EXTENSIONS } from "./parser/meshFormats";
 import { findGroupForFile, groupVtkFiles } from "./parser/vtkFileGroup";
 import { showWhatsNewCommand, showWhatsNewIfNeeded } from "./whatsNew";
@@ -38,7 +31,6 @@ import { packSeries } from "./sequenceExport";
 import { runBatchCommand } from "./batchCommand";
 import { previewLinks } from "./parser/previewLinkHub";
 import { openPlotBuilder } from "./plotController";
-import { previewMaterialTables } from "./materialsPreview";
 
 export function activate(context: vscode.ExtensionContext): void {
   setRuntimeLocale(vscode.env.language);
@@ -86,18 +78,6 @@ export function activate(context: vscode.ExtensionContext): void {
     /* dev layout without the copied wasm */
   }
 
-  // The embedded Flowgraph editor is served by a single shared localhost server,
-  // forked on demand and shared across all mesh preview panels.
-  const flowgraph = new FlowgraphController();
-  context.subscriptions.push({ dispose: () => flowgraph.dispose() });
-
-  // The run registry outlives every panel — a solve keeps going when the
-  // preview that started it is closed — so it is owned here, exactly like the
-  // shared Flowgraph server above.
-  const runs = new RunManager(context);
-  context.subscriptions.push(runs);
-  runs.restore();
-  context.subscriptions.push(registerRunTreeView(runs, context));
 
   // The Kratos activity-bar container's content: the welcome buttons and the
   // recent-mesh list, both reachable with no file open at all. The store is
@@ -108,8 +88,8 @@ export function activate(context: vscode.ExtensionContext): void {
   recents.syncContext();
   context.subscriptions.push(registerSidebarViews(recents));
 
-  const mdpaProvider = new MdpaEditorProvider(context, flowgraph, runs, recents);
-  const vtkProvider = new VtkEditorProvider(context, flowgraph, runs, recents);
+  const mdpaProvider = new MdpaEditorProvider(context, recents);
+  const vtkProvider = new VtkEditorProvider(context, recents);
 
   // `supportsMultipleEditorsPerDocument: false` is load-bearing, not merely
   // tidy: both providers publish ONE hooks object per document (see
@@ -136,7 +116,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.window.registerWebviewPanelSerializer(EMPTY_VIEW_TYPE, {
       deserializeWebviewPanel: async (panel) => {
-        await restoreEmptyPreview(panel, context, { flowgraph, runs, recents });
+        await restoreEmptyPreview(panel, context, { recents });
       },
     })
   );
@@ -196,15 +176,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.showInformationMessage(t("Open a mesh preview first to reload it."));
   };
 
-  // Route a case action to the active mesh preview (any format: non-.mdpa
-  // sources generate through a converted <stem>_case.mdpa — see caseMesh.ts).
-  const dispatchCase = (action: PtAction): void => {
-    if (mdpaProvider.dispatchCase(action) || vtkProvider.dispatchCase(action)) return;
-    vscode.window.showInformationMessage(
-      t("Open a mesh preview first to configure and run a Kratos case.")
-    );
-  };
-
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "kratos.mdpa.openPreview",
@@ -245,7 +216,6 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand("kratos.mesh.open", () => openMesh()),
     vscode.commands.registerCommand("kratos.mesh.openFoamCloud", () => openFoamCloud()),
-    vscode.commands.registerCommand("kratos.materials.previewTables", (arg?: unknown) => previewMaterialTables(context, arg)),
     vscode.commands.registerCommand("kratos.mesh.plotBuilder", () => {
       if (!postToActive({ type: "uiAction", action: "plots" })) openPlotBuilder(context);
     }),
@@ -253,7 +223,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // viewport so the extension is usable from a cold window. The shell owns a
     // PreviewSession (former roadmap item 14) and binds its first file in place.
     vscode.commands.registerCommand("kratos.preview.openEmpty", () =>
-      openEmptyPreview(context, { flowgraph, runs, recents })
+      openEmptyPreview(context, { recents })
     ),
     vscode.commands.registerCommand("kratos.mesh.reload", () => dispatchReload()),
     vscode.commands.registerCommand("kratos.mesh.save", () => dispatchSave()),
@@ -364,101 +334,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("kratos.mdpa.screenshot", () =>
       postOrExplain({ type: "takeScreenshot" }, t("take a screenshot"))
     ),
-    vscode.commands.registerCommand("kratos.case.generate", () =>
-      dispatchCase("generate")
-    ),
-    vscode.commands.registerCommand("kratos.case.run", () => dispatchCase("run")),
-    vscode.commands.registerCommand("kratos.case.stop", () => dispatchCase("stop")),
-    /**
-     * Open the newest results for a case folder.
-     *
-     * Registered but deliberately absent from `contributes.commands`, so it
-     * never appears in the palette: it takes arguments and exists only because
-     * this is the one place holding both providers. It reveals an already-open
-     * preview and jumps it to the last step rather than opening another tab per
-     * step, which is what naive `openWith` calls used to do.
-     */
-    vscode.commands.registerCommand(
-      "kratos.vtk.openLatestResults",
-      async (caseDir: string, opts?: { excludeNewest?: boolean; outputFolder?: string }) => {
-        // An optimization case writes its design fields elsewhere (the folder
-        // its optimization_parameters.json names); every other case uses vtk_output.
-        // A multi-stage case (roadmap item 57) writes one folder per stage —
-        // Open results lands on the LAST stage, the final state of the run.
-        const folder = opts?.outputFolder ?? lastStageOutputFolder(caseDir) ?? "vtk_output";
-        const outDir = path.join(caseDir, folder);
-        let names: string[] = [];
-        try {
-          names = await fs.promises.readdir(outDir);
-        } catch {
-          /* reported below */
-        }
-        const latest = latestResultFile(names, { excludeNewest: opts?.excludeNewest });
-        if (!latest) {
-          vscode.window.showInformationMessage(
-            t("No results in {folder}/ yet — run the case first (results appear as the solver writes steps).", { folder })
-          );
-          return;
-        }
-        // Already showing this series? Reveal and jump instead of duplicating.
-        const groups = groupVtkFiles(names, TIMELINE_EXTENSIONS);
-        for (const open of vtkProvider.openPanelPaths()) {
-          if (path.dirname(open) !== outDir) continue;
-          if (!findGroupForFile(groups, path.basename(open))) continue;
-          if (vtkProvider.revealLatestFrame(open)) return;
-        }
-        await vscode.commands.executeCommand(
-          "vscode.openWith",
-          vscode.Uri.file(path.join(outDir, latest.fileName)),
-          "kratos.vtkPreview",
-          vscode.ViewColumn.Beside
-        );
-      }
-    ),
-    vscode.commands.registerCommand("kratos.case.exportResults", () =>
-      dispatchCase("exportResults")
-    ),
-    vscode.commands.registerCommand("kratos.case.openResults", () =>
-      dispatchCase("openResults")
-    ),
-    // Point the extension at a custom-compiled Kratos: pick the install root
-    // (or a source checkout — bin/<config> is auto-detected), validate it and
-    // store it in kratos.installPath. Pip-installed Kratos needs no setting.
-    vscode.commands.registerCommand("kratos.case.selectKratosPath", async () => {
-      const pick = await vscode.window.showOpenDialog({
-        canSelectFiles: false,
-        canSelectFolders: true,
-        canSelectMany: false,
-        openLabel: t("Use as Kratos install"),
-        title: t("Select the compiled Kratos folder (install root or source checkout)"),
-      });
-      if (!pick || pick.length === 0) return;
-      const resolution = resolveKratosInstall(pick[0].fsPath, fs.existsSync, process.platform);
-      let chosen = resolution.root;
-      if (!chosen) {
-        const useAnyway = t("Use anyway");
-        const use = await vscode.window.showWarningMessage(
-          resolution.problem ?? t("The folder does not look like a Kratos install."),
-          { modal: true },
-          useAnyway
-        );
-        if (use !== useAnyway) return;
-        chosen = pick[0].fsPath;
-      } else if (!resolution.hasLibs) {
-        vscode.window.showWarningMessage(
-          t("The folder has KratosMultiphysics/ but no libs/ — the shared-library path will not be set, so a compiled Kratos may fail to load its native libraries.")
-        );
-      }
-      const config = vscode.workspace.getConfiguration("kratos");
-      const inWorkspace = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
-      const target = inWorkspace
-        ? vscode.ConfigurationTarget.Workspace
-        : vscode.ConfigurationTarget.Global;
-      await config.update("installPath", chosen, target);
-      vscode.window.showInformationMessage(
-        t("kratos.installPath set to \"{path}\" ({scope} settings). Clear the setting to go back to a pip-installed Kratos.", { path: chosen, scope: inWorkspace ? t("workspace") : t("user") })
-      );
-    }),
     vscode.commands.registerCommand("kratos.mdpa.findEntity", async () => {
       // Checked up front, not at the post site: this command asks two questions
       // before it posts anything, and answering both only to be told nothing
@@ -506,8 +381,6 @@ export function activate(context: vscode.ExtensionContext): void {
         ["aleQuality", t("analyse ALE mesh quality")],
         ["shapeHistory", t("draw a boundary's shape history")],
         ["linkPreviews", t("link previews")],
-        ["optimizationProgress", t("follow an optimization run")],
-        ["windTunnel", t("build a virtual wind tunnel")],
         ["compareSplit", t("compare another mesh in a split pane")],
         ["dataTable", t("open the data table")],
         ["lighting", t("adjust lighting")],
@@ -515,8 +388,8 @@ export function activate(context: vscode.ExtensionContext): void {
         ["bookmarks", t("manage camera bookmarks")],
         ["record", t("record the viewport")],
         ["propertiesEditor", t("open the Properties editor")],
+        ["editConstraints", t("Create and inspect multi-point constraints")],
         ["beamDesigner", t("design a beam section")],
-        ["industrialPortal", t("generate a portal frame")],
         ["commandLine", t("focus the command line")],
       ] as const
     ).map(([action, what]) =>

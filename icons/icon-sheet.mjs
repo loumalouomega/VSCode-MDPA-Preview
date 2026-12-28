@@ -53,7 +53,6 @@ function checkReferences(toolbarIcons, uiGlyphs) {
     if (!uiGlyphs[m[1]]) errors.push(`webviewChrome.ts references missing UI_GLYPHS.${m[1]}`);
   }
 
-  const builtinsDir = path.join(ROOT, "src/problemtype/builtins");
   for (const file of fs.readdirSync(builtinsDir)) {
     if (!file.endsWith(".ts")) continue;
     const text = fs.readFileSync(path.join(builtinsDir, file), "utf8");

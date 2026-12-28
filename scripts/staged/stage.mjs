@@ -9,9 +9,6 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { REMOVABLE } from "./stagedCheck.mjs";
 
-/** Not needed by the mesh MCP server; the extension ships them for other features. */
-const NOT_STAGED = ["dist/flowgraph", "dist/pyodide", "dist/problemtypes"];
-
 export function listFiles(root) {
   const out = [];
   const walk = (dir) => {
@@ -40,7 +37,7 @@ export function stageDistribution({ repo, without = [], prefix = "kkss-staged-" 
     throw new Error("dist/mcpServer.js is missing — run `npm run package` (or `npm run compile`) first");
   }
   const root = mkdtempSync(join(tmpdir(), prefix));
-  const drop = (rel) => NOT_STAGED.some((n) => rel === n || rel.startsWith(n + "/")) || rel.endsWith(".map") ||
+  const drop = (rel) => rel.endsWith(".map") ||
     without.some((w) => REMOVABLE[w](rel));
   cpSync(join(repo, "dist"), join(root, "dist"), {
     recursive: true,
@@ -65,7 +62,7 @@ export function stageExtension({ repo, prefix = "kkss-extension-stage-" } = {}) 
   const root = mkdtempSync(join(tmpdir(), prefix));
   const skipMaps = (src) => !src.endsWith(".map");
   try {
-    for (const dir of ["dist", "media", "assets", "syntaxes", "flowgraph-bridge"]) {
+    for (const dir of ["dist", "media", "assets", "syntaxes"]) {
       const from = join(repo, dir);
       if (existsSync(from)) cpSync(from, join(root, dir), { recursive: true, filter: skipMaps });
     }

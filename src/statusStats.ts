@@ -11,23 +11,17 @@
  *
  * ── Engine status: what is real and what is not ─────────────────────────────
  * The engines here are per-CALL, not resident: `loadMeshio()` builds a fresh
- * meshio++ instance each time (only the ES-module namespace is cached), MMG runs
- * in a worker thread that is terminated when the run ends, and Pyodide is a
- * memoized singleton loaded the first time a `.py` problemtype runs. So, as in
- * CAD-Preview's kernel status, "ready" cannot be read off any flag. It is
- * INFERRED from calls, and only from the three choke points that exist:
+ * meshio++ instance each time (only the ES-module namespace is cached), and MMG runs
+ * in a worker. As with CAD-Preview's kernel status, "ready" cannot be read off any flag. It is
+ * INFERRED from calls, and only from the two call sites that exist:
  *
  *   engine   start signal                          success / failure signal
  *   meshio   `loadMeshio()` entered                its instance resolved / threw
  *   mmg      `mmgRunner(...)` invoked (remesh,     the runner's promise resolved
  *            levelset — worker or in-process)      / rejected (incl. cancel)
- *   pyodide  `initPyodide()` entered               its promise resolved / threw
  *
  * `ready` means "a call that needs this engine has succeeded this session" —
  * never "a WASM instance is resident right now". Engines nothing signals are
- * left out on purpose rather than guessed at: the Flowgraph editor is a forked
- * child process (not WASM), and the mesh parsers/operations that are plain
- * TypeScript touch no engine at all, so opening an `.mdpa` legitimately reads
  * "Engines idle". A failed call that was the one loading an engine leaves it
  * idle again, and a start never demotes an engine that is already ready.
  */
@@ -159,21 +153,20 @@ export function unsavedEditCount<T>(applied: readonly T[], saved: readonly T[]):
 
 // ── Engine activity ──────────────────────────────────────────────────────────
 
-export type Engine = "meshio" | "mmg" | "pyodide";
+export type Engine = "meshio" | "mmg";
 export type EnginePhase = "idle" | "loading" | "ready";
 export type EngineState = Record<Engine, EnginePhase>;
 
 export const ENGINE_LABELS: Record<Engine, string> = {
   meshio: "meshio++",
   mmg: "MMG",
-  pyodide: "Pyodide",
 };
 
 /** Display order: the two everyday engines first. */
-export const ENGINE_ORDER: readonly Engine[] = ["meshio", "mmg", "pyodide"];
+export const ENGINE_ORDER: readonly Engine[] = ["meshio", "mmg"];
 
 export function initialEngineState(): EngineState {
-  return { meshio: "idle", mmg: "idle", pyodide: "idle" };
+  return { meshio: "idle", mmg: "idle" };
 }
 
 export type EngineEvent =

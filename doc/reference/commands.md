@@ -166,7 +166,6 @@ Every command accepted by the command line. The table below is generated from `C
 | `spheres` | Sphere/particle rendering panel | `state` (enum: on/off) | `spheres` |
 | `beams` | Beam rendering panel | `state` (enum: on/off) | `beams` |
 | `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
-| `industrialPortal` | Generate an industrial portal | — | `industrialPortal` |
 | `shells` | Shell section slab panel | `state` (enum: on/off) | `shells` |
 | `axes` | Local axes panel | `state` (enum: on/off) | `axes` |
 | `normals` | Face normals overlay | `state` (enum: on/off) | `normals` |
@@ -179,7 +178,6 @@ Every command accepted by the command line. The table below is generated from `C
 | `loadCombine` | Load-case combination and envelope panel | `state` (enum: on/off) | `loadCombine` |
 | `aleQuality` | ALE mesh quality panel (per-frame element quality of the deformed mesh) | `state` (enum: on/off) | `aleQuality` |
 | `shapeHistory` | Shape history panel (boundary outline over a run, coloured by time) | `state` (enum: on/off) | `shapeHistory` |
-| `windTunnel` | Virtual wind tunnel wizard: body, tunnel, flow, mesh, generate | `state` (enum: on/off) | `windTunnel` |
 | `linkPreviews` | Link two previews | `state` (enum: on/off) | `linkPreviews` |
 | `compareSplit` | Compare a second mesh in a split pane | `state` (enum: on/off) | `compareSplit` |
 | `exportReport` | Export report inspector | `state` (enum: on/off) | `exportReport` |
@@ -213,15 +211,6 @@ Every command accepted by the command line. The table below is generated from `C
 | `exportTable` | Export the data table as CSV/XLSX | `format` (enum: .csv/.xlsx, required), `kind` (enum: Nodes/Elements/Conditions/Geometries, required), `membership` (bool), `submodelpart` (part), `nodeColumns` (bool) | `exportTable .csv Nodes` |
 | `saveProblem` | Save the problem archive (.kratosproblem.zip) | `to` (string), `overwrite` (bool) | `saveProblem to=case.kratosproblem.zip` |
 | `loadProblem` | Load a problem archive | `file` (string), `into` (string) | `loadProblem case.kratosproblem.zip into=unpacked` |
-
-### case
-
-| Command | Summary | Parameters | Example |
-| --- | --- | --- | --- |
-| `generate` | Generate ProjectParameters/materials/MainKratos.py | — | `generate` |
-| `run` | Generate and run the Kratos solve | — | `run` |
-| `stop` | Stop the running solve | — | `stop` |
-| `results` | Open the latest results | — | `results` |
 
 ### help
 

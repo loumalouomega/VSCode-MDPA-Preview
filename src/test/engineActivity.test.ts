@@ -37,9 +37,9 @@ test("a failing call rethrows unchanged and leaves the engine idle", async () =>
 test("subscribers hear only real changes, and can unsubscribe", () => {
   let calls = 0;
   const off = onEngineChange(() => calls++);
-  reportEngine({ type: "success", engine: "pyodide" });
-  reportEngine({ type: "success", engine: "pyodide" }); // already ready: no change
-  reportEngine({ type: "start", engine: "pyodide" }); // never demotes
+  reportEngine({ type: "success", engine: "meshio" });
+  reportEngine({ type: "success", engine: "meshio" }); // already ready: no change
+  reportEngine({ type: "start", engine: "meshio" }); // never demotes
   assert.strictEqual(calls, 1);
   off();
   reportEngine({ type: "success", engine: "mmg" });

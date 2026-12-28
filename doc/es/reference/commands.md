@@ -168,7 +168,6 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `spheres` | Panel de renderizado esfera/partícula | `state` (enum: on/off) | `spheres` |
 | `beams` | Panel de renderizado de vigas | `state` (enum: on/off) | `beams` |
 | `beamDesigner` | Design a beam section and inspect Timoshenko results | — | `beamDesigner` |
-| `industrialPortal` | Generate an industrial portal | — | `industrialPortal` |
 | `shells` | Panel de losa de secciones de lámina | `state` (enum: on/off) | `shells` |
 | `axes` | Panel de ejes locales | `state` (enum: on/off) | `axes` |
 | `normals` | Superposición de normales de cara | `state` (enum: on/off) | `normals` |
@@ -181,7 +180,6 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `loadCombine` | Panel de combinaciones de casos de carga y envolventes | `state` (enum: on/off) | `loadCombine` |
 | `aleQuality` | Panel de calidad de malla ALE (calidad por elemento de la malla deformada por fotograma) | `state` (enum: on/off) | `aleQuality` |
 | `shapeHistory` | Panel de historial de forma (contorno de frontera sobre una corrida, coloreado por tiempo) | `state` (enum: on/off) | `shapeHistory` |
-| `windTunnel` | Asistente de túnel de viento virtual: cuerpo, túnel, flujo, malla, generar | `state` (enum: on/off) | `windTunnel` |
 | `linkPreviews` | Vincular dos vistas previas | `state` (enum: on/off) | `linkPreviews` |
 | `compareSplit` | Comparar una segunda malla en un panel dividido | `state` (enum: on/off) | `compareSplit` |
 | `exportReport` | Inspector del informe de exportación | `state` (enum: on/off) | `exportReport` |
@@ -215,15 +213,6 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `exportTable` | Exportar la tabla de datos como CSV/XLSX | `format` (enum: .csv/.xlsx, required), `kind` (enum: Nodes/Elements/Conditions/Geometries, required), `membership` (bool), `submodelpart` (part), `nodeColumns` (bool) | `exportTable .csv Nodes` |
 | `saveProblem` | Guardar el archivo de problema (.kratosproblem.zip) | `to` (string), `overwrite` (bool) | `saveProblem to=case.kratosproblem.zip` |
 | `loadProblem` | Cargar un archivo de problema | `file` (string), `into` (string) | `loadProblem case.kratosproblem.zip into=unpacked` |
-
-### Caso
-
-| Comando | Resumen | Parámetros | Ejemplo |
-| --- | --- | --- | --- |
-| `generate` | Generar ProjectParameters/materiales/MainKratos.py | — | `generate` |
-| `run` | Generar y ejecutar el cálculo Kratos | — | `run` |
-| `stop` | Detener el cálculo en curso | — | `stop` |
-| `results` | Abrir los últimos resultados | — | `results` |
 
 ### Ayuda
 

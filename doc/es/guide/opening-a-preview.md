@@ -20,7 +20,6 @@ El icono **Kratos** de la barra de actividades abre un panel que funciona desde 
 - **Load Problem…**: extrae un `.kratosproblem.zip` y abre su malla, ediciones y configuración de caso (véase **Load problem…** más abajo).
 - **Recent Meshes**: las diez últimas mallas abiertas, la más reciente primero. Haga clic en una fila para reabrirla; la **✕** en línea la olvida y el botón de la barra de título borra la lista. Las mallas que desde entonces se movieron o eliminaron desaparecen solas.
 
-**Kratos Runs** —la lista de corridas del solver rastreadas— aparece también aquí mientras exista alguna corrida, junto a su ubicación habitual en el Explorador, para poder vigilar un cálculo sin salir del panel. Véase [Running a Case](/guide/running-a-case) (en inglés).
 
 ## Un recorrido por la ventana
 
@@ -36,7 +35,6 @@ Un panel desplazable de secciones colapsables. El nivel superior contiene solo l
 - **Edit**: el historial de operaciones deshacible, los formularios de transformación y el guardado/carga de recetas (véase [Mesh Editing & History](/guide/mesh-editing) (en inglés)).
 - **Variables**: el registro con nombre de todos los campos de la malla, y donde se define uno nuevo (véase [Variables](/guide/mesh-editing#variables) (en inglés)).
 - **Mesh Modification**: las operaciones adicionales, en seis subcategorías: Element order & topology, Remeshing (MMG), Smoothing & renumbering, Selection & combination, Fields y Sphere elements (véanse [Mesh Editing & History](/guide/mesh-editing) y [MMG Remesh & Level-set](/guide/mmg-remeshing) (en inglés)).
-- **Problemtype**: construir y ejecutar un caso Kratos contra la malla en vista previa (véase [Simulation](/guide/simulation) (en inglés)); oculto a menos que se cargue un tipo de problema.
 - **Advanced**: colapsado por defecto, contiene las secciones de solo lectura y diagnóstico: las herramientas de análisis y luego **Information**, el panel de estadísticas con conteos de nodos / elementos / condiciones / geometrías, el conteo de `SubModelParts`, la dimensionalidad **2D / 3D** detectada, la **caja envolvente** de la malla, y cualquier nombre de tipo de elemento que no se pudo mapear a una celda dibujable.
 
 Arrastre el divisor entre la barra lateral y la vista 3D para **redimensionar** la barra lateral (limitado entre 160 y 640 px); la ventana gráfica se reajusta automáticamente.
@@ -103,7 +101,6 @@ El desplegable **File** (arriba a la izquierda de la ventana gráfica) refleja l
 - **Save**: reserializa la malla (posiblemente editada) de vuelta a su **formato fuente** y sobrescribe el archivo (con una advertencia única de sobrescritura).
 - **Save As…**: escribe a un archivo nuevo en el formato fuente.
 - **Export as ▸**: escribe la malla en un formato distinto. Los ~30 destinos se pliegan en **categorías colapsables** para que la lista siga siendo escaneable: **Structural CAE**, **Code_Aster** (`.mail`) / **FEBio**, **Kratos** (`.mdpa`), **VTK** (`.vtk`, `.vtu`, `.vtp`, `.vts`, `.vtr`, `.vti`, `.vtm`, `.xdmf`, `.xmf`, `.pvd`, `.pvtu`), **Surface** (`.stl`, `.obj`, `.ply`, `.off`, `.wkt`), **Solvers** (`.msh`, `.mesh`, `.inp`, `.bdf`, `.unv`, `.vol`, `.su2`, `.dat`, y más vía meshio++), **HDF5 / netCDF** (`.cgns`, `.h5m`, `.h5`, `.xda`…), **Fields** (`.dex`, y más) y **Figures** (`.svg`, TikZ). Haga clic en una categoría para expandirla en el sitio.
-- **Problem (zip) ▸ Save problem…**: empaqueta toda la configuración en un zip portable: el archivo de malla original, las operaciones de edición aplicadas como receta, el estado de caso del tipo de problema (`<name>.kratoscase.json`) y los archivos de caso generados (`ProjectParameters.json`, el JSON de materiales, `MainKratos.py`, `<name>_case.mdpa`): los que existan.
 - **Problem (zip) ▸ Load problem…**: extrae tal archivo a una carpeta de su elección; la malla se abre en la vista previa, las ediciones incluidas se repiten automáticamente y la configuración del caso se restaura.
 
 Todo lo que hace en las secciones **Edit** / **Mesh Modification** es lo que Save y Export escriben: la malla editada, no el texto del archivo original.
