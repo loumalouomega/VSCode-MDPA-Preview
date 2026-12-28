@@ -8247,6 +8247,8 @@ function applyConditionGlyphs(): void {
     const radii = new Float32Array(g.remotePoints.length / 3).fill(diag * 0.02);
     const sphere = backend.createGlyphGeometry(sphereImpostorSet({ points: g.remotePoints, radii }, 1));
     registerPaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID, glyphProp(sphere, radiusColoring(REMOTE_LOAD_COLOR, undefined)));
+  }
+  if (g.links.length > 0) {
     const segments = g.links.length / 6;
     const lines = new Uint32Array(segments * 3);
     for (let i = 0; i < segments; i++) lines.set([2, i * 2, i * 2 + 1], i * 3);

@@ -17,6 +17,7 @@ import { findSubModelPart } from "../parser/subModelPartExtract";
 import { evaluateParameters, kratosFunctionPlan, resolveFieldExpression } from "../problemtype/caseExpressions";
 import { interpolateRows, isTableValue, parseTableText } from "../problemtype/caseTables";
 import { parseSizeExpr } from "../parser/sizeExpr";
+import { rollerNormal } from "../problemtype/rollerNormal";
 import { isRemoteLoad } from "../problemtype/remoteLoad";
 
 export interface ConditionGlyphData {
@@ -28,7 +29,7 @@ export interface ConditionGlyphData {
   arrowMagnitudes: Float32Array;
   /** Points a load acts at away from the mesh (xyz per point). */
   remotePoints: Float32Array;
-  /** Segments from such a point to its face (xyz xyz per segment). */
+  /** Remote load links and roller direction bars (xyz xyz per segment). */
   links: Float32Array;
   /** Human-readable reasons nothing was drawn for an assignment. */
   notes: string[];
@@ -182,6 +183,28 @@ export function conditionGlyphs(
       continue;
     }
     // Discrete conditions (roadmap item 95): markers/arrows read from the same assignments.
+    if (cond.id === "rollerXY") {
+      const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
+      if (!pts) notes.push(`${label}: no support nodes.`);
+      else {
+        const { min, max } = model.bounds;
+        const half = 0.025 * Math.hypot(max[0] - min[0], max[1] - min[1]);
+        const bars: number[] = [];
+        try {
+          const normal = rollerNormal(a.values, a.smpPath);
+          for (let i = 0; i < pts.length; i += 3) {
+            const x = pts[i], y = pts[i + 1], z = pts[i + 2];
+            const [nx, ny] = normal(x, y);
+            bars.push(x - half * nx, y - half * ny, z, x + half * nx, y + half * ny, z);
+          }
+          supports.push(...pts);
+          links.push(...bars);
+        } catch (error) {
+          notes.push(String(error));
+        }
+      }
+      continue;
+    }
     if (cond.id === "pointMass") {
       const pts = partNodePositions(model, a.smpPath, MAX_SUPPORTS_PER_ASSIGNMENT);
       if (!pts) notes.push(`${label}: the part has no nodes in this mesh — nothing drawn.`);

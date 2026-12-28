@@ -52,6 +52,14 @@ The **Inspect** toolbar button turns clicks on the mesh into a probe — no id n
 
 Inside the panel, a **Measure** toggle switches to a two-click distance tool: click a first node, then a second, and the panel reports the distance and Δx/Δy/Δz between them with a line drawn in the 3D view. While measuring, **Angle** switches to three clicks: the panel reports the angle at the second node and the length of the path through all three. **Probe line** takes two clicks to open its profile; further clicks extend the probe into a polyline. On a timeline, **Follow this node** keeps the picked node at the same screen point while stepping, playing and recording — the camera translates with its (deformed) position; any camera move, layout change or Escape stops it, stated in the status bar while active.
 
+## Roller supports
+
+![Support markers and inclined bars](../../images/roller-support.png)
+
+For a linear static Structural Mechanics case, assign **Roller support (XY)** to a node group. Pick **Normal to slope** and enter the slope angle counterclockwise from +X. At 30°, a node can slide along the slope and must satisfy `uy = tan(30°) ux`. For a cylindrical support, enter the XY centre of the Z axis. **Radial** prevents changes in radius. **Tangential** lets a ring expand while preventing circumferential motion.
+
+Turn on **Show conditions on model** to see a short line through each sampled support in the blocked direction. The condition leaves Z free. Restrain remaining rigid motion separately. Keep the selected nodes clear of other displacement constraints and links, and exclude nodes on the cylinder axis for cylindrical directions. Use Cartesian elements with the generated Python process. The direction is fixed in the initial geometry.
+
 ## Multi-point constraints
 
 ![Multi-point constraint editor](../../images/manual-mpc.png)

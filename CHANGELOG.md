@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Assign inclined, radial or tangential roller supports in linear static cases and preview the blocked direction.
+
 - Create and inspect linear multi-point constraints in Mesh mode, including weighted master components and constant offsets.
 
 - Preserve explicitly sized beam axis and release vectors when saving a CAD frame as MDPA.
