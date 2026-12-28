@@ -1,4 +1,0 @@
-[submodule "problemtypes"]
-	path = problemtypes
-	url = https://github.com/loumalouomega/KKSS-Problemtypes.git
-	branch = kkss.dev
