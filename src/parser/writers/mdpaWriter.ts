@@ -23,6 +23,7 @@
  * Pure module: no vscode / DOM / vtk.js imports.
  */
 
+import { separateBeamVectors } from "./beamVectors";
 import { FieldData, MdpaModel, SubModelPart } from "../types";
 import {
   countConstraints,
@@ -265,7 +266,8 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
   // `End Conditions` and the first `Begin NodalData`).
   writeConstraints(model, lines);
 
-  for (const field of model.fields) writeField(field, lines);
+  const { fields, suffix } = separateBeamVectors(model.fields);
+  for (const field of fields) writeField(field, lines);
   for (const part of model.subModelParts) {
     writeSubModelPart(part, lines, "");
     lines.push("");
@@ -276,7 +278,7 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
     warnAboutProperties(model, opts.sourceText, opts.onWarning);
   }
 
-  return lines.join("\n") + "\n";
+  return lines.join("\n") + "\n" + suffix;
 }
 
 /** Serialises an MdpaModel to Kratos .mdpa text (Rust/WASM when available, else TS). */

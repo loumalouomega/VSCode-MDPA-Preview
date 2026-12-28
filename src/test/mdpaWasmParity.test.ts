@@ -266,3 +266,22 @@ test("edge cases: diagnostics, Properties trap door, Constraints, ragged fields,
     assert.equal(wasmOut, tsOut, `case "${c.name}": writeMdpa output mismatch`);
   }
 });
+
+test("beam end releases preserve one- and two-index vectors on write", () => {
+  const text = `Begin ElementalData LOCAL_AXIS_2
+1 [3](0,0,-1)
+End ElementalData
+Begin ElementalData CONDENSED_DOF_LIST
+1 [1](5)
+End ElementalData
+Begin ElementalData CONDENSED_DOF_LIST
+2 [2](4,5)
+End ElementalData
+`;
+  const ts = writeMdpaTs(parseMdpaTs(text));
+  assert.match(ts, /1 \[3\]\(0,0,-1\)/);
+  assert.match(ts, /1 \[1\]\(5\)/);
+  assert.match(ts, /2 \[2\]\(4,5\)/);
+  assert.deepEqual(parseMdpaTs(ts).fields.map(f => Array.from(f.values)), [[0, 0, -1], [5], [4, 5]]);
+  if (isMdpaWasmAvailable()) assert.equal(writeMdpaWasm(parseMdpaWasm(text)), ts);
+});
