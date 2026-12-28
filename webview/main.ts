@@ -101,6 +101,7 @@ import { prepareLiveCombine, type CombineResult, type EnvelopeResult } from "../
 
 import { EntityBlock, EntityKind, FieldData, MdpaModel, SubModelPart } from "../src/parser/types";
 import { constraintNodeIds } from "../src/parser/constraintsParser";
+import { openConstraintEditor } from "./constraintEditor";
 import { buildConstraintLinks, describeConstraint, linearConstraintLine, nearestConstraintSegment, segmentsOfConstraint, type ConstraintLinks } from "../src/parser/constraintLinks";
 import { computeGeometricMetricField, QualityReport, worstOrder } from "../src/parser/meshQuality";
 import { beamLocalAxesW as beamLocalAxes, beamStatsW as beamStats, buildBeamDrawingW as buildBeamDrawing, buildDisplayGeometryW as buildDisplayGeometry, buildShellSlabW as buildShellSlab, deformOutlineLinesW as deformOutlineLines, detectLatticeW as detectLattice, explodeExpandW as explodeExpand, shellCellsW as shellCells, computeIsoSurfaceW as computeIsoSurface, computeMeshNormalsW as computeMeshNormals, computePartMeasuresW as computePartMeasures, computeMeshQualityW as computeMeshQuality, computeMeshSizeW as computeMeshSize, createScreenLabelPickerStreamW, createScreenLabelPickerW, defaultBeamRadiusW as defaultBeamRadius, defaultSphereRadiusW as defaultSphereRadius, initWasmCore, sphereStatsW as sphereStats, surfaceDefectsW, thresholdCellsW as thresholdCells, type ScreenLabelPickerStreamW, type ScreenLabelPickerW } from "./wasmCore";
@@ -385,6 +386,7 @@ import {
   setCaseStateListener,
   setConditionPreviewHandler,
   setPartDirectionHandler,
+  setConstraintEditorHandler,
   setConditionGlyphsToggleHandler,
   currentProblemtypeDecl,
   currentCaseState,
@@ -5490,6 +5492,19 @@ setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
 setCaseStateListener(() => {
   if (conditionGlyphsOn) applyConditionGlyphs();
 });
+function editConstraints(): void {
+  if (!model) return;
+  const ids = activeSelectionSet()?.nodes;
+  const selected = ids?.length ? Array.from(ids) : inspectSelection?.node ? [inspectSelection.node.id] : [];
+  openConstraintEditor(model, selected, op => {
+    if (op.op === "createConstraint") setConstraintLinks(true);
+    vscode.postMessage({ type: "applyOp", ...op });
+  }, id => {
+    setConstraintLinks(true);
+    selectConstraintForInspect(id);
+  });
+}
+setConstraintEditorHandler(editConstraints);
 setConditionGlyphsToggleHandler((on) => {
   conditionGlyphsOn = on;
   if (on) applyConditionGlyphs();
@@ -5670,6 +5685,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
     else setLabelMode(tg, labelSource);
   }
   else if (action === "lod") setLod(!lodEnabled);
+  else if (action === "editConstraints") editConstraints();
   else if (action === "constraintLinks") setConstraintLinks(!constraintLinksOn);
   else if (action === "curved") setCurved(curvedLevel === 0);
   else if (action === "mirror") setMirror(mirrorState ? undefined : { axis: 0, at: "min" });
@@ -8476,7 +8492,7 @@ function constraintLinesFor(node: number): string[] {
       const master = r.masterIds.includes(node);
       if (!slave && !master) continue;
       const v = [...new Set(b.variables)].join(" ");
-      out.push(linearConstraintLine(v, r, node));
+      out.push(linearConstraintLine(v, r, node, b.variables));
       if (out.length >= 8) return out;
     }
   }

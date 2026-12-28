@@ -90,6 +90,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
           it("conditionIds", "Condition IDs", "Label every condition at its centroid", "ic:nodeIds", true),
           it("lod", "Level of detail", "Level of detail for big meshes", "ic:wireframe", true),
           it("curved", "Curved quadratic cells", "Draw quadratic cells curved (display only)", "ic:quadratic", true),
+          it("editConstraints", "Multi-point constraints…", "Create and inspect multi-point constraints", "ic:ptConstraint"),
           it("constraintLinks", "Constraint links", "Draw a line from every slave node to its masters", "ic:normals", true),
           it("explode", "Explode by part", "Move each top-level SubModelPart away from the centre (display only)", "ic:scale", true),
           it("timeExtrude", "Time extrude", "Stack the frames of a 2D result along time (display only)", "ic:ptTime", true),

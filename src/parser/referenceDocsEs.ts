@@ -127,6 +127,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
   elementIds: "Etiquetas de ids de elemento en los centroides de celda",
   conditionIds: "Etiquetas de ids de condición en los centroides de celda",
   lod: "Vista previa de superficie de nivel de detalle",
+  editConstraints: "Crear e inspeccionar restricciones multipunto (MPC)",
   constraintLinks: "Dibujar enlaces slave→master de las restricciones multipunto",
   flatParts: "Lista plana de SubModelParts en el esquema",
   ortho: "Proyección paralela (ortográfica)",

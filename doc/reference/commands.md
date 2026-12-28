@@ -17,7 +17,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `crop` | Keep the cells inside a box or on one side of a plane | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compact ids into gapless runs | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |
 | `addHangingNodeConstraints` | Tie every hanging node of a hexahedral/quad mesh to its edge or face masters (constraints) | `variables` (list) | `addHangingNodeConstraints variables=DISPLACEMENT_X,DISPLACEMENT_Y,DISPLACEMENT_Z` |
-| `createConstraint` | Create one linear master-slave constraint | `slave` (int, required), `masters` (ids, required), `weights` (list, required), `variable` (string, required), `constant` (number), `part` (part) | `createConstraint slave=5 masters=1,2 weights=0.5,0.5 variable=DISPLACEMENT_X` |
+| `createConstraint` | Create one linear master-slave constraint | `slave` (int, required), `masters` (ids, required), `weights` (list, required), `variable` (string, required), `masterVariables` (list), `constant` (number), `part` (part) | `createConstraint slave=5 masters=1,2 weights=0.5,0.5 variable=DISPLACEMENT_X` |
 | `deleteConstraint` | Delete constraints by id | `ids` (ids, required) | `deleteConstraint ids=1,2` |
 | `reorder` | Reorder node storage (rcm, morton, hilbert) | `method` (enum: rcm/morton/hilbert, required) | `reorder method=rcm` |
 | `partition` | Attach a PARTITION_INDEX field (domain decomposition) | `nparts` (int, required), `method` (enum: sfc/kahip/auto), `createParts` (bool) | `partition nparts=4` |
@@ -133,6 +133,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `elementIds`, `elementids` | Element id labels at the cell centroids | `state` (enum: on/off) | `elementIds` |
 | `conditionIds`, `conditionids` | Condition id labels at the cell centroids | `state` (enum: on/off) | `conditionIds` |
 | `lod` | Level-of-detail surface preview | `state` (enum: on/off) | `lod` |
+| `editConstraints`, `mpc` | Create and inspect multi-point constraints (MPC) | — | `editConstraints` |
 | `constraintLinks` | Draw slave→master links of the multi-point constraints | `state` (enum: on/off) | `constraintLinks` |
 | `flatParts` | Flat SubModelPart list in the outline | `state` (enum: on/off) | `flatParts` |
 | `ortho`, `parallelProjection` | Parallel (orthographic) projection | `state` (enum: on/off) | `ortho` |

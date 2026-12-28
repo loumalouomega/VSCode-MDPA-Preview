@@ -19,7 +19,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `crop` | Conservar las celdas dentro de una caja o a un lado de un plano | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compactar ids en corridas sin huecos | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |
 | `addHangingNodeConstraints` | Atar cada nodo colgante de una malla hexaédrica/cuadrilátera a sus masters de arista o cara (restricciones) | `variables` (list) | `addHangingNodeConstraints variables=DISPLACEMENT_X,DISPLACEMENT_Y,DISPLACEMENT_Z` |
-| `createConstraint` | Crear una restricción lineal master-slave | `slave` (int, required), `masters` (ids, required), `weights` (list, required), `variable` (string, required), `constant` (number), `part` (part) | `createConstraint slave=5 masters=1,2 weights=0.5,0.5 variable=DISPLACEMENT_X` |
+| `createConstraint` | Crear una restricción lineal master-slave | `slave` (int, required), `masters` (ids, required), `weights` (list, required), `variable` (string, required), `masterVariables` (list), `constant` (number), `part` (part) | `createConstraint slave=5 masters=1,2 weights=0.5,0.5 variable=DISPLACEMENT_X` |
 | `deleteConstraint` | Eliminar restricciones por id | `ids` (ids, required) | `deleteConstraint ids=1,2` |
 | `reorder` | Reordenar el almacenamiento de nodos (rcm, morton, hilbert) | `method` (enum: rcm/morton/hilbert, required) | `reorder method=rcm` |
 | `partition` | Adjuntar un campo PARTITION_INDEX (descomposición de dominio) | `nparts` (int, required), `method` (enum: sfc/kahip/auto), `createParts` (bool) | `partition nparts=4` |
@@ -135,6 +135,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `elementIds`, `elementids` | Etiquetas de ids de elemento en los centroides de celda | `state` (enum: on/off) | `elementIds` |
 | `conditionIds`, `conditionids` | Etiquetas de ids de condición en los centroides de celda | `state` (enum: on/off) | `conditionIds` |
 | `lod` | Vista previa de superficie de nivel de detalle | `state` (enum: on/off) | `lod` |
+| `editConstraints`, `mpc` | Crear e inspeccionar restricciones multipunto (MPC) | — | `editConstraints` |
 | `constraintLinks` | Dibujar enlaces slave→master de las restricciones multipunto | `state` (enum: on/off) | `constraintLinks` |
 | `flatParts` | Lista plana de SubModelParts en el esquema | `state` (enum: on/off) | `flatParts` |
 | `ortho`, `parallelProjection` | Proyección paralela (ortográfica) | `state` (enum: on/off) | `ortho` |
