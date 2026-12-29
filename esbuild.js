@@ -270,13 +270,22 @@ const recordingWorkerPlugin = {
   setup(build) {
     build.onResolve({ filter: /\.worker-source$/ }, ({path}) => ({ path, namespace: "recording-worker" }));
     build.onLoad({ filter: /.*/, namespace: "recording-worker" }, async (args) => {
-      const result = await esbuild.build({ entryPoints: [args.path.includes("sectionWorker") ? "webview/sectionWorker.ts" : "webview/recordEncoder.ts"], bundle: true, write: false, format: "iife", platform: "browser", target: "es2021", minify: production, metafile: true });
+      const section = args.path.includes("sectionWorker");
+      const result = await esbuild.build({
+        entryPoints: [section ? "webview/sectionWorker.ts" : "webview/recordEncoder.ts"],
+        define: section ? {
+          __KKSS_COMMON_WASM__: JSON.stringify(fs.readFileSync(require.resolve("kkss-common/common.wasm"), "base64")),
+          "import.meta.url": "undefined",
+        } : {},
+        bundle: true, write: false, format: "iife", platform: "browser",
+        target: "es2021", minify: production, metafile: true,
+      });
       return { contents: `export default ${JSON.stringify(result.outputFiles[0].text)}`, loader: "js", watchFiles: Object.keys(result.metafile.inputs).map(file => path.resolve(file)) };
     });
     build.onEnd(() => {
       const out = path.join(__dirname, "media", "recording-licenses");
       fs.mkdirSync(out, { recursive: true });
-      for (const name of ["gifenc", "mediabunny"]) {
+      for (const name of ["gifenc", "mediabunny", "kkss-common"]) {
         const dir = path.join(__dirname, "node_modules", name);
         const license = fs.readdirSync(dir).find(file => /^license/i.test(file));
         fs.copyFileSync(path.join(dir, license), path.join(out, `${name}.txt`));

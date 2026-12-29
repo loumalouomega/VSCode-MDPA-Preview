@@ -18,7 +18,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - run: npm ci
 
@@ -35,7 +35,7 @@ jobs:
       - name: Build tests
         run: npm run build:tests
 
-      # `node --test out/test/` runs each of the 138 test files in its own
+      # The Node test runner runs each test file in its own
       # child process, in parallel, at a default concurrency of one process
       # per CPU. Several of those files load a real meshio++/MMG wasm module
       # per test case (`loadMeshio()` deliberately returns a FRESH instance
@@ -88,11 +88,11 @@ jobs:
         if: runner.os == 'Windows'
         # The spec reporter ends its output with a summary of the failing tests, so
         # a red run names its failure within the last lines of this step's log.
-        run: node --test --test-reporter=spec --test-concurrency=2 out/test/
+        run: node --test --test-reporter=spec --test-concurrency=2 "out/test/**/*.test.js"
 
       - name: Run tests
         if: runner.os != 'Windows'
-        run: node --test out/test/
+        run: node --test "out/test/**/*.test.js"
 
   # Branch protection on master requires a check named exactly `test`. A matrix
   # job reports as `test (ubuntu-latest)` / `test (windows-latest)`, so that
@@ -124,7 +124,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - run: npm ci
 
@@ -150,7 +150,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
 
       - run: npm ci
 

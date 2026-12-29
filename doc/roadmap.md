@@ -4,6 +4,11 @@ Open work for Kratos MDPA Preview: full meshio++ integration, a unified UI share
 
 This page is aspirational, not a release commitment. The current meshio++ baseline is `^22.0.0` (Tier 0); every tier below is scoped against that pin.
 
+## Shared section arithmetic
+
+- [x] Batch large triangulations through KKSS-Common in the offline section worker. Preserve local coordinates, winding, per-term scaling for extreme values and the scalar solver.
+- [ ] Measure end-to-end worker cold starts and peak memory on thin-walled and composite sections before lowering the 10,000-triangle threshold.
+
 ## How to read this roadmap
 
 - **IDs are permanent.** An item keeps its number until it is complete; a completed item is removed and its number is retired, never reused or renumbered. Missing IDs are retired. Existing `roadmap item N` references in code, documentation and `CHANGELOG.md` remain valid historical labels; use `former roadmap item N` when referring to a retired item.

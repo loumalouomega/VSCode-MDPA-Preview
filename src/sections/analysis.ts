@@ -1,4 +1,5 @@
 /// <reference path="./cdt.d.ts" />
+import { triangleAreas, type AreaKernel } from "./triangleAreas";
 import { union } from "polygon-clipping";
 import triangulate from "cdt2d";
 import { loops, signed, validate, type Point, type Section } from "./profile";
@@ -13,7 +14,7 @@ function inside([x, y]: Point, ring: Point[]) {
   }
   return yes;
 }
-export function mesh(s: Section) {
+export function mesh(s: Section, kernel?: AreaKernel) {
   validate(s);
   const points: Point[] = [],
     edges: Point[] = [],
@@ -84,13 +85,15 @@ export function mesh(s: Section) {
       )
         node(x, y);
     }
-  const cells = triangulate(points, edges, { exterior: true }).flatMap((ids: Tri) => {
+  const triangles = triangulate(points, edges, { exterior: true });
+  const areas = kernel && triangles.length >= 10000 ? triangleAreas(points, triangles, kernel) : undefined;
+  const cells = triangles.flatMap((ids: Tri, index) => {
     const [a, b, c] = ids.map((i) => points[i]);
     const z = (a[0] + b[0] + c[0]) / 3,
       y = (a[1] + b[1] + c[1]) / 3;
     const r = region([z, y]);
     if (r < 0) return [];
-    const area = signed([a, b, c]);
+    const area = areas?.[index] ?? signed([a, b, c]);
     if (Math.abs(area) <= 1e-12) return [];
     if (area < 0) throw Error("Inverted triangle");
     const m = s.regions[r].material,
@@ -151,8 +154,8 @@ function solver(n: number, cells: Cell[]) {
     throw Error("Section solve failed to converge. Check interfaces and mesh quality.");
   };
 }
-export function analyse(s: Section) {
-  const { points, cells } = mesh(s);
+export function analyse(s: Section, kernel?: AreaKernel) {
+  const { points, cells } = mesh(s, kernel);
   const sum = (f: (t: Cell) => number) => cells.reduce((v, t) => v + t.area * f(t), 0);
   const A = sum(() => 1),
     EA = sum((t) => t.E),

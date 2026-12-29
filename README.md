@@ -3,7 +3,7 @@
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/kratos-multiphysics.vscode-mdpa?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=kratos-multiphysics.vscode-mdpa) [![Installs](https://img.shields.io/visual-studio-marketplace/i/kratos-multiphysics.vscode-mdpa)](https://marketplace.visualstudio.com/items?itemName=kratos-multiphysics.vscode-mdpa) [![GitHub Release](https://img.shields.io/github/v/release/loumalouomega/VSCode-MDPA-Preview)](https://github.com/loumalouomega/VSCode-MDPA-Preview/releases) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Build](https://img.shields.io/github/actions/workflow/status/loumalouomega/VSCode-MDPA-Preview/package.yml?label=build)](https://github.com/loumalouomega/VSCode-MDPA-Preview/actions) [![Documentation](https://img.shields.io/badge/docs-online-brightgreen)](https://loumalouomega.github.io/VSCode-MDPA-Preview/) [![Rust](https://img.shields.io/badge/Rust-WASM%20core-dea584?logo=rust&logoColor=white)](https://github.com/loumalouomega/VSCode-MDPA-Preview/tree/master/crates/mdpa-core)
 
 <a href="https://github.com/loumalouomega/meshioplusplus">
-  <img src="https://raw.githubusercontent.com/loumalouomega/meshioplusplus/master/doc/logo/powered-by-meshioplusplus.svg" alt="Powered by meshio++" width="240">
+  <img src="https://raw.githubusercontent.com/loumalouomega/meshioplusplus/master/doc/logo/powered-by-meshioplusplus.png" alt="Powered by meshio++" width="240">
 </a>
 
 📖 **[Read the full documentation »](https://loumalouomega.github.io/VSCode-MDPA-Preview/)**
@@ -463,6 +463,8 @@ The Kratos name → VTK cell-type table mirrors the core `kratos/input_output/vt
 </details>
 
 ## Third-party notices
+
+The section worker embeds [kkss-common](https://www.npmjs.com/package/kkss-common) 1.0.3 (MIT) for batched triangle areas. The build includes its license in `media/recording-licenses/kkss-common.txt`. The worker runs offline and falls back to scalar arithmetic if Wasm is unavailable.
 
 <details>
 <summary>Third-party components</summary>
