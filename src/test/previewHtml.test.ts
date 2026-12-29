@@ -43,17 +43,6 @@ test("the shell carries the chrome, the script and the loading overlay", () => {
   assert.ok(html.includes(`<div id="app" style="display:none">`));
 });
 
-test("flowgraphOrientation is absent, not defaulted, when not asked for", () => {
-  // The VTK provider and the empty panel cannot host a Flowgraph pane, so the
-  // attribute must not appear at all rather than carry a meaningless default.
-  assert.ok(!buildPreviewHtml(base).includes("data-flowgraph-orientation"));
-  assert.ok(
-    buildPreviewHtml({ ...base, flowgraphOrientation: "vertical" }).includes(
-      `data-flowgraph-orientation="vertical"`
-    )
-  );
-});
-
 test("startEmpty toggles both the attribute and the hint", () => {
   const plain = buildPreviewHtml(base);
   assert.ok(!plain.includes("data-start-empty"));
@@ -67,9 +56,9 @@ test("startEmpty toggles both the attribute and the hint", () => {
   assert.ok(empty.includes(`id="empty-hint-open"`));
 });
 
-test("the MDPA and VTK documents differ ONLY by title and orientation", () => {
+test("the MDPA and VTK documents differ only by title", () => {
   // The anti-drift guard that justifies hoisting getHtml out of the two
-  // providers: they were byte-identical apart from these two, and must stay so
+  // providers: they were byte-identical apart from the title, and must stay so
   // — under either renderer backend.
   for (const renderer of ["vtkjs", "vtkwasm"] as const) {
     const extra = renderer === "vtkwasm" ? { renderer, vtkWasmBaseUri: "vscode-resource:/media/vtk-wasm" } : {};
@@ -77,13 +66,11 @@ test("the MDPA and VTK documents differ ONLY by title and orientation", () => {
       ...base,
       ...extra,
       title: "MDPA Preview",
-      flowgraphOrientation: "horizontal",
     });
     const vtk = buildPreviewHtml({ ...base, ...extra, title: "VTK Preview" });
     const normalize = (s: string): string =>
       s
-        .replace(/<title>[^<]*<\/title>/, "<title>T</title>")
-        .replace(/ data-flowgraph-orientation="[^"]*"/, "");
+        .replace(/<title>[^<]*<\/title>/, "<title>T</title>");
     assert.strictEqual(normalize(mdpa), normalize(vtk), renderer);
   }
 });
@@ -92,9 +79,7 @@ test("the CSP is scoped to the webview source and forbids everything else", () =
   const html = buildPreviewHtml(base);
   assert.ok(html.includes(`default-src 'none'`));
   assert.ok(html.includes(`style-src ${base.cspSource} 'unsafe-inline'`));
-  // Flowgraph resolves its port after this CSP is baked, so frame-src is scoped
-  // by scheme/host rather than an exact port.
-  assert.ok(html.includes(`frame-src http://localhost:* http://127.0.0.1:* https:`));
+  assert.ok(!html.includes("frame-src"));
   // connect-src exists only so the webview can fetch its own Rust core
   // (media/mdpa-core/); it is scoped to the webview source, never blob:/network.
   assert.ok(html.includes(`connect-src ${base.cspSource}`));
@@ -137,11 +122,11 @@ test("sidebar section headers are CAD-shaped: a chevron button, an icon tile, a 
   // The old whole-header <button> is gone; `.sb-section-header` survives as the hook.
   assert.ok(!/<button[^>]*class="sb-section-header/.test(html));
   const headers = html.match(/class="sb-section-header panel-header"/g) ?? [];
-  // Layers, View Layers, Edit, Variables, Mesh Modification, Problemtype,
+  // Layers, View Layers, Edit, Variables, Mesh Modification,
   // Information, plus the Advanced group's own header.
-  assert.strictEqual(headers.length, 8);
+  assert.strictEqual(headers.length, 7);
   assert.ok(html.includes(`id="advanced-header" class="sb-section-header panel-header"`));
-  for (const section of ["layers", "view-layers", "edit", "variables", "mesh-mod", "problemtype", "information"]) {
+  for (const section of ["layers", "view-layers", "edit", "variables", "mesh-mod", "information"]) {
     assert.ok(html.includes(`data-section="${section}"`), `missing section ${section}`);
   }
 });
@@ -166,7 +151,6 @@ test("the read-only Information section sits in the collapsed Advanced group", (
   assert.ok(html.indexOf(`id="stats"`) > group);
   // The editing sections come first.
   assert.ok(html.indexOf(`data-section="layers"`) < group);
-  assert.ok(html.indexOf(`data-section="problemtype"`) < group);
 });
 
 test("the sidebar resizer is a focusable separator", () => {

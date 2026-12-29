@@ -54,7 +54,7 @@ async function main() {
   await page.waitForTimeout(3000);
 
   await page.evaluate(() => {
-    for (const name of ["edit", "mesh-mod", "problemtype"]) {
+    for (const name of ["edit", "mesh-mod"]) {
       document
         .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

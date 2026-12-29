@@ -55,7 +55,6 @@ Before asking for a threshold, **Export** cuts the densities at 30, 50 and 70 % 
 
 **Show two cuts side by side…** in the same list writes the outer surface of two of those cuts to `threshold_compare/` in the case folder and opens them in one preview, turning together with one camera. To export one, run **Export CAD** again and choose its cut.
 
-MCP: `{ "tool": "case_optimization_cad", "args": { "meshPath": "case.mdpa", "mode": "topology", "densityField": "DENSITY", "threshold": 3925 } }` — same core, `outputPath` defaulting to `<case>_optimized.step`, `fitCad` as in `mesh_convert`, `excludeNewest` dropping a possibly half-written newest frame.
 
 ## IGA: refining and sampling NURBS
 

@@ -3,15 +3,13 @@
  * `statusStats.ts`'s reducer is fed through.
  *
  * Deliberately a module-level singleton, like CAD-Preview's kernel status: the
- * engines are process-wide (MMG workers, the meshio++ loader, the Pyodide
- * singleton), so every open preview shows the same line. Zero dependencies and
+ * engines are process-wide (MMG workers and the meshio++ loader), so every open preview shows the same line. Zero dependencies and
  * no `vscode` import, so the parser modules that report into it stay
  * Node-testable; with no subscriber a report is a single object compare.
  *
  * Reporters (see the header of `statusStats.ts` for what each signal means):
  *   - `parser/meshio.ts` `loadMeshio()`   → meshio
  *   - `parser/operations.ts` `runMmg()`   → mmg
- *   - `problemtype/pyRuntime.ts`          → pyodide
  */
 
 import {

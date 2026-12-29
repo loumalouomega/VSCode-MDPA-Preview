@@ -10,7 +10,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 
-import { viewFilePath } from "../problemtype/caseFile";
+import { viewFilePath } from "../results/sidecars";
 import { parseMdpa } from "../parser/mdpaParser";
 import { refreshSelection } from "../parser/selectionCore";
 import { validateViewState } from "../parser/viewState";

@@ -1,23 +1,18 @@
-import { portalCase, type Portal } from "./problemtype/sections/portal";
-import { defaultCaseState } from "./problemtype/api";
-import { structural } from "./problemtype/builtins/structural";
 /**
  * The per-panel preview session (former roadmap item 14).
  *
  * Each preview panel — an MDPA custom editor, a VTK custom editor, or the
  * standalone empty shell — owns exactly one `PreviewSession`. It holds what
  * `resolveCustomEditor` used to close over per panel: the `OperationHistory`,
- * the loaded model, the header-summary flags, the document chip reporter, the
- * problemtype controller, the op runner, the engine relay and the Flowgraph
- * lifecycle. It can be constructed *before* a file is known (the empty shell),
+ * the loaded model, the header-summary flags, the document chip reporter,
+ * the op runner and the engine relay. It can be constructed *before* a file is known (the empty shell),
  * then bound late with `bindDocument`, keeping the same `WebviewPanel` and its
  * layout and view state instead of opening a second tab.
  *
  * File decisions (what survives a re-bind) live in the pure
  * `parser/previewSessionCore.ts` so they are Node-testable; this module is the
  * vscode glue and follows the same core/glue split as `opHistoryCore.ts` /
- * `opHistory.ts`. The shared `RunManager` is injected, never owned — run views
- * keep projecting the single registry no matter how many sessions exist.
+ * `opHistory.ts`.
  */
 
 import * as vscode from "vscode";
@@ -28,12 +23,9 @@ import { MdpaModel } from "./parser/types";
 import { OperationHistory } from "./opHistory";
 import { DocumentInfoReporter, EngineStatusMessage } from "./documentInfo";
 import { engineState, onEngineChange } from "./engineActivity";
-import { PtController } from "./ptController";
 import { createOpRunner, OpRunner } from "./opApply";
 import { describeRuleChange } from "./parser/ruleParts";
 import { refreshRuleParts as refreshRulePartsForFile } from "./rulePartsIO";
-import { FlowgraphController } from "./flowgraphController";
-import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { MeshPreviewDocument, MeshEditorHooks } from "./meshDocument";
 import { LinkMember, previewLinks } from "./parser/previewLinkHub";
@@ -41,9 +33,6 @@ import { t } from "./parser/i18n/runtime";
 import { comparePeerRel, loadCompareModel, resolveComparePeer } from "./parser/comparePeer";
 import { ExportContext, pickMergeMeshFile, saveMesh, saveMeshToPath, viewTypeForMesh } from "./meshExport";
 import { MmgRunOptions, OP_LABELS } from "./parser/operations";
-import { createOptimizationProgressHost, OptimizationHost } from "./optimizationProgressHost";
-import { createWindTunnelHost, WindTunnelHost } from "./windTunnelHost";
-import { runExportOptimizedCad } from "./optimizationCadCommand";
 import { openPlotBuilder } from "./plotController";
 import { VtkFileGroup } from "./parser/vtkFileGroup";
 import {
@@ -88,8 +77,6 @@ export function deliverToPreview(fsPath: string, message: Record<string, unknown
 /** What a session needs that it must not own. */
 export interface PreviewSessionDeps {
   context: vscode.ExtensionContext;
-  flowgraph: FlowgraphController;
-  runs: RunManager;
   recents: RecentMeshStore;
   panel: vscode.WebviewPanel;
   /** Fires the provider's dirty event; a no-op for the empty shell. */
@@ -122,12 +109,9 @@ export class PreviewSession {
   public selectedFields: string[] | undefined;
   public summaryShown = false;
   public docInfo: DocumentInfoReporter | undefined;
-  public ptController: PtController | undefined;
   public opRunner: OpRunner | undefined;
   public document: MeshPreviewDocument | undefined;
-  public ptInitialized = false;
   public disposed = false;
-  public flowgraphAcquired = false;
   // Timeline state both providers closed over per panel (filename series,
   // in-file steps, and the frame on screen). Owned here so the empty shell
   // binds the same timeline in place instead of reimplementing it.
@@ -164,10 +148,6 @@ export class PreviewSession {
   /** This panel as a member of the preview link hub (see parser/previewLinkHub.ts). */
   private readonly linkMember: LinkMember;
   private readonly linkOff: () => void;
-  /** The Optimization progress panel's host half (see optimizationProgressHost.ts). */
-  private readonly optimization: OptimizationHost;
-  /** The virtual wind tunnel wizard's host half (see windTunnelHost.ts). */
-  private readonly windTunnel: WindTunnelHost;
 
   /** The webview posted `ready` (its script runs and its message handler is installed). */
   private webviewReady = false;
@@ -202,47 +182,6 @@ export class PreviewSession {
       }
     }));
     this.engineOff = onEngineChange(() => this.postEngineStatus());
-    this.optimization = createOptimizationProgressHost({
-      fsPath: () => this.fsPath,
-      post: (m) => { if (!this.disposed) void deps.panel.webview.postMessage(m); },
-      runStatus: (caseDir) => deps.runs.list().find((r) => r.caseDir === caseDir)?.status,
-      openPlot: (recipe, title) => { openPlotBuilder(deps.context, undefined, recipe, title); },
-      openDesignFields: (caseDir, folder, excludeNewest) => {
-        void vscode.commands.executeCommand("kratos.vtk.openLatestResults", caseDir, { excludeNewest, outputFolder: folder });
-      },
-      exportCad: (caseDir, excludeNewest) => {
-        void runExportOptimizedCad(caseDir, { excludeNewest });
-      },
-      info: (message) => { void vscode.window.showInformationMessage(message); },
-    });
-    this.windTunnel = createWindTunnelHost({
-      fsPath: () => this.fsPath,
-      post: (m) => { if (!this.disposed) void deps.panel.webview.postMessage(m); },
-      pickBody: async () => {
-        const picked = await vscode.window.showOpenDialog({
-          canSelectMany: false,
-          title: "Choose the body surface",
-          filters: { "Surface meshes": ["stl", "obj", "ply", "vtp", "off"], "All files": ["*"] },
-        });
-        return picked?.[0]?.fsPath;
-      },
-      pickFolder: async (defaultFolder) => {
-        const picked = await vscode.window.showOpenDialog({
-          canSelectFiles: false,
-          canSelectFolders: true,
-          canSelectMany: false,
-          title: "Folder for the tunnel mesh and case",
-          defaultUri: defaultFolder ? vscode.Uri.file(defaultFolder) : undefined,
-          openLabel: "Use this folder",
-        });
-        return picked?.[0]?.fsPath;
-      },
-      open: (meshPath) => {
-        void vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(meshPath), viewTypeForMesh(meshPath));
-      },
-    });
-    // A run's progress refresh is also when its summary grew: follow it.
-    this.disposables.push(deps.runs.onDidChange(() => this.optimization.refreshIfWatched()));
     const session = this;
     this.linkMember = {
       id: randomUUID(),
@@ -253,37 +192,6 @@ export class PreviewSession {
       post: (m) => { if (!session.disposed) void deps.panel.webview.postMessage(m); },
     };
     this.linkOff = previewLinks.register(this.linkMember);
-  }
-
-  /** Routes one `optimization*` webview message (the Optimization progress panel); false for any other. */
-  public handleOptimizationMessage(msg: Record<string, unknown>): boolean {
-    return this.optimization.handle(msg);
-  }
-
-  /** Route the wind tunnel and industrial portal project generators. */
-  public handleGeneratorMessage(msg: Record<string, unknown>): boolean {
-    if (msg.type === "portalCreate") {
-      void this.createPortal(msg.params as Portal).catch(e => vscode.window.showErrorMessage(String(e)));
-      return true;
-    }
-    return this.windTunnel.handle(msg);
-  }
-
-  private async createPortal(params: Portal) {
-    const picked = await vscode.window.showOpenDialog({
-      canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-      title: "Choose a parent folder for a new industrial portal project",
-    });
-    if (!picked?.length) return;
-    const { mesh, state } = portalCase(params, defaultCaseState(structural.decl));
-    const files = await import("node:fs/promises");
-    const folder = await files.mkdtemp(resolvePath(picked[0].fsPath, "industrial-portal-"));
-    const stem = resolvePath(folder, "mesh");
-    await files.writeFile(stem + ".kratosportal.json", JSON.stringify(params, null, 2) + "\n");
-    await files.writeFile(stem + ".kratoscase.json", JSON.stringify(state, null, 2) + "\n");
-    const meshPath = stem + ".mdpa";
-    await files.writeFile(meshPath, mesh);
-    await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(meshPath), viewTypeForMesh(meshPath));
   }
 
   /** Routes one `link*` webview message to the hub; false for any other message. */
@@ -415,7 +323,6 @@ export class PreviewSession {
     } else if (this.frameFile === undefined) {
       this.frameFile = nextFsPath;
     }
-    this.ptController?.dispose();
     this.document = document;
     this.fsPath = nextFsPath;
     this.fileName = sessionFileName(nextFsPath);
@@ -434,14 +341,6 @@ export class PreviewSession {
         if (!this.disposed) void this.deps.panel.webview.postMessage(m);
       });
     }
-    this.ptController = new PtController(
-      nextFsPath,
-      () => this.lastModel,
-      (m) => {
-        if (!this.disposed) void this.deps.panel.webview.postMessage(m);
-      },
-      this.deps.runs
-    );
     this.opRunner = createOpRunner({
       history: this.history,
       webviewPanel: this.deps.panel,
@@ -452,7 +351,6 @@ export class PreviewSession {
       meshFsPath: nextFsPath,
     });
     document.hooks = this.makeHooks();
-    this.ptInitialized = false;
     previewLinks.rebind(this.linkMember);
   }
 
@@ -661,47 +559,6 @@ export class PreviewSession {
     void this.deps.panel.webview.postMessage(m);
   }
 
-  /** Sends the problemtype catalog + saved case once per bound file. */
-  public ensurePt(): void {
-    if (this.ptInitialized) return;
-    this.ptInitialized = true;
-    void this.ptController?.refresh();
-  }
-
-  /** Acquires the shared Flowgraph server and seeds it from the current case. */
-  public async startFlowgraph(): Promise<void> {
-    try {
-      const endpoint = await this.deps.flowgraph.acquire();
-      this.flowgraphAcquired = true;
-      if (this.disposed) {
-        this.deps.flowgraph.release();
-        this.flowgraphAcquired = false;
-        return;
-      }
-      void this.deps.panel.webview.postMessage({
-        type: "flowgraphReady",
-        url: endpoint.url,
-        origin: endpoint.origin,
-      });
-      const json = await this.ptController?.getProjectParametersJson();
-      if (json && !this.disposed) {
-        void this.deps.panel.webview.postMessage({ type: "flowgraphLoadParams", json });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (!this.disposed) {
-        void this.deps.panel.webview.postMessage({ type: "flowgraphError", message });
-      }
-    }
-  }
-
-  /** Releases the shared Flowgraph server when held. */
-  public stopFlowgraph(): void {
-    if (this.flowgraphAcquired) {
-      this.deps.flowgraph.release();
-      this.flowgraphAcquired = false;
-    }
-  }
 
   /** Undo one op and re-render; a clamped cursor is a no-op. */
   public doUndo(): void {
@@ -782,11 +639,8 @@ export class PreviewSession {
     for (const timer of this.markerClearTimers.values()) clearTimeout(timer);
     this.markerClearTimers.clear();
     this.pendingMarkerClears.clear();
-    this.stopFlowgraph();
-    this.ptController?.dispose();
     this.engineOff();
     this.linkOff();
-    this.windTunnel.dispose();
     for (const d of this.disposables) d.dispose();
     this.disposables.length = 0;
   }

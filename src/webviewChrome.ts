@@ -44,8 +44,7 @@ const exportItems = EXPORT_MENU_GROUPS.map(
 /**
  * The "File" menu: a dropdown trigger plus a hidden popup with Open / Save /
  * Save As, collapsible Export categories and the Problem
- * (zip) group (Save problem… / Load problem… archive the mesh + edit recipe +
- * case + generated files as one zip).
+ * (zip) group (Save problem… / Load problem… archive the mesh and edit recipe as one zip).
  * Items carry `data-menu` (+ `data-format` for exports); click handling and the
  * open/close toggle live in `webview/fileMenu.ts`. Lives inside `MENUBAR_HTML`
  * (below); styled in `webview/style.css` (`#file-menu*`).
@@ -64,7 +63,7 @@ export const FILE_MENU_HTML = `<div id="file-menu">
           <div class="file-menu-group-label">${ic("export")}<span>Export as</span></div>
           ${exportItems}
           <div class="file-menu-sep"></div>
-          <div class="file-menu-group-label">${ic("problemtype")}<span>Problem (zip)</span></div>
+          <div class="file-menu-group-label">${ic("open")}<span>Problem (zip)</span></div>
           <button type="button" class="file-menu-item file-menu-sub" data-menu="saveProblem" role="menuitem">${ic("save")}<span>Save problem…</span></button>
           <button type="button" class="file-menu-item file-menu-sub" data-menu="loadProblem" role="menuitem">${ic("open")}<span>Load problem…</span></button>
         </div>
@@ -123,7 +122,7 @@ export const RIBBON_HTML = `<div id="ribbon" hidden>
  * of `src/statusStats.ts` for exactly which signals exist.
  */
 export const STATUSBAR_HTML = `<div id="statusbar">
-      <span id="engine-status" data-tone="idle" title="Which WebAssembly engines this session has used (meshio++, MMG, Pyodide). They load on first use, so opening a plain .mdpa legitimately reads idle.">
+      <span id="engine-status" data-tone="idle" title="Which WebAssembly engines this session has used (meshio++, MMG). They load on first use, so opening a plain .mdpa legitimately reads idle.">
         <span id="engine-status-dot" class="ui-dot" aria-hidden="true"></span>
         <span id="engine-status-text" class="ui-num">Engines idle</span>
       </span>
@@ -191,8 +190,6 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   aleQuality: "kratos.mdpa.aleQuality",
   shapeHistory: "kratos.mdpa.shapeHistory",
   linkPreviews: "kratos.mdpa.linkPreviews",
-  optimizationProgress: "kratos.mdpa.optimizationProgress",
-  windTunnel: "kratos.mdpa.windTunnel",
   compareSplit: "kratos.mdpa.compareInSplit",
   exportReport: "kratos.mdpa.exportReport",
   dataTable: "kratos.mdpa.dataTable",
@@ -205,8 +202,8 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   meshSize: "kratos.mdpa.meshSize",
   spheres: "kratos.mdpa.sphereGlyphs",
   beams: "kratos.mdpa.beamGlyphs",
+  editConstraints: "kratos.mdpa.editConstraints",
   beamDesigner: "kratos.mdpa.beamDesigner",
-  industrialPortal: "kratos.mdpa.industrialPortal",
   shells: "kratos.mdpa.shellSections",
   axes: "kratos.mdpa.localAxes",
   volume: "kratos.mdpa.volume",
@@ -248,7 +245,6 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
           <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
           <button type="button" class="file-menu-item" data-action="aleQuality" role="menuitem" title="Did the mesh solver keep the fluid mesh valid? Per-frame element measure and shape quality of the deformed mesh against the first frame, with the worst frame and the inverted elements">${ic("quality")}<span>ALE mesh quality…</span></button>
           <button type="button" class="file-menu-item" data-action="shapeHistory" role="menuitem" title="The outline of one SubModelPart, or one isovalue of a nodal field, at several frames of a run, drawn in one view and coloured by time (display only)">${ic("fieldContour")}<span>Shape history…</span></button>
-          <button type="button" class="file-menu-item" data-action="optimizationProgress" role="menuitem" title="Follow an optimization run: objective and constraints per iteration, read from the optimizer's summary file">${ic("results")}<span>Optimization progress…</span></button>
         </details>
         <details class="tb-fold" data-fold="derive">
           <summary>Derive</summary>
@@ -271,7 +267,6 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
           <button type="button" class="file-menu-item" data-action="spheres" role="menuitem" title="Render one-node (particle) elements as spheres sized by RADIUS">${ic("spheres")}<span>Spheres…</span></button>
           <button type="button" class="file-menu-item" data-action="beams" role="menuitem" title="Render line (1D) elements as tubes sized by their CROSS_AREA section">${ic("beam")}<span>Beams…</span></button>
           <button type="button" class="file-menu-item" data-action="beamDesigner" role="menuitem" title="Design beam sections and inspect Timoshenko results">${ic("beam")}<span>Section Designer…</span></button>
-          <button type="button" class="file-menu-item" data-action="industrialPortal" role="menuitem" title="Generate a steel portal frame or industrial hall">${ic("beam")}<span>Industrial portal…</span></button>
           <button type="button" class="file-menu-item" data-action="shells" role="menuitem" title="Extrude shell surfaces with THICKNESS into solid slabs, offset by SHELL_OFFSET">${ic("crop")}<span>Shell sections…</span></button>
           <button type="button" class="file-menu-item" data-action="axes" role="menuitem" title="Draw per-element local axes: beam frames from LOCAL_AXIS_2/ANG_ROT, shell frames from the face geometry">${ic("fieldQuiver")}<span>Local axes…</span></button>
           <button type="button" class="file-menu-item" data-action="volume" role="menuitem" title="Show a regular lattice (.vti, sampled grids) as a volume, slices or iso surfaces">${ic("fieldContour")}<span>Volume view…</span></button>
@@ -283,7 +278,6 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         </details>
         <details class="tb-fold" data-fold="workflows">
           <summary>Workflows</summary>
-          <button type="button" class="file-menu-item" data-action="windTunnel" role="menuitem" title="A few steps from a body surface to a wind-tunnel mesh and a prepared fluid case: tunnel box, refinement, carved body, boundary layer, wake and force coefficients">${ic("fieldQuiver")}<span>Virtual wind tunnel…</span></button>
           <button type="button" class="file-menu-item" data-action="exportReport" role="menuitem" title="Inspect the latest export's fidelity and provenance">${ic("info")}<span>Export report…</span></button>
         </details>
         <details class="tb-fold" data-fold="camera">
@@ -314,7 +308,7 @@ export const VIEW_MENU_HTML = `<div id="view-popup" class="hidden" role="menu">
           <button type="button" class="file-menu-item" data-action="conditionIds" role="menuitemcheckbox" title="Label every condition at its centroid; the nearest ones are kept as you zoom">${ic("nodeIds")}<span>Condition IDs</span></button>
           <button type="button" class="file-menu-item" data-action="lod" role="menuitemcheckbox" title="Draw a decimated surface in place of the full layers — for navigating a big mesh. The mesh itself is untouched; picking is off while it shows">${ic("wireframe")}<span>Level of detail</span></button>
           <button type="button" class="file-menu-item" data-action="curved" role="menuitemcheckbox" title="Draw quadratic cells with their mid-side nodes (curved edges and faces). Display only: the stored cells and every export are unchanged">${ic("wireframe")}<span>Curved quadratic cells</span></button>
-          <button type="button" class="file-menu-item" data-action="editConstraints" role="menuitem" title="Create and inspect multi-point constraints">${ic("ptConstraint")}<span>Multi-point constraints…</span></button>
+          <button type="button" class="file-menu-item" data-action="editConstraints" role="menuitem" title="Create and inspect multi-point constraints">${ic("condition")}<span>Multi-point constraints…</span></button>
           <button type="button" class="file-menu-item" data-action="constraintLinks" role="menuitemcheckbox" title="Draw a line from every slave node to its masters for the multi-point constraints (hanging nodes, tied dofs)">${ic("normals")}<span>Constraint links</span></button>
           <button type="button" class="file-menu-item" data-action="explode" role="menuitemcheckbox" title="Move each top-level SubModelPart away from the model centre. Display only: nothing is edited or written; use the command line to change the factor or restrict it to one axis">${ic("wireframe")}<span>Explode by SubModelPart</span></button>
           <button type="button" class="file-menu-item" data-action="timeExtrude" role="menuitemcheckbox" title="Stack the frames of a 2D result into a 3D block along time (space-time view). Display only: nothing is edited or written; use the command line to change the scale">${ic("wireframe")}<span>Time extrude</span></button>
@@ -422,28 +416,6 @@ export const CUT_PANEL_HTML = `<button type="button" id="cut-toggle" class="nav-
         </span>`;
 
 /**
- * The embedded Flowgraph pane: a drag handle plus a pane holding a small header
- * (title + a split-orientation toggle) and the <iframe> that embeds the
- * Flowgraph node editor (served from a localhost port by src/flowgraphServer.ts).
- * Both start hidden; `webview/flowgraphPane.ts` reveals them when the Flowgraph
- * problemtype is selected and sets the iframe src from the host's
- * `flowgraphReady` message. Styled by `#flowgraph-*` in `webview/style.css`.
- */
-export const FLOWGRAPH_PANE_HTML = `<button type="button" id="flowgraph-restore" class="hidden" title="Show the Flowgraph editor">${ic("ptFlowgraph")}<span>Flowgraph</span></button>
-      <div id="flowgraph-resizer" class="hidden" title="Drag to resize the Flowgraph pane"></div>
-      <div id="flowgraph-pane" class="hidden">
-        <div id="flowgraph-header">
-          <span class="flowgraph-title">${ic("ptFlowgraph")}<span>Flowgraph</span></span>
-          <span class="flowgraph-header-actions">
-            <button type="button" id="flowgraph-orient" title="Toggle split orientation">${ic("grid")}</button>
-            <button type="button" id="flowgraph-hide" title="Hide the Flowgraph editor">${ic("close")}</button>
-          </span>
-        </div>
-        <iframe id="flowgraph-frame" title="Flowgraph node editor" src="about:blank"
-          sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-popups"></iframe>
-      </div>`;
-
-/**
  * A sidebar section header in CAD-Preview's shape: a chevron BUTTON (the only
  * collapse control — the header itself is not clickable, because headers carry
  * their own action buttons), a 22px icon tile, the title, then optional
@@ -466,7 +438,7 @@ const sectionHeader = (
 
 /**
  * The left sidebar. Top level holds the sections that EDIT the model — Layers,
- * Edit, Variables, Mesh Modification and Problemtype, plus the view-only
+ * Edit, Variables, Mesh Modification, plus the view-only
  * View Layers section (former roadmap item 4: named view annotations, never solver
  * data); the read-only / diagnostic ones (Information) are folded into one
  * collapsed `#advanced-group` card, the split rule CAD-Preview's sidebar uses.
@@ -474,10 +446,7 @@ const sectionHeader = (
  * `renderOutline()` and the view-layers renderer fill them unchanged.
  * Collapse wiring lives in `webview/sidebar.ts` (`initSidebarSections`), the
  * group's "n of m" availability badge in the same module; styling in
- * `webview/style.css` (`.sb-section*`, `.panel-*`). The Problemtype section
- * starts `hidden` — it is revealed by `webview/problemtype.ts` when the host
- * posts a `ptCatalog` message (any mesh preview: the VTK provider owns a
- * PtController too, converting non-.mdpa sources on Generate).
+ * `webview/style.css` (`.sb-section*`, `.panel-*`).
  */
 export const SIDEBAR_HTML = `<aside id="sidebar">
       <section class="sb-section" data-section="layers">
@@ -1592,36 +1561,6 @@ ${FORMS_181.map((f) => form181Html(f, ic(f.icon as never), ic("play"), ic("stop"
           </div>
         </div>
       </section>
-      <section class="sb-section" data-section="problemtype" id="pt-section" hidden>
-        ${sectionHeader("workflow", "Problemtype")}
-        <div class="sb-section-body">
-          <div class="edit-form-row">
-            <label class="edit-field"><span>type</span><select id="pt-select" class="edit-sel edit-sel-grow"></select></label>
-          </div>
-          <div id="pt-body" class="hidden">
-            <div id="pt-header"></div>
-            <div id="pt-parts"></div>
-            <div id="pt-materials"></div>
-            <div id="pt-assignments"></div>
-            <div id="pt-collections"></div>
-            <div id="pt-forms"></div>
-            <div id="pt-output"></div>
-            <div id="pt-restart"></div>
-            <div id="pt-parallel"></div>
-            <div id="pt-contact"></div>
-            <div id="pt-stages"></div>
-            <div class="pt-sep" role="separator"><span class="pt-sep-label">Run</span></div>
-            <div class="pt-actions">
-              <button type="button" id="pt-generate" class="sb-action" title="Write ProjectParameters.json, the materials file and MainKratos.py next to the mdpa">${ic("generateCase")}<span>Generate case files</span></button>
-              <button type="button" id="pt-run" class="sb-action panel-primary-btn" title="Generate the case files and run MainKratos.py in a terminal">${ic("runCase")}<span>Run case</span></button>
-              <button type="button" id="pt-open-results" class="sb-action" title="Open the vtk_output results in the VTK preview">${ic("results")}<span>Open results</span></button>
-            </div>
-            <div id="pt-status" class="pt-status"></div>
-            <div id="pt-estimate" class="pt-status" hidden></div>
-            <div id="pt-preflight" class="pt-preflight" hidden></div>
-          </div>
-        </div>
-      </section>
       <!-- Advanced: the read-only / diagnostic sections, folded behind one
            collapsed group so the sidebar's top level holds only what EDITS the
            model (the split rule CAD-Preview's sidebar uses). Each child keeps
@@ -1690,12 +1629,6 @@ export interface PreviewHtmlOptions {
   /** The persisted scene theme, as `data-theme`. */
   theme: string;
   /**
-   * MDPA only — the Flowgraph split orientation. Omitted for the VTK provider
-   * and the empty panel, where the attribute is absent entirely rather than
-   * defaulted, because neither can host a Flowgraph pane.
-   */
-  flowgraphOrientation?: string;
-  /**
    * Start with the chrome visible and no mesh, instead of behind the loading
    * overlay. An attribute rather than a message: a host round-trip would flash
    * the spinner first, and a new message case would touch both providers'
@@ -1741,13 +1674,6 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
     `style-src ${o.cspSource} 'unsafe-inline'`,
     `script-src 'nonce-${o.nonce}' 'wasm-unsafe-eval'`,
     `worker-src blob:`,
-    // The embedded Flowgraph editor is served from a localhost port (or an
-    // https tunnel under Remote/Codespaces) resolved via asExternalUri *after*
-    // this CSP is baked, so frame-src is scoped by scheme/host rather than the
-    // exact port. The iframe document has its own (absent) CSP, so flowgraph's
-    // jQuery/CDN/eval load unaffected. The VTK provider and the empty panel
-    // carry the same clause so the shared chrome behaves identically.
-    `frame-src http://localhost:* http://127.0.0.1:* https:`,
     `child-src blob:`,
     `connect-src ${o.cspSource}`,
   ].join("; ");
@@ -1766,10 +1692,6 @@ export function buildCsp(o: { cspSource: string; nonce: string; renderer?: "vtkj
 export function buildPreviewHtml(o: PreviewHtmlOptions): string {
   const csp = buildCsp(o);
 
-  const orientationAttr =
-    o.flowgraphOrientation === undefined
-      ? ""
-      : ` data-flowgraph-orientation="${o.flowgraphOrientation}"`;
   const startEmptyAttr = o.startEmpty ? ` data-start-empty="1"` : "";
   const rendererAttr =
     (o.renderer === "vtkwasm" ? ` data-renderer="vtkwasm" data-vtk-wasm-base="${o.vtkWasmBaseUri ?? ""}"` : "") +
@@ -1790,7 +1712,7 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
    ${o.plotStyleUri ? `<link href="${o.plotStyleUri}" rel="stylesheet" />` : ""}
   <title>${o.title}</title>
 </head>
-<body data-theme="${o.theme}"${localeAttr}${orientationAttr}${startEmptyAttr}${rendererAttr}${coreAttr}${ribbonAttr}>
+<body data-theme="${o.theme}"${localeAttr}${startEmptyAttr}${rendererAttr}${coreAttr}${ribbonAttr}>
   ${LOADING_HTML}
   <div id="app" style="display:none">
     ${MENUBAR_HTML}
@@ -1829,7 +1751,6 @@ export function buildPreviewHtml(o: PreviewHtmlOptions): string {
       </div>
       <div id="render-root"></div>${emptyHint}
       </div>
-      ${FLOWGRAPH_PANE_HTML}
       ${PLOT_PANE_HTML}
     </div>
     </div>

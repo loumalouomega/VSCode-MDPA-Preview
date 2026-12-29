@@ -52,5 +52,3 @@ La tabla de nombres de tipo Kratos → tipo de celda VTK refleja el núcleo `kra
 `media/` es el único `localResourceRoots` permitido para la webview.
 
 ## Contribuir
-
-Los issues y pull requests son bienvenidos en [GitHub](https://github.com/loumalouomega/VSCode-MDPA-Preview). La extensión se libera bajo la [GNU AGPL-3.0-o-posterior](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/LICENSE) (incluye el editor [Flowgraph](https://www.npmjs.com/package/@kratos-flowgraph/flowgraph) con AGPL-3.0).

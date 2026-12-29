@@ -16,10 +16,7 @@ EXT_NAME="$PUBLISHER.$PKG_NAME-$VERSION"
 NEED=(
   "node_modules/plotly.js-strict-dist-min/plotly-strict.min.js"
   "node_modules/@loumalouomega/mmg-wasm/dist/mmg-core.wasm"
-  "node_modules/pyodide/pyodide.js"
   "node_modules/@meshioplusplus/wasm/src/index.mjs"
-  "node_modules/@kratos-flowgraph/flowgraph/public"
-  "node_modules/@kratos-flowgraph/flowgraph/views"
 )
 STALE_DEPS=false
 for f in "${NEED[@]}"; do

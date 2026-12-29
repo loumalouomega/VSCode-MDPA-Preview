@@ -7,23 +7,8 @@ import test from "node:test";
 
 import { TOOLBAR_ICONS } from "../toolbarIcons";
 import { UI_GLYPHS } from "../uiGlyphs";
-import { BUILTIN_PROBLEMTYPES } from "../problemtype/builtins";
 
 const known = new Set(Object.keys(TOOLBAR_ICONS));
-
-test("every icon id a built-in names is a real toolbar icon", () => {
-  const missing: string[] = [];
-  for (const { decl } of BUILTIN_PROBLEMTYPES) {
-    const use = (where: string, id: string | undefined): void => {
-      if (id && !known.has(id)) missing.push(`${decl.id} ${where}: ${id}`);
-    };
-    use("decl", decl.icon);
-    for (const s of decl.sections) use(`section ${s.id}`, s.icon);
-    for (const c of decl.conditions) use(`condition ${c.id}`, c.icon);
-    for (const c of decl.collections ?? []) use(`collection ${c.id}`, (c as { icon?: string }).icon);
-  }
-  assert.deepEqual(missing, []);
-});
 
 const DRAWING = /<(path|circle|ellipse|rect|line|polyline|polygon)\b/;
 

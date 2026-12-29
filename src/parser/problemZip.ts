@@ -1,7 +1,7 @@
 /**
  * Pure (no vscode/DOM) core of the File-menu "Save problem" / "Load problem"
  * feature: a problem archive is a plain zip bundling the mesh file, the edit
- * recipe (ops JSON), the saved case state and the generated problemtype files,
+ * recipe (ops JSON) and optional companion files,
  * indexed by a `kratosproblem.json` manifest. The vscode-facing dialogs and
  * file I/O live in src/problemArchive.ts.
  */
@@ -19,9 +19,7 @@ export interface ProblemManifest {
   mesh: string;
   /** Operation recipe replayed on the mesh after loading. */
   ops?: string;
-  /** The `<stem>.kratoscase.json` problemtype case state. */
-  case?: string;
-  /** Generated case files (ProjectParameters.json, materials, MainKratos.py, …). */
+  /** Additional files included with the mesh. */
   generated: string[];
   /**
    * What produced the archive (former roadmap item 6, delivered 2026-10-01): the meshio++ kernel version and
@@ -98,36 +96,6 @@ export function isSafeEntryName(name: string): boolean {
 }
 
 /**
- * Every `materials_filename` string found anywhere in a ProjectParameters.json
- * document (deep search — custom problemtypes may shape solver_settings
- * differently). Returns [] for unparsable input.
- */
-export function materialsFileNamesFrom(projectParametersText: string): string[] {
-  let doc: unknown;
-  try {
-    doc = JSON.parse(projectParametersText);
-  } catch {
-    return [];
-  }
-  const found: string[] = [];
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (const v of value) walk(v);
-    } else if (value && typeof value === "object") {
-      for (const [key, v] of Object.entries(value)) {
-        if (key === "materials_filename" && typeof v === "string" && v.length > 0) {
-          if (!found.includes(v)) found.push(v);
-        } else {
-          walk(v);
-        }
-      }
-    }
-  };
-  walk(doc);
-  return found;
-}
-
-/**
  * Reads a problem archive, tolerating a missing/malformed manifest (degrades
  * to extension-based mesh detection with a warning, recipe-parser style).
  * Zip-level corruption still throws.
@@ -153,7 +121,6 @@ export function parseProblemZip(buf: Buffer): ParsedProblemZip {
           version: 1,
           mesh: parsed.mesh,
           ops: typeof parsed.ops === "string" ? parsed.ops : undefined,
-          case: typeof parsed.case === "string" ? parsed.case : undefined,
           generated: Array.isArray(parsed.generated)
             ? parsed.generated.filter((g: unknown) => typeof g === "string")
             : [],

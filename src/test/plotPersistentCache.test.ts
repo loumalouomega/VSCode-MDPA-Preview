@@ -9,7 +9,7 @@ import { collectPlot, loadPlotSource } from "../parser/plot/sources";
 import { emptyPlotRecipe } from "../parser/plot/recipe";
 import { runPlotWorker } from "../plotWorkerClient";
 import { bindPlotRun } from "../parser/plot/runs";
-import { EXECUTION_FILE } from "../problemtype/runReceipt";
+import { EXECUTION_FILE } from "../results/runReceipt";
 import { plotHash } from "../parser/plot/revision";
 import { removeScratchDir } from "./scratchCleanup";
 import type { PlotSource, PlotTable } from "../parser/plot/types";

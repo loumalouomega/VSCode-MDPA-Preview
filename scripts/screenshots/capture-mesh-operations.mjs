@@ -60,13 +60,12 @@ async function main() {
   await page.waitForSelector("#app", { state: "visible", timeout: 30000 });
   await page.waitForTimeout(4000);
 
-  // Collapse Edit + Problemtype so Mesh Modification gets the room. All six
   // subcategories start collapsed (the whole point of the reorganization —
   // six clean group titles instead of a flat list of fourteen items), so the
   // shot shows that list, then opens one ("Element order & topology") and one
   // of its forms (Refine) to show what is actually inside a group.
   await page.evaluate(() => {
-    for (const name of ["edit", "problemtype"]) {
+    for (const name of ["edit"]) {
       document
         .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

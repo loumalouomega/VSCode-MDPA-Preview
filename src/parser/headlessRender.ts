@@ -25,7 +25,6 @@ import {
   ADVANCED_MENU_HTML,
   COMMANDLINE_HTML,
   CUT_PANEL_HTML,
-  FLOWGRAPH_PANE_HTML,
   LOADING_HTML,
   MENUBAR_HTML,
   PLOT_PANE_HTML,
@@ -385,7 +384,6 @@ export function renderPageHtml(o: RenderPageOptions): string {
       </div>
       <div id="render-root"></div>
       </div>
-      ${FLOWGRAPH_PANE_HTML}
       ${PLOT_PANE_HTML}
     </div>
     </div>

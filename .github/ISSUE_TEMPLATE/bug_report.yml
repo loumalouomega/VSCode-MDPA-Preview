@@ -1,5 +1,5 @@
 name: Bug report
-description: Something broken in the mesh preview, editing/export, problemtypes, plotting, Flowgraph, or MCP server.
+description: Something broken in the mesh preview, editing/export, mesh, plotting, mesh, or MCP server.
 labels: [bug]
 body:
   - type: textarea
@@ -20,8 +20,8 @@ body:
         - Importing or exporting a mesh (MDPA or meshio++ format)
         - Running mesh quality / analysis / remeshing (MMG / meshio++)
         - Plotting / probe / time-series results
-        - Problemtype authoring / case generation / solver run
-        - Flowgraph node editor
+        - mesh authoring / case generation / solver run
+        - mesh node editor
         - MCP server (an agent tool call)
         - Installation / update / something else
     validations:

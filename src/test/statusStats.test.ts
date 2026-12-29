@@ -137,23 +137,19 @@ test("a warm engine is never demoted, and a late failure does not undo a success
 
 test("the description lists only non-idle engines in display order", () => {
   let s = initialEngineState();
-  s = reduceEngineState(s, { type: "start", engine: "pyodide" });
   s = reduceEngineState(s, { type: "success", engine: "meshio" });
   s = reduceEngineState(s, { type: "start", engine: "mmg" });
   assert.deepStrictEqual(describeEngineState(s), {
-    text: "meshio++ ready · MMG loading… · Pyodide loading…",
+    text: "meshio++ ready · MMG loading…",
     tone: "loading",
   });
-  s = reduceEngineState(reduceEngineState(s, { type: "success", engine: "mmg" }), {
-    type: "success",
-    engine: "pyodide",
-  });
+  s = reduceEngineState(s, { type: "success", engine: "mmg" });
   assert.strictEqual(describeEngineState(s).tone, "ready");
 });
 
 test("isEngineState accepts the wire shape and nothing else", () => {
   assert.ok(isEngineState(initialEngineState()));
   assert.ok(!isEngineState(undefined));
-  assert.ok(!isEngineState({ meshio: "idle", mmg: "idle" }));
-  assert.ok(!isEngineState({ meshio: "idle", mmg: "idle", pyodide: "busy" }));
+  assert.ok(!isEngineState({ meshio: "idle" }));
+  assert.ok(!isEngineState({ meshio: "idle", mmg: "busy" }));
 });

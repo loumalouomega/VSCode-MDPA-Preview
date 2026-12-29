@@ -43,7 +43,6 @@ export const REQUIRED_EXTENSION_ARTIFACTS = [
   "dist/streamlineWorker.js",
   "dist/streamlineSeedWorker.js",
   "dist/mmg-core.wasm",
-  "dist/flowgraphServer.js",
   "dist/mdpa-core/mdpa_core.js",
   "dist/mdpa-core/mdpa_core_bg.wasm",
   "dist/meshio/dist/meshioplusplus_wasm_full.mjs",
@@ -126,14 +125,11 @@ export function bareRequires(bundleText) {
 }
 
 /**
- * Packages a staged bundle may still name, each with the reason it is not a
- * dependency on the checkout. `pyodide` is loaded lazily and only for `.py`
- * problemtypes (the loader locates its own siblings, so it is never bundled).
+ * Packages a staged bundle may still name without loading at runtime.
  * `ajv`/`ajv-formats` only appear inside code-GENERATION strings of the bundled
  * JSON-schema validator; the run itself proves nothing resolves them.
  */
 export const ALLOWED_BARE_REQUIRES = {
-  pyodide: "lazy; only loaded for .py problemtypes (dist/pyodide in the extension)",
   ajv: "string inside the bundled validator's code generator",
   "ajv-formats": "string inside the bundled validator's code generator",
 };

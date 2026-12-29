@@ -48,13 +48,11 @@ export default defineConfig({
                 { text: 'Flujo recuperado', link: '/es/guide/recovered-flux' },
                 { text: 'Secciones de lámina y ejes locales', link: '/es/guide/shell-sections' },
                 { text: 'Referencia de ajustes', link: '/es/guide/settings' },
-                { text: 'Editor de nodos Flowgraph', link: '/es/guide/flowgraph' },
                 { text: 'Animación de modos y resultados complejos', link: '/es/guide/mode-animation' },
                 { text: 'Tamaño de malla', link: '/es/guide/mesh-size' },
                 { text: 'Renderizado headless', link: '/es/guide/headless-rendering' },
                 { text: 'Contratos para embebedores', link: '/es/guide/embedder-contracts' },
                 { text: 'Análisis de malla y herramientas de regiones', link: '/es/guide/mesh-analysis' },
-                { text: 'Sincronización con GiDInterface', link: '/es/guide/gidinterface-sync' },
                 { text: 'Archivos de posproceso GiD', link: '/es/guide/gid-postprocess' },
                 { text: 'Vistas previas vinculadas', link: '/es/guide/linked-previews' },
                 { text: 'Vistas de simetría', link: '/es/guide/symmetry-views' },
@@ -63,12 +61,9 @@ export default defineConfig({
                 { text: 'Informe de exportación y procedencia', link: '/es/guide/export-report' },
                 { text: 'Grabar GIFs y videos', link: '/es/guide/video-recording' },
                 { text: 'Gráfico a lo largo del tiempo', link: '/es/guide/time-series-plot' },
-                { text: 'Túnel de viento virtual', link: '/es/guide/virtual-wind-tunnel' },
                 { text: 'Integrales de campo', link: '/es/guide/field-integrals' },
                 { text: 'Presets de gráficos', link: '/es/guide/plot-presets' },
-                { text: 'Modelos de orden reducido', link: '/es/guide/reduced-order-models' },
                 { text: 'Capas de vista', link: '/es/guide/view-layers' },
-                { text: 'Análisis multi-etapa', link: '/es/guide/multi-stage' },
                 { text: 'Desarrollo', link: '/es/guide/development' },
                 { text: 'Streamlines', link: '/es/guide/streamlines' },
                 { text: 'Balance de flujo', link: '/es/guide/flow-balance' },
@@ -78,23 +73,16 @@ export default defineConfig({
                 { text: 'Elementos esfera / partícula', link: '/es/guide/sphere-elements' },
                 { text: 'Tabla de datos y exportación CSV', link: '/es/guide/data-table' },
                 { text: 'Vista dividida', link: '/es/guide/split-view' },
-                { text: 'Contacto estructural', link: '/es/guide/contact' },
                 { text: 'Resumen de encabezado', link: '/es/guide/header-summary' },
                 { text: 'Navegación y orientación', link: '/es/guide/navigation' },
                 { text: 'Casos OpenFOAM', link: '/es/guide/openfoam' },
-                { text: 'Simulaciones acopladas (FSI y CoSimulation)', link: '/es/guide/coupled-simulations' },
                 { text: 'Servidor MCP', link: '/es/guide/mcp' },
                 { text: 'Remallado MMG y división por level set', link: '/es/guide/mmg-remeshing' },
                 { text: 'Elementos viga / línea', link: '/es/guide/beam-elements' },
-                { text: 'Optimización estructural', link: '/es/guide/optimization' },
                 { text: 'CAD, glTF e IGA', link: '/es/guide/cad-import-export' },
                 { text: 'Conjuntos de selección y autoría de Properties', link: '/es/guide/selection' },
-                { text: 'Autorar tipos de problema (Python)', link: '/es/guide/problemtype-python' },
-                { text: 'Ejecutar un caso', link: '/es/guide/running-a-case' },
                 { text: 'Gráficos científicos y posproceso FEM', link: '/es/guide/scientific-plots' },
                 { text: 'Línea de comandos', link: '/es/guide/command-line' },
-                { text: 'Ejecutar simulaciones Kratos', link: '/es/guide/simulation' },
-                { text: 'Autorar tipos de problema (JavaScript)', link: '/es/guide/problemtype-authoring' },
                 { text: 'Edición de malla e historial', link: '/es/guide/mesh-editing' }
               ]
             }
@@ -113,30 +101,6 @@ export default defineConfig({
               text: 'Tipos de problema',
               collapsed: false,
               items: [
-                { text: 'Structural', link: '/es/reference/problemtypes/structural' },
-                { text: 'GeoMechanics', link: '/es/reference/problemtypes/geomechanics' },
-                { text: 'Fluid', link: '/es/reference/problemtypes/fluid' },
-                { text: 'Compressible Fluid', link: '/es/reference/problemtypes/compressibleFluid' },
-                { text: 'Embedded Fluid', link: '/es/reference/problemtypes/embeddedFluid' },
-                { text: 'RANS', link: '/es/reference/problemtypes/rans' },
-                { text: 'Two Fluids', link: '/es/reference/problemtypes/twoFluids' },
-                { text: 'Free Surface', link: '/es/reference/problemtypes/freeSurface' },
-                { text: 'Potential Flow', link: '/es/reference/problemtypes/potentialFlow' },
-                { text: 'Shallow Water', link: '/es/reference/problemtypes/shallowWater' },
-                { text: 'Convection Diffusion', link: '/es/reference/problemtypes/convectionDiffusion' },
-                { text: 'Buoyancy', link: '/es/reference/problemtypes/buoyancy' },
-                { text: 'Conjugate Heat Transfer', link: '/es/reference/problemtypes/conjugateHeatTransfer' },
-                { text: 'Thermo-Mechanical', link: '/es/reference/problemtypes/thermoMechanical' },
-                { text: 'FSI', link: '/es/reference/problemtypes/fsi' },
-                { text: 'CoSimulation', link: '/es/reference/problemtypes/cosim' },
-                { text: 'ROM Structural', link: '/es/reference/problemtypes/romStructural' },
-                { text: 'ROM Thermal', link: '/es/reference/problemtypes/romThermal' },
-                { text: 'ROM Fluid', link: '/es/reference/problemtypes/romFluid' },
-                { text: 'ROM Potential Flow', link: '/es/reference/problemtypes/romPotentialFlow' },
-                { text: 'Optimization', link: '/es/reference/problemtypes/optimization' },
-                { text: 'DEM', link: '/es/reference/problemtypes/dem' },
-                { text: 'MPM', link: '/es/reference/problemtypes/mpm' },
-                { text: 'Flowgraph', link: '/es/reference/problemtypes/flowgraph' }
               ]
             }
           ]
@@ -225,19 +189,7 @@ export default defineConfig({
       {
         text: 'Simulation',
         items: [
-          { text: 'Running Kratos Simulations', link: '/guide/simulation' },
-          { text: 'Running a Case', link: '/guide/running-a-case' },
-          { text: 'Contact', link: '/guide/contact' },
-          { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
-          { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
-          { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
-          { text: 'Structural Optimization', link: '/guide/optimization' },
-          { text: 'Reduced-Order Models', link: '/guide/reduced-order-models' },
           { text: 'MCP Server', link: '/guide/mcp' },
-          { text: 'Flowgraph Node Editor', link: '/guide/flowgraph' },
-          { text: 'Authoring Problemtypes (JS)', link: '/guide/problemtype-authoring' },
-          { text: 'Authoring Problemtypes (Python)', link: '/guide/problemtype-python' },
-          { text: 'Syncing with GiDInterface', link: '/guide/gidinterface-sync' }
         ]
       },
       {
@@ -253,8 +205,6 @@ export default defineConfig({
           { text: 'Commands', link: '/reference/commands' },
           { text: 'Operations', link: '/reference/operations' },
           { text: 'MCP Tools', link: '/reference/tools' },
-          { text: 'Structural Problemtype', link: '/reference/problemtypes/structural' },
-          { text: 'Fluid Problemtype', link: '/reference/problemtypes/fluid' }
         ]
       },
       {
@@ -328,19 +278,7 @@ export default defineConfig({
           text: 'Simulation',
           collapsed: false,
           items: [
-            { text: 'Running Kratos Simulations', link: '/guide/simulation' },
-            { text: 'Running a Case', link: '/guide/running-a-case' },
-            { text: 'Contact', link: '/guide/contact' },
-            { text: 'Multi-Stage Analyses', link: '/guide/multi-stage' },
-            { text: 'Coupled Simulations', link: '/guide/coupled-simulations' },
-          { text: 'Virtual Wind Tunnel', link: '/guide/virtual-wind-tunnel' },
-            { text: 'Structural Optimization', link: '/guide/optimization' },
-            { text: 'Reduced-Order Models', link: '/guide/reduced-order-models' },
             { text: 'MCP Server', link: '/guide/mcp' },
-            { text: 'Flowgraph Node Editor', link: '/guide/flowgraph' },
-            { text: 'Authoring Problemtypes (JS)', link: '/guide/problemtype-authoring' },
-            { text: 'Authoring Problemtypes (Python)', link: '/guide/problemtype-python' },
-            { text: 'Syncing with GiDInterface', link: '/guide/gidinterface-sync' }
           ]
         },
         {

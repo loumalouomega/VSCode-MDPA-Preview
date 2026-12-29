@@ -5,7 +5,7 @@
  * The split exists so the skeleton itself stays in the vscode-free
  * `webviewChrome.ts` (which the webview bundle and the screenshot harness also
  * import) and can be asserted in a plain Node test — the same core/glue shape as
- * `whatsNewCore.ts`/`whatsNew.ts` and `runCore.ts`/`runTreeView.ts`.
+ * `whatsNewCore.ts`/`whatsNew.ts`.
  *
  * Both custom-editor providers and the standalone empty panel go through here,
  * so the chrome cannot drift between them.
@@ -25,12 +25,6 @@ export interface PreviewHtmlContext {
   title: string;
   /** The persisted scene theme (`globalState`'s `sceneTheme`). */
   theme: string;
-  /**
-   * Read the `kratos.flowgraph.splitOrientation` setting and emit it as a body
-   * attribute. MDPA only: the VTK provider and the empty panel cannot host a
-   * Flowgraph pane, so for them the attribute is absent rather than defaulted.
-   */
-  withFlowgraph?: boolean;
   /** Show the chrome immediately with no mesh (the standalone empty panel). */
   startEmpty?: boolean;
 }
@@ -69,11 +63,6 @@ export function renderPreviewHtml(ctx: PreviewHtmlContext): string {
     title: ctx.title,
     locale: vscode.env.language,
     theme: ctx.theme,
-    flowgraphOrientation: ctx.withFlowgraph
-      ? vscode.workspace
-          .getConfiguration("kratos.flowgraph")
-          .get<string>("splitOrientation", "horizontal")
-      : undefined,
     startEmpty: ctx.startEmpty,
     ribbon: parseRibbonSetting(vscode.workspace.getConfiguration("kratos.preview").get<boolean>("ribbon")),
     ribbonCommands: parseRibbonCommands(vscode.workspace.getConfiguration("kratos.preview").get<string>("ribbonCommands")),

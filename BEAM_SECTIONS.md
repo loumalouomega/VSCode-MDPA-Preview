@@ -1,6 +1,5 @@
 # Beam sections and results
 
-Open **Section Designer** from the Beams panel to sketch a profile. To assign one, select a Timoshenko beam formulation in the Structural problemtype and use **Section Designer** on its beam material. The case uses metres, newtons and pascals. The sketch uses millimetres, MPa and kg/m³.
 
 ![IPE 200 profile and triangle mesh](images/section-designer.png)
 

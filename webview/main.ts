@@ -1,6 +1,4 @@
 import { displayAxis, setDisplayAxis } from "./render/displayAxis";
-import { openPortalWizard } from "./portalWizard";
-import { assignmentCheck, sectionValues } from "../src/problemtype/sections/assignment";
 import {openDesigner} from "./sectionDesigner";
 import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
@@ -72,18 +70,10 @@ import {
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
-import type { LoadStepInfo } from "../src/problemtype/loadSteps";
-import { conditionGlyphs as computeConditionGlyphs, previewConditionField } from "../src/parser/conditionGlyphs";
+import type { LoadStepInfo } from "../src/results/loadSteps";
 import { renderShapeHistoryPanel, shapeHistoryColor, type ShapeHistoryPanelState } from "./shapeHistoryPanel";
 import type { ShapeHistoryResult } from "../src/parser/shapeHistory";
 import type { AleSeries } from "../src/parser/aleQuality";
-import { renderWindTunnelPanel } from "./windTunnelPanel";
-import type { WindTunnelPanelState, WindTunnelPlanView, WindTunnelResultView } from "./windTunnelPanel";
-import { flattenValues } from "../src/problemtype/api";
-import { formulationRevolveAxis } from "../src/problemtype/revolveAxis";
-import { buildWindTunnelRequest, defaultWindTunnelForm, planRequestOf, WIZARD_STEPS } from "../src/problemtype/windTunnel/form";
-import { emptyOptimizationPanelState, renderOptimizationPanel, OptimizationPanelState } from "./optimizationPanel";
-import { optimizationSummaryToCsv } from "../src/problemtype/optimization/summaryLog";
 import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/flowBalanceForm";
 import type { FlowBalance } from "../src/parser/flowBalance";
 import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
@@ -246,7 +236,7 @@ import { SeriesPanelState, renderSeriesPanel } from "./seriesPanel";
 import { initPlotPane } from "./plots/pane";
 import { femPlotContext } from "../src/parser/plot/fem";
 import { extractSubModelParts, findSubModelPart } from "../src/parser/subModelPartExtract";
-import { caseSupports, freeMotions, FREE_MOTION_VARIABLE, type FreeMotionsResult } from "../src/parser/freeMotions";
+import { freeMotions, FREE_MOTION_VARIABLE, type FreeMotionsResult } from "../src/parser/freeMotions";
 import { ProbePanelState, renderProbePanel, probeResultToCsv } from "./probePanel";
 import type { ProbeResult } from "../src/parser/pathProbe";
 import { RecordPanelState, renderRecordPanel } from "./recordPanel";
@@ -372,33 +362,6 @@ import {
 import { noteFieldFire, drainPendingFieldFire } from "./fieldRegistry";
 import { setRuntimeLocale, t } from "../src/parser/i18n/runtime";
 import { initOpQueue, stageLoadedOps } from "./opQueue";
-import {
-  initProblemtype, setSectionDesigner,
-  setProblemtypeCatalog,
-  setProblemtypeCase,
-  setProblemtypeRestartPicked,
-  setProblemtypeTableImported,
-  setMaterialPresets,
-  setProblemtypeModel,
-  setProblemtypePreflight,
-  setPreflightFrameHandler,
-  setPreflightTargetHandler,
-  setCaseStateListener,
-  setConditionPreviewHandler,
-  setPartDirectionHandler,
-  setConstraintEditorHandler,
-  setConditionGlyphsToggleHandler,
-  currentProblemtypeDecl,
-  currentCaseState,
-  setProblemtypeStatus,
-  setProblemtypeEstimate,
-  setProblemtypeCapability,
-} from "./problemtype";
-import {
-  initFlowgraphPane,
-  showFlowgraphPane,
-  loadFlowgraphParams,
-} from "./flowgraphPane";
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
@@ -576,7 +539,6 @@ const appEl = document.getElementById("app") as HTMLElement;
 const renderRoot = document.getElementById("render-root") as HTMLElement;
 const viewport = document.getElementById("viewport") as HTMLElement;
 // The VTK canvas + its overlays live in #vtk-sub, the top/left half of #viewport;
-// the embedded Flowgraph editor takes the other half. Overlays and controls
 // parent to #vtk-sub so they stay pinned to the mesh view when the split opens.
 const vtkSub = (document.getElementById("vtk-sub") as HTMLElement) ?? viewport;
 const outlineEl = document.getElementById("outline") as HTMLElement;
@@ -710,14 +672,6 @@ const linkPanelEl = document.createElement("div");
 linkPanelEl.id = "link-panel";
 linkPanelEl.style.display = "none";
 vtkSub.appendChild(linkPanelEl);
-const windTunnelPanelEl = document.createElement("div");
-windTunnelPanelEl.id = "wind-tunnel-panel";
-windTunnelPanelEl.style.display = "none";
-vtkSub.appendChild(windTunnelPanelEl);
-const optimizationPanelEl = document.createElement("div");
-optimizationPanelEl.id = "optimization-panel";
-optimizationPanelEl.style.display = "none";
-vtkSub.appendChild(optimizationPanelEl);
 
 const inspectPanelEl = document.createElement("div");
 inspectPanelEl.id = "inspect-panel";
@@ -1311,7 +1265,6 @@ let shapeHistoryState: ShapeHistoryPanelState = {
 };
 // Condition glyphs + preview (roadmap item 100): overlay state + a previewed
 // derived field held like the recovered flux (never in model/hostModel).
-let conditionGlyphsOn = false;
 let previewField: FieldData | undefined;
 // Recovered flux (roadmap item 45): a DISPLAY-ONLY nodal field. It is held here, appended to
 // `fieldInfos` and never put in `model`/`hostModel`, so no save, export or op ever sees it.
@@ -2609,7 +2562,6 @@ function handleHostMessage(event: MessageEvent): void {
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
       setMeshModSpheres(spheres().cells > 0);
-      setProblemtypeModel(model.subModelParts);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
         const focusKey = consumePendingFocus();
@@ -2711,7 +2663,6 @@ function handleHostMessage(event: MessageEvent): void {
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
       setMeshModSpheres(spheres().cells > 0);
-      setProblemtypeModel(model.subModelParts);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
         const focusKey = consumePendingFocus();
@@ -2954,17 +2905,6 @@ function handleHostMessage(event: MessageEvent): void {
     case "linkState":
       onLinkState(msg as Record<string, unknown>);
       break;
-    case "optimizationProgress":
-      applyOptimizationProgress(msg as Record<string, unknown>);
-      break;
-    case "windTunnelState":
-    case "windTunnelPlanResult":
-    case "windTunnelProgress":
-    case "windTunnelResult":
-    case "windTunnelBody":
-    case "windTunnelFolder":
-      applyWindTunnelMessage(msg as Record<string, unknown>);
-      break;
     case "selectionSeed":
       applySelectionSeed(msg as Record<string, unknown>);
       break;
@@ -3026,51 +2966,6 @@ function handleHostMessage(event: MessageEvent): void {
       else setMergeMeshPaths(paths, target);
       break;
     }
-    case "ptCatalog":
-      setProblemtypeCatalog(
-        msg.problemtypes as Parameters<typeof setProblemtypeCatalog>[0]
-      );
-      break;
-    case "ptCase":
-      setProblemtypeCase(msg.state as Parameters<typeof setProblemtypeCase>[0]);
-      break;
-    case "ptRestartPicked":
-      setProblemtypeRestartPicked(msg as unknown as Parameters<typeof setProblemtypeRestartPicked>[0]);
-      break;
-    case "ptTableImported":
-      setProblemtypeTableImported(msg as unknown as Parameters<typeof setProblemtypeTableImported>[0]);
-      break;
-    case "ptPresets":
-      setMaterialPresets(
-        msg as unknown as Parameters<typeof setMaterialPresets>[0]
-      );
-      break;
-    case "ptStatus":
-      setProblemtypeStatus(
-        msg as unknown as { kind: string; files?: string[]; message?: string }
-      );
-      break;
-    case "ptEstimate":
-      setProblemtypeEstimate(msg as { lines?: string[]; suggestion?: { endTime: number; label: string } });
-      break;
-    case "ptPreflight":
-      setProblemtypePreflight(msg as Parameters<typeof setProblemtypePreflight>[0]);
-      break;
-    case "ptCapability":
-      setProblemtypeCapability(msg as { allowed?: boolean; checking?: boolean; reason?: string });
-      break;
-    case "flowgraphReady":
-      showFlowgraphPane(msg.url as string, msg.origin as string);
-      break;
-    case "flowgraphLoadParams":
-      loadFlowgraphParams(msg.json as string);
-      break;
-    case "flowgraphError":
-      setProblemtypeStatus({
-        kind: "error",
-        message: `Flowgraph: ${msg.message ?? "failed to start"}`,
-      });
-      break;
     case "resetCamera":
       resetCamera();
       break;
@@ -3087,7 +2982,6 @@ function handleHostMessage(event: MessageEvent): void {
       toggleSpherePanel();
       break;
     case "beamDesigner": openDesigner(); break;
-    case "industrialPortal": openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params })); break;
     case "beams":
       toggleBeamPanel();
       break;
@@ -3683,7 +3577,6 @@ function buildScene(resetCam = true): void {
   }
   // Condition glyphs (roadmap item 100) belong to the case; a rebuild drops
   // their pane props, so re-draw them while the toggle is on.
-  if (conditionGlyphsOn) applyConditionGlyphs();
   // A saved view waiting for its scene lands now; then whatever the scene
   // looks like becomes the baseline, so a rebuild (new frame, edit) that
   // merely re-created layers does not read as a user change worth saving.
@@ -5477,21 +5370,6 @@ initOpQueue((msg) => vscode.postMessage(msg));
 
 // --- Variables panel -----------------------------------------------------
 initVariablesPanel((msg) => vscode.postMessage(msg));
-setSectionDesigner((material, changed) => {
-  openDesigner(material.values.sectionDesign ? JSON.parse(String(material.values.sectionDesign)) : undefined, (section, result) => {
-    assignmentCheck(result, material.lawId === "beam_2d" ? 2 : 3);
-    Object.assign(material.values, sectionValues(section, result));
-    delete material.preset;
-    changed();
-  });
-});
-initProblemtype((msg) => vscode.postMessage(msg));
-setPreflightFrameHandler((smpPath) => frameLayer(`smp:${smpPath}`));
-// Condition glyphs + load preview (roadmap item 100): the sidebar owns the
-// case state; the viewer draws from it through these accessors.
-setCaseStateListener(() => {
-  if (conditionGlyphsOn) applyConditionGlyphs();
-});
 function editConstraints(): void {
   if (!model) return;
   const ids = activeSelectionSet()?.nodes;
@@ -5504,46 +5382,6 @@ function editConstraints(): void {
     selectConstraintForInspect(id);
   });
 }
-setConstraintEditorHandler(editConstraints);
-setConditionGlyphsToggleHandler((on) => {
-  conditionGlyphsOn = on;
-  if (on) applyConditionGlyphs();
-  else clearConditionGlyphs();
-});
-setConditionPreviewHandler((assignment) => previewCondition(assignment));
-setPartDirectionHandler((smpPath, kind) => {
-  const scope = scopeModel(focusedPane());
-  return scope ? partDirection(scope, smpPath, kind) : undefined;
-});
-// Entity ids -> a transient-looking selection set ("Preflight"); a Properties id
-// -> the Properties editor scrolled to that set. Neither is an OpRecord.
-setPreflightTargetHandler((target) => {
-  const entityIds = target.entityKind && target.entityIds?.length ? target.entityIds : undefined;
-  const nodeIds = target.nodeIds?.length ? target.nodeIds : undefined;
-  if (entityIds || nodeIds) {
-    applySelectionSeed({
-      name: "Preflight",
-      kinds: entityIds ? { [target.entityKind as string]: entityIds } : { Elements: [], Conditions: [], Geometries: [] },
-      ...(nodeIds ? { nodes: nodeIds } : {}),
-    });
-  }
-  if (target.propertyId !== undefined) {
-    if (!propertiesVisible) showPropertiesPanel();
-    const card = document.querySelector<HTMLElement>(`[data-prop-set="${target.propertyId}"]`);
-    if (card) {
-      card.scrollIntoView({ block: "center" });
-      card.classList.add("pt-flash");
-      window.setTimeout(() => card.classList.remove("pt-flash"), 1200);
-    }
-  }
-});
-
-// --- Embedded Flowgraph editor pane -------------------------------------
-const flowgraphOrientation =
-  document.body.dataset.flowgraphOrientation === "vertical"
-    ? "vertical"
-    : "horizontal";
-initFlowgraphPane((msg) => vscode.postMessage(msg), flowgraphOrientation);
 function highlightPlotRegion(path:string):void {
   removeLayer("plot:region");if(!path||!model)return;
   const part=findSubModelPart(model,path);if(!part)return;
@@ -5723,7 +5561,6 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   }
   else if (action === "spheres") toggleSpherePanel();
   else if (action === "beamDesigner") openDesigner();
-  else if (action === "industrialPortal") openPortalWizard(params => vscode.postMessage({ type: "portalCreate", params }));
   else if (action === "beams") toggleBeamPanel();
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();
@@ -5739,8 +5576,6 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "aleQuality") toggleAlePanel();
   else if (action === "shapeHistory") toggleShapeHistoryPanel();
   else if (action === "linkPreviews") toggleLinkPanel();
-  else if (action === "optimizationProgress") toggleOptimizationPanel();
-  else if (action === "windTunnel") toggleWindTunnelPanel();
   else if (action === "compareSplit") toggleCompare();
   else if (action === "dataTable") toggleDataTablePanel();
   else if (action === "plots") void plotPane.open();
@@ -6098,8 +5933,6 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "aleQuality", dismiss: () => dismissAlePanel() },
   { action: "shapeHistory", dismiss: () => dismissShapeHistoryPanel() },
   { action: "linkPreviews", dismiss: () => dismissLinkPanel() },
-  { action: "optimizationProgress", dismiss: () => dismissOptimizationPanel() },
-  { action: "windTunnel", dismiss: () => dismissWindTunnelPanel() },
 ];
 
 function closeLeftDockExcept(action: string): void {
@@ -6143,8 +5976,7 @@ function showQualityPanel(): void {
     onExport: () => postAnalysisCsv(qualityToCsv(report), "quality"),
     onGate: (require,maxInverted,maxDegenerate) => requestAnalysis({kind:"qualityGate",require,maxInverted,maxDegenerate}),
     onSelectCheck: (check) => applySelectionSeed({ name: check.label, kinds: { Elements: check.elements, Conditions: check.conditions } }),
-    ...(currentProblemtypeDecl() && currentCaseState() ? { onFreeMotions: showFreeMotions, onPlayMotion: playFreeMotion } : {}),
-  }, topologyChecks(model, supportedNodes()));
+  }, topologyChecks(model, undefined));
   qualityPanelEl.style.display = "";
   qualityVisible = true;
   scheduleViewSave();
@@ -6152,42 +5984,6 @@ function showQualityPanel(): void {
 }
 
 /** The rigid motions the case's supports leave, with one field per motion added for the animation. */
-function showFreeMotions(): FreeMotionsResult | string {
-  const decl = currentProblemtypeDecl();
-  const state = currentCaseState();
-  if (!model || !decl || !state) return t("No case is set up.");
-  try {
-    const result = freeMotions(model, caseSupports(decl, state));
-    const others = (name: string) => !name.startsWith(`${FREE_MOTION_VARIABLE}_`);
-    model = { ...model, fields: [...model.fields.filter((f) => others(f.variable)), ...result.fields] };
-    fieldInfos = [...fieldInfos.filter((i) => others(i.field.variable)), ...result.fields.map(buildFieldInfo)];
-    refreshModeChoices();
-    return result;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
-function playFreeMotion(variable: string, description: string): void {
-  showModePanel();
-  setModeOn(false);
-  modeState = { ...modeState, vector: variable, frequency: "", motion: description };
-  setModeOn(true);
-  startModePlayback();
-}
-
-/** Nodes the current case fixes, or undefined when it supports nothing. */
-function supportedNodes(): Set<number> | undefined {
-  const decl = currentProblemtypeDecl();
-  const state = currentCaseState();
-  if (!model || !decl || !state) return undefined;
-  const nodes = new Set<number>();
-  for (const a of state.assignments) {
-    if (a.enabled === false || decl.conditions.find((c) => c.id === a.conditionId)?.category !== "constraints") continue;
-    for (const id of findSubModelPart(model, a.smpPath)?.nodeIds ?? []) nodes.add(id);
-  }
-  return nodes.size > 0 ? nodes : undefined;
-}
 
 /** Take the panel off screen. Nothing else — see LEFT_DOCK. */
 function dismissQualityPanel(): void {
@@ -6750,13 +6546,6 @@ function hideIntegralPanel(): void {
 
 /** Ask the host, and show the pending state until it answers. */
 function requestIntegrals(): void {
-  // Default the axis from the case formulation when the user has not chosen
-  // one (roadmap item 44 tail): the formulation names it, the geometry does not.
-  if (integralState.revolveAbout === undefined) {
-    const st = currentCaseState();
-    const decl = currentProblemtypeDecl();
-    if (st && decl) integralState.revolveAbout = formulationRevolveAxis(st.problemtypeId, flattenValues(decl, st));
-  }
   integralState = { revolveAbout: integralState.revolveAbout };
   renderIntegrals();
   vscode.postMessage({ type: "meshAnalysis", kind: "integrate", ...(integralState.revolveAbout ? { revolveAbout: integralState.revolveAbout } : {}) });
@@ -8188,102 +7977,6 @@ function renderShapeHistory(): void {
       if (shapeHistoryState.series) postAnalysisCsv(shapeHistoryToCsv(shapeHistoryState.series), "shape-history");
     },
   });
-}
-
-const CONDITION_GLYPH_SUPPORTS_ID = "condition-glyphs:supports";
-const CONDITION_GLYPH_ARROWS_ID = "condition-glyphs:arrows";
-const CONDITION_GLYPH_REMOTE_ID = "condition-glyphs:remote-points";
-const CONDITION_GLYPH_LINKS_ID = "condition-glyphs:links";
-
-const REMOTE_LOAD_COLOR: RGB = [0.95, 0.35, 0.75];
-
-function clearConditionGlyphs(): void {
-  const pane = focusedPane();
-  removePaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID);
-  removePaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID);
-  removePaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID);
-  removePaneOverlay(pane, CONDITION_GLYPH_LINKS_ID);
-  render();
-}
-
-/** Draws the assigned conditions on the model (roadmap item 100). */
-function applyConditionGlyphs(): void {
-  clearConditionGlyphs();
-  const decl = currentProblemtypeDecl();
-  const state = currentCaseState();
-  const pane = focusedPane();
-  const scope = scopeModel(pane);
-  if (!decl || !state || !scope) return;
-  const paneIndex = panes.indexOf(pane);
-  const visibleState = {
-    ...state,
-    assignments: state.assignments.filter((a) => {
-      const layer = layers.get(`smp:${a.smpPath}`);
-      // A part never shown has no geometry yet; parts start off, so only hide
-      // the glyphs of one that was shown and then turned off.
-      return !layer || !layer.built || layerShouldDraw(layer, paneIndex);
-    }),
-  };
-  const g = computeConditionGlyphs(scope, decl, visibleState);
-  const b = scope.bounds;
-  const diag = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) || 1;
-  if (g.supports.length > 0) {
-    const n = g.supports.length / 3;
-    const radii = new Float32Array(n).fill(diag * 0.012);
-    const geometry = backend.createGlyphGeometry(sphereImpostorSet({ points: g.supports, radii }, 1));
-    const prop = glyphProp(geometry, radiusColoring([0.95, 0.75, 0.2], undefined));
-    registerPaneOverlay(pane, CONDITION_GLYPH_SUPPORTS_ID, prop);
-  }
-  if (g.arrowMagnitudes.length > 0) {
-    const maxMag = Math.max(...g.arrowMagnitudes);
-    const scale = maxMag > 0 ? (diag * 0.08) / maxMag : 1;
-    const geometry = backend.createGlyphGeometry(
-      quiverGlyphSet({ points: g.arrowPoints, vectors: g.arrowVectors, magnitudes: g.arrowMagnitudes }, scale)
-    );
-    const prop = glyphProp(geometry, quiverColoring(getColormap(DEFAULT_COLORMAP).stops, 0, maxMag || 1, [0.2, 0.55, 1]));
-    registerPaneOverlay(pane, CONDITION_GLYPH_ARROWS_ID, prop);
-  }
-  if (g.remotePoints.length > 0) {
-    const radii = new Float32Array(g.remotePoints.length / 3).fill(diag * 0.02);
-    const sphere = backend.createGlyphGeometry(sphereImpostorSet({ points: g.remotePoints, radii }, 1));
-    registerPaneOverlay(pane, CONDITION_GLYPH_REMOTE_ID, glyphProp(sphere, radiusColoring(REMOTE_LOAD_COLOR, undefined)));
-  }
-  if (g.links.length > 0) {
-    const segments = g.links.length / 6;
-    const lines = new Uint32Array(segments * 3);
-    for (let i = 0; i < segments; i++) lines.set([2, i * 2, i * 2 + 1], i * 3);
-    const prop = backend.createProp();
-    prop.setGeometry(backend.createGeometry({ points: g.links, lines }));
-    prop.setStyle({ color: REMOTE_LOAD_COLOR, lineWidth: 1.5 });
-    registerPaneOverlay(pane, CONDITION_GLYPH_LINKS_ID, prop);
-  }
-  if (g.notes.length > 0) toast(g.notes[0]);
-  render();
-}
-
-/** Installs a condition's previewed values as a derived field (roadmap item 100). */
-function previewCondition(assignment: import("../src/problemtype/types").Assignment): void {
-  const decl = currentProblemtypeDecl();
-  const state = currentCaseState();
-  const pane = focusedPane();
-  const scope = scopeModel(pane);
-  if (!decl || !state || !scope) {
-    toast("No case is loaded.");
-    return;
-  }
-  const endTimeRaw = (state.values.problem as Record<string, unknown> | undefined)?.endTime;
-  const time = typeof endTimeRaw === "number" && Number.isFinite(endTimeRaw) ? endTimeRaw : 0;
-  const r = previewConditionField(scope, decl, state, assignment, time);
-  if ("problem" in r) {
-    toast(r.problem);
-    return;
-  }
-  previewField = { ...r.field, ids: Int32Array.from(r.field.ids), values: Float64Array.from(r.field.values) };
-  const info = buildFieldInfo(previewField);
-  info.recovered = true;
-  info.derivedNote = "Previewed condition values at the case end time: display-only, never saved or exported.";
-  fieldInfos = [...fieldInfos.filter((i) => i.key !== info.key), info];
-  focusVariableField(info.key);
 }
 
 function renderFlow(): void {
@@ -11857,25 +11550,6 @@ function renderInspectUI(): void {
       const kind=target==="node"?"Nodal":inspectSelection?.entity?.kind==="Condition"?"Conditional":"Elemental";
       plotPane.plotPoint(kind,selection.id,variable);
     },
-    onSaveMonitor: (target,variable)=>{
-      const selection=target==="node"?inspectSelection?.node:inspectSelection?.entity;if(!selection)return;
-      if(target==="entity"&&inspectSelection?.entity?.kind==="Geometry"){messageEl.textContent=t("Geometries have no supplied field association; select a node, Element or Condition instead.");return;}
-      const kind=target==="node"?"Nodal":inspectSelection?.entity?.kind==="Condition"?"Conditional":"Elemental";
-      vscode.postMessage({type:"saveMonitor",kind,entityId:selection.id,variable});
-    },
-    onSavePointMonitor: (variable)=>{
-      const node=inspectSelection?.node;if(!node)return;
-      vscode.postMessage({type:"saveMonitor",source:"point",variable,coordinates:[node.coords[0],node.coords[1],node.coords[2]]});
-    },
-    onSaveStrainGauge: ()=>{
-      const node=inspectSelection?.node;if(!node)return;
-      const fields=fieldInfos.filter(info=>info.field.kind==="Nodal").map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
-      vscode.postMessage({type:"saveMonitor",source:"strainGauge",coordinates:[node.coords[0],node.coords[1],node.coords[2]],fields});
-    },
-    onSaveRegionMonitor: (path)=>{
-      const fields=fieldInfos.map(info=>({variable:info.field.variable,kind:info.field.kind,components:info.field.components}));
-      vscode.postMessage({type:"saveMonitor",source:"region",submodelpart:path,fields});
-    },
     onFollowNode: (nodeId) => {
       if (followNodeId === nodeId) stopFollow();
       else startFollow(nodeId);
@@ -12999,216 +12673,6 @@ function renderLinkUI(): void {
   });
 }
 
-// --- Optimization progress -------------------------------------------------
-// Reads nothing itself: the host finds the optimization case this preview
-// belongs to and posts `optimizationProgress` (see src/optimizationProgressHost.ts),
-// again whenever a run's progress refreshes while the panel follows it.
-let optimizationVisible = false;
-let optimizationState: OptimizationPanelState = emptyOptimizationPanelState();
-
-function toggleOptimizationPanel(): void {
-  if (optimizationVisible) hideOptimizationPanel();
-  else showOptimizationPanel();
-}
-
-function showOptimizationPanel(): void {
-  closeLeftDockExcept("optimizationProgress");
-  optimizationPanelEl.style.display = "";
-  optimizationVisible = true;
-  scheduleViewSave();
-  document.querySelector('[data-action="optimizationProgress"]')?.classList.add("active");
-  renderOptimization();
-  vscode.postMessage({ type: "optimizationProgressRequest" });
-}
-
-/** Off screen only — the host keeps following until the explicit close. */
-function dismissOptimizationPanel(): void {
-  optimizationPanelEl.style.display = "none";
-  optimizationVisible = false;
-  scheduleViewSave();
-  document.querySelector('[data-action="optimizationProgress"]')?.classList.remove("active");
-}
-
-function hideOptimizationPanel(): void {
-  dismissOptimizationPanel();
-  vscode.postMessage({ type: "optimizationProgressStop" });
-}
-
-function renderOptimization(): void {
-  renderOptimizationPanel(optimizationPanelEl, optimizationState, {
-    onClose: hideOptimizationPanel,
-    onRefresh: () => vscode.postMessage({ type: "optimizationProgressRequest" }),
-    onPlot: () => vscode.postMessage({ type: "optimizationPlot" }),
-    onDesignFields: () => vscode.postMessage({ type: "optimizationDesignFields" }),
-    onExport: () => postAnalysisCsv(optimizationSummaryToCsv(optimizationState), "optimization-summary"),
-    onExportCad: () => vscode.postMessage({ type: "optimizationExportCad" }),
-  });
-}
-
-function applyOptimizationProgress(msg: Record<string, unknown>): void {
-  optimizationState = {
-    received: true,
-    available: msg.available === true,
-    caseName: typeof msg.caseName === "string" ? msg.caseName : undefined,
-    reason: typeof msg.reason === "string" ? msg.reason : undefined,
-    formulation: typeof msg.formulation === "string" ? msg.formulation : undefined,
-    designFields: msg.designFields === true,
-    summary: msg.summary as OptimizationPanelState["summary"],
-    columns: Array.isArray(msg.columns) ? (msg.columns as string[]) : [],
-    rows: Array.isArray(msg.rows) ? (msg.rows as OptimizationPanelState["rows"]) : [],
-    totalRows: typeof msg.totalRows === "number" ? msg.totalRows : 0,
-    warnings: Array.isArray(msg.warnings) ? (msg.warnings as string[]) : [],
-  };
-  if (optimizationVisible) renderOptimization();
-}
-
-// --- Virtual wind tunnel wizard -------------------------------------------
-// Nothing is computed here: the host plans and builds through the same
-// functions MCP `wind_tunnel_plan` / `wind_tunnel_generate` call (see
-// src/windTunnelHost.ts); the form and its validation are in
-// src/problemtype/windTunnel/form.ts. A newer plan supersedes an older one by
-// its sequence tag, and the build keeps running if the panel is only dismissed.
-let windTunnelVisible = false;
-let windTunnelSeq = 0;
-let windTunnelPlanTimer: ReturnType<typeof setTimeout> | undefined;
-let windTunnelBuildSeq = 0;
-let windTunnelState: WindTunnelPanelState = { form: defaultWindTunnelForm(), step: 0, planning: false, building: false };
-
-function toggleWindTunnelPanel(): void {
-  if (windTunnelVisible) hideWindTunnelPanel();
-  else showWindTunnelPanel();
-}
-
-function showWindTunnelPanel(): void {
-  closeLeftDockExcept("windTunnel");
-  windTunnelPanelEl.style.display = "";
-  windTunnelVisible = true;
-  document.querySelector('[data-action="windTunnel"]')?.classList.add("active");
-  renderWindTunnel();
-  vscode.postMessage({ type: "windTunnelHello" });
-  if (windTunnelState.form.bodyPath) scheduleWindTunnelPlan(0);
-}
-
-/** Off screen only: the form, the plan and a running build stay. */
-function dismissWindTunnelPanel(): void {
-  windTunnelPanelEl.style.display = "none";
-  windTunnelVisible = false;
-  document.querySelector('[data-action="windTunnel"]')?.classList.remove("active");
-}
-
-function hideWindTunnelPanel(): void {
-  dismissWindTunnelPanel();
-  if (windTunnelPlanTimer) clearTimeout(windTunnelPlanTimer);
-}
-
-function scheduleWindTunnelPlan(delay = 600): void {
-  if (windTunnelPlanTimer) clearTimeout(windTunnelPlanTimer);
-  windTunnelPlanTimer = setTimeout(requestWindTunnelPlan, delay);
-}
-
-function requestWindTunnelPlan(): void {
-  const built = planRequestOf(windTunnelState.form);
-  if (!built.ok) {
-    // An incomplete form is not an error yet: the plan waits for a body and a speed.
-    windTunnelState = { ...windTunnelState, planning: false, plan: undefined, planError: built.field === "bodyPath" ? undefined : built.error };
-    if (windTunnelVisible) renderWindTunnel();
-    return;
-  }
-  windTunnelSeq += 1;
-  windTunnelState = { ...windTunnelState, planning: true, planError: undefined };
-  vscode.postMessage({ type: "windTunnelPlan", seq: windTunnelSeq, request: built.value });
-  if (windTunnelVisible) renderWindTunnel();
-}
-
-function generateWindTunnel(): void {
-  const built = buildWindTunnelRequest(windTunnelState.form);
-  if (!built.ok) {
-    windTunnelState = { ...windTunnelState, resultError: built.error, result: undefined };
-    renderWindTunnel();
-    return;
-  }
-  windTunnelBuildSeq += 1;
-  windTunnelState = { ...windTunnelState, building: true, resultError: undefined, result: undefined, progress: { done: 0, total: 1, label: t("Starting…") } };
-  renderWindTunnel();
-  vscode.postMessage({ type: "windTunnelRun", seq: windTunnelBuildSeq, request: built.value });
-}
-
-function renderWindTunnel(): void {
-  renderWindTunnelPanel(windTunnelPanelEl, windTunnelState, {
-    onClose: hideWindTunnelPanel,
-    onStep: (index) => {
-      windTunnelState = { ...windTunnelState, step: Math.max(0, Math.min(WIZARD_STEPS.length - 1, index)) };
-      renderWindTunnel();
-      if (windTunnelState.form.bodyPath) scheduleWindTunnelPlan(windTunnelState.plan ? 600 : 0);
-    },
-    onChange: () => scheduleWindTunnelPlan(),
-    onPickBody: (index?: number) => vscode.postMessage({ type: "windTunnelPickBody", ...(index === undefined ? {} : { index }) }),
-    onPickFolder: () => vscode.postMessage({ type: "windTunnelPickFolder", folder: windTunnelState.form.outputFolder || undefined }),
-    onGenerate: generateWindTunnel,
-    onCancel: () => vscode.postMessage({ type: "windTunnelCancel" }),
-    onOpen: (meshPath) => vscode.postMessage({ type: "windTunnelOpen", path: meshPath }),
-  });
-}
-
-function applyWindTunnelMessage(msg: Record<string, unknown>): void {
-  const form = windTunnelState.form;
-  switch (msg.type) {
-    case "windTunnelState":
-      // Offer the previewed surface and a folder beside it, but never over what the user typed.
-      if (!form.bodyPath && typeof msg.bodyPath === "string") form.bodyPath = msg.bodyPath;
-      if (!form.outputFolder && typeof msg.folder === "string") form.outputFolder = msg.folder;
-      if (form.stem === "tunnel" && typeof msg.stem === "string" && msg.stem) form.stem = msg.stem;
-      if (msg.building === true && !windTunnelState.building) windTunnelState = { ...windTunnelState, building: true };
-      if (windTunnelVisible) renderWindTunnel();
-      if (form.bodyPath) scheduleWindTunnelPlan(0);
-      break;
-    case "windTunnelBody":
-      if (typeof msg.path === "string") {
-        if (typeof msg.index === "number" && form.extraBodies[msg.index]) form.extraBodies[msg.index].bodyPath = msg.path;
-        else form.bodyPath = msg.path;
-        windTunnelState = { ...windTunnelState, plan: undefined };
-        renderWindTunnel();
-        scheduleWindTunnelPlan(0);
-      }
-      break;
-    case "windTunnelFolder":
-      if (typeof msg.path === "string") {
-        form.outputFolder = msg.path;
-        renderWindTunnel();
-      }
-      break;
-    case "windTunnelPlanResult":
-      if (msg.seq !== windTunnelSeq) return; // superseded
-      windTunnelState = {
-        ...windTunnelState,
-        planning: false,
-        plan: msg.plan ? (msg.plan as WindTunnelPlanView) : undefined,
-        planError: typeof msg.message === "string" ? msg.message : undefined,
-      };
-      if (windTunnelVisible) renderWindTunnel();
-      break;
-    case "windTunnelProgress":
-      if (msg.seq !== windTunnelBuildSeq) return;
-      windTunnelState = {
-        ...windTunnelState,
-        progress: { done: Number(msg.done) || 0, total: Number(msg.total) || 1, label: typeof msg.label === "string" ? msg.label : "" },
-      };
-      if (windTunnelVisible) renderWindTunnel();
-      break;
-    case "windTunnelResult":
-      if (msg.seq !== windTunnelBuildSeq) return;
-      windTunnelState = {
-        ...windTunnelState,
-        building: false,
-        progress: undefined,
-        result: msg.result ? (msg.result as WindTunnelResultView) : undefined,
-        resultError: msg.cancelled ? "Cancelled." : typeof msg.message === "string" ? `${msg.message}${/already exist/.test(msg.message) ? " Tick Overwrite to replace them." : ""}` : undefined,
-      };
-      if (windTunnelVisible) renderWindTunnel();
-      break;
-  }
-}
-
 function toggleLinkPanel(): void {
   if (linkPanelVisible) hideLinkPanel();
   else showLinkPanel();
@@ -13292,7 +12756,6 @@ function panelOpen(id: PanelId): boolean {
     case "bookmarks": return bookmarksVisible;
     case "record": return recordVisible;
     case "link": return linkPanelVisible;
-    case "optimization": return optimizationVisible;
   }
 }
 
@@ -13321,7 +12784,6 @@ function openPanel(id: PanelId): void {
     case "bookmarks": if (!bookmarksVisible) showBookmarksPanel(); break;
     case "record": if (!recordVisible) showRecordPanel(); break;
     case "link": if (!linkPanelVisible) showLinkPanel(); break;
-    case "optimization": if (!optimizationVisible) showOptimizationPanel(); break;
   }
 }
 

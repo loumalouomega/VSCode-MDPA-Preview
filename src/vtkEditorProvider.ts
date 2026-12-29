@@ -1,4 +1,3 @@
-import { preparedLoadSteps } from "./problemtype/preparation";
 import { SequenceResampler, ResampleOptions } from "./parser/resampleSequence";
 import { t } from "./parser/i18n/runtime";
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "./parser/resampleFiles";
@@ -56,11 +55,6 @@ import { DocumentInfoReporter, EngineStatusMessage } from "./documentInfo";
 import { engineState, onEngineChange } from "./engineActivity";
 import { MmgRunOptions, OP_LABELS } from "./parser/operations";
 import { createOpRunner } from "./opApply";
-import { PtController, PtAction } from "./ptController";
-import { saveMonitorFromViewer } from "./monitorSave";
-import { CaseState } from "./problemtype/types";
-import { FlowgraphController } from "./flowgraphController";
-import { RunManager } from "./runManager";
 import { stepsFromGroup } from "./parser/fieldSeriesScan";
 import { createSeriesScanController } from "./seriesScanHost";
 import type { SeriesScanInput } from "./seriesScanHost";
@@ -126,13 +120,9 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
   private activeMenuHandler: ((msg: MenuMessage) => void) | undefined;
   /** Reload handler bound to the active panel (Command-Palette parity). */
   private activeReloadHandler: (() => void) | undefined;
-  /** Problemtype controller bound to the active panel (Command-Palette parity). */
-  private activePtController: PtController | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly flowgraph: FlowgraphController,
-    private readonly runs: RunManager,
     private readonly recents: RecentMeshStore
   ) {
     context.subscriptions.push(this._onDidChangeCustomDocument);
@@ -164,12 +154,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
     return true;
   }
 
-  /** Runs a case action (generate/run/open results) on the active preview. */
-  public dispatchCase(action: PtAction): boolean {
-    if (!this.activePtController) return false;
-    this.activePtController.dispatch(action);
-    return true;
-  }
 
   /**
    * Saves the active preview through VS Code, so the dirty marker clears.
@@ -263,13 +247,10 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
 
     // One session per panel (former roadmap item 14): it owns the history, the loaded
     // model, the summary flags, the timeline state, the document chip, the
-    // problemtype controller, the op runner, the engine relay and the Flowgraph
     // lifecycle. The empty shell constructs the same session before any file is
     // known and binds late, keeping its panel instead of opening a second tab.
     const session = new PreviewSession({
       context: this.context,
-      flowgraph: this.flowgraph,
-      runs: this.runs,
       recents: this.recents,
       panel: webviewPanel,
       onDirty: (doc) => {
@@ -288,7 +269,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
     // The view-layers sidecar rides the same once-per-file gate: it is
     // view-only, so it never touches history, lastModel or the dirty marker.
     const maybeInitPt = (): void => {
-      session.ensurePt();
       ensureViewLayers();
     };
     /** View-layers sidecar, posted once per bound file (keyed, so a rebind to a
@@ -798,7 +778,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
               subParts: found.group.subParts,
               ranks: found.group.ranks,
             },
-            loadSteps: preparedLoadSteps(path.dirname(fsPath)),
           });
         }
 
@@ -908,7 +887,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
       void runMenu(msg, exportCtx, this.context);
     };
     // Bind the session to this document (former roadmap item 14): the history, chip,
-    // problemtype controller, op runner and save/revert/undo/redo hooks now
     // live on the shared session instead of this closure. Deliberately NOT
     // cleared in `onDidDispose` (see `PreviewSession.makeHooks`).
     session.bindDocument(document, {
@@ -918,7 +896,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
     });
     this.activeMenuHandler = handleMenu;
     this.activeReloadHandler = handleReload;
-    this.activePtController = session.ptController;
     this.activeDocument = document;
 
     const viewStateSub = webviewPanel.onDidChangeViewState((e) => {
@@ -927,13 +904,11 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
         this.activeDocument = document;
         this.activeMenuHandler = handleMenu;
         this.activeReloadHandler = handleReload;
-        this.activePtController = session.ptController;
       } else if (this.activePanel === e.webviewPanel) {
         this.activePanel = undefined;
         this.activeDocument = undefined;
         this.activeMenuHandler = undefined;
         this.activeReloadHandler = undefined;
-        this.activePtController = undefined;
       }
     });
 
@@ -1111,8 +1086,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
           else if (session.inFileTimeValues) await postInFileFrame(fi, true, msg.requestId, generation, Boolean(msg.restoring));
           else webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId: msg.requestId, message: "Timeline is unavailable." });
         }).catch(error => webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId: msg.requestId, message: String(error) })).then(() => {});
-      } else if (msg?.type === "saveMonitor") {
-        void saveMonitorFromViewer(fsPath, msg as Record<string, unknown>);
       } else if (msg?.type === "fieldSeries") {
         void runFieldSeries(msg as Record<string, unknown>);
       } else if (msg?.type === "fieldSeriesCancel") {
@@ -1137,10 +1110,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         seriesScans.cancelModes();
       } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
         // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
-      } else if (session.handleGeneratorMessage(msg as Record<string, unknown>)) {
-      // Virtual wind tunnel wizard (windTunnelHost.ts)
-    } else if (session.handleOptimizationMessage(msg as Record<string, unknown>)) {
-        // handled by the session (Optimization progress panel)
       } else if (session.handleCompareMessage(msg as Record<string, unknown>)) {
         // In-preview comparison: the peer file is picked and parsed here
         // (pure core in parser/comparePeer.ts); the model lives in the webview.
@@ -1157,10 +1126,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         recording.receive(msg);
       } else if (msg?.type === "menuReload") {
         handleReload();
-      } else if (msg?.type === "ptState") {
-        session.ptController?.onState(msg.state as CaseState);
-      } else if (msg?.type === "ptPreflightRequest") {
-        session.ptController?.requestPreflight();
       } else if (isViewTemplateMessage(msg?.type)) {
         // View templates are files beside the recipes, not mesh edits: no dirty marker, no history.
         viewTemplates.handle(msg);
@@ -1169,39 +1134,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
         viewSidecar.post(fsPath);
       } else if (msg?.type === "viewLayersSave") {
         viewSidecar.save(fsPath, msg as { layers?: unknown; outline?: unknown; view?: unknown; measures?: unknown });
-      } else if (msg?.type === "ptGenerate") {
-        session.ptController?.dispatch("generate");
-      } else if (msg?.type === "ptStop") {
-        session.ptController?.dispatch("stop");
-      } else if (msg?.type === "ptRun") {
-        session.ptController?.dispatch("run");
-      } else if (msg?.type === "ptOpenResults") {
-        session.ptController?.dispatch("openResults");
-      } else if (msg?.type === "ptPresetSave") {
-        void session.ptController?.savePreset(msg as { lawId: string; name: string; values: Record<string, number> });
-      } else if (msg?.type === "ptPresetImport") {
-        void session.ptController?.importPresets();
-      } else if (msg?.type === "ptRestartPick") {
-        void session.ptController?.pickRestartRun();
-      } else if (msg?.type === "ptTableImport") {
-        void session.ptController?.importTableCsv(String(msg.key ?? ""));
-      } else if (msg?.type === "ptPresetExport") {
-        void session.ptController?.exportPreset(String(msg.preset ?? ""));
-      } else if (msg?.type === "ptPreviewTables") {
-        session.ptController?.previewMaterialTables();
-      } else if (msg?.type === "flowgraphStart") {
-        void session.startFlowgraph();
-      } else if (msg?.type === "flowgraphStop") {
-        session.stopFlowgraph();
-      } else if (msg?.type === "flowgraphExport") {
-        void session.ptController?.applyExternalProjectParameters(msg.json as string, {
-          mainKratos: typeof msg.mainKratos === "string" ? msg.mainKratos : undefined,
-          materials: Array.isArray(msg.materials) ? msg.materials : undefined,
-        });
-      } else if (msg?.type === "flowgraphPreflight") {
-        session.ptController?.applyFlowgraphPreflight(msg.report as Parameters<NonNullable<typeof session.ptController>["applyFlowgraphPreflight"]>[0]);
-      } else if (msg?.type === "flowgraphNotice") {
-        session.ptController?.showFlowgraphNotice(String(msg.message ?? ""));
       } else if (
         msg?.type === "menuOpen" ||
         msg?.type === "menuImport" ||
@@ -1343,9 +1275,6 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
       }
       if (this.activeMenuHandler === handleMenu) {
         this.activeMenuHandler = undefined;
-      }
-      if (this.activePtController === session.ptController) {
-        this.activePtController = undefined;
       }
       session.dispose();
     });

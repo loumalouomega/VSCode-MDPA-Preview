@@ -32,7 +32,6 @@ Layers live in `<stem>.kratosview.json` beside the mesh, under a versioned `laye
 
 **Promote** resolves the layer against the current mesh (blocks contribute their entities, parts their subtrees, picks their survivors) and posts an ordinary `createSubModelPartFromSelection` with those explicit id arrays. It shows in the Edit history like any other edit, it can be undone, and a name collision is refused by name. Parts never become layers automatically, and editing a layer never changes a part's membership.
 
-Saving or exporting the mesh writes no layer data, and problemtype assignments keep addressing SubModelParts only. There is no headless tool for layers themselves — they are presentation. Promotion reuses the existing operation, so `mesh_transform` with `createSubModelPartFromSelection` is already the headless parity.
 
 ## Saved view
 

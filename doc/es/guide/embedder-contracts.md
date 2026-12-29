@@ -26,7 +26,6 @@ Kratos MDPA Preview expone seis grupos de mensajes del protocolo webview/host ad
 ## 4. Panel enfocado (`panelFocused`)
 
 - **Evento (`webview -> host`):** `{ type: "panelFocused", version: 1, panelId: string, title: string, guidePage: string }`
-  Emitido cuando un panel se abre o toma el foco (`EMBEDDER_PANELS` en `src/parser/embedderContract.ts`, p. ej. `field`, `selection`, `quality`, `problemtype`, `aleQuality`, `recoverFlux`).
 
 ## 5. Presets de cámara y navegación (`setCamera` / `cameraChanged` / `setNavPreset`)
 

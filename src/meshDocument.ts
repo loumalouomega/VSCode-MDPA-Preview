@@ -7,7 +7,7 @@
  * constructs the same session in `resolveCustomEditor` (or on `File ▸ Open`)
  * and the session publishes a small object of thunks onto the document. This
  * is the idiom this codebase already uses four times over:
- * `activeMenuHandler` / `activeReloadHandler` / `activePtController`, the
+ * `activeMenuHandler` / `activeReloadHandler`, the
  * `exportCtx()` thunk itself, and the `{reveal, goToLatest}` record
  * `vtkEditorProvider` puts into `panelsByPath`.
  *

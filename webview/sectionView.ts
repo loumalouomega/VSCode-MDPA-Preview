@@ -1,5 +1,5 @@
-import type { Analysis } from "../src/problemtype/sections/analysis";
-import { transverseAxes, stress, type Member, type Vec } from "../src/problemtype/sections/results";
+import type { Analysis } from "../src/sections/analysis";
+import { transverseAxes, stress, type Member, type Vec } from "../src/sections/results";
 
 export function colour(value: number, limit: number, signed: boolean) {
   const t = limit ? (signed ? 0.5 + (0.5 * value) / limit : value / limit) : 0.5;

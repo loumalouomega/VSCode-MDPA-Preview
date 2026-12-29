@@ -51,7 +51,7 @@ async function main() {
     env: {
       ...process.env,
       HARNESS_MESH: "example/MDPA/cylinder_Solid.mdpa",
-      HARNESS_SCENE: "problemtype",
+      HARNESS_SCENE: "mesh",
     },
     stdio: "pipe",
   });
@@ -78,7 +78,7 @@ async function main() {
 
   // Collapse the busy sidebar sections so the outline + menu carry the shot.
   await page.evaluate(() => {
-    for (const name of ["edit", "mesh-mod", "problemtype"]) {
+    for (const name of ["edit", "mesh-mod"]) {
       document
         .querySelector(`.sb-section[data-section="${name}"] .sb-section-header .panel-chevron`)
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

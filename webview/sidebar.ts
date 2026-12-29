@@ -1,5 +1,4 @@
 // Collapse behaviour for the left-sidebar sections (Layers / Edit / Variables /
-// Mesh Modification / Problemtype, plus the Advanced group and the Information
 // section inside it) and, within Mesh Modification, its subcategory groups
 // (Element order & topology / Remeshing (MMG) / Smoothing & renumbering /
 // Selection & combination / Fields / Sphere elements). Pure DOM — the markup is

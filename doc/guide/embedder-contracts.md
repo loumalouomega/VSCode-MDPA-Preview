@@ -24,7 +24,6 @@ Kratos MDPA Preview exposes six additive, versioned (`version: 1`) webview/host 
 ## 4. Focused panel (`panelFocused`)
 
 - **Event (`webview -> host`):** `{ type: "panelFocused", version: 1, panelId: string, title: string, guidePage: string }`
-  Emitted when a panel opens or takes focus (`EMBEDDER_PANELS` in `src/parser/embedderContract.ts`, e.g. `field`, `selection`, `quality`, `problemtype`, `aleQuality`, `recoverFlux`).
 
 ## 5. Camera & navigation presets (`setCamera` / `cameraChanged` / `setNavPreset`)
 

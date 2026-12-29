@@ -44,7 +44,6 @@ export function initPlotPane(bridge:PlotBridge,getContext:()=>FemPlotContext,han
   document.getElementById("plot-hide")!.addEventListener("click",collapse);restore.addEventListener("click",()=>void open());
   document.getElementById("plot-orient")!.addEventListener("click",()=>{if(narrow())return;preferredVertical=!preferredVertical;size();});
   window.addEventListener("resize",()=>{if(!pane.classList.contains("hidden"))size();});
-  window.addEventListener("flowgraph-pane-show",()=>{if(!pane.classList.contains("hidden"))collapse();});
   window.addEventListener("keydown",e=>{if(e.key==="Escape")workspace?.stopPicking();});
   let dragging=false;
   sash.addEventListener("pointerdown",e=>{dragging=true;sash.setPointerCapture(e.pointerId);e.preventDefault();});

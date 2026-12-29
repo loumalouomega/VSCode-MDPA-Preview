@@ -5,8 +5,6 @@
   "version": "0.0.0",
   "description": "Documentation site for the Kratos MDPA Preview VS Code extension",
   "scripts": {
-    "predocs:build": "node ../../problemtypes/stage.mjs ..",
-    "predocs:dev": "node ../../problemtypes/stage.mjs ..",
     "docs:dev": "vitepress dev",
     "docs:build": "vitepress build",
     "docs:preview": "vitepress preview"

@@ -16,7 +16,7 @@
 
 import * as fs from "node:fs";
 
-import { ruleFilePath } from "./problemtype/caseFile";
+import { ruleFilePath } from "./results/sidecars";
 import {
   RULE_SIDECAR_VERSION,
   RuleEvaluationSummary,
@@ -183,9 +183,7 @@ export function refreshRuleParts(
 }
 
 /**
- * The `PreflightOptions["ruleParts"]` value for `model`: every rule beside
- * `meshFsPath` evaluated once. Shared by the sidebar (`PtController`) and the
- * MCP `case_validate` tool, so both report the same verdict.
+ * Evaluate each saved rule once and report missing or empty parts.
  */
 export function rulePreflightStates(
   model: MdpaModel,

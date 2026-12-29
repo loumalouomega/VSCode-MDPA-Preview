@@ -1,9 +1,9 @@
-import { readDxf, writeDxf } from "../problemtype/sections/dxf";
+import { readDxf, writeDxf } from "../sections/dxf";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { profile, combine, rectangle, validate, steel } from "../problemtype/sections/profile";
-import { analyse } from "../problemtype/sections/analysis";
-import { assignmentCheck, beamLaw, sectionValues } from "../problemtype/sections/assignment";
+import { profile, combine, rectangle, validate, steel } from "../sections/profile";
+import { analyse } from "../sections/analysis";
+import { assignmentCheck, beamLaw, sectionValues } from "../sections/assignment";
 import {
   extrema,
   frameSamples,
@@ -13,7 +13,7 @@ import {
   stations,
   stress,
   type Member,
-} from "../problemtype/sections/results";
+} from "../sections/results";
 const close = (v: number, ref: number, tol = 1e-8) =>
   assert.ok(Math.abs(v - ref) <= tol * Math.max(1, Math.abs(ref)), v + " vs " + ref);
 test("rectangle exact moments, shear and Saint-Venant torsion, SI conversion", () => {

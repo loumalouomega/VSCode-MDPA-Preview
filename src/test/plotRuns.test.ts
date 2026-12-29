@@ -9,12 +9,12 @@ import { emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
 import { collectPlot, loadPlotSource, resolvePlotPaths } from "../parser/plot/sources";
 import { plotDataset, plotRunResolve, plotRunBind, plotRuns, plotTimeCursor, plotRunTarget } from "../mcp/tools";
 import { resolvePlotRunTarget, navigatePlotPreview, PlotPreviewRegistry, type PlotRunTarget, type PlotPreviewNavigator } from "../parser/plot/navigation";
-import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../problemtype/runReceipt";
+import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../results/runReceipt";
 import { parseVtk } from "../parser/vtkLegacyParser";
 import type { PlotDataset, PlotSource } from "../parser/plot/types";
 import { PlotWorkerSession } from "../plotWorkerClient";
 import { assertPlotDestination } from "../parser/plot/files";
-import { runFilePath } from "../problemtype/caseFile";
+import { runFilePath } from "../results/sidecars";
 
 const vtk=(value:number)=>`# vtk DataFile Version 3.0\nOwned fixture\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 3 float\n0 0 0\n1 0 0\n0 1 0\nCELLS 1 4\n3 0 1 2\nCELL_TYPES 1\n5\nPOINT_DATA 3\nSCALARS PRESSURE float 1\nLOOKUP_TABLE default\n${value} ${value+1} ${value+2}\n`;
 async function fixture() {

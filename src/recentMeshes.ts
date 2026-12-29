@@ -3,7 +3,7 @@
  * list in globalState and drives the `kratos.hasRecentMeshes` context key that
  * shows or hides the sidebar's "Recent Meshes" view.
  *
- * Mirrors how `RunManager` drives `kratos.hasRuns`; every decision worth testing
+ * Every decision worth testing
  * lives in the pure core beside it.
  */
 

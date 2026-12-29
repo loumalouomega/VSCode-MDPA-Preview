@@ -199,15 +199,6 @@ Para las tablas completas generadas de parámetros y ejemplos, véanse [Referenc
 | `saveProblem` | Guardar el archivo de problema (.kratosproblem.zip) |
 | `loadProblem` | Cargar un archivo de problema |
 
-### Caso (tipo de problema)
-
-| Comando | Qué hace |
-|---|---|
-| `generate` | Generar ProjectParameters/materiales/MainKratos.py |
-| `run` | Generar y ejecutar el cálculo Kratos |
-| `stop` | Detener el cálculo en curso |
-| `results` | Abrir los últimos resultados |
-
 ### Ayuda
 
 | Comando | Qué hace |
@@ -220,7 +211,6 @@ Los parámetros de las operaciones de malla son los de [Mesh Editing](/guide/mes
 
 ## No cubierto
 
-- Argumentos de ruta para comandos impulsados por diálogo, y el editor Flowgraph (interactivo, sin forma de texto).
 - La línea de comandos es solo-UI: es una interfaz de texto sobre capacidades que MCP ya expone (`mesh_transform` para operaciones), así que no agrega ninguna herramienta MCP.
 
 ## Rutas de archivo

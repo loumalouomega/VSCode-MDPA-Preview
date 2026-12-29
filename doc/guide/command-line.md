@@ -197,15 +197,6 @@ For the full, generated parameter and example tables, see [Command reference](..
 | `saveProblem` | Save the problem archive (.kratosproblem.zip) |
 | `loadProblem` | Load a problem archive |
 
-### Case (problemtype)
-
-| Command | What it does |
-|---|---|
-| `generate` | Generate ProjectParameters/materials/MainKratos.py |
-| `run` | Generate and run the Kratos solve |
-| `stop` | Stop the running solve |
-| `results` | Open the latest results |
-
 ### Help
 
 | Command | What it does |
@@ -218,7 +209,6 @@ Mesh operation parameters are the ones in [Mesh Editing](./mesh-editing) and [MM
 
 ## Not covered
 
-- Path arguments for dialog-driven commands, and the Flowgraph editor (interactive, no text form).
 - The command line is UI-only: it is a text front end over capabilities that MCP already exposes (`mesh_transform` for operations), so it adds no MCP tool.
 
 ## File paths

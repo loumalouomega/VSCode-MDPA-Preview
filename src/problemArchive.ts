@@ -1,7 +1,5 @@
 /**
- * Host-side handlers for File ▸ Save problem… / Load problem…: bundle the whole
- * problem setup — the mesh file, the edit-history recipe, the saved case state
- * and the generated problemtype files — into one zip, and restore it again.
+ * Host-side handlers for File ▸ Save problem… / Load problem….
  * The pure archive format lives in src/parser/problemZip.ts; this module owns
  * the dialogs, disk I/O and the pending-ops hand-off to the preview panel that
  * opens the extracted mesh.
@@ -56,10 +54,7 @@ export interface ProblemContext {
 }
 
 /**
- * Save problem… — zips the mesh file (pristine bytes from disk; the edits ride
- * along as the ops recipe), `<stem>.kratoscase.json` and whichever generated
- * case files exist next to the mesh (ProjectParameters.json, the materials
- * file(s) it references, MainKratos.py, `<stem>_case.mdpa`).
+ * Bundle the original mesh from disk with its edit recipe.
  */
 export async function saveProblem(ctx: ProblemContext, to?: string, overwrite?: boolean): Promise<void> {
   const dir = path.dirname(ctx.fsPath);
@@ -105,13 +100,6 @@ export async function saveProblem(ctx: ProblemContext, to?: string, overwrite?: 
 
 // ---- Load problem ---------------------------------------------------------------
 
-/**
- * Load problem… — picks a zip, extracts it into a chosen folder (overwrite is
- * confirmed; unsafe entry names are skipped) and opens the contained mesh in
- * the matching preview. The ops recipe is registered as pending so the new
- * panel replays the edits, and the case state is restored by the panel's own
- * `<stem>.kratoscase.json` loading.
- */
 /**
  * Load problem… — extract an archive and open its mesh. Returns the opened uri
  * (undefined if cancelled or refused) so the standalone empty panel can close

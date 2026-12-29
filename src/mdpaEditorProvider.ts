@@ -54,11 +54,7 @@ import {
 } from "./parser/meshSummary";
 import { MmgRunOptions, OP_LABELS } from "./parser/operations";
 import { createOpRunner } from "./opApply";
-import { PtController, PtAction } from "./ptController";
-import { CaseState } from "./problemtype/types";
 import { takePendingOps } from "./problemArchive";
-import { FlowgraphController } from "./flowgraphController";
-import { RunManager } from "./runManager";
 import { RecentMeshStore } from "./recentMeshes";
 import { PreviewSession } from "./previewSession";
 import { ViewSidecarHost } from "./viewSidecarHost";
@@ -95,15 +91,11 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
   private activeDocument: MdpaDocument | undefined;
   /** File-menu handler bound to the active panel (Command-Palette parity). */
   private activeMenuHandler: ((msg: MenuMessage) => void) | undefined;
-  /** Problemtype controller bound to the active panel (Command-Palette parity). */
-  private activePtController: PtController | undefined;
   /** Reload handler bound to the active panel (Command-Palette parity). */
   private activeReloadHandler: (() => void) | undefined;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly flowgraph: FlowgraphController,
-    private readonly runs: RunManager,
     private readonly recents: RecentMeshStore
   ) {
     context.subscriptions.push(this._onDidChangeCustomDocument);
@@ -135,12 +127,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
     return true;
   }
 
-  /** Runs a case action (generate/run/open results) on the active preview. */
-  public dispatchCase(action: PtAction): boolean {
-    if (!this.activePtController) return false;
-    this.activePtController.dispatch(action);
-    return true;
-  }
 
   /**
    * Saves the active preview through VS Code, so the dirty marker clears.
@@ -226,14 +212,10 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
 
     // One session per panel (former roadmap item 14): it owns the history, the loaded
     // model, the summary flags, the filename-series timeline, the document
-    // chip, the problemtype controller, the op runner, the engine relay and
-    // the Flowgraph lifecycle, and publishes the save/revert/undo/redo hooks.
     // The empty shell constructs the same session before any file is known and
     // binds late, keeping its panel instead of opening a second tab.
     const session = new PreviewSession({
       context: this.context,
-      flowgraph: this.flowgraph,
-      runs: this.runs,
       recents: this.recents,
       panel: webviewPanel,
       onDirty: (doc) => {
@@ -429,7 +411,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
           midNodes: adopted.highlightNodes ?? [],
         });
         webviewPanel.webview.postMessage({ type: "opState", ...session.history.state() });
-        session.ensurePt();
         ensureViewLayers();
         if (first && requestId === undefined) {
           // Consume-once recipes land on the first base only, as in postModel.
@@ -488,7 +469,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
             // sidebar still works; everything below is not, and is skipped.
             // `takePendingOps` in particular is consume-once — reaching it here
             // would silently destroy a Load-problem edit recipe.
-            session.ensurePt();
             ensureViewLayers();
             // A summarized document never becomes dirty, so VS Code would drop
             // the backup on close without a word. Make it a visible choice.
@@ -598,7 +578,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
             });
             webviewPanel.webview.postMessage({ type: "opState", ...session.history.state() });
           }
-          session.ensurePt();
           ensureViewLayers();
           if (replayNeeded) {
             await replayAndPost("Re-applying operations…");
@@ -703,13 +682,11 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         this.activeDocument = document;
         this.activeMenuHandler = handleMenu;
         this.activeReloadHandler = handleReload;
-        this.activePtController = session.ptController;
       } else if (this.activePanel === e.webviewPanel) {
         this.activePanel = undefined;
         this.activeDocument = undefined;
         this.activeMenuHandler = undefined;
         this.activeReloadHandler = undefined;
-        this.activePtController = undefined;
       }
     });
     session.track(viewStateSub);
@@ -767,7 +744,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       }
       void runMenu(msg, exportCtx, this.context);
     };
-    // Bind the session to this document: the history, chip, problemtype
     // controller, op runner and save/revert/undo/redo hooks now live on the
     // shared session (former roadmap item 14) instead of this closure. Deliberately
     // NOT cleared in `onDidDispose` (see `PreviewSession.makeHooks`): closing
@@ -778,7 +754,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       revert: () => postModel("reload"),
     });
     this.activeMenuHandler = handleMenu;
-    this.activePtController = session.ptController;
     this.activeDocument = document;
 
     const recording = new RecordingController(this.context.globalStorageUri.fsPath, fsPath, message => webviewPanel.webview.postMessage(message));
@@ -967,10 +942,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         msg?.type === "menuLoadProblem"
       ) {
         handleMenu(msg as MenuMessage);
-      } else if (msg?.type === "ptState") {
-        session.ptController?.onState(msg.state as CaseState);
-      } else if (msg?.type === "ptPreflightRequest") {
-        session.ptController?.requestPreflight();
       } else if (isViewTemplateMessage(msg?.type)) {
         // View templates are files beside the recipes, not mesh edits: no dirty marker, no history.
         viewTemplates.handle(msg);
@@ -983,39 +954,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         // Same boundary: a sidecar write is not a mesh edit, so no markDirty,
         // no history, no document change event.
         viewSidecar.save(fsPath, msg as { layers?: unknown; outline?: unknown; view?: unknown; measures?: unknown });
-      } else if (msg?.type === "ptGenerate") {
-        session.ptController?.dispatch("generate");
-      } else if (msg?.type === "ptStop") {
-        session.ptController?.dispatch("stop");
-      } else if (msg?.type === "ptRun") {
-        session.ptController?.dispatch("run");
-      } else if (msg?.type === "ptOpenResults") {
-        session.ptController?.dispatch("openResults");
-      } else if (msg?.type === "ptPresetSave") {
-        void session.ptController?.savePreset(msg as { lawId: string; name: string; values: Record<string, number> });
-      } else if (msg?.type === "ptPresetImport") {
-        void session.ptController?.importPresets();
-      } else if (msg?.type === "ptRestartPick") {
-        void session.ptController?.pickRestartRun();
-      } else if (msg?.type === "ptTableImport") {
-        void session.ptController?.importTableCsv(String(msg.key ?? ""));
-      } else if (msg?.type === "ptPresetExport") {
-        void session.ptController?.exportPreset(String(msg.preset ?? ""));
-      } else if (msg?.type === "ptPreviewTables") {
-        session.ptController?.previewMaterialTables();
-      } else if (msg?.type === "flowgraphStart") {
-        void session.startFlowgraph();
-      } else if (msg?.type === "flowgraphStop") {
-        session.stopFlowgraph();
-      } else if (msg?.type === "flowgraphExport") {
-        void session.ptController?.applyExternalProjectParameters(msg.json as string, {
-          mainKratos: typeof msg.mainKratos === "string" ? msg.mainKratos : undefined,
-          materials: Array.isArray(msg.materials) ? msg.materials : undefined,
-        });
-      } else if (msg?.type === "flowgraphPreflight") {
-        session.ptController?.applyFlowgraphPreflight(msg.report as Parameters<NonNullable<typeof session.ptController>["applyFlowgraphPreflight"]>[0]);
-      } else if (msg?.type === "flowgraphNotice") {
-        session.ptController?.showFlowgraphNotice(String(msg.message ?? ""));
       } else if (msg?.type === "pickMeshFile") {
         void (async () => {
           // `target` names the requesting sidebar form, and rides back on the
@@ -1084,10 +1022,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
         seriesScans.cancelModes();
       } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
         // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
-      } else if (session.handleGeneratorMessage(msg as Record<string, unknown>)) {
-      // Virtual wind tunnel wizard (windTunnelHost.ts)
-    } else if (session.handleOptimizationMessage(msg as Record<string, unknown>)) {
-        // handled by the session (Optimization progress panel)
       } else if (session.handleCompareMessage(msg as Record<string, unknown>)) {
         // In-preview comparison: the peer file is picked and parsed here
         // (pure core in parser/comparePeer.ts); the model lives in the webview.
@@ -1148,9 +1082,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       if (this.activeMenuHandler === handleMenu) {
         this.activeMenuHandler = undefined;
       }
-      if (this.activePtController === session.ptController) {
-        this.activePtController = undefined;
-      }
       session.dispose();
     });
   }
@@ -1161,7 +1092,6 @@ export class MdpaEditorProvider implements vscode.CustomEditorProvider<MdpaDocum
       extensionUri: this.context.extensionUri,
       title: "MDPA Preview",
       theme: savedTheme,
-      withFlowgraph: true,
     });
   }
 }

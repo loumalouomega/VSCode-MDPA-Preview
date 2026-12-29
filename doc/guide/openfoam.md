@@ -21,7 +21,6 @@ A case exported from this extension already has one.
 
 - The **volume cells** as Elements.
 - The **boundary faces** as Conditions.
-- One **SubModelPart per boundary patch**, named as `constant/polyMesh/boundary` names it — `inlet`, `outlet`, `movingWall`. This is what lets you assign boundary conditions in the [Problemtype](./simulation) section; without the names the boundary would be one anonymous surface.
 
 `points.gz`, `faces.gz` and friends are decompressed automatically, so a case written with `writeCompression on` opens normally.
 

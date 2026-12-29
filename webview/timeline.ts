@@ -3,7 +3,7 @@ import { resampleControls } from "./resampleControls";
 /** Timeline playback control for mesh time-series previews. */
 
 import { glyph } from "../src/uiGlyphs";
-import { loadShareOfLabel, type LoadStepInfo } from "../src/problemtype/loadSteps";
+import { loadShareOfLabel, type LoadStepInfo } from "../src/results/loadSteps";
 
 export interface TimelineCallbacks {
   onResample?: (message: unknown) => void;

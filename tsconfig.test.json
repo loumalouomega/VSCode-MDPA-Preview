@@ -7,6 +7,7 @@
       "ES2021"
     ],
     "strict": true,
+    "types": ["node", "vscode"],
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -17,7 +18,6 @@
   "include": [
     "src/parser/**/*.ts",
     "src/meshAnalysis.ts",
-    "src/problemtype/**/*.ts",
     "src/mmgWorker.ts",
     "src/mmgWorkerClient.ts",
     "src/streamlineWorker.ts",
@@ -43,8 +43,6 @@
     "src/seriesScanWorkerClient.ts",
     "src/mcp/tools.ts",
     "src/webviewChrome.ts",
-    "src/flowgraphServer.ts",
-    "src/flowgraphMessages.ts",
     "src/test/**/*.ts"
   ]
 }

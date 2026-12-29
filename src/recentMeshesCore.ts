@@ -4,8 +4,7 @@
  *
  * No `vscode`, no DOM, so the list's actual decisions — ordering, de-duplication
  * and the cap — are Node-testable; `recentMeshes.ts` is the thin globalState
- * glue. Same core/glue split as `whatsNewCore.ts`/`whatsNew.ts` and
- * `runCore.ts`/`runTreeView.ts`, and for the same reason: this repo has no VS
+ * glue. Same core/glue split as `whatsNewCore.ts`/`whatsNew.ts`: this repo has no VS
  * Code integration harness, so anything above the vscode line cannot be tested.
  */
 

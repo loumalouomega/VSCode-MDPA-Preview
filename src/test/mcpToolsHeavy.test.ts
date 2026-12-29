@@ -44,7 +44,6 @@ function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "mcp-tools-"));
 }
 
-// Same shape as problemtypeGenerate.test.ts: one tetrahedron (3D) with a
 // volume part and two boundary parts.
 const MDPA_3D = `Begin Properties 0
 End Properties
