@@ -6,6 +6,8 @@ This page is aspirational, not a release commitment. The current meshio++ baseli
 
 ## Shared section arithmetic
 
+- [x] Group unordered DXF contours by containment depth per material layer. Check nested islands, bonded infill, ambiguous edges and triangulated areas.
+
 - [x] Batch large triangulations through KKSS-Common in the offline section worker. Preserve local coordinates, winding, per-term scaling for extreme values and the scalar solver.
 - [ ] Measure end-to-end worker cold starts and peak memory on thin-walled and composite sections before lowering the 10,000-triangle threshold.
 

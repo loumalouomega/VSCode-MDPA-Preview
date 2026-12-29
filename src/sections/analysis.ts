@@ -2,18 +2,9 @@
 import { triangleAreas, type AreaKernel } from "./triangleAreas";
 import { union } from "polygon-clipping";
 import triangulate from "cdt2d";
-import { loops, signed, validate, type Point, type Section } from "./profile";
+import { inside, loops, signed, validate, type Point, type Section } from "./profile";
 
 type Tri = [number, number, number];
-function inside([x, y]: Point, ring: Point[]) {
-  let yes = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = ring[i],
-      [c, d] = ring[j];
-    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes;
-  }
-  return yes;
-}
 export function mesh(s: Section, kernel?: AreaKernel) {
   validate(s);
   const points: Point[] = [],
