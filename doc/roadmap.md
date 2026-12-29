@@ -9,7 +9,16 @@ This page is aspirational, not a release commitment. The current meshio++ baseli
 - [x] Group unordered DXF contours by containment depth per material layer. Check nested islands, bonded infill, ambiguous edges and triangulated areas.
 
 - [x] Batch large triangulations through KKSS-Common in the offline section worker. Preserve local coordinates, winding, per-term scaling for extreme values and the scalar solver.
-- [ ] Measure end-to-end worker cold starts and peak memory on thin-walled and composite sections before lowering the 10,000-triangle threshold.
+- [x] Measure cold worker latency and peak process memory for thin-walled and filled sections with `npm run bench:section-worker`. Keep the 10,000-triangle threshold. These runs measure the whole calculation and cannot isolate a Wasm crossover.
+
+Three cold runs per case on Linux x64 with Node 24.22.3 compared the merged worker at `c3b73bcf` with grid clearance marking and compressed sparse rows. The complete serialized analyses matched on the same runtime.
+
+| Section (100 mm square, 5 mm wall) | Cells | Median before → after | Peak RSS before → after |
+| --- | ---: | ---: | ---: |
+| Steel tube, 1 mm spacing | 4,560 | 1,912 → 1,173 ms | 106.3 → 91.3 MiB |
+| Concrete-filled tube, 1.4 mm spacing | 10,630 | 7,128 → 5,766 ms | 119.1 → 119.1 MiB |
+
+The benchmark runs the minified browser bundle with a Node worker message bridge. Timing covers worker creation through delivery of the full analysis. Each sample has its own process. RSS includes that process and its worker, excluding the build and post-run comparison. These local measurements do not set a CI timing budget.
 
 ## How to read this roadmap
 

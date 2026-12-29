@@ -1071,6 +1071,7 @@
     "docs:workflow-gif": "node scripts/screenshots/workflow-gif.mjs",
     "mcp": "node dist/mcpServer.js",
     "bench:heartbeat": "node scripts/bench/host-heartbeat.mjs",
+    "bench:section-worker": "node scripts/bench/section-worker.mjs",
     "bench:transfer": "node scripts/bench/transfer-bench.mjs",
     "bench:plot": "node scripts/bench/plot-budget.mjs",
     "bench:large-mesh": "node scripts/bench/large-mesh.mjs",

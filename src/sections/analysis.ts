@@ -60,21 +60,30 @@ export function mesh(s: Section, kernel?: AreaKernel) {
     y0 = Math.min(...ys),
     y1 = Math.max(...ys);
   if ((1 + (x1 - x0) / h) * (1 + (y1 - y0) / h) > 60000) throw Error("Increase mesh size");
-  for (let i = 0; i < (y1 - y0) / h; i++)
-    for (let j = 0; j < (x1 - x0) / h; j++) {
-      const x = x0 + (j + 0.5) * h,
-        y = y0 + (i + 0.5) * h;
-      if (
-        region([x, y]) >= 0 &&
-        !edges.some(([a, b]) => {
-          const [u, v] = points[a],
-            dx = points[b][0] - u,
-            dy = points[b][1] - v,
-            t = Math.max(0, Math.min(1, ((x - u) * dx + (y - v) * dy) / (dx * dx + dy * dy)));
-          return Math.hypot(x - u - t * dx, y - v - t * dy) < h * 0.18;
-        })
-      )
-        node(x, y);
+  // Boundary segments have already been split to length <= h. Mark only
+  // nearby grid centres instead of testing every centre against every edge.
+  // One extra grid cell on each side covers the 0.18 h exclusion distance.
+  const width = Math.ceil((x1 - x0) / h), height = Math.ceil((y1 - y0) / h);
+  const excluded = new Uint8Array(width * height);
+  for (const [a, b] of edges) {
+    const [u, v] = points[a], [w, z] = points[b];
+    const dx = w - u, dy = z - v;
+    const left = Math.max(0, Math.floor((Math.min(u, w) - x0) / h) - 1);
+    const right = Math.min(width - 1, Math.floor((Math.max(u, w) - x0) / h) + 1);
+    const bottom = Math.max(0, Math.floor((Math.min(v, z) - y0) / h) - 1);
+    const top = Math.min(height - 1, Math.floor((Math.max(v, z) - y0) / h) + 1);
+    for (let i = bottom; i <= top; i++)
+      for (let j = left; j <= right; j++) {
+        const x = x0 + (j + 0.5) * h, y = y0 + (i + 0.5) * h;
+        const t = Math.max(0, Math.min(1, ((x - u) * dx + (y - v) * dy) / (dx * dx + dy * dy)));
+        if (Math.hypot(x - u - t * dx, y - v - t * dy) < h * 0.18) excluded[i * width + j] = 1;
+      }
+  }
+  for (let i = 0; i < height; i++)
+    for (let j = 0; j < width; j++) {
+      if (excluded[i * width + j]) continue;
+      const x = x0 + (j + 0.5) * h, y = y0 + (i + 0.5) * h;
+      if (region([x, y]) >= 0) node(x, y);
     }
   const triangles = triangulate(points, edges, { exterior: true });
   const areas = kernel && triangles.length >= 10000 ? triangleAreas(points, triangles, kernel) : undefined;
@@ -103,7 +112,11 @@ export function mesh(s: Section, kernel?: AreaKernel) {
   return { points, cells };
 }
 type Cell = ReturnType<typeof mesh>["cells"][number];
-const dot = (a: Float64Array, b: Float64Array) => a.reduce((s, v, i) => s + v * b[i], 0);
+function dot(a: Float64Array, b: Float64Array) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+  return sum;
+}
 // Neumann problem, anchored at vertex 0. Diagonally preconditioned CG.
 function solver(n: number, cells: Cell[]) {
   const rows = Array.from({ length: n }, () => new Map<number, number>());
@@ -115,7 +128,19 @@ function solver(n: number, cells: Cell[]) {
     );
   const diag = rows.map((r, i) => r.get(i) ?? 0);
   if (diag.some((x) => x <= 0)) throw Error("Unconnected mesh node");
-  const entries = rows.map((r) => Array.from(r));
+  // Compress once for the three solves. Keep Map insertion order so each
+  // matrix-vector product sums its terms in the same order as assembly.
+  const offsets = new Uint32Array(n + 1);
+  for (let i = 0; i < n; i++) offsets[i + 1] = offsets[i] + rows[i].size;
+  const columns = new Uint32Array(offsets[n]);
+  const values = new Float64Array(offsets[n]);
+  let cursor = 0;
+  for (const row of rows) {
+    for (const [j, value] of row) {
+      columns[cursor] = j;
+      values[cursor++] = value;
+    }
+  }
   return (rhs: Float64Array) => {
     const x = new Float64Array(n),
       r = rhs.slice();
@@ -129,7 +154,7 @@ function solver(n: number, cells: Cell[]) {
       if (rz <= tol) return x;
       for (let i = 1; i < n; i++) {
         let s = 0;
-        for (const [j, v] of entries[i]) s += v * p[j];
+        for (let j = offsets[i]; j < offsets[i + 1]; j++) s += values[j] * p[columns[j]];
         ap[i] = s;
       }
       const alpha = rz / dot(p, ap);
