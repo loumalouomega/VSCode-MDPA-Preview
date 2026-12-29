@@ -66,6 +66,24 @@ export function combine(s: Section, outline: Point[], material: number, mode: "a
   if (mode === "add" || mode === "insert") next.push(...regions(add, material));
   return { ...s, regions: next };
 }
+export function inside([x, y]: Point, ring: Point[]) {
+  let yes = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[i],
+      [c, d] = ring[j];
+    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) yes = !yes;
+  }
+  return yes;
+}
+
+export function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
+  for (let k = 0; k < 2; k++) {
+    if (Math.max(a[k], b[k]) < Math.min(c[k], d[k]) || Math.min(a[k], b[k]) > Math.max(c[k], d[k])) return false;
+  }
+  const cross = ([x, y]: Point, [u, v]: Point, [a, b]: Point) => (u - x) * (b - y) - (v - y) * (a - x);
+  return cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0;
+}
+
 export function checkRing(p: Point[]) {
   if (
     !Array.isArray(p) ||
@@ -75,7 +93,6 @@ export function checkRing(p: Point[]) {
     Math.abs(signed(p)) < 1e-8
   )
     throw Error("Invalid contour or zero area");
-  const cross = ([x, y]: Point, [u, v]: Point, [a, b]: Point) => (u - x) * (b - y) - (v - y) * (a - x);
   for (let i = 0; i < p.length; i++) {
     const a = p[i],
       b = p[(i + 1) % p.length];
@@ -84,12 +101,7 @@ export function checkRing(p: Point[]) {
       if (!i && j === p.length - 1) continue;
       const c = p[j],
         d = p[(j + 1) % p.length];
-      if (
-        [0, 1].some((k) => Math.max(a[k], b[k]) < Math.min(c[k], d[k]) || Math.min(a[k], b[k]) > Math.max(c[k], d[k]))
-      )
-        continue;
-      if (cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0)
-        throw Error("Self-intersecting contour");
+      if (segmentsMeet(a, b, c, d)) throw Error("Self-intersecting contour");
     }
   }
 }
