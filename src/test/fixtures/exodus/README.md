@@ -21,6 +21,6 @@ Note it carries **no radius**: no `attrib` variables, and none of its nine nodal
 | **Licence** | BSD-3-Clause — see `LICENSE.BSD-3-Clause` and the `.license` sidecar |
 | **Modified** | No; committed byte-for-byte as retrieved |
 
-BSD-3-Clause is permissive and imposes no licence change on this AGPL-3.0-or-later repository, but its first condition requires the copyright notice, the conditions and the disclaimer to travel with the file — hence `LICENSE.BSD-3-Clause` here and the upstream [REUSE](https://reuse.software/) `.license` sidecar kept verbatim beside the data. Do not move the file without them.
+BSD-3-Clause is permissive and imposes no licence change on this MIT repository, but its first condition requires the copyright notice, the conditions and the disclaimer to travel with the file — hence `LICENSE.BSD-3-Clause` here and the upstream [REUSE](https://reuse.software/) `.license` sidecar kept verbatim beside the data. Do not move the file without them.
 
 Fixtures live under `src/`, which `.vscodeignore` excludes, so none of this ships in the `.vsix`.
