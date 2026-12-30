@@ -17,6 +17,7 @@ import type { Analysis } from "../src/sections/analysis";
 import { drawFrame, type Pick } from "./beamFrame";
 import {
   frameSamples,
+  signGuide,
   extrema,
   type FrameSample,
   paths,
@@ -519,7 +520,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
       hint(
         motion
           ? "Dashed reference · colour shows solved nodal magnitude · motion scales this step only"
-          : at + "click a sample to inspect · drag to orbit · extrema across all paths",
+          : at + signGuide(run!.labels[q]) + " · click to inspect · drag to orbit · extrema across all paths",
       );
       return;
     }
@@ -555,7 +556,9 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
           fmt(row.values[q]) +
           (run!.labels[q].startsWith("M") || run!.labels[q] === "T" ? " N·m" : " N") +
           " · " +
-          row.member.source,
+          row.member.source +
+          " · " +
+          signGuide(run!.labels[q]),
       );
       return;
     }

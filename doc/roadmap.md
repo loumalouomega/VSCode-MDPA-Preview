@@ -145,7 +145,7 @@ Section Designer orders connected members, plots signed local samples and shows 
 
 **What remains:**
 
-- Show the local sign convention beside each diagram and verify torsion and out-of-plane bending.
+- The diagram and frame views explain each signed component. The stress check verifies both tension sides. Confirm spatial results with the Problemtypes torque and out-of-plane cantilever probes.
 - Expose member results through the plot tools.
 
 **Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
