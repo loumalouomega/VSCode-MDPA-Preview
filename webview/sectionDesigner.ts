@@ -555,8 +555,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
           fmt(row.values[q]) +
           (run!.labels[q].startsWith("M") || run!.labels[q] === "T" ? " N·m" : " N") +
           " · " +
-          row.member.source +
-          " · Gauss samples",
+          row.member.source,
       );
       return;
     }

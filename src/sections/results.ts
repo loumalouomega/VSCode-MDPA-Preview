@@ -34,6 +34,13 @@ interface Header {
   form: string;
   sections: { name: string; design: Section | null }[];
 }
+function requiredOutputs({ form, dimension }: Header) {
+  if (form === "CrLinearBeamElement") return "FORCE and MOMENT";
+  if (dimension === 2) return "AXIAL_FORCE, SHEAR_FORCE and BENDING_MOMENT";
+  if (form === "NonLinearTimoshenkoBeamElement") return "AXIAL_STRAIN, SHEAR_STRAIN_Y/Z and BENDING_STRAIN_X/Y/Z";
+  return "AXIAL_FORCE, SHEAR_FORCE_Y/Z and BENDING_MOMENT_X/Y/Z";
+}
+
 export function readRun(text: string) {
   const [first, ...lines] = text.trim().split(/\r?\n/);
   const header: Header = JSON.parse(first);
@@ -47,14 +54,16 @@ export function readRun(text: string) {
     if (!Number.isFinite(frame.time) || !Number.isInteger(frame.step) || !frame.members.length)
       throw Error("Invalid result frame");
     for (const m of frame.members) {
+      if (!Array.isArray(m.samples) || !m.samples.length || m.samples.some((p) => !vector(p?.values, labels.length))) {
+        throw Error(`Missing or invalid section forces for element ${m.element}. Request ${requiredOutputs(header)} and export beam-results.jsonl again.`);
+      }
       if (
         !Number.isInteger(m.element) ||
         !Number.isInteger(m.property) ||
         !header.sections[m.property - 1] ||
         m.nodes.length !== 2 ||
         m.nodes.some((n) => !Number.isInteger(n.id) || ![n.x, n.u, n.r].every((v) => vector(v))) ||
-        !m.samples.length ||
-        m.samples.some((p) => !vector(p.x) || !vector(p.values, labels.length)) ||
+        m.samples.some((p) => !vector(p.x)) ||
         !lengthOf(m)
       )
         throw Error("Incomplete beam results");
