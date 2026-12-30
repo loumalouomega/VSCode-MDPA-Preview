@@ -94,6 +94,25 @@ export function drawFrame(
     ctx.fillStyle = fill;
     ctx.fill();
   }
+  // Offset each hinge towards its own member so rigid neighbours at a
+  // shared node do not look released. Keep the symbol size in screen pixels.
+  function hinges() {
+    for (const m of members) {
+      if (!m.releasedAxes) continue;
+      const ends = m.nodes.map((n) => pixel(motion ? moved(n, phase) : n.x));
+      m.releasedAxes.forEach((axes, i) => {
+        if (!axes) return;
+        const [x, y] = ends[i];
+        const dx = ends[1 - i][0] - x, dy = ends[1 - i][1] - y;
+        const t = Math.min(0.2, 10 / Math.max(1, Math.hypot(dx, dy)));
+        const point: Pixel = [x + t * dx, y + t * dy];
+        dot(point, 5, "#ffcb78");
+        dot(point, 3, "#0b141f");
+        ctx.fillStyle = "#ffcb78";
+        ctx.fillText(axes, point[0] + 6, point[1] - 6);
+      });
+    }
+  }
   const picks: Pick[] = [];
   ctx.setLineDash(motion ? [5, 4] : []);
   for (const m of members) {
@@ -122,6 +141,7 @@ export function drawFrame(
     }
     ctx.fillStyle = "white";
     ctx.fillText("0 … " + fmt(peak * 1000) + " mm", 155, h - 15);
+    hinges();
     return picks;
   }
   const unit = label === "N" || label.startsWith("V") ? " N" : " N·m";
@@ -179,5 +199,6 @@ export function drawFrame(
   ctx.fillText("− Negative", 92, h - 14);
   ctx.fillStyle = "#abc1d5";
   ctx.fillText("Offset along local " + axis, 190, h - 14);
+  hinges();
   return picks;
 }
