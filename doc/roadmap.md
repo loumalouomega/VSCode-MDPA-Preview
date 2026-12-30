@@ -73,7 +73,7 @@ Start with load sliders (152) or cutting result fields (134). Probe crack insert
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 130 | 2 | Shear and moment diagrams along members | M | Needs probe |
+| 130 | 2 | Shear and moment diagrams along members | M | Partial |
 | 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
 | 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
@@ -139,15 +139,14 @@ Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review
 
 ### 130. Shear and moment diagrams along members — M
 
-**State:** Needs probe · **Depends on:** — · **MCP:** a member-force table and diagram through the existing plot tools.
+**State:** Partial · **MCP:** a member-force table and diagram through the existing plot tools.
 
-**Why:** Frames are judged by axial force, shear and bending moment along each member, and there is no such view here. FreeCAD's shaft wizard draws these diagrams from beam theory (`PartDesign/WizardShaft/ShaftDiagram.py`), but not from a solved model.
+Section Designer orders connected members, plots signed local samples and shows frame ribbons and extrema. Missing samples identify the requested outputs. The Problemtypes Kratos 10.4.3 probe checks 2D and 3D two-node linear Timoshenko and CrLinear beams under tip and central point loads. It extrapolates the first two samples only in the test to check FL and FL/4. The viewer keeps the saved stations.
 
 **What remains:**
 
-- **Probe so far.** KKSS’s five-member frame on Kratos 10.4.3 checks local `FORCE` component 2 and `MOMENT` component 3 for `CrLinearBeamElement3D2N`. Three interior samples give the expected shear and extrapolated joint moment after [MDPA export](./guide/beam-elements.md#preserving-beam-end-releases). Check the other beam formulations and result-file conventions.
-- If it passes, order the elements of a member, draw N, V, M and T along it in the plot pane and as filled diagrams in the 3D view, and mark the extremes.
-- State the sign convention next to every diagram.
+- Show the local sign convention beside each diagram and verify torsion and out-of-plane bending.
+- Expose member results through the plot tools.
 
 **Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
 

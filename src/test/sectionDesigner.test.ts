@@ -128,3 +128,18 @@ test("whole-frame extrema keep path and sample indices across a branch", () => {
   assert.equal(transverseAxes(members[1]).y[0], -1);
   assert.equal(transverseAxes(members[2]).z[0], -1);
 });
+
+test("missing section forces identify the element and required Kratos outputs", () => {
+  for (const [form, dimension, outputs] of [
+    ["CrLinearBeamElement", 2, /element 7.*FORCE and MOMENT/],
+    ["LinearTimoshenkoBeamElement", 2, /AXIAL_FORCE, SHEAR_FORCE and BENDING_MOMENT/],
+    ["LinearTimoshenkoBeamElement", 3, /SHEAR_FORCE_Y\/Z/],
+    ["NonLinearTimoshenkoBeamElement", 3, /AXIAL_STRAIN/],
+  ] as const) {
+    for (const samples of [undefined, [], [{ x: [0, 0, 0], values: [0] }]]) {
+      const header = JSON.stringify({ version: 1, form, dimension, sections: [{ design: null }] });
+      const frame = JSON.stringify({ step: 1, time: 1, members: [{ element: 7, samples }] });
+      assert.throws(() => readRun(header + "\n" + frame), outputs);
+    }
+  }
+});
