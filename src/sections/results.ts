@@ -122,6 +122,19 @@ export function stations(path: Member[]) {
     return rows.sort((a, b) => a.station - b.station);
   });
 }
+/** Interpret the saved local components, without changing their signs. */
+export function signGuide(component: string) {
+  switch (component) {
+    case "N": return "+N stretches the member";
+    case "Vy": return "+Vy acts along local +y on the +x face";
+    case "Vz": return "+Vz acts along local +z on the +x face";
+    case "T": return "+T follows the right-hand rule about local +x";
+    case "My": return "+My puts the local +z side in tension";
+    case "Mz": return "+Mz puts the local −y side in tension";
+    default: return "";
+  }
+}
+
 export function stress(a: Analysis, i: number, values: Vec) {
   const [N, Vy, Vz, T, My, Mz] = values.length === 3 ? [values[0], values[1], 0, 0, 0, values[2]] : values;
   const c = a.cells[i],

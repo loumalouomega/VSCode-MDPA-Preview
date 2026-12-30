@@ -7,6 +7,7 @@ import { assignmentCheck, beamLaw, sectionValues } from "../sections/assignment"
 import {
   extrema,
   frameSamples,
+  signGuide,
   transverseAxes,
   paths,
   readRun,
@@ -142,4 +143,19 @@ test("missing section forces identify the element and required Kratos outputs", 
       assert.throws(() => readRun(header + "\n" + frame), outputs);
     }
   }
+});
+
+test("local diagram signs match the tension side in section stress recovery", () => {
+  const section = analyse(profile("Rectangle", 100, 100));
+  const { ey, ez } = section.properties;
+  const i = section.cells.findIndex((c) => c.y < ey && c.z > ez);
+  assert.ok(i >= 0);
+  assert.match(signGuide("My"), /\+z side in tension/);
+  assert.match(signGuide("Mz"), /−y side in tension/);
+  assert.ok(stress(section, i, [0, 0, 0, 0, 1, 0])[0] > 0);
+  assert.ok(stress(section, i, [0, 0, 1])[0] > 0);
+  assert.match(signGuide("N"), /stretches/);
+  assert.match(signGuide("Vy"), /local \+y/);
+  assert.match(signGuide("Vz"), /local \+z/);
+  assert.match(signGuide("T"), /right-hand/);
 });
