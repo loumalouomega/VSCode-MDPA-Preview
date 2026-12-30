@@ -8,6 +8,7 @@ import {
   extrema,
   frameSamples,
   signGuide,
+  releaseHint,
   transverseAxes,
   paths,
   readRun,
@@ -158,4 +159,21 @@ test("local diagram signs match the tension side in section stress recovery", ()
   assert.match(signGuide("Vy"), /local \+y/);
   assert.match(signGuide("Vz"), /local \+z/);
   assert.match(signGuide("T"), /right-hand/);
+});
+
+test("hinges belong to an oriented member end and never follow a zero moment", () => {
+  function read(dimension: number, releasedAxes?: unknown, form = "CrLinearBeamElement") {
+    const header = { version: 1, form, dimension, sections: [{ design: null }] };
+    const nodes = [8, 3].map((id) => ({ id, x: [id, 0, 0], u: [0, 0, 0], r: [0, 0, 0] }));
+    const samples = [{ x: [5.5, 0, 0], values: Array(dimension === 2 ? 3 : 6).fill(0) }];
+    const members = [{ element: 7, property: 1, nodes, samples, releasedAxes }];
+    return readRun(JSON.stringify(header) + "\n" + JSON.stringify({ step: 1, time: 1, members })).frames[0].members[0];
+  }
+  assert.equal(releaseHint(read(2)), "");
+  assert.equal(releaseHint(read(2, ["", "z"])), " · node 3 releases local z rotation");
+  assert.match(releaseHint(read(3, ["yz", "y"])), /node 8 releases local y and z.*node 3 releases local y/);
+  for (const bad of [null, "yz", ["y"], ["x", ""], ["", "zz"], ["z", "", "y"]])
+    assert.throws(() => read(3, bad), /Invalid beam end releases for element 7/);
+  assert.throws(() => read(2, ["y", ""]), /Invalid beam end releases/);
+  assert.throws(() => read(3, ["z", ""], "LinearTimoshenkoBeamElement"), /Invalid beam end releases/);
 });

@@ -12,7 +12,10 @@ interface End {
   u: Vec;
   r: Vec;
 }
+type Axes = "" | "y" | "z" | "yz";
 export interface Member {
+  /** Local bending rotations released at the first and second node, respectively. */
+  releasedAxes?: [Axes, Axes];
   group?: string;
   frame?: number;
   bay?: number;
@@ -41,6 +44,22 @@ function requiredOutputs({ form, dimension }: Header) {
   return "AXIAL_FORCE, SHEAR_FORCE_Y/Z and BENDING_MOMENT_X/Y/Z";
 }
 
+function checkReleases(member: Member, header: Header) {
+  const axes = member.releasedAxes;
+  if (axes === undefined) return;
+  const allowed = header.dimension === 2 ? ["", "z"] : ["", "y", "z", "yz"];
+  if (header.form !== "CrLinearBeamElement" || !Array.isArray(axes) || axes.length !== 2 ||
+      !axes.every((value) => allowed.includes(value))) {
+    throw Error(`Invalid beam end releases for element ${member.element}`);
+  }
+}
+
+export function releaseHint(member: Member) {
+  return (member.releasedAxes ?? []).map((axes, i) =>
+    axes ? ` · node ${member.nodes[i].id} releases local ${axes.split("").join(" and ")} rotation` : "",
+  ).join("");
+}
+
 export function readRun(text: string) {
   const [first, ...lines] = text.trim().split(/\r?\n/);
   const header: Header = JSON.parse(first);
@@ -54,6 +73,7 @@ export function readRun(text: string) {
     if (!Number.isFinite(frame.time) || !Number.isInteger(frame.step) || !frame.members.length)
       throw Error("Invalid result frame");
     for (const m of frame.members) {
+      checkReleases(m, header);
       if (!Array.isArray(m.samples) || !m.samples.length || m.samples.some((p) => !vector(p?.values, labels.length))) {
         throw Error(`Missing or invalid section forces for element ${m.element}. Request ${requiredOutputs(header)} and export beam-results.jsonl again.`);
       }

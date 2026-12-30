@@ -96,6 +96,8 @@ The tubes follow the [deformed-shape warp](./field-visualization) like every oth
 
 ## Preserving beam end releases
 
+Open a static CrLinear `beam-results.jsonl` in Section Designer. When a member reports `releasedAxes`, **Frame** and **Displacement** draw gold rings inside that member’s ends. Labels identify the local bending rotations. Select a sample to read the node IDs in **Frame** or **Diagram**. Older runs need a fresh export to show these markers. A zero bending sample alone never creates a hinge.
+
 When saving MDPA, Mesh writes explicit vector sizes for elemental `LOCAL_AXIS_2` and `CONDENSED_DOF_LIST`, including a release of just one rotation. Keep release lists of different lengths in separate blocks as in the CAD export. Mesh stores each block as a rectangular field. Mixing lengths inside one block can add zero padding, and Kratos interprets index zero as a translation.
 
 For the static `CrLinearBeamElement3D2N` check in KKSS, local axis 2 follows profile height. The three reported `FORCE` and `MOMENT` samples are interior values. Check the end moment by extrapolating the linear diagram on an unloaded segment. A nonzero first sample alone does not mean a hinge transmits bending.
