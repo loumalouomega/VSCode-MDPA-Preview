@@ -151,6 +151,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
         ...more(
           it("flowBalance", "Flow balance", "Boundary flow balance and pressure drop", "ic:fieldContour", true),
           it("sectionResultant", "Section resultant & linearisation", "Force and moment through a cut plane, or stress along a path", "ic:average", true),
+          it("crackIntensity", "Stress intensity", "Read the stress intensity along the front of a crack", "ic:fieldContour", true),
           it("recoverFlux", "Recovered flux", "Recover a per-area traction from nodal reactions", "ic:average", true),
           it("loadCombine", "Load combinations & envelopes", "Combine load cases or compute min/max envelopes", "ic:merge", true),
           it("modeAnimation", "Mode animation", "Animate a vector result as a mode shape", "ic:fieldQuiver", true),

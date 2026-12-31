@@ -161,6 +161,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
   streamlines: "Panel de streamlines",
   flowBalance: "Panel de balance de flujo de frontera",
   modeAnimation: "Panel de animación de modos (barrido de forma modal y vistas complejas real/imaginaria)",
+  crackIntensity: "Panel de intensidad de tensiones (K a lo largo del frente de una grieta insertada)",
   recoverFlux: "Panel de flujo recuperado (tracción desde reacciones nodales)",
   sectionResultant: "Panel de resultante de sección y linealización de tensiones",
   loadCombine: "Panel de combinaciones de casos de carga y envolventes",

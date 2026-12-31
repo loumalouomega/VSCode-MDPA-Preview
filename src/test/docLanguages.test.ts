@@ -18,8 +18,8 @@ const filesIn = (dir: string, ext = ".md"): string[] =>
 test("every Spanish guide page states its translation status and links to its English source", () => {
   const english = filesIn("doc/guide").filter((f) => !f.endsWith("index.md")).sort();
   const spanish = filesIn("doc/es/guide").filter((f) => !f.endsWith("index.md")).sort();
-  assert.equal(english.length, 51);
-  assert.equal(spanish.length, 51);
+  assert.equal(english.length, 52);
+  assert.equal(spanish.length, 52);
   for (const file of english) {
     const slug = path.basename(file, ".md");
     const es = path.join("doc/es/guide", path.basename(file));

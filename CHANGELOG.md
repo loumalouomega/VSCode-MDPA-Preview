@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Read the stress intensity along a crack: **Advanced ▸ Stress intensity…** gives K along the front of an inserted crack from the energy and from the opening, against the toughness if you give one. On a circular crack solved with Kratos the energy came 4% low with linear elements and 1% low with quadratic ones. Plastic, damaged and large-deformation results are refused (`mesh_crack_intensity`).
 - Put a crack into a finished mesh of tetrahedra: **Mesh Modification ▸ Insert crack**. Ellipse, rectangle or edge crack, drawn over the part while you place it. Elements are refined at the front, the crack's nodes are doubled except there, and both faces and the front become SubModelParts (`insertCrack` in `mesh_transform`).
 - Join shells whose nodes do not match along their common edge: **Edit ▸ Sew open borders**. It lists and draws the pairs of borders within a gap, then puts the nodes of each into the elements across it, without slivers. Parts, conditions and fields follow (`sewBorders` in `mesh_transform`).
 

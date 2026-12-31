@@ -93,7 +93,7 @@ Los elementos se refinan alrededor del frente y se cortan a lo largo de la griet
 
 Solo tetraedros lineales: ejecute antes **Simplexify** o **Quadratic → Linear**. Se rechaza una grieta que no toca la pieza, está en su superficie o la corta en dos, y también la que tiene un frente que sale de la pieza en más de dos puntos.
 
-**Precisión.** Con una grieta circular a tracción, la apertura en el centro queda un 7 % por debajo del valor exacto con diez elementos lineales en el radio, un 3 % con veinte y un 1 % con diez cuadráticos. Ejecute **Linear → Quadratic** después de insertar la grieta para el mejor resultado. Una capa de hexaedros alrededor del frente sería aún más precisa, pero necesita una malla hecha para ello.
+**Precisión.** Con una grieta circular a tracción, la apertura en el centro queda un 7 % por debajo del valor exacto con diez elementos lineales en el radio, un 3 % con veinte y un 1 % con diez cuadráticos. Ejecute **Linear → Quadratic** después de insertar la grieta para el mejor resultado. Una capa de hexaedros alrededor del frente sería aún más precisa, pero necesita una malla hecha para ello. [Intensidad de tensiones](./stress-intensity.md) compara el resultado con la tenacidad del material.
 
 #### Cuadrático → Lineal
 

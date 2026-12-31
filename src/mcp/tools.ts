@@ -67,6 +67,7 @@ import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe } from "../parser/frequencyResponse";
 import { frequencyResponseTable } from "../parser/frequencyResponseHost";
 import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
+import { crackIntensity, describeIntensity, intensityCsv, withResults, type IntensityParams } from "../parser/crackIntensity";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes } from "../parser/meshCompareHost";
 import { compareFieldModel } from "../parser/meshCompareHost";
@@ -1179,6 +1180,30 @@ export async function meshFlowBalance(args: {
  * faces of a SubModelPart recovered from nodal reactions by a consistent
  * boundary-mass projection, with its integral and the reaction sum.
  */
+export async function meshCrackIntensity(args: IntensityParams & {
+  path: string;
+  meshPath?: string;
+  timeStep?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const { path: file, meshPath, timeStep, outputPath, ...params } = args;
+  const results = (await loadMesh(file, undefined, timeStep, undefined, undefined, undefined, execution.signal)).model;
+  const mesh = meshPath ? (await loadMesh(meshPath, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : results;
+  const r = crackIntensity(withResults(mesh, results), params);
+  const rows = r.points.map((p) => ({ node: p.node, s: p.s, x: p.at[0], y: p.at[1], z: p.at[2], kEnergy: p.kEnergy, g: p.g, kOpening: p.kOpening, k1: p.k1, k2: p.k2, k3: p.k3, nearSurface: p.nearSurface }));
+  if (outputPath) {
+    if (!/\.csv$/i.test(outputPath)) throw new Error("outputPath must end in .csv");
+    fs.writeFileSync(outputPath, intensityCsv(r));
+  }
+  // The table is thinned for a long front; the .csv holds every node.
+  const step = Math.ceil(rows.length / 60);
+  return {
+    path: file, message: describeIntensity(r), closed: r.closed, frontLength: r.frontLength, elementSize: r.elementSize, radii: r.radii,
+    highest: rows[r.points.indexOf(r.highest)], radiusSpread: r.radiusSpread, estimatesGap: r.gap, verdict: r.verdict, warnings: r.warnings,
+    frontNodes: rows.length, front: rows.filter((_, i) => i % step === 0), ...(outputPath ? { outputPath } : {}),
+  };
+}
+
 export async function meshRecoverFlux(args: {
   path: string;
   part: string;

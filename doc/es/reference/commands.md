@@ -177,6 +177,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `streamlines` | Panel de streamlines | `state` (enum: on/off) | `streamlines` |
 | `flowBalance` | Panel de balance de flujo de frontera | `state` (enum: on/off) | `flowBalance` |
 | `modeAnimation` | Panel de animación de modos (barrido de forma modal y vistas complejas real/imaginaria) | `state` (enum: on/off) | `modeAnimation` |
+| `crackIntensity` | Panel de intensidad de tensiones (K a lo largo del frente de una grieta insertada) | `state` (enum: on/off) | `crackIntensity` |
 | `recoverFlux` | Panel de flujo recuperado (tracción desde reacciones nodales) | `state` (enum: on/off) | `recoverFlux` |
 | `sectionResultant` | Panel de resultante de sección y linealización de tensiones | `state` (enum: on/off) | `sectionResultant` |
 | `loadCombine` | Panel de combinaciones de casos de carga y envolventes | `state` (enum: on/off) | `loadCombine` |

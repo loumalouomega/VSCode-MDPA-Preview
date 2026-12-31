@@ -459,6 +459,7 @@ const PANELS: CommandSpec[] = [
   ui("streamlines", "panel", "Streamlines panel", "streamlines"),
   ui("flowBalance", "panel", "Boundary flow balance panel", "flowBalance"),
   ui("modeAnimation", "panel", "Mode animation panel (mode shape sweep and complex real/imaginary views)", "modeAnimation"),
+  ui("crackIntensity", "panel", "Stress intensity panel (K along the front of an inserted crack)", "crackIntensity"),
   ui("recoverFlux", "panel", "Recovered flux panel (traction from nodal reactions)", "recoverFlux"),
   ui("sectionResultant", "panel", "Section resultant and stress linearisation panel", "sectionResultant"),
   ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),

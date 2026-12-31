@@ -81,6 +81,8 @@ import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/f
 import type { FlowBalance } from "../src/parser/flowBalance";
 import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
 import { complexComponents, complexViewName, modeFrequencyLabel, pairComplexFields, type ComplexView } from "../src/parser/render/modeAnimation";
+import { renderCrackIntensityPanel, type CrackIntensityPanelState } from "./crackIntensityPanel";
+import { crackParts, intensityCsv, type FrontPoint, type IntensityResult } from "../src/parser/crackIntensity";
 import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxReport } from "./recoverFluxPanel";
 import { renderSectionResultantPanel, type SectionResultantPanelState } from "./sectionResultantPanel";
 import {
@@ -670,6 +672,10 @@ const recoverPanelEl = document.createElement("div");
 recoverPanelEl.id = "recover-panel";
 recoverPanelEl.style.display = "none";
 vtkSub.appendChild(recoverPanelEl);
+const crackIntensityPanelEl = document.createElement("div");
+crackIntensityPanelEl.id = "crack-intensity-panel";
+crackIntensityPanelEl.style.display = "none";
+vtkSub.appendChild(crackIntensityPanelEl);
 const sectionResultantPanelEl = document.createElement("div");
 sectionResultantPanelEl.id = "section-resultant-panel";
 sectionResultantPanelEl.style.display = "none";
@@ -2983,6 +2989,7 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "probe") applyProbeResult(msg as Parameters<typeof applyProbeResult>[0]);
       else if (r.kind === "streamlines") applyStreamlineResult(msg as Parameters<typeof applyStreamlineResult>[0]);
       else if (r.kind === "flowBalance") applyFlowBalanceResult(msg as Parameters<typeof applyFlowBalanceResult>[0]);
+      else if (r.kind === "crackIntensity") applyCrackIntensityResult(msg as Parameters<typeof applyCrackIntensityResult>[0]);
       else if (r.kind === "recoverFlux") applyRecoverFluxResult(msg as Parameters<typeof applyRecoverFluxResult>[0]);
       else if (r.kind === "sectionResultant") applySectionResultantResult(msg as Parameters<typeof applySectionResultantResult>[0]);
       else if (r.kind === "linearizeStress") applyLinearizeStressResult(msg as Parameters<typeof applyLinearizeStressResult>[0]);
@@ -2997,6 +3004,7 @@ function handleHostMessage(event: MessageEvent): void {
       if (target === "variableDistance") setVariableDistancePath(paths);
       else if (target === "variableTransfer") setVariableTransferPath(paths);
       else if (target === "loadCombine") setCombinePickedPath(paths);
+      else if (target === "crackMesh") setCrackMeshPath(paths);
       else setMergeMeshPaths(paths, target);
       break;
     }
@@ -3578,6 +3586,7 @@ function buildScene(resetCam = true): void {
   // ...and the recovered flux, whose reactions belong to the frame just replaced.
   refreshRecoverChoices();
   if (recoverVisible && recoverState.report) requestRecoverFlux();
+  refreshCrackIntensity();
 
   // Always repaint so an in-place rebuild (e.g. applying an edit with the camera
   // preserved) shows immediately instead of waiting for the next interaction.
@@ -5648,6 +5657,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "integrals") toggleIntegralPanel();
   else if (action === "streamlines") toggleStreamlinePanel();
   else if (action === "flowBalance") toggleFlowPanel();
+  else if (action === "crackIntensity") toggleCrackIntensityPanel();
   else if (action === "recoverFlux") toggleRecoverPanel();
   else if (action === "sectionResultant") toggleSectionResultantPanel();
   else if (action === "loadCombine") toggleCombinePanel();
@@ -6006,6 +6016,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "integrals", dismiss: () => dismissIntegralPanel() },
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
+  { action: "crackIntensity", dismiss: () => dismissCrackIntensityPanel() },
   { action: "recoverFlux", dismiss: () => dismissRecoverPanel() },
   { action: "sectionResultant", dismiss: () => dismissSectionResultantPanel() },
   { action: "loadCombine", dismiss: () => dismissCombinePanel() },
@@ -7278,6 +7289,131 @@ function applyRecoverFluxResult(msg: { seq?: number; cancelled?: boolean; messag
   recoverState = { ...recoverState, busy: false, report, summary: undefined, isError: false };
   renderRecover();
   focusVariableField(info.key);
+}
+
+// --- Stress intensity along a crack front ---------------------------------------
+// Computed on the host (`meshAnalysis` kind "crackIntensity", the core behind MCP
+// `mesh_crack_intensity`). The front is drawn while there is an answer to it, with
+// the highest point, or the one pointed at in the plot, marked.
+const CRACK_FRONT_IDS = ["crack-front", "crack-front-point"];
+let crackIntensityVisible = false;
+let crackIntensitySeq = 0;
+let crackIntensityState: CrackIntensityPanelState = {
+  cracks: [], busy: false,
+  form: { crack: "Crack", meshPath: "", young: "", poisson: "0.3", pressure: "", toughness: "" },
+};
+
+function toggleCrackIntensityPanel(): void {
+  if (crackIntensityVisible) hideCrackIntensityPanel();
+  else if (model) {
+    closeLeftDockExcept("crackIntensity");
+    crackIntensityPanelEl.style.display = "";
+    crackIntensityVisible = true;
+    document.querySelector('[data-action="crackIntensity"]')?.classList.add("active");
+    refreshCrackIntensity();
+  }
+}
+
+/** Panel off screen; the answer is kept, the front no longer drawn. */
+function dismissCrackIntensityPanel(): void {
+  if (!crackIntensityVisible) return;
+  crackIntensityPanelEl.style.display = "none";
+  crackIntensityVisible = false;
+  document.querySelector('[data-action="crackIntensity"]')?.classList.remove("active");
+  clearCrackFront();
+}
+
+function hideCrackIntensityPanel(): void {
+  dismissCrackIntensityPanel();
+  crackIntensitySeq += 1;
+  crackIntensityState = { ...crackIntensityState, busy: false, message: undefined, report: undefined };
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "crackIntensity" });
+}
+
+/** A new frame or mesh: the cracks are listed again, and an answer on view is asked for again. */
+function refreshCrackIntensity(): void {
+  const cracks = model ? crackParts(model.subModelParts) : [];
+  const form = crackIntensityState.form;
+  if (cracks.length > 0 && !cracks.includes(form.crack)) form.crack = cracks[0];
+  crackIntensityState = { ...crackIntensityState, cracks };
+  if (!crackIntensityVisible) return;
+  if (crackIntensityState.report) requestCrackIntensity();
+  else renderCrackIntensity();
+}
+
+function setCrackMeshPath(paths: string[]): void {
+  if (!paths[0]) return;
+  crackIntensityState.form.meshPath = paths[0];
+  if (crackIntensityVisible) renderCrackIntensity();
+}
+
+function requestCrackIntensity(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  const { form, cracks } = crackIntensityState;
+  const number = (text: string): number | undefined => (text.trim() === "" ? undefined : Number(text));
+  const [young, poisson, pressure, toughness] = [form.young, form.poisson, form.pressure, form.toughness].map(number);
+  const wrong = [young, poisson, pressure, toughness].some(Number.isNaN) ? t("Type numbers only.")
+    : young === undefined || poisson === undefined ? t("Give Young's modulus and Poisson's ratio.")
+      : toughness !== undefined && toughness <= 0 ? t("Give a toughness above zero, or none.")
+        : cracks.length === 0 && !form.meshPath ? t("Choose the mesh the case was solved on.") : undefined;
+  crackIntensitySeq += 1;
+  crackIntensityState = { ...crackIntensityState, busy: !wrong, message: wrong, toughness };
+  renderCrackIntensity();
+  if (wrong) return;
+  vscode.postMessage({
+    type: "meshAnalysis", kind: "crackIntensity", seq: crackIntensitySeq, path: cracks.length > 0 ? undefined : form.meshPath,
+    crack: { crack: form.crack.trim(), young, poisson, pressure, toughness },
+  });
+}
+
+function applyCrackIntensityResult(msg: { seq?: number; cancelled?: boolean; message?: string; intensity?: IntensityResult }): void {
+  if (msg.seq !== crackIntensitySeq || !crackIntensityVisible) return;
+  crackIntensityState = { ...crackIntensityState, busy: false, message: msg.cancelled || msg.intensity ? undefined : msg.message ?? t("The analysis could not run.") };
+  if (!msg.cancelled) {
+    const got = msg.intensity;
+    // The highest point crossed as a copy: the panel compares by identity.
+    crackIntensityState.report = got && { ...got, highest: got.points.find((p) => p.node === got.highest.node) ?? got.points[0] };
+  }
+  renderCrackIntensity();
+}
+
+function clearCrackFront(): void {
+  if (!layers.has(CRACK_FRONT_IDS[0])) return;
+  for (const id of CRACK_FRONT_IDS) removeLayer(id);
+  restoreWireframe();
+}
+
+function drawCrackFront(marked: FrontPoint): void {
+  const r = crackIntensityState.report;
+  if (!r) return;
+  const draw = (id: string, geometry: RGeometry, style: { lineWidth?: number; pointSize?: number; color: [number, number, number] }): void => {
+    removeLayer(id);
+    registerGlobalOverlay(id, () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setStyle({ ...style, ambient: 1, diffuse: 0, edgeVisible: false });
+      return prop;
+    }, geometry);
+  };
+  if (!layers.has(CRACK_FRONT_IDS[0])) {
+    const ends = r.points.length - (r.closed ? 0 : 1);
+    const lines = Uint32Array.from({ length: 3 * ends }, (_, k) => (k % 3 === 0 ? 2 : (Math.floor(k / 3) + (k % 3) - 1) % r.points.length));
+    draw(CRACK_FRONT_IDS[0], backend.createGeometry({ points: Float32Array.from(r.points.flatMap((p) => p.at)), lines }), { color: SEW_SECOND_COLOR, lineWidth: 5 });
+    applyFindWireframe();
+  }
+  draw(CRACK_FRONT_IDS[1], backend.createGeometry({ points: Float32Array.from(marked.at), verts: Uint32Array.from([1, 0]) }), { color: [1, 0.15, 0.1], pointSize: 14 });
+  render();
+}
+
+function renderCrackIntensity(): void {
+  clearCrackFront();
+  renderCrackIntensityPanel(crackIntensityPanelEl, crackIntensityState, {
+    onClose: hideCrackIntensityPanel,
+    onCompute: requestCrackIntensity,
+    onBrowse: () => vscode.postMessage({ type: "pickMeshFile", target: "crackMesh" }),
+    onExport: () => { if (crackIntensityState.report) postAnalysisCsv(intensityCsv(crackIntensityState.report), "stress-intensity"); },
+    onPoint: (p) => { const r = crackIntensityState.report; if (r) drawCrackFront(p ?? r.highest); },
+  });
 }
 
 // --- Section resultant & stress linearisation (roadmap item 53, viewer half) ---

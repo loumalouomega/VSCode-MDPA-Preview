@@ -93,7 +93,7 @@ Elements are refined around the front, cut along the crack, and the crack's node
 
 Linear tetrahedra only: run **Simplexify** or **Quadratic → Linear** first. A crack that misses the part, lies on its surface or cuts it in two is refused, and so is one whose front leaves the part in more than two places.
 
-**Accuracy.** For a circular crack in tension, the opening at the middle is 7% below the exact value with ten linear elements over the radius, 3% below with twenty, and 1% below with ten quadratic ones. Run **Linear → Quadratic** after inserting the crack for the better result. A layer of hexahedra around the front would be more accurate still, but needs a mesh made for it.
+**Accuracy.** For a circular crack in tension, the opening at the middle is 7% below the exact value with ten linear elements over the radius, 3% below with twenty, and 1% below with ten quadratic ones. Run **Linear → Quadratic** after inserting the crack for the better result. A layer of hexahedra around the front would be more accurate still, but needs a mesh made for it. [Stress intensity](./stress-intensity.md) reads the result against the material's toughness.
 
 #### Quadratic → Linear
 

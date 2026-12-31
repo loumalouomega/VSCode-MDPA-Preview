@@ -175,6 +175,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `streamlines` | Streamlines panel | `state` (enum: on/off) | `streamlines` |
 | `flowBalance` | Boundary flow balance panel | `state` (enum: on/off) | `flowBalance` |
 | `modeAnimation` | Mode animation panel (mode shape sweep and complex real/imaginary views) | `state` (enum: on/off) | `modeAnimation` |
+| `crackIntensity` | Stress intensity panel (K along the front of an inserted crack) | `state` (enum: on/off) | `crackIntensity` |
 | `recoverFlux` | Recovered flux panel (traction from nodal reactions) | `state` (enum: on/off) | `recoverFlux` |
 | `sectionResultant` | Section resultant and stress linearisation panel | `state` (enum: on/off) | `sectionResultant` |
 | `loadCombine` | Load-case combination and envelope panel | `state` (enum: on/off) | `loadCombine` |

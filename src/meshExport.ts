@@ -499,6 +499,7 @@ function localizedMeshPickTitle(title: string): string {
     case "Select Source Mesh": return t("Select Source Mesh");
     case "Select Target Surface": return t("Select Target Surface");
     case "Select CAD B-rep (.cad.json)": return t("Select CAD B-rep (.cad.json)");
+    case "Select the Mesh of the Case": return t("Select the Mesh of the Case");
     case "Select Mesh to Compare With": return t("Select Mesh to Compare With");
     case "Select Surface Mesh for Variable": return t("Select Surface Mesh for Variable");
     case "Select Source Mesh for Variable": return t("Select Source Mesh for Variable");
@@ -515,6 +516,7 @@ export const MESH_PICK_TARGETS: Record<string, { title: string; multi: boolean }
   shrinkwrap: { title: "Select Target Surface", multi: false },
   refineRound: { title: "Select Target Surface", multi: false },
   projectToCad: { title: "Select CAD B-rep (.cad.json)", multi: false },
+  crackMesh: { title: "Select the Mesh of the Case", multi: false },
   compareField: { title: "Select Mesh to Compare With", multi: false },
   // The Variables panel's own "distance to file" method — a separate target
   // from `sdfDistance` because that one is a single fixed form (one file

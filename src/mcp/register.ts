@@ -45,6 +45,7 @@ import {
   caseModes,
   meshFrequencyResponse,
   meshRecoverFlux,
+  meshCrackIntensity,
   meshCompare,
   meshDerive,
   meshProbe,
@@ -758,6 +759,28 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshRecoverFlux)
+  );
+
+  server.registerTool(
+    "mesh_crack_intensity",
+    {
+      description:
+        "Is a crack safe? Reads the stress intensity factor along the front of a crack made with mesh_transform's insertCrack, from the displacements of a solved LINEAR-ELASTIC case. Two independent estimates per front node: kEnergy, from the energy release rate g (a domain integral taken at several radii; the size of K for any mix of modes, plane strain), and k1/k2/k3 (opening, sliding, tearing) from the relative movement of the faces. Trust kEnergy first: checked against exact solutions it is about 4% low with ten linear elements over the crack's half length, 2% low with twenty and 1% low with quadratic elements, while the opening reads some 20% low with linear elements and 4% with quadratic. radiusSpread and estimatesGap say how well the values agree; warnings explain what to do. Nodes with nearSurface true lie where the front leaves the part, and neither estimate holds there. With toughness, verdict is 'below' (does not grow) or 'above'. Give pressure when the crack faces are loaded, or the energy is wrong. A results file (.vtk) usually has no SubModelParts: pass the case's .mdpa as meshPath. Units are those of the mesh and results together (N and mm give MPa*sqrt(mm); divide by 31.62 for MPa*sqrt(m)). Refused: plastic or damaged results, large deformation, other elements than tetrahedra at the front. Read-only; .csv outputPath writes every front node.",
+      inputSchema: {
+        path: meshPath,
+        meshPath: z.string().optional().describe("The case's mesh with the crack's SubModelParts, when path is a results file without them"),
+        crack: z.string().describe("SubModelPart of the crack, e.g. Crack"),
+        young: z.number().positive().describe("Young's modulus of the material around the crack"),
+        poisson: z.number().min(0).lt(0.5),
+        variable: z.string().optional().describe("Nodal displacement field (default DISPLACEMENT)"),
+        timeStep: z.number().int().nonnegative().optional().describe("Step of a results series"),
+        radii: z.array(z.number().positive()).min(1).max(8).optional().describe("Integration radii (default 3, 4, 5 and 6 front elements)"),
+        pressure: z.number().optional().describe("Pressure on both crack faces"),
+        toughness: z.number().positive().optional().describe("Critical K in the same units, for a verdict"),
+        outputPath: z.string().optional().describe("Write the whole front as .csv"),
+      },
+    },
+    runCancellable(meshCrackIntensity)
   );
 
   server.registerTool(

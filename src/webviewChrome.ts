@@ -183,6 +183,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   integrals: "kratos.mdpa.fieldIntegrals",
   streamlines: "kratos.mdpa.streamlines",
   flowBalance: "kratos.mdpa.flowBalance",
+  crackIntensity: "kratos.mdpa.crackIntensity",
   recoverFlux: "kratos.mdpa.recoverFlux",
   sectionResultant: "kratos.mdpa.sectionResultant",
   loadCombine: "kratos.mdpa.loadCombine",
@@ -242,6 +243,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
           <button type="button" class="file-menu-item" data-action="integrals" role="menuitem" title="Cell-measure-weighted total and mean of every cell field, per mesh and per region">${ic("average")}<span>Field integrals…</span></button>
           <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
           <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
+          <button type="button" class="file-menu-item" data-action="crackIntensity" role="menuitem" title="Read the stress intensity along the front of a crack made with Insert crack">${ic("fieldContour")}<span>Stress intensity…</span></button>
           <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
           <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
           <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>

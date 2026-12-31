@@ -231,7 +231,7 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 | Evidence | Opportunity and owner |
 | --- | --- |
-| SMESH `src/Tools/blocFissure` (limits in `doc/principles.rst`) and `src/Tools/ZCracksPlug` | Mesh: Insert crack (former item 136) and item 137. KKSS: a cracked-component study. |
+| SMESH `src/Tools/blocFissure` (limits in `doc/principles.rst`) and `src/Tools/ZCracksPlug` | Mesh: Insert crack (former item 136) and stress intensity along its front (former item 137). KKSS: a cracked-component study. |
 | SMESH `double_nodes_page.rst`: joint elements, "On all boundaries" | Mesh: item 138. |
 | MEDCoupling `NatureOfField.dox`: intensive and extensive fields, conservation or maximum principle | Mesh: item 139. |
 | HOMARD `gui_create_hypothese.rst`: percentage, relative, mean + n·σ and jump criteria | Mesh: item 140. |

@@ -58,6 +58,7 @@ import {
 import { loadCaseFromFile } from "./loadCaseHost";
 import type { LoadCombineWorkerParams } from "./analysisWorker";
 import { MdpaModel } from "./parser/types";
+import { crackIntensity, describeIntensity, withResults, type IntensityParams, type IntensityResult } from "./parser/crackIntensity";
 import { hotSpotsAcross, describeHotSpots } from "./parser/hotspots";
 import { diagnoseMeshModel, type DiagnoseSummary } from "./parser/repairLadder";
 import { geodesicPath, describeGeodesicPath, criticalPoints, describeCriticalPoints, type GeodesicPathParams, type GeodesicPathReport, type CriticalPointsParams, type CriticalPointsReport } from "./parser/surfaceAnalysis";
@@ -65,7 +66,7 @@ import { geodesicPath, describeGeodesicPath, criticalPoints, describeCriticalPoi
 /** The `meshAnalysis` kinds whose wasm work runs in the analysis worker (and are therefore cancellable). */
 export const WORKER_KINDS: ReadonlySet<string> = new Set([
   "probe", "watertight", "integrate", "lod",
-  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "geodesicPath", "criticalPoints", "hotSpots", "recoverFlux", "tensorInvariants",
+  "qualityGate", "hausdorff", "periodicNodes", "featureEdges", "flowBalance", "intersections", "checkTetrahedra", "massProperties", "geodesicPath", "criticalPoints", "hotSpots", "recoverFlux", "crackIntensity", "tensorInvariants",
   "sectionResultant", "linearizeStress", "loadCombine",
 ]);
 
@@ -115,6 +116,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   /** Recover-flux kind: the SubModelPart of faces and the output name (`variable` names the nodal reactions) — see boundaryFlux.ts. */
   part?: string;
   output?: string;
+  /** Crack-intensity kind: the crack, the material and the load on its faces. `path` names the case's mesh when the results carry no parts. */
+  crack?: IntensityParams;
   /** Tensor-invariants kind: parameters for derived invariants, cylindrical transform, and principal glyphs. */
   tensor?: TensorInvariantsParams;
   /** Section-resultant kind: cut plane and stress/section-force options. */
@@ -161,6 +164,7 @@ export async function runMeshAnalysis(
     massPropertiesRunner?: (model: MdpaModel, params: MassPropertiesParams, opts?: { signal?: AbortSignal }) => ReturnType<typeof massPropertiesReport>;
     checkTetrahedraRunner?: (model: MdpaModel, params: { zeroVolumeFactor?: number }, opts?: { signal?: AbortSignal }) => ReturnType<typeof checkTetrahedraReport>;
     flowBalanceRunner?: (model: MdpaModel, spec: FlowBalanceSpec, opts?: { signal?: AbortSignal }) => Promise<FlowBalance>;
+    crackIntensityRunner?: (model: MdpaModel, params: IntensityParams, opts?: { signal?: AbortSignal }) => Promise<IntensityResult>;
     recoverFluxRunner?: (model: MdpaModel, params: RecoverFluxParams, opts?: { signal?: AbortSignal }) => Promise<RecoveredFlux>;
     tensorInvariantsRunner?: (
       model: MdpaModel,
@@ -408,6 +412,13 @@ export async function runMeshAnalysis(
       if (!msg.flow) return { type: "meshAnalysisResult", kind, message: "Choose the sections to balance.", seq: msg.seq };
       const result = await (opts.flowBalanceRunner ?? (async (m, f) => flowBalance(m, f)))(model, msg.flow, signal);
       return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: describeFlowBalance(result), flow: result };
+    }
+    if (kind === "crackIntensity") {
+      if (!msg.crack) return { type: "meshAnalysisResult", kind, message: "Choose the crack and give its material.", seq: msg.seq };
+      // A results file has no parts: the case's mesh is read here (host I/O), and only the joined model crosses to the worker.
+      const mesh = msg.path ? (meshExtname(msg.path) === ".mdpa" ? parseMdpa(await fs.readFile(msg.path, "utf8")) : await parseMeshFile(msg.path)) : model;
+      const result = await (opts.crackIntensityRunner ?? (async (m, p) => crackIntensity(m, p)))(withResults(mesh, model), msg.crack, signal);
+      return { type: "meshAnalysisResult", kind, seq: msg.seq, summary: describeIntensity(result), intensity: result };
     }
     if (kind === "recoverFlux") {
       // A per-area traction recovered from nodal reactions on a SubModelPart's faces. The reply

@@ -2222,6 +2222,7 @@ input.outline-label-input {
   #streamline-panel,
   #flow-panel,
   #recover-panel,
+  #crack-intensity-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel,
@@ -2260,7 +2261,7 @@ input.outline-label-input {
    out of the top of the viewport. The panels scroll internally
    (`overflow-y: auto`), so the lost height costs nothing but a scrollbar on a
    short window. */
-:is(#quality-panel, #repair-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #shape-cut-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
+:is(#quality-panel, #repair-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #shape-cut-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel, #crack-intensity-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel, #ale-panel, #shape-history-panel, #link-panel, #inspect-panel, #selection-panel) {
@@ -3237,6 +3238,7 @@ Previous / Next buttons, not a button itself. */
 #streamline-panel,
 #flow-panel,
 #recover-panel,
+#crack-intensity-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel,
@@ -4201,6 +4203,7 @@ range; the counts outside the window read at each end. */
 }
 #streamline-panel .streamline-error,
 #shape-cut-panel .streamline-error,
+#crack-intensity-panel .streamline-error,
 #ale-panel .flow-error,
 #recover-panel .flow-error,
 #section-resultant-panel .flow-error,
@@ -4438,6 +4441,66 @@ range; the counts outside the window read at each end. */
 }
 .shape-cut-readout {
   font-variant-numeric: tabular-nums;
+}
+
+#crack-intensity-panel {
+  --ki-energy: var(--vscode-charts-blue, #3987e5);
+  --ki-opening: var(--vscode-charts-orange, #d95926);
+}
+#crack-intensity-panel .field-label {
+  flex: 0 0 104px;
+}
+#crack-intensity-panel :is(.field-range-input, .field-select) {
+  flex: 1;
+  min-width: 0;
+}
+.ki-verdict {
+  margin: var(--ui-s-2) 0;
+  padding-left: var(--ui-s-3);
+  border-left: 3px solid var(--ds-success);
+  font-weight: 600;
+}
+.ki-verdict.above {
+  border-color: var(--vscode-errorForeground);
+}
+.ki-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--ui-s-4);
+  margin-top: var(--ui-s-2);
+  font-size: var(--ui-fs-sm);
+}
+.ki-legend i {
+  display: inline-block;
+  width: 14px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--ki-energy);
+}
+.ki-legend .opening {
+  border-color: var(--ki-opening);
+}
+.ki-legend .toughness {
+  border-top: 1px dashed currentColor;
+}
+.ki-legend .near {
+  width: 5px;
+  height: 5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.ki-plot {
+  display: block;
+  width: 100%;
+  margin: var(--ui-s-1) 0;
+  cursor: crosshair;
+}
+.ki-readout {
+  min-height: 4em;
+  font-variant-numeric: tabular-nums;
+}
+.ki-value {
+  font-weight: 600;
 }
 
 .volume-curve {

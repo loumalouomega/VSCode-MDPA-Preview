@@ -347,6 +347,7 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   series: { id: "series", title: "Plot Over Time", guidePage: "doc/guide/scientific-plots.md" },
   aleQuality: { id: "aleQuality", title: "ALE Mesh Quality", guidePage: "doc/guide/ale-quality.md" },
   modeAnimation: { id: "modeAnimation", title: "Mode Animation", guidePage: "doc/guide/mode-animation.md" },
+  crackIntensity: { id: "crackIntensity", title: "Stress Intensity", guidePage: "doc/guide/stress-intensity.md" },
   recoverFlux: { id: "recoverFlux", title: "Recovered Boundary Flux", guidePage: "doc/guide/recovered-flux.md" },
   sectionResultant: { id: "sectionResultant", title: "Section Resultant & Linearisation", guidePage: "doc/guide/analysis.md" },
   loadCombine: { id: "loadCombine", title: "Load-Case Combination & Envelope", guidePage: "doc/guide/load-combinations.md" },

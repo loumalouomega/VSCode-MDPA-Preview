@@ -42,6 +42,7 @@
   "command.kratos.mdpa.streamlines.title": "Líneas de corriente…",
   "command.kratos.mdpa.flowBalance.title": "Balance de flujo…",
   "command.kratos.mdpa.recoverFlux.title": "Flujo recuperado…",
+  "command.kratos.mdpa.crackIntensity.title": "Intensidad de tensiones…",
   "command.kratos.mdpa.modeAnimation.title": "Animación de modos…",
   "command.kratos.mdpa.aleQuality.title": "Calidad de malla ALE…",
   "command.kratos.mdpa.linkPreviews.title": "Vincular vistas previas…",

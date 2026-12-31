@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152). Then stress intensity along a crack front (137). Probe local hexahedral refinement (144) before committing to it.
+Start with load sliders (152). Probe local hexahedral refinement (144) before committing to it.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -74,7 +74,6 @@ Start with load sliders (152). Then stress intensity along a crack front (137). 
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 130 | 2 | Shear and moment diagrams along members | M | Partial |
-| 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
@@ -144,20 +143,7 @@ Section Designer orders connected members, plots signed local samples and shows 
 
 **Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
 
-Items 137–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
-
-### 137. Stress intensity along a crack front — M–L
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a read-only analysis tool returning values along the front.
-
-**Why:** A cracked mesh is useful only if the result can be compared with the material's toughness. KKSS can convert a J value into a stress intensity factor, but nothing computes J from a solved case.
-
-**What remains:**
-
-- **Probe:** compute the energy release rate from a solved linear-elastic case with a domain integral around the front, and compare it with the relative opening of the crack faces.
-- If it passes, plot K along the front with both estimates, and mark points too close to the surface to trust.
-
-**Done when:** a small circular crack in a large block under tension gives K = 2σ√(a/π) within 5%, and the value stops changing as the integration radius grows. Plastic or large-deformation results are refused rather than given a linear-elastic number.
+Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
 
 ### 141. Undo refinement where it is no longer needed — L
 

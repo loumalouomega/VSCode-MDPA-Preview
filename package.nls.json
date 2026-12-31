@@ -46,6 +46,7 @@
   "command.kratos.mdpa.streamlines.title": "Streamlines…",
   "command.kratos.mdpa.flowBalance.title": "Flow Balance…",
   "command.kratos.mdpa.recoverFlux.title": "Recovered Flux…",
+  "command.kratos.mdpa.crackIntensity.title": "Stress Intensity…",
   "command.kratos.mdpa.sectionResultant.title": "Section Resultant & Linearisation…",
   "command.kratos.mdpa.loadCombine.title": "Load Combinations & Envelopes…",
   "command.kratos.mdpa.modeAnimation.title": "Mode Animation…",

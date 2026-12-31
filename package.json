@@ -715,6 +715,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.crackIntensity",
+        "title": "%command.kratos.mdpa.crackIntensity.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.sectionResultant",
         "title": "%command.kratos.mdpa.sectionResultant.title%",
         "category": "%category.KratosMdpa%"
