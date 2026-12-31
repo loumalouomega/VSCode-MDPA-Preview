@@ -22,6 +22,8 @@ La vista previa no es de solo lectura: las secciones **Edit** y **Mesh Modificat
 
 Las celdas adyacentes que comparten una arista reciben un único nodo medio lateral **soldado**, los campos nodales se interpolan en los nodos nuevos, y los SubModelParts se extienden con los nodos medios de sus aristas completamente encerradas. Las celdas que ya son cuadráticas o no tienen contraparte cuadrática quedan intactas. Los nuevos nodos medios se dibujan como una superposición semitransparente **Quadratic mid-nodes** (una fila alternable del esquema), para que pueda ver exactamente qué se agregó.
 
+Marque antes **curve the edges of round faces** y los nodos nuevos de cilindros, esferas y arcos circulares irán a la superficie redonda en lugar del centro de la arista recta. Ocho elementos alrededor de un círculo cubren entonces el 99,9 % de su área en lugar del 90 %. En un cilindro grueso a presión con 16 elementos alrededor, el error del desplazamiento interior bajó del 2 % al 0,05 %. Una arista que doblaría su celda queda recta, igual que las aristas de las pirámides; el mensaje las cuenta. Si indica muchas, refine primero: una pared con un lado curvo y el otro recto tiene un espesor incorrecto, lo que puede ser peor que dejar ambos rectos.
+
 Para remallado basado en MMG y división por level set, véase [Remallado MMG y división por level set](./mmg-remeshing).
 
 ## Transformar solo una parte de la malla
@@ -61,6 +63,23 @@ Triángulos y tetraedros. Las líneas y triángulos de frontera siguen automáti
 :::
 
 Las celdas que tomaron una división *parcial* son transicionales, y dividir una parcialmente repetidamente es lo que degrada la calidad de elemento. Se marcan, y un refine posterior las divide por completo en su lugar —así que un bucle estimar → refinar → estimar → refinar permanece bien formado sin que usted rastree nada—.
+
+##### Mantener redondas las caras redondas
+
+![El mismo tubo de ocho lados refinado dos veces: a la izquierda sigue siendo un polígono, a la derecha sus caras son redondas](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine-round.png)
+
+Refinar coloca nodos nuevos en el centro de aristas rectas, así que un cilindro dibujado con ocho lados conserva ocho lados, y el 90 % de su volumen, por fina que sea la malla. **New nodes** indica dónde van los nodos nuevos del contorno:
+
+- **stay on straight edges** — el valor predeterminado.
+- **follow round faces** — encuentra todos los cilindros y esferas del contorno y lleva a ellos los nodos nuevos. Dos niveles convierten los ocho lados en 32, el 99,4 % del volumen. En una malla plana encuentra los arcos circulares del borde.
+- **follow a part's round face** — lo mismo para un SubModelPart. Una parte que no es ni cilindro ni esfera se rechaza, con la distancia a la forma más próxima.
+- **follow a surface file** — para cualquier otra forma: una malla más fina de la misma pieza o un archivo CAD. Indique también **round part**, o deje **whole boundary**. Un archivo que no pasa por sus nodos se rechaza con la distancia mayor.
+
+Los nodos originales nunca se mueven. Una cara plana junto a una redonda sigue plana, y una arista compartida por dos superficies queda en ambas. Si una capa de celdas es más delgada que el abombamiento, los nodos nuevos del interior se mueven con él. Un movimiento que aun así doblaría una celda se reduce, y el mensaje cuenta los nodos que se quedaron cortos.
+
+::: tip Cuál usar
+Prefiera **follow round faces** para agujeros, ejes y bolas: usa la forma exacta. Un archivo CAD se sigue como los triángulos con que se lee, unos 60 por círculo, así que sirve para conos, redondeos y caras libres. Refine con redondeo desde la malla gruesa: una malla ya refinada con aristas rectas tiene lados planos y no se puede encontrar ninguna cara redonda.
+:::
 
 #### Cuadrático → Lineal
 

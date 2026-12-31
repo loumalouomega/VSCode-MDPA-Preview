@@ -80,7 +80,8 @@ export function initMeshMod(postMessage: PostMessage): void {
 
   const quadratic = document.getElementById("mesh-mod-quadratic");
   quadratic?.addEventListener("click", () => {
-    fire({ type: "applyOp", op: "linearToQuadratic" });
+    const round = (document.getElementById("mesh-mod-quadratic-round") as HTMLInputElement | null)?.checked === true;
+    fire({ type: "applyOp", op: "linearToQuadratic", ...(round ? { round: true } : {}) });
   });
   document.getElementById("mesh-mod-linearize")?.addEventListener("click", () => {
     fire({ type: "applyOp", op: "linearize" });
@@ -95,7 +96,7 @@ export function initMeshMod(postMessage: PostMessage): void {
   updateCropKindUI();
 
   // Refine: the field/part rows follow the "where" select, same pattern.
-  for (const id of ["refine-select", "refine-criterion", "refine-variable", "refine-compare", "refine-value", "refine-min-size", "refine-skip-gaps"]) {
+  for (const id of ["refine-select", "refine-criterion", "refine-variable", "refine-compare", "refine-value", "refine-min-size", "refine-skip-gaps", "refine-round"]) {
     document.getElementById(id)?.addEventListener("change", updateRefineSelectUI);
   }
   updateRefineSelectUI();
@@ -173,6 +174,7 @@ export function initMeshMod(postMessage: PostMessage): void {
     ["pcad-browse", "projectToCad"],
     ["cmp-browse", "compareField"],
     ["xfer-browse", "transferField"],
+    ["refine-round-browse", "refineRound"],
   ] as const) {
     document.getElementById(id)?.addEventListener("click", () => {
       postMessage({ type: "pickMeshFile", target });
@@ -685,6 +687,21 @@ export function setMeshModParts(parts: { path: string; children: unknown[] }[]):
     } else if (paths.includes(prev)) {
       refinePart.value = prev;
     }
+  }
+
+  // A surface file can stand for the whole boundary, so this one has a choice for that.
+  const roundPart = document.getElementById("refine-round-part") as HTMLSelectElement | null;
+  if (roundPart) {
+    const prev = roundPart.value;
+    roundPart.textContent = "";
+    for (const p of ["", ...paths]) {
+      const opt = document.createElement("option");
+      opt.value = p;
+      opt.textContent = p || t("whole boundary");
+      roundPart.appendChild(opt);
+    }
+    if (paths.includes(prev)) roundPart.value = prev;
+    updateRefineSelectUI();
   }
 
   // The signed-distance form's own part selector.
@@ -1327,11 +1344,35 @@ function buildRefineMsg(): Record<string, unknown> | undefined {
     if (!path) return undefined;
     msg.select = { by: "part", path };
   }
+  const round = refineRoundOption();
+  if (round === null) return undefined;
+  if (round !== undefined) msg.round = round;
   return msg;
+}
+
+let roundPath = "";
+
+/** What the new boundary nodes follow: undefined for straight edges, null while a choice is missing. */
+function refineRoundOption(): true | { part?: string; path?: string }[] | undefined | null {
+  const mode = (document.getElementById("refine-round") as HTMLSelectElement | null)?.value ?? "";
+  const part = (document.getElementById("refine-round-part") as HTMLSelectElement | null)?.value ?? "";
+  if (mode === "all") return true;
+  if (mode === "part") return part ? [{ part }] : null;
+  if (mode === "file") return roundPath ? [{ path: roundPath, ...(part ? { part } : {}) }] : null;
+  return undefined;
 }
 
 /** Shows only the rows the chosen mode reads — the updateCropKindUI pattern. */
 function updateRefineSelectUI(): void {
+  const round = (document.getElementById("refine-round") as HTMLSelectElement | null)?.value ?? "";
+  document.getElementById("refine-round-part-row")?.classList.toggle("hidden", round !== "part" && round !== "file");
+  document.getElementById("refine-round-file-row")?.classList.toggle("hidden", round !== "file");
+  const roundPart = document.getElementById("refine-round-part") as HTMLSelectElement | null;
+  const whole = roundPart?.querySelector<HTMLOptionElement>('option[value=""]');
+  if (roundPart && whole) {
+    whole.hidden = round === "part";
+    if (round === "part" && !roundPart.value && roundPart.options.length > 1) roundPart.selectedIndex = 1;
+  }
   const mode =
     (document.getElementById("refine-select") as HTMLSelectElement | null)?.value ?? "all";
   document.getElementById("refine-field-row")?.classList.toggle("hidden", mode !== "field");
@@ -1881,10 +1922,14 @@ export function setMergeMeshPaths(paths: string[], target = "mergeMesh"): void {
             ? "pcad-path"
             : target === "compareField"
               ? "cmp-path"
-              : "xfer-path";
+              : target === "refineRound"
+                ? "refine-round-path"
+                : "xfer-path";
     const single = document.getElementById(id) as HTMLInputElement | null;
     if (!single) return;
-    if (target === "compareField") {
+    if (target === "refineRound") {
+      roundPath = clean[0] ?? "";
+    } else if (target === "compareField") {
       cmpPath = clean[0] ?? "";
     } else if (target === "projectToCad") {
       pcadPath = clean[0] ?? "";

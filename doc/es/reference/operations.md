@@ -51,7 +51,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `laplacianEigenmodes` | Eigenmodos Laplace-Beltrami de una superficie | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | División por level set (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |
 | `limitCheck` | Factor de seguridad / comprobación de límite | `variable` (string, required), `layout` (json, required), `measure` (enum: vonMises/principalMax/tresca), `shear` (enum: tensor/engineering), `kind` (enum: Nodal/Elemental/Conditional), `allowables` (json), `propertiesAllowables` (json), `cap` (number), `safetyField` (string), `utilisationField` (string) | `limitCheck variable=CAUCHY_STRESS_TENSOR layout={"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5} allowables={"Beam":250e6} cap=15` |
-| `linearToQuadratic` | Lineal → Cuadrático | — | `linearToQuadratic` |
+| `linearToQuadratic` | Lineal → Cuadrático | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Cuadrático → Lineal | — | `linearize` |
 | `markComponents` | Marcar componentes conexos | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Fusionar malla | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
@@ -67,7 +67,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `prepareMetric` | Preparar una métrica MMG (intersectar, acotar, graduar) | `arrays` (list, required), `output` (string), `targetVertices` (number), `norm` (number), `hmin` (number), `hmax` (number), `gradation` (number), `maxSweeps` (int) | `prepareMetric arrays=METRIC_H hmin=0.01 hmax=1` |
 | `projectToCad` | Proyectar nodos sobre el B-rep CAD | `path` (string, required), `faceField` (string), `edgeField` (string), `maxDistance` (number), `trimSamples` (int), `movePart` (part), `pinPart` (part) | `projectToCad path=part.cad.json` |
 | `reduceField` | Reducción global (mín/máx/media/…) | `variable` (field, required), `kind` (enum: Nodal/Elemental/Conditional), `reduction` (enum: min/max/minAbs/maxAbs/mean/std/median/sum/count/q1/q3/iqr, required), `output` (string) | `reduceField variable=T reduction=max` |
-| `refine` | Refinar | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Refinar | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `refinePatches` | Refinar parches | `tolerance` (number), `relative` (bool), `normalWeight` (number), `epsilon` (number), `featureAngle` (number), `maxIterations` (int), `minPatchCells` (int), `ransacSeed` (int), `types` (json), `allowSplit` (bool), `allowMerge` (bool), `createParts` (bool) | `refinePatches tolerance=0.001 maxIterations=10` |
 | `regionAlgebra` | Combinar SubModelParts | `operation` (enum: union/intersection/difference, required), `inputs` (list, required), `output` (string, required) | `regionAlgebra operation=union inputs=A,B output=AB` |
 | `registerLandmarks` | Registrar por pares de referencias | `source` (list, required), `target` (list, required), `weights` (list) | `registerLandmarks source=0,0,0,1,0,0,0,1,0 target=1,0,0,2,0,0,1,1,0` |

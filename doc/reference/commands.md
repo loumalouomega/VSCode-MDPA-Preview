@@ -7,10 +7,10 @@ Every command accepted by the command line. The table below is generated from `C
 
 | Command | Summary | Parameters | Example |
 | --- | --- | --- | --- |
-| `linearToQuadratic` | Insert mid-edge nodes (linear to quadratic elements) | — | `linearToQuadratic` |
+| `linearToQuadratic` | Insert mid-edge nodes (linear to quadratic elements); round=true curves the edges of round faces | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Drop mid-side nodes (quadratic to linear elements) | — | `linearize` |
 | `simplexify` | Split hex/wedge/pyramid/quad cells into tetrahedra/triangles | — | `simplexify` |
-| `refine` | Subdivide cells (uniformly, or selectively with a conforming closure) | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint | — | `removeOrphanNodes` |
 | `mergeNodes` | Weld nodes closer than a tolerance | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
 | `collapseSlivers` | Collapse tetrahedra/triangles below fraction × the median size by their shortest edge | `fraction` (number) | `collapseSlivers fraction=0.05` |

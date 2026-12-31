@@ -20,6 +20,8 @@ The preview is not read-only: the **Edit** and **Mesh Modification** sidebar sec
 
 Adjacent cells that share an edge get a single **welded** mid-edge node, nodal fields are interpolated at the new nodes, and SubModelParts are extended with the mid nodes of their fully-enclosed edges. Cells that are already quadratic or have no quadratic counterpart are left untouched. The new mid nodes are drawn as a semitransparent **Quadratic mid-nodes** overlay (a toggleable outline row), so you can see exactly what was added.
 
+Tick **curve the edges of round faces** first and the new nodes of cylinders, spheres and circular arcs go on the round surface instead of the middle of the straight edge. Eight elements around a circle then cover 99.9% of its area instead of 90%. In a pressurised thick cylinder with 16 elements around, the error of the inner displacement fell from 2% to 0.05%. An edge that would fold its cell stays straight, and so do the edges of pyramids; the message counts them. If it reports many, refine first: a wall with one side curved and the other straight has the wrong thickness, which can be worse than leaving both straight.
+
 For MMG-based remeshing and level-set splitting, see [MMG Remesh & Level-set](./mmg-remeshing).
 
 ## Transforming only part of the mesh
@@ -61,6 +63,23 @@ Triangles and tetrahedra. Boundary lines and triangles follow the volume they bo
 :::
 
 Cells that took a *partial* split are transitional, and repeatedly splitting one partially is what degrades element quality. They are flagged, and a later refine splits them fully instead — so an estimate → refine → estimate → refine loop stays well-shaped without you tracking anything.
+
+##### Keep round faces round
+
+![The same eight-sided tube refined twice: on the left it is still a polygon, on the right its faces are round](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine-round.png)
+
+Refining puts new nodes in the middle of straight edges, so a cylinder drawn with eight sides keeps eight sides, and 90% of its volume, however fine the mesh gets. **New nodes** says where the new boundary nodes go:
+
+- **stay on straight edges** — the default.
+- **follow round faces** — finds every cylinder and sphere of the boundary and moves the new nodes onto it. Two levels turn the eight sides into 32, which is 99.4% of the volume. In a flat mesh it finds the circular arcs of the outline instead.
+- **follow a part's round face** — the same for one SubModelPart. A part that is neither a cylinder nor a sphere is refused, with the distance to the closest one.
+- **follow a surface file** — for any other shape: a finer mesh of the same part, or a CAD file. Name the **round part** too, or leave **whole boundary**. A file that does not pass through your nodes is refused with the largest distance.
+
+The original nodes never move. A flat face next to a round one stays flat, and an edge shared by two surfaces stays on both. If a layer of cells is thinner than the bulge, the new nodes inside move along with it. A move that would still fold a cell is reduced, and the message counts the nodes that stopped short.
+
+::: tip Which one to use
+Prefer **follow round faces** for holes, shafts and balls: it uses the exact shape. A CAD file is followed as the triangles it is read as, about 60 to a circle, so it suits cones, fillets and free-form faces. Refine with rounding from the coarse mesh: once a mesh has been refined with straight edges, its sides are flat and no round face can be found.
+:::
 
 #### Quadratic → Linear
 

@@ -513,6 +513,7 @@ export const MESH_PICK_TARGETS: Record<string, { title: string; multi: boolean }
   sdfDistance: { title: "Select Surface Mesh", multi: false },
   transferField: { title: "Select Source Mesh", multi: false },
   shrinkwrap: { title: "Select Target Surface", multi: false },
+  refineRound: { title: "Select Target Surface", multi: false },
   projectToCad: { title: "Select CAD B-rep (.cad.json)", multi: false },
   compareField: { title: "Select Mesh to Compare With", multi: false },
   // The Variables panel's own "distance to file" method — a separate target

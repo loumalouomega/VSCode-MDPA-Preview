@@ -78,8 +78,6 @@ Start with load sliders (152). Probe crack insertion (136) and local hexahedral 
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
-| 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
-| 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
@@ -205,34 +203,7 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **Done when:** the volume is unchanged, no hanging node remains, and quality does not fall over five refinements at the same corner. A case type without a pyramid element refuses the mesh and names the element it lacks.
 
-Items 146–149 come from the second pass of the same review. Start by probing 146, because 147 uses the same way of finding the real surface.
-
-### 146. Keep curved surfaces round when refining — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** an option on the existing `refine` operation.
-
-**Why:** Refining adds nodes at the middle of straight edges, so a coarse cylinder stays a coarse polygon however fine its mesh becomes. A cylinder with eight sides keeps 90% of its true volume at every level. HOMARD moves the new nodes onto the real boundary instead, taken from the CAD file or described as a cylinder, sphere, cone or torus. **Project onto CAD** already does this for a surface mesh with CAD tags, and **Shrinkwrap** can use a finer surface, but both are separate steps, and refining does not call them.
-
-**What remains:**
-
-- **Probe:** refine a solid cylinder and a thin curved shell, move only the new boundary nodes onto the fitted surface, and count inverted cells. Record how far the interior nodes must follow.
-- If it passes, let `refine` take a surface for each SubModelPart: a CAD file, a finer mesh, or a shape fitted by the existing primitive recognition.
-- Keep edges shared by two surfaces on both of them, and leave flat parts untouched.
-
-**Done when:** two refinements of an eight-sided cylinder raise its volume from 90.0% to 99.4% of the true value, which is what 32 sides give. A move that would invert a cell is reduced and reported, and a part whose nodes do not fit the chosen surface is refused with the largest distance.
-
-### 147. Put mid-side nodes on the real surface — M
-
-**State:** Needs probe · **Depends on:** item 146 for finding the surface · **MCP:** an option on the existing `linearToQuadratic` operation.
-
-**Why:** Converting to quadratic elements puts each new node at the middle of a straight edge, so the elements gain accuracy inside but the boundary stays faceted. SMESH offers to place these nodes on the geometry. An eight-sided circle then goes from 90.0% to 99.9% of its true area with no extra elements.
-
-**What remains:**
-
-- **Probe:** place the boundary mid-side nodes on a cylinder and a sphere, measure the smallest Jacobian with the existing quality check, and solve a pressurised thick cylinder with straight and curved elements.
-- If it passes, add the option for the same surfaces as item 146. Where an element would fold, keep that edge straight and count it.
-
-**Done when:** the eight-element circle reaches 99.9% of its area, every Jacobian stays positive, and the pressurised cylinder is closer to the exact solution than with straight edges. The message says how many edges were curved and how many were kept straight.
+Item 149 comes from the second pass of the same review.
 
 ### 149. Sew two open borders whose nodes do not match — M
 

@@ -254,8 +254,8 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 | Evidence | Opportunity and owner |
 | --- | --- |
-| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: item 146. |
-| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: item 147. |
+| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: done (former item 146), `round` on `refine`. Cones and tori are followed from a file, not fitted. |
+| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: done (former item 147), `round` on `linearToQuadratic`. |
 | PARAVIS add-ons `DepthVsTime` and `SpatialPfl` | Mesh: item 148, reduced to the map, because `mesh_probe` with `allSteps` already samples the line. |
 | SMESH `sewing_meshes.rst` | Mesh: item 149. |
 
@@ -263,7 +263,7 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 **Also set aside:** all-quadrilateral meshing along a channel's centre line, magnetic flux and rotating-machine filters, and sediment filters tied to hydraulic studies.
 
-The percentages in items 146 and 147 are hand calculations for regular polygons and parabolic arcs, not measurements.
+The percentages in former items 146 and 147 were hand calculations; `curvedBoundary.test.ts` now measures them (99.36% of the volume after two refinements, 99.92% of the area with curved edges). In a pressurised thick cylinder (radii 1 and 2, plane strain, six-node triangles, 16 around and 4 through the wall), Kratos 10.4.4 gives the inner displacement 1.96% low with straight edges and 0.05% high with curved ones. With 8 around and 2 through, the inner edges had to stay straight while the outer ones curved, and the error grew from 7% to 11%.
 
 ## Own ideas — 2026-12-23
 

@@ -59,6 +59,7 @@ import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partition
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
 import { linearize } from "./linearizeHost";
 import { refineModel } from "./refineMeshHost";
+import { describeRounding, findRounding, followSurfaces, parseRoundOption, roundingFiles, roundingHook, type RoundOption } from "./curvedBoundary";
 import { RefineSelector, REFINE_COMPARES, REFINE_CRITERIA, RefineCriterion, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { CropParams } from "./cropMesh";
@@ -263,7 +264,7 @@ function mergeSourcePaths(rec: Extract<OpRecord, { op: "mergeMesh" }>): string[]
 
 export type OpRecord =
   | { op: "regionAlgebra"; operation: "union" | "intersection" | "difference"; inputs: string[]; output: string }
-  | { op: "linearToQuadratic" }
+  | { op: "linearToQuadratic"; round?: RoundOption }
   | { op: "removeOrphanNodes" }
   | { op: "mergeNodes"; tolerance: number }
   // Collapses tetrahedra/triangles below fraction × the per-kind median by
@@ -360,7 +361,7 @@ export type OpRecord =
   | ({ op: "segment" } & SegmentParams)
   | ({ op: "refinePatches" } & RefinePatchesParams)
   | { op: "linearize" }
-  | { op: "refine"; levels?: number; select?: RefineSelector }
+  | { op: "refine"; levels?: number; select?: RefineSelector; round?: RoundOption }
   | { op: "simplexify" }
   | ({ op: "crop" } & CropParams)
   | ({ op: "fieldCalc" } & FieldCalcParams)
@@ -785,16 +786,28 @@ function sharedWithOutside(model: MdpaModel, scope: ReadonlySet<number>, path: s
   return false;
 }
 
-/** Applies a single operation to `model` (pure; input never mutated). */
-export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
+/**
+ * Applies a single operation to `model` (pure; input never mutated). `files`
+ * holds the surface files a `round` option names, which `applyOpAsync` reads.
+ */
+export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<string, MdpaModel>): OpOutcome {
   switch (rec.op) {
     case "linearToQuadratic": {
       const r = linearToQuadratic(model);
       if (r.convertedCells === 0) return { model, noop: true, message: "No linear cells to convert." };
+      const message = `Converted ${r.convertedCells} cell(s) to quadratic (+${r.addedNodes} node(s)).`;
+      if (rec.round === undefined) return { model: r.model, highlightNodes: r.addedNodeIds, message };
+      let rounding;
+      try {
+        rounding = findRounding(model, rec.round, files);
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
+      const curved = followSurfaces(model, r.model, rounding, true);
       return {
-        model: r.model,
+        model: curved.model,
         highlightNodes: r.addedNodeIds,
-        message: `Converted ${r.convertedCells} cell(s) to quadratic (+${r.addedNodes} node(s)).`,
+        message: `${message} ${describeRounding({ ...curved, labels: rounding.labels }, true)}`,
       };
     }
     case "removeOrphanNodes": {
@@ -1116,7 +1129,15 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
       };
     }
     case "refine": {
-      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select });
+      let hook: ReturnType<typeof roundingHook> | undefined;
+      if (rec.round !== undefined) {
+        try {
+          hook = roundingHook(model, findRounding(model, rec.round, files));
+        } catch (err) {
+          return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+        }
+      }
+      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select, afterLevel: hook?.afterLevel });
       if (r.refinedCells === 0) {
         return { model, noop: true, message: r.problem ?? "No cells could be refined." };
       }
@@ -1145,6 +1166,7 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
       if (r.skippedBlocks.length > 0) {
         parts.push(`Left untouched: ${r.skippedBlocks.join(", ")}.`);
       }
+      if (hook) parts.push(describeRounding(hook.report));
       return { model: r.model, message: parts.join(" ") };
     }
     case "simplexify": {
@@ -1466,6 +1488,18 @@ async function applyAsyncOpInProcess(
     return apply181(model, rec as Op181Record, { loadTarget: parseMergeSource });
   }
   switch (rec.op) {
+    case "refine":
+    case "linearToQuadratic": {
+      const files = new Map<string, MdpaModel>();
+      for (const p of roundingFiles(rec.round)) {
+        try {
+          files.set(p, await parseMergeSource(p));
+        } catch (err) {
+          return { model, noop: true, message: `Could not read "${p}" (${err instanceof Error ? err.message : String(err)}).` };
+        }
+      }
+      return applyOp(model, rec, files);
+    }
     case "mergePartitions": {
       const pieces: PartitionPiece[] = [];
       for (const p of rec.paths) {
@@ -2240,7 +2274,11 @@ export function opRecordFromMessage(
   };
   if (is181Op(op)) return parse181(op, msg);
   switch (op) {
-    case "linearToQuadratic":
+    case "linearToQuadratic": {
+      const round = parseRoundOption(msg.round);
+      if (msg.round !== undefined && msg.round !== false && round === undefined) return undefined;
+      return round === undefined ? { op } : { op, round };
+    }
     case "removeOrphanNodes":
       return { op };
     case "mergeNodes": {
@@ -3066,12 +3104,15 @@ export function opRecordFromMessage(
     case "refine": {
       const levels = num("levels", 1);
       if (levels <= 0) return undefined;
+      const follow = parseRoundOption(msg.round);
+      if (msg.round !== undefined && msg.round !== false && follow === undefined) return undefined;
+      const round = follow === undefined ? {} : { round: follow };
       const raw = msg.select as Record<string, unknown> | undefined;
-      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels) };
+      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels), ...round };
       const by = String(raw.by ?? "");
       if (by === "part") {
         const path = String(raw.path ?? "").trim();
-        return path ? { op, levels: Math.floor(levels), select: { by, path } } : undefined;
+        return path ? { op, levels: Math.floor(levels), select: { by, path }, ...round } : undefined;
       }
       if (by === "ids") {
         const kind = String(raw.kind ?? "Elements");
@@ -3080,7 +3121,7 @@ export function opRecordFromMessage(
           ? raw.ids.map((x) => Number(x)).filter((x) => Number.isFinite(x))
           : [];
         return ids.length > 0
-          ? { op, levels: Math.floor(levels), select: { by, kind, ids } }
+          ? { op, levels: Math.floor(levels), select: { by, kind, ids }, ...round }
           : undefined;
       }
       if (by === "field") {
@@ -3107,6 +3148,7 @@ export function opRecordFromMessage(
             ...(raw.skipGaps === true ? { skipGaps: true } : {}),
             ...(Number(raw.minSize) > 0 ? { minSize: Number(raw.minSize) } : {}),
           },
+          ...round,
         };
       }
       return undefined;
@@ -3815,6 +3857,8 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
     keys.every((k) => typeof (rec as unknown as Record<string, unknown>)[k] === "number");
   if (is181Op(rec.op)) return parse181(rec.op, rec as Record<string, unknown>) ? true : bad("missing or invalid parameter");
   switch (rec.op) {
+    case "linearToQuadratic":
+      return rec.round === undefined || parseRoundOption(rec.round) !== undefined ? true : bad("invalid round");
     case "mergeNodes":
       return typeof rec.tolerance === "number" && rec.tolerance > 0
         ? true
@@ -4138,6 +4182,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       if (rec.levels !== undefined && !(typeof rec.levels === "number" && rec.levels > 0)) {
         return bad("invalid levels");
       }
+      if (rec.round !== undefined && parseRoundOption(rec.round) === undefined) return bad("refine: invalid round");
       const sel = rec.select;
       if (sel === undefined) return true;
       if (sel.by === "part") return sel.path ? true : bad("refine: select.path is required");

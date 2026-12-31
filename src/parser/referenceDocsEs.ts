@@ -17,10 +17,10 @@ import {
 import type { McpToolDoc } from "./mcpToolExtract";
 
 const COMMAND_SUMMARY_ES: Record<string, string> = {
-  linearToQuadratic: "Insertar nodos medios laterales (elementos lineales a cuadráticos)",
+  linearToQuadratic: "Insertar nodos medios laterales (elementos lineales a cuadráticos); round=true curva las aristas de las caras redondas",
   linearize: "Descartar nodos medios laterales (elementos cuadráticos a lineales)",
   simplexify: "Dividir celdas hex/cuña/pirámide/cuad en tetraedros/triángulos",
-  refine: "Subdividir celdas (uniformemente, o selectivamente con una clausura conforme)",
+  refine: "Subdividir celdas (uniformemente, o selectivamente con una clausura conforme); round=true mantiene redondas las caras redondas",
   removeOrphanNodes: "Eliminar nodos referenciados por ninguna celda, parte ni restricción",
   mergeNodes: "Soldar nodos más cercanos que una tolerancia",
   collapseSlivers: "Colapsar tetraedros/triángulos por debajo de fracción × el tamaño mediano por su arista más corta",

@@ -9,10 +9,10 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 
 | Comando | Resumen | Parámetros | Ejemplo |
 | --- | --- | --- | --- |
-| `linearToQuadratic` | Insertar nodos medios laterales (elementos lineales a cuadráticos) | — | `linearToQuadratic` |
+| `linearToQuadratic` | Insertar nodos medios laterales (elementos lineales a cuadráticos); round=true curva las aristas de las caras redondas | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Descartar nodos medios laterales (elementos cuadráticos a lineales) | — | `linearize` |
 | `simplexify` | Dividir celdas hex/cuña/pirámide/cuad en tetraedros/triángulos | — | `simplexify` |
-| `refine` | Subdividir celdas (uniformemente, o selectivamente con una clausura conforme) | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Subdividir celdas (uniformemente, o selectivamente con una clausura conforme); round=true mantiene redondas las caras redondas | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Eliminar nodos referenciados por ninguna celda, parte ni restricción | — | `removeOrphanNodes` |
 | `mergeNodes` | Soldar nodos más cercanos que una tolerancia | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
 | `collapseSlivers` | Colapsar tetraedros/triángulos por debajo de fracción × el tamaño mediano por su arista más corta | `fraction` (number) | `collapseSlivers fraction=0.05` |

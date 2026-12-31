@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Keep round faces round when refining. **Refine ▸ New nodes** moves the new boundary nodes onto the cylinders and spheres of the mesh, the arcs of a flat mesh, one SubModelPart's round face, or the surface in another file. Two refinements of an eight-sided cylinder now reach 99.4% of its volume instead of staying at 90%. Moves that would fold a cell are reduced and counted (`round` on `refine`).
+
+- Bend quadratic elements to the real surface: tick **curve the edges of round faces** before **Convert Linear → Quadratic** (`round` on `linearToQuadratic`). Edges that would fold a cell stay straight and are counted.
+
+- Recognise a single row of faces as a cylinder when picking a round face. It was sometimes taken for a sphere, because two equal rings of nodes lie on one.
+
 - Cut results with a cylinder, sphere or box: **Advanced ▸ Analysis ▸ Round or box cut…**. Click a hole, shaft or ball and the panel finds its axis and radius from the mesh. The cut takes the contour's colours, a cylinder is also laid out flat as angle against length, and the shape is saved with the view. In `mesh_derive`, kind `slice` takes `cutShape` (numbers, or a round SubModelPart) and `cutSide`.
 
 - Place the points of a round cut exactly on the shape, instead of a chord height off it, and carry element values as well as nodal ones. Exporting a cut that misses the mesh is now refused with the distance, instead of writing an empty file.

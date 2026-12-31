@@ -201,10 +201,10 @@ const MMG_TUNING = "hmin:number hmax:number hausd:number hgrad:number";
 
 const OPERATIONS: CommandSpec[] = [
   // Element order and topology
-  op("linearToQuadratic", "Insert mid-edge nodes (linear to quadratic elements)", "", "linearToQuadratic"),
+  op("linearToQuadratic", "Insert mid-edge nodes (linear to quadratic elements); round=true curves the edges of round faces", "round:json", "linearToQuadratic round=true"),
   op("linearize", "Drop mid-side nodes (quadratic to linear elements)", "", "linearize"),
   op("simplexify", "Split hex/wedge/pyramid/quad cells into tetrahedra/triangles", "", "simplexify"),
-  op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure)", "levels:int select:json", "refine levels=1", ["levels"]),
+  op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round", "levels:int select:json round:json", "refine levels=1", ["levels"]),
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
   op("collapseSlivers", "Collapse tetrahedra/triangles below fraction × the median size by their shortest edge", "fraction:number", "collapseSlivers fraction=0.05", ["fraction"]),

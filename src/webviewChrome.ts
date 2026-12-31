@@ -581,6 +581,7 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
             <button type="button" class="sb-subsection-header" aria-expanded="false"><span class="sb-chevron"></span>${ic("catTopology")}<span>Element order &amp; topology</span></button>
             <div class="sb-subsection-body">
               <button type="button" id="mesh-mod-quadratic" class="sb-action" title="Insert mid-edge nodes to make the mesh quadratic">${ic("quadratic")}<span>Convert Linear → Quadratic</span></button>
+              <label class="edit-check" title="Put the new nodes of cylinders, spheres and arcs on the round surface, so the elements bend with it"><input type="checkbox" id="mesh-mod-quadratic-round"><span>curve the edges of round faces</span></label>
               <button type="button" id="mesh-mod-linearize" class="sb-action" title="Drop mid-side nodes back to a linear mesh (the inverse of Linear → Quadratic)">${ic("quadratic")}<span>Quadratic → Linear</span></button>
               <div class="edit-form collapsed">
                 <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("refine")}<span>Refine</span></button>
@@ -601,6 +602,16 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                 </div>
                 <div class="edit-form-row hidden" id="refine-part-row">
                   <label class="edit-field"><span>part</span><select id="refine-part" class="edit-num"></select></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow" title="Refining splits straight edges, so a coarse cylinder stays a polygon unless its new nodes move onto the round surface"><span>new nodes</span><select id="refine-round" class="edit-sel edit-sel-grow"><option value="">stay on straight edges</option><option value="all">follow round faces</option><option value="part">follow a part's round face</option><option value="file">follow a surface file</option></select></label>
+                </div>
+                <div class="edit-form-row hidden" id="refine-round-part-row">
+                  <label class="edit-field edit-field-grow"><span>round part</span><select id="refine-round-part" class="edit-sel edit-sel-grow"></select></label>
+                </div>
+                <div class="edit-form-row hidden" id="refine-round-file-row">
+                  <label class="edit-field edit-field-grow"><span>surface file</span><input type="text" id="refine-round-path" class="edit-text" placeholder="Choose a finer mesh or CAD file…" readonly></label>
+                  <button type="button" id="refine-round-browse" class="panel-icon-btn" title="Choose the surface the new nodes follow">${ic("open")}</button>
                 </div>
                 <div class="edit-form-row">
                   <button type="button" class="edit-apply" data-op="refine" title="Split cells into same-type children; a selection is closed so no hanging node is left">${ic("check")}</button>
