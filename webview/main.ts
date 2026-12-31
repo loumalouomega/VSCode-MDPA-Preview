@@ -3919,7 +3919,7 @@ function makeLayerProp(layer: Layer, paneIndex: number): RProp {
   // Only the homogeneous base blocks are pickable — see Layer.pickKind.
   prop.setPickable(layer.pickKind !== undefined);
   // Conditions lie on the faces of the body they load: draw them in front.
-  if (layer.pickKind === "Conditions") prop.setCoincidentOffset({ polygon: [-1, -1], line: [-1, -1] });
+  if (layer.pickKind === "Conditions") prop.setCoincidentOffset({ polygon: [-2, -4] });
   // The pane's clip plane is recorded now and applied once geometry is bound.
   const pane = panes[paneIndex];
   prop.setClipPlane(pane?.clip.active ? pane.clipPlane : undefined);
