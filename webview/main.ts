@@ -213,6 +213,8 @@ import { renderScreenshotPanel, setCaptionCompletionContext } from "./screenshot
 import { blockCentroids } from "../src/parser/render/hardwareSelection";
 import { resolveEntity, resolvePick } from "../src/parser/pickResolve";
 import { polyhedronOfElement } from "../src/parser/polyhedraTopology";
+import { flatViewNormal } from "../src/parser/render/upAxis";
+import { isVolumeBlock, surfaceEnclosesVolume } from "../src/parser/skinCover";
 import { buildMembershipIndex, MembershipIndex } from "../src/parser/smpMembership";
 import { findIsolatedNodeIds, findIsolatedNodeIdsInScope } from "../src/parser/isolatedNodes";
 import { VtkCellType } from "../src/parser/geometryMap";
@@ -3093,14 +3095,6 @@ function blockLayerId(block: EntityBlock): string {
   return `block:${block.kind}:${block.name}`;
 }
 
-function isVolumeBlock(block: EntityBlock): boolean {
-  const vt = block.vtkCellType;
-  if (vt === undefined) return false;
-  // VTK types >= 10 that are 3D volume cells
-  const volumeTypes = new Set([10, 12, 13, 14, 24, 25, 26, 27, 29]);
-  return volumeTypes.has(vt);
-}
-
 // --- Scene construction -------------------------------------------------
 function clearScene(): void {
   disposeVolume();
@@ -3254,21 +3248,15 @@ function buildScene(resetCam = true): void {
   };
   const blockNodes: OutlineNode[] = [];
 
-  // Volume blocks are hidden by default in favour of surface/line blocks —
-  // but when the model has ONLY volume blocks (e.g. a pure-tet .mdpa with no
-  // Conditions), hiding them would open an empty scene, so show them instead.
-  // MMG level-set interfaces don't count as covering surfaces: they cut
-  // through the domains rather than skinning them, so they must not hide the
-  // split volume (otherwise a level-set result looks like an empty scene).
-  const hasSurfaceBlock = model.blocks.some(
-    (b) => !isVolumeBlock(b) && !b.name.startsWith("MMG_Interface")
-  );
+  // Volume blocks open hidden behind the surface blocks that enclose them.
+  // Conditions on part of the surface, lines and points leave them in view.
+  const enclosed = surfaceEnclosesVolume(model);
 
   for (const block of model.blocks) {
     const [color, paletteIndex] = nextColorEntry();
     const id = blockLayerId(block);
     const visible =
-      nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !hasSurfaceBlock);
+      nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !enclosed);
     const cells: Cell[] = [];
     for (let i = 0; i < block.count; i++) {
       cells.push({
@@ -3486,7 +3474,15 @@ function buildScene(resetCam = true): void {
   invalidateMeasures();
   renderStats();
   plotPane.update();
-  if (resetCam) resetCamera();
+  if (resetCam) {
+    resetCamera();
+    // A frame in the XZ plane would open edge-on, as a single line.
+    const faceOn = flatViewNormal(model.bounds, displayAxis);
+    if (faceOn) {
+      snapCamera(focusedView(), faceOn, () => {});
+      focusedView().resetCamera();
+    }
+  }
 
   // Update grid axes bounding box to match the new model.
   eachPane((p) => {
@@ -3922,6 +3918,8 @@ function makeLayerProp(layer: Layer, paneIndex: number): RProp {
   prop.setVisible(false); // always start invisible; set by the caller
   // Only the homogeneous base blocks are pickable — see Layer.pickKind.
   prop.setPickable(layer.pickKind !== undefined);
+  // Conditions lie on the faces of the body they load: draw them in front.
+  if (layer.pickKind === "Conditions") prop.setCoincidentOffset({ polygon: [-1, -1], line: [-1, -1] });
   // The pane's clip plane is recorded now and applied once geometry is bound.
   const pane = panes[paneIndex];
   prop.setClipPlane(pane?.clip.active ? pane.clipPlane : undefined);
@@ -12332,12 +12330,12 @@ function buildCompareLayers(): OutlineNode | undefined {
   };
   const children: OutlineNode[] = [];
   // Same default as the primary mesh: volume blocks hide behind a surface
-  // when the peer has one, so a solid peer opens on its skin, not its tets.
-  const hasSurfaceBlock = peer.blocks.some((b) => !isVolumeBlock(b) && !b.name.startsWith("MMG_Interface"));
+  // when that encloses it, so a solid peer opens on its skin, not its tets.
+  const enclosed = surfaceEnclosesVolume(peer);
   for (const block of peer.blocks) {
     const [color, paletteIndex] = nextColorEntry();
     const id = `${COMPARE_LAYER_PREFIX}block:${block.kind}:${block.name}`;
-    const visible = nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !hasSurfaceBlock);
+    const visible = nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !enclosed);
     const cells: Cell[] = [];
     for (let i = 0; i < block.count; i++) {
       cells.push({
