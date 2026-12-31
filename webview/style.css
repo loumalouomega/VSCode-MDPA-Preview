@@ -961,6 +961,16 @@ body {
 .edit-form-column:empty {
   display: none;
 }
+/* Three coordinates share the row, lined up under each other. */
+.crack-vector > span {
+  width: 4.5em;
+}
+.crack-vector .edit-num,
+.crack-length .edit-num {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
 .edit-check {
   display: inline-flex;
   align-items: center;

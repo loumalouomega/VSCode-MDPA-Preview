@@ -358,6 +358,7 @@ import {
   setMergeMeshPaths,
 } from "./meshMod";
 import { initEditHistory, renderOpHistory } from "./editHistory";
+import { initCrackForm, refreshCrackForm } from "./crackForm";
 import { initSewForm, resetSewForm } from "./sewForm";
 import { findBorderPairs } from "../src/parser/sewBorders";
 import {
@@ -2356,6 +2357,8 @@ let normalsReport: MeshNormals | undefined;
 // non-manifold junctions are, drawn as edge lines (see surfaceDefects.ts).
 const NORMALS_HOLES_ID = "normals:holes";
 const NORMALS_HOLES_COLOR: RGB = [1.0, 0.65, 0.1];
+/** Where the Insert crack form would put the crack. */
+const CRACK_OUTLINE_ID = "crack:outline";
 /** The two sides of the borders the Sew form found. */
 const SEW_IDS = ["sew:first", "sew:second"];
 const SEW_SECOND_COLOR: RGB = [1.0, 0.3, 0.8];
@@ -2588,6 +2591,7 @@ function handleHostMessage(event: MessageEvent): void {
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
       resetSewForm();
+      refreshCrackForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -2691,6 +2695,7 @@ function handleHostMessage(event: MessageEvent): void {
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
       resetSewForm();
+      refreshCrackForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -5401,6 +5406,27 @@ setRefineCounter((select) => {
 
 // --- Edit / operation history -------------------------------------------
 initEditHistory((msg) => vscode.postMessage(msg));
+initCrackForm({
+  bounds: () => model?.bounds,
+  draw: (lines) => {
+    removeLayer(CRACK_OUTLINE_ID);
+    if (lines.length === 0) { restoreWireframe(); return; }
+    const cells = new Uint32Array(lines.reduce((sum, l) => sum + 3 * (l.length - 1), 0));
+    let at = 0, first = 0;
+    for (const l of lines) {
+      for (let i = 1; i < l.length; i++, at += 3) cells.set([2, first + i - 1, first + i], at);
+      first += l.length;
+    }
+    const geometry = backend.createGeometry({ points: Float32Array.from(lines.flat(2)), lines: cells });
+    registerGlobalOverlay(CRACK_OUTLINE_ID, () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setStyle({ color: NORMALS_HOLES_COLOR, lineWidth: 4, ambient: 1, diffuse: 0 });
+      return prop;
+    }, geometry);
+    applyFindWireframe();
+  },
+});
 initSewForm({
   find: (tolerance) => {
     if (!model) throw new Error(t("The mesh is still loading; try again."));
@@ -10017,6 +10043,7 @@ function isOverlayLayer(id: string): boolean {
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
     id === PLOT_PROFILE_LINE_ID ||
+    id === CRACK_OUTLINE_ID ||
     id === PLOT_PROFILE_CURSOR_ID ||
     id === LOD_LAYER_ID ||
     id === LOD_PREVIEW_LAYER_ID ||

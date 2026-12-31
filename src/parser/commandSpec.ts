@@ -208,6 +208,7 @@ const OPERATIONS: CommandSpec[] = [
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
   op("sewBorders", "Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs", "tolerance:number fixed(first|second|middle) pairs:ids list:bool", "sewBorders tolerance=0.01", ["tolerance"]),
+  op("insertCrack", "Put a flat crack into a tetrahedral mesh: finer elements at the front, doubled nodes on the faces", "shape(ellipse|rectangle|straight)! center:vec3! normal:vec3! direction:vec3 a:number b:number size:number radius:number name", "insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01"),
   op("collapseSlivers", "Collapse tetrahedra/triangles below fraction × the median size by their shortest edge", "fraction:number", "collapseSlivers fraction=0.05", ["fraction"]),
   op("crop", "Keep the cells inside a box or on one side of a plane", "kind(bbox|plane)! lo:vec3 hi:vec3 point:vec3 normal:vec3 mode(all|any)", "crop kind=bbox lo=0,0,0 hi=1,1,1"),
   op("renumber", "Compact ids into gapless runs", "target(all|nodes|entities) start:int", "renumber target=all"),

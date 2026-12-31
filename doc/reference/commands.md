@@ -14,6 +14,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint | — | `removeOrphanNodes` |
 | `mergeNodes` | Weld nodes closer than a tolerance | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
 | `sewBorders` | Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
+| `insertCrack` | Put a flat crack into a tetrahedral mesh: finer elements at the front, doubled nodes on the faces | `shape` (enum: ellipse/rectangle/straight, required), `center` (vec3, required), `normal` (vec3, required), `direction` (vec3), `a` (number), `b` (number), `size` (number), `radius` (number), `name` (string) | `insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01` |
 | `collapseSlivers` | Collapse tetrahedra/triangles below fraction × the median size by their shortest edge | `fraction` (number) | `collapseSlivers fraction=0.05` |
 | `crop` | Keep the cells inside a box or on one side of a plane | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compact ids into gapless runs | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |

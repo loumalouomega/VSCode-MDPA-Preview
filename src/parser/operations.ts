@@ -15,6 +15,7 @@ import { meshExtname, meshStem } from "./meshFormats";
 import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodesHost";
+import { describeCrack, insertCrack, type CrackParams } from "./insertCrack";
 import { mergeNodes } from "./mergeNodesHost";
 import { describePairs, describeSewing, findBorderPairs, sewBorders, type SewParams } from "./sewBorders";
 import { collapseSlivers } from "./collapseSliversHost";
@@ -270,6 +271,7 @@ export type OpRecord =
   | { op: "mergeNodes"; tolerance: number }
   // `list` only names the pairs that would be joined.
   | ({ op: "sewBorders"; list?: boolean } & SewParams)
+  | ({ op: "insertCrack" } & CrackParams)
   // Collapses tetrahedra/triangles below fraction × the per-kind median by
   // their shortest edge (see collapseSlivers.ts).
   | { op: "collapseSlivers"; fraction?: number }
@@ -826,6 +828,14 @@ export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<str
           ? ` Dropped ${r.constraintsDropped} constraint(s) the weld made self-referential.`
           : "";
       return { model: r.model, message: `Merged ${r.merged} coincident node(s).${dropped}` };
+    }
+    case "insertCrack": {
+      try {
+        const r = insertCrack(model, rec);
+        return { model: r.model, message: describeCrack(r) };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
     }
     case "sewBorders": {
       try {
@@ -2050,6 +2060,7 @@ const KNOWN_OPS = new Set<OpName>([
   "removeOrphanNodes",
   "mergeNodes",
   "sewBorders",
+  "insertCrack",
   "collapseSlivers",
   "scale",
   "translate",
@@ -2298,6 +2309,29 @@ export function opRecordFromMessage(
     case "mergeNodes": {
       const tolerance = num("tolerance");
       return tolerance > 0 ? { op, tolerance } : undefined;
+    }
+    case "insertCrack": {
+      const triple = (v: unknown): [number, number, number] | undefined => {
+        const list = (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map(Number);
+        return list.length === 3 && list.every(Number.isFinite) ? (list as [number, number, number]) : undefined;
+      };
+      const shape = msg.shape === undefined ? "ellipse" : msg.shape;
+      const center = triple(msg.center), normal = triple(msg.normal);
+      if ((shape !== "ellipse" && shape !== "rectangle" && shape !== "straight") || !center || !normal) return undefined;
+      const rec: Extract<OpRecord, { op: "insertCrack" }> = { op, shape, center, normal };
+      if (msg.direction !== undefined) {
+        const direction = triple(msg.direction);
+        if (!direction) return undefined;
+        rec.direction = direction;
+      }
+      for (const k of ["a", "b", "size", "radius"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!(v > 0) && !(k === "radius" && v === 0)) return undefined;
+        rec[k] = v;
+      }
+      if (typeof msg.name === "string" && msg.name.trim()) rec.name = msg.name.trim();
+      return rec;
     }
     case "sewBorders": {
       const rec: Extract<OpRecord, { op: "sewBorders" }> = { op };
@@ -3896,6 +3930,13 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       return typeof rec.tolerance === "number" && rec.tolerance > 0
         ? true
         : bad("missing/invalid tolerance");
+    case "insertCrack": {
+      const triple = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
+      if (!["ellipse", "rectangle", "straight"].includes(rec.shape)) return bad("invalid shape");
+      if (!triple(rec.center) || !triple(rec.normal) || (rec.direction !== undefined && !triple(rec.direction))) return bad("center, normal and direction are three numbers each");
+      for (const k of ["a", "b", "size"] as const) if (rec[k] !== undefined && !(typeof rec[k] === "number" && rec[k]! > 0)) return bad(`invalid ${k}`);
+      return rec.radius === undefined || (typeof rec.radius === "number" && rec.radius >= 0) ? true : bad("invalid radius");
+    }
     case "sewBorders":
       if (rec.tolerance !== undefined && !(typeof rec.tolerance === "number" && rec.tolerance > 0)) return bad("invalid tolerance");
       if (rec.fixed !== undefined && !["first", "second", "middle"].includes(rec.fixed)) return bad("invalid fixed");

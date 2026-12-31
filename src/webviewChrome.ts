@@ -630,6 +630,34 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   <button type="button" class="edit-apply" data-op="refine" title="Split cells into same-type children; a selection is closed so no hanging node is left">${ic("check")}</button>
                 </div>
               </div>
+              <div class="edit-form collapsed" id="crack-form">
+                <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("cut")}<span>Insert crack</span></button>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow"><span>shape</span><select id="crack-shape" class="edit-sel edit-sel-grow"><option value="ellipse">ellipse or circle</option><option value="rectangle">rectangle</option><option value="straight">edge crack, straight front</option></select></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="Middle of the crack, or a point on a straight front. An ellipse centred on the surface makes a surface crack."><span>centre</span><input type="text" inputmode="decimal" id="crack-c-x" class="edit-num"><input type="text" inputmode="decimal" id="crack-c-y" class="edit-num"><input type="text" inputmode="decimal" id="crack-c-z" class="edit-num"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="Perpendicular to the crack"><span>normal</span><input type="text" inputmode="decimal" id="crack-n-x" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-n-y" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-n-z" class="edit-num" value="1"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="The axis half length a is measured along. For a straight front, the way it would grow: everything behind it is cracked."><span>direction</span><input type="text" inputmode="decimal" id="crack-d-x" class="edit-num" value="1"><input type="text" inputmode="decimal" id="crack-d-y" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-d-z" class="edit-num" value="0"></label>
+                </div>
+                <div class="edit-form-row" id="crack-lengths">
+                  <label class="edit-field edit-field-grow crack-length" title="Half length along the direction"><span>a</span><input type="text" inputmode="decimal" id="crack-a" class="edit-num"></label>
+                  <label class="edit-field edit-field-grow crack-length" title="Half length across the direction. Empty: the same as a."><span>b</span><input type="text" inputmode="decimal" id="crack-b" class="edit-num" placeholder="= a"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-length" title="Element size at the front. Empty: a tenth of the smaller half length."><span>element size</span><input type="text" inputmode="decimal" id="crack-size" class="edit-num" placeholder="auto"></label>
+                  <label class="edit-field edit-field-grow crack-length" title="Distance from the front kept at that size. Empty: three elements."><span>within</span><input type="text" inputmode="decimal" id="crack-radius" class="edit-num" placeholder="auto"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow"><span>part name</span><input type="text" id="crack-name" class="edit-text" placeholder="Crack"></label>
+                  <button type="button" class="edit-apply" data-op="insertCrack" title="Refine around the front, cut the elements along the crack and double its nodes. Linear tetrahedra only.">${ic("check")}</button>
+                </div>
+                <div class="edit-form-row"><span id="crack-note" class="edit-hint"></span></div>
+              </div>
               <div class="edit-form collapsed" id="repair-form">
                 <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("normals")}<span>Repair surface</span></button>
                 <div class="edit-form-row">

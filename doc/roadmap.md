@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152). Probe crack insertion (136) and local hexahedral refinement (144) before committing to either.
+Start with load sliders (152). Then stress intensity along a crack front (137). Probe local hexahedral refinement (144) before committing to it.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -74,7 +74,6 @@ Start with load sliders (152). Probe crack insertion (136) and local hexahedral 
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 130 | 2 | Shear and moment diagrams along members | M | Partial |
-| 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
@@ -145,27 +144,11 @@ Section Designer orders connected members, plots signed local samples and shows 
 
 **Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
 
-Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probes for 136 and 144, because each decides whether a larger piece of work follows.
-
-### 136. Insert a crack into an existing mesh — L
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new derivation in `mesh_derive`.
-
-**Why:** Judging whether a defect in a part is acceptable means solving the part with a crack in it. Building that geometry by hand is slow, and nothing here can cut a crack into a finished mesh. SALOME's `blocFissure` does: it takes out the region around the crack, builds rings of hexahedra and prisms along the front, doubles the nodes on the crack faces, and fills the rest.
-
-**What remains:**
-
-- **Probe:** on a tetrahedral block, insert a flat elliptical crack in two steps. Cut with a level set, as **Level-set split (MMG)** already does, then double the nodes on the part of the cut inside the ellipse. Check that the front stays joined and the two faces separate.
-- If it passes, offer ellipse, straight-front and rectangle shapes placed by point and normal, with the element size at the front and a radius of influence.
-- Write the two crack faces and the front as SubModelParts, and keep the part's existing SubModelParts.
-
-**Done when:** the new mesh passes the conformity check, its volume is unchanged, and no node on the front is doubled while every other crack node is. Existing SubModelParts keep their area or volume. A crack that misses the part, or whose front leaves it in more places than the shape allows, is refused.
-
-**Limit to state in the panel:** a tetrahedral front is easier to insert but less accurate than `blocFissure`'s rings. That tool accepts only a linear hexahedral region and loses the groups it crosses, so neither approach is better everywhere.
+Items 137–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
 
 ### 137. Stress intensity along a crack front — M–L
 
-**State:** Needs probe · **Depends on:** item 136 · **MCP:** a read-only analysis tool returning values along the front.
+**State:** Needs probe · **Depends on:** — · **MCP:** a read-only analysis tool returning values along the front.
 
 **Why:** A cracked mesh is useful only if the result can be compared with the material's toughness. KKSS can convert a J value into a stress intensity factor, but nothing computes J from a solved case.
 

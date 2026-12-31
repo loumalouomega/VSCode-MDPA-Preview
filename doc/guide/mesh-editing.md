@@ -81,6 +81,20 @@ The original nodes never move. A flat face next to a round one stays flat, and a
 Prefer **follow round faces** for holes, shafts and balls: it uses the exact shape. A CAD file is followed as the triangles it is read as, about 60 to a circle, so it suits cones, fillets and free-form faces. Refine with rounding from the coarse mesh: once a mesh has been refined with straight edges, its sides are flat and no round face can be found.
 :::
 
+#### Insert crack
+
+Puts a flat crack into a finished mesh, so a part can be solved with a defect in it. Choose an **ellipse or circle**, a **rectangle**, or an **edge crack** with a straight front, and place it by its centre, normal and direction. The crack is drawn in orange over the wires of the part while the form is open.
+
+![Insert crack: the form, and the outline of an elliptical crack drawn inside a block](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/insert-crack.png)
+
+**a** and **b** are half lengths along the direction and across it. An ellipse centred on the surface gives a surface crack. For an edge crack the direction is the way it would grow, and everything behind the front is cracked. **Element size** is the size at the front, kept **within** that distance and growing away from it.
+
+Elements are refined around the front, cut along the crack, and the crack's nodes are doubled except on the front. The part keeps its volume, and SubModelParts, conditions and fields follow. A new part named **Crack** holds **Upper** and **Lower**, the two faces with conditions ready for a pressure, and **Front**, its nodes in order.
+
+Linear tetrahedra only: run **Simplexify** or **Quadratic → Linear** first. A crack that misses the part, lies on its surface or cuts it in two is refused, and so is one whose front leaves the part in more than two places.
+
+**Accuracy.** For a circular crack in tension, the opening at the middle is 7% below the exact value with ten linear elements over the radius, 3% below with twenty, and 1% below with ten quadratic ones. Run **Linear → Quadratic** after inserting the crack for the better result. A layer of hexahedra around the front would be more accurate still, but needs a mesh made for it.
+
 #### Quadratic → Linear
 
 ![Quadratic → Linear: a quadratic hex block with its mid-edge nodes labelled on the left, the same block reduced to corner nodes only on the right](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-linearize.png)

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Put a crack into a finished mesh of tetrahedra: **Mesh Modification ▸ Insert crack**. Ellipse, rectangle or edge crack, drawn over the part while you place it. Elements are refined at the front, the crack's nodes are doubled except there, and both faces and the front become SubModelParts (`insertCrack` in `mesh_transform`).
 - Join shells whose nodes do not match along their common edge: **Edit ▸ Sew open borders**. It lists and draws the pairs of borders within a gap, then puts the nodes of each into the elements across it, without slivers. Parts, conditions and fields follow (`sewBorders` in `mesh_transform`).
 
 - Keep round faces round when refining. **Refine ▸ New nodes** moves the new boundary nodes onto the cylinders and spheres of the mesh, the arcs of a flat mesh, one SubModelPart's round face, or the surface in another file. Two refinements of an eight-sided cylinder now reach 99.4% of its volume instead of staying at 90%. Moves that would fold a cell are reduced and counted (`round` on `refine`).

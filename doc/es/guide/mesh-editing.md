@@ -81,6 +81,20 @@ Los nodos originales nunca se mueven. Una cara plana junto a una redonda sigue p
 Prefiera **follow round faces** para agujeros, ejes y bolas: usa la forma exacta. Un archivo CAD se sigue como los triángulos con que se lee, unos 60 por círculo, así que sirve para conos, redondeos y caras libres. Refine con redondeo desde la malla gruesa: una malla ya refinada con aristas rectas tiene lados planos y no se puede encontrar ninguna cara redonda.
 :::
 
+#### Insert crack
+
+Pone una grieta plana en una malla terminada, para calcular una pieza con un defecto. Elija una **elipse o círculo**, un **rectángulo** o una **grieta de borde** de frente recto, y colóquela con su centro, normal y dirección. La grieta se dibuja en naranja sobre la pieza en alambre mientras el formulario está abierto.
+
+![Insert crack: el formulario y el contorno de una grieta elíptica dentro de un bloque](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/insert-crack.png)
+
+**a** y **b** son semilongitudes a lo largo de la dirección y en transversal. Una elipse centrada en la superficie da una grieta superficial. En una grieta de borde, la dirección es hacia donde crecería, y todo lo que queda detrás del frente está agrietado. **Element size** es el tamaño en el frente, que se mantiene hasta la distancia **within** y crece a partir de ella.
+
+Los elementos se refinan alrededor del frente y se cortan a lo largo de la grieta, y sus nodos se duplican salvo en el frente. La pieza conserva su volumen, y los SubModelParts, condiciones y campos la siguen. Una parte nueva llamada **Crack** contiene **Upper** y **Lower**, las dos caras con condiciones listas para una presión, y **Front**, sus nodos en orden.
+
+Solo tetraedros lineales: ejecute antes **Simplexify** o **Quadratic → Linear**. Se rechaza una grieta que no toca la pieza, está en su superficie o la corta en dos, y también la que tiene un frente que sale de la pieza en más de dos puntos.
+
+**Precisión.** Con una grieta circular a tracción, la apertura en el centro queda un 7 % por debajo del valor exacto con diez elementos lineales en el radio, un 3 % con veinte y un 1 % con diez cuadráticos. Ejecute **Linear → Quadratic** después de insertar la grieta para el mejor resultado. Una capa de hexaedros alrededor del frente sería aún más precisa, pero necesita una malla hecha para ello.
+
 #### Cuadrático → Lineal
 
 ![Cuadrático → Lineal: un bloque hexaédrico cuadrático con sus nodos medios laterales etiquetados a la izquierda, el mismo bloque reducido solo a nodos esquina a la derecha](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-linearize.png)
