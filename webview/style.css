@@ -954,6 +954,13 @@ body {
 .edit-form.collapsed .edit-subform {
   display: none;
 }
+.edit-form-column {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.edit-form-column:empty {
+  display: none;
+}
 .edit-check {
   display: inline-flex;
   align-items: center;

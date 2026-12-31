@@ -78,7 +78,6 @@ Start with load sliders (152). Probe crack insertion (136) and local hexahedral 
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
-| 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
@@ -202,22 +201,6 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, support hexahedra and quadrilaterals, and replace transition cells with a full split when the next refinement reaches them.
 
 **Done when:** the volume is unchanged, no hanging node remains, and quality does not fall over five refinements at the same corner. A case type without a pyramid element refuses the mesh and names the element it lacks.
-
-Item 149 comes from the second pass of the same review.
-
-### 149. Sew two open borders whose nodes do not match — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new operation in `mesh_transform`.
-
-**Why:** Two shells meshed separately often meet along an edge with different node spacing. Merging nodes joins only those that coincide, and hole filling would lay a sliver strip between them. SMESH *Sewing* joins the end nodes, then inserts each remaining node into the element across the border.
-
-**What remains:**
-
-- **Probe:** find pairs of open borders that lie within a tolerance, join them, and split the elements that receive a node. Compare the result with merging alone on a scanned shell and a CAD export.
-- If it passes, preview the pairs before applying, and let the user drop a pair or choose which side stays fixed.
-- Keep SubModelParts, conditions and fields on the split elements, as `refine` does.
-
-**Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
 
 Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Item 152 mostly connects parts that exist. Item 153 starts with a probe.
 

@@ -507,6 +507,9 @@ La sección **Edit** aloja operaciones interactivas impulsadas por formularios �
 
 - **Remove orphan nodes**: descartar nodos referenciados por ninguna celda y listados en ningún SubModelPart.
 - **Merge coincident nodes**: soldar nodos dentro de una **tolerancia** en uno.
+- **Sew open borders**: unir dos láminas cuyos nodos no coinciden a lo largo de la arista común. **Find borders** enumera las parejas que distan menos que **gap** y las dibuja, los primeros bordes en naranja y los segundos en rosa; desmarque las que no quiera unir. Al aplicar, los nodos de cada borde entran en los elementos del otro lado: cuatro aristas frente a seis pasan a ser ocho compartidas, sin astillas entre ellas. El primer borde conserva su forma, salvo que elija el segundo o **meet halfway** para que ambos se encuentren a medio camino. Los elementos que reciben un nodo se dividen en triángulos, y sus partes, condiciones y campos los siguen. Los bordes más alejados se dejan como están, y una pareja cuyos nodos no se alinean se rechaza con el motivo. En mallas de volumen, una las caras en el caso.
+
+  ![Sew open borders: un tubo, un segundo tramo con malla más gruesa y una brida a poca distancia, con ambas parejas de bordes enumeradas y dibujadas](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/sew-borders.png)
 - **Collapse slivers**: colapsar la arista más corta de cada tetraedro o triángulo cuyo volumen o área está por debajo de una **fracción** (predeterminada 0,05) de la mediana por clase; el id de nodo más bajo sobrevive. Un colapso que invertiría o plegaría un vecino previamente válido, o toca una celda de orden superior, se rechaza y se cuenta en el mensaje de estado. SubModelParts, restricciones y campos siguen a los nodos fusionados exactamente como en **Merge coincident nodes**; las celdas colapsadas se descartan.
 - **Scale**: factores de escala por eje (x, y, z).
 - **Translate**: desplazamiento por (dx, dy, dz).

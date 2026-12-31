@@ -513,6 +513,9 @@ The **Edit** section hosts interactive, form-driven operations — enter the val
 
 - **Remove orphan nodes** — drop nodes referenced by no cell and listed in no SubModelPart.
 - **Merge coincident nodes** — weld nodes within a **tolerance** into one.
+- **Sew open borders** — join two shells whose nodes along the common edge do not match. **Find borders** lists the pairs that lie within the **gap** and draws them, first borders orange and second ones pink; untick the ones to leave. Applying puts the nodes of each border into the elements across it, so four edges meeting six become eight shared ones, and no slivers are laid between them. The first border keeps its shape unless you choose the second, or let both **meet halfway**. Elements that receive a node are split into triangles, and their parts, conditions and fields follow. Borders farther apart are left alone, and a pair whose nodes do not line up is refused with the reason. For volume meshes, tie the faces in the case instead.
+
+  ![Sew open borders: a pipe, a second length meshed more coarsely, and a flange a small gap away, with both pairs of borders listed and drawn](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/sew-borders.png)
 - **Collapse slivers** — collapse the shortest edge of every tetrahedron or triangle whose volume or area is below a **fraction** (default 0.05) of the per-kind median; the lower node id survives. A collapse that would invert or fold a previously valid neighbour, or touches a higher-order cell, is refused and counted in the status message. SubModelParts, constraints and fields follow the merged nodes exactly as in **Merge coincident nodes**; the collapsed cells are dropped.
 - **Scale** — per-axis scale factors (x, y, z).
 - **Translate** — offset by (dx, dy, dz).

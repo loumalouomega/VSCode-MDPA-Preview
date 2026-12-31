@@ -257,7 +257,7 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 | HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: done (former item 146), `round` on `refine`. Cones and tori are followed from a file, not fitted. |
 | SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: done (former item 147), `round` on `linearToQuadratic`. |
 | PARAVIS add-ons `DepthVsTime` and `SpatialPfl` | Mesh: item 148, reduced to the map, because `mesh_probe` with `allSteps` already samples the line. |
-| SMESH `sewing_meshes.rst` | Mesh: item 149. |
+| SMESH `sewing_meshes.rst` | Built: Edit ▸ Sew open borders (former Mesh item 149). |
 
 **Also already covered:** vector and tensor components in cylindrical axes (`transformField`), strain-gauge values, recognising planes, cylinders and other primitives in a mesh, face groups split at sharp edges, repair of edges shared by more than two faces, and envelopes over load cases.
 

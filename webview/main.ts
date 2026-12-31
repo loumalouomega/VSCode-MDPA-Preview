@@ -358,6 +358,8 @@ import {
   setMergeMeshPaths,
 } from "./meshMod";
 import { initEditHistory, renderOpHistory } from "./editHistory";
+import { initSewForm, resetSewForm } from "./sewForm";
+import { findBorderPairs } from "../src/parser/sewBorders";
 import {
   initVariablesPanel,
   setVariablesModel,
@@ -2354,6 +2356,9 @@ let normalsReport: MeshNormals | undefined;
 // non-manifold junctions are, drawn as edge lines (see surfaceDefects.ts).
 const NORMALS_HOLES_ID = "normals:holes";
 const NORMALS_HOLES_COLOR: RGB = [1.0, 0.65, 0.1];
+/** The two sides of the borders the Sew form found. */
+const SEW_IDS = ["sew:first", "sew:second"];
+const SEW_SECOND_COLOR: RGB = [1.0, 0.3, 0.8];
 const NORMALS_JUNCTION_ID = "normals:nonmanifold";
 const NORMALS_JUNCTION_COLOR: RGB = [0.85, 0.3, 0.95];
 /** Edges drawn per defect class; a mesh with more is shown truncated and says so. */
@@ -2582,6 +2587,7 @@ function handleHostMessage(event: MessageEvent): void {
       showRendererNote();
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
+      resetSewForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -2684,6 +2690,7 @@ function handleHostMessage(event: MessageEvent): void {
       showRendererNote();
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
+      resetSewForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -5394,6 +5401,23 @@ setRefineCounter((select) => {
 
 // --- Edit / operation history -------------------------------------------
 initEditHistory((msg) => vscode.postMessage(msg));
+initSewForm({
+  find: (tolerance) => {
+    if (!model) throw new Error(t("The mesh is still loading; try again."));
+    return findBorderPairs(model, tolerance);
+  },
+  draw: (pairs) => {
+    const cells = (edges: [number, number][]): Cell[] => edges.map(([a, b]) => ({ cellType: VtkCellType.LINE, nodeIds: new Int32Array([a, b]) }));
+    for (const id of SEW_IDS) removeLayer(id);
+    if (pairs.length > 0) {
+      // A gap can be thinner than a line, so the second border may cover the first.
+      addLayer(SEW_IDS[0], cells(pairs.flatMap((p) => p.firstEdges)), NORMALS_HOLES_COLOR, true);
+      addLayer(SEW_IDS[1], cells(pairs.flatMap((p) => p.secondEdges)), SEW_SECOND_COLOR, true);
+      for (const id of SEW_IDS) for (const prop of layers.get(id)?.props ?? []) prop.setStyle({ lineWidth: 4 });
+    }
+    render();
+  },
+});
 initOpQueue((msg) => vscode.postMessage(msg));
 
 // --- Variables panel -----------------------------------------------------

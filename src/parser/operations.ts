@@ -16,6 +16,7 @@ import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodesHost";
 import { mergeNodes } from "./mergeNodesHost";
+import { describePairs, describeSewing, findBorderPairs, sewBorders, type SewParams } from "./sewBorders";
 import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
 import { applyDisplacementModel } from "./applyDisplacementHost";
@@ -267,6 +268,8 @@ export type OpRecord =
   | { op: "linearToQuadratic"; round?: RoundOption }
   | { op: "removeOrphanNodes" }
   | { op: "mergeNodes"; tolerance: number }
+  // `list` only names the pairs that would be joined.
+  | ({ op: "sewBorders"; list?: boolean } & SewParams)
   // Collapses tetrahedra/triangles below fraction × the per-kind median by
   // their shortest edge (see collapseSlivers.ts).
   | { op: "collapseSlivers"; fraction?: number }
@@ -823,6 +826,16 @@ export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<str
           ? ` Dropped ${r.constraintsDropped} constraint(s) the weld made self-referential.`
           : "";
       return { model: r.model, message: `Merged ${r.merged} coincident node(s).${dropped}` };
+    }
+    case "sewBorders": {
+      try {
+        if (rec.list) return { model, noop: true, message: describePairs(findBorderPairs(model, rec.tolerance)) };
+        const r = sewBorders(model, rec);
+        const message = describeSewing(r);
+        return r.joined === 0 ? { model, noop: true, message } : { model: r.model, message };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
     }
     case "collapseSlivers": {
       const r = collapseSlivers(model, { fraction: rec.fraction });
@@ -2036,6 +2049,7 @@ const KNOWN_OPS = new Set<OpName>([
   "linearToQuadratic",
   "removeOrphanNodes",
   "mergeNodes",
+  "sewBorders",
   "collapseSlivers",
   "scale",
   "translate",
@@ -2284,6 +2298,25 @@ export function opRecordFromMessage(
     case "mergeNodes": {
       const tolerance = num("tolerance");
       return tolerance > 0 ? { op, tolerance } : undefined;
+    }
+    case "sewBorders": {
+      const rec: Extract<OpRecord, { op: "sewBorders" }> = { op };
+      if (msg.tolerance !== undefined && msg.tolerance !== "") {
+        const tolerance = Number(msg.tolerance);
+        if (!(tolerance > 0)) return undefined;
+        rec.tolerance = tolerance;
+      }
+      if (msg.fixed !== undefined && msg.fixed !== "") {
+        if (msg.fixed !== "first" && msg.fixed !== "second" && msg.fixed !== "middle") return undefined;
+        rec.fixed = msg.fixed;
+      }
+      if (msg.pairs !== undefined) {
+        const pairs = (Array.isArray(msg.pairs) ? msg.pairs : String(msg.pairs).split(",")).map(Number);
+        if (pairs.length === 0 || pairs.some((n) => !Number.isInteger(n) || n < 1)) return undefined;
+        rec.pairs = pairs;
+      }
+      if (msg.list === true || msg.list === "true") rec.list = true;
+      return rec;
     }
     case "collapseSlivers": {
       const fraction = msg.fraction === undefined ? undefined : num("fraction", NaN);
@@ -3863,6 +3896,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       return typeof rec.tolerance === "number" && rec.tolerance > 0
         ? true
         : bad("missing/invalid tolerance");
+    case "sewBorders":
+      if (rec.tolerance !== undefined && !(typeof rec.tolerance === "number" && rec.tolerance > 0)) return bad("invalid tolerance");
+      if (rec.fixed !== undefined && !["first", "second", "middle"].includes(rec.fixed)) return bad("invalid fixed");
+      return rec.pairs === undefined || (Array.isArray(rec.pairs) && rec.pairs.every((n) => Number.isInteger(n) && n > 0)) ? true : bad("invalid pairs");
     case "collapseSlivers":
       return rec.fraction === undefined || (typeof rec.fraction === "number" && rec.fraction > 0)
         ? true

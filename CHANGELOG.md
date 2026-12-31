@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Join shells whose nodes do not match along their common edge: **Edit ▸ Sew open borders**. It lists and draws the pairs of borders within a gap, then puts the nodes of each into the elements across it, without slivers. Parts, conditions and fields follow (`sewBorders` in `mesh_transform`).
+
 - Keep round faces round when refining. **Refine ▸ New nodes** moves the new boundary nodes onto the cylinders and spheres of the mesh, the arcs of a flat mesh, one SubModelPart's round face, or the surface in another file. Two refinements of an eight-sided cylinder now reach 99.4% of its volume instead of staying at 90%. Moves that would fold a cell are reduced and counted (`round` on `refine`).
 
 - Bend quadratic elements to the real surface: tick **curve the edges of round faces** before **Convert Linear → Quadratic** (`round` on `linearToQuadratic`). Edges that would fold a cell stay straight and are counted.

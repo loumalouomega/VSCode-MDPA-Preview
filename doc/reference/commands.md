@@ -13,6 +13,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `refine` | Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint | — | `removeOrphanNodes` |
 | `mergeNodes` | Weld nodes closer than a tolerance | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `sewBorders` | Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
 | `collapseSlivers` | Collapse tetrahedra/triangles below fraction × the median size by their shortest edge | `fraction` (number) | `collapseSlivers fraction=0.05` |
 | `crop` | Keep the cells inside a box or on one side of a plane | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compact ids into gapless runs | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |

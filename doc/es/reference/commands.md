@@ -15,6 +15,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `refine` | Subdividir celdas (uniformemente, o selectivamente con una clausura conforme); round=true mantiene redondas las caras redondas | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Eliminar nodos referenciados por ninguna celda, parte ni restricción | — | `removeOrphanNodes` |
 | `mergeNodes` | Soldar nodos más cercanos que una tolerancia | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `sewBorders` | Unir bordes abiertos de una malla de superficie cuyos nodos no coinciden; list=true solo enumera las parejas | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
 | `collapseSlivers` | Colapsar tetraedros/triángulos por debajo de fracción × el tamaño mediano por su arista más corta | `fraction` (number) | `collapseSlivers fraction=0.05` |
 | `crop` | Conservar las celdas dentro de una caja o a un lado de un plano | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compactar ids en corridas sin huecos | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |

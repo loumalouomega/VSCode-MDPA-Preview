@@ -480,6 +480,19 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
               <button type="button" class="edit-apply" data-op="mergeNodes" title="Apply merge">${ic("check")}</button>
             </div>
           </div>
+          <div class="edit-form collapsed" id="sew-form">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Sew open borders</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field" title="The largest gap to close. Empty: a tenth of the mean border edge."><span>gap</span><input type="text" id="sew-tol" class="edit-num edit-num-wide" placeholder="auto"></label>
+              <label class="edit-field edit-field-grow" title="Which border of each pair keeps its shape"><span>keep</span><select id="sew-fixed" class="edit-sel edit-sel-grow"><option value="first">first border</option><option value="second">second border</option><option value="middle">meet halfway</option></select></label>
+            </div>
+            <div class="edit-form-row edit-form-column" id="sew-pairs"></div>
+            <div class="edit-form-row"><span id="sew-note" class="edit-hint"></span></div>
+            <div class="edit-form-row">
+              <button type="button" id="sew-find" class="sb-action" title="List the borders that would be joined and draw them">${ic("find")}<span>Find borders</span></button>
+              <button type="button" class="edit-apply" data-op="sewBorders" title="Join the borders, putting the nodes of each into the elements across it">${ic("check")}</button>
+            </div>
+          </div>
           <div class="edit-form collapsed">
             <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Collapse slivers</span></button>
             <div class="edit-form-row">
