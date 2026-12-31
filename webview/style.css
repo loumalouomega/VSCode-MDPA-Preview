@@ -3436,6 +3436,12 @@ Previous / Next buttons, not a button itself. */
 
 .field-range-row {
   align-items: center;
+  flex-wrap: wrap;
+}
+
+/* The label takes its own line: beside it the limits lost their exponents. */
+.field-range-row > .field-label {
+  flex: 1 0 100%;
 }
 
 .field-range-input {

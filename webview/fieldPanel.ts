@@ -26,6 +26,7 @@ import {
   legendTicks,
   transformStops,
 } from "../src/parser/fieldScalars";
+import { rangeValue, shortNumber } from "../src/parser/rangeText";
 import { ThresholdRule } from "../src/parser/thresholdCells";
 import { outsideCounts } from "../src/parser/fieldHistogram";
 import { computeFieldHistogramW as computeFieldHistogram } from "./wasmCore";
@@ -175,6 +176,16 @@ function selectedInfo(state: FieldPanelState): FieldInfo | undefined {
 
 function vectorInfos(state: FieldPanelState): FieldInfo[] {
   return state.infos.filter((i) => i.isVector);
+}
+
+const exactLimits = new WeakMap<HTMLInputElement, number>();
+function showLimit(input: HTMLInputElement, value: number): void {
+  exactLimits.set(input, value);
+  input.value = shortNumber(value);
+  input.title = String(value);
+}
+function readLimit(input: HTMLInputElement): number {
+  return rangeValue(input.value, exactLimits.get(input));
 }
 
 // The component selector only applies to contour/iso (quiver always colors by
@@ -755,15 +766,15 @@ function buildRangeControls(
   const minInput = document.createElement("input");
   minInput.type = "number";
   minInput.className = "field-range-input";
-  minInput.value = String(effMin);
+  showLimit(minInput, effMin);
   const maxInput = document.createElement("input");
   maxInput.type = "number";
   maxInput.className = "field-range-input";
-  maxInput.value = String(effMax);
+  showLimit(maxInput, effMax);
 
   const commit = (): void => {
-    const lo = Number(minInput.value);
-    const hi = Number(maxInput.value);
+    const lo = readLimit(minInput);
+    const hi = readLimit(maxInput);
     if (Number.isFinite(lo) && Number.isFinite(hi)) handlers.onRangeOverride([lo, hi]);
   };
   minInput.addEventListener("change", commit);
@@ -777,8 +788,8 @@ function buildRangeControls(
   resetBtn.textContent = "⟲";
   resetBtn.disabled = !state.rangeOverride;
   resetBtn.addEventListener("click", () => {
-    minInput.value = String(displayData[0]);
-    maxInput.value = String(displayData[1]);
+    showLimit(minInput, displayData[0]);
+    showLimit(maxInput, displayData[1]);
     handlers.onRangeOverride(undefined);
   });
   row.appendChild(resetBtn);
@@ -967,8 +978,8 @@ function buildHistogram(
   function preview(lo: number, hi: number): void {
     winLo = Math.min(lo, hi);
     winHi = Math.max(lo, hi);
-    minInput.value = String(winLo);
-    maxInput.value = String(winHi);
+    showLimit(minInput, winLo);
+    showLimit(maxInput, winHi);
     paint();
   }
 
@@ -1270,15 +1281,15 @@ function buildThresholdControls(
   const minInput = document.createElement("input");
   minInput.type = "number";
   minInput.className = "field-range-input";
-  minInput.value = String(lo);
+  showLimit(minInput, lo);
   const maxInput = document.createElement("input");
   maxInput.type = "number";
   maxInput.className = "field-range-input";
-  maxInput.value = String(hi);
+  showLimit(maxInput, hi);
 
   const commit = (): void => {
-    const a = Number(minInput.value);
-    const b = Number(maxInput.value);
+    const a = readLimit(minInput);
+    const b = readLimit(maxInput);
     if (Number.isFinite(a) && Number.isFinite(b)) handlers.onThresholdRange([a, b]);
   };
   minInput.addEventListener("change", commit);
@@ -1292,8 +1303,8 @@ function buildThresholdControls(
   resetBtn.textContent = "⟲";
   resetBtn.disabled = !state.thresholdRange;
   resetBtn.addEventListener("click", () => {
-    minInput.value = String(displayData[0]);
-    maxInput.value = String(displayData[1]);
+    showLimit(minInput, displayData[0]);
+    showLimit(maxInput, displayData[1]);
     handlers.onThresholdRange(undefined);
   });
   row.appendChild(resetBtn);

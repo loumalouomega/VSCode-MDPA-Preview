@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Show whole numbers in the colour-range and threshold fields. Long ones were cut off before their exponent, so 3.5e-9 read as 3.52. Hover a field for the exact value.
+
 - Fit the view when a VTK result opens. The camera stayed at its default position, so all but the smallest models opened far off-centre until Reset.
 
 - Draw and check 4-node shell, membrane and surface elements as quadrilaterals. They were read as flat tetrahedra, so the quality checks called every element bad.
