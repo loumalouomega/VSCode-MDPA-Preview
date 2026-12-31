@@ -116,18 +116,28 @@ export function decodeTypeName(rawName: string, kind?: "Elements" | "Conditions"
   // quadrilateral, not a tetrahedron. Left alone, every 4-node surface
   // condition on a hexahedral boundary drew as a tet and was invisible to
   // anything that asks "which cells are faces" (e.g. the flow balance).
-  if (kind === "Conditions" && decoded.dimension === 3 && decoded.vtkCellType !== undefined) {
+  const isFace = kind === "Conditions" || (kind === "Elements" && isSurfaceElement(rawName));
+  if (isFace && decoded.dimension === 3 && decoded.vtkCellType !== undefined) {
     const face = CONDITION_3D_FACES[decoded.vtkCellType];
     if (face !== undefined) decoded.vtkCellType = face;
   }
   // No 9-node volume cell exists, so `SurfaceCondition3D9N` only has the face reading: a biquadratic quad.
-  if (kind === "Conditions" && decoded.dimension === 3 && decoded.vtkCellType === undefined && decoded.nodeCount === 9) {
+  if (isFace && decoded.dimension === 3 && decoded.vtkCellType === undefined && decoded.nodeCount === 9) {
     decoded.vtkCellType = VtkCellType.BIQUADRATIC_QUAD;
   }
   return decoded;
 }
 
-/** Volume cell type a 3D `<n>N` name resolves to -> the face type a Condition of that name really is. */
+/**
+ * Shells, membranes and surface elements are faces too: `ShellThinElement3D4N`
+ * is a quadrilateral. Checked against every element Kratos 10.4.3 registers;
+ * the solid shells (`SolidShellElementSprism3D6N`) are the only exception.
+ */
+function isSurfaceElement(name: string): boolean {
+  return /shell|membrane|surface/i.test(name) && !/solidshell/i.test(name);
+}
+
+/** Volume cell type a 3D `<n>N` name resolves to -> the face type a condition or surface element of that name really is. */
 const CONDITION_3D_FACES: Record<number, number> = {
   [VtkCellType.TETRA]: VtkCellType.QUAD,
   [VtkCellType.WEDGE]: VtkCellType.QUADRATIC_TRIANGLE,

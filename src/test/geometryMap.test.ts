@@ -86,3 +86,16 @@ test("a 3D Condition is a boundary entity: 4/6/8 nodes are a quad and its quadra
   assert.equal(decodeTypeName("Tetrahedra3D4", "Geometries").vtkCellType, VtkCellType.TETRA);
   assert.equal(decodeTypeName("SurfaceCondition3D4N").vtkCellType, VtkCellType.TETRA);
 });
+
+test("shell, membrane and surface elements are faces, solid shells are not", () => {
+  // The names and shapes registered by Kratos 10.4.3.
+  for (const name of [
+    "ShellThinElementCorotational3D4N", "ShellThickElement3D4N", "MITCThickShellElement3D4N", "MITCThickShellCorotationalElement3D4N",
+    "MembraneElement3D4N", "SurfaceElement3D4N", "SurfaceMassElement3D4N", "HelmholtzSurfaceElement3D4N",
+  ]) assert.equal(decodeTypeName(name, "Elements").vtkCellType, VtkCellType.QUAD, name);
+  assert.equal(decodeTypeName("SurfaceElement3D6N", "Elements").vtkCellType, VtkCellType.QUADRATIC_TRIANGLE);
+  assert.equal(decodeTypeName("SurfaceElement3D8N", "Elements").vtkCellType, VtkCellType.QUADRATIC_QUAD);
+  assert.equal(decodeTypeName("SurfaceElement3D9N", "Elements").vtkCellType, VtkCellType.BIQUADRATIC_QUAD);
+  assert.equal(decodeTypeName("ShellThinElement3D3N", "Elements").vtkCellType, VtkCellType.TRIANGLE);
+  assert.equal(decodeTypeName("SolidShellElementSprism3D6N", "Elements").vtkCellType, VtkCellType.WEDGE);
+});

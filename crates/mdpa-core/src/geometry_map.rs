@@ -205,7 +205,9 @@ pub fn decode_type_name(raw_name: &str, kind: Option<EntityKind>) -> Option<u32>
         }
     }
 
-    if kind == Some(EntityKind::Conditions) && dimension == Some(3) {
+    // Shells, membranes and surface elements are faces, except the solid shells.
+    let surface_element = kind == Some(EntityKind::Elements) && ["shell", "membrane", "surface"].iter().any(|w| lower.contains(w)) && !lower.contains("solidshell");
+    if (kind == Some(EntityKind::Conditions) || surface_element) && dimension == Some(3) {
         if let Some(ct) = vtk_cell_type {
             vtk_cell_type = Some(match ct {
                 vtk::TETRA => vtk::QUAD,
@@ -231,6 +233,12 @@ mod tests {
         assert_eq!(decode_type_name("LineCondition2D2N", Some(EntityKind::Conditions)), Some(vtk::LINE));
         assert_eq!(decode_type_name("SurfaceCondition3D4N", Some(EntityKind::Conditions)), Some(vtk::QUAD));
         assert_eq!(decode_type_name("SurfaceCondition3D9N", Some(EntityKind::Conditions)), Some(vtk::BIQUADRATIC_QUAD));
+        for name in ["ShellThinElement3D4N", "MITCThickShellCorotationalElement3D4N", "MembraneElement3D4N", "SurfaceElement3D4N"] {
+            assert_eq!(decode_type_name(name, Some(EntityKind::Elements)), Some(vtk::QUAD));
+        }
+        assert_eq!(decode_type_name("SurfaceElement3D9N", Some(EntityKind::Elements)), Some(vtk::BIQUADRATIC_QUAD));
+        assert_eq!(decode_type_name("ShellThinElement3D3N", Some(EntityKind::Elements)), Some(vtk::TRIANGLE));
+        assert_eq!(decode_type_name("SolidShellElementSprism3D6N", Some(EntityKind::Elements)), Some(vtk::WEDGE));
         assert_eq!(decode_type_name("Triangle2D3", Some(EntityKind::Geometries)), Some(vtk::TRIANGLE));
         assert_eq!(decode_type_name("Line2D2", Some(EntityKind::Geometries)), Some(vtk::LINE));
         assert_eq!(decode_type_name("TotalLagrangianElement3D10N", Some(EntityKind::Elements)), Some(vtk::QUADRATIC_TETRA));

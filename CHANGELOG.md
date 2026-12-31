@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Draw and check 4-node shell, membrane and surface elements as quadrilaterals. They were read as flat tetrahedra, so the quality checks called every element bad.
+
 - Speed up beam section analysis by checking boundary clearance only at nearby grid points and reusing a compressed stiffness matrix for torsion and both shear solves.
 
 - Assign inclined, radial or tangential roller supports in linear static cases and preview the blocked direction.
