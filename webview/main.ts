@@ -2652,11 +2652,12 @@ function handleHostMessage(event: MessageEvent): void {
       snapshotVisibility();
       delete document.body.dataset.meshSummary;
       hideSummaryOverlay(summaryOverlayEl);
+      const firstFrame = !model;
       model = adoptHostModel(msg.model as MdpaModel);
       // Staged frame (initial load / edit re-render): rows follow on demand.
       stagedFields = msg.fieldsPending ? { stageId: msg.stageId as number, requested: new Set() } : undefined;
       midNodeIds = (msg.midNodes as number[] | undefined) ?? [];
-      buildScene(false); // preserve camera position between frames
+      buildScene(firstFrame); // fit the first frame, then preserve the camera between frames
       updateFollowOnFrame();
       maybeAutoLod(msg.fieldsPending);
       showRendererNote();
