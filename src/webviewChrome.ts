@@ -236,7 +236,7 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         </details>
         <details class="tb-fold" data-fold="analysis">
           <summary>Analysis</summary>
-          <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
+          <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace streamlines of a vector field, or lines along the principal stress, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
           <button type="button" class="file-menu-item" data-action="integrals" role="menuitem" title="Cell-measure-weighted total and mean of every cell field, per mesh and per region">${ic("average")}<span>Field integrals…</span></button>
           <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
           <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>

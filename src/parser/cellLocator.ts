@@ -190,6 +190,7 @@ export interface CellLocator {
   /** 3 for a tetrahedral index, 2 for a triangle (surface / 2D) index. */
   readonly dimension: 2 | 3;
   readonly simplexCount: number;
+  readonly simplices: readonly LocatorSimplex[];
   /** Bounding-box diagonal of a simplex: a cheap "how big is the cell I am in". */
   sizeOf(s: LocatorSimplex): number;
 }
@@ -268,6 +269,7 @@ export function buildCellLocator(model: MdpaModel): CellLocator | null {
   return {
     dimension: tets.length > 0 ? 3 : 2,
     simplexCount: simplices.length,
+    simplices,
     sizeOf: (s) => Math.sqrt(s.diag2),
     locate(p) {
       for (let a = 0; a < 3; a++) {

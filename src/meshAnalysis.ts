@@ -32,7 +32,7 @@ import type { WatertightReport } from "./parser/watertight";
 import type { FieldIntegral } from "./parser/fieldIntegrate";
 import type { LodSurface } from "./parser/lodSurface";
 import { describeStreamlines, streamlinePolylines, traceStreamlines, StreamSeeds } from "./parser/streamlinesHost";
-import type { StreamlineOptions, StreamlineParams, StreamlineResult } from "./parser/streamlinesHost";
+import type { StreamlineOptions, StreamlineParams, StreamlineResult, StressLineFamily } from "./parser/streamlinesHost";
 import { traceParticlesFromPath } from "./parser/particleSeries";
 import type { ParticleTraceOptions, ParticleTraceParams, ParticleTraceResult } from "./parser/particleTrace";
 import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
@@ -99,6 +99,8 @@ export interface MeshAnalysisMessage extends FeatureEdgeOptions {
   /** Streamlines kind (`variable` names the Nodal vector field): where to seed and the integration bounds — see streamlines.ts. */
   seeds?: StreamSeeds;
   traceMode?: "streamline" | "pathline" | "streakline";
+  /** Lines along the principal stress of the tensor `variable`, instead of streamlines. */
+  stress?: StressLineFamily;
   sourcePath?: string;
   substepsPerFrame?: number;
   releaseCount?: number;
@@ -291,7 +293,7 @@ export async function runMeshAnalysis(
       // Steady streamlines of the CURRENT frame, or transient pathlines /
       // streaklines across the series. The reply repeats `seq` so the webview
       // can drop a straggler that a newer request has superseded.
-      if (!msg.variable) return { type: "meshAnalysisResult", kind, message: "Pick a Nodal vector field to trace.", seq: msg.seq };
+      if (!msg.variable) return { type: "meshAnalysisResult", kind, message: msg.stress ? "Pick a stress field to follow." : "Pick a Nodal vector field to trace.", seq: msg.seq };
       if (!msg.seeds) return { type: "meshAnalysisResult", kind, message: "Choose where to seed the streamlines.", seq: msg.seq };
       if (msg.traceMode === "pathline" || msg.traceMode === "streakline") {
         if (!msg.sourcePath) {
@@ -369,6 +371,7 @@ export async function runMeshAnalysis(
         {
           variable: msg.variable,
           seeds: msg.seeds,
+          stress: msg.stress,
           direction: msg.direction,
           maxSteps: msg.maxSteps,
           maxLength: msg.maxLength,
@@ -393,6 +396,7 @@ export async function runMeshAnalysis(
           seedCount: r.seeds.length,
           rejected: r.rejected.length,
           truncated: r.truncated,
+          ...(r.stress ? { stress: true } : {}),
         },
       };
     }

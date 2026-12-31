@@ -72,7 +72,7 @@ import { fieldUnitLabel } from "../parser/fieldDimensions";
 import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParameters } from "../parser/deriveMesh";
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
 import { KERNEL_OP_KINDS, KernelOpKind } from "../parser/kernelOps";
-import type { StreamSeeds } from "../parser/streamlines";
+import type { StreamSeeds, StressLineFamily } from "../parser/streamlines";
 import { pathlinesToModel } from "../parser/particleTrace";
 import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
@@ -2734,6 +2734,10 @@ export async function meshDerive(args: {
   seedPlane?: { origin: number[]; u: number[]; v: number[]; nu: number; nv: number };
   seedPart?: string;
   seedPartFaces?: { path: string; count: number; seed?: number };
+  /** streamlines: about this many seeds spread over the whole mesh. */
+  seedMesh?: number;
+  /** streamlines: follow the principal stress of the tensor `variable`. */
+  stress?: StressLineFamily;
   part?: string;
   count?: number;
   radius?: number;
@@ -2915,9 +2919,9 @@ export async function meshDerive(args: {
         ? { kind: "voxelize", ...lattice, fill: args.fill, attachOccupancy: args.attachOccupancy, plane: args.plane }
         : { kind: "sdfVolume", ...lattice, structure: args.structure, location: args.location, band: args.band, rootResolution: args.rootResolution, maxDepth: args.maxDepth };
   } else if (args.kind === "streamlines" || args.kind === "pathlines") {
-    if (!args.variable) throw new Error(`${args.kind === "pathlines" ? "Pathlines" : "Streamlines"} need a \`variable\` (a Nodal vector field).`);
-    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart, args.seedPartFaces].filter((x) => x !== undefined).length;
-    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane, seedPart and seedPartFaces.");
+    if (!args.variable) throw new Error(`${args.kind === "pathlines" ? "Pathlines" : "Streamlines"} need a \`variable\` (${args.stress ? "a stress tensor field" : "a Nodal vector field"}).`);
+    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart, args.seedPartFaces, args.seedMesh].filter((x) => x !== undefined).length;
+    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane, seedPart, seedPartFaces and seedMesh.");
     const seeds: StreamSeeds = args.seedPoints
       ? { kind: "points", points: args.seedPoints.map((p) => triple(p, "every seed point")) }
       : args.seedLine
@@ -2926,8 +2930,11 @@ export async function meshDerive(args: {
           ? { kind: "plane", origin: triple(args.seedPlane.origin, "seedPlane.origin"), u: triple(args.seedPlane.u, "seedPlane.u"), v: triple(args.seedPlane.v, "seedPlane.v"), nu: args.seedPlane.nu, nv: args.seedPlane.nv }
           : args.seedPartFaces
             ? { kind: "partFaces", path: args.seedPartFaces.path, count: args.seedPartFaces.count, seed: args.seedPartFaces.seed }
-            : { kind: "part", path: args.seedPart! };
+            : args.seedMesh !== undefined
+              ? { kind: "mesh", count: args.seedMesh }
+              : { kind: "part", path: args.seedPart! };
     if (args.kind === "pathlines") {
+      if (args.stress) throw new Error('`stress` needs kind "streamlines": stress lines are drawn in one frame.');
       if (!args.path) throw new Error('kind "pathlines" needs a `path`.');
       let lastPct = -1;
       const result = await traceParticlesFromPath(
@@ -2973,6 +2980,7 @@ export async function meshDerive(args: {
     spec = {
       kind: "streamlines",
       variable: args.variable,
+      stress: args.stress,
       seeds,
       direction: args.direction,
       maxSteps: args.maxSteps,

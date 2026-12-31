@@ -83,7 +83,6 @@ Start with load sliders (152) or cutting result fields (134). Probe crack insert
 | 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
 | 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
-| 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -273,20 +272,6 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Measure the frame rate on the reference machine. Recombining two cases of 104,000 nodes takes about 40 ms; with software rendering a whole frame took 200–350 ms, so drawing is what to look at if it is too slow on a GPU.
 
 **Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine.
-
-### 153. Lines along the principal stress — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new source for the streamline kind of `mesh_derive`.
-
-**Why:** Principal directions are drawn as separate short marks. Joined into lines, they show how tension and compression run around a hole or into a support.
-
-**What remains:**
-
-- **Probe:** follow the largest principal direction with the existing line tracer. A principal direction has no front or back, and it is undefined where two principal values are equal. Test whether lines stay smooth across elements with a consistent choice of sign, and how often they must stop.
-- If it passes, colour tension and compression differently, and end a line with the reason shown, as streamlines do.
-- Explain in the panel that the lines show direction only. Their spacing does not measure how much force passes.
-
-**Done when:** a strip under plain tension gives straight parallel lines along the load. In a plate with a hole, lines bend around the hole and mirror each other across the centre line within one element size. A block under equal pressure from all sides gives no lines, with the reason stated.
 
 ## Tier 4 — Long-term platform bets
 

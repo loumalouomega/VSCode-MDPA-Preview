@@ -363,6 +363,22 @@ export function principalGlyphSet(
   };
 }
 
+/** The same for stress lines, in a light blue that also shows on the default blue mesh. */
+export const STRESS_LINE_STOPS: ColorStop[] = [
+  [0, 0.75, 0.94, 1],
+  [0.499, 0.75, 0.94, 1],
+  [0.501, 0.85, 0.12, 0.1],
+  [1, 0.85, 0.12, 0.1],
+];
+
+/** Blue below zero (compression), red above (tension). */
+const PRINCIPAL_SIGN_STOPS: ColorStop[] = [
+  [0, 0.22, 0.45, 0.85],
+  [0.499, 0.22, 0.45, 0.85],
+  [0.501, 0.85, 0.22, 0.2],
+  [1, 0.85, 0.22, 0.2],
+];
+
 /**
  * Two-tone diverging colouring for principal-direction glyphs: compression (< 0)
  * in cool blue and tension (> 0) in warm red.
@@ -370,12 +386,7 @@ export function principalGlyphSet(
 export function principalSignColoring(maxAbs: number): ScalarColoring {
   const m = maxAbs > 0 && Number.isFinite(maxAbs) ? maxAbs : 1;
   return glyphColoring(
-    [
-      [0, 0.22, 0.45, 0.85],
-      [0.499, 0.22, 0.45, 0.85],
-      [0.501, 0.85, 0.22, 0.2],
-      [1, 0.85, 0.22, 0.2],
-    ],
+    PRINCIPAL_SIGN_STOPS,
     -m,
     m,
     "principalValue"

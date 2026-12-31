@@ -35,6 +35,7 @@ import {
   PrincipalGlyphInput,
   principalGlyphSet,
   principalSignColoring,
+  STRESS_LINE_STOPS,
   QuiverData,
   quiverColoring,
   quiverGlyphSet,
@@ -67,6 +68,8 @@ import {
   StreamSeedKind,
   StreamlineStyle,
 } from "../src/parser/streamlineForm";
+import { velocityFieldNames } from "../src/parser/streamlines";
+import { stressFieldNames } from "../src/parser/stressLines";
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
@@ -1228,10 +1231,11 @@ const STREAMLINE_SEED_MARKER_CAP = 1000;
 let streamlineVisible = false;
 /** Tags each request; a reply carrying an older tag is dropped. */
 let streamlineSeq = 0;
-let streamlineResult: { points: Float32Array; lines: Uint32Array; speed: Float32Array } | undefined;
+let streamlineResult: { points: Float32Array; lines: Uint32Array; speed: Float32Array; stress: boolean } | undefined;
 let streamlineState: StreamlinePanelState = {
   form: defaultStreamlineForm(),
   variables: [],
+  tensors: [],
   parts: [],
   busy: false,
   style: defaultStreamlineStyle(),
@@ -6590,10 +6594,14 @@ function applyFieldIntegrals(msg: {
 // `traceStreamlines` core `mesh_derive` writes to a file), so this side asks,
 // waits for the reply that carries its own sequence tag, and draws.
 
-/** Nodal fields a trace can follow: 2 or 3 components. */
+/** Nodal fields a trace can follow. */
 function streamlineVariables(): string[] {
-  if (!model) return [];
-  return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3)).map((f) => f.variable);
+  return model ? velocityFieldNames(model) : [];
+}
+
+/** Stress tensors the stress lines can follow, on nodes or elements. */
+function stressLineVariables(): string[] {
+  return model ? stressFieldNames(model) : [];
 }
 
 /** Re-reads the field and part choices from the model, keeping the user's picks where they still exist. */
@@ -6602,9 +6610,18 @@ function refreshStreamlineChoices(): void {
   const parts = collectSubModelPartPaths();
   const form = streamlineState.form;
   if (!variables.includes(form.variable)) form.variable = variables[0] ?? "";
+  const tensors = stressLineVariables();
+  if (!tensors.includes(form.stressVariable ?? "")) form.stressVariable = tensors.find((v) => /stress/i.test(v)) ?? tensors[0] ?? "";
   if (!parts.includes(form.part)) form.part = "";
-  streamlineState = { ...streamlineState, variables, parts };
+  if (variables.length === 0 && tensors.length > 0) enterStressMode(form);
+  streamlineState = { ...streamlineState, variables, tensors, parts };
   if (streamlineVisible) renderStreamlines();
+}
+
+/** Stress lines start spread over the mesh unless the person already chose where. */
+function enterStressMode(form: StreamlinePanelState["form"]): void {
+  if (form.traceMode !== "stress" && form.seedKind === "points" && form.points.trim() === "") form.seedKind = "mesh";
+  form.traceMode = "stress";
 }
 
 function toggleStreamlinePanel(): void {
@@ -6724,6 +6741,7 @@ function requestStreamlines(): void {
     type: "meshAnalysis",
     kind: "streamlines",
     traceMode: r.traceMode,
+    stress: r.stress,
     variable: r.variable,
     seeds: r.seeds,
     direction: r.direction,
@@ -6817,8 +6835,10 @@ function renderStreamlines(): void {
       refreshStreamlineSeeds();
     },
     onTraceMode: (mode) => {
-      streamlineState.form.traceMode = mode;
+      if (mode === "stress") enterStressMode(streamlineState.form);
+      else streamlineState.form.traceMode = mode;
       renderStreamlines();
+      refreshStreamlineSeeds();
     },
     onTrace: requestStreamlines,
     onCancel: cancelStreamlines,
@@ -6893,7 +6913,10 @@ function applyStreamlineLayer(): void {
     if (s > hi) hi = s;
   }
   const style = streamlineState.style;
-  const coloring = fieldColoring(getColormap(DEFAULT_COLORMAP).stops, { min: lo, max: hi }, "point");
+  // Stress lines are two-toned like the principal direction marks: red pulls, blue pushes.
+  const coloring = r.stress
+    ? fieldColoring(STRESS_LINE_STOPS, { min: -Math.max(hi, -lo), max: Math.max(hi, -lo) }, "point")
+    : fieldColoring(getColormap(DEFAULT_COLORMAP).stops, { min: lo, max: hi }, "point");
   if (style.mode === "tubes" && model) {
     // Tubes are generated geometry over the same arrays; anything the tube
     // budget refuses falls back to lines with the reason on the panel.
@@ -6950,7 +6973,7 @@ function applyStreamlineResult(msg: {
   seq?: number;
   message?: string;
   summary?: string;
-  streamlines?: { points: ArrayLike<number>; lines: ArrayLike<number>; speed: ArrayLike<number>; lineCount: number };
+  streamlines?: { points: ArrayLike<number>; lines: ArrayLike<number>; speed: ArrayLike<number>; lineCount: number; stress?: boolean };
 }): void {
   // A reply that outlived its request (or the panel and its drawing) is dropped.
   if (!streamlineVisible && !streamlineState.hasResult) return;
@@ -6966,7 +6989,7 @@ function applyStreamlineResult(msg: {
     removeLayer(STREAMLINE_LAYER_ID);
     render();
   } else {
-    streamlineResult = { points: Float32Array.from(sl.points), lines: Uint32Array.from(sl.lines), speed: Float32Array.from(sl.speed) };
+    streamlineResult = { points: Float32Array.from(sl.points), lines: Uint32Array.from(sl.lines), speed: Float32Array.from(sl.speed), stress: sl.stress === true };
     applyStreamlineLayer();
   }
   streamlineState = { ...streamlineState, busy: false, progress: undefined, hasResult: sl.lineCount > 0, summary: msg.summary, isError: sl.lineCount === 0 };

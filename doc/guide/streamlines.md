@@ -10,6 +10,7 @@ The field must live on the nodes. A cell field is piecewise constant and has no 
 - **Line** — a `count` of equidistant seeds from `From` to `To`, both ends included.
 - **Plane** — a lattice `origin + i/(nu−1)·U + j/(nv−1)·V`; a count of 1 puts that row at the middle. **Use clip plane** fills the three vectors from the focused pane's clip plane — its slider position and span — so the seeds fall exactly on the section you are looking at.
 - **SubModelPart** — the nodes of the part and its children, which is the natural way to seed from an inlet.
+- **Whole mesh** — about **Count** starting points spread evenly over the mesh.
 
 **Direction** is forward, backward or both; both gives two lines per seed, one each way.
 
@@ -34,6 +35,9 @@ Every line records one of these, and the summary counts them:
 | 2 | left the domain |
 | 3 | reached a stagnation point — speed below 10⁻⁶ of the field's largest magnitude |
 | 4 | met a node that carries no value |
+| 7 | principal stresses equal, so no direction (stress lines) |
+| 8 | stress too small for a clear direction (stress lines) |
+| 9 | closed on itself (stress lines) |
 
 A seed that produces no segment at all — outside the mesh, or at zero speed — is listed with its reason in the summary and in the MCP reply. It is never dropped without a word.
 
@@ -45,10 +49,26 @@ A seed that produces no segment at all — outside the mesh, or at zero speed �
 
 These are **steady** streamlines of the frame on screen: the field frozen at one instant. They are not the paths particles follow through a changing flow (pathlines), which need time interpolation. Edit operations applied in the sidebar are honoured, because the trace uses the mesh as it is on screen. Stepping the timeline re-traces the same seeds on the new frame.
 
+## Lines along the principal stress
+
+![Tension and compression lines around a hole in a pulled plate](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/stress-lines.png)
+
+Set **Trace** to **Stress lines** to see how tension and compression run through a part: around a hole, or into a support. The choice appears when the result has a stress tensor, such as `CAUCHY_STRESS_TENSOR`, on the nodes or the elements. Elemental values are averaged to the nodes first.
+
+Red lines pull, light blue lines push. Tension lines follow the largest principal stress where it is positive, compression lines the smallest where it is negative. In a plate or shell the directions lie in its plane. Where both in-plane stresses pull, only the larger one gets a line; the same holds for two that push.
+
+The lines show **direction only**. Their spacing depends on where they start and does not measure how much force passes.
+
+**Whole mesh** spreads the starting points over the mesh and draws a line once when several of them lie on it. The other choices work as for streamlines, and each point is followed both ways. A line ends at the boundary, when it closes on itself, where the stress falls below 1% of the largest in the mesh, or where two principal stresses are within 1% of each other and so have no direction. A block under equal pressure from all sides therefore gives no lines, and the summary says why.
+
+The tensor must be in global axes. Shell results in the element's own axes give wrong lines. Strains are not offered.
+
+An export carries `PRINCIPAL_STRESS` (positive in tension) and `PRINCIPAL_DIRECTION` in place of the speed and velocity.
+
 ## Exporting
 
 **Export…** writes one node per vertex and one `Line2D2N` element per segment. Nodal fields: `STREAM_SPEED`, `STREAM_VELOCITY`, `STREAM_ARCLENGTH`. Per-segment fields: `STREAM_LINE`, `STREAM_SEED` (0-based index into the seed list), `STREAM_DIRECTION` (+1 forward, −1 backward) and `STREAM_TERMINATION` (the codes above). `.vtu` keeps all of them; a `.vtp` carries the nodal ones only.
 
 ## From an agent or a script
 
-The same core runs headlessly as the `mesh_derive` MCP tool with `kind: "streamlines"`: give exactly one of `seedPoints`, `seedLine`, `seedPlane` or `seedPart`, and `timeStep` to choose a step of a multi-step file. The reply carries the termination counts and the rejected seeds, and a long trace reports per-seed progress as log lines. A clip-plane lattice needs no special tool — read the plane's position and span and pass them as an explicit `seedPlane`. See [MCP Server](./mcp).
+The same core runs headlessly as the `mesh_derive` MCP tool with `kind: "streamlines"`: give exactly one of `seedPoints`, `seedLine`, `seedPlane`, `seedPart` or `seedMesh`, `stress` for stress lines, and `timeStep` to choose a step of a multi-step file. The reply carries the termination counts and the rejected seeds, and a long trace reports per-seed progress as log lines. A clip-plane lattice needs no special tool — read the plane's position and span and pass them as an explicit `seedPlane`. See [MCP Server](./mcp).

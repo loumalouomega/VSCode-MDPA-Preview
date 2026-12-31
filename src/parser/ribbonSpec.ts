@@ -145,7 +145,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
     {
       label: "Analysis",
       items: [
-        it("streamlines", "Streamlines", "Trace streamlines of a vector field", "ic:fieldQuiver", true),
+        it("streamlines", "Streamlines", "Trace streamlines of a vector field or lines along the principal stress", "ic:fieldQuiver", true),
         it("integrals", "Integrals", "Field integrals over the mesh and SubModelParts", "ic:estimateError", true),
         ...more(
           it("flowBalance", "Flow balance", "Boundary flow balance and pressure drop", "ic:fieldContour", true),

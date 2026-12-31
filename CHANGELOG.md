@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Draw lines along the principal stress: tension in red, compression in light blue. **Streamlines** has a new **Stress lines** choice for results with a stress tensor, and `mesh_derive` takes `stress`. The lines bend around holes, close into circles in a pressurised ring, and end with a reason where the stress has no direction.
+
+- Start streamlines spread over the **Whole mesh**, without typing points (`seedMesh` in `mesh_derive`).
+
+- Stop offering plane stress tensors as vector fields in **Streamlines**. They also have three components, so their lines meant nothing.
+
 - Show whole numbers in the colour-range and threshold fields. Long ones were cut off before their exponent, so 3.5e-9 read as 3.52. Hover a field for the exact value.
 
 - Fit the view when a VTK result opens. The camera stayed at its default position, so all but the smallest models opened far off-centre until Reset.

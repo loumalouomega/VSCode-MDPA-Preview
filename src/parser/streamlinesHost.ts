@@ -6,6 +6,7 @@
 import { MdpaModel } from "./types";
 import { isWasmFault, loadMdpaWasm, retireMdpaWasm } from "./mdpaWasm";
 import { streamlineKernel } from "./geomKernels";
+import { stressFieldNames, traceStressLines } from "./stressLines";
 import {
   traceStreamlinesTs,
   traceStreamlinesWithKernel,
@@ -35,10 +36,12 @@ import {
   type StreamlineParams,
   type StreamlineResult,
   type StreamlineTracer,
+  type StressLineFamily,
   type RejectedSeed,
 } from "./streamlines";
 
 export {
+  stressFieldNames,
   traceStreamlinesTs,
   describeStreamlines,
   streamlinePolylines,
@@ -68,6 +71,7 @@ export type {
   StreamlineParams,
   StreamlineResult,
   StreamlineTracer,
+  StressLineFamily,
   RejectedSeed,
 };
 
@@ -91,6 +95,7 @@ export async function traceStreamlines(
   params: StreamlineParams,
   opts: StreamlineOptions = {}
 ): Promise<StreamlineResult> {
+  if (params.stress) return traceStressLines(model, params, opts);
   const Ctor = loadMdpaWasm()?.WasmStreamlineTracer;
   if (!Ctor) return traceStreamlinesTs(model, params, opts);
   try {
