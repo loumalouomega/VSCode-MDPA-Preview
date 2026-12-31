@@ -760,6 +760,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.shapeCut",
+        "title": "%command.kratos.mdpa.shapeCut.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.volume",
         "title": "%command.kratos.mdpa.volume.title%",
         "category": "%category.KratosMdpa%"

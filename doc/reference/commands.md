@@ -184,6 +184,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `dataTable` | Data table of nodes/entities | `state` (enum: on/off) | `dataTable` |
 | `record` | Video / frame-sequence recorder | `state` (enum: on/off) | `record` |
 | `lighting` | Lighting controls | `state` (enum: on/off) | `lighting` |
+| `shapeCut` | Round or box cut panel (cylinder, sphere or box, with a cylinder laid out flat) | `state` (enum: on/off) | `shapeCut` |
 | `volume` | Volume view of a regular lattice | `state` (enum: on/off) | `volume` |
 | `propertiesEditor` | Properties editor | `state` (enum: on/off) | `propertiesEditor` |
 | `bookmarks` | Camera bookmarks | `state` (enum: on/off) | `bookmarks` |

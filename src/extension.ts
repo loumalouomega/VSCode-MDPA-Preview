@@ -385,6 +385,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ["dataTable", t("open the data table")],
         ["lighting", t("adjust lighting")],
         ["volume", t("show a regular lattice as a volume")],
+        ["shapeCut", t("cut the results with a cylinder, sphere or box")],
         ["bookmarks", t("manage camera bookmarks")],
         ["record", t("record the viewport")],
         ["propertiesEditor", t("open the Properties editor")],

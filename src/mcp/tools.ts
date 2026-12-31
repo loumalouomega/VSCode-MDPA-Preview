@@ -1,3 +1,5 @@
+import type { CutMode, CutShape } from "../parser/shapeCut";
+import { roundFaceOfPart } from "../parser/roundFace";
 import { fieldExtremes } from "../parser/fieldScalars";
 import { topologyChecks } from "../parser/topologyChecks";
 import { fieldCalcModel } from "../parser/fieldCalcHost";
@@ -2754,6 +2756,9 @@ export async function meshDerive(args: {
   maxSeeds?: number;
   origin?: number[];
   normal?: number[];
+  /** slice: a cylinder, sphere or box instead of a plane; `part` takes a round SubModelPart's own shape. */
+  cutShape?: { kind?: "cylinder" | "sphere" | "box"; origin?: number[]; axis?: number[]; center?: number[]; radius?: number; halfExtents?: number[]; part?: string; offset?: number };
+  cutSide?: CutMode;
   /** slice: cut only these SubModelParts (paths, subtree included) instead of the whole mesh. */
   parts?: string[];
   variable?: string;
@@ -2847,7 +2852,22 @@ export async function meshDerive(args: {
     return [v[0], v[1], v[2]];
   };
   let spec: DeriveSpec;
-  if (args.kind === "slice") {
+  if (args.kind !== "slice" && (args.cutShape || args.cutSide)) throw new Error("`cutShape` and `cutSide` belong to kind \"slice\".");
+  if (args.kind === "slice" && args.cutShape) {
+    if (args.origin || args.normal || args.chain) throw new Error("Give a `cutShape` or a plane (`origin` and `normal`), not both.");
+    const c = args.cutShape;
+    let shape: CutShape;
+    if (c.part) {
+      const round = roundFaceOfPart(src.model, c.part);
+      const offset = c.offset ?? round.edge / 2;
+      shape = { ...round.shape, radius: round.shape.radius + (round.hole ? offset : -offset) };
+    } else if (c.kind === "cylinder") shape = { kind: "cylinder", origin: triple(c.origin, "cutShape.origin"), axis: triple(c.axis, "cutShape.axis"), radius: c.radius ?? 0 };
+    else if (c.kind === "sphere") shape = { kind: "sphere", center: triple(c.center, "cutShape.center"), radius: c.radius ?? 0 };
+    else if (c.kind === "box") shape = { kind: "box", center: triple(c.center, "cutShape.center"), halfExtents: triple(c.halfExtents, "cutShape.halfExtents") };
+    else throw new Error("`cutShape` needs a `kind` (cylinder, sphere or box) or a round `part`.");
+    spec = { kind: "slice", shape, mode: args.cutSide, ...(args.parts && args.parts.length > 0 ? { parts: args.parts } : {}) };
+  } else if (args.kind === "slice") {
+    if (args.cutSide) throw new Error("`cutSide` needs a `cutShape`.");
     spec = { kind: "slice", origin: triple(args.origin, "origin"), normal: triple(args.normal, "normal"), ...(args.chain ? { chain: true, minLength: args.minLength } : {}), ...(args.parts && args.parts.length > 0 ? { parts: args.parts } : {}) };
   } else if (args.kind === "isosurface") {
     if (!args.variable) throw new Error("An isosurface needs a `variable`.");

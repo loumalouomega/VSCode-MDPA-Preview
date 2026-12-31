@@ -468,6 +468,7 @@ const PANELS: CommandSpec[] = [
   ui("dataTable", "panel", "Data table of nodes/entities", "dataTable"),
   ui("record", "panel", "Video / frame-sequence recorder", "record"),
   ui("lighting", "panel", "Lighting controls", "lighting"),
+  ui("shapeCut", "panel", "Round or box cut panel (cylinder, sphere or box, with a cylinder laid out flat)", "shapeCut"),
   ui("volume", "panel", "Volume view of a regular lattice", "volume"),
   ui("propertiesEditor", "panel", "Properties editor", "propertiesEditor"),
   ui("bookmarks", "panel", "Camera bookmarks", "bookmarks"),

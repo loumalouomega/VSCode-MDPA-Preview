@@ -360,6 +360,7 @@ export const EMBEDDER_PANELS: Readonly<Record<string, EmbedderPanelInfo>> = {
   streamlines: { id: "streamlines", title: "Streamlines", guidePage: "doc/guide/fields.md" },
   flowBalance: { id: "flowBalance", title: "Flow Balance", guidePage: "doc/guide/analysis.md" },
   spheres: { id: "spheres", title: "DEM Spheres", guidePage: "doc/guide/viewer.md" },
+  shapeCut: { id: "shapeCut", title: "Round or Box Cut", guidePage: "doc/guide/shape-cut.md" },
   volume: { id: "volume", title: "Volume Rendering", guidePage: "doc/guide/fields.md" },
   beams: { id: "beams", title: "Beams", guidePage: "doc/guide/viewer.md" },
   exportReport: { id: "exportReport", title: "Export Fidelity Report", guidePage: "doc/guide/export.md" },

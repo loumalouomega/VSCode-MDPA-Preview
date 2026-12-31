@@ -133,6 +133,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
       items: [
         it("field", "Field", "Visualize field data", "ic:field", true),
         it("cut", "Clip", "Toggle the clipping plane", "ic:cut", true),
+        ...more(it("shapeCut", "Round or box cut", "Cut the results with a cylinder, sphere or box", "ic:cut", true)),
       ],
     },
     {

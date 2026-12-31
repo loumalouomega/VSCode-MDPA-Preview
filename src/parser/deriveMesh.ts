@@ -47,9 +47,9 @@ export interface SliceSpec {
   chain?: boolean;
   minLength?: number;
   /** A point on the plane. */
-  origin: Vec3;
+  origin?: Vec3;
   /** The plane normal (need not be unit). */
-  normal: Vec3;
+  normal?: Vec3;
   /**
    * Cut only these SubModelParts (paths; each includes its subtree) instead of the whole mesh -
    * the parts the viewer has on screen. Unknown paths are ignored; none found is an error.
@@ -287,6 +287,7 @@ export async function deriveMesh(
           target = sub;
         }
         const r = cutModelWithShape(target, { shape: spec.shape, mode: spec.mode });
+        if (r.empty) throw new Error(r.summary); // no file for a cut that holds nothing
         return { model: r.model, summary: r.summary, suffix: `slice-${spec.shape.kind}` };
       }
       if (!finite3(spec.origin) || !finite3(spec.normal)) throw new Error("A slice needs a finite origin and normal (3 numbers each).");

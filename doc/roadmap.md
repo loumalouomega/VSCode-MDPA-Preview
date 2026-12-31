@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152) or cutting result fields (134). Probe crack insertion (136) and local hexahedral refinement (144) before committing to either.
+Start with load sliders (152). Probe crack insertion (136) and local hexahedral refinement (144) before committing to either.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -74,7 +74,6 @@ Start with load sliders (152) or cutting result fields (134). Probe crack insert
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 130 | 2 | Shear and moment diagrams along members | M | Partial |
-| 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
 | 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
 | 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
@@ -148,18 +147,6 @@ Section Designer orders connected members, plots signed local samples and shows 
 - Expose member results through the plot tools.
 
 **Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
-
-### 134. Cut results with a cylinder, sphere or box — M
-
-**State:** Ready · **Depends on:** — · **MCP:** new shapes on the existing slice derivation, plus a view setting.
-
-**Why:** The clip was always a plane. `src/parser/shapeCut.ts` and `deriveMesh.ts` (`slice` with `shape` and `mode: "surface" | "inside" | "outside"`) now support cylinder, sphere, and box cuts with exact linear field interpolation, miss-distance reporting, `fitCylinderFromPart`, and `unrollCylinderCut`.
-
-**What remains:**
-
-- Wire the cylinder/sphere/box picker (including picking a round face) and the unrolled angle-vs-length plot into the viewer UI.
-
-**Done when:** a linear field on a cylindrical cut matches its exact values, and the cut area converges to 2πrL. A shape that misses the mesh returns an empty result with the distance to the nearest cell.
 
 Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probes for 136 and 144, because each decides whether a larger piece of work follows.
 

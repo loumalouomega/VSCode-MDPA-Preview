@@ -170,6 +170,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
   dataTable: "Tabla de datos de nodos/entidades",
   record: "Grabador de video/secuencia de fotogramas",
   lighting: "Controles de iluminación",
+  shapeCut: "Panel de corte redondo o de caja (cilindro, esfera o caja, con el cilindro desenrollado)",
   volume: "Vista de volumen de una retícula regular",
   propertiesEditor: "Editor de Properties",
   bookmarks: "Marcadores de cámara",

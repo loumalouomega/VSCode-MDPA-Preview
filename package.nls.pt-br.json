@@ -49,6 +49,7 @@
   "command.kratos.mdpa.dataTable.title": "Tabela de dados…",
   "command.kratos.mdpa.exportReport.title": "Relatório de exportação…",
   "command.kratos.mdpa.lighting.title": "Iluminação…",
+  "command.kratos.mdpa.shapeCut.title": "Corte redondo ou em caixa…",
   "command.kratos.mdpa.volume.title": "Vista de volume (malha regular)…",
   "command.kratos.mdpa.propertiesEditor.title": "Editor de propriedades…",
   "command.kratos.mdpa.cameraBookmarks.title": "Favoritos de câmera…",

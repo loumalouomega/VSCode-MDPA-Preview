@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Cut results with a cylinder, sphere or box: **Advanced ▸ Analysis ▸ Round or box cut…**. Click a hole, shaft or ball and the panel finds its axis and radius from the mesh. The cut takes the contour's colours, a cylinder is also laid out flat as angle against length, and the shape is saved with the view. In `mesh_derive`, kind `slice` takes `cutShape` (numbers, or a round SubModelPart) and `cutSide`.
+
+- Place the points of a round cut exactly on the shape, instead of a chord height off it, and carry element values as well as nodal ones. Exporting a cut that misses the mesh is now refused with the distance, instead of writing an empty file.
+
 - Draw lines along the principal stress: tension in red, compression in light blue. **Streamlines** has a new **Stress lines** choice for results with a stress tensor, and `mesh_derive` takes `stress`. The lines bend around holes, close into circles in a pressurised ring, and end with a reason where the stress has no direction.
 
 - Start streamlines spread over the **Whole mesh**, without typing points (`seedMesh` in `mesh_derive`).

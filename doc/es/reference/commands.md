@@ -186,6 +186,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `dataTable` | Tabla de datos de nodos/entidades | `state` (enum: on/off) | `dataTable` |
 | `record` | Grabador de video/secuencia de fotogramas | `state` (enum: on/off) | `record` |
 | `lighting` | Controles de iluminación | `state` (enum: on/off) | `lighting` |
+| `shapeCut` | Panel de corte redondo o de caja (cilindro, esfera o caja, con el cilindro desenrollado) | `state` (enum: on/off) | `shapeCut` |
 | `volume` | Vista de volumen de una retícula regular | `state` (enum: on/off) | `volume` |
 | `propertiesEditor` | Editor de Properties | `state` (enum: on/off) | `propertiesEditor` |
 | `bookmarks` | Marcadores de cámara | `state` (enum: on/off) | `bookmarks` |

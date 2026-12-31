@@ -2200,6 +2200,7 @@ input.outline-label-input {
   #shell-panel,
   #axes-panel,
   #volume-panel,
+  #shape-cut-panel,
   #integral-panel,
   #streamline-panel,
   #flow-panel,
@@ -2242,7 +2243,7 @@ input.outline-label-input {
    out of the top of the viewport. The panels scroll internally
    (`overflow-y: auto`), so the lost height costs nothing but a scrollbar on a
    short window. */
-:is(#quality-panel, #repair-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
+:is(#quality-panel, #repair-panel, #export-report-panel, #meshsize-panel, #sphere-panel, #beam-panel, #shell-panel, #axes-panel, #volume-panel, #shape-cut-panel, #integral-panel, #streamline-panel, #flow-panel, #recover-panel,
 #section-resultant-panel,
 #combine-panel,
 #mode-panel, #ale-panel, #shape-history-panel, #link-panel, #inspect-panel, #selection-panel) {
@@ -3214,6 +3215,7 @@ Previous / Next buttons, not a button itself. */
 #shell-panel,
 #axes-panel,
 #volume-panel,
+#shape-cut-panel,
 #integral-panel,
 #streamline-panel,
 #flow-panel,
@@ -4181,6 +4183,7 @@ range; the counts outside the window read at each end. */
   font-family: var(--ui-font-mono, monospace);
 }
 #streamline-panel .streamline-error,
+#shape-cut-panel .streamline-error,
 #ale-panel .flow-error,
 #recover-panel .flow-error,
 #section-resultant-panel .flow-error,
@@ -4400,6 +4403,24 @@ range; the counts outside the window read at each end. */
   padding-left: var(--ui-s-5);
   font-size: var(--ui-fs-sm);
   color: var(--ds-description-fg);
+}
+
+#shape-cut-panel .field-range-input {
+  flex: 1;
+  min-width: 0;
+}
+#shape-cut-panel .meshsize-actions .field-select {
+  flex: 1;
+  min-width: 0;
+}
+.shape-cut-plot {
+  display: block;
+  width: 100%;
+  margin: var(--ui-s-1) 0;
+  cursor: crosshair;
+}
+.shape-cut-readout {
+  font-variant-numeric: tabular-nums;
 }
 
 .volume-curve {

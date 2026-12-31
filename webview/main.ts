@@ -55,7 +55,7 @@ import { angleAt, clipFromPlane, planeFromClip, polylineLength } from "../src/pa
 import { lightPlacement } from "../src/parser/render/lightMode";
 import { createScreenLabelPickSession, pickScreenLabels, projectPoints, projectSinglePoint, type ScreenLabelPick, type ScreenLabelPickSession } from "../src/parser/render/labelLayout";
 import { cellLabelText, createCellLabelPointBuilder, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
-import type { ScalarColoring } from "../src/parser/render/types";
+import type { DisplayGeometry, ScalarColoring } from "../src/parser/render/types";
 import { renderStreamlinePanel, StreamlinePanelState } from "./streamlinePanel";
 import {
   appendSeedPoint,
@@ -135,7 +135,7 @@ import {
   renderIntegralPanel,
 } from "./integralPanel";
 import { isoLabelAnchor } from "../src/parser/isoSurface";
-import { computePlaneCut } from "../src/parser/planeCut";
+import { computePlaneCut, type PlaneCutResult } from "../src/parser/planeCut";
 import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";
 import { revolveExpand, type RevolveSpec } from "../src/parser/render/revolveDisplay";
@@ -181,6 +181,10 @@ import {
 import { BeamPanelInfo, BeamPanelState, renderBeamPanel } from "./beamPanel";
 import { ShellPanelInfo, ShellPanelState, renderShellPanel } from "./shellPanel";
 import { AxesPanelInfo, AxesPanelState, renderAxesPanel } from "./axesPanel";
+import { renderShapeCutPanel, shapeOf, type ShapeCutForm, type ShapeCutPanelState, type UnrolledPlot } from "./shapeCutPanel";
+import { cutSurfaceWithShape, describeShapeCut, unrollCut, type CutShape, type ShapeCutSurface } from "../src/parser/shapeCut";
+import { fmtPrecise } from "./panelWidgets";
+import { RoundFaceError, roundFaceAt } from "../src/parser/roundFace";
 import { renderVolumePanel, type VolumePanelState, type VolumeViewMode } from "./volumePanel";
 import type { Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
@@ -199,12 +203,13 @@ import {
   cutCapEdgeGeometry,
   cutCapGeometry,
   cutCapScalars,
+  cutElementEdges,
   fieldColoringFor,
   isoGeometry,
   ScalarStyle,
 } from "./fieldRender";
 import { COLORMAPS, DEFAULT_COLORMAP, colorAt, getColormap, isDivergingColormap } from "./colormaps";
-import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
+import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, interpolateStops, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
 import { STANDARD_VIEWS } from "../src/parser/shortcutCatalog";
 import { resolveFieldDisplay, type FieldDisplayRequest } from "../src/parser/fieldDisplay";
 import { LegendSpec } from "./screenshotLegend";
@@ -516,6 +521,11 @@ interface Layer {
 
 /** Whether a layer's actor should currently be drawn. */
 function layerShouldDraw(layer: Layer, paneIndex: number): boolean {
+  return layerWanted(layer, paneIndex) && !(shapeCutHidesMesh() && !isOverlayLayer(layer.id) && !isCompareLayer(layer.id));
+}
+
+/** The same rule without a round cut standing in for the mesh: what the user has on view. */
+function layerWanted(layer: Layer, paneIndex: number): boolean {
   return (
     (document.body.dataset.lodPreview !== "1" || layer.id === LOD_PREVIEW_LAYER_ID) &&
     layer.visible && layer.built && !layer.suppressed && !layer.userSuppressed && !layer.volumeSuppressed && paneDraws(layer.paneHidden, paneIndex) && compareDraws(layer, paneIndex)
@@ -636,6 +646,10 @@ const volumePanelEl = document.createElement("div");
 volumePanelEl.id = "volume-panel";
 volumePanelEl.style.display = "none";
 vtkSub.appendChild(volumePanelEl);
+const shapeCutPanelEl = document.createElement("div");
+shapeCutPanelEl.id = "shape-cut-panel";
+shapeCutPanelEl.style.display = "none";
+vtkSub.appendChild(shapeCutPanelEl);
 
 const integralPanelEl = document.createElement("div");
 integralPanelEl.id = "integral-panel";
@@ -1189,7 +1203,7 @@ function setPaneLayout(next: PaneLayoutId): void {
   // Rebuild what the seeded state says each pane should be showing.
   eachPane((p) => {
     if (fieldVisible) applyFieldMode(p);
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   // Glyph overlays (spheres, beams, normals, the mesh-size colour surface)
   // are built by a factory rather than from a shared polydata, so a new pane
@@ -2350,6 +2364,7 @@ const FIND_HIGHLIGHT_ID = "find:highlight";
 const FIND_HIGHLIGHT_COLOR: RGB = [1.0, 0.95, 0.0];
 const CUT_CAP_ID = "cut:cap";
 const CUT_CAP_EDGE_ID = "cut:cap-edges";
+const SHAPE_CUT_IDS = ["shape-cut", "shape-cut-edges"];
 const CUT_CAP_LAYER_IDS = [CUT_CAP_ID, CUT_CAP_EDGE_ID];
 const CUT_CAP_COLOR: RGB = [0.72, 0.72, 0.72];
 const CUT_CAP_EDGE_COLOR: RGB = [0.15, 0.15, 0.15];
@@ -3500,6 +3515,7 @@ function buildScene(resetCam = true): void {
     applyClipToPane(p);
     buildCutCap(p);
   });
+  if (shapeCut.active) refreshShapeCut();
   render();
   // Refresh the quality panel against the new model if it is open.
   if (qualityVisible) showQualityPanel();
@@ -4528,7 +4544,7 @@ function visibleCutParts(pane: Pane): string[] {
   if (i < 0 || isComparePane(pane)) return [];
   const paths: string[] = [];
   for (const [id, layer] of layers) {
-    if (id.startsWith("smp:") && layerShouldDraw(layer, i)) paths.push(id.slice("smp:".length));
+    if (id.startsWith("smp:") && layerWanted(layer, i)) paths.push(id.slice("smp:".length));
   }
   return paths;
 }
@@ -4550,7 +4566,13 @@ function cutScope(pane: Pane): MdpaModel | undefined {
 
 /** Re-cuts every pane whose Clip is on - a part was shown or hidden. */
 function refreshCutCaps(): void {
-  for (const pane of panes) if (pane.clip.active) scheduleCutCapRebuild(pane);
+  for (const pane of panes) if (pane.clip.active || shapeCut.active) scheduleCutCapRebuild(pane);
+}
+
+/** Redraws whatever cuts a pane shows: the clip plane's section and the round or box cut. */
+function rebuildCuts(pane: Pane): void {
+  if (pane.clip.active) buildCutCap(pane);
+  buildShapeCut(pane);
 }
 
 function buildCutCap(pane: Pane): void {
@@ -4564,8 +4586,11 @@ function buildCutCap(pane: Pane): void {
   const cut = computePlaneCut(scope, pane.clipPlane.getOrigin(), pane.clipPlane.getNormal());
   if (cut.polyCount === 0) return;
 
-  // Filled section. Colored by the active contour field when one is shown so
-  // Clip and Field combine; otherwise neutral gray.
+  drawCut(pane, cut, [CUT_CAP_ID, CUT_CAP_EDGE_ID], cutCapEdgeGeometry(cut));
+}
+
+/** A cut surface and its element edges, coloured by the pane's contour field when one is shown, else gray. */
+function drawCut(pane: Pane, cut: PlaneCutResult, [capId, edgeId]: string[], edgeGeometry: DisplayGeometry): void {
   const info = selectedFieldInfo(pane);
   const scalars =
     fieldVisible && pane.field.modes.has("contour") && info
@@ -4583,15 +4608,15 @@ function buildCutCap(pane: Pane): void {
     cap.setStyle({ color: CUT_CAP_COLOR });
   }
   cap.setStyle({ edgeVisible: false, ambient: 0.3, diffuse: 0.7 });
-  registerPaneOverlay(pane, CUT_CAP_ID, cap);
+  registerPaneOverlay(pane, capId, cap);
 
   // Element intersection edges, drawn just above the filled section.
   const edges = backend.createProp();
   edges.setCoincidentOffset({ line: [-4, -4] });
-  edges.setGeometry(backend.createGeometry(cutCapEdgeGeometry(cut)));
+  edges.setGeometry(backend.createGeometry(edgeGeometry));
   edges.setColoring({ kind: "none" });
   edges.setStyle({ color: CUT_CAP_EDGE_COLOR, lineWidth: 1, ambient: 1, diffuse: 0 });
-  registerPaneOverlay(pane, CUT_CAP_EDGE_ID, edges);
+  registerPaneOverlay(pane, edgeId, edges);
 }
 
 function setCut(on: boolean): void {
@@ -4654,7 +4679,7 @@ function scheduleCutCapRebuild(pane: Pane): void {
   if (cutFrame !== undefined) return;
   cutFrame = requestAnimationFrame(() => {
     cutFrame = undefined;
-    buildCutCap(pane);
+    rebuildCuts(pane);
     render();
   });
 }
@@ -5568,6 +5593,7 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();
   else if (action === "volume") toggleVolumePanel();
+  else if (action === "shapeCut") toggleShapeCutPanel();
   else if (action === "normals") toggleNormals();
   else if (action === "integrals") toggleIntegralPanel();
   else if (action === "streamlines") toggleStreamlinePanel();
@@ -5926,6 +5952,7 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "shells", dismiss: () => dismissShellPanel() },
   { action: "axes", dismiss: () => dismissAxesPanel() },
   { action: "volume", dismiss: () => dismissVolumePanel() },
+  { action: "shapeCut", dismiss: () => dismissShapeCutPanel() },
   { action: "integrals", dismiss: () => dismissIntegralPanel() },
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
@@ -6279,7 +6306,7 @@ function hideMeshSizePanel(): void {
   removeLayer(MESHSIZE_BIG_ID);
   syncPaneDimming();
   eachPane((p) => {
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   render();
 }
@@ -6368,7 +6395,7 @@ function applyMeshSizeColor(): void {
   }
   syncPaneDimming();
   eachPane((p) => {
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   render();
 }
@@ -8333,6 +8360,223 @@ function renderSphereUI(): void {
   });
 }
 
+// --- Round or box cut (roadmap item 134) ---------------------------------------
+// A cylinder, sphere or box through the volume elements, drawn in every pane and
+// coloured by that pane's contour field like the clip plane's section. Display
+// only: the export writes a new file. The mesh around the cut is not drawn while
+// `hideMesh` is on, except during a pick, which needs something to click.
+const shapeCut: Omit<ShapeCutPanelState, "plot" | "coloured"> & { active: boolean } = {
+  active: false,
+  form: { kind: "cylinder", center: [0, 0, 0], axis: [0, 0, 1], radius: 0, half: [0, 0, 0] },
+  hideMesh: true,
+  picking: false,
+  exportAs: "surface",
+  reach: 1,
+  summary: "",
+  isError: false,
+};
+let shapeCutVisible = false;
+let shapeCutCache: { source: MdpaModel; key: string; cut: ShapeCutSurface } | undefined;
+
+function shapeCutHidesMesh(): boolean {
+  return shapeCut.active && shapeCut.hideMesh && !shapeCut.picking && !shapeCut.isError;
+}
+
+function shapeCutOf(pane: Pane): ShapeCutSurface | undefined {
+  const scope = cutScope(pane);
+  if (!scope) return undefined;
+  const shape = shapeOf(shapeCut.form);
+  const key = JSON.stringify(shape);
+  if (shapeCutCache?.source !== scope || shapeCutCache.key !== key) {
+    shapeCutCache = { source: scope, key, cut: cutSurfaceWithShape(scope, shape) };
+  }
+  return shapeCutCache.cut;
+}
+
+function buildShapeCut(pane: Pane): void {
+  for (const id of SHAPE_CUT_IDS) removePaneOverlay(pane, id);
+  if (!shapeCut.active || shapeCut.isError) return;
+  const cut = shapeCutOf(pane);
+  if (cut && cut.polyCount > 0) drawCut(pane, cut, SHAPE_CUT_IDS, cutElementEdges(cut));
+}
+
+/** Re-cuts after the shape, the mesh or the parts on view changed. */
+function refreshShapeCut(): void {
+  shapeCut.isError = false;
+  if (shapeCut.active) {
+    try {
+      const cut = shapeCutOf(focusedPane());
+      shapeCut.isError = !cut || cut.polyCount === 0;
+      shapeCut.summary = cut ? describeShapeCut(shapeOf(shapeCut.form), cut) : "";
+    } catch (e) {
+      shapeCut.isError = true;
+      shapeCut.summary = e instanceof Error ? e.message : String(e);
+    }
+  }
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+  // The contour surface is a pane overlay, so it follows the mesh through a rebuild.
+  eachPane((p) => { if (fieldVisible) applyFieldMode(p); else buildShapeCut(p); });
+  if (!fieldVisible) renderShapeCutUI();
+  render();
+}
+
+/** The focused pane's contour on a cylinder cut, laid out flat. */
+function shapeCutPlot(): UnrolledPlot | undefined {
+  const shape = shapeOf(shapeCut.form);
+  const pane = focusedPane();
+  const info = selectedFieldInfo(pane);
+  if (shape.kind !== "cylinder" || shapeCut.isError || !info || !fieldVisible || !pane.field.modes.has("contour")) return undefined;
+  const cut = shapeCutOf(pane);
+  const scalars = cut && cutCapScalars(cut, info, currentComponent(pane), paneDisplayScale(pane, info));
+  if (!cut || !scalars) return undefined;
+  const values = new Float32Array(cut.polyCount * 3);
+  for (let i = 0; i < values.length; i++) {
+    const p = (i / 3) | 0;
+    values[i] = scalars.point ? scalars.point.values[cut.polys[p * 4 + 1 + (i % 3)]] : scalars.cell!.values[p];
+  }
+  const style = currentScalarStyle(pane, info);
+  const stops = transformStops(getColormap(style.colormap).stops, { log: style.log, bands: style.bands, min: style.min, max: style.max });
+  const span = style.max - style.min;
+  return {
+    ...unrollCut(cut, shape),
+    values,
+    color: (v) => {
+      const [r, g, b] = interpolateStops(stops, span > 0 ? Math.min(1, Math.max(0, (v - style.min) / span)) : 0.5);
+      return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+    },
+    label: paneDisplayUnit(pane, info) ? `${info.field.variable} (${paneDisplayUnit(pane, info)})` : info.field.variable,
+  };
+}
+
+function toggleShapeCutPanel(): void {
+  if (shapeCutVisible) hideShapeCutPanel();
+  else showShapeCutPanel();
+}
+
+function showShapeCutPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("shapeCut");
+  shapeCutPanelEl.style.display = "";
+  shapeCutVisible = true;
+  document.querySelector('[data-action="shapeCut"]')?.classList.add("active");
+  const { min, max } = model.bounds;
+  const size = max.map((v, k) => v - min[k]);
+  shapeCut.reach = Math.hypot(...size) / 2 || 1;
+  if (!shapeCut.active) {
+    if (shapeCut.form.radius === 0) {
+      // Through the middle, along the longest side: a shaft or a pipe is cut lengthwise at once.
+      const long = size.indexOf(Math.max(...size));
+      const across = size.filter((v, k) => k !== long && v > 0);
+      shapeCut.form = {
+        kind: "cylinder",
+        center: min.map((v, k) => (v + max[k]) / 2) as Vec3,
+        axis: [0, 1, 2].map((k) => (k === long ? 1 : 0)) as Vec3,
+        radius: (across.length ? Math.min(...across) : size[long]) / 4,
+        half: size.map((v) => v / 4 || shapeCut.reach / 4) as Vec3,
+      };
+    }
+    shapeCut.active = true;
+  }
+  refreshShapeCut();
+}
+
+/** Panel off screen, the cut left as it is - see LEFT_DOCK. */
+function dismissShapeCutPanel(): void {
+  shapeCutPanelEl.style.display = "none";
+  shapeCutVisible = false;
+  document.querySelector('[data-action="shapeCut"]')?.classList.remove("active");
+  if (shapeCut.picking) setShapeCutPicking(false);
+}
+
+/** The explicit close: the cut goes and the mesh comes back. */
+function hideShapeCutPanel(): void {
+  dismissShapeCutPanel();
+  shapeCut.active = false;
+  shapeCut.pickNote = undefined;
+  refreshShapeCut();
+  scheduleViewSave();
+}
+
+function setShapeCutPicking(on: boolean): void {
+  shapeCut.picking = on;
+  if (on) shapeCut.pickNote = undefined;
+  refreshShapeCut();
+}
+
+function pickRoundFace(at: [number, number, number]): void {
+  if (!model) return;
+  try {
+    const found = roundFaceAt(model, at);
+    const { shape, hole, edge } = found;
+    // On the face itself there is nothing to cut, so step half an element into the material.
+    const step = Math.min(edge, shape.radius) / 2;
+    shapeCut.form = {
+      ...shapeCut.form,
+      kind: shape.kind,
+      // Coordinates stored in single precision leave a hole on the axis a hair off 0.
+      center: (shape.kind === "sphere" ? shape.center : shape.origin).map((v) => (Math.abs(v) < 1e-6 * shape.radius ? 0 : v)) as Vec3,
+      ...(shape.kind === "cylinder" ? { axis: shape.axis } : {}),
+      radius: shape.radius + (hole ? step : -step),
+    };
+    const sizes = { radius: fmtPrecise(shape.radius), step: fmtPrecise(step) };
+    shapeCut.pickNote = hole
+      ? t("Hole of radius {radius}. The cut is {step} into the material.", sizes)
+      : t("Round face of radius {radius}. The cut is {step} into the material.", sizes);
+    shapeCut.picking = false;
+  } catch (e) {
+    shapeCut.pickNote = e instanceof RoundFaceError
+      ? e.reason === "flat"
+        ? t("This face is flat, or curves too little to tell its radius.")
+        : t("This face is neither a cylinder nor a sphere. Near a fillet's edge, pick closer to its middle.")
+      : e instanceof Error ? e.message : String(e);
+  }
+  refreshShapeCut();
+  scheduleViewSave();
+}
+
+function restoreShapeCut(shape: CutShape, hideMesh: boolean): void {
+  const form: ShapeCutForm = { ...shapeCut.form, kind: shape.kind, center: shape.kind === "cylinder" ? shape.origin : shape.center };
+  if (shape.kind === "cylinder") form.axis = shape.axis;
+  if (shape.kind === "box") form.half = shape.halfExtents;
+  else form.radius = shape.radius;
+  Object.assign(shapeCut, { form, hideMesh, active: true });
+  refreshShapeCut();
+}
+
+let shapeCutFrame: number | undefined;
+function renderShapeCutUI(): void {
+  if (!shapeCutVisible) return;
+  renderShapeCutPanel(shapeCutPanelEl, { ...shapeCut, plot: shapeCutPlot(), coloured: fieldVisible && focusedPane().field.modes.has("contour") }, {
+    onClose: () => hideShapeCutPanel(),
+    onForm: (form, final) => {
+      if (form.kind !== "box" && !(form.radius > 0)) form = { ...form, radius: shapeCut.form.radius || shapeCut.reach / 4 };
+      shapeCut.form = form;
+      if (final) {
+        shapeCut.pickNote = undefined;
+        refreshShapeCut();
+        scheduleViewSave();
+        return;
+      }
+      // A slider drag re-cuts the scene per frame and leaves the panel, which holds the slider, alone.
+      shapeCutFrame ??= requestAnimationFrame(() => {
+        shapeCutFrame = undefined;
+        eachPane((p) => buildShapeCut(p));
+        render();
+      });
+    },
+    onHideMesh: (on) => { shapeCut.hideMesh = on; refreshShapeCut(); scheduleViewSave(); },
+    onTogglePick: () => setShapeCutPicking(!shapeCut.picking),
+    onExportAs: (what) => { shapeCut.exportAs = what; },
+    onExport: () => {
+      const parts = visibleCutParts(focusedPane());
+      vscode.postMessage({
+        type: "menuExportDerived",
+        derive: { kind: "slice", shape: shapeOf(shapeCut.form), mode: shapeCut.exportAs, ...(parts.length > 0 ? { parts } : {}) },
+      });
+    },
+  });
+}
+
 // --- Volume view (roadmap item 22 D) -------------------------------------------
 // A model that is a dense regular lattice (.vti, sampled grids) can be drawn as
 // image data: a volume with an editable opacity curve, three slices or iso
@@ -9304,9 +9548,10 @@ function hideFieldPanel(): void {
     clearPaneFieldOverlays(p);
     p.scalarBar.setVisible(false);
     // Cap reverts to its neutral color once the field is gone.
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   syncPaneDimming();
+  renderShapeCutUI();
   document.querySelector('#toolbar button[data-action="field"]')?.classList.remove("active");
   render();
 }
@@ -10445,12 +10690,12 @@ function applyFieldMode(pane: Pane): void {
   const wantGaussGlyphs = !!rawInfo?.integrationField && fs.gaussDisplayMode === "glyphs";
   const wantContour = !!info && fs.modes.has("contour") && !wantGaussGlyphs;
   const wantThreshold = !!info && fs.modes.has("threshold");
-  if ((wantContour || deformed) && !wantThreshold) buildSurfaceLayer(pane, info, prep, wantContour);
+  if ((wantContour || deformed) && !wantThreshold && !shapeCutHidesMesh()) buildSurfaceLayer(pane, info, prep, wantContour);
   if (wantGaussGlyphs && rawInfo && info) buildGaussGlyphLayer(pane, rawInfo, info);
   if (rawInfo?.isTensor && fs.modes.has("quiver")) buildPrincipalGlyphLayer(pane, rawInfo);
   else if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
-  if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
+  if (info && wantThreshold && !shapeCutHidesMesh()) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
   // The undeformed outline needs the warp to exist (a deformed pane with no
   // deform field draws nothing deformed, so there is no reference to keep)
@@ -10463,7 +10708,8 @@ function applyFieldMode(pane: Pane): void {
   // field, so a Contour/component/colormap change on it must rebuild them.
   if (sphereState.enabled && pane === focusedPane()) applySphereLayer();
   // Re-color the cut cap to match the (possibly changed) field/colormap.
-  if (pane.clip.active) buildCutCap(pane);
+  rebuildCuts(pane);
+  if (pane === focusedPane()) renderShapeCutUI(); // its plot and hint follow the contour
   // A new warp scale changes the reported deformed coordinates and distances.
   if (inspectVisible) renderInspectUI();
   render();
@@ -12867,6 +13113,7 @@ function captureViewState(): ViewState {
   v.selections = selectionSets;
   if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
   if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
+  if (shapeCut.active) v.shapeCut = { shape: shapeOf(shapeCut.form), hideMesh: shapeCut.hideMesh };
   if (volumeState.mode !== "off") {
     v.volume = {
       scalar: volumeState.scalar || undefined,
@@ -13039,6 +13286,7 @@ function applyPendingView(): void {
       };
       if (combineVisible) renderCombine();
     }
+    if (view.shapeCut) restoreShapeCut(view.shapeCut.shape, view.shapeCut.hideMesh);
     if (view.volume?.mode && view.volume.mode !== "off") {
       if (view.volume.scalar) volumeState.scalar = view.volume.scalar;
       if (view.volume.colormap) volumeState.colormap = view.volume.colormap;
@@ -13305,6 +13553,8 @@ interface PickResolution {
   nodeId?: number;
   /** Set when the pick landed on a mirror copy: the id of the entity/node it reflects. */
   mirrorOf?: { entityId?: number; nodeId?: number };
+  /** The clicked point on the drawn surface. */
+  position: [number, number, number];
 }
 
 /**
@@ -13409,7 +13659,7 @@ function pickAt(displayX: number, displayY: number): PickResolution | undefined 
     const sn = result.nodeId !== undefined ? mi.sourceNodeId(result.nodeId) : undefined;
     if (se !== result.entityId || sn !== result.nodeId) mirrorOf = { entityId: se, nodeId: sn };
   }
-  return { kind: layer.pickKind, layerId: layer.id, entityId: result.entityId, nodeId: result.nodeId, mirrorOf };
+  return { kind: layer.pickKind, layerId: layer.id, entityId: result.entityId, nodeId: result.nodeId, mirrorOf, position: pickPos };
 }
 
 function handleInspectPick(displayX: number, displayY: number): void {
@@ -13420,12 +13670,16 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (!pick) {
     // A link line over empty space still picks its constraint — but never
     // while a measure/probe/seed click is in flight.
-    if (!measuring && !probing && !streamlineState.picking && tryPickConstraintLink(displayX, displayY)) return;
+    if (!measuring && !probing && !streamlineState.picking && !shapeCut.picking && tryPickConstraintLink(displayX, displayY)) return;
     if (!measuring) clearInspectSelection();
     return;
   }
   const result = { entityId: pick.entityId, nodeId: pick.nodeId };
 
+  if (shapeCut.picking) {
+    pickRoundFace(pick.position);
+    return;
+  }
   if (streamlineState.picking) {
     // Seed picking: the clicked corner node becomes a seed point (its own
     // coordinates, so a seed on the boundary is exactly on it).
@@ -13563,15 +13817,16 @@ renderRoot.addEventListener("pointerup", () => {
   lastFocusedPane = now;
   syncClipUI();
   if (fieldVisible) renderFieldPanelUI();
+  renderShapeCutUI();
   render(); // the readout/plane refresh above can move nothing else
 });
 
 renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
-  if (!inspectMode && !streamlineState.picking) return;
+  if (!inspectMode && !streamlineState.picking && !shapeCut.picking) return;
   inspectDownPos = { x: ev.clientX, y: ev.clientY };
 });
 renderRoot.addEventListener("pointerup", (ev: PointerEvent) => {
-  if ((!inspectMode && !streamlineState.picking) || !inspectDownPos || ev.button !== 0) {
+  if ((!inspectMode && !streamlineState.picking && !shapeCut.picking) || !inspectDownPos || ev.button !== 0) {
     inspectDownPos = null;
     return;
   }
