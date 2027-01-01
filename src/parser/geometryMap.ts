@@ -174,6 +174,14 @@ function decodeByDimNodes(rawName: string): DecodedName {
     }
   }
 
+  // Three nodes in a row, not a triangle: `LineCondition3D3N`, `Line2D3`. The
+  // table below cannot tell. Checked against every three-node entity of Kratos
+  // 10.4: these words name all its edges and none of its faces.
+  if (result.nodeCount === 3 && /Line(?!ar)|Beam|Truss/.test(name)) {
+    result.vtkCellType = VtkCellType.QUADRATIC_EDGE;
+    return result;
+  }
+
   // Primary path: (dimension, nodeCount).
   if (result.dimension !== undefined && result.nodeCount !== undefined) {
     const hit = BY_DIM_NODES[`${result.dimension}:${result.nodeCount}`];
