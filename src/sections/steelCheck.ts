@@ -12,6 +12,7 @@ import {
   bucklingCurves, checkProfile, profileOfDesign, reduction, sectionClass, steelConstants, thicknessOf, yieldOf,
   type Making, type SectionClass, type SteelConstants, type SteelGrade, type SteelProfile,
 } from "./steelSection";
+import { compareSymbols, fillThroat, roundThroat, weldForce, weldGroup, weldInputs, weldStrength, type MemberWeld, type SymbolVerdict, type WeldPlace, type WeldSymbol } from "./steelWeld";
 
 export type Run = ReturnType<typeof readRun>;
 export interface LoadCase { id: string; run: Run; frame: number }
@@ -34,6 +35,8 @@ export interface SteelCheckOptions {
   lengthFactor?: { strong?: number; weak?: number };
   /** Buckling lengths [m] of single members, by member id. */
   lengths?: Record<string, { strong?: number; weak?: number }>;
+  /** Size the fillet welds at the member ends too. */
+  welds?: { gammaM2?: number; /** Ultimate strength [MPa] instead of Table 3.1. */ ultimate?: number; symbols?: WeldSymbol[] };
 }
 
 export type Quantity = [symbol: string, value: number, unit: string];
@@ -65,6 +68,10 @@ export interface SteelMember {
   yield?: number;
   sectionClass?: SectionClass;
   bucklingLength?: { strong: number; weak: number };
+  /** Fillet welds at the start and the end, when asked for. */
+  welds?: MemberWeld[];
+  /** Why the welds have no size. */
+  weldReason?: string;
   notChecked: string[];
   notes: string[];
 }
@@ -76,6 +83,8 @@ export interface SteelReport {
   governing?: string;
   over: number;
   refused: number;
+  /** Weld symbols of the CAD model beside the sizes that the forces need. */
+  symbols?: SymbolVerdict[];
   settings: Required<Pick<SteelCheckOptions, "gammaM0" | "gammaM1" | "open" | "hollow" | "sway">>;
   notes: string[];
 }
@@ -84,7 +93,6 @@ export const STEEL_DISCLAIMER =
   "This is a check aid to EN 1993-1-1:2005 with the values shown. It does not replace the check of a structural engineer, a national annex or the design of joints.";
 const LTB = "Lateral-torsional buckling (6.3.2). Members in bending are taken as held sideways.";
 
-/** The steps of a run as load cases. */
 /**
  * The load cases of a run: its named cases, else its steps. A run that stands
  * for one load case by name counts with its last step.
@@ -380,6 +388,33 @@ export function describeProfile(p: SteelProfile): string {
   }
 }
 
+/** Ends where a member runs on through the joint. Of several, the upright one does, as columns do; else the largest. */
+function throughEnds(chains: Chain[], area: (c: Chain) => number): Set<string> {
+  interface End { chain: Chain; end: 0 | 1; dir: Vec; roll: Vec }
+  const at = new Map<number, End[]>();
+  for (const chain of chains) for (const end of [0, 1] as const) {
+    const { node, other, member } = endOf(chain, end);
+    const dir = delta(other.x, node.x), n = Math.hypot(...dir);
+    at.set(node.id, [...(at.get(node.id) ?? []), { chain, end, dir: dir.map((v) => v / n), roll: transverseAxes(member).y }]);
+  }
+  const dot = (a: Vec, b: Vec): number => a.reduce((s, v, i) => s + v * b[i], 0), out = new Set<string>();
+  const nodes = chains.flatMap((c) => c.elements.flatMap((e) => e.member.nodes)), up = nodes.some((n) => Math.abs(n.x[2] - nodes[0].x[2]) > 1e-9) ? 2 : 1;
+  for (const ends of at.values()) {
+    const pairs: { a: End; b: End; rank: number }[] = [];
+    ends.forEach((a, i) => ends.slice(i + 1).forEach((b) => {
+      if (a.chain.elements[0].member.property === b.chain.elements[0].member.property && dot(a.dir, b.dir) < -STRAIGHT && Math.abs(dot(a.roll, b.roll)) > STRAIGHT) pairs.push({ a, b, rank: area(a.chain) + (Math.abs(a.dir[up]) > 0.7 ? 1e9 : 0) });
+    }));
+    pairs.sort((a, b) => b.rank - a.rank);
+    // Two equal members that cross: one of them is cut, and it is not known which.
+    if (pairs.length && !(pairs[1]?.rank > pairs[0].rank * 0.999)) for (const e of [pairs[0].a, pairs[0].b]) out.add(`${chains.indexOf(e.chain)} ${e.end}`);
+  }
+  return out;
+}
+const endOf = (chain: Chain, end: 0 | 1): { node: Member["nodes"][number]; other: Member["nodes"][number]; member: Member } => {
+  const { member, turned } = chain.elements[end ? chain.elements.length - 1 : 0], far = (end === 1) !== turned;
+  return { node: member.nodes[far ? 1 : 0], other: member.nodes[far ? 0 : 1], member };
+};
+
 /** Checks every member of a run under each combination; without combinations, under each load case on its own. */
 export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], options: SteelCheckOptions = {}): SteelReport {
   if (!cases.length) throw Error("No load case to check.");
@@ -415,8 +450,14 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
   const perSection = new Map<number, number>();
   for (const c of chains) perSection.set(c.elements[0].member.property, (perSection.get(c.elements[0].member.property) ?? 0) + 1);
   const report: SteelReport = { members: [], combinations: used, over: 0, refused: 0, settings, notes: [STEEL_DISCLAIMER] };
+  const welds = options.welds, gammaM2 = welds?.gammaM2 ?? 1.25, places: WeldPlace[] = [];
+  if (!(gammaM2 >= 0.9 && gammaM2 <= 2)) throw Error("gammaM2 must lie between 0.9 and 2.");
+  if (welds?.ultimate !== undefined && !(welds.ultimate >= 200 && welds.ultimate <= 1200)) throw Error("The ultimate strength must lie between 200 and 1200 MPa.");
+  // A beam is cut at the face of its neighbours, so its weld lies that far from the node.
+  const reachAt = (node: number): number => 1.5 * Math.max(0, ...chains.flatMap((c) => ([0, 1] as const).some((e) => endOf(c, e).node.id === node) ? [c] : []).map((c) => { const { profile } = steelOf(head.header.sections[c.elements[0].member.property - 1]); return profile ? Math.max(profile.h, profile.b) / 1000 : 0; }));
+  const through = welds ? throughEnds(chains, (c) => { const { profile } = steelOf(head.header.sections[c.elements[0].member.property - 1]); return profile ? steelConstants(profile).A : 0; }) : undefined;
   let sparse = false, single = 0, sharp = false;
-  for (const chain of chains) {
+  for (const [index, chain] of chains.entries()) {
     const property = chain.elements[0].member.property, section = head.header.sections[property - 1];
     const elements = chain.elements.map((e) => e.member.element), id = String(Math.min(...elements));
     const short = section.name.split(".").pop() || section.name;
@@ -452,6 +493,7 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
       if (!(r.utilisation <= (best.get(r.name)?.r.utilisation ?? -1))) best.set(r.name, { r, combination, point });
     };
     let worstClass: SectionClass = 1, four = "", bent = false, twisted = 0;
+    const group = welds && grade ? weldGroup(profile) : undefined, atEnd: ({ q: number; f: Forces; combination: string } | undefined)[] = [undefined, undefined];
     for (const combination of used) {
       const parts = Object.entries(combination.factors).filter(([, v]) => v !== 0).map(([name, factor]) => ({ factor, points: perCase.get(name)!.points }));
       if (!parts.length) continue;
@@ -461,6 +503,10 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
       const bigM = Math.max(...points.map((p) => Math.max(Math.abs(p.f[3]), Math.abs(p.f[4]), Math.abs(p.f[5]))), big * chain.length * 1e-6);
       let cls: SectionClass = 1;
       const clean = points.map((p) => ({ ...p, f: p.f.map((v, i) => (Math.abs(v) < 1e-7 * (i < 3 ? big : bigM) ? 0 : i < 3 ? v : v * 1000)) as Forces }));
+      if (group) for (const end of [0, 1] as const) {
+        const f = clean[end ? clean.length - 1 : 0].f, q = weldForce(group, f);
+        if (q > (atEnd[end]?.q ?? 0)) atEnd[end] = { q, f, combination: combination.id };
+      }
       for (const p of clean) {
         const here = sectionClass(profile, steel.k, steel.fy, -p.f[0], { strong: Math.abs(p.f[4]), weak: Math.abs(p.f[5]) });
         if (here > cls) cls = here;
@@ -488,6 +534,22 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
       name: r.name, clause: r.clause, utilisation: r.utilisation, formula: r.formula, inputs: r.inputs(), combination, ...(point ? { at: point.s, element: point.element } : {}),
     })).sort((a, b) => b.utilisation - a.utilisation);
     member.governing = member.checks[0];
+    if (welds && !group) member.weldReason = "The strength of the welds needs a steel grade, not a yield strength alone.";
+    else if (group) {
+      const strength = weldStrength(grade as SteelGrade, thicknessOf(profile), gammaM2, welds!.ultimate);
+      member.welds = ([0, 1] as const).map((end): MemberWeld => {
+        const { node, other } = endOf(chain, end), worst = atEnd[end], weld: MemberWeld = { node: node.id, at: [...node.x] };
+        if (through!.has(`${index} ${end}`)) weld.none = "The member runs through this joint.";
+        else if (!worst) weld.none = "No force acts at this end.";
+        else {
+          const needed = worst.q / strength.fvwd, throat = roundThroat(needed);
+          Object.assign(weld, { needed, throat, ...(throat > fillThroat(profile) ? { butt: true } : {}), combination: worst.combination, inputs: weldInputs(group, worst.f, strength, worst.q) });
+        }
+        const axes = transverseAxes(endOf(chain, end).member), d = delta(other.x, node.x), n = Math.hypot(...d);
+        places.push({ member: id, name: member.name, weld, profile, inward: d.map((v) => v / n), y: axes.y, z: axes.z, reach: Math.min(chain.length / 2, reachAt(node.id)) });
+        return weld;
+      });
+    }
     member.utilisation = member.governing?.utilisation ?? 0;
     if (member.utilisation > 1) { member.status = "over"; report.over++; }
     const round = profile.shape === "pipe" || profile.shape === "circle";
@@ -497,6 +559,10 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
     if ((profile.shape === "i" || profile.shape === "u") && (profile.h - 2 * profile.f) / profile.t > 72 * e) member.notChecked.push("Shear buckling of the web (EN 1993-1-5).");
     if (profile.shape !== "box" && !round && twisted > 0.05) member.notChecked.push("Stress from warping under torsion.");
     if (profile.shape === "box") sharp = true;
+  }
+  if (welds) {
+    report.notes.push(`Welds: fillets all round the end, simplified method of EN 1993-1-8 4.5.3.3 with γ_M2 = ${gammaM2}, throats from 3 mm. They carry the member forces only. The plates and walls they join are not checked.`);
+    if (welds.symbols) report.symbols = compareSymbols(welds.symbols, places);
   }
   const checked = report.members.filter((m) => m.utilisation !== undefined).sort((a, b) => b.utilisation! - a.utilisation!);
   if (checked.length) { report.utilisation = checked[0].utilisation; report.governing = checked[0].id; }
@@ -510,9 +576,9 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
 /** One row per member, for a spreadsheet. */
 export function steelCheckCsv(report: SteelReport): string {
   const quote = (v: unknown): string => { const s = v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ["member", "elements", "section", "grade", "fy_MPa", "length_m", "Lcr_strong_m", "Lcr_weak_m", "class", "status", "utilisation", "check", "clause", "combination", "at_m", "element", "not_checked", "reason"];
+  const head = ["member", "elements", "section", "grade", "fy_MPa", "length_m", "Lcr_strong_m", "Lcr_weak_m", "class", "status", "utilisation", "check", "clause", "combination", "at_m", "element", "weld_start_mm", "weld_end_mm", "not_checked", "reason"];
   return [head, ...report.members.map((m) => [
     m.name, m.elements.join(" "), m.section, m.grade, m.yield, m.length, m.bucklingLength?.strong, m.bucklingLength?.weak, m.sectionClass, m.status,
-    m.utilisation, m.governing?.name, m.governing?.clause, m.governing?.combination, m.governing?.at, m.governing?.element, m.notChecked.join(" "), m.reason,
+    m.utilisation, m.governing?.name, m.governing?.clause, m.governing?.combination, m.governing?.at, m.governing?.element, m.welds?.[0].throat, m.welds?.[1].throat, m.notChecked.join(" "), m.reason,
   ])].map((row) => row.map(quote).join(",")).join("\n") + "\n";
 }

@@ -8,6 +8,7 @@ import { casesOf, checkSteel, memberChecks, momentFactor, parseCombinations, sec
 import { analyse } from "../sections/analysis";
 import { profile as drawn } from "../sections/profile";
 import { readRun, transverseAxes, type Member, type RunSection } from "../sections/results";
+import { readWeldSymbols, roundThroat, weldForce, weldGroup, weldStrength } from "../sections/steelWeld";
 import { steelMemberCheck } from "../mcp/tools";
 
 const near = (v: number, ref: number, tol = 0.01): void => assert.ok(Math.abs(v - ref) <= tol * Math.abs(ref), `${v} is not within ${tol * 100}% of ${ref}`);
@@ -280,4 +281,132 @@ test("MCP: runs become load cases, one member can be opened and the table is wri
   await assert.rejects(steelMemberCheck({ runs: Q, outputPath: path.join(dir, "members.xlsx") }), /\.csv/);
   await assert.rejects(steelMemberCheck({ runs: file("broken.jsonl", "{}") }), /broken\.jsonl/);
   fs.rmSync(dir, { recursive: true });
+});
+
+/** A 4 m HEA 260 column in two elements and a 3 m IPE 300 cantilever at its middle, 10 kN at the tip. */
+function tee(): string {
+  const sections = [section({ name: "Frame.column" }), section({ name: "Frame.beam", grade: "S355", profile: { shape: "i", width: 0.15, height: 0.3, wall: 0.0071, flange: 0.0107, radius: 0.015 } })];
+  const x = [[0, 0, 0], [0, 0, 2], [0, 0, 4], [3, 0, 2]], node = (k: number) => ({ id: k + 1, x: x[k], u: [0, 0, 0], r: [0, 0, 0] });
+  const member = (element: number, property: number, i: number, j: number, axis2: number[], f: (s: number) => number[]): object => ({
+    element, property, source: "Kratos", nodes: [node(i), node(j)], axis2,
+    samples: [0.25, 0.5, 0.75].map((t) => ({ x: x[i].map((v, k) => v + t * (x[j][k] - v)), values: f(t * Math.hypot(...x[i].map((v, k) => x[j][k] - v))) })),
+  });
+  const members = [member(1, 1, 0, 1, [0, 1, 0], () => [-10e3, 0, 0, 0, 0, 30e3]), member(2, 1, 1, 2, [0, 1, 0], () => [-1e3, 0, 0, 0, 0, 0]), member(3, 2, 1, 3, [0, 0, 1], (s) => [0, 10e3, 0, 0, 0, 30e3 - 10e3 * s])];
+  return [{ version: 1, form: "CrLinearBeamElement", dimension: 3, sections }, { step: 1, time: 1, members }].map((v) => JSON.stringify(v)).join("\n");
+}
+const pipe = (d: number, t: number): SteelProfile => ({ shape: "pipe", b: d, h: d, t, f: 0, r: 0 });
+
+test("weld strength is f_u / (√3 · β_w · γ_M2)", () => {
+  // 430/(√3·0.85·1.25) and 510/(√3·0.9·1.25).
+  near(weldStrength("S275", 10).fvwd, 233.7, 1e-3);
+  near(weldStrength("S355", 10).fvwd, 261.7, 1e-3);
+  near(weldStrength("S355", 50).fvwd, 241.2, 1e-3);
+  // A national value replaces the table: 410/(√3·0.85·1.25).
+  near(weldStrength("S275", 10, 1.25, 410).fvwd, 222.8, 1e-3);
+});
+
+test("a round weld carries each force as in the closed form", () => {
+  const d = 100, r = d / 2, g = weldGroup(pipe(d, 5));
+  near(g.length, Math.PI * d, 1e-3);
+  near(weldForce(g, [1e5, 0, 0, 0, 0, 0]), 1e5 / (Math.PI * d), 1e-3);
+  near(weldForce(g, [0, 0, 0, 1e6, 0, 0]), 1e6 / (2 * Math.PI * r * r), 1e-3);
+  near(weldForce(g, [0, 0, 0, 0, 1e6, 0]), 1e6 / (Math.PI * r * r), 1e-3);
+  // Bending about both axes acts as its resultant, and shear peaks at V/(πr).
+  near(weldForce(g, [0, 0, 0, 0, 3e6, 4e6]), 5e6 / (Math.PI * r * r), 1e-2);
+  near(weldForce(g, [0, 1e4, 0, 0, 0, 0]), 1e4 / (Math.PI * r), 2e-3);
+});
+
+test("an I section: the web carries the shear, the flanges most of the bending", () => {
+  // IPE 300: flange lines 2·150 outside and 4·(150 − 7.1 − 30)/2 inside, web 2·248.6.
+  const g = weldGroup(IPE300), inner = (150 - 7.1 - 30) / 2;
+  near(g.length, 2 * 150 + 4 * inner + 2 * 248.6, 1e-9);
+  const Is = 2 * 150 * 150 ** 2 + 4 * inner * (150 - 10.7) ** 2 + (2 * 248.6 ** 3) / 12;
+  near(g.Is, Is, 1e-9);
+  const M = 60e6, V = 120e3, flange = (M * 150) / Is, web = Math.hypot((M * 124.3) / Is, V / (2 * 248.6));
+  near(weldForce(g, [0, V, 0, 0, M, 0]), Math.max(flange, web), 1e-9);
+});
+
+test("a box and a channel", () => {
+  const g = weldGroup(tube(100, 200, 6));
+  near(g.Is, 2 * 100 * 100 ** 2 + (2 * 200 ** 3) / 12, 1e-9);
+  near(weldForce(g, [0, 8e4, 0, 0, 0, 0]), 8e4 / 400, 1e-9);
+  // The weld of a channel lies off its centroid, so an axial force also bends it.
+  const c = weldGroup({ shape: "u", b: 80, h: 200, t: 6, f: 11, r: 13 });
+  assert.ok(Math.abs(c.offset) > 0.5 && weldForce(c, [1e5, 0, 0, 0, 0, 0]) > 1e5 / c.length);
+});
+
+test("throats: at least 3 mm, half millimetres, never rounded down", () => {
+  assert.deepEqual([roundThroat(0.4), roundThroat(3), roundThroat(3.01), roundThroat(5.5)], [3, 3, 3.5, 5.5]);
+});
+
+test("member ends get a weld for their worst combination, and a member that runs through gets none", () => {
+  // A 4 m column of two elements with a beam at mid-height: the column runs through there.
+  const run = readRun(tee());
+  const report = checkSteel(casesOf(run), [{ id: "A", factors: { "Step 1": 1 } }, { id: "B", factors: { "Step 1": 2 } }], { welds: {} });
+  const beam = report.members.find((m) => m.length < 3.5 && m.name.startsWith("beam"))!, columns = report.members.filter((m) => m !== beam);
+  assert.equal(columns.length, 2);
+  for (const c of columns) assert.equal(c.welds!.filter((w) => w.none?.includes("runs through")).length, 1);
+  const [root, tip] = beam.welds!;
+  assert.equal(root.combination, "B");
+  const g = weldGroup(IPE300), q = weldForce(g, [0, 2 * 10e3, 0, 0, 2 * 30e6, 0]);
+  near(root.needed!, q / weldStrength("S355", 10).fvwd, 1e-6);
+  assert.equal(root.throat, roundThroat(root.needed!));
+  assert.ok(tip.needed! < root.needed!);
+  assert.match(report.notes.join(" "), /4\.5\.3\.3/);
+  // A typed yield strength says nothing about the strength of a weld.
+  const plain = JSON.parse(tee().split("\n")[0]);
+  for (const s of plain.sections) delete s.grade;
+  const bare = checkSteel(casesOf(readRun([JSON.stringify(plain), tee().split("\n")[1]].join("\n"))), [], { yield: 355, welds: {} });
+  assert.ok(bare.members.every((m) => m.welds === undefined && /steel grade/.test(m.weldReason!)));
+});
+
+test("where members cross, the column runs through even beside a larger beam, and of two equal members neither is taken to", () => {
+  const cross = (a: number[][], b: number[][]): number[] => {
+    const big = section({ name: "big", profile: { shape: "i", width: 0.3, height: 0.5, wall: 0.01, flange: 0.02 } }), x = [[0, 0, 0], ...a, ...b];
+    const node = (k: number) => ({ id: k + 1, x: x[k], u: [0, 0, 0], r: [0, 0, 0] });
+    const members = [1, 2, 3, 4].map((k) => ({ element: k, property: k < 3 || a[0][2] === 0 ? 1 : 2, source: "Kratos", nodes: [node(0), node(k)], axis2: [0, 1, 1], samples: [0.25, 0.75].map((t) => ({ x: x[k].map((v) => v * t), values: [1e4, 1e3, 0, 0, 0, 1e3] })) }));
+    const run = readRun([{ version: 1, form: "CrLinearBeamElement", dimension: 3, sections: [section(), big] }, { step: 1, time: 1, members }].map((v) => JSON.stringify(v)).join("\n"));
+    return checkSteel(casesOf(run), [], { welds: {} }).members.filter((m) => m.welds!.some((w) => w.none?.includes("runs through"))).flatMap((m) => m.elements).sort();
+  };
+  assert.deepEqual(cross([[0, 0, 3], [0, 0, -3]], [[3, 0, 0], [-3, 0, 0]]), [1, 2]);
+  // In a flat frame Y is up. The two halves of a cross brace are alike.
+  assert.deepEqual(cross([[3, 0, 0], [-3, 0, 0]], [[0, 3, 0], [0, -3, 0]]), [3, 4]);
+  assert.deepEqual(cross([[2, 2, 0], [-2, -2, 0]], [[2, -2, 0], [-2, 2, 0]]), []);
+});
+
+test("symbols of the CAD model stand beside the size the forces need", () => {
+  const run = readRun(tee()), at = (x: number, y: number, z: number) => [x * 1000, y * 1000, z * 1000];
+  const weld = (id: string, text: string, anchorPoint: number[], symbol: object = {}) => ({ id, tool: "weld", text, anchorPoint, symbol: { type: "fillet", allAround: true, ...symbol } });
+  // On the top flange of the beam, where it meets the face of the column.
+  const flange = at(0.15, 0, 2.15), need = checkSteel(casesOf(run), [], { welds: {} }).members.find((m) => m.name.startsWith("beam"))!.welds![0].needed!;
+  const text = JSON.stringify({ version: 1, annotations: [
+    weld("enough", `a${Math.ceil(need) + 1}`, flange), weld("small", "a0.5", flange), weld("leg", `z${Math.ceil(need * 2) + 4}`, flange), weld("plain", "6", flange),
+    weld("butt", "", flange, { type: "v" }), weld("stitch", "a9", flange, { length: "3x50(100)" }), weld("far", "a9", at(9, 9, 9)), { id: "n", tool: "note", text: "hi", anchorPoint: flange },
+  ] });
+  const symbols = readWeldSymbols(text);
+  assert.equal(symbols.length, 7);
+  const report = checkSteel(casesOf(run), [], { welds: { symbols } });
+  const verdict = (id: string) => report.symbols!.find((s) => s.id === id)!;
+  assert.deepEqual(["enough", "small", "leg", "plain", "butt", "stitch", "far"].map((id) => verdict(id).verdict), ["ok", "too small", "ok", "not compared", "ok", "not compared", "not compared"]);
+  assert.ok(verdict("enough").name!.startsWith("beam"));
+  assert.match(verdict("plain").reason!, /a5/);
+  assert.match(verdict("far").reason!, /no end/);
+  assert.throws(() => readWeldSymbols("{}"), /no annotations/);
+});
+
+test("the MCP tool sizes welds and compares the symbols of an annotations file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "weld-"));
+  try {
+    const runs = path.join(dir, "beam-results.jsonl"), symbols = path.join(dir, "frame.step.annotations.json"), outputPath = path.join(dir, "members.csv");
+    fs.writeFileSync(runs, tee());
+    fs.writeFileSync(symbols, JSON.stringify({ version: 1, annotations: [{ id: "w", tool: "weld", text: "a4", symbol: { type: "fillet", allAround: true }, anchorPoint: [0.125, 0, 2.15] }] }));
+    const result = (await steelMemberCheck({ runs, welds: { symbols, symbolScale: 1 }, outputPath })) as { members: { name: string; welds: string[] }[]; symbols: { verdict: string; name: string }[] };
+    assert.match(result.members.find((m) => m.name.startsWith("beam"))!.welds[0], /^Node 2: a3 \(needs 1\.\d+ mm under Step 1\)$/);
+    assert.deepEqual(result.symbols.map((s) => [s.name, s.verdict]), [["beam", "ok"]]);
+    assert.match(fs.readFileSync(outputPath, "utf8"), /weld_start_mm,weld_end_mm/);
+    assert.equal("symbols" in (await steelMemberCheck({ runs, welds: true })), false);
+    assert.equal("welds" in ((await steelMemberCheck({ runs })) as { members: object[] }).members[0], false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

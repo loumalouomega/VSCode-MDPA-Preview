@@ -56,6 +56,16 @@ Members need a section shape with its dimensions and a steel grade. Set **Sectio
 - **Load combinations** are typed one per line, such as `ULS 1: 1.35*G + 1.5*Q`, over the steps or named cases of the run. **Add a run as load case** brings in another run on the same mesh under its file name. Forces are added linearly, so a large-displacement run cannot be factored.
 - **Lateral-torsional buckling is not checked.** Every I, H or channel section bent about its strong axis says so. Section class 4, angles, curved members and other shapes are refused with the reason. Joints, deflections and fatigue are outside this check.
 
+### Welds at the member ends
+
+Each member lists the throat that a fillet weld all round its end needs, such as `a5`, for the combination that asks most of it. The size follows the simplified method of EN 1993-1-8 4.5.3.3 with the steel grade of the member and γ_M2 = 1.25, and is never below 3 mm. Root fillets and flange edges do not count towards the weld length. A throat above the thickness of the section comes with the advice to use a butt weld.
+
+A member that runs through a joint needs no weld there. Where several members cross, the upright one is taken to run through, or else the largest. Of two equal ones, such as the halves of a cross brace, both ends get a size.
+
+**Compare with a CAD model…** opens the `.annotations.json` file beside the CAD model that the frame came from. Every weld symbol pinned there shows whether it is large enough for the member end it points at. Write sizes as `a5` (throat) or `z7` (leg). A butt weld without a size counts as a full one. Interrupted welds and symbols that point at no member end are listed as not compared.
+
+The weld sizes are compared with hand calculations only. Stiffeners, end plates and the walls of tubes and columns that the welds pull on are not checked.
+
 The results agree within 1% with the printed values of Access Steel SX002a (a column with intermediate restraints, 84%) and the sections of examples 6.5 and 6.6 of the *Designers' Guide to EN 1993-1-1*. The rules for compression with bending are compared with a hand calculation only. Use the check to find the members to look at. It does not replace an engineer's verification, and it takes no national annex into account.
 
 `steel_member_check` gives the same results to scripts and agents, and writes them as CSV.
