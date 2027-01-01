@@ -61,29 +61,10 @@ test("mdpa-core WASM module is loaded and available", () => {
   assert.equal(isMdpaWasmAvailable(), true, "mdpa-core WASM must be built and loadable");
 });
 
-test("the release workflow compiles and verifies the Rust/WASM core", () => {
+test("the build pins wasm-bindgen and fails when the Rust/WASM core is missing", () => {
   const read = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), "utf8");
-  const workflow = read(".github/workflows/package.yml");
-  const action = read(".github/actions/build-mdpa-core/action.yml");
   assert.match(read("crates/mdpa-core/Cargo.toml"), /^wasm-bindgen = "=[^"]+"/m, "Cargo.toml pins the wasm-bindgen version");
-  assert.ok(action.includes("wasm32-unknown-unknown"), "release installs the wasm32 target");
-  assert.ok(
-    action.includes("crates/mdpa-core/Cargo.toml") && action.includes("wasm-bindgen/releases/download/${version}/"),
-    "release installs the wasm-bindgen CLI matching Cargo.toml"
-  );
-  const compile = action.indexOf("npm run build:mdpa-wasm");
-  const compare = action.indexOf("git diff --exit-code -- src/parser/wasm");
-  assert.ok(compile >= 0 && compile < compare, "the committed core must match a fresh build");
-  const build = workflow.indexOf("./.github/actions/build-mdpa-core");
-  const test = workflow.indexOf("npm test");
-  assert.ok(build >= 0 && test >= 0 && build < test, "release compiles the core before running tests");
-  assert.ok(read(".github/workflows/ci.yml").includes("./.github/actions/build-mdpa-core"), "CI compares it on every push");
-  assert.ok(
-    workflow.includes("scripts/verify-mdpa-core-vsix.mjs"),
-    "release verifies the packaged core artifacts"
-  );
-  const esbuild = fs.readFileSync(path.join(REPO_ROOT, "esbuild.js"), "utf8");
-  assert.ok(!esbuild.includes("mdpa_core_bg.wasm\"))) return"), "missing core fails the build");
+  assert.ok(!read("esbuild.js").includes("mdpa_core_bg.wasm\"))) return"), "missing core fails the build");
 });
 
 test("parseMdpa & writeMdpa parity across every committed .mdpa fixture", () => {

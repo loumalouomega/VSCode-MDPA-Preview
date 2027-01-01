@@ -1,8 +1,8 @@
 # Third-party notices — VTK-wasm renderer runtime
 
-`vtkWebAssembly.wasm` / `vtkWebAssembly.mjs` are VTK 9.7.20261220 compiled to WebAssembly by Kitware (https://github.com/Kitware/vtk-wasm, dist commit 90f34fdcd7edc4802a94403fb7c9bb82e2774dd8). VTK itself is BSD-3-Clause (LICENSE.vtk.txt). The glue module is patched by this extension to remove two dynamic-code factories (src/parser/render/vtkWasmGlue.ts); the binary is unmodified.
+`vtkWebAssembly.wasm` / `vtkWebAssembly.mjs` are VTK 9.7.20261227 compiled to WebAssembly by Kitware (https://github.com/Kitware/vtk-wasm, dist commit 89aaa0fe687b5cc6e766a77159a8bdc6ccc1c161). VTK itself is BSD-3-Clause (LICENSE.vtk.txt). The glue module is patched by this extension to remove two dynamic-code factories (src/parser/render/vtkWasmGlue.ts); the binary is unmodified.
 
-The build compiles a subset of VTK's third-party modules. Because the published tarball carries no list of which, the notice of EVERY module VTK 43196fb1 declares is reproduced below, followed by the Emscripten runtime libraries linked into every Emscripten binary.
+The build compiles a subset of VTK's third-party modules. Because the published tarball carries no list of which, the notice of EVERY module VTK 3401f288 declares is reproduced below, followed by the Emscripten runtime libraries linked into every Emscripten binary.
 
 # VTK third-party modules
 

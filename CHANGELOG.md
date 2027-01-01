@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Take the command bar, menu folding, panel navigation, navigation cube, formula parser, run receipts and Python companion probe from KKSS-Common, which CAD-Preview and KKSS use too. Nothing changes on screen.
 
+- Update the VTK-wasm renderer runtime from `9.7.20261220` to `9.7.20261227` (#328). All 289 API entries the viewer uses are present, the glue patches and the bundled licence notices are unchanged, and the runtime grows from 89.2 to 92.6 MB unpacked (13.3 to 13.8 MB compressed).
+
 - Plot shear, axial force and bending moment along beam members with the plot tools. The Plots workspace and `plot_table_read` open a run's `beam-results.jsonl` as a table, and the new `memberForces` preset of `plot_preset` draws one component. Values are continued to the member ends, where the peak usually is, and are marked as such. A saved Kratos run of a simply supported beam gives FL/4.
 - Read three-node edges as edges: `LineCondition2D3N`, `LineCondition3D3N`, `Line2D3` and three-node beams and trusses. They were taken for triangles, so the boundary lines of quadratic plane meshes drew as slivers and measured zero length
 - Read the stress intensity along a crack: **Advanced ▸ Stress intensity…** gives K along the front of an inserted crack from the energy and from the opening, against the toughness if you give one. On a circular crack solved with Kratos the energy came 4% low with linear elements and 1% low with quadratic ones. Plastic, damaged and large-deformation results are refused (`mesh_crack_intensity`).
