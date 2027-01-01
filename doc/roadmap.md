@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152). Probe local hexahedral refinement (144) before committing to it.
+Start with load sliders (152) or lateral-torsional buckling (168). Probe local hexahedral refinement (144) before committing to it.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -76,6 +76,7 @@ Start with load sliders (152). Probe local hexahedral refinement (144) before co
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
+| 168 | 2 | Lateral-torsional buckling in the steel check | M | Ready |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -168,6 +169,20 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Measure the frame rate on the reference machine. Recombining two cases of 104,000 nodes takes about 40 ms; with software rendering a whole frame took 200–350 ms, so drawing is what to look at if it is too slow on a GPU.
 
 **Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine.
+
+### 168. Lateral-torsional buckling in the steel check — M
+
+**State:** Ready · **Depends on:** — · **MCP:** widens `steel_member_check`.
+
+**Why:** A beam without a floor or bracing on its compression flange turns over before it reaches its bending resistance. The steel check lists this as not checked for every I, H and channel section bent about its strong axis.
+
+**What remains:**
+
+- The elastic critical moment of doubly symmetric sections from the warping constant, the torsion constant and the shape of the moment diagram, with the distance between lateral restraints as an input per member.
+- The reduction of 6.3.2.3 for rolled and welded sections, and its use in the two formulas of 6.3.3 with the factors of Table B.2.
+- Section class 4 and angles stay refused.
+
+**Done when:** a published worked example of an unrestrained beam and one of a beam-column are each within 1% of their printed values, and the Kratos buckling analysis of a shell I-beam gives the same critical moment within 3%.
 
 ## Tier 4 — Long-term platform bets
 

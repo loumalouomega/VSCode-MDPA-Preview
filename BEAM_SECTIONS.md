@@ -36,6 +36,30 @@ The generated driver records two-node straight Timoshenko members in `beam-resul
 
 ![Displacement magnitude and undeformed reference](images/beam-displacement.png)
 
+## Steel member check
+
+Choose **Steel check** in an opened run to see how much of its resistance each steel member uses under EN 1993-1-1:2005. The view colours the members by their largest utilisation and prints the number beside them. Members over 1 are red and thick. Dashed members could not be checked. Click one to read its governing check with the clause, formula, input values, position and load combination.
+
+![Frame coloured by the utilisation of its members](images/steel-check.png)
+
+Members need a section shape with its dimensions and a steel grade. Set **Section** and **Steel grade** on the beam material before the run. A frame exported from CAD-Preview brings the section along. A run without a grade takes one from the panel. Typed section constants cannot be checked, because the class of a section and its plastic resistance need the dimensions.
+
+| Checked | Clause |
+| --- | --- |
+| Section class from the stresses at each position | Table 5.2 |
+| Axial force, shear, torsion and bending about both axes together | 6.2.3 to 6.2.10 |
+| Flexural buckling about both axes | 6.3.1 |
+| Compression with bending | 6.3.3 with Annex B |
+
+- **A member** is the elements that run in line with one section, whatever their numbering. It ends at every joint where another member meets it, so a column with a floor beam at half height counts as two.
+- **Buckling lengths** start at the member length. That is too short for a column of a frame that can sway, and for one that passes a joint which does not hold it. Enter the length for each axis in the panel. **Frame can sway** keeps the factors for the moment shape at 0.9 or more.
+- **Load combinations** are typed one per line, such as `ULS 1: 1.35*G + 1.5*Q`, over the steps or named cases of the run. **Add a run as load case** brings in another run on the same mesh under its file name. Forces are added linearly, so a large-displacement run cannot be factored.
+- **Lateral-torsional buckling is not checked.** Every I, H or channel section bent about its strong axis says so. Section class 4, angles, curved members and other shapes are refused with the reason. Joints, deflections and fatigue are outside this check.
+
+The results agree within 1% with the printed values of Access Steel SX002a (a column with intermediate restraints, 84%) and the sections of examples 6.5 and 6.6 of the *Designers' Guide to EN 1993-1-1*. The rules for compression with bending are compared with a hand calculation only. Use the check to find the members to look at. It does not replace an engineer's verification, and it takes no national annex into account.
+
+`steel_member_check` gives the same results to scripts and agents, and writes them as CSV.
+
 Linear tutorials target Kratos 10.4.3. The nonlinear option requires a StructuralMechanicsApplication build registering NonLinearTimoshenkoBeamElement2D2N or NonLinearTimoshenkoBeamElement3D2N. See [the upstream source revision](https://github.com/KratosMultiphysics/Kratos/tree/73bf8969349f8d115fc0ede7bc252c3895b8e50f/applications/StructuralMechanicsApplication). Select the interpreter containing that build before running. The driver reports a missing element and stops. Nonlinear 3D resultants use elastic recovery from generalized strains.
 
 For scripted calculations, the read-only MCP tool `beam_section` accepts a saved section object and returns numerical properties and SI assignment values. To regenerate nominal catalogue values after a solver change run `npm run build:tests` followed by `node scripts/beam-catalogue.cjs`.
