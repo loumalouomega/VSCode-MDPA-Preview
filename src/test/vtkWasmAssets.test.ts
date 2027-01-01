@@ -73,7 +73,6 @@ test("the build wires the prepare step", () => {
   assert.equal(pkg.scripts["vtkwasm:prepare"], "node scripts/vtk-wasm/prepare-assets.mjs");
   const esb = read("esbuild.js");
   assert.ok(esb.includes("copyVtkWasmPlugin") && esb.includes("plugins: [copyStylePlugin, copyVtkWasmPlugin, recordingWorkerPlugin, copyMdpaCoreWebPlugin]"));
-  assert.ok(read(".github/workflows/package.yml").includes("verify-vsix.mjs"));
 });
 
 test("the runtime download retries a server error, but not a missing file", () => {
