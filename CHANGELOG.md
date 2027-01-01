@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Fix quadratic prisms and hexahedra in MDPA files (15, 20 and 27 nodes). Kratos lists their upright edges before the top ones, and the viewer used the order of VTK. A mesh made quadratic here and solved in Kratos therefore had folded elements: a unit cube of one 20-node element had a volume of -0.24. Kratos's own files were drawn with crossed edges. Reading, previewing and writing now use Kratos's order. **Convert such a mesh again if you saved it with an earlier version.**
 
-- Cut out a region together with what acts on it: **Crop ▸ keep what it touches, cut faces as a part** (`cutOut`). Supports, loads and SubModelParts inside stay, and the cut faces become the SubModelPart `Cut`, so that results of the whole part can drive the region. `mesh_zoom_check` then compares the two runs: the peak before and now, whether the region was large enough, and whether the peak lies in a sharp inner corner that no mesh settles.
+- Cut out a region together with what acts on it: **Crop ▸ keep cut out, cut faces as a part** (`cutOut`). Supports, loads and SubModelParts inside stay, and the cut faces become the SubModelPart `Cut`, so that results of the whole part can drive the region. `mesh_zoom_check` then compares the two runs: the peak before and now, whether the region was large enough, and whether the peak lies in a sharp inner corner that no mesh settles.
 
 - Read a nodal field between the nodes with the shape functions of the elements, quadratic ones included, when a case takes values from a result file.
 

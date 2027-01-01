@@ -222,7 +222,7 @@ Writes each Element's **connected-component index** as an Elemental field (`COMP
 
 Keeps only the cells inside a bounding box or on one side of a plane, either requiring **all** of a cell's nodes to qualify or **any** one of them; anything left unreferenced afterwards is removed. SubModelParts narrow to the survivors rather than disappearing. Above, a box cutting at x = 4.5 keeps half the block.
 
-Set **keep** to **what it touches, cut faces as a part** to take a region out for a closer look (`cutOut`). Every element the box or plane touches is kept whole, with the supports, loads and SubModelParts on it. The faces where the mesh was cut become conditions in the SubModelPart **Cut**. The message lists the parts that lost elements, because a load given as a total would no longer be the same there. It takes linear elements; convert a quadratic mesh to linear first. [A closer look at a hot spot](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/guide/simulation.md#a-closer-look-at-a-hot-spot) shows how to solve such a region.
+Set **keep** to **cut out, cut faces as a part** to take a region out for a closer look (`cutOut`). Every element the box or plane touches is kept whole, with the supports, loads and SubModelParts on it. The faces where the mesh was cut become conditions in the SubModelPart **Cut**. The message lists the parts that lost elements, because a load given as a total would no longer be the same there. It takes linear elements; convert a quadratic mesh to linear first. [A closer look at a hot spot](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/guide/simulation.md#a-closer-look-at-a-hot-spot) shows how to solve such a region.
 
 #### Merge mesh
 
