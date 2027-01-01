@@ -6,6 +6,12 @@ on:
     branches:
       - master
 
+# A newer push to a pull request replaces its running checks. Every other event
+# gets a group of its own, so runs on master and tags always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test-matrix:
     strategy:
@@ -98,11 +104,13 @@ jobs:
   # job reports as `test (ubuntu-latest)` / `test (windows-latest)`, so that
   # required name was never produced and every PR sat BLOCKED with all real
   # checks green. This job is the stable name: it passes only when every matrix
-  # leg did. `always()` matters: without it a failed leg would SKIP this job,
-  # and a skipped required check counts as passing.
+  # leg did. The condition matters: without it a failed leg would SKIP
+  # this job, and a skipped required check counts as passing. It is not
+  # `always()`, so that a replaced run ends at once instead of waiting for one
+  # more runner and holding back the run that replaces it.
   test:
     needs: test-matrix
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require every matrix leg to pass
