@@ -1,6 +1,7 @@
 //! Plane cross-section extraction for unstructured volume meshes, mirroring
 //! `computePlaneCut` in `src/parser/planeCut.ts`.
 
+use crate::mesh_edit::{getters, json_vec3};
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, NodeIndex};
 
@@ -59,12 +60,6 @@ fn plane_basis(nrm: V3) -> (V3, V3) {
     (u, v)
 }
 
-fn parse_v3(v: &serde_json::Value, default: V3) -> V3 {
-    let Some(a) = v.as_array() else { return default; };
-    let get = |i: usize| a.get(i).and_then(|x| x.as_f64()).unwrap_or(default[i]);
-    [get(0), get(1), get(2)]
-}
-
 pub(crate) struct CutState {
     node_index: NodeIndex,
     coords: Vec<f32>,
@@ -81,19 +76,19 @@ pub(crate) struct CutState {
 }
 
 impl CutState {
-    fn new(meta_json: &str, node_ids: &[i32], coords: &[f32]) -> Result<Self, JsValue> {
+    fn new(meta_json: &str, node_ids: &[i32], coords: Vec<f32>) -> Result<Self, JsValue> {
         let meta: serde_json::Value =
             serde_json::from_str(meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let origin = parse_v3(&meta["origin"], [0.0, 0.0, 0.0]);
-        let normal = parse_v3(&meta["normal"], [1.0, 0.0, 0.0]);
-        let bmin = parse_v3(&meta["boundsMin"], [0.0, 0.0, 0.0]);
-        let bmax = parse_v3(&meta["boundsMax"], [0.0, 0.0, 0.0]);
+        let origin = json_vec3(&meta["origin"], [0.0, 0.0, 0.0]);
+        let normal = json_vec3(&meta["normal"], [1.0, 0.0, 0.0]);
+        let bmin = json_vec3(&meta["boundsMin"], [0.0, 0.0, 0.0]);
+        let bmax = json_vec3(&meta["boundsMax"], [0.0, 0.0, 0.0]);
         Ok(Self::new_with(node_ids, coords, origin, normal, bmin, bmax))
     }
 
     pub(crate) fn new_with(
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         origin: V3,
         normal: V3,
         bmin: V3,
@@ -120,7 +115,7 @@ impl CutState {
         let (u_axis, v_axis) = plane_basis(normal);
         CutState {
             node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             dist,
             points: Vec::new(),
             polys: Vec::new(),
@@ -251,10 +246,16 @@ impl WasmPlaneCut {
     }
 }
 
+getters!(WasmPlaneCut {
+    cellIds: Int32Array = state.cell_ids,
+    edgeNodeA: Int32Array = state.edge_node_a,
+    edgeNodeB: Int32Array = state.edge_node_b,
+});
+
 #[wasm_bindgen]
 impl WasmPlaneCut {
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: String, node_ids: &[i32], coords: &[f32]) -> Result<WasmPlaneCut, JsValue> {
+    pub fn new(meta_json: String, node_ids: &[i32], coords: Vec<f32>) -> Result<WasmPlaneCut, JsValue> {
         let state = CutState::new(&meta_json, node_ids, coords)?;
         Ok(WasmPlaneCut { state, points_f32: Vec::new(), edge_t_f32: Vec::new(), finished: false })
     }
@@ -291,21 +292,6 @@ impl WasmPlaneCut {
     #[wasm_bindgen(js_name = polyCount)]
     pub fn poly_count(&self) -> u32 {
         self.state.cell_ids.len() as u32
-    }
-
-    #[wasm_bindgen(js_name = cellIds)]
-    pub fn cell_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.state.cell_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = edgeNodeA)]
-    pub fn edge_node_a(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.state.edge_node_a.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = edgeNodeB)]
-    pub fn edge_node_b(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.state.edge_node_b.as_slice())
     }
 
     #[wasm_bindgen(js_name = edgeT)]

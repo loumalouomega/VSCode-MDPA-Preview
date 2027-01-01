@@ -10,6 +10,7 @@
 //! hex/octal/binary numeric literals) is refused with `Unsupported`, and the
 //! caller falls back to the TypeScript parser for that file.
 
+use crate::obj::ObjDiagnostic;
 use crate::fxhash::FxHashMap;
 
 /// One coordinate's weld-key component, equal exactly when the two
@@ -98,17 +99,12 @@ pub struct StlSolid {
     pub connectivity: Vec<i32>,
 }
 
-pub struct StlDiagnostic {
-    pub line: u32,
-    pub message: String,
-}
-
 pub struct StlResult {
     pub coords: Vec<f32>,
     pub node_count: usize,
     /// Solids with at least one facet, in file order.
     pub solids: Vec<StlSolid>,
-    pub diagnostics: Vec<StlDiagnostic>,
+    pub diagnostics: Vec<ObjDiagnostic>,
 }
 
 #[derive(Debug)]
@@ -150,7 +146,7 @@ pub fn parse_stl(buf: &[u8]) -> Result<StlResult, StlError> {
             coords: Vec::new(),
             node_count: 0,
             solids: Vec::new(),
-            diagnostics: vec![StlDiagnostic { line: 0, message: "Empty STL file.".into() }],
+            diagnostics: vec![ObjDiagnostic { line: 0, message: "Empty STL file.".into() }],
         });
     }
     if is_binary_stl(buf) {
@@ -160,7 +156,7 @@ pub fn parse_stl(buf: &[u8]) -> Result<StlResult, StlError> {
     }
 }
 
-fn finish(welder: Welder, solids: Vec<StlSolid>, diagnostics: Vec<StlDiagnostic>) -> StlResult {
+fn finish(welder: Welder, solids: Vec<StlSolid>, diagnostics: Vec<ObjDiagnostic>) -> StlResult {
     let node_count = welder.coords.len() / 3;
     StlResult {
         coords: welder.coords.iter().map(|&v| v as f32).collect(),
@@ -181,7 +177,7 @@ fn parse_binary(buf: &[u8]) -> StlResult {
     let fits = (buf.len().saturating_sub(84) / 50) as u64;
     let n = declared.min(fits) as usize;
     if declared != fits {
-        diagnostics.push(StlDiagnostic {
+        diagnostics.push(ObjDiagnostic {
             line: 0,
             message: format!(
                 "Binary STL declares {} facet(s) but the file holds {}; using {}.",
@@ -310,7 +306,7 @@ fn parse_ascii(buf: &[u8]) -> Result<StlResult, StlError> {
     let mut facet: Vec<u32> = Vec::with_capacity(4);
     let mut in_facet = false;
     let mut gid: i32 = 1;
-    let mut line_num: u32 = 0;
+    let mut line_num: usize = 0;
 
     // JS splits on /\r?\n/; the trim below removes a trailing \r either way.
     for raw in buf.split(|&b| b == b'\n') {
@@ -342,7 +338,7 @@ fn parse_ascii(buf: &[u8]) -> Result<StlResult, StlError> {
                     s.connectivity.push(v as i32 + 1);
                 }
             } else if facet.len() != 3 {
-                diagnostics.push(StlDiagnostic {
+                diagnostics.push(ObjDiagnostic {
                     line: line_num,
                     message: format!("Facet with {} vertices skipped (expected 3).", facet.len()),
                 });
@@ -356,7 +352,7 @@ fn parse_ascii(buf: &[u8]) -> Result<StlResult, StlError> {
             let y = js_number(parts.next())?;
             let z = js_number(parts.next())?;
             if x.is_nan() || y.is_nan() || z.is_nan() {
-                diagnostics.push(StlDiagnostic {
+                diagnostics.push(ObjDiagnostic {
                     line: line_num,
                     message: format!("Malformed vertex line: {}", String::from_utf8_lossy(line)),
                 });

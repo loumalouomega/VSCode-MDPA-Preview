@@ -62,18 +62,22 @@ test("mdpa-core WASM module is loaded and available", () => {
 });
 
 test("the release workflow compiles and verifies the Rust/WASM core", () => {
-  const workflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/package.yml"), "utf8");
-  const cargoToml = fs.readFileSync(path.join(REPO_ROOT, "crates/mdpa-core/Cargo.toml"), "utf8");
-  const pin = cargoToml.match(/^wasm-bindgen = "=([^"]+)"/m)?.[1];
-  assert.ok(pin, "Cargo.toml pins the wasm-bindgen version");
-  assert.ok(workflow.includes("wasm32-unknown-unknown"), "release installs the wasm32 target");
+  const read = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), "utf8");
+  const workflow = read(".github/workflows/package.yml");
+  const action = read(".github/actions/build-mdpa-core/action.yml");
+  assert.match(read("crates/mdpa-core/Cargo.toml"), /^wasm-bindgen = "=[^"]+"/m, "Cargo.toml pins the wasm-bindgen version");
+  assert.ok(action.includes("wasm32-unknown-unknown"), "release installs the wasm32 target");
   assert.ok(
-    workflow.includes(`wasm-bindgen-cli --version ${pin}`),
+    action.includes("crates/mdpa-core/Cargo.toml") && action.includes("wasm-bindgen/releases/download/${version}/"),
     "release installs the wasm-bindgen CLI matching Cargo.toml"
   );
-  const build = workflow.indexOf("npm run build:mdpa-wasm");
+  const compile = action.indexOf("npm run build:mdpa-wasm");
+  const compare = action.indexOf("git diff --exit-code -- src/parser/wasm");
+  assert.ok(compile >= 0 && compile < compare, "the committed core must match a fresh build");
+  const build = workflow.indexOf("./.github/actions/build-mdpa-core");
   const test = workflow.indexOf("npm test");
   assert.ok(build >= 0 && test >= 0 && build < test, "release compiles the core before running tests");
+  assert.ok(read(".github/workflows/ci.yml").includes("./.github/actions/build-mdpa-core"), "CI compares it on every push");
   assert.ok(
     workflow.includes("scripts/verify-mdpa-core-vsix.mjs"),
     "release verifies the packaged core artifacts"

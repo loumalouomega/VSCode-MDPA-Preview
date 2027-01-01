@@ -183,7 +183,7 @@ export class WasmConnectedComponents {
 export class WasmCropMesh {
     free(): void;
     [Symbol.dispose](): void;
-    addBlock(kind: string, _name: string, _vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
     addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
     addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
     blockConnectivity(index: number): Int32Array;
@@ -1032,7 +1032,7 @@ export class WasmSectionResultant {
 export class WasmSelectCells {
     free(): void;
     [Symbol.dispose](): void;
-    addBlock(kind: string, _name: string, _vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
+    addBlock(kind: string, name: string, vtk_type: number, count: number, stride: number, entity_ids: Int32Array | number[], connectivity: Int32Array | number[], has_property_ids: boolean, property_ids: Int32Array | number[]): void;
     addField(kind: number, components: number, ids: Int32Array | number[], values: Float64Array | number[], has_fixed: boolean, fixed: Uint8Array | number[]): void;
     addPart(node_ids: Int32Array | number[], element_ids: Int32Array | number[], condition_ids: Int32Array | number[], geometry_ids: Int32Array | number[], constraint_ids: Int32Array | number[]): void;
     blockConnectivity(index: number): Int32Array;

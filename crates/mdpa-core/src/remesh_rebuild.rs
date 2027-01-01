@@ -4,6 +4,7 @@
 //! creates level-set/multi-material parts, and outputs bulk typed arrays for
 //! the host's `finalizeModel` metadata step.
 
+use crate::mesh_edit::{edit_api, parse_json};
 use crate::fxhash::{FxHashMap, FxHashSet};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
@@ -132,12 +133,13 @@ fn add_path_node(
     }
 }
 
+edit_api!(WasmRemeshRebuild: result);
+
 #[wasm_bindgen]
 impl WasmRemeshRebuild {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmRemeshRebuild, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let np = meta["np"].as_u64().unwrap_or(0) as usize;
         let staged_kind = meta["stagedKind"].as_str().unwrap_or("mmg3d").to_string();
         let isoref = meta
@@ -595,11 +597,6 @@ impl WasmRemeshRebuild {
         self.out_blocks = final_blocks;
         self.part_data = part_data;
         self.mmg_parts = mmg_parts;
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
     }
 
     #[wasm_bindgen(js_name = blockEntityIds)]

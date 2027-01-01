@@ -1,17 +1,10 @@
 //! Structural mesh comparison (nodes, entities, blocks, SubModelParts),
 //! mirroring the structural half of `compareMeshes` in `src/parser/meshCompare.ts`.
 
+use crate::mesh_edit::CellBlock;
+use crate::mesh_edit::parse_json;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
-
-#[derive(Clone)]
-struct BlockMeta {
-    kind: usize,
-    name: String,
-    vtk_cell_type: Option<i32>,
-    count: usize,
-    stride: usize,
-}
 
 #[derive(Clone, Copy)]
 struct CellRef {
@@ -53,8 +46,8 @@ pub struct WasmMeshCompare {
     a_coords: Vec<f32>,
     b_node_ids: Vec<i32>,
     b_coords: Vec<f32>,
-    blocks_a: Vec<BlockMeta>,
-    blocks_b: Vec<BlockMeta>,
+    blocks_a: Vec<CellBlock>,
+    blocks_b: Vec<CellBlock>,
     cells_a: [FxHashMap<i32, CellRef>; 3],
     cells_b: [FxHashMap<i32, CellRef>; 3],
     cell_nodes_a: Vec<i32>,
@@ -66,25 +59,6 @@ pub struct WasmMeshCompare {
     b_part_map: FxHashMap<String, usize>,
     b_parts: Vec<PartEntry>,
     result_json: Option<String>,
-}
-
-fn parse_blocks(meta: &serde_json::Value, key: &str) -> Vec<BlockMeta> {
-    let mut out = Vec::new();
-    if let Some(arr) = meta[key].as_array() {
-        for b in arr {
-            let kind = b["kind"].as_u64().unwrap_or(0) as usize;
-            let name = b["name"].as_str().unwrap_or("").to_string();
-            let vtk_cell_type = if b["vtkCellType"].is_null() {
-                None
-            } else {
-                b["vtkCellType"].as_i64().map(|v| v as i32)
-            };
-            let count = b["count"].as_u64().unwrap_or(0) as usize;
-            let stride = b["stride"].as_u64().unwrap_or(0) as usize;
-            out.push(BlockMeta { kind, name, vtk_cell_type, count, stride });
-        }
-    }
-    out
 }
 
 fn parse_parts(meta: &serde_json::Value, key: &str) -> (Vec<String>, FxHashMap<String, usize>, Vec<PartEntry>) {
@@ -112,26 +86,25 @@ impl WasmMeshCompare {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        a_node_ids: &[i32],
-        a_coords: &[f32],
-        b_node_ids: &[i32],
-        b_coords: &[f32],
+        a_node_ids: Vec<i32>,
+        a_coords: Vec<f32>,
+        b_node_ids: Vec<i32>,
+        b_coords: Vec<f32>,
         atol: f64,
         rtol: f64,
     ) -> Result<WasmMeshCompare, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let blocks_a = parse_blocks(&meta, "blocksA");
-        let blocks_b = parse_blocks(&meta, "blocksB");
+        let meta = parse_json(&meta_json)?;
+        let blocks_a = CellBlock::parse_all(&meta["blocksA"]);
+        let blocks_b = CellBlock::parse_all(&meta["blocksB"]);
         let (a_part_order, a_part_map, a_parts) = parse_parts(&meta, "partsA");
         let (b_part_order, b_part_map, b_parts) = parse_parts(&meta, "partsB");
         Ok(WasmMeshCompare {
             atol,
             rtol,
-            a_node_ids: a_node_ids.to_vec(),
-            a_coords: a_coords.to_vec(),
-            b_node_ids: b_node_ids.to_vec(),
-            b_coords: b_coords.to_vec(),
+            a_node_ids,
+            a_coords,
+            b_node_ids,
+            b_coords,
             blocks_a,
             blocks_b,
             cells_a: [FxHashMap::default(), FxHashMap::default(), FxHashMap::default()],
@@ -282,7 +255,7 @@ impl WasmMeshCompare {
         }
 
         // Block names: unique, first-occurrence order.
-        fn unique_names(blocks: &[BlockMeta]) -> Vec<String> {
+        fn unique_names(blocks: &[CellBlock]) -> Vec<String> {
             let mut seen: FxHashSet<&str> = FxHashSet::default();
             let mut out = Vec::new();
             for b in blocks {

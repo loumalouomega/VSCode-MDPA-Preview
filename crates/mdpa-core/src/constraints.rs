@@ -73,7 +73,7 @@ fn bracket_span(text: &str) -> Option<BracketSpan<'_>> {
     None
 }
 
-fn number_list(text: &str) -> Option<Vec<f64>> {
+pub fn number_list(text: &str) -> Option<Vec<f64>> {
     let mut out = Vec::new();
     for part in text.split(',') {
         let p = part.trim();

@@ -3,6 +3,7 @@
 //! coordinate axis, validates uniform spacing and slot coverage, then maps
 //! Nodal scalar fields into x-fastest vtkImageData order.
 
+use crate::mesh_edit::getters;
 use crate::fxhash::FxHashMap;
 use wasm_bindgen::prelude::*;
 
@@ -80,6 +81,12 @@ pub struct WasmDetectLattice {
     id_to_index: Option<FxHashMap<i32, u32>>,
     scalars: Vec<ScalarOut>,
 }
+
+getters!(WasmDetectLattice {
+    dims: Uint32Array = dims,
+    origin: Float64Array = origin,
+    spacing: Float64Array = spacing,
+});
 
 #[wasm_bindgen]
 impl WasmDetectLattice {
@@ -175,21 +182,6 @@ impl WasmDetectLattice {
     #[wasm_bindgen(js_name = ok)]
     pub fn ok(&self) -> bool {
         self.ok
-    }
-
-    #[wasm_bindgen(js_name = dims)]
-    pub fn dims(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.dims.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = origin)]
-    pub fn origin(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.origin.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = spacing)]
-    pub fn spacing(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.spacing.as_slice())
     }
 
     #[wasm_bindgen(js_name = addField)]

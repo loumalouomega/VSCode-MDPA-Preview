@@ -4,65 +4,10 @@
 //! 87 follow-up). The field lookup uses dense/sparse id indexing with
 //! last-wins duplicate ids and finite-only comparisons.
 
+use kkss_common::field_component::Component;
+use crate::mesh_edit::{getters, parse_json};
 use crate::fxhash::NodeIndex;
-use serde_json::Value;
 use wasm_bindgen::prelude::*;
-
-#[derive(Clone, Copy)]
-enum CompSpec {
-    Mag,
-    Num(f64),
-}
-
-#[derive(Clone, Copy)]
-enum Kind {
-    Scalar,
-    Mag,
-    Column { offset: i64 },
-    ConstZero,
-    AllNan,
-}
-
-fn parse_component(text: &str) -> CompSpec {
-    if text == "mag" {
-        return CompSpec::Mag;
-    }
-    let v = match text {
-        "Infinity" => f64::INFINITY,
-        "-Infinity" => f64::NEG_INFINITY,
-        "NaN" => f64::NAN,
-        other => other.parse::<f64>().unwrap_or(f64::NAN),
-    };
-    CompSpec::Num(v)
-}
-
-fn make_kind(components: i32, comp: CompSpec) -> Kind {
-    if components <= 1 {
-        return Kind::Scalar;
-    }
-    match comp {
-        CompSpec::Mag => Kind::Mag,
-        CompSpec::Num(v) => {
-            if v.is_nan() || v >= components as f64 {
-                Kind::ConstZero
-            } else if !v.is_finite() || v.fract() != 0.0 || v < i64::MIN as f64 {
-                Kind::AllNan
-            } else {
-                Kind::Column {
-                    offset: v as i64,
-                }
-            }
-        }
-    }
-}
-
-#[inline(always)]
-fn get_value(values: &[f64], idx: i64) -> f64 {
-    if idx < 0 || (idx as u64) >= values.len() as u64 {
-        return f64::NAN;
-    }
-    values[idx as usize]
-}
 
 struct Block {
     kind: u8, // 0 Elements, 1 Conditions
@@ -86,6 +31,11 @@ pub struct WasmThresholdCells {
     finished: bool,
 }
 
+getters!(WasmThresholdCells {
+    elementIds: Int32Array = element_ids,
+    conditionIds: Int32Array = condition_ids,
+});
+
 #[wasm_bindgen]
 impl WasmThresholdCells {
     #[wasm_bindgen(constructor)]
@@ -97,41 +47,12 @@ impl WasmThresholdCells {
         field_ids: &[i32],
         field_values: &[f64],
     ) -> Result<WasmThresholdCells, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let field_kind = meta["fieldKind"].as_u64().unwrap_or(0) as u8;
         let want_all = meta["all"].as_bool().unwrap_or(true);
         let component = meta["component"].as_str().unwrap_or("mag");
-        let kind = make_kind(components, parse_component(component));
-        let c = components.max(0) as usize;
-        let c64 = c as i64;
-        let rows = field_ids.len();
-        let lookup_values: Vec<f64> = match kind {
-            Kind::Scalar => (0..rows)
-                .map(|i| field_values.get(i).copied().unwrap_or(f64::NAN))
-                .collect(),
-            Kind::Mag => (0..rows)
-                .map(|i| {
-                    let base = (i as i64).saturating_mul(c64);
-                    let mut sum = 0.0f64;
-                    for k in 0..c {
-                        let v = get_value(field_values, base.saturating_add(k as i64));
-                        sum += v * v;
-                    }
-                    sum.sqrt()
-                })
-                .collect(),
-            Kind::Column { offset } => (0..rows)
-                .map(|i| {
-                    let idx = (i as i64)
-                        .saturating_mul(c64)
-                        .saturating_add(offset);
-                    get_value(field_values, idx)
-                })
-                .collect(),
-            Kind::ConstZero => vec![0.0; rows],
-            Kind::AllNan => vec![f64::NAN; rows],
-        };
+        let value = Component::parse(component).of_rows(components.max(0) as usize);
+        let lookup_values = (0..field_ids.len()).map(|row| value.at(field_values, row)).collect();
         Ok(WasmThresholdCells {
             field_kind,
             want_all,
@@ -265,15 +186,5 @@ impl WasmThresholdCells {
         }
         self.element_ids = element_ids;
         self.condition_ids = condition_ids;
-    }
-
-    #[wasm_bindgen(js_name = elementIds)]
-    pub fn element_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.element_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = conditionIds)]
-    pub fn condition_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.condition_ids.as_slice())
     }
 }

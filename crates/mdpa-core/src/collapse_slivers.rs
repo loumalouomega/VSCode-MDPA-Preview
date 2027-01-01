@@ -6,7 +6,11 @@
 //! computing survivor coordinates/bounds. The host only reconstructs model
 //! metadata around the returned bulk arrays.
 
+use kkss_common::cells::decomposition::decomposition;
+use kkss_common::jsmath::hypot3_scaled_nan as hypot3;
+use kkss_common::vec3::{sub, dot, cross};
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
+use crate::mesh_edit::{ELEMENTAL, MeshEdit, NODAL, OutBlock, OutField, PartIds, SourceBlock, defined_constraint_ids, edit_api, edit_constraints, getters, is_self_referential, map_row_nodes, value_to_i32};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -18,79 +22,6 @@ const VTX_TETRA: i32 = 10;
 const VTX_HEXAHEDRON: i32 = 12;
 const VTX_WEDGE: i32 = 13;
 const VTX_PYRAMID: i32 = 14;
-const VTX_QUADRATIC_TRIANGLE: i32 = 22;
-const VTX_QUADRATIC_QUAD: i32 = 23;
-const VTX_QUADRATIC_TETRA: i32 = 24;
-const VTX_QUADRATIC_HEXAHEDRON: i32 = 25;
-const VTX_QUADRATIC_WEDGE: i32 = 26;
-const VTX_QUADRATIC_PYRAMID: i32 = 27;
-const VTX_BIQUADRATIC_QUAD: i32 = 28;
-const VTX_TRIQUADRATIC_HEXAHEDRON: i32 = 29;
-
-static TET_TETS: [[u8; 4]; 1] = [[0, 1, 2, 3]];
-static PYRAMID_TETS: [[u8; 4]; 2] = [[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: [[u8; 4]; 3] = [[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: [[u8; 4]; 6] = [
-    [0, 1, 2, 6],
-    [0, 2, 3, 6],
-    [0, 3, 7, 6],
-    [0, 7, 4, 6],
-    [0, 4, 5, 6],
-    [0, 5, 1, 6],
-];
-static TRI_TRIS: [[u8; 3]; 1] = [[0, 1, 2]];
-static QUAD_TRIS: [[u8; 3]; 2] = [[0, 1, 2], [0, 2, 3]];
-
-struct Decomp {
-    corners: usize,
-    tets: &'static [[u8; 4]],
-    tris: &'static [[u8; 3]],
-}
-
-const NO_TETS: &[[u8; 4]] = &[];
-const NO_TRIS: &[[u8; 3]] = &[];
-
-fn decomposition(cell_type: i32) -> Decomp {
-    match cell_type {
-        VTX_TRIANGLE | VTX_QUADRATIC_TRIANGLE => Decomp {
-            corners: 3,
-            tets: NO_TETS,
-            tris: &TRI_TRIS,
-        },
-        VTX_QUAD | VTX_QUADRATIC_QUAD | VTX_BIQUADRATIC_QUAD => Decomp {
-            corners: 4,
-            tets: NO_TETS,
-            tris: &QUAD_TRIS,
-        },
-        VTX_TETRA | VTX_QUADRATIC_TETRA => Decomp {
-            corners: 4,
-            tets: &TET_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_PYRAMID | VTX_QUADRATIC_PYRAMID => Decomp {
-            corners: 5,
-            tets: &PYRAMID_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_WEDGE | VTX_QUADRATIC_WEDGE => Decomp {
-            corners: 6,
-            tets: &WEDGE_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_HEXAHEDRON
-        | VTX_QUADRATIC_HEXAHEDRON
-        | VTX_TRIQUADRATIC_HEXAHEDRON => Decomp {
-            corners: 8,
-            tets: &HEX_TETS,
-            tris: NO_TRIS,
-        },
-        _ => Decomp {
-            corners: 0,
-            tets: NO_TETS,
-            tris: NO_TRIS,
-        },
-    }
-}
 
 fn is_linear_type(cell_type: Option<i32>) -> bool {
     matches!(
@@ -107,44 +38,6 @@ fn is_linear_type(cell_type: Option<i32>) -> bool {
 }
 
 type Vec3 = [f64; 3];
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-/// Spec-shaped `Math.hypot(a, b, c)`: scale by the largest magnitude, sum the
-/// squares, multiply back.
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    let x = a.abs();
-    let y = b.abs();
-    let z = c.abs();
-    if x.is_nan() || y.is_nan() || z.is_nan() {
-        return f64::NAN;
-    }
-    let max = x.max(y).max(z);
-    if max == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    if max == 0.0 {
-        return 0.0;
-    }
-    let sx = x / max;
-    let sy = y / max;
-    let sz = z / max;
-    max * (sx * sx + sy * sy + sz * sz).sqrt()
-}
 
 fn norm(a: Vec3) -> f64 {
     hypot3(a[0], a[1], a[2])
@@ -269,193 +162,21 @@ struct RefusedCell {
     reason: String,
 }
 
-struct SourceBlock {
-    kind: String,
-    name: String,
-    vtk_type: Option<i32>,
-    count: usize,
-    stride: usize,
-    entity_ids: Vec<i32>,
-    connectivity: Vec<i32>,
-    has_prop: bool,
-    property_ids: Vec<i32>,
-}
-
-struct TailField {
-    kind: u8,
-    components: usize,
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
-struct TailPart {
-    node_ids: Vec<i32>,
-    constraint_ids: Vec<i32>,
-}
-
-struct OutField {
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
-fn slice_field_rows(field: &TailField, rows: &[usize]) -> OutField {
-    let comps = field.components;
-    let mut ids = Vec::with_capacity(rows.len());
-    let mut values = Vec::with_capacity(rows.len().saturating_mul(comps));
-    let mut fixed = field
-        .fixed
-        .as_ref()
-        .map(|_| Vec::with_capacity(rows.len()));
-    for &src in rows {
-        ids.push(field.ids.get(src).copied().unwrap_or(0));
-        for k in 0..comps {
-            values.push(
-                field
-                    .values
-                    .get(src * comps + k)
-                    .copied()
-                    .unwrap_or(0.0),
-            );
-        }
-        if let (Some(fx), Some(out)) = (&field.fixed, &mut fixed) {
-            out.push(fx.get(src).copied().unwrap_or(0));
-        }
-    }
-    OutField {
-        ids,
-        values,
-        fixed,
-    }
-}
-
-fn value_to_i64(v: &Value) -> Option<i64> {
-    if let Some(i) = v.as_i64() {
-        return Some(i);
-    }
-    if let Some(u) = v.as_u64() {
-        return i64::try_from(u).ok();
-    }
-    if let Some(f) = v.as_f64() {
-        if f.is_finite()
-            && f.fract() == 0.0
-            && f >= i64::MIN as f64
-            && f <= i64::MAX as f64
-        {
-            return Some(f as i64);
-        }
-    }
-    None
-}
-
-fn resolve_json_id(rep: &mut FxHashMap<i32, i32>, v: &Value) -> Value {
-    if let Some(id) = value_to_i64(v) {
-        if let Ok(id32) = i32::try_from(id) {
-            return json!(resolve_id(rep, id32));
-        }
-    }
-    v.clone()
-}
-
+/// Constraint rows under the merge map, without those it makes self-referential.
 fn map_and_prune_constraints(
-    json_text: &str,
+    blocks: Vec<Value>,
     rep: &mut FxHashMap<i32, i32>,
 ) -> (Option<Vec<Value>>, i64) {
-    let parsed: Value =
-        serde_json::from_str(json_text).unwrap_or(Value::Array(Vec::new()));
-    let blocks = parsed.as_array().cloned().unwrap_or_default();
-    let mut mapped_blocks: Vec<Value> = Vec::new();
-    for block in &blocks {
-        let rows = block
-            .get("rows")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let mut mapped_rows = Vec::new();
-        for row in rows {
-            let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            if kind == "raw" {
-                mapped_rows.push(row);
-                continue;
-            }
-            let mut new_row = row.clone();
-            for key in ["slaveIds", "masterIds"] {
-                let arr = row.get(key).and_then(|v| v.as_array());
-                let mut out = Vec::new();
-                if let Some(arr) = arr {
-                    for v in arr {
-                        out.push(resolve_json_id(rep, v));
-                    }
-                }
-                new_row[key] = Value::Array(out);
-            }
-            mapped_rows.push(new_row);
-        }
-        if !mapped_rows.is_empty() {
-            mapped_blocks.push(json!({
-                "name": block.get("name").cloned().unwrap_or(Value::String(String::new())),
-                "variables": block.get("variables").cloned().unwrap_or(Value::Array(Vec::new())),
-                "rows": mapped_rows,
-            }));
-        }
-    }
-    let mut kept_blocks: Vec<Value> = Vec::new();
     let mut dropped = 0i64;
-    for block in mapped_blocks {
-        let rows = block
-            .get("rows")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let mut kept_rows = Vec::new();
-        for row in rows {
-            let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            if kind == "raw" {
-                kept_rows.push(row);
-                continue;
-            }
-            let mut slaves: FxHashSet<i64> = FxHashSet::default();
-            if let Some(arr) = row.get("slaveIds").and_then(|v| v.as_array()) {
-                for v in arr {
-                    if let Some(id) = value_to_i64(v) {
-                        slaves.insert(id);
-                    }
-                }
-            }
-            let mut degenerate = false;
-            if let Some(arr) = row.get("masterIds").and_then(|v| v.as_array()) {
-                for v in arr {
-                    if let Some(id) = value_to_i64(v) {
-                        if slaves.contains(&id) {
-                            degenerate = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if degenerate {
-                dropped += 1;
-                continue;
-            }
-            kept_rows.push(row);
-        }
-        if !kept_rows.is_empty() {
-            kept_blocks.push(json!({
-                "name": block.get("name").cloned().unwrap_or(Value::String(String::new())),
-                "variables": block.get("variables").cloned().unwrap_or(Value::Array(Vec::new())),
-                "rows": kept_rows,
-            }));
-        }
-    }
-    (
-        if kept_blocks.is_empty() {
-            None
-        } else {
-            Some(kept_blocks)
-        },
-        dropped,
-    )
+    let kept = edit_constraints(blocks, |row| {
+        // An id that is no `i32` names no node, and stays as it is.
+        let to = |v: &Value| Some(value_to_i32(v).map_or_else(|| v.clone(), |id| json!(resolve_id(rep, id))));
+        map_row_nodes(row, to);
+        let degenerate = is_self_referential(row);
+        dropped += degenerate as i64;
+        !degenerate
+    });
+    (kept, dropped)
 }
 
 enum Adjacency {
@@ -597,156 +318,64 @@ impl Adjacency {
 
 #[wasm_bindgen]
 pub struct WasmCollapseSlivers {
-    node_count: usize,
-    node_ids: Vec<i32>,
-    coords: Vec<f32>,
+    edit: MeshEdit,
     fraction: f64,
-    has_constraints: bool,
-    constraints_json: String,
-    blocks: Vec<SourceBlock>,
-    fields: Vec<TailField>,
-    parts: Vec<TailPart>,
-    finished: bool,
-    report_json: String,
-    out_connectivities: Vec<Vec<i32>>,
     rep_from: Vec<i32>,
     rep_to: Vec<i32>,
-    out_block_entity_ids: Vec<Vec<i32>>,
-    out_block_property_ids: Vec<Vec<i32>>,
-    out_block_modes: Vec<u8>,
-    out_block_counts: Vec<usize>,
-    out_field_modes: Vec<u8>,
-    out_fields: Vec<Option<OutField>>,
-    out_part_node_ids: Vec<Vec<i32>>,
-    out_part_constraint_ids: Vec<Vec<i32>>,
-    out_constraints_json: String,
-    has_constraints_out: bool,
-    out_node_ids: Vec<i32>,
-    out_coords: Vec<f32>,
     out_bounds_min: [f64; 3],
     out_bounds_max: [f64; 3],
 }
+
+edit_api!(WasmCollapseSlivers.edit:
+    add_block add_field constraints result nodes
+    block_entity_ids block_property_ids block_connectivity
+    fields fixed part_nodes part_constraints);
+
+getters!(WasmCollapseSlivers {
+    repFrom: Int32Array = rep_from,
+    repTo: Int32Array = rep_to,
+    boundsMin: Float64Array = out_bounds_min,
+    boundsMax: Float64Array = out_bounds_max,
+});
 
 #[wasm_bindgen]
 impl WasmCollapseSlivers {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
     ) -> Result<WasmCollapseSlivers, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let node_count = meta["nodeCount"]
-            .as_u64()
-            .unwrap_or(node_ids.len() as u64) as usize;
-        let fraction = meta["fraction"].as_f64().unwrap_or(0.05);
-        let has_constraints = meta["hasConstraints"].as_bool().unwrap_or(false);
+        let (edit, meta) = MeshEdit::new(&meta_json, node_ids, coords)?;
         Ok(WasmCollapseSlivers {
-            node_count,
-            node_ids: node_ids.to_vec(),
-            coords: coords.to_vec(),
-            fraction,
-            has_constraints,
-            constraints_json: "[]".to_string(),
-            blocks: Vec::new(),
-            fields: Vec::new(),
-            parts: Vec::new(),
-            finished: false,
-            report_json: "{}".to_string(),
-            out_connectivities: Vec::new(),
+            edit,
+            fraction: meta["fraction"].as_f64().unwrap_or(0.05),
             rep_from: Vec::new(),
             rep_to: Vec::new(),
-            out_block_entity_ids: Vec::new(),
-            out_block_property_ids: Vec::new(),
-            out_block_modes: Vec::new(),
-            out_block_counts: Vec::new(),
-            out_field_modes: Vec::new(),
-            out_fields: Vec::new(),
-            out_part_node_ids: Vec::new(),
-            out_part_constraint_ids: Vec::new(),
-            out_constraints_json: "null".to_string(),
-            has_constraints_out: false,
-            out_node_ids: Vec::new(),
-            out_coords: Vec::new(),
             out_bounds_min: [f64::INFINITY; 3],
             out_bounds_max: [f64::NEG_INFINITY; 3],
         })
     }
 
-    #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(
-        &mut self,
-        kind: &str,
-        name: &str,
-        vtk_type: i32,
-        count: usize,
-        stride: usize,
-        entity_ids: Vec<i32>,
-        connectivity: Vec<i32>,
-        has_property_ids: bool,
-        property_ids: Vec<i32>,
-    ) {
-        self.blocks.push(SourceBlock {
-            kind: kind.to_string(),
-            name: name.to_string(),
-            vtk_type: if vtk_type < 0 { None } else { Some(vtk_type) },
-            count,
-            stride,
-            entity_ids,
-            connectivity,
-            has_prop: has_property_ids,
-            property_ids,
-        });
-    }
-
-    #[wasm_bindgen(js_name = setConstraints)]
-    pub fn set_constraints(&mut self, json: String) {
-        self.constraints_json = json;
-    }
-
     #[wasm_bindgen(js_name = addPart)]
     pub fn add_part(&mut self, node_ids: Vec<i32>, constraint_ids: Vec<i32>) {
-        self.parts.push(TailPart {
-            node_ids,
-            constraint_ids,
-        });
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(
-        &mut self,
-        kind: u8,
-        components: usize,
-        ids: Vec<i32>,
-        values: Vec<f64>,
-        has_fixed: bool,
-        fixed: Vec<u8>,
-    ) {
-        self.fields.push(TailField {
-            kind,
-            components,
-            ids,
-            values,
-            fixed: if has_fixed { Some(fixed) } else { None },
-        });
+        self.edit.parts.push(PartIds { node_ids, constraint_ids, ..Default::default() });
     }
 
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {
-        if self.finished {
+        if !self.edit.start() {
             return;
         }
-        self.finished = true;
-        let node_limit = self.node_count.min(self.node_ids.len());
-        let node_index = NodeIndex::new(&self.node_ids[..node_limit]);
+        let node_limit = self.edit.node_count.min(self.edit.node_ids.len());
+        let node_index = NodeIndex::new(&self.edit.node_ids[..node_limit]);
         let fraction = self.fraction;
 
         // ---- candidates + medians --------------------------------------------
         let mut candidates: Vec<Candidate> = Vec::new();
         let mut volumes: Vec<f64> = Vec::new();
         let mut areas: Vec<f64> = Vec::new();
-        for (bi, block) in self.blocks.iter().enumerate() {
+        for (bi, block) in self.edit.blocks.iter().enumerate() {
             let Some(vtk) = block.vtk_type else {
                 continue;
             };
@@ -761,7 +390,7 @@ impl WasmCollapseSlivers {
                 let mut skip = false;
                 for k in 0..corners {
                     let id = block.connectivity.get(base + k).copied();
-                    let p = id.and_then(|id| coord_of(&node_index, &self.coords, id));
+                    let p = id.and_then(|id| coord_of(&node_index, &self.edit.coords, id));
                     match p {
                         Some(p) => pts.push(p),
                         None => {
@@ -820,16 +449,17 @@ impl WasmCollapseSlivers {
 
         // ---- working state ----------------------------------------------------
         let mut working: Vec<Vec<i32>> = self
+            .edit
             .blocks
             .iter()
             .map(|b| b.connectivity.clone())
             .collect();
         let mut rep: FxHashMap<i32, i32> = FxHashMap::default();
-        for &id in &self.node_ids {
+        for &id in &self.edit.node_ids {
             rep.insert(id, id);
         }
-        let mut adjacency = Adjacency::new(&self.blocks, &self.node_ids, self.node_count);
-        for (bi, block) in self.blocks.iter().enumerate() {
+        let mut adjacency = Adjacency::new(&self.edit.blocks, &self.edit.node_ids, self.edit.node_count);
+        for (bi, block) in self.edit.blocks.iter().enumerate() {
             for c in 0..block.count {
                 let ref_key = ((bi as u64) << 32) | (c as u64);
                 let base = c.saturating_mul(block.stride);
@@ -859,7 +489,7 @@ impl WasmCollapseSlivers {
             if consumed.contains(&cand_key) {
                 continue;
             }
-            let block = &self.blocks[cand.block];
+            let block = &self.edit.blocks[cand.block];
             let kind = block.kind.clone();
             let corners = if block.vtk_type == Some(VTX_TETRA) { 4 } else { 3 };
             let base = cand.index.saturating_mul(block.stride);
@@ -885,10 +515,10 @@ impl WasmCollapseSlivers {
             let mut q = ids.get(1).copied().unwrap_or(p);
             let mut best = f64::INFINITY;
             for i in 0..ids.len() {
-                let a = coord_of(&node_index, &self.coords, ids[i])
+                let a = coord_of(&node_index, &self.edit.coords, ids[i])
                     .unwrap_or([f64::NAN; 3]);
                 for j in (i + 1)..ids.len() {
-                    let b = coord_of(&node_index, &self.coords, ids[j])
+                    let b = coord_of(&node_index, &self.edit.coords, ids[j])
                         .unwrap_or([f64::NAN; 3]);
                     let d = norm(sub(a, b));
                     if d < best {
@@ -925,7 +555,7 @@ impl WasmCollapseSlivers {
                 }
                 let ref_block = (ref_key >> 32) as usize;
                 let ref_index = (ref_key as u32) as usize;
-                let b = &self.blocks[ref_block];
+                let b = &self.edit.blocks[ref_block];
                 if !is_linear_type(b.vtk_type) {
                     let label = if b.name.is_empty() {
                         &b.kind
@@ -974,14 +604,14 @@ impl WasmCollapseSlivers {
                 let before_pts: Vec<Vec3> = before_ids
                     .iter()
                     .map(|&id| {
-                        coord_of(&node_index, &self.coords, id)
+                        coord_of(&node_index, &self.edit.coords, id)
                             .unwrap_or([f64::NAN; 3])
                     })
                     .collect();
                 let after_pts: Vec<Vec3> = after_ids
                     .iter()
                     .map(|&id| {
-                        coord_of(&node_index, &self.coords, id)
+                        coord_of(&node_index, &self.edit.coords, id)
                             .unwrap_or([f64::NAN; 3])
                     })
                     .collect();
@@ -1079,7 +709,7 @@ impl WasmCollapseSlivers {
             for &ref_key in &sharers {
                 let ref_block = (ref_key >> 32) as usize;
                 let ref_index = (ref_key as u32) as usize;
-                let stride = self.blocks[ref_block].stride;
+                let stride = self.edit.blocks[ref_block].stride;
                 let ref_base = ref_index.saturating_mul(stride);
                 for k in 0..stride {
                     let pos = ref_base + k;
@@ -1107,7 +737,7 @@ impl WasmCollapseSlivers {
         let mut rep_from: Vec<i32> = Vec::new();
         let mut rep_to: Vec<i32> = Vec::new();
         let mut unique_resolved: FxHashSet<i32> = FxHashSet::default();
-        for &id in &self.node_ids {
+        for &id in &self.edit.node_ids {
             let r = resolve_id(&mut rep, id);
             unique_resolved.insert(r);
             if r != id {
@@ -1115,13 +745,13 @@ impl WasmCollapseSlivers {
                 rep_to.push(r);
             }
         }
-        let merged = self.node_count as i64 - unique_resolved.len() as i64;
+        let merged = self.edit.node_count as i64 - unique_resolved.len() as i64;
 
         // ---- model tail: drop collapsed cells, slice fields, apply merge map ---
         let mut drop_by_kind: FxHashMap<String, FxHashSet<i32>> = FxHashMap::default();
         for c in &collapsed {
             drop_by_kind
-                .entry(self.blocks[c.block].kind.clone())
+                .entry(self.edit.blocks[c.block].kind.clone())
                 .or_default()
                 .insert(c.id);
         }
@@ -1129,101 +759,38 @@ impl WasmCollapseSlivers {
 
         // Blocks: drop consumed cells in kinds that had collapses, slice fields
         // and rewire connectivity to surviving representatives on a merge.
-        let block_count = self.blocks.len();
+        let block_count = self.edit.blocks.len();
         let mut out_block_modes = vec![0u8; block_count]; // 0 dropped, 1 passthrough, 2 sliced
         let mut out_block_counts = vec![0usize; block_count];
-        let mut out_block_entity_ids: Vec<Vec<i32>> = vec![Vec::new(); block_count];
-        let mut out_block_property_ids: Vec<Vec<i32>> = vec![Vec::new(); block_count];
-        let mut out_connectivities: Vec<Vec<i32>> = vec![Vec::new(); block_count];
-        for bi in 0..block_count {
-            let block_kind = self.blocks[bi].kind.clone();
-            let block_count_cells = self.blocks[bi].count;
-            let stride = self.blocks[bi].stride;
-            let has_prop = self.blocks[bi].has_prop;
-            if let Some(drop) = drop_by_kind.get(&block_kind).cloned() {
-                let mut keep: FxHashSet<i32> = FxHashSet::default();
-                for c in 0..block_count_cells {
-                    let key = ((bi as u64) << 32) | (c as u64);
-                    let id = self.blocks[bi]
-                        .entity_ids
-                        .get(c)
-                        .copied()
-                        .unwrap_or(0);
-                    if consumed.contains(&key) && drop.contains(&id) {
-                        continue;
+        let mut out_blocks: Vec<OutBlock> = Vec::with_capacity(block_count);
+        for (bi, block) in self.edit.blocks.iter().enumerate() {
+            let mut out = match drop_by_kind.get(&block.kind) {
+                Some(drop) => {
+                    let mut keep: FxHashSet<i32> = FxHashSet::default();
+                    for c in 0..block.count {
+                        let key = ((bi as u64) << 32) | (c as u64);
+                        let id = block.id(c);
+                        if !(consumed.contains(&key) && drop.contains(&id)) {
+                            keep.insert(id);
+                        }
                     }
-                    keep.insert(id);
+                    let rows: Vec<usize> = (0..block.count).filter(|&c| keep.contains(&block.id(c))).collect();
+                    out_block_modes[bi] = if rows.is_empty() { 0 } else { 2 };
+                    out_block_counts[bi] = rows.len();
+                    block.slice(&rows, &working[bi])
                 }
-                let mut rows: Vec<usize> = Vec::new();
-                for i in 0..block_count_cells {
-                    let id = self.blocks[bi]
-                        .entity_ids
-                        .get(i)
-                        .copied()
-                        .unwrap_or(0);
-                    if keep.contains(&id) {
-                        rows.push(i);
-                    }
+                None => {
+                    out_block_modes[bi] = 1;
+                    out_block_counts[bi] = block.count;
+                    OutBlock { connectivity: std::mem::take(&mut working[bi]), ..Default::default() }
                 }
-                if rows.is_empty() {
-                    out_block_modes[bi] = 0;
-                    continue;
+            };
+            if is_merge {
+                for id in &mut out.connectivity {
+                    *id = resolve_id(&mut rep, *id);
                 }
-                let mut eids = Vec::with_capacity(rows.len());
-                let mut props = if has_prop {
-                    Vec::with_capacity(rows.len())
-                } else {
-                    Vec::new()
-                };
-                let mut conn = Vec::with_capacity(rows.len().saturating_mul(stride));
-                for &src in &rows {
-                    eids.push(
-                        self.blocks[bi]
-                            .entity_ids
-                            .get(src)
-                            .copied()
-                            .unwrap_or(0),
-                    );
-                    if has_prop {
-                        props.push(
-                            self.blocks[bi]
-                                .property_ids
-                                .get(src)
-                                .copied()
-                                .unwrap_or(0),
-                        );
-                    }
-                    let base = src.saturating_mul(stride);
-                    for k in 0..stride {
-                        conn.push(
-                            working[bi]
-                                .get(base + k)
-                                .copied()
-                                .unwrap_or(0),
-                        );
-                    }
-                }
-                if is_merge {
-                    for v in &mut conn {
-                        *v = resolve_id(&mut rep, *v);
-                    }
-                }
-                out_block_modes[bi] = 2;
-                out_block_counts[bi] = rows.len();
-                out_block_entity_ids[bi] = eids;
-                out_block_property_ids[bi] = props;
-                out_connectivities[bi] = conn;
-            } else {
-                let mut conn = std::mem::take(&mut working[bi]);
-                if is_merge {
-                    for v in &mut conn {
-                        *v = resolve_id(&mut rep, *v);
-                    }
-                }
-                out_block_modes[bi] = 1;
-                out_block_counts[bi] = block_count_cells;
-                out_connectivities[bi] = conn;
             }
+            out_blocks.push(out);
         }
 
         // Fields:
@@ -1231,137 +798,38 @@ impl WasmCollapseSlivers {
         //   1 = sliced Elemental/Conditional field,
         //   2 = merged Nodal field,
         //   3 = dropped field.
-        let field_count = self.fields.len();
+        let field_count = self.edit.fields.len();
         let mut out_field_modes = vec![3u8; field_count];
-        let mut out_fields: Vec<Option<OutField>> = (0..field_count).map(|_| None).collect();
-        for (fi, field) in self.fields.iter().enumerate() {
-            if field.kind == 0 {
-                if !is_merge {
-                    out_field_modes[fi] = 0;
-                    continue;
-                }
-                let comps = field.components;
-                let mut order: Vec<i32> = Vec::new();
-                let mut entry_index: FxHashMap<i32, usize> = FxHashMap::default();
-                let mut vals_out: Vec<Vec<f64>> = Vec::new();
-                let mut fixed_out: Vec<u8> = Vec::new();
-                for i in 0..field.ids.len() {
-                    let orig = field.ids.get(i).copied().unwrap_or(0);
-                    let r = resolve_id(&mut rep, orig);
-                    let mut vals = Vec::with_capacity(comps);
-                    for k in 0..comps {
-                        vals.push(
-                            field
-                                .values
-                                .get(i * comps + k)
-                                .copied()
-                                .unwrap_or(0.0),
-                        );
-                    }
-                    let fx = field
-                        .fixed
-                        .as_ref()
-                        .map(|arr| arr.get(i).copied().unwrap_or(0));
-                    let update = r == orig || !entry_index.contains_key(&r);
-                    if update {
-                        if let Some(&idx) = entry_index.get(&r) {
-                            vals_out[idx] = vals;
-                            if field.fixed.is_some() {
-                                fixed_out[idx] = fx.unwrap_or(0);
-                            }
-                        } else {
-                            let idx = order.len();
-                            entry_index.insert(r, idx);
-                            order.push(r);
-                            vals_out.push(vals);
-                            if field.fixed.is_some() {
-                                fixed_out.push(fx.unwrap_or(0));
-                            }
-                        }
-                    }
-                }
-                let mut ids_out = Vec::with_capacity(order.len());
-                let mut values_out = Vec::with_capacity(order.len().saturating_mul(comps));
-                for (idx, &id) in order.iter().enumerate() {
-                    ids_out.push(id);
-                    values_out.extend_from_slice(&vals_out[idx]);
-                }
-                out_field_modes[fi] = 2;
-                out_fields[fi] = Some(OutField {
-                    ids: ids_out,
-                    values: values_out,
-                    fixed: if field.fixed.is_some() {
-                        Some(fixed_out)
-                    } else {
-                        None
-                    },
-                });
+        let mut out_fields: Vec<OutField> = Vec::with_capacity(field_count);
+        for (mode, field) in out_field_modes.iter_mut().zip(&self.edit.fields) {
+            let out = if field.kind == NODAL {
+                *mode = if is_merge { 2 } else { 0 };
+                if is_merge { field.merge_onto(|id| Some(resolve_id(&mut rep, id))) } else { OutField::default() }
             } else {
-                let drop = if field.kind == 1 {
-                    drop_by_kind.get("Elements")
-                } else {
-                    drop_by_kind.get("Conditions")
-                };
-                let mut rows: Vec<usize> = Vec::new();
-                for i in 0..field.ids.len() {
-                    let id = field.ids.get(i).copied().unwrap_or(0);
-                    let dropped = drop.map(|d| d.contains(&id)).unwrap_or(false);
-                    if !dropped {
-                        rows.push(i);
-                    }
-                }
-                if rows.is_empty() {
-                    out_field_modes[fi] = 3;
-                    continue;
-                }
-                out_field_modes[fi] = 1;
-                out_fields[fi] = Some(slice_field_rows(field, &rows));
-            }
+                let drop = drop_by_kind.get(if field.kind == ELEMENTAL { "Elements" } else { "Conditions" });
+                let rows = field.rows(|id| !drop.is_some_and(|d| d.contains(&id)));
+                *mode = if rows.is_empty() { 3 } else { 1 };
+                field.slice(&rows)
+            };
+            out_fields.push(out);
         }
 
         // Constraints follow the merge map; self-referential rows are dropped.
         let mut constraints_out: Option<Vec<Value>> = None;
         let mut constraints_dropped = 0i64;
-        if is_merge && self.has_constraints {
-            let (kept, dropped) =
-                map_and_prune_constraints(&self.constraints_json, &mut rep);
-            constraints_out = kept;
-            constraints_dropped = dropped;
+        if let Some(blocks) = is_merge.then(|| self.edit.constraints()).flatten() {
+            (constraints_out, constraints_dropped) = map_and_prune_constraints(blocks, &mut rep);
         }
-        self.has_constraints_out = constraints_out.is_some();
-        self.out_constraints_json = match &constraints_out {
-            Some(blocks) => serde_json::to_string(&Value::Array(blocks.clone()))
-                .unwrap_or_else(|_| "null".to_string()),
-            None => "null".to_string(),
-        };
+        self.edit.set_out_constraints(&constraints_out);
 
         // SubModelPart node lists follow the merge map; constraint ids are
         // pruned only when a constraint row was actually dropped.
-        let part_count = self.parts.len();
-        let mut out_part_node_ids: Vec<Vec<i32>> = vec![Vec::new(); part_count];
-        let mut out_part_constraint_ids: Vec<Vec<i32>> = vec![Vec::new(); part_count];
+        let mut out_parts: Vec<PartIds> = Vec::with_capacity(self.edit.parts.len());
         if is_merge {
-            let mut defined_keep: Option<FxHashSet<i32>> = None;
-            if constraints_dropped > 0 {
-                let mut keep = FxHashSet::default();
-                if let Some(blocks) = &constraints_out {
-                    for block in blocks {
-                        if let Some(rows) = block.get("rows").and_then(|v| v.as_array()) {
-                            for row in rows {
-                                if row.get("kind").and_then(|v| v.as_str()) == Some("linear") {
-                                    if let Some(id) = row.get("id").and_then(value_to_i64) {
-                                        if let Ok(id32) = i32::try_from(id) {
-                                            keep.insert(id32);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                defined_keep = Some(keep);
-            }
-            for (pi, part) in self.parts.iter().enumerate() {
+            let defined_keep: Option<FxHashSet<i64>> = (constraints_dropped > 0).then(|| {
+                defined_constraint_ids(constraints_out.as_deref().unwrap_or_default()).into_iter().collect()
+            });
+            for part in &self.edit.parts {
                 let mut seen: FxHashSet<i32> = FxHashSet::default();
                 let mut ids = Vec::new();
                 for &id in &part.node_ids {
@@ -1375,12 +843,11 @@ impl WasmCollapseSlivers {
                         .constraint_ids
                         .iter()
                         .copied()
-                        .filter(|id| keep.contains(id))
+                        .filter(|&id| keep.contains(&(id as i64)))
                         .collect(),
                     None => part.constraint_ids.clone(),
                 };
-                out_part_node_ids[pi] = ids;
-                out_part_constraint_ids[pi] = cids;
+                out_parts.push(PartIds { node_ids: ids, constraint_ids: cids, ..Default::default() });
             }
         }
 
@@ -1391,8 +858,8 @@ impl WasmCollapseSlivers {
         let mut bounds_max = [f64::NEG_INFINITY; 3];
         if is_merge {
             let mut is_survivor: FxHashSet<i32> = FxHashSet::default();
-            for i in 0..self.node_count {
-                let Some(&id) = self.node_ids.get(i) else {
+            for i in 0..self.edit.node_count {
+                let Some(&id) = self.edit.node_ids.get(i) else {
                     continue;
                 };
                 let r = resolve_id(&mut rep, id);
@@ -1401,7 +868,7 @@ impl WasmCollapseSlivers {
                     let row = node_index.get(id).map(|r| r as usize);
                     for k in 0..3 {
                         let v = row
-                            .and_then(|r| self.coords.get(r * 3 + k).copied())
+                            .and_then(|r| self.edit.coords.get(r * 3 + k).copied())
                             .map(|x| x as f64)
                             .unwrap_or(f64::NAN);
                         out_coords.push(v as f32);
@@ -1420,7 +887,7 @@ impl WasmCollapseSlivers {
             .iter()
             .map(|c| {
                 json!({
-                    "kind": self.blocks[c.block].kind,
+                    "kind": self.edit.blocks[c.block].kind,
                     "id": c.id,
                     "block": c.block,
                     "index": c.index,
@@ -1437,7 +904,7 @@ impl WasmCollapseSlivers {
                 })
             })
             .collect();
-        self.report_json = json!({
+        self.edit.report_json = json!({
             "medianVolume": median_volume,
             "medianArea": median_area,
             "collapsed": collapsed_json,
@@ -1447,147 +914,17 @@ impl WasmCollapseSlivers {
             "blockCounts": out_block_counts,
             "fieldModes": out_field_modes,
             "constraintsDropped": constraints_dropped,
-            "hasConstraintsOut": self.has_constraints_out,
+            "hasConstraintsOut": self.edit.has_constraints_out,
         })
         .to_string();
-        self.out_connectivities = out_connectivities;
-        self.out_block_entity_ids = out_block_entity_ids;
-        self.out_block_property_ids = out_block_property_ids;
-        self.out_block_modes = out_block_modes;
-        self.out_block_counts = out_block_counts;
-        self.out_field_modes = out_field_modes;
-        self.out_fields = out_fields;
-        self.out_part_node_ids = out_part_node_ids;
-        self.out_part_constraint_ids = out_part_constraint_ids;
-        self.out_node_ids = out_node_ids;
-        self.out_coords = out_coords;
+        self.edit.out_blocks = out_blocks;
+        self.edit.out_fields = out_fields;
+        self.edit.out_parts = out_parts;
+        self.edit.out_node_ids = out_node_ids;
+        self.edit.out_coords = out_coords;
         self.out_bounds_min = bounds_min;
         self.out_bounds_max = bounds_max;
         self.rep_from = rep_from;
         self.rep_to = rep_to;
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_connectivities
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = repFrom)]
-    pub fn rep_from(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.rep_from.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = repTo)]
-    pub fn rep_to(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.rep_to.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockEntityIds)]
-    pub fn block_entity_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_block_entity_ids
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = blockPropertyIds)]
-    pub fn block_property_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_block_property_ids
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldIds)]
-    pub fn field_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_fields
-                .get(index)
-                .and_then(|f| f.as_ref())
-                .map(|f| f.ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self, index: usize) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(
-            self.out_fields
-                .get(index)
-                .and_then(|f| f.as_ref())
-                .map(|f| f.values.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldFixed)]
-    pub fn field_fixed(&self, index: usize) -> js_sys::Uint8Array {
-        js_sys::Uint8Array::from(
-            self.out_fields
-                .get(index)
-                .and_then(|f| f.as_ref())
-                .and_then(|f| f.fixed.as_ref())
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = constraintsJson)]
-    pub fn constraints_json(&self) -> String {
-        self.out_constraints_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = partNodeIds)]
-    pub fn part_node_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_part_node_ids
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partConstraintIds)]
-    pub fn part_constraint_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_part_constraint_ids
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMin)]
-    pub fn bounds_min(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_bounds_min.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMax)]
-    pub fn bounds_max(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_bounds_max.as_slice())
     }
 }

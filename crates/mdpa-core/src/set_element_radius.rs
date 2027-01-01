@@ -3,8 +3,9 @@
 //! ascending output ordering of `src/parser/setElementRadius.ts` (roadmap item
 //! 87 follow-up).
 
+use crate::mesh_edit::{edit_api, getters, parse_json};
 use crate::fxhash::{FxHashMap, FxHashSet};
-use serde_json::{json, Value};
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -22,6 +23,13 @@ pub struct WasmSetElementRadius {
     finished: bool,
 }
 
+edit_api!(WasmSetElementRadius: result);
+
+getters!(WasmSetElementRadius {
+    ids: Int32Array = out_ids,
+    values: Float64Array = out_values,
+});
+
 #[wasm_bindgen]
 impl WasmSetElementRadius {
     #[wasm_bindgen(constructor)]
@@ -34,8 +42,7 @@ impl WasmSetElementRadius {
         existing_ids: &[i32],
         existing_values: &[f64],
     ) -> Result<WasmSetElementRadius, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let multiply = meta["multiply"].as_bool().unwrap_or(false);
         let scope = if has_scope {
             let mut set: FxHashSet<i32> = FxHashSet::default();
@@ -125,20 +132,5 @@ impl WasmSetElementRadius {
         }
         self.changed = changed;
         self.report_json = json!({ "changed": changed }).to_string();
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = ids)]
-    pub fn ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = values)]
-    pub fn values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_values.as_slice())
     }
 }

@@ -2,6 +2,9 @@
 //! boundary-mass projection, mirroring `recoverBoundaryFlux` in
 //! `src/parser/boundaryFlux.ts`.
 
+use kkss_common::jsmath::hypot3_plain as hypot3;
+use crate::mesh_edit::{edit_api, getters, parse_json};
+use kkss_common::vec3::cross;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 
@@ -10,14 +13,6 @@ type V3 = [f64; 3];
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
 const G1: [f64; 3] = [-0.7745966692414834, 0.0, 0.7745966692414834];
 const GW: [f64; 3] = [5.0 / 9.0, 8.0 / 9.0, 5.0 / 9.0];
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    (a * a + b * b + c * c).sqrt()
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
 
 fn shapes(n: usize, l: [f64; 3]) -> Vec<f64> {
     if n == 3 {
@@ -368,19 +363,25 @@ impl WasmBoundaryFlux {
     }
 }
 
+edit_api!(WasmBoundaryFlux: result error);
+
+getters!(WasmBoundaryFlux {
+    fieldIds: Int32Array = field_ids,
+    fieldValues: Float64Array = field_values,
+});
+
 #[wasm_bindgen]
 impl WasmBoundaryFlux {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         condition_ids: &[i32],
         load_ids: &[i32],
-        load_values: &[f64],
+        load_values: Vec<f64>,
     ) -> Result<WasmBoundaryFlux, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let part_path = meta["partPath"].as_str().unwrap_or("").to_string();
         let components = meta["components"].as_u64().unwrap_or(1) as usize;
         let mut condition_set = FxHashSet::default();
@@ -389,10 +390,10 @@ impl WasmBoundaryFlux {
             part_path,
             components,
             coord_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             condition_ids: condition_set,
             load_row: NodeIndex::new(load_ids),
-            load_values: load_values.to_vec(),
+            load_values,
             local: FxHashMap::default(),
             order: Vec::new(),
             rows: Vec::new(),
@@ -483,25 +484,5 @@ impl WasmBoundaryFlux {
         if self.finished { return; }
         self.finished = true;
         self.finish_inner();
-    }
-
-    #[wasm_bindgen(js_name = errorMessage)]
-    pub fn error_message(&self) -> String {
-        self.error_message.clone().unwrap_or_default()
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = fieldIds)]
-    pub fn field_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.field_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.field_values.as_slice())
     }
 }

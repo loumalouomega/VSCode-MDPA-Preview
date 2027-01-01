@@ -2,6 +2,7 @@
 //! mirroring `traceStreamlines` / `cellLocator.ts` in
 //! `src/parser/streamlines.ts` (roadmap item 87 follow-up).
 
+use crate::mesh_edit::{edit_api, getters, parse_json};
 use crate::cell_locator::{
     collect_block, hypot3, js_min, parse_block_metas, BlockMeta, Locator, Simplex, V3,
 };
@@ -274,18 +275,26 @@ impl WasmStreamlineTracer {
     }
 }
 
+edit_api!(WasmStreamlineTracer: error);
+
+getters!(WasmStreamlineTracer {
+    linePoints: Float64Array = last_points,
+    lineSpeed: Float64Array = last_speed,
+    lineVelocity: Float64Array = last_velocity,
+    lineArclength: Float64Array = last_arclength,
+});
+
 #[wasm_bindgen]
 impl WasmStreamlineTracer {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         field_ids: &[i32],
-        field_values: &[f64],
+        field_values: Vec<f64>,
     ) -> Result<WasmStreamlineTracer, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let field_components = meta["fieldComponents"].as_u64().unwrap_or(1) as usize;
         let max_steps = meta["maxSteps"].as_u64().unwrap_or(2000) as usize;
         let max_length = meta["maxLength"].as_f64().unwrap_or(1.0);
@@ -294,9 +303,9 @@ impl WasmStreamlineTracer {
         let (block_metas, tet_cap, tri_cap) = parse_block_metas(meta.get("blocks"));
         Ok(WasmStreamlineTracer {
             node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             field_row: NodeIndex::new(field_ids),
-            field_values: field_values.to_vec(),
+            field_values,
             field_components,
             block_metas,
             tets: Vec::with_capacity(tet_cap),
@@ -356,11 +365,6 @@ impl WasmStreamlineTracer {
         }
     }
 
-    #[wasm_bindgen(js_name = errorMessage)]
-    pub fn error_message(&self) -> String {
-        self.error_message.clone().unwrap_or_default()
-    }
-
     #[wasm_bindgen(js_name = traceSeed)]
     pub fn trace_seed(&mut self, sign: i32, sx: f64, sy: f64, sz: f64) -> u32 {
         self.trace_seed_inner(sign, [sx, sy, sz]);
@@ -374,25 +378,5 @@ impl WasmStreamlineTracer {
     #[wasm_bindgen(js_name = lastTermination)]
     pub fn last_termination(&self) -> u32 {
         self.last_termination
-    }
-
-    #[wasm_bindgen(js_name = linePoints)]
-    pub fn line_points(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.last_points.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lineSpeed)]
-    pub fn line_speed(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.last_speed.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lineVelocity)]
-    pub fn line_velocity(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.last_velocity.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lineArclength)]
-    pub fn line_arclength(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.last_arclength.as_slice())
     }
 }

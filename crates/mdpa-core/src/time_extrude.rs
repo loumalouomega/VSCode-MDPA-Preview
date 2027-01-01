@@ -8,6 +8,7 @@
 //! dominate. It is NOT wired into any host/webview path; it stays solely for
 //! `scripts/bench/time-extrude-wasm-bench.mjs` to keep the skip reproducible.
 
+use crate::mesh_edit::getters;
 use wasm_bindgen::prelude::*;
 
 struct BlockOut {
@@ -39,6 +40,12 @@ pub struct WasmTimeExtrude {
     blocks: Vec<BlockOut>,
     fields: Vec<FieldOut>,
 }
+
+getters!(WasmTimeExtrude {
+    nodeIds: Int32Array = node_ids,
+    coords: Float32Array = coords,
+    timeValues: Float64Array = time_values,
+});
 
 #[wasm_bindgen]
 impl WasmTimeExtrude {
@@ -227,21 +234,6 @@ impl WasmTimeExtrude {
         if val_off < dst_end {
             field.values[val_off..dst_end].copy_from_slice(&values[..dst_end - val_off]);
         }
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = timeValues)]
-    pub fn time_values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.time_values.as_slice())
     }
 
     #[wasm_bindgen(js_name = blockEntityIds)]

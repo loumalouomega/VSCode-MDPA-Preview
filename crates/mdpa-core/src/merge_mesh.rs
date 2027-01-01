@@ -5,6 +5,7 @@
 //! diagnostics, constraints and field compatibility decisions stay in the TS
 //! host around the returned bulk arrays.
 
+use crate::mesh_edit::getters;
 use crate::fxhash::{FxHashMap, FxHashSet};
 use wasm_bindgen::prelude::*;
 
@@ -88,14 +89,29 @@ pub struct WasmMergeMesh {
     bounds_max: [f64; 3],
 }
 
+getters!(WasmMergeMesh {
+    lastBlockEntityIds: Int32Array = last_block_entity_ids,
+    lastBlockConnectivity: Int32Array = last_block_connectivity,
+    lastBlockPropertyIds: Int32Array = last_block_property_ids,
+    lastPartNodeIds: Int32Array = last_part_node_ids,
+    lastPartElementIds: Int32Array = last_part_element_ids,
+    lastPartConditionIds: Int32Array = last_part_condition_ids,
+    lastPartGeometryIds: Int32Array = last_part_geometry_ids,
+    lastPartConstraintIds: Int32Array = last_part_constraint_ids,
+    nodeIds: Int32Array = node_ids,
+    coords: Float32Array = coords,
+    boundsMin: Float64Array = bounds_min,
+    boundsMax: Float64Array = bounds_max,
+});
+
 #[wasm_bindgen]
 impl WasmMergeMesh {
     #[wasm_bindgen(constructor)]
-    pub fn new(base_node_ids: &[i32], base_coords: Vec<f32>) -> WasmMergeMesh {
+    pub fn new(base_node_ids: Vec<i32>, base_coords: Vec<f32>) -> WasmMergeMesh {
         WasmMergeMesh {
-            node_ids: base_node_ids.to_vec(),
+            node_max: max_id(&base_node_ids),
+            node_ids: base_node_ids,
             coords: base_coords,
-            node_max: max_id(base_node_ids),
             kind_max: [0; 3],
             source_node_offset: 0,
             source_kind_offsets: [0; 3],
@@ -243,21 +259,6 @@ impl WasmMergeMesh {
         self.last_block_property_ids = props_out;
     }
 
-    #[wasm_bindgen(js_name = lastBlockEntityIds)]
-    pub fn last_block_entity_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_block_entity_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastBlockConnectivity)]
-    pub fn last_block_connectivity(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_block_connectivity.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastBlockPropertyIds)]
-    pub fn last_block_property_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_block_property_ids.as_slice())
-    }
-
     #[wasm_bindgen(js_name = sourceUnmappedPropertyIds)]
     pub fn source_unmapped_property_ids(&self) -> js_sys::Int32Array {
         let mut ids: Vec<i32> = self.source_unmapped_prop_ids.iter().copied().collect();
@@ -356,31 +357,6 @@ impl WasmMergeMesh {
         self.last_part_constraint_ids = shift_ids(constraint_ids, constraint_offset);
     }
 
-    #[wasm_bindgen(js_name = lastPartNodeIds)]
-    pub fn last_part_node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_part_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastPartElementIds)]
-    pub fn last_part_element_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_part_element_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastPartConditionIds)]
-    pub fn last_part_condition_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_part_condition_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastPartGeometryIds)]
-    pub fn last_part_geometry_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_part_geometry_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = lastPartConstraintIds)]
-    pub fn last_part_constraint_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.last_part_constraint_ids.as_slice())
-    }
-
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {
         if self.finished {
@@ -414,26 +390,6 @@ impl WasmMergeMesh {
         }
         self.bounds_min = min;
         self.bounds_max = max;
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMin)]
-    pub fn bounds_min(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_min.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMax)]
-    pub fn bounds_max(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_max.as_slice())
     }
 
     #[wasm_bindgen(js_name = fieldIds)]

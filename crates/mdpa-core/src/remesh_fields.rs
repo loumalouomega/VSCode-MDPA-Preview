@@ -4,7 +4,10 @@
 //! mirroring `remapFieldsOntoRemesh` in `src/parser/remeshFields.ts`
 //! (roadmap item 87 follow-up).
 
-use crate::cell_locator::{Buckets, js_max, js_min, tet_weights, tri_weights};
+use crate::mesh_edit::{edit_api, parse_json};
+use kkss_common::vec3::dist2;
+use crate::cell_locator::{js_max, js_min, weights_inside, BoxGrid};
+use kkss_common::cells::decomposition::decomposition;
 use crate::fxhash::{FxHashMap, NodeIndex};
 use crate::nearest::NearestPoint;
 use serde_json::json;
@@ -12,39 +15,6 @@ use std::cell::OnceCell;
 use wasm_bindgen::prelude::*;
 
 type V3 = [f64; 3];
-
-const CONTAIN_EPS: f64 = 1e-9;
-
-static TRI_TRIS: &[[u8; 3]] = &[[0, 1, 2]];
-static QUAD_TRIS: &[[u8; 3]] = &[[0, 1, 2], [0, 2, 3]];
-static TET_TETS: &[[u8; 4]] = &[[0, 1, 2, 3]];
-static PYRAMID_TETS: &[[u8; 4]] = &[[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: &[[u8; 4]] = &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: &[[u8; 4]] = &[
-    [0, 1, 2, 6],
-    [0, 2, 3, 6],
-    [0, 3, 7, 6],
-    [0, 7, 4, 6],
-    [0, 4, 5, 6],
-    [0, 5, 1, 6],
-];
-
-enum RDecomp {
-    Tris(&'static [[u8; 3]]),
-    Tets(&'static [[u8; 4]]),
-}
-
-fn r_decomp_for(cell_type: Option<i32>) -> Option<RDecomp> {
-    match cell_type? {
-        5 | 22 => Some(RDecomp::Tris(TRI_TRIS)),
-        9 | 23 | 28 => Some(RDecomp::Tris(QUAD_TRIS)),
-        10 | 24 => Some(RDecomp::Tets(TET_TETS)),
-        14 | 27 => Some(RDecomp::Tets(PYRAMID_TETS)),
-        13 | 26 => Some(RDecomp::Tets(WEDGE_TETS)),
-        12 | 25 | 29 => Some(RDecomp::Tets(HEX_TETS)),
-        _ => None,
-    }
-}
 
 #[derive(Clone)]
 struct RSimplex {
@@ -107,13 +77,7 @@ struct TargetCell {
 }
 
 struct RLocator {
-    cell: f64,
-    min: V3,
-    nx: i64,
-    ny: i64,
-    nz: i64,
-    buckets: Buckets,
-    diag: f64,
+    grid: BoxGrid,
     /// Every simplex is a tetrahedron, so one that contains a point also lies next to it.
     /// (A triangle "contains" any point that projects into it, however far off.)
     all_tets: bool,
@@ -123,94 +87,30 @@ struct RLocator {
 
 impl RLocator {
     fn build(simplices: &[RSimplex]) -> Option<RLocator> {
-        if simplices.is_empty() {
-            return None;
-        }
-        let mut bmin = [f64::INFINITY; 3];
-        let mut bmax = [f64::NEG_INFINITY; 3];
-        for s in simplices {
-            for a in 0..3 {
-                if s.min[a] < bmin[a] {
-                    bmin[a] = s.min[a];
-                }
-                if s.max[a] > bmax[a] {
-                    bmax[a] = s.max[a];
-                }
-            }
-        }
-        let ext = [
-            bmax[0] - bmin[0],
-            bmax[1] - bmin[1],
-            bmax[2] - bmin[2],
-        ];
-        let vol = js_max(ext[0] * ext[1] * ext[2], 0.0);
-        let diag = (ext[0] * ext[0] + ext[1] * ext[1] + ext[2] * ext[2]).sqrt();
-        let count = simplices.len() as f64;
-        let mut h = if vol > 0.0 { (vol / count).cbrt() } else { 0.0 };
-        if !(h > 0.0) {
-            let area = js_max(ext[0] * ext[1], js_max(ext[1] * ext[2], ext[0] * ext[2]));
-            h = if area > 0.0 { (area / count).sqrt() } else { diag };
-        }
-        if !(h > 0.0) {
-            return None;
-        }
-        let nx = js_max(1.0, (ext[0] / h).ceil()) as i64;
-        let ny = js_max(1.0, (ext[1] / h).ceil()) as i64;
-        let nz = js_max(1.0, (ext[2] / h).ceil()) as i64;
-        let boxes = simplices.iter().map(|s| (&s.min, &s.max));
-        let buckets = Buckets::build(boxes, simplices.len(), bmin, h, [nx, ny, nz]);
         Some(RLocator {
-            cell: h,
-            min: bmin,
-            nx,
-            ny,
-            nz,
-            buckets,
-            diag,
+            grid: BoxGrid::build(simplices.iter().map(|s| (&s.min, &s.max)), simplices.len())?,
             all_tets: simplices.iter().all(|s| s.len == 4),
             nearest: OnceCell::new(),
         })
-    }
-
-    fn candidate_bucket(&self, p: V3) -> Option<&[u32]> {
-        let ix_f = js_min(
-            (self.nx - 1) as f64,
-            js_max(0.0, ((p[0] - self.min[0]) / self.cell).floor()),
-        );
-        let iy_f = js_min(
-            (self.ny - 1) as f64,
-            js_max(0.0, ((p[1] - self.min[1]) / self.cell).floor()),
-        );
-        let iz_f = js_min(
-            (self.nz - 1) as f64,
-            js_max(0.0, ((p[2] - self.min[2]) / self.cell).floor()),
-        );
-        if ix_f.is_nan() || iy_f.is_nan() || iz_f.is_nan() {
-            return None;
-        }
-        let key = (ix_f as i64 * self.ny + iy_f as i64) * self.nz + iz_f as i64;
-        self.buckets.get(key)
     }
 
     /// The simplices that can hold `p`, ascending, when its own grid cell has none:
     /// the neighbouring cells', since containment tolerates only a tiny overshoot.
     /// `None` = that shortcut is not valid here, so every simplex must be tried.
     fn neighbourhood(&self, p: V3, tolerance: f64) -> Option<Vec<u32>> {
-        if !self.all_tets || !(tolerance < self.cell) || !p.iter().all(|x| x.is_finite()) {
+        let BoxGrid { cell, min, dims, .. } = self.grid;
+        if !self.all_tets || !(tolerance < cell) || !p.iter().all(|x| x.is_finite()) {
             return None;
         }
-        let dims = [self.nx, self.ny, self.nz];
-        let mut c = [0i64; 3];
-        for a in 0..3 {
-            c[a] = ((p[a] - self.min[a]) / self.cell).floor().clamp(0.0, (dims[a] - 1) as f64) as i64;
-        }
+        let around = [0, 1, 2].map(|a| {
+            let at = ((p[a] - min[a]) / cell).floor().clamp(0.0, (dims[a] - 1) as f64) as i64;
+            (at - 1).max(0)..=(at + 1).min(dims[a] - 1)
+        });
         let mut out = Vec::new();
-        for ix in (c[0] - 1).max(0)..=(c[0] + 1).min(self.nx - 1) {
-            for iy in (c[1] - 1).max(0)..=(c[1] + 1).min(self.ny - 1) {
-                for iz in (c[2] - 1).max(0)..=(c[2] + 1).min(self.nz - 1) {
-                    if let Some(b) = self.buckets.get((ix * self.ny + iy) * self.nz + iz) {
-                        out.extend_from_slice(b);
-                    }
+        for ix in around[0].clone() {
+            for iy in around[1].clone() {
+                for iz in around[2].clone() {
+                    out.extend_from_slice(self.grid.at([ix, iy, iz]).unwrap_or_default());
                 }
             }
         }
@@ -227,28 +127,7 @@ impl RLocator {
 }
 
 fn contains_simplex(s: &RSimplex, p: V3) -> Option<([f64; 4], u8)> {
-    if s.len == 4 {
-        let a = [s.p[0], s.p[1], s.p[2]];
-        let b = [s.p[3], s.p[4], s.p[5]];
-        let c = [s.p[6], s.p[7], s.p[8]];
-        let d = [s.p[9], s.p[10], s.p[11]];
-        let w = tet_weights(p, a, b, c, d)?;
-        if !w.iter().all(|x| *x >= -CONTAIN_EPS) {
-            return None;
-        }
-        Some((w, 4))
-    } else if s.len == 3 {
-        let a = [s.p[0], s.p[1], s.p[2]];
-        let b = [s.p[3], s.p[4], s.p[5]];
-        let c = [s.p[6], s.p[7], s.p[8]];
-        let w3 = tri_weights(p, a, b, c)?;
-        if !w3.iter().all(|x| *x >= -CONTAIN_EPS) {
-            return None;
-        }
-        Some(([w3[0], w3[1], w3[2], 0.0], 3))
-    } else {
-        None
-    }
+    weights_inside(&s.p, s.len, p)
 }
 
 fn centroid_of(s: &RSimplex) -> V3 {
@@ -264,13 +143,6 @@ fn centroid_of(s: &RSimplex) -> V3 {
     [x / n as f64, y / n as f64, z / n as f64]
 }
 
-fn dist2(a: V3, b: V3) -> f64 {
-    let dx = a[0] - b[0];
-    let dy = a[1] - b[1];
-    let dz = a[2] - b[2];
-    dx * dx + dy * dy + dz * dz
-}
-
 struct VolumeHit {
     weights: [f64; 4],
     len: u8,
@@ -282,7 +154,7 @@ struct VolumeHit {
 fn locate_volume(loc: &RLocator, simplices: &[RSimplex], p: V3, snap2: f64) -> Option<VolumeHit> {
     let n = simplices.len();
     let around;
-    let mut bucket = loc.candidate_bucket(p);
+    let mut bucket = loc.grid.near(p);
     if bucket.is_none() {
         around = loc.neighbourhood(p, snap2.sqrt());
         bucket = around.as_deref();
@@ -371,7 +243,7 @@ fn locate_surface(
     snap2: f64,
 ) -> Option<SurfaceHit> {
     let n = simplices.len();
-    let bucket = loc.candidate_bucket(p);
+    let bucket = loc.grid.near(p);
     let cand_len = bucket.map_or(n, |b| b.len());
     for idx in 0..cand_len {
         let si = match bucket {
@@ -398,7 +270,7 @@ fn locate_surface(
                     a[1] + ab[1] * t,
                     a[2] + ab[2] * t,
                 ];
-                let tol = js_max(snap2, 1e-18 * js_max(loc.diag * loc.diag, 0.0));
+                let tol = js_max(snap2, 1e-18 * js_max(loc.grid.diag * loc.grid.diag, 0.0));
                 if dist2(p, proj) <= tol {
                     return Some(SurfaceHit {
                         cell: s.cell,
@@ -710,26 +582,27 @@ impl WasmRemeshFields {
     }
 }
 
+edit_api!(WasmRemeshFields: result);
+
 #[wasm_bindgen]
 impl WasmRemeshFields {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
         source_node_ids: &[i32],
-        source_coords: &[f32],
-        target_node_ids: &[i32],
-        target_coords: &[f32],
+        source_coords: Vec<f32>,
+        target_node_ids: Vec<i32>,
+        target_coords: Vec<f32>,
     ) -> Result<WasmRemeshFields, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let snap2 = meta["snap2"].as_f64().unwrap_or(0.0);
         Ok(WasmRemeshFields {
             snap2,
             source_node_index: NodeIndex::new(source_node_ids),
-            source_coords: source_coords.to_vec(),
-            target_node_index: NodeIndex::new(target_node_ids),
-            target_node_ids: target_node_ids.to_vec(),
-            target_coords: target_coords.to_vec(),
+            source_coords,
+            target_node_index: NodeIndex::new(&target_node_ids),
+            target_node_ids,
+            target_coords,
             source_cells: Vec::new(),
             target_elemental_cells: Vec::new(),
             target_conditional_cells: Vec::new(),
@@ -754,7 +627,7 @@ impl WasmRemeshFields {
         connectivity: &[i32],
     ) {
         let is_conditions = kind == "Conditions";
-        let vtk_opt = if vtk_type < 0 { None } else { Some(vtk_type) };
+        let split = decomposition(vtk_type);
         self.source_cells.reserve(count);
         self.volume_simplices.reserve(count);
         let mut corner_ids: Vec<i32> = Vec::with_capacity(stride);
@@ -798,52 +671,17 @@ impl WasmRemeshFields {
             if corner_pts.iter().any(|p| !p[0].is_finite()) {
                 continue;
             }
-            match r_decomp_for(vtk_opt) {
-                Some(RDecomp::Tets(table)) => {
-                    for t in table.iter() {
-                        push_rsimplex(
-                            &mut self.volume_simplices,
-                            &corner_pts,
-                            &corner_ids,
-                            t,
-                            ci,
-                        );
-                    }
+            for t in split.tets {
+                push_rsimplex(&mut self.volume_simplices, &corner_pts, &corner_ids, t, ci);
+            }
+            for t in split.tris {
+                push_rsimplex(&mut self.volume_simplices, &corner_pts, &corner_ids, t, ci);
+                if is_conditions {
+                    push_rsimplex(&mut self.surface_simplices, &corner_pts, &corner_ids, t, ci);
                 }
-                Some(RDecomp::Tris(table)) => {
-                    for t in table.iter() {
-                        push_rsimplex(
-                            &mut self.volume_simplices,
-                            &corner_pts,
-                            &corner_ids,
-                            t,
-                            ci,
-                        );
-                        if is_conditions {
-                            push_rsimplex(
-                                &mut self.surface_simplices,
-                                &corner_pts,
-                                &corner_ids,
-                                t,
-                                ci,
-                            );
-                        }
-                    }
-                }
-                None => {
-                    if is_conditions
-                        && (vtk_type == 3 || vtk_type < 0)
-                        && corner_pts.len() == 2
-                    {
-                        push_rsimplex(
-                            &mut self.surface_simplices,
-                            &corner_pts,
-                            &corner_ids,
-                            &[0, 1],
-                            ci,
-                        );
-                    }
-                }
+            }
+            if is_conditions && (vtk_type == 3 || vtk_type < 0) && corner_pts.len() == 2 {
+                push_rsimplex(&mut self.surface_simplices, &corner_pts, &corner_ids, &[0, 1], ci);
             }
         }
     }
@@ -943,11 +781,6 @@ impl WasmRemeshFields {
         })
         .to_string();
         self.results = outcome.fields;
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
     }
 
     #[wasm_bindgen(js_name = fieldIds)]

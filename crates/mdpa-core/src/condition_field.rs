@@ -5,7 +5,9 @@
 //! per-component / magnitude transforms, NaN ignore/replace/fail policies and
 //! output buffers (including gaps and undefined tail rows).
 
-use serde_json::{json, Value};
+use crate::mesh_edit::{getters, parse_json};
+use kkss_common::jsmath::{js_max, js_min};
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -64,38 +66,6 @@ fn push_transform_note(mode: u8, stat: &Stat, notes: &mut Vec<String>) {
     }
 }
 
-fn js_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a == 0.0 && b == 0.0 {
-        if a.is_sign_positive() || b.is_sign_positive() {
-            0.0
-        } else {
-            -0.0
-        }
-    } else if a > b {
-        a
-    } else {
-        b
-    }
-}
-
-fn js_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a == 0.0 && b == 0.0 {
-        if a.is_sign_negative() || b.is_sign_negative() {
-            -0.0
-        } else {
-            0.0
-        }
-    } else if a < b {
-        a
-    } else {
-        b
-    }
-}
-
 fn apply_transform(mode: u8, x: f64, stat: &Stat, lo: f64, hi: f64) -> f64 {
     match mode {
         0 => js_min(js_max(x, lo), hi),
@@ -136,12 +106,16 @@ pub struct WasmConditionField {
     fail_index: Option<u64>,
 }
 
+getters!(WasmConditionField {
+    conditionedValues: Float64Array = out,
+    statsValues: Float64Array = stats_flat,
+});
+
 #[wasm_bindgen]
 impl WasmConditionField {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String, values: &[f64]) -> Result<WasmConditionField, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let rows = meta["rows"].as_u64().unwrap_or(0) as usize;
         let c = meta["components"].as_u64().unwrap_or(1).max(1) as usize;
         let mode = meta["mode"].as_u64().unwrap_or(0) as u8;
@@ -253,16 +227,6 @@ impl WasmConditionField {
             notes,
             fail_index: None,
         })
-    }
-
-    #[wasm_bindgen(js_name = conditionedValues)]
-    pub fn conditioned_values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = statsValues)]
-    pub fn stats_values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.stats_flat.as_slice())
     }
 
     #[wasm_bindgen(js_name = reportJson)]

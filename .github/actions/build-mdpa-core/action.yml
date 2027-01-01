@@ -1,0 +1,31 @@
+name: Build mdpa-core WASM
+description: >-
+  Compile crates/mdpa-core with the Rust toolchain pinned in rust-toolchain.toml
+  and the wasm-bindgen-cli version pinned in Cargo.toml, then fail if the
+  committed src/parser/wasm/ output is not byte-identical.
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Rust toolchain
+      shell: bash
+      run: |
+        channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+        test -n "$channel"
+        rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-unknown
+
+    - name: Install wasm-bindgen-cli matching Cargo.toml
+      shell: bash
+      run: |
+        version=$(sed -n 's/^wasm-bindgen = "=\([^"]*\)"$/\1/p' crates/mdpa-core/Cargo.toml)
+        test -n "$version"
+        url="https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz"
+        curl -fsSL "$url" | tar -xz -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/wasm-bindgen-${version}-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+
+    - name: Compile and verify committed output
+      shell: bash
+      run: |
+        npm run build:mdpa-wasm
+        git diff --exit-code -- src/parser/wasm
+        test -z "$(git status --porcelain -- src/parser/wasm)"

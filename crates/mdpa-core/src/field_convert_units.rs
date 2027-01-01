@@ -4,6 +4,7 @@
 //! last-wins / gap semantics of `src/parser/fieldDimensions.ts` (roadmap item 87
 //! follow-up).
 
+use crate::mesh_edit::getters;
 use crate::fxhash::FxHashMap;
 use wasm_bindgen::prelude::*;
 
@@ -12,6 +13,11 @@ pub struct WasmFieldConvertUnits {
     ids: Vec<i32>,
     values: Vec<f64>,
 }
+
+getters!(WasmFieldConvertUnits {
+    ids: Int32Array = ids,
+    values: Float64Array = values,
+});
 
 #[wasm_bindgen]
 impl WasmFieldConvertUnits {
@@ -78,15 +84,5 @@ impl WasmFieldConvertUnits {
             values.push(src_v * value);
         }
         WasmFieldConvertUnits { ids, values }
-    }
-
-    #[wasm_bindgen(js_name = ids)]
-    pub fn ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = values)]
-    pub fn values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.values.as_slice())
     }
 }

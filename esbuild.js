@@ -303,7 +303,7 @@ const copyMdpaCoreWebPlugin = {
   name: "copy-mdpa-core-web",
   setup(build) {
     build.onEnd(() => {
-      const src = path.join(__dirname, "src", "parser", "wasm", "mdpa-core-web", "mdpa_core_bg.wasm");
+      const src = path.join(__dirname, "src", "parser", "wasm", "mdpa-core", "mdpa_core_bg.wasm");
       const out = path.join(__dirname, "media", "mdpa-core");
       if (!fs.existsSync(src)) {
         throw new Error(

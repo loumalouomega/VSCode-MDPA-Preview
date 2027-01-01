@@ -5,6 +5,8 @@
 //! per-category typed connectivity/ref arrays and computes per-vertex mean
 //! incident edge sizes. Host code retains the MMG invocation and model rebuild.
 
+use crate::mesh_edit::{edit_api, getters, parse_json};
+use kkss_common::jsmath::hypot3_scaled_nan as hypot3;
 use crate::fxhash::{FxHashMap, NodeIndex};
 use serde_json::json;
 use std::cmp::Ordering;
@@ -66,26 +68,6 @@ fn cmp_utf16(a: &str, b: &str) -> Ordering {
     }
 }
 
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    let x = a.abs();
-    let y = b.abs();
-    let z = c.abs();
-    if x.is_nan() || y.is_nan() || z.is_nan() {
-        return f64::NAN;
-    }
-    let max = x.max(y).max(z);
-    if max == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    if max == 0.0 {
-        return 0.0;
-    }
-    let sx = x / max;
-    let sy = y / max;
-    let sz = z / max;
-    max * (sx * sx + sy * sy + sz * sz).sqrt()
-}
-
 #[wasm_bindgen]
 pub struct WasmRemeshStage {
     node_ids: Vec<i32>,
@@ -129,25 +111,32 @@ impl WasmRemeshStage {
     }
 }
 
+edit_api!(WasmRemeshStage: result);
+
+getters!(WasmRemeshStage {
+    coords: Float64Array = out_coords,
+    origIds: Int32Array = out_orig_ids,
+    edgeSizes: Float64Array = out_edge_sizes,
+});
+
 #[wasm_bindgen]
 impl WasmRemeshStage {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
         diag: f64,
     ) -> Result<WasmRemeshStage, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"]
             .as_u64()
             .unwrap_or(node_ids.len() as u64) as usize;
         let choice = meta["choice"].as_str().unwrap_or("auto").to_string();
         let ref_base = meta["refBase"].as_i64().unwrap_or(1) as i32;
         Ok(WasmRemeshStage {
-            node_ids: node_ids.to_vec(),
-            src_coords: coords.to_vec(),
+            node_ids,
+            src_coords: coords,
             node_count,
             diag,
             choice,
@@ -573,21 +562,6 @@ impl WasmRemeshStage {
         self.out_edge_sizes = sizes;
     }
 
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = origIds)]
-    pub fn orig_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_orig_ids.as_slice())
-    }
-
     #[wasm_bindgen(js_name = catConn)]
     pub fn cat_conn(&self, cat: usize) -> js_sys::Int32Array {
         js_sys::Int32Array::from(
@@ -606,11 +580,6 @@ impl WasmRemeshStage {
                 .map(|v| v.as_slice())
                 .unwrap_or(&[]),
         )
-    }
-
-    #[wasm_bindgen(js_name = edgeSizes)]
-    pub fn edge_sizes(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_edge_sizes.as_slice())
     }
 }
 

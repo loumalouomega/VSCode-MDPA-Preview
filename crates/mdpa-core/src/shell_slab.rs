@@ -2,25 +2,10 @@
 //! `src/parser/render/shellSlab.ts` (roadmap item 87 follow-up): closed prisms
 //! about the shell mid-surface from cell corners, thickness and offset.
 
+use kkss_common::vec3::newell_normal;
+use crate::mesh_edit::getters;
 use crate::fxhash::NodeIndex;
 use wasm_bindgen::prelude::*;
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() || c.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() || c.is_nan() {
-        return f64::NAN;
-    }
-    let m = a.abs().max(b.abs()).max(c.abs());
-    if m == 0.0 {
-        return 0.0;
-    }
-    let x = a / m;
-    let y = b / m;
-    let z = c / m;
-    m * (x * x + y * y + z * z).sqrt()
-}
 
 #[wasm_bindgen]
 pub struct WasmShellSlab {
@@ -31,6 +16,11 @@ pub struct WasmShellSlab {
     polys: Vec<u32>,
     skipped: f64,
 }
+
+getters!(WasmShellSlab {
+    points: Float32Array = points,
+    polys: Uint32Array = polys,
+});
 
 #[wasm_bindgen]
 impl WasmShellSlab {
@@ -102,27 +92,7 @@ impl WasmShellSlab {
                 self.skipped += 1.0;
                 continue;
             }
-            let mut nx = 0.0f64;
-            let mut ny = 0.0f64;
-            let mut nz = 0.0f64;
-            for k in 0..m {
-                let k2 = (k + 1) % m;
-                let x0 = base[k][0];
-                let y0 = base[k][1];
-                let z0 = base[k][2];
-                let x1 = base[k2][0];
-                let y1 = base[k2][1];
-                let z1 = base[k2][2];
-                nx += (y0 - y1) * (z0 + z1);
-                ny += (z0 - z1) * (x0 + x1);
-                nz += (x0 - x1) * (y0 + y1);
-            }
-            let len = hypot3(nx, ny, nz);
-            let normal = if len > 0.0 {
-                [nx / len, ny / len, nz / len]
-            } else {
-                [0.0, 0.0, 1.0]
-            };
+            let normal = newell_normal(&base[..m], [0.0, 0.0, 1.0]);
             let t = thicknesses.get(i).copied().unwrap_or(f64::NAN) * self.exaggeration;
             let o = offsets.get(i).copied().unwrap_or(f64::NAN) * self.exaggeration;
             let top_shift = t / 2.0 - o;
@@ -161,16 +131,6 @@ impl WasmShellSlab {
                 self.polys.push(top0 + k2);
             }
         }
-    }
-
-    #[wasm_bindgen(js_name = points)]
-    pub fn points(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.points.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = polys)]
-    pub fn polys(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.polys.as_slice())
     }
 
     #[wasm_bindgen(js_name = skipped)]

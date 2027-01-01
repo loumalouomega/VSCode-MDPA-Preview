@@ -112,6 +112,23 @@ jobs:
           echo "test-matrix: $RESULT"
           [ "$RESULT" = "success" ]
 
+  # The Wasm of crates/mdpa-core is committed. Rebuild it with the pinned tools
+  # and fail if the committed bytes differ.
+  mdpa-core-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Test the crate
+        run: cargo test --locked --manifest-path crates/mdpa-core/Cargo.toml
+
+      - name: Build and compare the Rust/WASM core
+        uses: ./.github/actions/build-mdpa-core
+
   # The VTK-wasm renderer runtime (roadmap item 18) is fetched by pinned
   # commit and hash-gated at every step; running the prepare step on every push
   # keeps the pins, the glue patch and the backend API audit honest between

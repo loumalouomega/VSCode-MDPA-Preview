@@ -1533,8 +1533,8 @@ export class WasmCropMesh {
     }
     /**
      * @param {string} kind
-     * @param {string} _name
-     * @param {number} _vtk_type
+     * @param {string} name
+     * @param {number} vtk_type
      * @param {number} count
      * @param {number} stride
      * @param {Int32Array | number[]} entity_ids
@@ -1542,8 +1542,8 @@ export class WasmCropMesh {
      * @param {boolean} has_property_ids
      * @param {Int32Array | number[]} property_ids
      */
-    addBlock(kind, _name, _vtk_type, count, stride, entity_ids, connectivity, has_property_ids, property_ids) {
-        const val6 = +_vtk_type;
+    addBlock(kind, name, vtk_type, count, stride, entity_ids, connectivity, has_property_ids, property_ids) {
+        const val6 = +vtk_type;
         const val7 = +count;
         const val8 = +stride;
         const val9 = +has_property_ids;
@@ -1551,7 +1551,7 @@ export class WasmCropMesh {
         try {
             ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len0 = WASM_VECTOR_LEN;
-            ptr1 = passStringToWasm0(_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len1 = WASM_VECTOR_LEN;
             ptr2 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
             len2 = WASM_VECTOR_LEN;
@@ -8564,8 +8564,8 @@ export class WasmSelectCells {
     }
     /**
      * @param {string} kind
-     * @param {string} _name
-     * @param {number} _vtk_type
+     * @param {string} name
+     * @param {number} vtk_type
      * @param {number} count
      * @param {number} stride
      * @param {Int32Array | number[]} entity_ids
@@ -8573,8 +8573,8 @@ export class WasmSelectCells {
      * @param {boolean} has_property_ids
      * @param {Int32Array | number[]} property_ids
      */
-    addBlock(kind, _name, _vtk_type, count, stride, entity_ids, connectivity, has_property_ids, property_ids) {
-        const val6 = +_vtk_type;
+    addBlock(kind, name, vtk_type, count, stride, entity_ids, connectivity, has_property_ids, property_ids) {
+        const val6 = +vtk_type;
         const val7 = +count;
         const val8 = +stride;
         const val9 = +has_property_ids;
@@ -8582,7 +8582,7 @@ export class WasmSelectCells {
         try {
             ptr0 = passStringToWasm0(kind, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len0 = WASM_VECTOR_LEN;
-            ptr1 = passStringToWasm0(_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len1 = WASM_VECTOR_LEN;
             ptr2 = passArray32ToWasm0(entity_ids, wasm.__wbindgen_malloc);
             len2 = WASM_VECTOR_LEN;

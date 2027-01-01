@@ -3,25 +3,11 @@
 //! particle anchors in a uniform spatial hash, mirroring
 //! `src/parser/sphereElements.ts` (roadmap item 87 follow-up).
 
-use crate::fxhash::{FxHashMap, NodeIndex};
+use kkss_common::jsmath::hypot3_scaled as hypot3;
+use crate::beam_elements::{default_size, first_nodes};
+use crate::fxhash::FxHashMap;
+use kkss_common::cells::nodes::Nodes;
 use wasm_bindgen::prelude::*;
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() || c.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() || c.is_nan() {
-        return f64::NAN;
-    }
-    let m = a.abs().max(b.abs()).max(c.abs());
-    if m == 0.0 {
-        return 0.0;
-    }
-    let x = a / m;
-    let y = b / m;
-    let z = c / m;
-    m * (x * x + y * y + z * z).sqrt()
-}
 
 fn to_u32_js(v: f64) -> u32 {
     if !v.is_finite() {
@@ -41,10 +27,8 @@ fn cell_key(x: f64, y: f64, z: f64) -> u32 {
 
 #[wasm_bindgen]
 pub struct WasmDefaultSphereRadius {
-    node_index: NodeIndex,
-    coords: Vec<f32>,
-    bounds_min: [f64; 3],
-    bounds_max: [f64; 3],
+    nodes: Nodes,
+    bounds: [[f64; 3]; 2],
     anchors: Vec<[f64; 3]>,
     result: f64,
     finished: bool,
@@ -64,17 +48,9 @@ impl WasmDefaultSphereRadius {
         max_y: f64,
         max_z: f64,
     ) -> WasmDefaultSphereRadius {
-        let n = node_count as usize;
-        let slice = if n <= node_ids.len() {
-            &node_ids[..n]
-        } else {
-            node_ids
-        };
         WasmDefaultSphereRadius {
-            node_index: NodeIndex::new(slice),
-            coords,
-            bounds_min: [min_x, min_y, min_z],
-            bounds_max: [max_x, max_y, max_z],
+            nodes: first_nodes(node_count, node_ids, coords),
+            bounds: [[min_x, min_y, min_z], [max_x, max_y, max_z]],
             anchors: Vec::new(),
             result: 1.0,
             finished: false,
@@ -83,27 +59,7 @@ impl WasmDefaultSphereRadius {
 
     #[wasm_bindgen(js_name = addBlock)]
     pub fn add_block(&mut self, count: usize, connectivity: &[i32]) {
-        for c in 0..count {
-            let Some(&nid) = connectivity.get(c) else {
-                continue;
-            };
-            let Some(row) = self.node_index.get(nid) else {
-                continue;
-            };
-            let base = (row as usize).saturating_mul(3);
-            let x = self.coords.get(base).copied().unwrap_or(f32::NAN) as f64;
-            let y = self
-                .coords
-                .get(base.saturating_add(1))
-                .copied()
-                .unwrap_or(f32::NAN) as f64;
-            let z = self
-                .coords
-                .get(base.saturating_add(2))
-                .copied()
-                .unwrap_or(f32::NAN) as f64;
-            self.anchors.push([x, y, z]);
-        }
+        self.anchors.extend(connectivity.iter().take(count).filter_map(|&id| self.nodes.get(id)));
     }
 
     #[wasm_bindgen(js_name = finish)]
@@ -112,21 +68,14 @@ impl WasmDefaultSphereRadius {
             return;
         }
         self.finished = true;
-        let diag = hypot3(
-            self.bounds_max[0] - self.bounds_min[0],
-            self.bounds_max[1] - self.bounds_min[1],
-            self.bounds_max[2] - self.bounds_min[2],
-        );
-        let usable_diag = diag.is_finite() && diag > 0.0;
-        let fallback = if usable_diag { diag * 0.01 } else { 1.0 };
+        let (diag, fallback) = default_size(self.bounds[0], self.bounds[1]);
+        self.result = fallback;
         let count = self.anchors.len();
-        if count < 2 || !usable_diag {
-            self.result = fallback;
+        let Some(diag) = diag.filter(|_| count >= 2) else {
             return;
-        }
+        };
         let cell = diag / (count as f64).cbrt().max(1.0);
         if !(cell > 0.0) {
-            self.result = fallback;
             return;
         }
         let mut head: FxHashMap<u32, u32> = FxHashMap::default();
@@ -183,12 +132,13 @@ impl WasmDefaultSphereRadius {
             i += stride;
         }
         if nearest.is_empty() {
-            self.result = fallback;
             return;
         }
         nearest.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let median = nearest[nearest.len() / 2];
-        self.result = if median > 0.0 { median / 2.0 } else { fallback };
+        if median > 0.0 {
+            self.result = median / 2.0;
+        }
     }
 
     #[wasm_bindgen(js_name = result)]

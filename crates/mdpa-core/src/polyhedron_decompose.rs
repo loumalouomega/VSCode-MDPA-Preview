@@ -1,6 +1,7 @@
 //! Polyhedral cells -> tetrahedra, mirroring `decomposePolyhedronBlock` in
 //! `src/parser/polyhedronDecompose.ts`.
 
+use crate::mesh_edit::getters;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::FxHashMap;
 
@@ -101,6 +102,14 @@ impl WasmPolyhedronDecompose {
     }
 }
 
+getters!(WasmPolyhedronDecompose {
+    tets: Int32Array = tets,
+    tetRow: Int32Array = tet_row,
+    addedPoints: Float64Array = added_points,
+    addedParentsFlat: Int32Array = added_parents_flat,
+    addedParentOffsets: Int32Array = added_parent_offsets,
+});
+
 #[wasm_bindgen]
 impl WasmPolyhedronDecompose {
     #[wasm_bindgen(constructor)]
@@ -187,31 +196,6 @@ impl WasmPolyhedronDecompose {
             }
         }
         out
-    }
-
-    #[wasm_bindgen(js_name = tets)]
-    pub fn tets(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.tets.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = tetRow)]
-    pub fn tet_row(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.tet_row.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = addedPoints)]
-    pub fn added_points(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.added_points.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = addedParentsFlat)]
-    pub fn added_parents_flat(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.added_parents_flat.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = addedParentOffsets)]
-    pub fn added_parent_offsets(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.added_parent_offsets.as_slice())
     }
 
     #[wasm_bindgen(js_name = skippedRows)]

@@ -1,43 +1,12 @@
 //! Length / area / volume measures for the whole model and every SubModelPart,
 //! mirroring `src/parser/partMeasures.ts`.
 
+use kkss_common::cells::decomposition::decomposition;
+use crate::mesh_edit::parse_json;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 
 const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
-
-static TRI_TRIS: &[[u8; 3]] = &[[0, 1, 2]];
-static QUAD_TRIS: &[[u8; 3]] = &[[0, 1, 2], [0, 2, 3]];
-static TET_TETS: &[[u8; 4]] = &[[0, 1, 2, 3]];
-static PYRAMID_TETS: &[[u8; 4]] = &[[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: &[[u8; 4]] = &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: &[[u8; 4]] = &[
-    [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6],
-    [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6],
-];
-static NO_TRIS: &[[u8; 3]] = &[];
-static NO_TETS: &[[u8; 4]] = &[];
-
-struct Decomp {
-    dim: u8,
-    corners: usize,
-    tris: &'static [[u8; 3]],
-    tets: &'static [[u8; 4]],
-}
-
-fn decomp(t: i32) -> Decomp {
-    match t {
-        5 | 22 => Decomp { dim: 2, corners: 3, tris: TRI_TRIS, tets: NO_TETS },
-        9 | 23 | 28 => Decomp { dim: 2, corners: 4, tris: QUAD_TRIS, tets: NO_TETS },
-        10 | 24 => Decomp { dim: 3, corners: 4, tris: NO_TRIS, tets: TET_TETS },
-        14 | 27 => Decomp { dim: 3, corners: 5, tris: NO_TRIS, tets: PYRAMID_TETS },
-        13 | 26 => Decomp { dim: 3, corners: 6, tris: NO_TRIS, tets: WEDGE_TETS },
-        12 | 25 | 29 => Decomp { dim: 3, corners: 8, tris: NO_TRIS, tets: HEX_TETS },
-        3 | 21 => Decomp { dim: 1, corners: 0, tris: NO_TRIS, tets: NO_TETS },
-        42 => Decomp { dim: 3, corners: 0, tris: NO_TRIS, tets: NO_TETS },
-        _ => Decomp { dim: 0, corners: 0, tris: NO_TRIS, tets: NO_TETS },
-    }
-}
 
 struct MeasuredCell { value: f64, dim: u8 }
 struct PartMeta { path: String, children: Vec<usize> }
@@ -166,9 +135,8 @@ impl HandleState {
 #[wasm_bindgen]
 impl WasmPartMeasures {
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: String, node_ids: &[i32], coords: &[f32]) -> Result<WasmPartMeasures, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    pub fn new(meta_json: String, node_ids: &[i32], coords: Vec<f32>) -> Result<WasmPartMeasures, JsValue> {
+        let meta = parse_json(&meta_json)?;
         let axis = meta["axis"].as_u64().unwrap_or(0) as u8; // 0 none, 1 x, 2 y
         let mut parts = Vec::new();
         if let Some(arr) = meta["parts"].as_array() {
@@ -190,7 +158,7 @@ impl WasmPartMeasures {
             inner: HandleState {
                 axis,
                 index,
-                coords: coords.to_vec(),
+                coords,
                 cells: [Vec::new(), Vec::new(), Vec::new()],
                 by_id: [FxHashMap::default(), FxHashMap::default(), FxHashMap::default()],
                 parts,
@@ -212,7 +180,7 @@ impl WasmPartMeasures {
     ) {
         if kind >= 3 || count == 0 || stride == 0 { return; }
         let k = kind as usize;
-        let dec = decomp(vtk_type);
+        let dec = decomposition(vtk_type);
         if dec.dim == 0 { return; }
         let corners = if dec.corners == 0 { stride } else { dec.corners };
         let axis = self.inner.axis;
