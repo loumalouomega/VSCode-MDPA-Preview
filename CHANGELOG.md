@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Groups from MED, Abaqus, Gmsh and other files that list only cells now reach `.mdpa` files with the nodes of those cells. Kratos ignored a support placed on such a group. A cantilever meshed in Gmsh and brought in as MED moved 0 mm and now gives 0.1905 mm, against 0.1904 mm from its own geometry. Parts of an `.mdpa` source are kept as written.
 - **Show conditions on model** drew nothing for a SubModelPart that had never been switched on.
 - `case_status` never reported `loadShare`: it read the load steps from the wrong level of the saved settings.
 

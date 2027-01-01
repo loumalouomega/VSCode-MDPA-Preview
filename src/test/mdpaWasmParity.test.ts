@@ -9,7 +9,7 @@ import {
   parseMdpaFileTs,
   parseMdpaTs,
 } from "../parser/mdpaParser";
-import { writeMdpa, writeMdpaTs } from "../parser/writers/mdpaWriter";
+import { writeMdpa, writeMdpaTs, withPartNodes } from "../parser/writers/mdpaWriter";
 import {
   isMdpaWasmAvailable,
   parseMdpaFileWasm,
@@ -111,7 +111,8 @@ test("parseMdpa & writeMdpa parity across every committed .mdpa fixture", () => 
     );
 
     // Round-trip parity (also exercises default parseMdpa / writeMdpa entry points)
-    const tsRound = parseMdpaTs(tsOut);
+    // `writeMdpa` also completes parts that list cells but no nodes.
+    const tsRound = parseMdpaTs(writeMdpaTs(withPartNodes(tsModel)));
     const wasmRound = parseMdpa(writeMdpa(wasmModel));
     assert.deepEqual(
       normalizeModel(wasmRound),
