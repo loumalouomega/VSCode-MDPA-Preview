@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Rank the hot spots of a stress tensor by its von Mises value, when no component is chosen. They were ranked by the length of the tensor as a vector, which means nothing for a stress.
 
+- Saved MDPA files declare every property number their elements and conditions use. Kratos refused a mesh without `Begin Properties 0` as soon as a load was added to it, such as a frame exported from CAD-Preview.
+
 - Edit large meshes faster. On 180,000 tetrahedra with constraints, fields and a SubModelPart, renumbering is about 2 times as fast, cropping, merging nodes, deleting cells or a part and converting to linear 1.5 to 1.8 times, and averaging fields 1.4 times. Peak memory of the Rust core falls from 371 to 208 MB. Results are unchanged.
 
 - Share the Rust code for geometry, tensors and point search with CAD-Preview through KKSS-Common. CI now rebuilds the Rust core and compares it with the committed files.

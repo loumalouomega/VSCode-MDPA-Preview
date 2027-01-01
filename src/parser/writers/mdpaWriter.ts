@@ -337,28 +337,41 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
   return lines.join("\n") + "\n" + suffix;
 }
 
+/** Kratos refuses a file whose elements or conditions name properties it does not declare. */
+function withDeclaredProperties(model: MdpaModel): MdpaModel {
+  const declared = new Set(model.properties?.map((p) => p.id));
+  // A model without sets has always been written with an empty set 0.
+  const missing = new Set<number>(declared.size === 0 ? [0] : []);
+  for (const b of model.blocks) {
+    if (b.kind === "Geometries") continue;
+    for (const id of b.propertyIds ?? [0]) if (!declared.has(id)) missing.add(id);
+  }
+  if (missing.size === 0) return model;
+  const sets = [...(model.properties ?? []), ...[...missing].map((id) => ({ id, variables: {}, tables: [] }))];
+  return { ...model, properties: sets.sort((a, b) => a.id - b.id) };
+}
+
 /** Serialises an MdpaModel to Kratos .mdpa text (Rust/WASM when available, else TS). */
 export function writeMdpa(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
   // A model read from `.mdpa` keeps its parts as their author listed them.
   if (opts.sourceText === undefined) model = withPartNodes(model);
   model = withReadableNames(model);
+  const written = withDeclaredProperties(model);
+  let text: string | undefined;
   if (isMdpaWasmAvailable()) {
-    let text: string | undefined;
     try {
-      text = writeMdpaWasm(model, opts);
+      text = writeMdpaWasm(written, opts);
     } catch (err) {
       if (!isWasmFault(err)) throw err;
       retireMdpaWasm(err);
     }
-    if (text !== undefined) {
-      if (opts.onWarning) {
-        warnAboutConstraints(model, opts.sourceText, opts.onWarning);
-        warnAboutProperties(model, opts.sourceText, opts.onWarning);
-      }
-      return text;
-    }
   }
-  return writeMdpaTs(model, opts);
+  text ??= writeMdpaTs(written, { ...opts, onWarning: undefined });
+  if (opts.onWarning) {
+    warnAboutConstraints(model, opts.sourceText, opts.onWarning);
+    warnAboutProperties(model, opts.sourceText, opts.onWarning);
+  }
+  return text;
 }
 
 /**
