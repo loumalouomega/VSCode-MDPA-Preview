@@ -1192,7 +1192,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "cdt2d": "^1.0.0",
     "gifenc": "1.0.3",
-    "kkss-common": "1.0.3",
+    "kkss-common": "1.1.0",
     "mediabunny": "1.66.8",
     "plotly.js-strict-dist-min": "4.4.0",
     "polygon-clipping": "^0.15.7",

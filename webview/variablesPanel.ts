@@ -49,7 +49,7 @@
  */
 
 import { t } from "../src/parser/i18n/runtime";
-import { validateSizeExpr } from "../src/parser/sizeExpr";
+import { validateSizeExpr } from "kkss-common/sizeExpr";
 import { maskRegionalCalls } from "../src/parser/regionalCalls";
 import { scopeVariables } from "../src/parser/fieldCalc";
 import { buildExprCompletions } from "../src/parser/formulaComplete";

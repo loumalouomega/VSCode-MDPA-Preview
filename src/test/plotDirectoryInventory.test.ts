@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import { plotDirectoryInventory, PLOT_INVENTORY_ENTRIES } from "../parser/plot/directoryInventory";
 import { plotSourceIdentity, plotHash } from "../parser/plot/revision";
 import { bindPlotRun, verifyPlotRun, plotReceiptRevision } from "../parser/plot/runs";
-import { EXECUTION_FILE, type ExecutionReceipt } from "../results/runReceipt";
+import { EXECUTION_FILE, type ExecutionReceipt } from "kkss-common/runReceipt";
 import { PlotWorkerSession } from "../plotWorkerClient";
 import { plotRunBind, plotDataset } from "../mcp/tools";
 import { emptyPlotRecipe } from "../parser/plot/recipe";

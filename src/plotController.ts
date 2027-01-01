@@ -12,7 +12,7 @@ import { PlotWorkerSession, runPlotWorker } from "./plotWorkerClient";
 import type { MdpaModel } from "./parser/types";
 import type { PlotDataset, PlotOrigin, PlotRecipe, PlotSource, PlotTable, PlotRunBinding } from "./parser/plot/types";
 import type { PlotRunDiscovery, PlotTimeCursorRequest, PlotTimeCursorResult } from "./parser/plot/runs";
-import { RUN_SIDECAR_INDEX_KEY } from "./results/runReceipt";
+import { RUN_SIDECAR_INDEX_KEY } from "kkss-common/runReceipt";
 import { runFilePath } from "./results/sidecars";
 import { plotHtml } from "./parser/plot/html";
 import { femPlotContext } from "./parser/plot/fem";

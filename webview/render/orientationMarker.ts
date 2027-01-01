@@ -1,7 +1,7 @@
 import { displayVector } from "../../src/parser/render/upAxis";
 import { displayAxis } from "./displayAxis";
 import type { OrientationMarker, RView, Vec3 } from "./backend";
-import { NavigationCube } from "./navigationCube";
+import { NavigationCube } from "kkss-common/navigationCube";
 
 /** One transparent marker shared by both VTK backends. It lives inside
  * render-root so the same transforms apply to the model and the marker. */

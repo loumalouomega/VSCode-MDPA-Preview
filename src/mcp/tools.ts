@@ -99,7 +99,7 @@ import { poolSeriesSteps } from "../seriesStepPool";
 import { RevolvedCircle, probeAlongPath, probeAroundAxis, probeIntegrationPointsAlongPath, probeToCsv } from "../parser/pathProbe";
 import { checkProbeHeatmapBudget, parsePhysicalTimeLabel } from "../parser/probeTimeMap";
 import { computeFlowMeshScorecard, type FlowScorecardLimits } from "../parser/flowMeshScorecard";
-import { probeCompanion } from "../results/companionProbe";
+import { probeCompanion } from "kkss-common/companionProbe";
 import { companionExportDataset as runCompanionExportDataset, companionMeshConvert as runCompanionMeshConvert } from "../results/companion";
 import { comparePredictedField } from "../parser/predictedFieldHost";
 import {

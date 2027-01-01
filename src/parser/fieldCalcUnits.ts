@@ -16,7 +16,7 @@ import { scopeVariables } from "./fieldCalc";
 import { describeExponents, DIMENSIONLESS, dimensionsEqual, exponentsForUnitName } from "./fieldDimensions";
 import { globalScopeValues } from "./globalReduce";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
-import { parseSizeExpr, type ExprNode } from "./sizeExpr";
+import { parseSizeExpr, type ExprNode } from "kkss-common/sizeExpr";
 import type { FieldBlockKind, MdpaModel } from "./types";
 
 /** Factor to SI, keyed by the unit's lowercased spelling without spaces, `*`, `^` or dots. */

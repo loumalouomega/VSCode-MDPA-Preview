@@ -106,7 +106,7 @@ test("curvature is an async op reachable from messages, applyOpAsync and recipes
 });
 
 test("the curvature-adaptive remesh preset parses against a curvature field and drives a real MMG surface remesh", async () => {
-  const { validateSizeExpr, remeshSizeExprVars } = await import("../parser/sizeExpr");
+  const { validateSizeExpr, remeshSizeExprVars } = await import("kkss-common/sizeExpr");
   const preset = "clamp(0.3/max(abs(curvature_mean), 0.000001), 0.5*min, 1.5*max)";
   assert.match(validateSizeExpr(preset, remeshSizeExprVars(false, []))!, /unknown name/i, "unknown until the field exists");
   assert.equal(validateSizeExpr(preset, remeshSizeExprVars(false, ["curvature_mean"])), undefined);

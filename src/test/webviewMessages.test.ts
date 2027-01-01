@@ -3,6 +3,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { buildPreviewHtml, TOOLBAR_HTML, VIEW_MENU_HTML } from "../webviewChrome";
+import { sharedWebviewSource } from "./sharedWebviewSource";
 import { catalogueFor, localizeHtml, pickCatalogue, pseudoLocalize, shippedLocales } from "../parser/i18n/messages";
 import { ribbonText } from "../parser/ribbonSpec";
 
@@ -20,7 +21,7 @@ test("English output is byte-identical with and without an explicit en/unknown l
 test("a shipped catalogue only names strings that exist in the chrome, and falls back per key", () => {
   const english = buildPreviewHtml(base);
   const dir = path.join(__dirname, "..", "..", "webview");
-  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
+  const runtimeSrc = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(sharedWebviewSource, ["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(__dirname, "..", "..", "src", f), "utf8"))).join("\n");
   const ribbon = new Set(ribbonText());
   for (const loc of shippedLocales()) {
     for (const key of Object.keys(catalogueFor(loc)!)) {

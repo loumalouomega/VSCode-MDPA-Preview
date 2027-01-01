@@ -11,7 +11,7 @@ import {
 } from "../parser/formulaComplete";
 import { scopeVariables } from "../parser/fieldCalc";
 import { validateFormula } from "../parser/formulaSelect";
-import { remeshSizeExprVars, validateSizeExpr } from "../parser/sizeExpr";
+import { remeshSizeExprVars, validateSizeExpr } from "kkss-common/sizeExpr";
 import type { FieldData, MdpaModel } from "../parser/types";
 
 const sampleFields: FieldData[] = [

@@ -4,7 +4,7 @@ import { shapes, partKind } from "./outlineKinds";
 import { topologyChecks } from "../src/parser/topologyChecks";
 import { resolveSelection } from "../src/parser/refineSelect";
 import { partDirection } from "../src/parser/partDirection";
-import { setupPanelNavigation } from "./panelNavigation";
+import { setupPanelNavigation } from "kkss-common/panelNavigation";
 import { initAnalysisTools, isStaleAnalysisReply, requestAnalysis, showAnalysisResult } from "./analysisTools";
 // The renderer is reached ONLY through webview/render/backend.ts (roadmap
 // item 12); vtk.js itself lives under webview/render/vtkjs/.
@@ -152,7 +152,7 @@ import {
 import type { MeshSummary } from "../src/parser/meshSummary";
 import { OutlineCounts, OutlineExportUI, OutlineNode, renderOutline } from "./outline";
 import { TOOLBAR_ICONS } from "../src/toolbarIcons";
-import { rememberFolds } from "./menuFolds";
+import { rememberFolds } from "kkss-common/menuFolds";
 import { setupRibbon, type RibbonHandle, type RibbonState } from "./ribbon";
 import { DEFAULT_RIBBON_TAB, sanitizeRibbonTab } from "../src/parser/ribbonSpec";
 import {

@@ -165,7 +165,7 @@ import {
   remeshSizeExprVars,
   SIZE_EXPR_VARIABLES,
   REMESH_DISTANCE_VAR,
-} from "./sizeExpr";
+} from "kkss-common/sizeExpr";
 import {
   GLOBAL_REDUCTIONS,
   GlobalReduction,

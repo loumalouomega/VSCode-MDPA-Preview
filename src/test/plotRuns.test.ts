@@ -9,7 +9,7 @@ import { emptyPlotRecipe, validatePlotRecipe } from "../parser/plot/recipe";
 import { collectPlot, loadPlotSource, resolvePlotPaths } from "../parser/plot/sources";
 import { plotDataset, plotRunResolve, plotRunBind, plotRuns, plotTimeCursor, plotRunTarget } from "../mcp/tools";
 import { resolvePlotRunTarget, navigatePlotPreview, PlotPreviewRegistry, type PlotRunTarget, type PlotPreviewNavigator } from "../parser/plot/navigation";
-import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "../results/runReceipt";
+import { parseExecutionReceipt, EXECUTION_FILE, LEGACY_EVIDENCE_FILE, type ExecutionReceipt } from "kkss-common/runReceipt";
 import { parseVtk } from "../parser/vtkLegacyParser";
 import type { PlotDataset, PlotSource } from "../parser/plot/types";
 import { PlotWorkerSession } from "../plotWorkerClient";
