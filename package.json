@@ -1186,15 +1186,15 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@kitware/vtk.js": "^38.3.1",
+    "@kitware/vtk.js": "^38.3.8",
     "@loumalouomega/mmg-wasm": "^0.1.0",
-    "@meshioplusplus/wasm": "^23.0.0",
+    "@meshioplusplus/wasm": "^23.1.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "cdt2d": "^1.0.0",
     "gifenc": "1.0.3",
     "kkss-common": "1.0.3",
     "mediabunny": "1.66.8",
-    "plotly.js-strict-dist-min": "4.3.1",
+    "plotly.js-strict-dist-min": "4.4.0",
     "polygon-clipping": "^0.15.7",
     "seek-bzip": "^2.0.0",
     "zod": "^4.6.7"
