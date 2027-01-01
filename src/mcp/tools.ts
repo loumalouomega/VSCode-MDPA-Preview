@@ -67,6 +67,7 @@ import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe } from "../parser/frequencyResponse";
 import { frequencyResponseTable } from "../parser/frequencyResponseHost";
 import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
+import { describeZoomCheck, zoomCheck, type ZoomCheckParams } from "../parser/zoomCheck";
 import { crackIntensity, describeIntensity, intensityCsv, withResults, type IntensityParams } from "../parser/crackIntensity";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes } from "../parser/meshCompareHost";
@@ -1202,6 +1203,14 @@ export async function meshCrackIntensity(args: IntensityParams & {
     highest: rows[r.points.indexOf(r.highest)], radiusSpread: r.radiusSpread, estimatesGap: r.gap, verdict: r.verdict, warnings: r.warnings,
     frontNodes: rows.length, front: rows.filter((_, i) => i % step === 0), ...(outputPath ? { outputPath } : {}),
   };
+}
+
+/** What solving a region cut out of a mesh (cutOut) has changed against the run of the whole part. */
+export async function meshZoomCheck(args: ZoomCheckParams & { path: string; meshPath: string; wholePath: string; timeStep?: number }, execution: PlotExecution = {}): Promise<object> {
+  const { path: file, meshPath, wholePath, timeStep, ...params } = args;
+  const load = async (name: string): Promise<MdpaModel> => (await loadMesh(name, undefined, name === meshPath ? undefined : timeStep, undefined, undefined, undefined, execution.signal)).model;
+  const r = await zoomCheck(await load(meshPath), await load(file), await load(wholePath), params);
+  return { path: file, message: describeZoomCheck(r), ...r };
 }
 
 export async function meshRecoverFlux(args: {

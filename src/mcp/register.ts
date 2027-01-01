@@ -46,6 +46,7 @@ import {
   meshFrequencyResponse,
   meshRecoverFlux,
   meshCrackIntensity,
+  meshZoomCheck,
   meshCompare,
   meshDerive,
   meshProbe,
@@ -782,6 +783,23 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshCrackIntensity)
+  );
+
+  server.registerTool(
+    "mesh_zoom_check",
+    {
+      description:
+        "Was a closer look at a hot spot worth it, and was the region large enough? Compares the solved region (cut out of a mesh with mesh_transform's cutOut, refined, and driven on its cut faces with the displacements of the whole part) with the run of the whole part. highest and before are the highest stress in the region now and in the first run, with their places. onCut.share says how far the two runs are apart on the cut faces, as a share of the highest stress there; above 0.05 tooSmall is true: take a larger region. peakAtCut: the region does not hold the peak. innerCorner (degrees): the peak lies in a sharp inner corner, where no mesh gives a final value. The region keeps the deflection of the first run, so linear tetrahedra there still leave it some 5% low; quadratic elements below 0.2%. Read-only.",
+      inputSchema: {
+        path: meshPath.describe("The results of the region"),
+        meshPath: z.string().describe("The .mdpa the region was solved on, with the SubModelPart of its cut faces"),
+        wholePath: z.string().describe("The results of the whole part, the ones that drove the cut faces"),
+        part: z.string().optional().describe("SubModelPart of the cut faces (default Cut)"),
+        variable: z.string().optional().describe("Nodal stress in both results (default RECOVERED_STRESS, else VON_MISES_STRESS). A tensor is read as its von Mises value"),
+        timeStep: z.number().int().nonnegative().optional().describe("Step of a results series"),
+      },
+    },
+    runCancellable(meshZoomCheck)
   );
 
   server.registerTool(
