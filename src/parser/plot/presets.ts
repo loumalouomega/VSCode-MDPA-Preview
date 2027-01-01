@@ -1,4 +1,5 @@
 /** Named plot presets: pure recipe builders over existing sources, plus a read-only threshold check. No numerics of their own, no DOM or I/O. */
+import { MEMBER_COMPONENTS, MEMBER_RESULTS_HINT } from "../../sections/memberTable";
 import { emptyPlotRecipe, validatePlotRecipe } from "./recipe";
 import type { PlotRecipe, PlotRegionSource, PlotSource, PlotSeriesData, PlotSeriesSpec } from "./types";
 import type { FieldBlockKind } from "../types";
@@ -51,6 +52,26 @@ export function tableRelationshipPreset(p: TableRelationshipParams): PlotRecipe 
   recipe.presentation.title = `${p.y} vs ${p.x}`;
   if (p.xLabel) recipe.presentation.xLabel = p.xLabel;
   if (p.yLabel) recipe.presentation.yLabel = p.yLabel;
+  return validatePlotRecipe(recipe);
+}
+
+export interface MemberForcesParams {
+  /** The run's `beam-results.jsonl`. */
+  path: string;
+  /** N, Vy and Mz; in space also Vz, T and My. */
+  component: string;
+  /** Saved frame, from 1; the last one when absent. */
+  frame?: number;
+  /** One run of connected members, from 1; all when absent. */
+  member?: number;
+}
+/** Shear, axial force or bending moment against the distance along each run of connected beam members. */
+export function memberForcesPreset(p: MemberForcesParams): PlotRecipe {
+  if (!/\.jsonl$/i.test(p.path ?? "")) throw new Error(MEMBER_RESULTS_HINT);
+  if (!MEMBER_COMPONENTS.includes(p.component)) throw new Error(`Choose a component: ${MEMBER_COMPONENTS.join(", ")}.`);
+  const recipe = emptyPlotRecipe({ id: "members", type: "table", path: p.path, options: { frame: p.frame ?? "last" } });
+  recipe.series.push({ id: "force", source: "members", name: p.component, x: "station", y: p.component, group: "member", ...(p.member !== undefined ? { filter: { column: "member", equals: String(p.member) } } : {}), color: COLORS[0] });
+  recipe.presentation.title = `${p.component} along members`;
   return validatePlotRecipe(recipe);
 }
 
@@ -299,6 +320,7 @@ export const PLOT_PRESETS = [
   { id: "heatFluxBalance", label: "Heat-flux balance through boundary sections", params: ["path", "variable", "sections", "orientation?", "thickness?", "times?", "timeUnit?"] },
   { id: "tableRelationship", label: "Table column relationship", params: ["path", "x", "y", "units?", "family?", "xLabel?", "yLabel?"] },
   { id: "worstUtilisation", label: "Worst utilisation per SubModelPart", params: ["path", "regions", "variable?", "kind?", "timeStep?"] },
+  { id: "memberForces", label: "Section force along beam members", params: ["path", "component", "frame?", "member?"] },
 ] as const;
 export type PlotPresetId = typeof PLOT_PRESETS[number]["id"];
 export interface ProfileResult {
@@ -366,5 +388,6 @@ export function buildPlotPreset(id: string, params: any): PlotRecipe {
   if (id === "tensorInvariants") return tensorInvariantsPreset(params);
   if (id === "tableRelationship") return tableRelationshipPreset(params);
   if (id === "worstUtilisation") return worstUtilisationPreset(params);
+  if (id === "memberForces") return memberForcesPreset(params);
   throw new Error(`Unknown plot preset ${id}; available: ${PLOT_PRESETS.map(p => p.id).join(", ")}.`);
 }

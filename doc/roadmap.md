@@ -73,7 +73,6 @@ Start with load sliders (152). Probe local hexahedral refinement (144) before co
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 130 | 2 | Shear and moment diagrams along members | M | Partial |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
@@ -129,19 +128,6 @@ Admission criterion: useful extension-level capabilities that build on the integ
 **Done when:** the budgets pass in a real desktop and a Remote-SSH session with fixtures, commands, thresholds and results published, the packaged checks pass without regressing existing plotting behaviour, and legacy-run import distinguishes verified ownership from unverified or unresolved data.
 
 Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125 and 121, then the rest.
-
-### 130. Shear and moment diagrams along members — M
-
-**State:** Partial · **MCP:** a member-force table and diagram through the existing plot tools.
-
-Section Designer orders connected members, plots signed local samples and shows frame ribbons and extrema. Missing samples identify the requested outputs. The Problemtypes Kratos 10.4.3 probe checks 2D and 3D two-node linear Timoshenko and CrLinear beams under tip and central point loads. It extrapolates the first two samples only in the test to check FL and FL/4. The viewer keeps the saved stations.
-
-**What remains:**
-
-- The diagram and frame views explain each signed component. The stress check verifies both tension sides. Problemtypes verifies spatial bending and torque. Frame and displacement views now mark explicit CrLinear bending releases by member end and local axis.
-- Expose member results through the plot tools.
-
-**Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
 
 Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
 

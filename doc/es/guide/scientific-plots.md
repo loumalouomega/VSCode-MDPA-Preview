@@ -49,6 +49,8 @@ El selector **Preset** del panel rápido construye una receta completa desde una
 
 ## Importar una tabla
 
+El `beam-results.jsonl` de un cálculo de vigas también se abre como tabla, con una fila por sección a lo largo de cada barra. Consulte [Esfuerzos en barras](./plot-presets#esfuerzos-en-barras).
+
 1. Elija **Add source**, conserve **Source type: table**, e introduzca una ruta de archivo o use **Browse…**.
 2. Elija **Inspect source** para ver los primeros doce registros, el conteo de filas, IDs estables de columna y diagnósticos.
 3. Corrija **Delimiter** y **Headers** si la detección automática no es apropiada. Se admiten coma, tabulación, punto y coma y barra vertical. Se reconocen comillas, comillas escapadas y celdas multilínea.

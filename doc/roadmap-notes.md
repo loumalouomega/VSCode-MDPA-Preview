@@ -212,7 +212,7 @@ Read [FreeCAD](https://github.com/FreeCAD/FreeCAD) at `85822bc` for analysis set
 | Evidence | Opportunity and owner |
 | --- | --- |
 | `femobjects/element_geometry1D.py`: sections entered as shapes; here `structural.ts` defaults area and inertias to `1.0` | Mesh: item 129. |
-| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: item 130. KKSS: the stepped-shaft check. |
+| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: shipped as Section Designer and the `memberForces` plot preset. KKSS: the stepped-shaft check. |
 | `CONDENSED_DOF_LIST` in the Kratos wheel; no FreeCAD equivalent found | Mesh: item 131. KKSS: building frames from IFC. |
 | `App/FemConstraintRigidBody.cpp`; example `ccx_rigid_body.py` | Mesh: item 132. |
 | `App/FemConstraintPlaneRotation.cpp` | Mesh: item 133. |
