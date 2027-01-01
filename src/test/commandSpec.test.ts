@@ -118,7 +118,7 @@ test("view commands are implemented by the executor", () => {
 });
 
 test("post commands name host messages some provider handles", () => {
-  const host = read("src/mdpaEditorProvider.ts") + read("src/meshExport.ts");
+  const host = read("src/mdpaEditorProvider.ts") + read("src/editorMessages.ts") + read("src/meshExport.ts");
   for (const c of COMMANDS) {
     if (c.exec.kind !== "post") continue;
     assert.ok(host.includes(`"${c.exec.type}"`), `${c.name}: no host handler mentions "${c.exec.type}"`);

@@ -2,8 +2,6 @@ import { SequenceResampler, ResampleOptions } from "./parser/resampleSequence";
 import { t } from "./parser/i18n/runtime";
 import { sequenceSource, exportResampled, ResampleSourceOptions } from "./parser/resampleFiles";
 import { mergeSubparts } from "./parser/seriesSubparts";
-import { MeshAnalysisMessage, runMeshAnalysis } from "./meshAnalysis";
-import { createAnalysisDispatcher, createStreamlineController } from "./analysisDispatch";
 import { createSupersedingRunner } from "./analysisSupersede";
 import { createPlotController } from "./plotController";
 import { plotPreviews } from "./plotPreviewNavigation";
@@ -11,6 +9,7 @@ import { navigatePlotPreview, type PlotRunTarget } from "./parser/plot/navigatio
 import { runPlotWorker } from "./plotWorkerClient";
 import * as vscode from "vscode";
 import { saveScreenshot } from "./mediaExport";
+import { createEditorMessages, createMenuHandler } from "./editorMessages";
 import { RecordingController } from "./recordingController";
 import * as path from "node:path";
 import * as fs from "node:fs";
@@ -38,11 +37,6 @@ import {
   ExportContext,
   announceReports,
   MenuMessage,
-  runMenu,
-  saveMesh,
-  saveMeshToPath,
-  pickMergeMeshFile,
-  MESH_PICK_TARGETS,
 } from "./meshExport";
 import {
   MeshPreviewDocument,
@@ -50,20 +44,16 @@ import {
   restoreOpsFromBackup,
   saveDocument,
 } from "./meshDocument";
-import { OperationHistory, replayWithProgress, saveOps, loadOps, saveQueueOps, loadQueueOps } from "./opHistory";
-import { DocumentInfoReporter, EngineStatusMessage } from "./documentInfo";
-import { engineState, onEngineChange } from "./engineActivity";
-import { MmgRunOptions, OP_LABELS } from "./parser/operations";
-import { createOpRunner } from "./opApply";
+import { replayWithProgress } from "./opHistory";
+import { MmgRunOptions } from "./parser/operations";
 import { stepsFromGroup } from "./parser/fieldSeriesScan";
-import { createSeriesScanController } from "./seriesScanHost";
 import type { SeriesScanInput } from "./seriesScanHost";
 import { serializeGroup } from "./seriesScanJob";
 import { takePendingOps } from "./problemArchive";
 import { RecentMeshStore } from "./recentMeshes";
 import { PreviewSession } from "./previewSession";
 import { ViewSidecarHost } from "./viewSidecarHost";
-import { ViewTemplateHost, isViewTemplateMessage } from "./viewTemplateHost";
+import { ViewTemplateHost } from "./viewTemplateHost";
 
 // ---- Document ----------------------------------------------------------------
 
@@ -860,32 +850,7 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
       void discover("reload");
     };
 
-    /** Adds one or more picked meshes through the normal undoable merge op. */
-    const importMeshes = async (): Promise<void> => {
-      if (!session.history.hasBase() || !session.lastModel) {
-        vscode.window.showWarningMessage(t("The mesh is still loading; try again."));
-        return;
-      }
-      const paths = await pickMergeMeshFile(true, t("Import Mesh Files"));
-      if (!paths || session.disposed) return;
-      await session.opRunner?.applyOperation({ op: "mergeMesh", paths });
-    };
-
-    const handleMenu = (msg: MenuMessage): void => {
-      // Save is routed through VS Code rather than straight to `saveMesh`,
-      // because only VS Code can clear the dirty marker it set.
-      if (msg.type === "menuSave") {
-        // The latch marks this as a save the user asked for; see saveDocument.
-        document.saveRequested = true;
-        void vscode.workspace.save(document.uri);
-        return;
-      }
-      if (msg.type === "menuImport") {
-        void importMeshes();
-        return;
-      }
-      void runMenu(msg, exportCtx, this.context);
-    };
+    const handleMenu = createMenuHandler(this.context, session, document, exportCtx);
     // Bind the session to this document (former roadmap item 14): the history, chip,
     // live on the shared session instead of this closure. Deliberately NOT
     // cleared in `onDidDispose` (see `PreviewSession.makeHooks`).
@@ -925,10 +890,6 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
     // a 500 ms watcher debounce, so a solver still writing steps could otherwise
     // swap the step list out from under a running scan. A resampled timeline
     // holds closures that cannot cross a thread, so it scans in-process.
-    const seriesScans = createSeriesScanController({
-      post: (m) => { if (!session.disposed) void webviewPanel.webview.postMessage(m); },
-      appliedCount: () => session.history.appliedCount(),
-    });
     const scanInput = (): SeriesScanInput | undefined => {
       const group = session.currentGroup;
       const rank = session.currentRank;
@@ -941,33 +902,20 @@ export class VtkEditorProvider implements vscode.CustomEditorProvider<VtkDocumen
       if (times) return { source: { kind: "inFile", fsPath, times } };
       return undefined;
     };
-    const runFieldSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.field(msg, scanInput);
-    const runFlowSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.flow(msg, scanInput);
-const runAleSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.ale(msg, scanInput);
-const runTimeExtrudeSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.timeExtrude(msg, scanInput);
-const runShapeHistorySeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.shapeHistory(msg, scanInput);
-const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesScans.modes(msg, scanInput);
-
-
-    // Steady streamlines (Advanced > Streamlines…): the trace runs in a worker
-    // thread so a large seed set never blocks the host, with per-seed progress
-    // and real cancellation. A newer request SUPERSEDES the in-flight one (a
-    // timeline step re-traces): the previous run resolves its partial result,
-    // which the webview drops by sequence tag. An explicit Cancel resolves the
-    // partial result under the current tag, so the panel draws what completed.
-    // Line probe: a worker thread, and the newest request wins (a timeline step
-    // re-probes); a superseded, cancelled or disposed run never posts a reply.
-    const analyses = createAnalysisDispatcher();
-    const runWorkerAnalysis = async (msg: MeshAnalysisMessage): Promise<void> => {
-      const reply = await analyses.run(msg, session.lastModel);
-      if (reply && !session.disposed) void webviewPanel.webview.postMessage(reply);
-    };
-    const streamlines = createStreamlineController();
-    const runStreamlineAnalysis = (msg: MeshAnalysisMessage): Promise<void> =>
-      streamlines.run({ ...msg, sourcePath: msg.sourcePath ?? fsPath }, session.lastModel, (reply) => {
-        if (!session.disposed) void webviewPanel.webview.postMessage(reply);
-      });
-
+    const messages = createEditorMessages({
+      context: this.context,
+      webview: webviewPanel.webview,
+      session,
+      fsPath,
+      handleMenu,
+      viewSidecar,
+      viewTemplates,
+      scanInput,
+      streamlineSource: fsPath,
+      rerenderFromHistory,
+      replayHistory,
+      reapply: reapplyAll,
+    });
 
     // ---- Message handling ---------------------------------------------------
 
@@ -1087,152 +1035,20 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
           else webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId: msg.requestId, message: "Timeline is unavailable." });
         }).catch(error => webviewPanel.webview.postMessage({ type: "vtkFrameError", requestId: msg.requestId, message: String(error) })).then(() => {});
       } else if (msg?.type === "fieldSeries") {
-        void runFieldSeries(msg as Record<string, unknown>);
+        void messages.seriesScans.field(msg as Record<string, unknown>, scanInput);
       } else if (msg?.type === "fieldSeriesCancel") {
-        seriesScans.cancelField();
-      } else if (msg?.type === "flowSeries") {
-        void runFlowSeries(msg as Record<string, unknown>);
-      } else if (msg?.type === "aleSeries") {
-        void runAleSeries(msg as Record<string, unknown>);
-      } else if (msg?.type === "aleSeriesCancel") {
-        seriesScans.cancelAle();
-      } else if (msg?.type === "timeExtrudeSeries") {
-        void runTimeExtrudeSeries(msg as Record<string, unknown>);
-      } else if (msg?.type === "timeExtrudeSeriesCancel") {
-        seriesScans.cancelTimeExtrude();
-      } else if (msg?.type === "shapeHistorySeries") {
-        void runShapeHistorySeries(msg as Record<string, unknown>);
-      } else if (msg?.type === "shapeHistorySeriesCancel") {
-        seriesScans.cancelShapeHistory();
-      } else if (msg?.type === "modesSeries") {
-        void runModesSeries(msg as Record<string, unknown>);
-      } else if (msg?.type === "modesSeriesCancel") {
-        seriesScans.cancelModes();
-      } else if (session.handleLinkMessage(msg as Record<string, unknown>)) {
-        // Linked previews: relayed by the hub (parser/previewLinkHub.ts).
-      } else if (session.handleCompareMessage(msg as Record<string, unknown>)) {
-        // In-preview comparison: the peer file is picked and parsed here
-        // (pure core in parser/comparePeer.ts); the model lives in the webview.
-      } else if (msg?.type === "flowSeriesCancel") {
-        seriesScans.cancelFlow();
-      } else if (msg?.type === "setTheme") {
-        const valid = ["auto", "dark", "light", "scientific"];
-        if (valid.includes(msg.theme)) {
-          void this.context.globalState.update("sceneTheme", msg.theme);
-        }
+        messages.seriesScans.cancelField();
       } else if (msg?.type === "screenshot") {
         void saveScreenshot(msg.data as string, fsPath);
       } else if (msg?.type === "recording") {
         recording.receive(msg);
       } else if (msg?.type === "menuReload") {
         handleReload();
-      } else if (isViewTemplateMessage(msg?.type)) {
-        // View templates are files beside the recipes, not mesh edits: no dirty marker, no history.
-        viewTemplates.handle(msg);
       } else if (msg?.type === "viewLayersLoad") {
         viewLayersPostedFor = fsPath;
         viewSidecar.post(fsPath);
-      } else if (msg?.type === "viewLayersSave") {
-        viewSidecar.save(fsPath, msg as { layers?: unknown; outline?: unknown; view?: unknown; measures?: unknown });
-      } else if (
-        msg?.type === "menuOpen" ||
-        msg?.type === "menuImport" ||
-        msg?.type === "menuSave" ||
-        msg?.type === "menuSaveAs" ||
-        msg?.type === "menuExport" ||
-        msg?.type === "menuExportPart" ||
-        msg?.type === "menuExportSkin" ||
-        msg?.type === "menuExportDerived" ||
-        msg?.type === "menuExportSelection" ||
-        msg?.type === "menuExportPartitions" ||
-        msg?.type === "menuSplitMesh" ||
-        msg?.type === "menuExportSimplified" ||
-        msg?.type === "menuExportTessellated" ||
-        msg?.type === "menuExportGrid" ||
-        msg?.type === "menuExportOctree" ||
-        msg?.type === "menuExportKernelOp" ||
-        msg?.type === "menuExportCadSurface" ||
-        msg?.type === "menuGenerateMesh" ||
-        msg?.type === "menuExportTable" ||
-        msg?.type === "menuExportSeries" ||
-        msg?.type === "menuExportAnalysis" ||
-        msg?.type === "menuSaveProblem" ||
-        msg?.type === "menuLoadProblem"
-      ) {
-        handleMenu(msg as MenuMessage);
-      } else if (msg?.type === "pickMeshFile") {
-        void (async () => {
-          // `target` names the requesting sidebar form, and rides back on the
-          // reply so a second form's Browse button cannot land its pick in the
-          // merge form's field. Absent = mergeMesh, the original caller.
-          const target = typeof msg.target === "string" ? msg.target : "mergeMesh";
-          const spec = MESH_PICK_TARGETS[target] ?? MESH_PICK_TARGETS.mergeMesh;
-          const picked = await pickMergeMeshFile(spec.multi, spec.title);
-          if (picked) {
-            void webviewPanel.webview.postMessage({
-              type: "mergeMeshPicked",
-              target,
-              paths: picked,
-            });
-          }
-        })();
-      } else if (msg?.type === "applyOp") {
-        void session.opRunner?.applyOperation(msg as Record<string, unknown>);
-      } else if (msg?.type === "applyBatch") {
-        void session.opRunner?.applyBatch(msg as { ops?: unknown[] });
-      } else if (msg?.type === "opCancel") {
-        session.opRunner?.cancel();
-      } else if (msg?.type === "meshAnalysis") {
-        // Read-only: no history entry, no re-render. The wasm is host-only, so
-        // these two panels ask rather than compute — see src/meshAnalysis.ts.
-        // Streamlines trace in a worker thread (progress + cancellation above).
-        if (msg?.kind === "streamlines") void runStreamlineAnalysis(msg as MeshAnalysisMessage);
-        else if (analyses.handles(msg?.kind)) void runWorkerAnalysis(msg as MeshAnalysisMessage);
-        else {
-          void (async () => {
-            const reply = await runMeshAnalysis(msg as MeshAnalysisMessage, session.lastModel);
-            if (!session.disposed) void webviewPanel.webview.postMessage(reply);
-          })();
-        }
-      } else if (msg?.type === "probeCancel") {
-        analyses.cancel("probe");
-      } else if (msg?.type === "meshAnalysisCancel") {
-        analyses.cancel(typeof msg.kind === "string" ? msg.kind : undefined);
-      } else if (msg?.type === "streamlineCancel") {
-        streamlines.cancel();
-      } else if (msg?.type === "opUndo") {
-        session.doUndo();
-      } else if (msg?.type === "opRedo") {
-        session.doRedo();
-      } else if (msg?.type === "opReapply") {
-        // Runs the ops a frame change passed over (see MmgRunOptions.skipAsyncOps).
-        if (session.history.hasBase()) void reapplyAll();
-      } else if (msg?.type === "opClear") {
-        // Clear returns to the base. That is the file only when nothing was
-        // saved; after a save the base is the pre-save file, so the save-point
-        // comparison in markDirty keeps the tab marked.
-        session.history.clear();
-        session.markDirty();
-        void rerenderFromHistory();
-      } else if (msg?.type === "opRevertTo") {
-        // Reverts BOTH ways: a row below the cursor redoes up to that step, so
-        // this can take a clean history from 0 back to N applied.
-        session.history.revertTo(msg.index as number);
-        session.markDirty();
-        void rerenderFromHistory();
-      } else if (msg?.type === "saveOps") {
-        void saveOps(session.history, fsPath);
-      } else if (msg?.type === "saveQueue") {
-        void saveQueueOps(msg.ops as unknown[], fsPath);
-      } else if (msg?.type === "loadQueue") {
-        void loadQueueOps((m) => void webviewPanel.webview.postMessage(m), fsPath);
-      } else if (msg?.type === "loadOps") {
-        void (async () => {
-          if (await loadOps(session.history, fsPath)) {
-            await replayHistory();
-            session.markDirty();
-          }
-        })();
+      } else {
+        messages.handle(msg);
       }
     });
 
@@ -1258,11 +1074,7 @@ const runModesSeries = (msg: Record<string, unknown>): Promise<void> => seriesSc
     session.track(msgSub);
     webviewPanel.onDidDispose(() => {
       this.panelsByPath.delete(fsPath);
-      // Closing the preview must stop a scan; otherwise the host keeps parsing
-      // hundreds of files for a webview that no longer exists.
-      seriesScans.dispose();
-      streamlines.cancel();
-      analyses.cancel();
+      messages.dispose();
       frameReads.cancel();
       discoverAbort?.abort();
       if (rediscoverDebounce) clearTimeout(rediscoverDebounce);
