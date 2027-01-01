@@ -44,3 +44,17 @@ test("a peak that keeps rising on finer meshes is marked, a settling one is not"
   assert.ok(!smooth.stillGrowing);
   assert.equal(hotSpots(at(8), { variable: "S" }).hotSpots[0].stillGrowing, undefined);
 });
+
+test("a stress is ranked by its von Mises value, a vector by its length", () => {
+  const model = square(20, two), count = model.nodeCount;
+  const like = (variable: string, components: number, row: (i: number) => number[]) =>
+    ({ kind: "Nodal" as const, variable, components, ids: model.nodeIds, values: Float64Array.from(Array.from({ length: count }, (_, i) => row(i)).flat()) });
+  const at = (i: number): [number, number] => [model.coords[3 * i], model.coords[3 * i + 1]];
+  // Even pressure does not yield anything: the long tuple at (0.25, 0.25) must not win.
+  const stress = like("RECOVERED_STRESS", 6, (i) => { const p = 10 * bump(...at(i), 0.25, 0.25); return [p, p, p, 3 * bump(...at(i), 0.75, 0.75), 0, 0]; });
+  const top = hotSpots({ ...model, fields: [stress] }, { variable: "RECOVERED_STRESS", limit: 1 }).hotSpots[0];
+  assert.deepEqual([top.position[0], top.position[1]], [0.75, 0.75]);
+  assert.ok(Math.abs(top.value - 3 * Math.sqrt(3)) < 1e-6);
+  const moved = like("DISPLACEMENT", 3, (i) => [3 * bump(...at(i), 0.25, 0.25), 4 * bump(...at(i), 0.25, 0.25), 0]);
+  assert.ok(Math.abs(hotSpots({ ...model, fields: [moved] }, { variable: "DISPLACEMENT" }).hotSpots[0].value - 5) < 1e-6);
+});
