@@ -35,6 +35,8 @@ export interface StreamlinePanelState {
   form: StreamlineForm;
   /** Nodal fields with 2 or 3 components. */
   variables: string[];
+  /** Stress tensor fields, on the nodes or the elements. */
+  tensors: string[];
   /** SubModelPart paths, for seeding from a part. */
   parts: string[];
   /** True when the open result is a multi-frame time series (enables Pathlines/Streaklines). */
@@ -71,6 +73,7 @@ export interface StreamlinePanelHandlers {
 }
 
 const SEED_LABELS: Record<StreamSeedKind, string> = {
+  mesh: "Whole mesh",
   points: "Points",
   line: "Line",
   plane: "Plane",
@@ -82,6 +85,7 @@ const SEED_LABELS: Record<StreamSeedKind, string> = {
 /** Localized seed-kind labels (the record above stays the English source text). */
 function seedLabelText(k: StreamSeedKind): string {
   switch (k) {
+    case "mesh": return t("Whole mesh");
     case "points": return t("Points");
     case "line": return t("Line");
     case "plane": return t("Plane");
@@ -122,11 +126,12 @@ export function renderStreamlinePanel(
     return el;
   };
 
-  if (state.variables.length === 0) {
+  if (state.variables.length === 0 && state.tensors.length === 0) {
     container.appendChild(
       note(
         "This mesh has no Nodal vector field to trace. Streamlines need a 2- or 3-component " +
-          "field on the nodes — an Elemental field must be moved to them first with Average field."
+          "field on the nodes — an Elemental field must be moved to them first with Average field. " +
+          "Stress lines need a stress tensor."
       )
     );
     return;
@@ -169,22 +174,30 @@ export function renderStreamlinePanel(
     return el;
   };
 
-  const traceMode: StreamTraceMode = state.hasTimeline ? (form.traceMode ?? "streamline") : "streamline";
-  if (state.hasTimeline) {
+  const modes: { value: StreamTraceMode; label: string }[] = [
+    ...(state.variables.length ? [{ value: "streamline" as const, label: t("Streamlines (steady)") }] : []),
+    ...(state.variables.length && state.hasTimeline
+      ? [
+          { value: "pathline" as const, label: t("Pathlines (transient)") },
+          { value: "streakline" as const, label: t("Streaklines (transient)") },
+        ]
+      : []),
+    ...(state.tensors.length ? [{ value: "stress" as const, label: t("Stress lines") }] : []),
+  ];
+  const traceMode: StreamTraceMode = modes.find((m) => m.value === form.traceMode)?.value ?? modes[0].value;
+  form.traceMode = traceMode;
+  const stress = traceMode === "stress";
+  if (modes.length > 1 || stress) {
     row(
       t("Trace"),
       select(
-        [
-          { value: "streamline", label: t("Streamlines (steady)") },
-          { value: "pathline", label: t("Pathlines (transient)") },
-          { value: "streakline", label: t("Streaklines (transient)") },
-        ],
+        modes,
         traceMode,
         (v) => {
           form.traceMode = v as StreamTraceMode;
           handlers.onTraceMode?.(form.traceMode);
         },
-        "Streamlines use the current frame; Pathlines and Streaklines integrate across the time series"
+        t("Streamlines and stress lines use the current frame; pathlines and streaklines follow the time series")
       )
     );
   }
@@ -192,12 +205,27 @@ export function renderStreamlinePanel(
   row(
     t("Field"),
     select(
-      state.variables.map((v) => ({ value: v, label: v })),
-      form.variable,
-      (v) => { form.variable = v; },
-      t("The Nodal vector field to follow")
+      (stress ? state.tensors : state.variables).map((v) => ({ value: v, label: v })),
+      (stress ? form.stressVariable : form.variable) ?? "",
+      (v) => { if (stress) form.stressVariable = v; else form.variable = v; },
+      stress ? t("The stress tensor to follow; one on the elements is averaged to the nodes") : t("The Nodal vector field to follow")
     )
   );
+  if (stress) {
+    row(
+      t("Show"),
+      select(
+        [
+          { value: "both", label: t("Tension and compression") },
+          { value: "tension", label: t("Tension") },
+          { value: "compression", label: t("Compression") },
+        ],
+        form.stressFamily ?? "both",
+        (v) => { form.stressFamily = v as StreamlineForm["stressFamily"]; },
+        t("Tension follows the largest principal stress where it pulls, compression the smallest where it pushes")
+      )
+    );
+  }
 
   row(
     t("Seeds"),
@@ -210,6 +238,9 @@ export function renderStreamlinePanel(
   );
 
   switch (form.seedKind) {
+    case "mesh":
+      row(t("Count"), text(form.meshCount ?? "100", (v) => { form.meshCount = v; }, "100", t("About this many starting points, spread evenly over the mesh")));
+      break;
     case "points": {
       const area = document.createElement("textarea");
       area.className = "field-select streamline-points";
@@ -292,20 +323,22 @@ export function renderStreamlinePanel(
       break;
   }
 
-  if (traceMode === "streamline") {
-    row(
-      t("Direction"),
-      select(
-        [
-          { value: "forward", label: t("Forward") },
-          { value: "backward", label: t("Backward") },
-          { value: "both", label: t("Both") },
-        ],
-        form.direction,
-        (v) => { form.direction = v as StreamDirection; },
-        t("Both traces two lines per seed")
-      )
-    );
+  if (traceMode === "streamline" || stress) {
+    if (!stress) {
+      row(
+        t("Direction"),
+        select(
+          [
+            { value: "forward", label: t("Forward") },
+            { value: "backward", label: t("Backward") },
+            { value: "both", label: t("Both") },
+          ],
+          form.direction,
+          (v) => { form.direction = v as StreamDirection; },
+          t("Both traces two lines per seed")
+        )
+      );
+    }
     row(t("Max steps"), text(form.maxSteps, (v) => { form.maxSteps = v; }, "2000", "Steps per line (blank = 2000)"));
     row(t("Max length"), text(form.maxLength, (v) => { form.maxLength = v; }, "5 × diagonal", "Arc length per line, in mesh units (blank = five bounding-box diagonals)"));
     row(t("Step"), text(form.stepFraction, (v) => { form.stepFraction = v; }, "0.25", "Step as a fraction of the containing cell (blank = 0.25)"));
@@ -397,6 +430,7 @@ export function renderStreamlinePanel(
   actions.appendChild(exp);
   container.appendChild(actions);
 
+  if (stress) container.appendChild(note(t("Red lines pull, light blue lines push. They show direction only: closer lines do not mean more force.")));
   if (state.styleNote) container.appendChild(note(state.styleNote));
   if (state.summary) container.appendChild(note(state.summary, state.isError));
 }

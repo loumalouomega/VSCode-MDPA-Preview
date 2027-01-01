@@ -22,25 +22,13 @@ import { MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
 import { modelToMeshio, MeshioMesh } from "./meshioConvert";
 import { loadMeshio } from "./meshio";
 import { expectCount, requireTriangulatedSurface } from "./meshioAdapter";
+import { boundsOf } from "./modelBounds";
 import { findSubModelPart } from "./subModelPartExtract";
 import { cellCategory } from "./writers/writerCommon";
 import { VtkCellType } from "./geometryMap";
 import { invertedCells, describeInverted, InvertedCells } from "./cellInversionHost";
 
 export const SHRINKWRAP_DISTANCE_VARIABLE = "SHRINKWRAP_DISTANCE";
-
-function boundsOf(coords: Float32Array, n: number): MdpaModel["bounds"] {
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < n; i++) {
-    for (let k = 0; k < 3; k++) {
-      const v = coords[i * 3 + k];
-      if (v < min[k]) min[k] = v;
-      if (v > max[k]) max[k] = v;
-    }
-  }
-  return n === 0 ? { min: [0, 0, 0], max: [0, 0, 0] } : { min, max };
-}
 
 /** Node ids of a SubModelPart and its whole subtree. */
 export function partNodeIds(part: SubModelPart, into = new Set<number>()): Set<number> {

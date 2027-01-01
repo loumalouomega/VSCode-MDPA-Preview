@@ -1,9 +1,10 @@
 /**
  * Cut/slice results with a cylinder, sphere, or box (roadmap item 134).
  *
- * Uses exact marching-tetrahedra cutting on the shape's signed distance field
- * so nodal fields are linearly interpolated (exact for linear fields) and cut
- * surface area converges to the analytical value (e.g. 2πrL for a cylinder).
+ * Marching tetrahedra over the shape's signed distance. Each crossing is solved
+ * along its mesh edge, so every cut point lies ON the shape; nodal fields are
+ * interpolated along that edge (exact for linear fields) and the cut area
+ * converges to the analytical value (e.g. 2πrL for a cylinder).
  *
  * Pure module (no fs, no DOM, no vscode).
  */
@@ -11,7 +12,7 @@
 import { EntityBlock, FieldData, MdpaModel } from "./types";
 import { VtkCellType } from "./geometryMap";
 import { cornerCount, nodeIndexMap } from "./writers/writerCommon";
-import { findSubModelPart } from "./subModelPartExtract";
+import type { PlaneCutResult } from "./planeCut";
 
 export type Vec3 = [number, number, number];
 
@@ -89,6 +90,19 @@ function validateShape(shape: CutShape): void {
       throw new Error("Box halfExtents must all be positive.");
     }
   }
+}
+
+/**
+ * The cut in the shape `planeCut.ts` returns, so the viewer draws and colours a
+ * round section with the code that already draws a flat one. Every polygon is a
+ * triangle; `cellIds` names the element it came from.
+ */
+export interface ShapeCutSurface extends PlaneCutResult {
+  area: number;
+  /** |distance| from the shape to the nearest node. Infinity without nodes. */
+  nearest: number;
+  /** Volume elements looked at; 0 = nothing this cut can work on. */
+  volumeCells: number;
 }
 
 /** Decompose common volume cells into tetrahedra (corner node indices). */
@@ -246,161 +260,238 @@ export function cutModelWithShape(model: MdpaModel, options: ShapeCutOptions): S
     };
   }
 
-  // mode === "surface": marching tetrahedra at sdf === 0 with edge deduplication.
-  const nodalFields = model.fields.filter((f) => f.kind === "Nodal");
-  const nodalMaps = nodalFields.map((f) => {
-    const m = new Map<number, number>();
-    for (let i = 0; i < f.ids.length; i++) m.set(f.ids[i], i);
-    return m;
-  });
-
-  const edgeVertex = new Map<string, number>();
-  const outCoords: number[] = [];
-  const outFieldVals: number[][] = nodalFields.map(() => []);
-  const outTris: number[] = [];
-  let totalArea = 0;
-
-  const getInterpVertex = (nidA: number, nidB: number): number => {
-    const key = nidA < nidB ? `${nidA}_${nidB}` : `${nidB}_${nidA}`;
-    const existing = edgeVertex.get(key);
-    if (existing !== undefined) return existing;
-    const ia = nIdx.get(nidA)!;
-    const ib = nIdx.get(nidB)!;
-    const da = sdf[ia];
-    const db = sdf[ib];
-    const denom = db - da;
-    const t = Math.abs(denom) > 1e-15 ? Math.min(1, Math.max(0, -da / denom)) : 0.5;
-    const x = model.coords[ia * 3] + t * (model.coords[ib * 3] - model.coords[ia * 3]);
-    const y = model.coords[ia * 3 + 1] + t * (model.coords[ib * 3 + 1] - model.coords[ia * 3 + 1]);
-    const z = model.coords[ia * 3 + 2] + t * (model.coords[ib * 3 + 2] - model.coords[ia * 3 + 2]);
-    const vid = outCoords.length / 3 + 1;
-    outCoords.push(x, y, z);
-    nodalFields.forEach((f, fi) => {
-      const ra = nodalMaps[fi].get(nidA);
-      const rb = nodalMaps[fi].get(nidB);
-      for (let k = 0; k < f.components; k++) {
-        if (ra !== undefined && rb !== undefined) {
-          outFieldVals[fi].push(f.values[ra * f.components + k] + t * (f.values[rb * f.components + k] - f.values[ra * f.components + k]));
-        } else {
-          outFieldVals[fi].push(NaN);
-        }
-      }
-    });
-    edgeVertex.set(key, vid);
-    return vid;
-  };
-
-  const pushTri = (v0: number, v1: number, v2: number) => {
-    if (v0 === v1 || v1 === v2 || v0 === v2) return;
-    const p = (v: number): Vec3 => {
-      const o = (v - 1) * 3;
-      return [outCoords[o], outCoords[o + 1], outCoords[o + 2]];
-    };
-    const a = triArea(p(v0), p(v1), p(v2));
-    if (a <= 1e-15) return;
-    totalArea += a;
-    outTris.push(v0, v1, v2);
-  };
-
-  for (const block of model.blocks) {
-    if (block.kind !== "Elements") continue;
-    const nc = cornerCount(block.vtkCellType ?? -1);
-    for (let c = 0; c < block.count; c++) {
-      const off = c * block.stride;
-      const corners = Array.from(block.connectivity.subarray(off, off + nc));
-      for (const tet of cellTets(block.vtkCellType ?? -1, corners)) {
-        const inside: number[] = [];
-        const outside: number[] = [];
-        for (const nid of tet) {
-          const idx = nIdx.get(nid);
-          if (idx === undefined) continue;
-          if (sdf[idx] < 0) inside.push(nid);
-          else outside.push(nid);
-        }
-        if (inside.length === 0 || outside.length === 0) continue;
-        if (inside.length === 1 && outside.length === 3) {
-          const i0 = inside[0];
-          pushTri(
-            getInterpVertex(i0, outside[0]),
-            getInterpVertex(i0, outside[1]),
-            getInterpVertex(i0, outside[2])
-          );
-        } else if (inside.length === 3 && outside.length === 1) {
-          const o0 = outside[0];
-          pushTri(
-            getInterpVertex(o0, inside[0]),
-            getInterpVertex(o0, inside[2]),
-            getInterpVertex(o0, inside[1])
-          );
-        } else if (inside.length === 2 && outside.length === 2) {
-          const v0 = getInterpVertex(inside[0], outside[0]);
-          const v1 = getInterpVertex(inside[0], outside[1]);
-          const v2 = getInterpVertex(inside[1], outside[1]);
-          const v3 = getInterpVertex(inside[1], outside[0]);
-          pushTri(v0, v1, v2);
-          pushTri(v0, v2, v3);
-        }
-      }
-    }
-  }
-
-  const triCount = outTris.length / 3;
-  if (triCount === 0) {
+  const cut = cutSurfaceWithShape(model, shape);
+  if (cut.polyCount === 0) {
+    const nearest = Number.isFinite(cut.nearest) ? cut.nearest : undefined;
     return {
       model: emptyModelLike(model),
       empty: true,
       area: 0,
       cellCount: 0,
-      nearestCellDistance: Number.isFinite(nearestDist) ? nearestDist : undefined,
-      summary: `The ${shape.kind} misses the mesh (nearest cell distance: ${Number.isFinite(nearestDist) ? nearestDist.toPrecision(4) : "unknown"}).`,
+      nearestCellDistance: nearest,
+      summary: describeShapeCut(shape, cut),
     };
   }
 
-  const nodeCount = outCoords.length / 3;
-  const nodeIds = new Int32Array(nodeCount);
-  for (let i = 0; i < nodeCount; i++) nodeIds[i] = i + 1;
-  const entityIds = new Int32Array(triCount);
-  for (let i = 0; i < triCount; i++) entityIds[i] = i + 1;
-  const propertyIds = new Int32Array(triCount);
+  const nodeCount = cut.points.length / 3;
+  const nodeIds = Int32Array.from({ length: nodeCount }, (_, i) => i + 1);
+  const entityIds = Int32Array.from({ length: cut.polyCount }, (_, i) => i + 1);
+  const connectivity = new Int32Array(cut.polyCount * 3);
+  for (let p = 0; p < cut.polyCount; p++) for (let k = 0; k < 3; k++) connectivity[p * 3 + k] = cut.polys[p * 4 + 1 + k] + 1;
 
-  const fields: FieldData[] = nodalFields.map((f, fi) => ({
-    kind: "Nodal",
-    variable: f.variable,
-    components: f.components,
-    ids: new Int32Array(nodeIds),
-    values: Float64Array.from(outFieldVals[fi]),
-    ...(f.dimensions ? { dimensions: f.dimensions } : {}),
-  }));
+  const fields: FieldData[] = [];
+  for (const f of model.fields) {
+    if (f.kind !== "Nodal" && f.kind !== "Elemental") continue;
+    const row = new Map<number, number>();
+    for (let i = 0; i < f.ids.length; i++) row.set(f.ids[i], i);
+    const n = f.components;
+    const nodal = f.kind === "Nodal";
+    const values = new Float64Array((nodal ? nodeCount : cut.polyCount) * n).fill(NaN);
+    for (let i = 0; i * n < values.length; i++) {
+      const ra = row.get(nodal ? cut.edgeNodeA[i] : cut.cellIds[i]);
+      const rb = nodal ? row.get(cut.edgeNodeB[i]) : ra;
+      if (ra === undefined || rb === undefined) continue;
+      const t = nodal ? cut.edgeT[i] : 0;
+      for (let k = 0; k < n; k++) values[i * n + k] = f.values[ra * n + k] + t * (f.values[rb * n + k] - f.values[ra * n + k]);
+    }
+    fields.push({
+      kind: f.kind,
+      variable: f.variable,
+      components: n,
+      ids: Int32Array.from(nodal ? nodeIds : entityIds),
+      values,
+      ...(f.dimensions ? { dimensions: f.dimensions } : {}),
+    });
+  }
 
   return {
     model: {
       ...model,
       nodeCount,
       nodeIds,
-      coords: Float32Array.from(outCoords),
+      coords: cut.points,
       blocks: [
         {
           kind: "Elements",
           name: "Element2D3N",
           vtkCellType: VtkCellType.TRIANGLE,
-          count: triCount,
+          count: cut.polyCount,
           stride: 3,
           entityIds,
-          propertyIds,
-          connectivity: Int32Array.from(outTris),
+          propertyIds: new Int32Array(cut.polyCount),
+          connectivity,
         },
       ],
       subModelParts: [],
       fields,
     },
     empty: false,
-    area: totalArea,
-    cellCount: triCount,
-    summary: `Cut ${triCount} triangle(s) on ${shape.kind} surface (area ${totalArea.toPrecision(5)}).`,
+    area: cut.area,
+    cellCount: cut.polyCount,
+    summary: describeShapeCut(shape, cut),
   };
 }
 
-/** Build an unrolled angle-vs-length plot series from a cylinder cut surface. */
+/** One line for the panel, the assistant tool and the export. */
+export function describeShapeCut(shape: CutShape, cut: ShapeCutSurface): string {
+  if (cut.volumeCells === 0) return `The mesh has no volume elements a ${shape.kind} can cut.`;
+  if (cut.polyCount === 0) {
+    return `The ${shape.kind} misses the mesh (nearest cell distance: ${Number.isFinite(cut.nearest) ? cut.nearest.toPrecision(4) : "unknown"}).`;
+  }
+  return `Cut ${cut.polyCount} triangle(s) on ${shape.kind} surface (area ${cut.area.toPrecision(5)}).`;
+}
+
+/** Cut the volume elements of `model` by the shape's surface. */
+export function cutSurfaceWithShape(model: MdpaModel, shape: CutShape): ShapeCutSurface {
+  validateShape(shape);
+  const nIdx = nodeIndexMap(model);
+  const at = (i: number): Vec3 => [model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]];
+  const sdf = new Float64Array(model.nodeCount);
+  let nearest = Infinity;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < model.nodeCount; i++) {
+    const p = at(i);
+    sdf[i] = shapeSignedDistance(shape, p);
+    nearest = Math.min(nearest, Math.abs(sdf[i]));
+    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  }
+  const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1;
+  // Nodes on the shape go to one side, coherently for every cell around them:
+  // a cut exactly on a face of the mesh is otherwise decided by rounding.
+  const eps = 1e-6 * diag;
+  for (let i = 0; i < sdf.length; i++) if (Math.abs(sdf[i]) < eps) sdf[i] = 0;
+  const minArea = 1e-14 * diag * diag;
+
+  const points: number[] = [], polys: number[] = [], cellIds: number[] = [];
+  const edgeNodeA: number[] = [], edgeNodeB: number[] = [], edgeT: number[] = [];
+  const edgePoint = new Map<string, number>();
+  let area = 0;
+  let volumeCells = 0;
+
+  const crossing = (a: number, b: number): number => {
+    const low = Math.min(a, b), high = Math.max(a, b);
+    const key = `${low}_${high}`;
+    const known = edgePoint.get(key);
+    if (known !== undefined) return known;
+    const ia = nIdx.get(low)!, ib = nIdx.get(high)!;
+    const pa = at(ia), pb = at(ib);
+    const on = (t: number): Vec3 => [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1]), pa[2] + t * (pb[2] - pa[2])];
+    // Regula falsi with a bisection guard. The distance along an edge is curved,
+    // so the linear guess alone would sit off the shape by a chord height.
+    let t0 = 0, t1 = 1, d0 = sdf[ia], d1 = sdf[ib];
+    let t = d0 === 0 ? 0 : d1 === 0 ? 1 : d0 / (d0 - d1);
+    for (let i = 0; i < 40 && d0 !== 0 && d1 !== 0; i++) {
+      const d = shapeSignedDistance(shape, on(t));
+      if (Math.abs(d) < 1e-10 * diag) break;
+      if (d < 0 === d0 < 0) { t0 = t; d0 = d; } else { t1 = t; d1 = d; }
+      t = i % 3 === 2 ? (t0 + t1) / 2 : t0 + ((t1 - t0) * d0) / (d0 - d1);
+    }
+    const id = points.length / 3;
+    points.push(...on(t));
+    edgeNodeA.push(low);
+    edgeNodeB.push(high);
+    edgeT.push(t);
+    edgePoint.set(key, id);
+    return id;
+  };
+  const point = (v: number): Vec3 => [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
+  const pushTri = (cellId: number, a: number, b: number, c: number): void => {
+    const size = triArea(point(a), point(b), point(c));
+    if (size <= minArea) return;
+    area += size;
+    polys.push(3, a, b, c);
+    cellIds.push(cellId);
+  };
+
+  for (const block of model.blocks) {
+    if (block.kind !== "Elements") continue;
+    const nc = cornerCount(block.vtkCellType ?? -1);
+    if (cellTets(block.vtkCellType ?? -1, Array.from({ length: nc }, (_, k) => k)).length === 0) continue;
+    volumeCells += block.count;
+    for (let c = 0; c < block.count; c++) {
+      const off = c * block.stride;
+      const corners: number[] = [];
+      let below = 0;
+      for (let k = 0; k < nc; k++) {
+        const nid = block.connectivity[off + k];
+        const i = nIdx.get(nid);
+        if (i === undefined) break;
+        corners.push(nid);
+        if (sdf[i] < 0) below++;
+      }
+      if (corners.length < nc || below === 0 || below === nc) continue;
+      const id = block.entityIds[c];
+      for (const tet of cellTets(block.vtkCellType!, corners)) {
+        const inside = tet.filter((n) => sdf[nIdx.get(n)!] < 0);
+        const outside = tet.filter((n) => sdf[nIdx.get(n)!] >= 0);
+        if (inside.length === 1) pushTri(id, crossing(inside[0], outside[0]), crossing(inside[0], outside[1]), crossing(inside[0], outside[2]));
+        else if (inside.length === 3) pushTri(id, crossing(outside[0], inside[0]), crossing(outside[0], inside[2]), crossing(outside[0], inside[1]));
+        else if (inside.length === 2) {
+          const v = [crossing(inside[0], outside[0]), crossing(inside[0], outside[1]), crossing(inside[1], outside[1]), crossing(inside[1], outside[0])];
+          pushTri(id, v[0], v[1], v[2]);
+          pushTri(id, v[0], v[2], v[3]);
+        }
+      }
+    }
+  }
+  return {
+    points: Float32Array.from(points),
+    polys: Uint32Array.from(polys),
+    polyCount: cellIds.length,
+    cellIds: Int32Array.from(cellIds),
+    edgeNodeA: Int32Array.from(edgeNodeA),
+    edgeNodeB: Int32Array.from(edgeNodeB),
+    edgeT: Float32Array.from(edgeT),
+    area,
+    nearest,
+    volumeCells,
+  };
+}
+
+/** Where 0 degrees points on an unrolled cylinder: +X, or +Y when the axis runs along X. */
+export function cylinderFrame(axis: Vec3): { axis: Vec3; zero: Vec3; quarter: Vec3 } {
+  const a = norm3(axis);
+  const ref: Vec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const d = dot3(ref, a);
+  const zero = norm3([ref[0] - d * a[0], ref[1] - d * a[1], ref[2] - d * a[2]]);
+  return { axis: a, zero, quarter: cross3(a, zero) };
+}
+
+export interface UnrolledCut {
+  /** Per triangle corner (3 per triangle): angle in degrees, 0..360 and past either end where a triangle crosses 0. */
+  angles: Float32Array;
+  /** Per triangle corner: position along the axis from the cylinder's origin. */
+  lengths: Float32Array;
+  lengthRange: [number, number];
+}
+
+/** Lay a cylinder cut out flat, triangle by triangle. A triangle over the 0/360 seam is kept whole. */
+export function unrollCut(cut: ShapeCutSurface, cylinder: Extract<CutShape, { kind: "cylinder" }>): UnrolledCut {
+  const f = cylinderFrame(cylinder.axis);
+  const n = cut.points.length / 3;
+  const angle = new Float32Array(n), length = new Float32Array(n);
+  const range: [number, number] = [Infinity, -Infinity];
+  for (let i = 0; i < n; i++) {
+    const d = sub3([cut.points[i * 3], cut.points[i * 3 + 1], cut.points[i * 3 + 2]], cylinder.origin);
+    length[i] = dot3(d, f.axis);
+    angle[i] = ((Math.atan2(dot3(d, f.quarter), dot3(d, f.zero)) * 180) / Math.PI + 360) % 360;
+    range[0] = Math.min(range[0], length[i]);
+    range[1] = Math.max(range[1], length[i]);
+  }
+  const angles = new Float32Array(cut.polyCount * 3), lengths = new Float32Array(cut.polyCount * 3);
+  for (let p = 0; p < cut.polyCount; p++) {
+    const first = angle[cut.polys[p * 4 + 1]];
+    for (let k = 0; k < 3; k++) {
+      const v = cut.polys[p * 4 + 1 + k];
+      const turn = angle[v] - first > 180 ? -360 : angle[v] - first < -180 ? 360 : 0;
+      angles[p * 3 + k] = angle[v] + turn;
+      lengths[p * 3 + k] = length[v];
+    }
+  }
+  return { angles, lengths, lengthRange: n ? range : [0, 0] };
+}
+
+/** Every point of a cylinder cut as angle, length and value, for a plot or a table. */
 export function unrollCylinderCut(
   cutModel: MdpaModel,
   cylinder: Extract<CutShape, { kind: "cylinder" }>,
@@ -409,10 +500,7 @@ export function unrollCylinderCut(
 ): { anglesDeg: number[]; lengths: number[]; values: number[] } {
   const field = cutModel.fields.find((f) => f.kind === "Nodal" && f.variable === variable);
   if (!field) throw new Error(`No Nodal field "${variable}" on cylinder cut.`);
-  const a = norm3(cylinder.axis);
-  const ref: Vec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-  const u = norm3(cross3(a, ref));
-  const v = cross3(a, u);
+  const frame = cylinderFrame(cylinder.axis);
   const nIdx = nodeIndexMap(cutModel);
   const anglesDeg: number[] = [];
   const lengths: number[] = [];
@@ -420,47 +508,10 @@ export function unrollCylinderCut(
   for (let i = 0; i < field.ids.length; i++) {
     const ni = nIdx.get(field.ids[i]);
     if (ni === undefined) continue;
-    const p: Vec3 = [cutModel.coords[ni * 3], cutModel.coords[ni * 3 + 1], cutModel.coords[ni * 3 + 2]];
-    const d = sub3(p, cylinder.origin);
-    lengths.push(dot3(d, a));
-    anglesDeg.push((Math.atan2(dot3(d, v), dot3(d, u)) * 180) / Math.PI);
+    const d = sub3([cutModel.coords[ni * 3], cutModel.coords[ni * 3 + 1], cutModel.coords[ni * 3 + 2]], cylinder.origin);
+    lengths.push(dot3(d, frame.axis));
+    anglesDeg.push(((Math.atan2(dot3(d, frame.quarter), dot3(d, frame.zero)) * 180) / Math.PI + 360) % 360);
     values.push(field.values[i * field.components + component]);
   }
   return { anglesDeg, lengths, values };
-}
-
-/** Estimate a cylinder (origin, axis, radius) from the nodes of a picked round SubModelPart. */
-export function fitCylinderFromPart(
-  model: MdpaModel,
-  partPath: string
-): Extract<CutShape, { kind: "cylinder" }> {
-  const part = findSubModelPart(model, partPath);
-  if (!part) throw new Error(`SubModelPart "${partPath}" not found.`);
-  const nIdx = nodeIndexMap(model);
-  const pts: Vec3[] = [];
-  for (const nid of part.nodeIds) {
-    const i = nIdx.get(nid);
-    if (i !== undefined) pts.push([model.coords[i * 3], model.coords[i * 3 + 1], model.coords[i * 3 + 2]]);
-  }
-  if (pts.length < 4) throw new Error(`SubModelPart "${partPath}" needs at least 4 nodes to fit a cylinder.`);
-  const origin: Vec3 = [0, 0, 0];
-  for (const p of pts) { origin[0] += p[0]; origin[1] += p[1]; origin[2] += p[2]; }
-  origin[0] /= pts.length; origin[1] /= pts.length; origin[2] /= pts.length;
-
-  // Use the axis of largest spread among x/y/z as initial axis estimate.
-  let vx = 0, vy = 0, vz = 0;
-  for (const p of pts) {
-    vx += (p[0] - origin[0]) ** 2;
-    vy += (p[1] - origin[1]) ** 2;
-    vz += (p[2] - origin[2]) ** 2;
-  }
-  const axis: Vec3 = vx >= vy && vx >= vz ? [1, 0, 0] : vy >= vz ? [0, 1, 0] : [0, 0, 1];
-  let radius = 0;
-  for (const p of pts) {
-    const d = sub3(p, origin);
-    const proj = dot3(d, axis);
-    radius += Math.hypot(d[0] - proj * axis[0], d[1] - proj * axis[1], d[2] - proj * axis[2]);
-  }
-  radius /= pts.length;
-  return { kind: "cylinder", origin, axis, radius };
 }

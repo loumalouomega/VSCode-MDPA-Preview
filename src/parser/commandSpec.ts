@@ -201,12 +201,14 @@ const MMG_TUNING = "hmin:number hmax:number hausd:number hgrad:number";
 
 const OPERATIONS: CommandSpec[] = [
   // Element order and topology
-  op("linearToQuadratic", "Insert mid-edge nodes (linear to quadratic elements)", "", "linearToQuadratic"),
+  op("linearToQuadratic", "Insert mid-edge nodes (linear to quadratic elements); round=true curves the edges of round faces", "round:json", "linearToQuadratic round=true"),
   op("linearize", "Drop mid-side nodes (quadratic to linear elements)", "", "linearize"),
   op("simplexify", "Split hex/wedge/pyramid/quad cells into tetrahedra/triangles", "", "simplexify"),
-  op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure)", "levels:int select:json", "refine levels=1", ["levels"]),
+  op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round", "levels:int select:json round:json", "refine levels=1", ["levels"]),
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
+  op("sewBorders", "Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs", "tolerance:number fixed(first|second|middle) pairs:ids list:bool", "sewBorders tolerance=0.01", ["tolerance"]),
+  op("insertCrack", "Put a flat crack into a tetrahedral mesh: finer elements at the front, doubled nodes on the faces", "shape(ellipse|rectangle|straight)! center:vec3! normal:vec3! direction:vec3 a:number b:number size:number radius:number name", "insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01"),
   op("collapseSlivers", "Collapse tetrahedra/triangles below fraction × the median size by their shortest edge", "fraction:number", "collapseSlivers fraction=0.05", ["fraction"]),
   op("crop", "Keep the cells inside a box or on one side of a plane", "kind(bbox|plane)! lo:vec3 hi:vec3 point:vec3 normal:vec3 mode(all|any)", "crop kind=bbox lo=0,0,0 hi=1,1,1"),
   op("renumber", "Compact ids into gapless runs", "target(all|nodes|entities) start:int", "renumber target=all"),
@@ -457,6 +459,7 @@ const PANELS: CommandSpec[] = [
   ui("streamlines", "panel", "Streamlines panel", "streamlines"),
   ui("flowBalance", "panel", "Boundary flow balance panel", "flowBalance"),
   ui("modeAnimation", "panel", "Mode animation panel (mode shape sweep and complex real/imaginary views)", "modeAnimation"),
+  ui("crackIntensity", "panel", "Stress intensity panel (K along the front of an inserted crack)", "crackIntensity"),
   ui("recoverFlux", "panel", "Recovered flux panel (traction from nodal reactions)", "recoverFlux"),
   ui("sectionResultant", "panel", "Section resultant and stress linearisation panel", "sectionResultant"),
   ui("loadCombine", "panel", "Load-case combination and envelope panel", "loadCombine"),
@@ -468,6 +471,7 @@ const PANELS: CommandSpec[] = [
   ui("dataTable", "panel", "Data table of nodes/entities", "dataTable"),
   ui("record", "panel", "Video / frame-sequence recorder", "record"),
   ui("lighting", "panel", "Lighting controls", "lighting"),
+  ui("shapeCut", "panel", "Round or box cut panel (cylinder, sphere or box, with a cylinder laid out flat)", "shapeCut"),
   ui("volume", "panel", "Volume view of a regular lattice", "volume"),
   ui("propertiesEditor", "panel", "Properties editor", "propertiesEditor"),
   ui("bookmarks", "panel", "Camera bookmarks", "bookmarks"),

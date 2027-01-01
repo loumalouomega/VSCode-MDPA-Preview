@@ -715,6 +715,11 @@
         "category": "%category.KratosMdpa%"
       },
       {
+        "command": "kratos.mdpa.crackIntensity",
+        "title": "%command.kratos.mdpa.crackIntensity.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
         "command": "kratos.mdpa.sectionResultant",
         "title": "%command.kratos.mdpa.sectionResultant.title%",
         "category": "%category.KratosMdpa%"
@@ -757,6 +762,11 @@
       {
         "command": "kratos.mdpa.exportReport",
         "title": "%command.kratos.mdpa.exportReport.title%",
+        "category": "%category.KratosMdpa%"
+      },
+      {
+        "command": "kratos.mdpa.shapeCut",
+        "title": "%command.kratos.mdpa.shapeCut.title%",
         "category": "%category.KratosMdpa%"
       },
       {

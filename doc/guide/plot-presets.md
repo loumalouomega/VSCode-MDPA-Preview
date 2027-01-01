@@ -34,6 +34,14 @@ The flux of a supplied nodal heat-flux vector through boundary SubModelParts ove
 
 One supplied table column against another — load against displacement, pressure against flow — with `x`/`y` as the importer's column ids (`c0`, `c1`, … in file order, as `plot_table_read` shows them) and only the units the table supplies. Line or scatter.
 
+### Member forces
+
+`memberForces` draws axial force, shear or moment along beam members. It reads `beam-results.jsonl`, the file a beam case writes beside its results. Give the `component`: `N`, `Vy` or `Mz`, and in space also `Vz`, `T` or `My`. Each run of connected members is one curve over its length. The last saved frame is used unless you give `frame`.
+
+Kratos saves these forces at stations inside each element, while the largest moment is often at a support or under a load. The values are therefore continued to both ends of each element with the curve through its own stations. Those points are marked `end (extended)` in the table. The diagnostics name the largest value and where it is.
+
+If the run has no such file, the tool lists the results to request. Section forces are never rebuilt from displacements.
+
 ## Pressure-density conversion
 
 A `boundaryMean` or `mean` region source — and therefore the section-comparison preset and `plot_preset` — accepts an explicit `pressureDensity` in kg/m³ for a field that records SI kinematic pressure (m²/s²) and reports it in Pa, so two sections subtract into a genuine pressure drop. The density is never inferred, and anything that is not a kinematic-pressure field under one of those two operations is refused by name. Unknown, already-physical and non-pressure fields stay exactly as they are.

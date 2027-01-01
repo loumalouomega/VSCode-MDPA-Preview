@@ -54,6 +54,7 @@ const { setElementRadius } = require(path.join(ROOT, "out", "parser", "setElemen
 const { smoothModel } = require(path.join(ROOT, "out", "parser", "smoothMesh"));
 const { reorderModel } = require(path.join(ROOT, "out", "parser", "reorderMesh"));
 const { partitionModel } = require(path.join(ROOT, "out", "parser", "partitionMesh"));
+const { applyOp } = require(path.join(ROOT, "out", "parser", "operations"));
 const { refineModel } = require(path.join(ROOT, "out", "parser", "refineMesh"));
 const { simplexifyModel } = require(path.join(ROOT, "out", "parser", "simplexify"));
 const { cropModel } = require(path.join(ROOT, "out", "parser", "cropMesh"));
@@ -67,7 +68,7 @@ const { hessianFieldModel } = require(path.join(ROOT, "out", "parser", "hessianF
 const { estimateErrorModel } = require(path.join(ROOT, "out", "parser", "errorEstimate"));
 const { sdfFieldModel } = require(path.join(ROOT, "out", "parser", "sdfField"));
 const { transferFieldModel } = require(path.join(ROOT, "out", "parser", "transferField"));
-const { hexGrid, jitteredPlane, sideBySide, boxSurface } = await import("./opFixtures.mjs");
+const { hexGrid, octagonTube, jitteredPlane, sideBySide, boxSurface } = await import("./opFixtures.mjs");
 
 /**
  * One scene per "additional mesh operation", for the per-operation
@@ -100,6 +101,12 @@ async function buildOpScene(op) {
     case "refine": {
       const before = hexGrid(2, 2, 2);
       return { model: sideBySide(before, refineModel(before, 1).model), label: "Refine" };
+    }
+    case "refine-round": {
+      // An eight-sided tube refined twice, without and with its round faces followed.
+      const before = octagonTube();
+      const refined = (round) => applyOp(before, { op: "refine", levels: 2, ...(round ? { round } : {}) }).model;
+      return { model: sideBySide(refined(), refined(true)), label: "Refine" };
     }
     case "linearize": {
       // Start linear, raise to quadratic, then drop back — the pair shows the

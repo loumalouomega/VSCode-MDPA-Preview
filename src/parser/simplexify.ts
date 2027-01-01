@@ -36,7 +36,7 @@ function simplexTypeFor(cellType: number): { type: number; corners: number } | u
 }
 
 /** Bump the trailing node-count token: Element3D8N -> Element3D4N. */
-function renameToNodeCount(name: string, newCount: number): string {
+export function renameToNodeCount(name: string, newCount: number): string {
   return name.replace(/(\d+)(N?)$/, (_m, _n, n) => `${newCount}${n}`);
 }
 

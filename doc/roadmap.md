@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152) or cutting result fields (134). Probe crack insertion (136) and local hexahedral refinement (144) before committing to either.
+Start with load sliders (152). Probe local hexahedral refinement (144) before committing to it.
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -73,17 +73,9 @@ Start with load sliders (152) or cutting result fields (134). Probe crack insert
 | 1 | 1 | Improve the UI and unify it with CAD-Preview | L | Blocked — CAD-Preview/KKSS |
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
-| 130 | 2 | Shear and moment diagrams along members | M | Partial |
-| 134 | 2 | Cut results with a cylinder, sphere or box | M | Ready |
-| 136 | 2 | Insert a crack into an existing mesh | L | Needs probe |
-| 137 | 2 | Stress intensity along a crack front | M–L | Needs probe |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
 | 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
-| 146 | 2 | Keep curved surfaces round when refining | M | Needs probe |
-| 147 | 2 | Put mid-side nodes on the real surface | M | Needs probe |
-| 149 | 2 | Sew two open borders whose nodes do not match | M | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
-| 153 | 2 | Lines along the principal stress | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -137,61 +129,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125 and 121, then the rest.
 
-### 130. Shear and moment diagrams along members — M
-
-**State:** Partial · **MCP:** a member-force table and diagram through the existing plot tools.
-
-Section Designer orders connected members, plots signed local samples and shows frame ribbons and extrema. Missing samples identify the requested outputs. The Problemtypes Kratos 10.4.3 probe checks 2D and 3D two-node linear Timoshenko and CrLinear beams under tip and central point loads. It extrapolates the first two samples only in the test to check FL and FL/4. The viewer keeps the saved stations.
-
-**What remains:**
-
-- The diagram and frame views explain each signed component. The stress check verifies both tension sides. Problemtypes verifies spatial bending and torque. Frame and displacement views now mark explicit CrLinear bending releases by member end and local axis.
-- Expose member results through the plot tools.
-
-**Done when:** a simply supported beam with a central load gives FL/4 and a cantilever gives FL at the support, both within 1%. A mesh whose results lack section forces says which outputs to request; forces are never recreated from displacements without saying so.
-
-### 134. Cut results with a cylinder, sphere or box — M
-
-**State:** Ready · **Depends on:** — · **MCP:** new shapes on the existing slice derivation, plus a view setting.
-
-**Why:** The clip was always a plane. `src/parser/shapeCut.ts` and `deriveMesh.ts` (`slice` with `shape` and `mode: "surface" | "inside" | "outside"`) now support cylinder, sphere, and box cuts with exact linear field interpolation, miss-distance reporting, `fitCylinderFromPart`, and `unrollCylinderCut`.
-
-**What remains:**
-
-- Wire the cylinder/sphere/box picker (including picking a round face) and the unrolled angle-vs-length plot into the viewer UI.
-
-**Done when:** a linear field on a cylindrical cut matches its exact values, and the cut area converges to 2πrL. A shape that misses the mesh returns an empty result with the distance to the nearest cell.
-
-Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probes for 136 and 144, because each decides whether a larger piece of work follows.
-
-### 136. Insert a crack into an existing mesh — L
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new derivation in `mesh_derive`.
-
-**Why:** Judging whether a defect in a part is acceptable means solving the part with a crack in it. Building that geometry by hand is slow, and nothing here can cut a crack into a finished mesh. SALOME's `blocFissure` does: it takes out the region around the crack, builds rings of hexahedra and prisms along the front, doubles the nodes on the crack faces, and fills the rest.
-
-**What remains:**
-
-- **Probe:** on a tetrahedral block, insert a flat elliptical crack in two steps. Cut with a level set, as **Level-set split (MMG)** already does, then double the nodes on the part of the cut inside the ellipse. Check that the front stays joined and the two faces separate.
-- If it passes, offer ellipse, straight-front and rectangle shapes placed by point and normal, with the element size at the front and a radius of influence.
-- Write the two crack faces and the front as SubModelParts, and keep the part's existing SubModelParts.
-
-**Done when:** the new mesh passes the conformity check, its volume is unchanged, and no node on the front is doubled while every other crack node is. Existing SubModelParts keep their area or volume. A crack that misses the part, or whose front leaves it in more places than the shape allows, is refused.
-
-**Limit to state in the panel:** a tetrahedral front is easier to insert but less accurate than `blocFissure`'s rings. That tool accepts only a linear hexahedral region and loses the groups it crosses, so neither approach is better everywhere.
-
-### 137. Stress intensity along a crack front — M–L
-
-**State:** Needs probe · **Depends on:** item 136 · **MCP:** a read-only analysis tool returning values along the front.
-
-**Why:** A cracked mesh is useful only if the result can be compared with the material's toughness. KKSS can convert a J value into a stress intensity factor, but nothing computes J from a solved case.
-
-**What remains:**
-
-- **Probe:** compute the energy release rate from a solved linear-elastic case with a domain integral around the front, and compare it with the relative opening of the crack faces.
-- If it passes, plot K along the front with both estimates, and mark points too close to the surface to trust.
-
-**Done when:** a small circular crack in a large block under tension gives K = 2σ√(a/π) within 5%, and the value stops changing as the integration radius grows. Plastic or large-deformation results are refused rather than given a linear-elastic number.
+Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
 
 ### 141. Undo refinement where it is no longer needed — L
 
@@ -219,49 +157,6 @@ Items 136–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 
 **Done when:** the volume is unchanged, no hanging node remains, and quality does not fall over five refinements at the same corner. A case type without a pyramid element refuses the mesh and names the element it lacks.
 
-Items 146–149 come from the second pass of the same review. Start by probing 146, because 147 uses the same way of finding the real surface.
-
-### 146. Keep curved surfaces round when refining — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** an option on the existing `refine` operation.
-
-**Why:** Refining adds nodes at the middle of straight edges, so a coarse cylinder stays a coarse polygon however fine its mesh becomes. A cylinder with eight sides keeps 90% of its true volume at every level. HOMARD moves the new nodes onto the real boundary instead, taken from the CAD file or described as a cylinder, sphere, cone or torus. **Project onto CAD** already does this for a surface mesh with CAD tags, and **Shrinkwrap** can use a finer surface, but both are separate steps, and refining does not call them.
-
-**What remains:**
-
-- **Probe:** refine a solid cylinder and a thin curved shell, move only the new boundary nodes onto the fitted surface, and count inverted cells. Record how far the interior nodes must follow.
-- If it passes, let `refine` take a surface for each SubModelPart: a CAD file, a finer mesh, or a shape fitted by the existing primitive recognition.
-- Keep edges shared by two surfaces on both of them, and leave flat parts untouched.
-
-**Done when:** two refinements of an eight-sided cylinder raise its volume from 90.0% to 99.4% of the true value, which is what 32 sides give. A move that would invert a cell is reduced and reported, and a part whose nodes do not fit the chosen surface is refused with the largest distance.
-
-### 147. Put mid-side nodes on the real surface — M
-
-**State:** Needs probe · **Depends on:** item 146 for finding the surface · **MCP:** an option on the existing `linearToQuadratic` operation.
-
-**Why:** Converting to quadratic elements puts each new node at the middle of a straight edge, so the elements gain accuracy inside but the boundary stays faceted. SMESH offers to place these nodes on the geometry. An eight-sided circle then goes from 90.0% to 99.9% of its true area with no extra elements.
-
-**What remains:**
-
-- **Probe:** place the boundary mid-side nodes on a cylinder and a sphere, measure the smallest Jacobian with the existing quality check, and solve a pressurised thick cylinder with straight and curved elements.
-- If it passes, add the option for the same surfaces as item 146. Where an element would fold, keep that edge straight and count it.
-
-**Done when:** the eight-element circle reaches 99.9% of its area, every Jacobian stays positive, and the pressurised cylinder is closer to the exact solution than with straight edges. The message says how many edges were curved and how many were kept straight.
-
-### 149. Sew two open borders whose nodes do not match — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new operation in `mesh_transform`.
-
-**Why:** Two shells meshed separately often meet along an edge with different node spacing. Merging nodes joins only those that coincide, and hole filling would lay a sliver strip between them. SMESH *Sewing* joins the end nodes, then inserts each remaining node into the element across the border.
-
-**What remains:**
-
-- **Probe:** find pairs of open borders that lie within a tolerance, join them, and split the elements that receive a node. Compare the result with merging alone on a scanned shell and a CAD export.
-- If it passes, preview the pairs before applying, and let the user drop a pair or choose which side stays fixed.
-- Keep SubModelParts, conditions and fields on the split elements, as `refine` does.
-
-**Done when:** two flat strips with four and six edges along their common border join with eight shared edges, no open edge between them and the same total area. Borders farther apart than the tolerance are listed and left alone. Volume meshes are refused, with a pointer to mesh tying.
-
 Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Item 152 mostly connects parts that exist. Item 153 starts with a probe.
 
 ### 152. Load sliders — S–M
@@ -273,20 +168,6 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Measure the frame rate on the reference machine. Recombining two cases of 104,000 nodes takes about 40 ms; with software rendering a whole frame took 200–350 ms, so drawing is what to look at if it is too slow on a GPU.
 
 **Done when:** two cases of 100,000 nodes update at ten frames a second or better on the reference machine.
-
-### 153. Lines along the principal stress — M
-
-**State:** Needs probe · **Depends on:** — · **MCP:** a new source for the streamline kind of `mesh_derive`.
-
-**Why:** Principal directions are drawn as separate short marks. Joined into lines, they show how tension and compression run around a hole or into a support.
-
-**What remains:**
-
-- **Probe:** follow the largest principal direction with the existing line tracer. A principal direction has no front or back, and it is undefined where two principal values are equal. Test whether lines stay smooth across elements with a consistent choice of sign, and how often they must stop.
-- If it passes, colour tension and compression differently, and end a line with the reason shown, as streamlines do.
-- Explain in the panel that the lines show direction only. Their spacing does not measure how much force passes.
-
-**Done when:** a strip under plain tension gives straight parallel lines along the load. In a plate with a hole, lines bend around the hole and mirror each other across the centre line within one element size. A block under equal pressure from all sides gives no lines, with the reason stated.
 
 ## Tier 4 — Long-term platform bets
 

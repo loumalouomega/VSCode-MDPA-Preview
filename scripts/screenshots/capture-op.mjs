@@ -73,6 +73,13 @@ const OPS = [
     wireframe: true,
     inputs: { "#refine-levels": "1" },
   },
+  {
+    op: "refine-round",
+    sub: "topology",
+    form: "refine",
+    pair: true,
+    inputs: { "#refine-levels": "2", "#refine-round": "all" },
+  },
   { op: "linearize", sub: "topology", button: "mesh-mod-linearize", pair: true, nodeIds: true },
   { op: "simplexify", sub: "topology", button: "mesh-mod-simplexify", pair: true, wireframe: true },
   {

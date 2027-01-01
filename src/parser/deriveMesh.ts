@@ -47,9 +47,9 @@ export interface SliceSpec {
   chain?: boolean;
   minLength?: number;
   /** A point on the plane. */
-  origin: Vec3;
+  origin?: Vec3;
   /** The plane normal (need not be unit). */
-  normal: Vec3;
+  normal?: Vec3;
   /**
    * Cut only these SubModelParts (paths; each includes its subtree) instead of the whole mesh -
    * the parts the viewer has on screen. Unknown paths are ignored; none found is an error.
@@ -109,7 +109,8 @@ export type DecimateVolumeSpec = { kind: "decimateVolume" } & DecimateParams;
 export type TessellateSpec = { kind: "tessellate" } & TessellateParams;
 
 /**
- * Steady streamlines of a Nodal vector field, as line cells (see streamlines.ts).
+ * Steady streamlines of a Nodal vector field, or lines along the principal stress
+ * with `stress`, as line cells (see streamlines.ts and stressLines.ts).
  * `frame` names the frame the field came from — a file (and step) the caller
  * knows and this module does not — and is repeated in the summary.
  */
@@ -166,7 +167,7 @@ export interface DeriveResult {
   /** True when `raw` is one regular lattice that may be written as `.vti`. */
   denseLattice?: boolean;
   /** Present for `streamlines`: how each line ended and which seeds gave none. */
-  streamlines?: Pick<StreamlineResult, "seeds" | "terminationCounts" | "rejected" | "cancelled" | "truncated">;
+  streamlines?: Pick<StreamlineResult, "seeds" | "terminationCounts" | "rejected" | "cancelled" | "truncated" | "stress">;
   /** Present for `cadSurface`: the structured meshing report behind the summary. */
   cadSurface?: CadSurfaceReport;
   /** One or two sentences: what was cut, and how much of the source it covers. */
@@ -258,14 +259,14 @@ export async function deriveMesh(
     case "streamlines": {
       const { kind: _kind, frame, ...params } = spec;
       const r = await traceStreamlines(model, params, streamOpts ?? {});
-      if (r.lines.length === 0) throw new Error(`No streamline was produced. ${describeStreamlines(r)}`);
+      if (r.lines.length === 0) throw new Error(`No ${r.stress ? "stress line" : "streamline"} was produced. ${describeStreamlines(r)}`);
       const source = frame ? ` Source frame: ${frame}.` : "";
       return {
         model: streamlinesToModel(r, diagnostics),
-        streamlines: { seeds: r.seeds, terminationCounts: r.terminationCounts, rejected: r.rejected, cancelled: r.cancelled, truncated: r.truncated },
+        streamlines: { seeds: r.seeds, terminationCounts: r.terminationCounts, rejected: r.rejected, cancelled: r.cancelled, truncated: r.truncated, ...(r.stress ? { stress: r.stress } : {}) },
         summary:
-          `${describeStreamlines(r)}${source} One Line2D2N per segment, one node per vertex; nodal STREAM_SPEED / STREAM_VELOCITY / STREAM_ARCLENGTH and, per segment, STREAM_LINE, STREAM_SEED (0-based), STREAM_DIRECTION (+1 forward, -1 backward) and STREAM_TERMINATION (0 max length, 1 max steps, 2 left domain, 3 stagnation, 4 missing data).`,
-        suffix: "streamlines",
+          `${describeStreamlines(r)}${source} One Line2D2N per segment, one node per vertex; nodal ${r.stress ? "PRINCIPAL_STRESS (positive in tension) / PRINCIPAL_DIRECTION" : "STREAM_SPEED / STREAM_VELOCITY"} / STREAM_ARCLENGTH and, per segment, STREAM_LINE, STREAM_SEED (0-based), STREAM_DIRECTION (+1 forward, -1 backward) and STREAM_TERMINATION (0 max length, 1 max steps, 2 left domain, 3 stagnation, 4 missing data${r.stress ? ", 7 equal principal stresses, 8 stress too small, 9 closed" : ""}).${r.stress ? " The lines show direction only: their spacing does not measure how much force passes." : ""}`,
+        suffix: r.stress ? "stress_lines" : "streamlines",
       };
     }
     case "grid":
@@ -286,6 +287,7 @@ export async function deriveMesh(
           target = sub;
         }
         const r = cutModelWithShape(target, { shape: spec.shape, mode: spec.mode });
+        if (r.empty) throw new Error(r.summary); // no file for a cut that holds nothing
         return { model: r.model, summary: r.summary, suffix: `slice-${spec.shape.kind}` };
       }
       if (!finite3(spec.origin) || !finite3(spec.normal)) throw new Error("A slice needs a finite origin and normal (3 numbers each).");

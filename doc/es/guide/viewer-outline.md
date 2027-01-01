@@ -17,7 +17,8 @@ El visor construye **una capa por bloque de entidades** y una por SubModelPart:
 - Se renderizan **nodos, elementos, condiciones y geometrías**. Los datos de solo puntos (nubes de nodos, SubModelParts de solo nodos) se dibujan como vértices puntuales.
 - Los **elementos volumétricos** (tetraedros, hexaedros, cuñas, pirámides) se muestran como su **superficie frontera**: las caras interiores compartidas por dos celdas se descartan, así que se ve la piel exterior en lugar de un bloque sólido.
 - Los **elementos cuadráticos** se aproximan por sus **nodos esquina** (la envolvente de aristas rectas); los nodos medios de arista no se curvan.
-- Cuando una malla tiene bloques de superficie y bloques volumétricos, los bloques volumétricos se abren **ocultos** por defecto (su frontera suele coincidir con los bloques de superficie) para que la ventana gráfica no se duplique. Active la capa volumétrica para mostrarla.
+- Cuando los bloques de superficie encierran los bloques volumétricos, estos se abren **ocultos**, porque su frontera ya está dibujada. Active la capa volumétrica para mostrarla. Las condiciones de superficie en parte de un cuerpo, como una sola cara cargada, dejan el cuerpo a la vista.
+- Un modelo plano, como un pórtico en el plano XZ, se abre de frente.
 
 ## El árbol de esquema (Layers)
 

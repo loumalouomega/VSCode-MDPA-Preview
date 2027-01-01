@@ -17,7 +17,8 @@ The viewer builds **one layer per entity block** and one per SubModelPart:
 - **Nodes, elements, conditions, geometries** are all rendered. Point-only data (node clouds, node-set SubModelParts) is drawn as vertex points.
 - **Volume elements** (tetrahedra, hexahedra, wedges, pyramids) are shown as their **boundary surface** — interior faces shared by two cells are dropped, so you see the outer skin rather than a solid block.
 - **Quadratic elements** are approximated by their **corner nodes** (the straight-edge hull); mid-edge nodes are not curved.
-- When a mesh has both surface blocks and volume blocks, the volume blocks open **hidden** by default (their boundary usually coincides with the surface blocks) so the viewport isn't doubled up. Tick the volume layer to show it.
+- When surface blocks enclose the volume blocks, the volume blocks open **hidden**, because their boundary is already drawn. Tick the volume layer to show it. Surface conditions on part of a body, such as one loaded face, leave the body in view.
+- A flat model, such as a frame in the XZ plane, opens face-on.
 
 ## The outline tree (Layers)
 

@@ -5,6 +5,8 @@
 
 import { t } from "../src/parser/i18n/runtime";
 import { isQueueMode, stageOp } from "./opQueue";
+import { buildCrackMsg } from "./crackForm";
+import { buildSewMsg } from "./sewForm";
 
 type PostMessage = (msg: unknown) => void;
 
@@ -91,6 +93,10 @@ function buildApplyMsg(op: string): Record<string, unknown> | undefined {
   switch (op) {
     case "mergeNodes":
       return { type: "applyOp", op, tolerance: numVal("merge-tol") };
+    case "insertCrack":
+      return buildCrackMsg();
+    case "sewBorders":
+      return buildSewMsg();
     case "collapseSlivers":
       return { type: "applyOp", op, fraction: numVal("sliver-fraction") };
     case "scale":

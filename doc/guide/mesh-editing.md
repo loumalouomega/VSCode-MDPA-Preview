@@ -20,6 +20,8 @@ The preview is not read-only: the **Edit** and **Mesh Modification** sidebar sec
 
 Adjacent cells that share an edge get a single **welded** mid-edge node, nodal fields are interpolated at the new nodes, and SubModelParts are extended with the mid nodes of their fully-enclosed edges. Cells that are already quadratic or have no quadratic counterpart are left untouched. The new mid nodes are drawn as a semitransparent **Quadratic mid-nodes** overlay (a toggleable outline row), so you can see exactly what was added.
 
+Tick **curve the edges of round faces** first and the new nodes of cylinders, spheres and circular arcs go on the round surface instead of the middle of the straight edge. Eight elements around a circle then cover 99.9% of its area instead of 90%. In a pressurised thick cylinder with 16 elements around, the error of the inner displacement fell from 2% to 0.05%. An edge that would fold its cell stays straight, and so do the edges of pyramids; the message counts them. If it reports many, refine first: a wall with one side curved and the other straight has the wrong thickness, which can be worse than leaving both straight.
+
 For MMG-based remeshing and level-set splitting, see [MMG Remesh & Level-set](./mmg-remeshing).
 
 ## Transforming only part of the mesh
@@ -61,6 +63,37 @@ Triangles and tetrahedra. Boundary lines and triangles follow the volume they bo
 :::
 
 Cells that took a *partial* split are transitional, and repeatedly splitting one partially is what degrades element quality. They are flagged, and a later refine splits them fully instead — so an estimate → refine → estimate → refine loop stays well-shaped without you tracking anything.
+
+##### Keep round faces round
+
+![The same eight-sided tube refined twice: on the left it is still a polygon, on the right its faces are round](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine-round.png)
+
+Refining puts new nodes in the middle of straight edges, so a cylinder drawn with eight sides keeps eight sides, and 90% of its volume, however fine the mesh gets. **New nodes** says where the new boundary nodes go:
+
+- **stay on straight edges** — the default.
+- **follow round faces** — finds every cylinder and sphere of the boundary and moves the new nodes onto it. Two levels turn the eight sides into 32, which is 99.4% of the volume. In a flat mesh it finds the circular arcs of the outline instead.
+- **follow a part's round face** — the same for one SubModelPart. A part that is neither a cylinder nor a sphere is refused, with the distance to the closest one.
+- **follow a surface file** — for any other shape: a finer mesh of the same part, or a CAD file. Name the **round part** too, or leave **whole boundary**. A file that does not pass through your nodes is refused with the largest distance.
+
+The original nodes never move. A flat face next to a round one stays flat, and an edge shared by two surfaces stays on both. If a layer of cells is thinner than the bulge, the new nodes inside move along with it. A move that would still fold a cell is reduced, and the message counts the nodes that stopped short.
+
+::: tip Which one to use
+Prefer **follow round faces** for holes, shafts and balls: it uses the exact shape. A CAD file is followed as the triangles it is read as, about 60 to a circle, so it suits cones, fillets and free-form faces. Refine with rounding from the coarse mesh: once a mesh has been refined with straight edges, its sides are flat and no round face can be found.
+:::
+
+#### Insert crack
+
+Puts a flat crack into a finished mesh, so a part can be solved with a defect in it. Choose an **ellipse or circle**, a **rectangle**, or an **edge crack** with a straight front, and place it by its centre, normal and direction. The crack is drawn in orange over the wires of the part while the form is open.
+
+![Insert crack: the form, and the outline of an elliptical crack drawn inside a block](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/insert-crack.png)
+
+**a** and **b** are half lengths along the direction and across it. An ellipse centred on the surface gives a surface crack. For an edge crack the direction is the way it would grow, and everything behind the front is cracked. **Element size** is the size at the front, kept **within** that distance and growing away from it.
+
+Elements are refined around the front, cut along the crack, and the crack's nodes are doubled except on the front. The part keeps its volume, and SubModelParts, conditions and fields follow. A new part named **Crack** holds **Upper** and **Lower**, the two faces with conditions ready for a pressure, and **Front**, its nodes in order.
+
+Linear tetrahedra only: run **Simplexify** or **Quadratic → Linear** first. A crack that misses the part, lies on its surface or cuts it in two is refused, and so is one whose front leaves the part in more than two places.
+
+**Accuracy.** For a circular crack in tension, the opening at the middle is 7% below the exact value with ten linear elements over the radius, 3% below with twenty, and 1% below with ten quadratic ones. Run **Linear → Quadratic** after inserting the crack for the better result. A layer of hexahedra around the front would be more accurate still, but needs a mesh made for it. [Stress intensity](./stress-intensity.md) reads the result against the material's toughness.
 
 #### Quadratic → Linear
 
@@ -494,6 +527,9 @@ The **Edit** section hosts interactive, form-driven operations — enter the val
 
 - **Remove orphan nodes** — drop nodes referenced by no cell and listed in no SubModelPart.
 - **Merge coincident nodes** — weld nodes within a **tolerance** into one.
+- **Sew open borders** — join two shells whose nodes along the common edge do not match. **Find borders** lists the pairs that lie within the **gap** and draws them, first borders orange and second ones pink; untick the ones to leave. Applying puts the nodes of each border into the elements across it, so four edges meeting six become eight shared ones, and no slivers are laid between them. The first border keeps its shape unless you choose the second, or let both **meet halfway**. Elements that receive a node are split into triangles, and their parts, conditions and fields follow. Borders farther apart are left alone, and a pair whose nodes do not line up is refused with the reason. For volume meshes, tie the faces in the case instead.
+
+  ![Sew open borders: a pipe, a second length meshed more coarsely, and a flange a small gap away, with both pairs of borders listed and drawn](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/sew-borders.png)
 - **Collapse slivers** — collapse the shortest edge of every tetrahedron or triangle whose volume or area is below a **fraction** (default 0.05) of the per-kind median; the lower node id survives. A collapse that would invert or fold a previously valid neighbour, or touches a higher-order cell, is refused and counted in the status message. SubModelParts, constraints and fields follow the merged nodes exactly as in **Merge coincident nodes**; the collapsed cells are dropped.
 - **Scale** — per-axis scale factors (x, y, z).
 - **Translate** — offset by (dx, dy, dz).

@@ -191,7 +191,15 @@ export interface RefineParams {
   levels?: number;
   /** Absent = uniform, exactly as before. */
   select?: RefineSelector;
+  /**
+   * Called after each level with the mesh before and after it; what it returns
+   * is refined next. Moving the new nodes between levels is what lets the next
+   * level's nodes, inside as well, follow (see curvedBoundary.ts).
+   */
+  afterLevel?: AfterLevel;
 }
+
+export type AfterLevel = (before: MdpaModel, after: MdpaModel) => MdpaModel;
 
 export interface RefineResult {
   model: MdpaModel;
@@ -295,7 +303,10 @@ export function refineModelTs(
     }
     const r = refineOnce(current, carried);
     carried = carryForward(carried, r.children);
-    current = r.refinedCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
+    if (r.refinedCells > 0) {
+      const next = bumpRefineLevels(current, r.model);
+      current = params.afterLevel ? params.afterLevel(current, next) : next;
+    } else current = r.model;
     totalRed += r.redCells;
     totalGreen += r.greenCells;
     totalProduced += r.producedCells;
@@ -1052,7 +1063,8 @@ function bumpRefineLevels(before: MdpaModel, after: MdpaModel): MdpaModel {
 export function refineUniformWithKernel(
   model: MdpaModel,
   levels: number,
-  kernel: RefineUniformKernel
+  kernel: RefineUniformKernel,
+  afterLevel?: AfterLevel
 ): RefineResult {
   let current = model;
   let totalRed = 0;
@@ -1061,7 +1073,10 @@ export function refineUniformWithKernel(
   let skippedBlocks: string[] = [];
   for (let level = 0; level < levels; level++) {
     const r = kernel.refineLevel(current);
-    current = r.redCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
+    if (r.redCells > 0) {
+      const next = bumpRefineLevels(current, r.model);
+      current = afterLevel ? afterLevel(current, next) : next;
+    } else current = r.model;
     totalRed += r.redCells;
     totalProduced += r.producedCells;
     totalAdded += r.addedNodes;
@@ -1089,7 +1104,8 @@ export function refineSelectiveWithKernel(
   levels: number,
   selection: Selection,
   kernel: RefineSelectiveKernel,
-  maxLevel?: number
+  maxLevel?: number,
+  afterLevel?: AfterLevel
 ): RefineResult {
   const noop = emptyResult(model);
   let current = model;
@@ -1120,7 +1136,10 @@ export function refineSelectiveWithKernel(
     maxPasses = Math.max(maxPasses, r.closurePasses);
     degenerated = degenerated || r.degeneratedToUniform;
     skippedBlocks = r.skippedBlocks;
-    current = r.refinedCells > 0 ? bumpRefineLevels(current, r.model) : r.model;
+    if (r.refinedCells > 0) {
+      const next = bumpRefineLevels(current, r.model);
+      current = afterLevel ? afterLevel(current, next) : next;
+    } else current = r.model;
     if (r.refinedCells === 0) break;
     const cells = {
       Elements: new Set<number>(),
@@ -1183,10 +1202,10 @@ export function refineModelWithKernels(
       };
     }
     const maxLevel = params.select.by === "field" ? params.select.maxLevel : undefined;
-    return refineSelectiveWithKernel(model, n, selection, kernels.selective, maxLevel);
+    return refineSelectiveWithKernel(model, n, selection, kernels.selective, maxLevel, params.afterLevel);
   }
   if (!kernels.uniform) return refineModelTs(model, levelsOrParams);
-  return refineUniformWithKernel(model, n, kernels.uniform);
+  return refineUniformWithKernel(model, n, kernels.uniform, params.afterLevel);
 }
 
 export function refineModel(

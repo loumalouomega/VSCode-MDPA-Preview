@@ -47,11 +47,12 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `fvmQuality` | FVM face quality | — | `fvmQuality` |
 | `geodesicDistance` | Distancia geodésica sobre una superficie | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
 | `geodesicVoronoi` | Geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
+| `insertCrack` | Insertar grieta | `shape` (enum: ellipse/rectangle/straight, required), `center` (vec3, required), `normal` (vec3, required), `direction` (vec3), `a` (number), `b` (number), `size` (number), `radius` (number), `name` (string) | `insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01` |
 | `keepFields` | Conservar solo estos campos | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `keepFields variables=A,B` |
 | `laplacianEigenmodes` | Eigenmodos Laplace-Beltrami de una superficie | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | División por level set (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |
 | `limitCheck` | Factor de seguridad / comprobación de límite | `variable` (string, required), `layout` (json, required), `measure` (enum: vonMises/principalMax/tresca), `shear` (enum: tensor/engineering), `kind` (enum: Nodal/Elemental/Conditional), `allowables` (json), `propertiesAllowables` (json), `cap` (number), `safetyField` (string), `utilisationField` (string) | `limitCheck variable=CAUCHY_STRESS_TENSOR layout={"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5} allowables={"Beam":250e6} cap=15` |
-| `linearToQuadratic` | Lineal → Cuadrático | — | `linearToQuadratic` |
+| `linearToQuadratic` | Lineal → Cuadrático | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Cuadrático → Lineal | — | `linearize` |
 | `markComponents` | Marcar componentes conexos | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Fusionar malla | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
@@ -67,7 +68,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `prepareMetric` | Preparar una métrica MMG (intersectar, acotar, graduar) | `arrays` (list, required), `output` (string), `targetVertices` (number), `norm` (number), `hmin` (number), `hmax` (number), `gradation` (number), `maxSweeps` (int) | `prepareMetric arrays=METRIC_H hmin=0.01 hmax=1` |
 | `projectToCad` | Proyectar nodos sobre el B-rep CAD | `path` (string, required), `faceField` (string), `edgeField` (string), `maxDistance` (number), `trimSamples` (int), `movePart` (part), `pinPart` (part) | `projectToCad path=part.cad.json` |
 | `reduceField` | Reducción global (mín/máx/media/…) | `variable` (field, required), `kind` (enum: Nodal/Elemental/Conditional), `reduction` (enum: min/max/minAbs/maxAbs/mean/std/median/sum/count/q1/q3/iqr, required), `output` (string) | `reduceField variable=T reduction=max` |
-| `refine` | Refinar | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Refinar | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `refinePatches` | Refinar parches | `tolerance` (number), `relative` (bool), `normalWeight` (number), `epsilon` (number), `featureAngle` (number), `maxIterations` (int), `minPatchCells` (int), `ransacSeed` (int), `types` (json), `allowSplit` (bool), `allowMerge` (bool), `createParts` (bool) | `refinePatches tolerance=0.001 maxIterations=10` |
 | `regionAlgebra` | Combinar SubModelParts | `operation` (enum: union/intersection/difference, required), `inputs` (list, required), `output` (string, required) | `regionAlgebra operation=union inputs=A,B output=AB` |
 | `registerLandmarks` | Registrar por pares de referencias | `source` (list, required), `target` (list, required), `weights` (list) | `registerLandmarks source=0,0,0,1,0,0,0,1,0 target=1,0,0,2,0,0,1,1,0` |
@@ -90,6 +91,7 @@ Cada operación de malla y su línea de comandos. Generado desde `OP_LABELS` y `
 | `selectRegion` | Seleccionar una región (caja / plano / esfera / parche crecido) | `name` (string, required), `kind` (enum: cell/point), `mode` (enum: all/any/centroid), `box` (json), `plane` (json), `sphere` (json), `where` (json), `quality` (json), `component` (int), `seed` (json), `featureAngle` (number), `normalTolerance` (number) | `selectRegion name=Top plane=[0,0,0,0,0,1] mode=centroid` |
 | `setElementRadius` | Fijar radio de elemento | `value` (number, required), `mode` (enum: absolute/multiply, required), `target` (part) | `setElementRadius value=0.5 mode=absolute` |
 | `setProperty` | Fijar valor de propiedad | `propertyId` (int, required), `name` (string, required), `value` (json, required) | `setProperty propertyId=1 name=YOUNG_MODULUS value=2.1e11` |
+| `sewBorders` | Coser bordes abiertos | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
 | `shrinkwrap` | Shrinkwrap sobre una superficie | `path` (string), `part` (part), `skin` (bool), `offset` (number), `blend` (number), `maxDistance` (number), `movePart` (part), `pinPart` (part), `normalWeight` (enum: angle/area), `recordDistance` (bool) | `shrinkwrap part=Wall` |
 | `simplexify` | Simplicificar | — | `simplexify` |
 | `smooth` | Suavizar | `method` (enum: laplacian/taubin/odt), `iterations` (int), `lambda` (number), `mu` (number), `fixBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `guardInversion` (bool) | `smooth method=taubin iterations=10` |

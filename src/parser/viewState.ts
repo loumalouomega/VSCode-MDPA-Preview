@@ -30,6 +30,7 @@
  * degrades instead of failing an open.
  */
 
+import type { CutShape, Vec3 } from "./shapeCut";
 import { DEFAULT_RIBBON_TAB, sanitizeRibbonTab } from "./ribbonSpec";
 import { CameraState, isCameraState } from "./cameraState";
 import { FieldComponent } from "./fieldScalars";
@@ -141,6 +142,8 @@ export interface ViewState {
   combinations?: LoadCombinationDef[];
   /** Saved load-case envelopes (roadmap item 54). */
   envelopes?: EnvelopeDef[];
+  /** Cylinder, sphere or box cut on show (roadmap item 134). Omitted = none. */
+  shapeCut?: { shape: CutShape; hideMesh: boolean };
   /** Volume view settings (roadmap item 71b): mode + transfer function. Omitted = off. */
   volume?: {
     scalar?: string;
@@ -220,6 +223,7 @@ export function isEmptyViewState(v: ViewState): boolean {
     v.link === undefined &&
     !(v.combinations && v.combinations.length > 0) &&
     !(v.envelopes && v.envelopes.length > 0) &&
+    v.shapeCut === undefined &&
     v.volume === undefined
   );
 }
@@ -675,6 +679,12 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
     }
     if (envs.length > 0) view.envelopes = envs;
   }
+  if (rawRec.shapeCut !== undefined) {
+    const raw = rawRec.shapeCut as { shape?: unknown; hideMesh?: unknown } | null;
+    const shape = raw && typeof raw === "object" ? savedCutShape(raw.shape) : undefined;
+    if (shape) view.shapeCut = { shape, hideMesh: raw!.hideMesh !== false };
+    else warnings.push("View sidecar shapeCut is malformed — ignored.");
+  }
   if (rawRec.volume !== undefined) {
     const vv = rawRec.volume as Record<string, unknown>;
     if (vv && typeof vv === "object" && !Array.isArray(vv)) {
@@ -704,6 +714,23 @@ export function validateViewState(raw: unknown, colormapFallback = "Rainbow"): {
   }
 
   return { view, warnings };
+}
+
+function savedCutShape(raw: unknown): CutShape | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const s = raw as Record<string, unknown>;
+  const triple = (v: unknown): Vec3 | undefined => (Array.isArray(v) && v.length === 3 && v.every(isFiniteNumber) ? [v[0], v[1], v[2]] as Vec3 : undefined);
+  const radius = isFiniteNumber(s.radius) && s.radius > 0 ? s.radius : undefined;
+  const center = triple(s.kind === "cylinder" ? s.origin : s.center);
+  if (!center) return undefined;
+  if (s.kind === "box") {
+    const halfExtents = triple(s.halfExtents);
+    return halfExtents?.every((h) => h > 0) ? { kind: "box", center, halfExtents } : undefined;
+  }
+  if (radius === undefined) return undefined;
+  if (s.kind === "sphere") return { kind: "sphere", center, radius };
+  const axis = triple(s.axis);
+  return s.kind === "cylinder" && axis?.some((v) => v !== 0) ? { kind: "cylinder", origin: center, axis, radius } : undefined;
 }
 
 /** The plain-JSON form written under the sidecar's `view` key (fresh copies, no shared references). */
@@ -774,6 +801,7 @@ export function serializeViewState(v: ViewState): Record<string, unknown> {
       ...(e.fields ? { fields: [...e.fields] } : {}),
     }));
   }
+  if (v.shapeCut) out.shapeCut = { shape: { ...v.shapeCut.shape }, hideMesh: v.shapeCut.hideMesh };
   if (v.volume && Object.keys(v.volume).length > 0) {
     out.volume = {
       ...(v.volume.scalar ? { scalar: v.volume.scalar } : {}),

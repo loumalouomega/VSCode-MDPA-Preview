@@ -12,6 +12,7 @@ El campo debe vivir sobre los nodos. Un campo de celda es constante por tramos y
 - **Line**: un `count` de semillas equidistantes desde `From` hasta `To`, ambos extremos incluidos.
 - **Plane**: una retícula `origin + i/(nu−1)·U + j/(nv−1)·V`; un conteo de 1 pone esa fila en el medio. **Use clip plane** rellena los tres vectores desde el plano de recorte del panel enfocado —su posición de deslizador y su tramo— para que las semillas caigan exactamente sobre la sección que está mirando.
 - **SubModelPart**: los nodos de la parte y sus hijos, que es la manera natural de sembrar desde una entrada.
+- **Whole mesh**: unos **Count** puntos de partida repartidos por la malla.
 
 **Direction** es hacia adelante, hacia atrás o ambas; ambas da dos líneas por semilla, una en cada sentido.
 
@@ -36,6 +37,9 @@ Cada línea registra uno de estos, y el resumen los cuenta:
 | 2 | salió del dominio |
 | 3 | alcanzó un punto de estancamiento — velocidad por debajo de 10⁻⁶ de la magnitud mayor del campo |
 | 4 | encontró un nodo que no porta valor |
+| 7 | tensiones principales iguales, sin dirección (líneas de tensión) |
+| 8 | tensión demasiado pequeña para tener una dirección clara (líneas de tensión) |
+| 9 | se cerró sobre sí misma (líneas de tensión) |
 
 Una semilla que no produce segmento alguno —fuera de la malla, o a velocidad cero— se lista con su motivo en el resumen y en la respuesta MCP. Nunca se descarta sin una palabra.
 
@@ -46,6 +50,22 @@ Una semilla que no produce segmento alguno —fuera de la malla, o a velocidad c
 ## Lo que esto no es
 
 Son streamlines **estacionarias** del fotograma en pantalla: el campo congelado en un instante. No son las trayectorias que siguen las partículas a través de un flujo cambiante (pathlines), que necesitan interpolación temporal. Las operaciones de edición aplicadas en la barra lateral se respetan, porque el trazado usa la malla tal como está en pantalla. Avanzar la línea temporal retraza las mismas semillas sobre el nuevo fotograma.
+
+## Líneas de la tensión principal
+
+![Líneas de tracción y compresión alrededor de un agujero en una placa traccionada](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/stress-lines.png)
+
+Ponga **Trace** en **Stress lines** para ver cómo recorren la pieza la tracción y la compresión: alrededor de un agujero o hacia un apoyo. La opción aparece cuando el resultado tiene un tensor de tensiones, como `CAUCHY_STRESS_TENSOR`, en los nodos o en los elementos. Los valores en elementos se promedian antes a los nodos.
+
+Las líneas rojas tiran, las azul claro empujan. Las de tracción siguen la mayor tensión principal donde es positiva; las de compresión, la menor donde es negativa. En una placa o lámina las direcciones están en su plano. Donde ambas tensiones del plano tiran, solo la mayor tiene línea; lo mismo vale para dos que empujan.
+
+Las líneas muestran **solo la dirección**. Su separación depende de dónde empiezan y no mide cuánta fuerza pasa.
+
+**Whole mesh** reparte los puntos de partida por la malla y dibuja cada línea una vez aunque varios caigan en ella. Las demás opciones funcionan como en las líneas de corriente, y cada punto se sigue en ambos sentidos. Una línea termina en el contorno, al cerrarse sobre sí misma, donde la tensión baja del 1 % de la mayor de la malla, o donde dos tensiones principales difieren en menos del 1 % y no tienen dirección. Por eso un bloque con la misma presión por todos lados no da líneas, y el resumen dice por qué.
+
+El tensor debe estar en ejes globales. Los resultados de láminas en los ejes propios del elemento dan líneas erróneas. No se ofrecen las deformaciones.
+
+La exportación lleva `PRINCIPAL_STRESS` (positiva en tracción) y `PRINCIPAL_DIRECTION` en lugar de la velocidad.
 
 ## Exportar
 

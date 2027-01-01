@@ -133,6 +133,7 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
       items: [
         it("field", "Field", "Visualize field data", "ic:field", true),
         it("cut", "Clip", "Toggle the clipping plane", "ic:cut", true),
+        ...more(it("shapeCut", "Round or box cut", "Cut the results with a cylinder, sphere or box", "ic:cut", true)),
       ],
     },
     {
@@ -145,11 +146,12 @@ export const RIBBON_GROUPS: Record<RibbonTabId, RibbonGroup[]> = {
     {
       label: "Analysis",
       items: [
-        it("streamlines", "Streamlines", "Trace streamlines of a vector field", "ic:fieldQuiver", true),
+        it("streamlines", "Streamlines", "Trace streamlines of a vector field or lines along the principal stress", "ic:fieldQuiver", true),
         it("integrals", "Integrals", "Field integrals over the mesh and SubModelParts", "ic:estimateError", true),
         ...more(
           it("flowBalance", "Flow balance", "Boundary flow balance and pressure drop", "ic:fieldContour", true),
           it("sectionResultant", "Section resultant & linearisation", "Force and moment through a cut plane, or stress along a path", "ic:average", true),
+          it("crackIntensity", "Stress intensity", "Read the stress intensity along the front of a crack", "ic:fieldContour", true),
           it("recoverFlux", "Recovered flux", "Recover a per-area traction from nodal reactions", "ic:average", true),
           it("loadCombine", "Load combinations & envelopes", "Combine load cases or compute min/max envelopes", "ic:merge", true),
           it("modeAnimation", "Mode animation", "Animate a vector result as a mode shape", "ic:fieldQuiver", true),
