@@ -2249,9 +2249,9 @@ export async function applyRecipeToModel(
   signal?: AbortSignal,
   /** Per-request progress (step index, step count, line): the MCP `notifications/progress` hook. */
   report?: (done: number, total: number, line: string) => void
-): Promise<{ model: MdpaModel; operations: { op: string; label: string }[]; outcomes: { op: string; label: string; noop: boolean; message?: string }[] }> {
+): Promise<{ model: MdpaModel; operations: { op: string; label: string }[]; outcomes: { op: string; label: string; noop: boolean; message?: string; details?: Record<string, unknown> }[] }> {
   let model = start;
-  const outcomes: { op: string; label: string; noop: boolean; message?: string }[] = [];
+  const outcomes: { op: string; label: string; noop: boolean; message?: string; details?: Record<string, unknown> }[] = [];
   const operations: { op: string; label: string }[] = [];
   for (let i = 0; i < raw.length; i++) {
     if (signal?.aborted) throw new Error("cancelled");
@@ -2276,7 +2276,7 @@ export async function applyRecipeToModel(
           })
         )
       : await applyOpAsync(model, rec);
-    outcomes.push({ op: rec.op, label: OP_LABELS[rec.op], noop: out.noop === true, message: out.message });
+    outcomes.push({ op: rec.op, label: OP_LABELS[rec.op], noop: out.noop === true, message: out.message, ...(out.details ? { details: out.details } : {}) });
     operations.push({ ...rec, label: OP_LABELS[rec.op] });
     model = out.model;
   }

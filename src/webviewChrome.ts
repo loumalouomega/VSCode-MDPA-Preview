@@ -1197,6 +1197,7 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   <label class="edit-field"><span>keep</span><select id="crop-mode" class="edit-sel edit-sel-mid">
                     <option value="all" selected>all nodes in</option>
                     <option value="any">any node in</option>
+                    <option value="cut" title="Keeps every element the box or plane touches, with the loads and supports on it, and puts the cut faces in the SubModelPart Cut. Linear elements.">what it touches, cut faces as a part</option>
                   </select></label>
                 </div>
                 <div class="edit-form-row" id="crop-bbox-row">
