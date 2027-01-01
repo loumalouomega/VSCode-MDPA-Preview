@@ -70,6 +70,22 @@ export function hexGrid(nx, ny, nz, spacing = 1) {
   return finalizeModel({ nodeCount: pointCount, coords, blocks, fields: [], diagnostics: [] });
 }
 
+/** A thick tube of eight hexahedra around z, as coarse as a round part gets. */
+export function octagonTube() {
+  const coords = new Float32Array(32 * 3), connectivity = [];
+  const at = (z, r, i) => z * 16 + r * 8 + (i % 8);
+  for (const z of [0, 1]) for (const r of [0, 1]) for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, radius = r ? 2 : 1;
+    coords.set([radius * Math.cos(a), radius * Math.sin(a), z * 0.8], at(z, r, i) * 3);
+  }
+  for (let i = 0; i < 8; i++) for (const z of [0, 1]) connectivity.push(at(z, 0, i) + 1, at(z, 1, i) + 1, at(z, 1, i + 1) + 1, at(z, 0, i + 1) + 1);
+  const blocks = [{
+    kind: "Elements", name: "Hexahedra3D8", vtkCellType: HEXAHEDRON, count: 8, stride: 8,
+    entityIds: Int32Array.from({ length: 8 }, (_, i) => i + 1), connectivity: Int32Array.from(connectivity),
+  }];
+  return finalizeModel({ nodeCount: 32, coords, blocks, fields: [], diagnostics: [] });
+}
+
 /**
  * A flat nx*ny quad grid with per-node random Z jitter — a "noisy terrain"
  * whose smoothed result (via smoothModel) visibly settles into a gentle,

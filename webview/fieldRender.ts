@@ -88,6 +88,28 @@ export function cutCapEdgeGeometry(cut: PlaneCutResult): DisplayGeometry {
   return g;
 }
 
+/**
+ * The edges of a triangulated cut that separate two elements or end the cut.
+ * An edge between two triangles of one element is where that element was split
+ * for cutting, not an edge of the mesh.
+ */
+export function cutElementEdges(cut: PlaneCutResult): DisplayGeometry {
+  const pointCount = cut.points.length / 3;
+  const edges = new Map<number, { cell: number; inner: boolean }>();
+  for (let p = 0; p < cut.polyCount; p++) {
+    for (let e = 0; e < 3; e++) {
+      const a = cut.polys[p * 4 + 1 + e], b = cut.polys[p * 4 + 1 + ((e + 1) % 3)];
+      const key = a < b ? a * pointCount + b : b * pointCount + a;
+      const known = edges.get(key);
+      if (known) known.inner = known.cell === cut.cellIds[p];
+      else edges.set(key, { cell: cut.cellIds[p], inner: false });
+    }
+  }
+  const lines: number[] = [];
+  for (const [key, edge] of edges) if (!edge.inner) lines.push(2, Math.floor(key / pointCount), key % pointCount);
+  return { points: cut.points, ...(lines.length ? { lines: Uint32Array.from(lines) } : {}) };
+}
+
 export interface CutCapScalars {
   point?: ScalarArray;
   cell?: ScalarArray;

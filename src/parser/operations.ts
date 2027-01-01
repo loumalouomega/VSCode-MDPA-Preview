@@ -15,7 +15,9 @@ import { meshExtname, meshStem } from "./meshFormats";
 import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodesHost";
+import { describeCrack, insertCrack, type CrackParams } from "./insertCrack";
 import { mergeNodes } from "./mergeNodesHost";
+import { describePairs, describeSewing, findBorderPairs, sewBorders, type SewParams } from "./sewBorders";
 import { collapseSlivers } from "./collapseSliversHost";
 import { scaleCoords, translateCoords, rotateCoords, Axis } from "./transformCoordsHost";
 import { applyDisplacementModel } from "./applyDisplacementHost";
@@ -59,6 +61,7 @@ import { partitionModel, PartitionMethod, PARTITION_VARIABLE } from "./partition
 import { SEGMENT_VARIABLE, segmentModel, refinePatchesModel, segmentProblem, refinePatchesProblem, SegmentParams, RefinePatchesParams } from "./segmentMesh";
 import { linearize } from "./linearizeHost";
 import { refineModel } from "./refineMeshHost";
+import { describeRounding, findRounding, followSurfaces, parseRoundOption, roundingFiles, roundingHook, type RoundOption } from "./curvedBoundary";
 import { RefineSelector, REFINE_COMPARES, REFINE_CRITERIA, RefineCriterion, RefineCompare } from "./refineSelect";
 import { simplexifyModel } from "./simplexifyHost";
 import { CropParams } from "./cropMesh";
@@ -263,9 +266,12 @@ function mergeSourcePaths(rec: Extract<OpRecord, { op: "mergeMesh" }>): string[]
 
 export type OpRecord =
   | { op: "regionAlgebra"; operation: "union" | "intersection" | "difference"; inputs: string[]; output: string }
-  | { op: "linearToQuadratic" }
+  | { op: "linearToQuadratic"; round?: RoundOption }
   | { op: "removeOrphanNodes" }
   | { op: "mergeNodes"; tolerance: number }
+  // `list` only names the pairs that would be joined.
+  | ({ op: "sewBorders"; list?: boolean } & SewParams)
+  | ({ op: "insertCrack" } & CrackParams)
   // Collapses tetrahedra/triangles below fraction × the per-kind median by
   // their shortest edge (see collapseSlivers.ts).
   | { op: "collapseSlivers"; fraction?: number }
@@ -360,7 +366,7 @@ export type OpRecord =
   | ({ op: "segment" } & SegmentParams)
   | ({ op: "refinePatches" } & RefinePatchesParams)
   | { op: "linearize" }
-  | { op: "refine"; levels?: number; select?: RefineSelector }
+  | { op: "refine"; levels?: number; select?: RefineSelector; round?: RoundOption }
   | { op: "simplexify" }
   | ({ op: "crop" } & CropParams)
   | ({ op: "fieldCalc" } & FieldCalcParams)
@@ -785,16 +791,28 @@ function sharedWithOutside(model: MdpaModel, scope: ReadonlySet<number>, path: s
   return false;
 }
 
-/** Applies a single operation to `model` (pure; input never mutated). */
-export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
+/**
+ * Applies a single operation to `model` (pure; input never mutated). `files`
+ * holds the surface files a `round` option names, which `applyOpAsync` reads.
+ */
+export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<string, MdpaModel>): OpOutcome {
   switch (rec.op) {
     case "linearToQuadratic": {
       const r = linearToQuadratic(model);
       if (r.convertedCells === 0) return { model, noop: true, message: "No linear cells to convert." };
+      const message = `Converted ${r.convertedCells} cell(s) to quadratic (+${r.addedNodes} node(s)).`;
+      if (rec.round === undefined) return { model: r.model, highlightNodes: r.addedNodeIds, message };
+      let rounding;
+      try {
+        rounding = findRounding(model, rec.round, files);
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
+      const curved = followSurfaces(model, r.model, rounding, true);
       return {
-        model: r.model,
+        model: curved.model,
         highlightNodes: r.addedNodeIds,
-        message: `Converted ${r.convertedCells} cell(s) to quadratic (+${r.addedNodes} node(s)).`,
+        message: `${message} ${describeRounding({ ...curved, labels: rounding.labels }, true)}`,
       };
     }
     case "removeOrphanNodes": {
@@ -810,6 +828,24 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
           ? ` Dropped ${r.constraintsDropped} constraint(s) the weld made self-referential.`
           : "";
       return { model: r.model, message: `Merged ${r.merged} coincident node(s).${dropped}` };
+    }
+    case "insertCrack": {
+      try {
+        const r = insertCrack(model, rec);
+        return { model: r.model, message: describeCrack(r) };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case "sewBorders": {
+      try {
+        if (rec.list) return { model, noop: true, message: describePairs(findBorderPairs(model, rec.tolerance)) };
+        const r = sewBorders(model, rec);
+        const message = describeSewing(r);
+        return r.joined === 0 ? { model, noop: true, message } : { model: r.model, message };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
     }
     case "collapseSlivers": {
       const r = collapseSlivers(model, { fraction: rec.fraction });
@@ -1116,7 +1152,15 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
       };
     }
     case "refine": {
-      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select });
+      let hook: ReturnType<typeof roundingHook> | undefined;
+      if (rec.round !== undefined) {
+        try {
+          hook = roundingHook(model, findRounding(model, rec.round, files));
+        } catch (err) {
+          return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+        }
+      }
+      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select, afterLevel: hook?.afterLevel });
       if (r.refinedCells === 0) {
         return { model, noop: true, message: r.problem ?? "No cells could be refined." };
       }
@@ -1145,6 +1189,7 @@ export function applyOp(model: MdpaModel, rec: OpRecord): OpOutcome {
       if (r.skippedBlocks.length > 0) {
         parts.push(`Left untouched: ${r.skippedBlocks.join(", ")}.`);
       }
+      if (hook) parts.push(describeRounding(hook.report));
       return { model: r.model, message: parts.join(" ") };
     }
     case "simplexify": {
@@ -1466,6 +1511,18 @@ async function applyAsyncOpInProcess(
     return apply181(model, rec as Op181Record, { loadTarget: parseMergeSource });
   }
   switch (rec.op) {
+    case "refine":
+    case "linearToQuadratic": {
+      const files = new Map<string, MdpaModel>();
+      for (const p of roundingFiles(rec.round)) {
+        try {
+          files.set(p, await parseMergeSource(p));
+        } catch (err) {
+          return { model, noop: true, message: `Could not read "${p}" (${err instanceof Error ? err.message : String(err)}).` };
+        }
+      }
+      return applyOp(model, rec, files);
+    }
     case "mergePartitions": {
       const pieces: PartitionPiece[] = [];
       for (const p of rec.paths) {
@@ -2002,6 +2059,8 @@ const KNOWN_OPS = new Set<OpName>([
   "linearToQuadratic",
   "removeOrphanNodes",
   "mergeNodes",
+  "sewBorders",
+  "insertCrack",
   "collapseSlivers",
   "scale",
   "translate",
@@ -2240,12 +2299,58 @@ export function opRecordFromMessage(
   };
   if (is181Op(op)) return parse181(op, msg);
   switch (op) {
-    case "linearToQuadratic":
+    case "linearToQuadratic": {
+      const round = parseRoundOption(msg.round);
+      if (msg.round !== undefined && msg.round !== false && round === undefined) return undefined;
+      return round === undefined ? { op } : { op, round };
+    }
     case "removeOrphanNodes":
       return { op };
     case "mergeNodes": {
       const tolerance = num("tolerance");
       return tolerance > 0 ? { op, tolerance } : undefined;
+    }
+    case "insertCrack": {
+      const triple = (v: unknown): [number, number, number] | undefined => {
+        const list = (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map(Number);
+        return list.length === 3 && list.every(Number.isFinite) ? (list as [number, number, number]) : undefined;
+      };
+      const shape = msg.shape === undefined ? "ellipse" : msg.shape;
+      const center = triple(msg.center), normal = triple(msg.normal);
+      if ((shape !== "ellipse" && shape !== "rectangle" && shape !== "straight") || !center || !normal) return undefined;
+      const rec: Extract<OpRecord, { op: "insertCrack" }> = { op, shape, center, normal };
+      if (msg.direction !== undefined) {
+        const direction = triple(msg.direction);
+        if (!direction) return undefined;
+        rec.direction = direction;
+      }
+      for (const k of ["a", "b", "size", "radius"] as const) {
+        if (msg[k] === undefined || msg[k] === "") continue;
+        const v = Number(msg[k]);
+        if (!(v > 0) && !(k === "radius" && v === 0)) return undefined;
+        rec[k] = v;
+      }
+      if (typeof msg.name === "string" && msg.name.trim()) rec.name = msg.name.trim();
+      return rec;
+    }
+    case "sewBorders": {
+      const rec: Extract<OpRecord, { op: "sewBorders" }> = { op };
+      if (msg.tolerance !== undefined && msg.tolerance !== "") {
+        const tolerance = Number(msg.tolerance);
+        if (!(tolerance > 0)) return undefined;
+        rec.tolerance = tolerance;
+      }
+      if (msg.fixed !== undefined && msg.fixed !== "") {
+        if (msg.fixed !== "first" && msg.fixed !== "second" && msg.fixed !== "middle") return undefined;
+        rec.fixed = msg.fixed;
+      }
+      if (msg.pairs !== undefined) {
+        const pairs = (Array.isArray(msg.pairs) ? msg.pairs : String(msg.pairs).split(",")).map(Number);
+        if (pairs.length === 0 || pairs.some((n) => !Number.isInteger(n) || n < 1)) return undefined;
+        rec.pairs = pairs;
+      }
+      if (msg.list === true || msg.list === "true") rec.list = true;
+      return rec;
     }
     case "collapseSlivers": {
       const fraction = msg.fraction === undefined ? undefined : num("fraction", NaN);
@@ -3066,12 +3171,15 @@ export function opRecordFromMessage(
     case "refine": {
       const levels = num("levels", 1);
       if (levels <= 0) return undefined;
+      const follow = parseRoundOption(msg.round);
+      if (msg.round !== undefined && msg.round !== false && follow === undefined) return undefined;
+      const round = follow === undefined ? {} : { round: follow };
       const raw = msg.select as Record<string, unknown> | undefined;
-      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels) };
+      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels), ...round };
       const by = String(raw.by ?? "");
       if (by === "part") {
         const path = String(raw.path ?? "").trim();
-        return path ? { op, levels: Math.floor(levels), select: { by, path } } : undefined;
+        return path ? { op, levels: Math.floor(levels), select: { by, path }, ...round } : undefined;
       }
       if (by === "ids") {
         const kind = String(raw.kind ?? "Elements");
@@ -3080,7 +3188,7 @@ export function opRecordFromMessage(
           ? raw.ids.map((x) => Number(x)).filter((x) => Number.isFinite(x))
           : [];
         return ids.length > 0
-          ? { op, levels: Math.floor(levels), select: { by, kind, ids } }
+          ? { op, levels: Math.floor(levels), select: { by, kind, ids }, ...round }
           : undefined;
       }
       if (by === "field") {
@@ -3107,6 +3215,7 @@ export function opRecordFromMessage(
             ...(raw.skipGaps === true ? { skipGaps: true } : {}),
             ...(Number(raw.minSize) > 0 ? { minSize: Number(raw.minSize) } : {}),
           },
+          ...round,
         };
       }
       return undefined;
@@ -3815,10 +3924,23 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
     keys.every((k) => typeof (rec as unknown as Record<string, unknown>)[k] === "number");
   if (is181Op(rec.op)) return parse181(rec.op, rec as Record<string, unknown>) ? true : bad("missing or invalid parameter");
   switch (rec.op) {
+    case "linearToQuadratic":
+      return rec.round === undefined || parseRoundOption(rec.round) !== undefined ? true : bad("invalid round");
     case "mergeNodes":
       return typeof rec.tolerance === "number" && rec.tolerance > 0
         ? true
         : bad("missing/invalid tolerance");
+    case "insertCrack": {
+      const triple = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
+      if (!["ellipse", "rectangle", "straight"].includes(rec.shape)) return bad("invalid shape");
+      if (!triple(rec.center) || !triple(rec.normal) || (rec.direction !== undefined && !triple(rec.direction))) return bad("center, normal and direction are three numbers each");
+      for (const k of ["a", "b", "size"] as const) if (rec[k] !== undefined && !(typeof rec[k] === "number" && rec[k]! > 0)) return bad(`invalid ${k}`);
+      return rec.radius === undefined || (typeof rec.radius === "number" && rec.radius >= 0) ? true : bad("invalid radius");
+    }
+    case "sewBorders":
+      if (rec.tolerance !== undefined && !(typeof rec.tolerance === "number" && rec.tolerance > 0)) return bad("invalid tolerance");
+      if (rec.fixed !== undefined && !["first", "second", "middle"].includes(rec.fixed)) return bad("invalid fixed");
+      return rec.pairs === undefined || (Array.isArray(rec.pairs) && rec.pairs.every((n) => Number.isInteger(n) && n > 0)) ? true : bad("invalid pairs");
     case "collapseSlivers":
       return rec.fraction === undefined || (typeof rec.fraction === "number" && rec.fraction > 0)
         ? true
@@ -4138,6 +4260,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       if (rec.levels !== undefined && !(typeof rec.levels === "number" && rec.levels > 0)) {
         return bad("invalid levels");
       }
+      if (rec.round !== undefined && parseRoundOption(rec.round) === undefined) return bad("refine: invalid round");
       const sel = rec.select;
       if (sel === undefined) return true;
       if (sel.by === "part") return sel.path ? true : bad("refine: select.path is required");

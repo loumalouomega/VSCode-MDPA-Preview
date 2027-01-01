@@ -3390,6 +3390,24 @@ test("mesh_derive streamlines traces a nodal vector field to line cells, reports
   assert.equal(fs.existsSync(path.join(dir, "n.vtu")), false, "nothing is written for an empty result");
 });
 
+test("mesh_derive streamlines with `stress` writes signed principal stress lines from an elemental tensor", async () => {
+  const dir = tmpDir();
+  const model = tetBar(4);
+  const ids = model.blocks[0].entityIds;
+  const file = path.join(dir, "pulled.mdpa");
+  const pulled = Float64Array.from(Array.from(ids).flatMap(() => [2, 0, 0, 0, 0, 0]));
+  fs.writeFileSync(file, writeMdpa({ ...model, fields: [{ kind: "Elemental", variable: "CAUCHY_STRESS_VECTOR", components: 6, ids, values: pulled }] }));
+  const args = { path: file, kind: "streamlines" as const, variable: "CAUCHY_STRESS_VECTOR", stress: "both" as const, outputPath: path.join(dir, "lines.vtu") };
+  const r = (await meshDerive({ ...args, seedPoints: [[1.9, 0.3, 0.5]] })) as { summary: string; streamlines: { stress: { averaged: boolean; tension: number; compression: number } } };
+  assert.match(r.summary, /^2 tension lines and 0 compression lines of "CAUCHY_STRESS_VECTOR", averaged to the nodes, from 1 seed/);
+  assert.match(r.summary, /direction only/);
+  assert.deepEqual([r.streamlines.stress.averaged, r.streamlines.stress.tension], [true, 2]);
+  const back = await parseMeshFile(args.outputPath);
+  const value = back.fields.find((f) => f.variable === "PRINCIPAL_STRESS")!;
+  assert.ok(value.values.every((v) => Math.abs(v - 2) < 1e-6));
+  await assert.rejects(meshDerive({ ...args, stress: "compression", seedMesh: 5 }), /No stress line was produced.*stress too small/);
+});
+
 test("mesh_flow_balance: signed flux, pressure drop, csv, and a per-step series with a bad section", async () => {
   const dir = tmpDir();
   const file = path.join(dir, "duct.mdpa");

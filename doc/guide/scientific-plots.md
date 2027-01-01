@@ -47,6 +47,8 @@ The quick panel's **Preset** selector builds a complete recipe from a few inputs
 
 ## Import a table
 
+A beam run's `beam-results.jsonl` opens as a table too, with one row per station along each member. See [Member forces](./plot-presets#member-forces).
+
 1. Choose **Add source**, keep **Source type: table**, and enter a file path or use **Browse…**.
 2. Choose **Inspect source** to see the first twelve records, row count, stable column IDs and diagnostics.
 3. Correct **Delimiter** and **Headers** if automatic detection is not appropriate. Comma, tab, semicolon and pipe are supported. Quotes, escaped quotes and multiline cells are recognized.

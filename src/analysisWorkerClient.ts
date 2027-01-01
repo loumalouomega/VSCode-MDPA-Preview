@@ -17,6 +17,7 @@ import type { FeatureEdgeOptions, PeriodicOptions } from "./parser/analysisOps";
 import type { GeodesicPathReport, CriticalPointsReport } from "./parser/surfaceAnalysis";
 import type { checkTetrahedraReport, massPropertiesReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FlowBalance, FlowBalanceSpec } from "./parser/flowBalance";
+import type { IntensityParams, IntensityResult } from "./parser/crackIntensity";
 import type { RecoverFluxParams, RecoveredFlux } from "./parser/boundaryFlux";
 import type {
   SectionResultantOptions,
@@ -140,6 +141,8 @@ export const runGeodesicPathInWorker = (model: MdpaModel, params: AnalysisParams
 export const runCriticalPointsInWorker = (model: MdpaModel, params: AnalysisParams["criticalPoints"], opts?: RunOpts): Promise<CriticalPointsReport> =>
   runInAnalysisWorker("criticalPoints", model, params, opts) as Promise<CriticalPointsReport>;
 
+export const runCrackIntensityInWorker = (model: MdpaModel, params: IntensityParams, opts?: RunOpts): Promise<IntensityResult> =>
+  runInAnalysisWorker("crackIntensity", model, params, opts) as Promise<IntensityResult>;
 export const runRecoverFluxInWorker = (model: MdpaModel, params: RecoverFluxParams, opts?: RunOpts): Promise<RecoveredFlux> =>
   runInAnalysisWorker("recoverFlux", model, params, opts) as Promise<RecoveredFlux>;
 

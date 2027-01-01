@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Plot shear, axial force and bending moment along beam members with the plot tools. The Plots workspace and `plot_table_read` open a run's `beam-results.jsonl` as a table, and the new `memberForces` preset of `plot_preset` draws one component. Values are continued to the member ends, where the peak usually is, and are marked as such. A saved Kratos run of a simply supported beam gives FL/4.
+- Read three-node edges as edges: `LineCondition2D3N`, `LineCondition3D3N`, `Line2D3` and three-node beams and trusses. They were taken for triangles, so the boundary lines of quadratic plane meshes drew as slivers and measured zero length
+- Read the stress intensity along a crack: **Advanced ▸ Stress intensity…** gives K along the front of an inserted crack from the energy and from the opening, against the toughness if you give one. On a circular crack solved with Kratos the energy came 4% low with linear elements and 1% low with quadratic ones. Plastic, damaged and large-deformation results are refused (`mesh_crack_intensity`).
+- Put a crack into a finished mesh of tetrahedra: **Mesh Modification ▸ Insert crack**. Ellipse, rectangle or edge crack, drawn over the part while you place it. Elements are refined at the front, the crack's nodes are doubled except there, and both faces and the front become SubModelParts (`insertCrack` in `mesh_transform`).
+- Join shells whose nodes do not match along their common edge: **Edit ▸ Sew open borders**. It lists and draws the pairs of borders within a gap, then puts the nodes of each into the elements across it, without slivers. Parts, conditions and fields follow (`sewBorders` in `mesh_transform`).
+
+- Keep round faces round when refining. **Refine ▸ New nodes** moves the new boundary nodes onto the cylinders and spheres of the mesh, the arcs of a flat mesh, one SubModelPart's round face, or the surface in another file. Two refinements of an eight-sided cylinder now reach 99.4% of its volume instead of staying at 90%. Moves that would fold a cell are reduced and counted (`round` on `refine`).
+
+- Bend quadratic elements to the real surface: tick **curve the edges of round faces** before **Convert Linear → Quadratic** (`round` on `linearToQuadratic`). Edges that would fold a cell stay straight and are counted.
+
+- Recognise a single row of faces as a cylinder when picking a round face. It was sometimes taken for a sphere, because two equal rings of nodes lie on one.
+
+- Cut results with a cylinder, sphere or box: **Advanced ▸ Analysis ▸ Round or box cut…**. Click a hole, shaft or ball and the panel finds its axis and radius from the mesh. The cut takes the contour's colours, a cylinder is also laid out flat as angle against length, and the shape is saved with the view. In `mesh_derive`, kind `slice` takes `cutShape` (numbers, or a round SubModelPart) and `cutSide`.
+
+- Place the points of a round cut exactly on the shape, instead of a chord height off it, and carry element values as well as nodal ones. Exporting a cut that misses the mesh is now refused with the distance, instead of writing an empty file.
+
+- Draw lines along the principal stress: tension in red, compression in light blue. **Streamlines** has a new **Stress lines** choice for results with a stress tensor, and `mesh_derive` takes `stress`. The lines bend around holes, close into circles in a pressurised ring, and end with a reason where the stress has no direction.
+
+- Start streamlines spread over the **Whole mesh**, without typing points (`seedMesh` in `mesh_derive`).
+
+- Stop offering plane stress tensors as vector fields in **Streamlines**. They also have three components, so their lines meant nothing.
+
+- Show whole numbers in the colour-range and threshold fields. Long ones were cut off before their exponent, so 3.5e-9 read as 3.52. Hover a field for the exact value.
+
+- Fit the view when a VTK result opens. The camera stayed at its default position, so all but the smallest models opened far off-centre until Reset.
+
+- Draw and check 4-node shell, membrane and surface elements as quadrilaterals. They were read as flat tetrahedra, so the quality checks called every element bad.
+
 - Speed up beam section analysis by checking boundary clearance only at nearby grid points and reusing a compressed stiffness matrix for torsion and both shear solves.
 
 - Assign inclined, radial or tangential roller supports in linear static cases and preview the blocked direction.
@@ -27,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Groups from MED, Abaqus, Gmsh and other files that list only cells now reach `.mdpa` files with the nodes of those cells. Kratos ignored a support placed on such a group. A cantilever meshed in Gmsh and brought in as MED moved 0 mm and now gives 0.1905 mm, against 0.1904 mm from its own geometry. Parts of an `.mdpa` source are kept as written.
+- Spaces in SubModelPart names are written as underscores in `.mdpa` files. Kratos ends a name at the first space and then refuses the file.
 - **Show conditions on model** drew nothing for a SubModelPart that had never been switched on.
 - `case_status` never reported `loadShare`: it read the load steps from the wrong level of the saved settings.
 

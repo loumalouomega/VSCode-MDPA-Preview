@@ -21,6 +21,8 @@ export const OP_LABELS: Record<OpName, string> = {
   linearToQuadratic: "Linear → Quadratic",
   removeOrphanNodes: "Remove orphan nodes",
   mergeNodes: "Merge coincident nodes",
+  sewBorders: "Sew open borders",
+  insertCrack: "Insert crack",
   collapseSlivers: "Collapse sliver cells",
   scale: "Scale",
   translate: "Translate",

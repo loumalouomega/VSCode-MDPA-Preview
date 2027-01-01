@@ -20,10 +20,11 @@
  * Pure module: no vscode / DOM / vtk.js / wasm imports.
  */
 
-import { buildCellLocator, CellLocator, Vec3 } from "./cellLocator";
+import { buildCellLocator, CellLocator, cross, dot, sub, Vec3 } from "./cellLocator";
 import { EntityBlock, FieldData, MdpaDiagnostic, MdpaModel, SubModelPart } from "./types";
 import { finalizeModel } from "./modelBuilder";
 import { VtkCellType } from "./geometryMap";
+import { isSymmetricTensorField } from "./tensorInvariants";
 import { findSubModelPart } from "./subModelPartExtract";
 
 /** Why a streamline ended. The numbers are what `STREAM_TERMINATION` stores in an exported file. */
@@ -35,6 +36,9 @@ export const STREAM_TERMINATION = {
   missingData: 4,
   seedOutside: 5,
   immediateStop: 6,
+  equalPrincipals: 7,
+  smallStress: 8,
+  closed: 9,
 } as const;
 export type StreamTermination = (typeof STREAM_TERMINATION)[keyof typeof STREAM_TERMINATION];
 
@@ -46,6 +50,9 @@ export const STREAM_TERMINATION_LABELS: Record<number, string> = {
   4: "met a node with no field value",
   5: "seed lies outside the domain",
   6: "stopped immediately (zero speed at the seed)",
+  7: "reached a point where the principal stresses are equal, so they have no direction",
+  8: "reached a stress too small to have a clear direction",
+  9: "closed on themselves",
 };
 
 export const STREAM_DEFAULT_MAX_STEPS = 2000;
@@ -67,12 +74,19 @@ export type StreamSeeds =
   /** The nodes of a SubModelPart and its subtree. */
   | { kind: "part"; path: string }
   /** Uniform-by-area random points on the surface faces (Conditions or surface Elements) of a SubModelPart. */
-  | { kind: "partFaces"; path: string; count: number; seed?: number };
+  | { kind: "partFaces"; path: string; count: number; seed?: number }
+  /** About `count` cell centres spread evenly over the whole mesh. */
+  | { kind: "mesh"; count: number };
+
+/** Which lines along the principal stress a trace follows (see stressLines.ts). */
+export type StressLineFamily = "both" | "tension" | "compression";
 
 export interface StreamlineParams {
-  /** A Nodal field with 2 or 3 components. */
+  /** A Nodal field with 2 or 3 components; with `stress`, a symmetric tensor field. */
   variable: string;
   seeds: StreamSeeds;
+  /** Follow the principal directions of a stress tensor instead of a vector field. Every seed goes both ways. */
+  stress?: StressLineFamily;
   /** Default `forward`. `both` traces the two halves as two separate lines per seed. */
   direction?: "forward" | "backward" | "both";
   maxSteps?: number;
@@ -93,7 +107,7 @@ export interface Streamline {
   termination: StreamTermination;
   /** Vertices, flat xyz. */
   points: Float64Array;
-  /** |v| at each vertex. */
+  /** |v| at each vertex; the signed principal stress on a stress line. */
   speed: Float64Array;
   /** v at each vertex, flat xyz (the field's own direction, not the traversal's). */
   velocity: Float64Array;
@@ -109,6 +123,8 @@ export interface RejectedSeed {
 }
 
 export interface StreamlineResult {
+  /** Present when the lines follow a principal stress; `averaged` when an Elemental tensor was moved to the nodes first; `skipped` counts spread seeds that lay on a line already drawn. */
+  stress?: { family: StressLineFamily; averaged: boolean; tension: number; compression: number; skipped: number };
   variable: string;
   components: number;
   seeds: Vec3[];
@@ -310,8 +326,44 @@ export function resolveSeeds(model: MdpaModel, seeds: StreamSeeds, maxSeeds: num
       }
       return out;
     }
+    case "mesh": {
+      if (!Number.isInteger(seeds.count) || seeds.count < 1) throw new Error("Seeding the whole mesh needs an integer count of at least 1.");
+      if (seeds.count > maxSeeds) fail(seeds.count);
+      return spreadSeeds(model, seeds.count);
+    }
     default:
       throw new Error("Unknown seed kind.");
+  }
+}
+
+/**
+ * At most `count` cell centres, one per box of a lattice whose box size comes
+ * from the mesh's own volume (or area), so a thin or hollow part is not missed.
+ */
+function spreadSeeds(model: MdpaModel, count: number): Vec3[] {
+  const locator = buildCellLocator(model);
+  if (!locator) throw new Error("The mesh has no cell with an interior (triangle, quad or volume cell) to seed from.");
+  const cells = locator.simplices.map((s) => {
+    const n = s.ids.length;
+    const c: Vec3 = [0, 0, 0];
+    for (let k = 0; k < n; k++) for (let a = 0; a < 3; a++) c[a] += s.p[k * 3 + a] / n;
+    const at = (k: number): Vec3 => [s.p[k * 3], s.p[k * 3 + 1], s.p[k * 3 + 2]];
+    const normal = cross(sub(at(1), at(0)), sub(at(2), at(0)));
+    return { c, size: n === 4 ? Math.abs(dot(normal, sub(at(3), at(0)))) / 6 : Math.hypot(...normal) / 2 };
+  });
+  const total = cells.reduce((sum, s) => sum + s.size, 0);
+  if (!(total > 0)) throw new Error("The mesh has no cell with a size to seed from.");
+  const { min } = model.bounds;
+  for (let h = Math.pow(total / count, 1 / locator.dimension); ; h *= 1.1) {
+    const best = new Map<string, { c: Vec3; d: number }>();
+    for (const { c } of cells) {
+      const box = c.map((x, a) => Math.floor((x - min[a]) / h));
+      const d = Math.hypot(...c.map((x, a) => x - (min[a] + (box[a] + 0.5) * h)));
+      const key = box.join();
+      const held = best.get(key);
+      if (!held || d < held.d) best.set(key, { c, d });
+    }
+    if (best.size <= count) return [...best.values()].map((b) => b.c);
   }
 }
 
@@ -330,9 +382,9 @@ export function requireVelocityField(model: MdpaModel, variable: string): FieldD
   return field;
 }
 
-/** Nodal vector fields a trace could read (the UI's picker). */
+/** Nodal vector fields a trace could read (the UI's picker); a plane stress tensor also has 3 components but is no vector. */
 export function velocityFieldNames(model: MdpaModel): string[] {
-  return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3)).map((f) => f.variable);
+  return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3) && !isSymmetricTensorField(f)).map((f) => f.variable);
 }
 
 export const yieldToLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -384,8 +436,8 @@ export interface PreparedStreamlineTrace {
   direction: "forward" | "backward" | "both";
 }
 
-export function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): PreparedStreamlineTrace {
-  const field = requireVelocityField(model, params.variable);
+/** The caps, step and seeds of a trace, checked; everything that does not depend on the field followed. */
+export function prepareTraceLimits(model: MdpaModel, params: StreamlineParams): Omit<PreparedStreamlineTrace, "field" | "speedTolerance"> & { minSpeed: number } {
   const maxSteps = params.maxSteps ?? STREAM_DEFAULT_MAX_STEPS;
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > STREAM_MAX_STEPS_LIMIT) {
     throw new Error(`maxSteps must be an integer from 1 to ${STREAM_MAX_STEPS_LIMIT}.`);
@@ -408,7 +460,12 @@ export function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParam
   const direction = params.direction ?? "forward";
   if (direction !== "forward" && direction !== "backward" && direction !== "both") throw new Error(`Unknown direction "${direction}".`);
 
-  const seeds = resolveSeeds(model, params.seeds, maxSeeds);
+  return { seeds: resolveSeeds(model, params.seeds, maxSeeds), maxLength, maxSteps, stepFraction, minSpeed, direction };
+}
+
+export function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParams): PreparedStreamlineTrace {
+  const field = requireVelocityField(model, params.variable);
+  const { minSpeed, ...limits } = prepareTraceLimits(model, params);
   const c = field.components;
   let maxMag = 0;
   for (let r = 0; r < field.ids.length; r++) {
@@ -416,7 +473,7 @@ export function prepareStreamlineTrace(model: MdpaModel, params: StreamlineParam
     if (Number.isFinite(m) && m > maxMag) maxMag = m;
   }
   const speedTolerance = minSpeed * maxMag;
-  return { field, seeds, maxLength, maxSteps, stepFraction, speedTolerance, direction };
+  return { field, ...limits, speedTolerance };
 }
 
 export function initialStreamlineResult(params: StreamlineParams, prepared: PreparedStreamlineTrace): StreamlineResult {
@@ -437,7 +494,7 @@ export function initialStreamlineResult(params: StreamlineParams, prepared: Prep
 }
 
 /** The traversals of each seed, in the order their lines are reported. */
-export function traceSigns(prepared: PreparedStreamlineTrace): (1 | -1)[] {
+export function traceSigns(prepared: Pick<PreparedStreamlineTrace, "direction">): (1 | -1)[] {
   return prepared.direction === "forward" ? [1] : prepared.direction === "backward" ? [-1] : [1, -1];
 }
 
@@ -471,9 +528,9 @@ export function createPreparedTracer(model: MdpaModel, prepared: PreparedStreaml
   });
 }
 
-async function runStreamlineLoop(
+export async function runStreamlineLoop(
   result: StreamlineResult,
-  prepared: PreparedStreamlineTrace,
+  prepared: Pick<PreparedStreamlineTrace, "direction">,
   trace: (seedIndex: number, seed: Vec3, sign: 1 | -1) => void,
   opts: StreamlineOptions
 ): Promise<void> {
@@ -486,7 +543,7 @@ async function runStreamlineLoop(
     for (const sign of signs) {
       const before = result.lines.length;
       trace(i, result.seeds[i], sign);
-      if (result.lines.length > before) vertices += result.lines[result.lines.length - 1].speed.length;
+      for (let l = before; l < result.lines.length; l++) vertices += result.lines[l].speed.length;
     }
     opts.onProgress?.(i + 1, result.seeds.length);
     if (Date.now() - lastYield > 40 || (i + 1) % 64 === 0) {
@@ -682,7 +739,14 @@ export async function traceStreamlines(
 }
 
 export function describeStreamlines(r: StreamlineResult): string {
-  const parts: string[] = [`${r.lines.length} streamline${r.lines.length === 1 ? "" : "s"} of "${r.variable}" from ${r.seeds.length} seed${r.seeds.length === 1 ? "" : "s"}`];
+  const from = `from ${r.seeds.length} seed${r.seeds.length === 1 ? "" : "s"}`;
+  const lines = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+  const parts: string[] = r.stress
+    ? [`${[
+        ...(r.stress.family === "compression" ? [] : [lines(r.stress.tension, "tension line")]),
+        ...(r.stress.family === "tension" ? [] : [lines(r.stress.compression, "compression line")]),
+      ].join(" and ")} of "${r.variable}"${r.stress.averaged ? ", averaged to the nodes," : ""} ${from}`]
+    : [`${lines(r.lines.length, "streamline")} of "${r.variable}" ${from}`];
   const ends = Object.entries(r.terminationCounts)
     .map(([code, n]) => `${n} ${STREAM_TERMINATION_LABELS[Number(code)]}`)
     .join("; ");
@@ -692,6 +756,7 @@ export function describeStreamlines(r: StreamlineResult): string {
     for (const x of r.rejected) by.set(x.termination, (by.get(x.termination) ?? 0) + 1);
     parts.push(`no line for ${r.rejected.length}: ${[...by].map(([code, n]) => `${n} ${STREAM_TERMINATION_LABELS[code]}`).join("; ")}`);
   }
+  if (r.stress?.skipped) parts.push(`${r.stress.skipped} seed${r.stress.skipped === 1 ? "" : "s"} already on a line`);
   if (r.truncated) parts.push(`stopped early at the ${STREAM_MAX_POINTS.toLocaleString("en-US")}-vertex ceiling`);
   if (r.cancelled) parts.push("cancelled; partial result");
   return parts.join(". ") + ".";
@@ -794,8 +859,8 @@ export function streamlinesToModel(r: StreamlineResult, diagnostics: MdpaDiagnos
     nodeIds,
     blocks: segCount > 0 ? [block] : [],
     fields: [
-      nodal("STREAM_SPEED", 1, speed),
-      nodal("STREAM_VELOCITY", 3, velocity),
+      nodal(r.stress ? "PRINCIPAL_STRESS" : "STREAM_SPEED", 1, speed),
+      nodal(r.stress ? "PRINCIPAL_DIRECTION" : "STREAM_VELOCITY", 3, velocity),
       nodal("STREAM_ARCLENGTH", 1, arclength),
       elemental("STREAM_LINE", lineNo),
       elemental("STREAM_SEED", seed),

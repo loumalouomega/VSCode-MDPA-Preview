@@ -1,4 +1,5 @@
 import { exponentsForUnitName } from "../fieldDimensions";
+import { isMemberResults, MEMBER_RESULTS_HINT, memberForceTable } from "../../sections/memberTable";
 import type { ImportOptions, PlotColumn, PlotTable, PlotValue } from "./types";
 
 export const PLOT_MAX_ROWS = 1_000_000;
@@ -68,6 +69,8 @@ function records(text: string, delimiter: string, stopAfter = Infinity): string[
 export function parsePlotTable(text: string, options: ImportOptions = {}): PlotTable {
   if (text.length > PLOT_MAX_BYTES) throw new Error("Table exceeds the 128 MiB import budget.");
   text = text.replace(/^\uFEFF/, "");
+  if (isMemberResults(text)) return memberForceTable(text, options.frame);
+  if (options.frame !== undefined) throw new Error(MEMBER_RESULTS_HINT);
   let delimiter = options.delimiter;
   if (delimiter && ![",", "\t", ";", "|"].includes(delimiter)) throw new Error("Unsupported delimiter.");
   if (!delimiter) {

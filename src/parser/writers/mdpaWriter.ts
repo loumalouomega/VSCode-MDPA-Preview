@@ -244,6 +244,60 @@ function writeSubModelPart(part: SubModelPart, lines: string[], indent: string):
   lines.push(`${indent}End SubModelPart`);
 }
 
+/**
+ * Gives every part that lists cells but no nodes the nodes of those cells.
+ * MED, Abaqus and Gmsh element groups arrive that way, and in Kratos a support
+ * on a part without nodes holds nothing. Returns `model` when nothing is missing.
+ */
+export function withPartNodes(model: MdpaModel): MdpaModel {
+  const bare = (p: SubModelPart): boolean => p.nodeIds.length === 0 && p.elementIds.length + p.conditionIds.length + p.geometryIds.length > 0;
+  const any = (parts: readonly SubModelPart[]): boolean => parts.some((p) => bare(p) || any(p.children));
+  if (!any(model.subModelParts)) return model;
+  const rows = new Map<string, Map<number, [MdpaModel["blocks"][number], number]>>();
+  for (const b of model.blocks) {
+    let of = rows.get(b.kind);
+    if (!of) rows.set(b.kind, (of = new Map()));
+    for (let c = 0; c < b.count; c++) of.set(b.entityIds[c], [b, c]);
+  }
+  const close = (p: SubModelPart): SubModelPart => {
+    const children = p.children.map(close);
+    if (!bare(p)) return { ...p, children };
+    const nodes = new Set<number>();
+    for (const [kind, ids] of [["Elements", p.elementIds], ["Conditions", p.conditionIds], ["Geometries", p.geometryIds]] as const) {
+      for (const id of ids) {
+        const at = rows.get(kind)?.get(id);
+        if (at) for (let k = 0; k < at[0].stride; k++) nodes.add(at[0].connectivity[at[1] * at[0].stride + k]);
+      }
+    }
+    return { ...p, nodeIds: Int32Array.from(nodes).sort(), children };
+  };
+  return { ...model, subModelParts: model.subModelParts.map(close) };
+}
+
+/**
+ * Spaces in part names as underscores: Kratos ends a name at the first space
+ * and then refuses the file. Two siblings that would share a name stay apart.
+ */
+export function withReadableNames(model: MdpaModel): MdpaModel {
+  const spaced = (parts: readonly SubModelPart[]): boolean => parts.some((p) => /\s/.test(p.name) || spaced(p.children));
+  if (!spaced(model.subModelParts)) return model;
+  const walk = (parts: readonly SubModelPart[], above: string): SubModelPart[] => {
+    const taken = new Set(parts.map((p) => p.name).filter((n) => !/\s/.test(n)));
+    return parts.map((p) => {
+      let name = p.name;
+      if (/\s/.test(name)) {
+        const base = name.trim().replace(/\s+/g, "_");
+        name = base;
+        for (let n = 2; taken.has(name); n++) name = `${base}_${n}`;
+        taken.add(name);
+      }
+      const path = above ? `${above}/${name}` : name;
+      return { ...p, name, path, children: walk(p.children, path) };
+    });
+  };
+  return { ...model, subModelParts: walk(model.subModelParts, "") };
+}
+
 /** Pure TypeScript serializer kept as the test oracle and fallback (roadmap item 87). */
 export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
   const lines: string[] = [];
@@ -283,6 +337,9 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
 
 /** Serialises an MdpaModel to Kratos .mdpa text (Rust/WASM when available, else TS). */
 export function writeMdpa(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
+  // A model read from `.mdpa` keeps its parts as their author listed them.
+  if (opts.sourceText === undefined) model = withPartNodes(model);
+  model = withReadableNames(model);
   if (isMdpaWasmAvailable()) {
     let text: string | undefined;
     try {

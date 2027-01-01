@@ -86,3 +86,29 @@ test("a 3D Condition is a boundary entity: 4/6/8 nodes are a quad and its quadra
   assert.equal(decodeTypeName("Tetrahedra3D4", "Geometries").vtkCellType, VtkCellType.TETRA);
   assert.equal(decodeTypeName("SurfaceCondition3D4N").vtkCellType, VtkCellType.TETRA);
 });
+
+test("shell, membrane and surface elements are faces, solid shells are not", () => {
+  // The names and shapes registered by Kratos 10.4.3.
+  for (const name of [
+    "ShellThinElementCorotational3D4N", "ShellThickElement3D4N", "MITCThickShellElement3D4N", "MITCThickShellCorotationalElement3D4N",
+    "MembraneElement3D4N", "SurfaceElement3D4N", "SurfaceMassElement3D4N", "HelmholtzSurfaceElement3D4N",
+  ]) assert.equal(decodeTypeName(name, "Elements").vtkCellType, VtkCellType.QUAD, name);
+  assert.equal(decodeTypeName("SurfaceElement3D6N", "Elements").vtkCellType, VtkCellType.QUADRATIC_TRIANGLE);
+  assert.equal(decodeTypeName("SurfaceElement3D8N", "Elements").vtkCellType, VtkCellType.QUADRATIC_QUAD);
+  assert.equal(decodeTypeName("SurfaceElement3D9N", "Elements").vtkCellType, VtkCellType.BIQUADRATIC_QUAD);
+  assert.equal(decodeTypeName("ShellThinElement3D3N", "Elements").vtkCellType, VtkCellType.TRIANGLE);
+  assert.equal(decodeTypeName("SolidShellElementSprism3D6N", "Elements").vtkCellType, VtkCellType.WEDGE);
+});
+
+test("three nodes on a line are a curved edge, not a triangle", () => {
+  for (const name of ["LineCondition2D3N", "LineCondition3D3N", "AxisymLineLoadCondition2D3N", "SmallDisplacementLineLoadCondition3D3N"]) {
+    assert.equal(decodeTypeName(name, "Conditions").vtkCellType, VtkCellType.QUADRATIC_EDGE);
+  }
+  for (const name of ["LinearTimoshenkoBeamElement2D3N", "LinearTrussElement3D3N"]) {
+    assert.equal(decodeTypeName(name, "Elements").vtkCellType, VtkCellType.QUADRATIC_EDGE);
+  }
+  assert.equal(decodeTypeName("Line2D3", "Geometries").vtkCellType, VtkCellType.QUADRATIC_EDGE);
+  assert.equal(decodeTypeName("Line3D3", "Geometries").vtkCellType, VtkCellType.QUADRATIC_EDGE);
+  // "Linear" is not "Line".
+  assert.equal(decodeTypeName("NavierStokesLinearLogWallCondition3D3N", "Conditions").vtkCellType, VtkCellType.TRIANGLE);
+});

@@ -9,12 +9,14 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 
 | Comando | Resumen | Parámetros | Ejemplo |
 | --- | --- | --- | --- |
-| `linearToQuadratic` | Insertar nodos medios laterales (elementos lineales a cuadráticos) | — | `linearToQuadratic` |
+| `linearToQuadratic` | Insertar nodos medios laterales (elementos lineales a cuadráticos); round=true curva las aristas de las caras redondas | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Descartar nodos medios laterales (elementos cuadráticos a lineales) | — | `linearize` |
 | `simplexify` | Dividir celdas hex/cuña/pirámide/cuad en tetraedros/triángulos | — | `simplexify` |
-| `refine` | Subdividir celdas (uniformemente, o selectivamente con una clausura conforme) | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Subdividir celdas (uniformemente, o selectivamente con una clausura conforme); round=true mantiene redondas las caras redondas | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Eliminar nodos referenciados por ninguna celda, parte ni restricción | — | `removeOrphanNodes` |
 | `mergeNodes` | Soldar nodos más cercanos que una tolerancia | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
+| `sewBorders` | Unir bordes abiertos de una malla de superficie cuyos nodos no coinciden; list=true solo enumera las parejas | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
+| `insertCrack` | Insertar una grieta plana en una malla de tetraedros: elementos más finos en el frente y nodos duplicados en las caras | `shape` (enum: ellipse/rectangle/straight, required), `center` (vec3, required), `normal` (vec3, required), `direction` (vec3), `a` (number), `b` (number), `size` (number), `radius` (number), `name` (string) | `insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01` |
 | `collapseSlivers` | Colapsar tetraedros/triángulos por debajo de fracción × el tamaño mediano por su arista más corta | `fraction` (number) | `collapseSlivers fraction=0.05` |
 | `crop` | Conservar las celdas dentro de una caja o a un lado de un plano | `kind` (enum: bbox/plane, required), `lo` (vec3), `hi` (vec3), `point` (vec3), `normal` (vec3), `mode` (enum: all/any) | `crop kind=bbox lo=0,0,0 hi=1,1,1` |
 | `renumber` | Compactar ids en corridas sin huecos | `target` (enum: all/nodes/entities), `start` (int) | `renumber target=all` |
@@ -175,6 +177,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `streamlines` | Panel de streamlines | `state` (enum: on/off) | `streamlines` |
 | `flowBalance` | Panel de balance de flujo de frontera | `state` (enum: on/off) | `flowBalance` |
 | `modeAnimation` | Panel de animación de modos (barrido de forma modal y vistas complejas real/imaginaria) | `state` (enum: on/off) | `modeAnimation` |
+| `crackIntensity` | Panel de intensidad de tensiones (K a lo largo del frente de una grieta insertada) | `state` (enum: on/off) | `crackIntensity` |
 | `recoverFlux` | Panel de flujo recuperado (tracción desde reacciones nodales) | `state` (enum: on/off) | `recoverFlux` |
 | `sectionResultant` | Panel de resultante de sección y linealización de tensiones | `state` (enum: on/off) | `sectionResultant` |
 | `loadCombine` | Panel de combinaciones de casos de carga y envolventes | `state` (enum: on/off) | `loadCombine` |
@@ -186,6 +189,7 @@ Cada comando que acepta la línea de comandos. La tabla siguiente se genera desd
 | `dataTable` | Tabla de datos de nodos/entidades | `state` (enum: on/off) | `dataTable` |
 | `record` | Grabador de video/secuencia de fotogramas | `state` (enum: on/off) | `record` |
 | `lighting` | Controles de iluminación | `state` (enum: on/off) | `lighting` |
+| `shapeCut` | Panel de corte redondo o de caja (cilindro, esfera o caja, con el cilindro desenrollado) | `state` (enum: on/off) | `shapeCut` |
 | `volume` | Vista de volumen de una retícula regular | `state` (enum: on/off) | `volume` |
 | `propertiesEditor` | Editor de Properties | `state` (enum: on/off) | `propertiesEditor` |
 | `bookmarks` | Marcadores de cámara | `state` (enum: on/off) | `bookmarks` |

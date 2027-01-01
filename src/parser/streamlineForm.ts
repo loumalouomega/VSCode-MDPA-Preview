@@ -8,13 +8,14 @@
  * where it can be.
  */
 
-import type { StreamSeeds } from "./streamlines";
+import type { StreamSeeds, StressLineFamily } from "./streamlines";
 import type { PaneClipState } from "./paneView";
 
 export type Vec3 = [number, number, number];
-export type StreamSeedKind = "points" | "line" | "plane" | "part" | "partFaces" | "selection";
+export type StreamSeedKind = "mesh" | "points" | "line" | "plane" | "part" | "partFaces" | "selection";
 export type StreamDirection = "forward" | "backward" | "both";
-export type StreamTraceMode = "streamline" | "pathline" | "streakline";
+/** `stress` follows the principal stress of a tensor field instead of a vector field. */
+export type StreamTraceMode = "streamline" | "pathline" | "streakline" | "stress";
 
 /** View-only line/tube styling for the live overlay. Export still writes line cells. */
 export type StreamlineStyleMode = "lines" | "tubes";
@@ -40,6 +41,10 @@ export const STREAMLINE_TUBE_SIDES = [6, 8, 12];
 export interface StreamlineForm {
   traceMode?: StreamTraceMode;
   variable: string;
+  /** The tensor field and the lines the stress mode follows. */
+  stressVariable?: string;
+  stressFamily?: StressLineFamily;
+  meshCount?: string;
   seedKind: StreamSeedKind;
   /** One `x y z` (space or comma separated) per line. */
   points: string;
@@ -66,6 +71,9 @@ export function defaultStreamlineForm(): StreamlineForm {
   return {
     traceMode: "streamline",
     variable: "",
+    stressVariable: "",
+    stressFamily: "both",
+    meshCount: "100",
     seedKind: "points",
     points: "",
     lineFrom: "",
@@ -96,7 +104,8 @@ export function parseVec3(text: string): Vec3 | undefined {
 }
 
 export interface StreamlineRequest {
-  traceMode?: StreamTraceMode;
+  traceMode?: Exclude<StreamTraceMode, "stress">;
+  stress?: StressLineFamily;
   variable: string;
   seeds: StreamSeeds;
   direction: StreamDirection;
@@ -121,10 +130,18 @@ export function buildStreamlineRequest(
   form: StreamlineForm,
   selectionPoints?: readonly Vec3[]
 ): StreamlineRequestResult {
-  if (!form.variable) return { ok: false, error: "Pick a Nodal vector field to trace." };
+  const traceMode = form.traceMode ?? "streamline";
+  const variable = traceMode === "stress" ? form.stressVariable : form.variable;
+  if (!variable) return { ok: false, error: traceMode === "stress" ? "Pick a stress field to follow." : "Pick a Nodal vector field to trace." };
   const fail = (error: string): StreamlineRequestResult => ({ ok: false, error });
   let seeds: StreamSeeds;
   switch (form.seedKind) {
+    case "mesh": {
+      const count = Number((form.meshCount ?? "100").trim());
+      if (!Number.isInteger(count) || count < 1) return fail("The number of seeds must be a whole number of at least 1.");
+      seeds = { kind: "mesh", count };
+      break;
+    }
     case "points": {
       const rows = form.points.split(/\r?\n/).map((r) => r.trim()).filter((r) => r.length > 0);
       if (rows.length === 0) return fail("Enter at least one seed point (x y z per line), or use Pick seeds.");
@@ -189,12 +206,11 @@ export function buildStreamlineRequest(
   if (substepsPerFrame instanceof Error) return fail(substepsPerFrame.message);
   const releaseCount = optionalNumber(form.releaseCount ?? "", "Release count", true);
   if (releaseCount instanceof Error) return fail(releaseCount.message);
-  const traceMode = form.traceMode ?? "streamline";
   return {
     ok: true,
     request: {
-      ...(traceMode !== "streamline" ? { traceMode } : {}),
-      variable: form.variable,
+      ...(traceMode === "stress" ? { stress: form.stressFamily ?? "both" } : traceMode !== "streamline" ? { traceMode } : {}),
+      variable,
       seeds,
       direction: form.direction,
       maxSteps,

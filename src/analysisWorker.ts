@@ -22,6 +22,7 @@ import { lodSurface } from "./parser/lodSurface";
 import { checkTetrahedraReport, massPropertiesReport, featureEdges, findIntersectionsReport, hausdorff, periodicNodes, qualityGate } from "./parser/analysisOps";
 import type { FeatureEdgeOptions, IntersectionOptions, PeriodicOptions, TetrahedraCheckParams, MassPropertiesParams } from "./parser/analysisOps";
 import { flowBalance, type FlowBalanceSpec } from "./parser/flowBalanceHost";
+import { crackIntensity, type IntensityParams } from "./parser/crackIntensity";
 import { recoverBoundaryFluxField, type RecoverFluxParams } from "./parser/boundaryFluxHost";
 import { computeTensorInvariants } from "./parser/tensorInvariantsHost";
 import type { TensorInvariantsParams } from "./parser/tensorInvariants";
@@ -65,6 +66,7 @@ export interface AnalysisParams {
   criticalPoints: CriticalPointsParams;
   flowBalance: { spec: FlowBalanceSpec };
   recoverFlux: RecoverFluxParams;
+  crackIntensity: IntensityParams;
   tensorInvariants: TensorInvariantsParams;
   sectionResultant: SectionResultantOptions;
   linearizeStress: StressLinearizationParams;
@@ -96,6 +98,7 @@ async function execute(req: AnalysisWorkRequest): Promise<unknown> {
     case "geodesicPath": return geodesicPath(req.model, req.params);
     case "criticalPoints": return criticalPoints(req.model, req.params);
     case "flowBalance": return flowBalance(req.model, req.params.spec);
+    case "crackIntensity": return crackIntensity(req.model, req.params);
     case "recoverFlux": return recoverBoundaryFluxField(req.model, req.params);
     case "tensorInvariants": {
       const res = computeTensorInvariants(req.model, req.params);

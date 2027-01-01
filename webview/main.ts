@@ -35,6 +35,7 @@ import {
   PrincipalGlyphInput,
   principalGlyphSet,
   principalSignColoring,
+  STRESS_LINE_STOPS,
   QuiverData,
   quiverColoring,
   quiverGlyphSet,
@@ -54,7 +55,7 @@ import { angleAt, clipFromPlane, planeFromClip, polylineLength } from "../src/pa
 import { lightPlacement } from "../src/parser/render/lightMode";
 import { createScreenLabelPickSession, pickScreenLabels, projectPoints, projectSinglePoint, type ScreenLabelPick, type ScreenLabelPickSession } from "../src/parser/render/labelLayout";
 import { cellLabelText, createCellLabelPointBuilder, isLabelSource, isLabelTarget, LabelSource, LabelTarget } from "../src/parser/render/cellLabels";
-import type { ScalarColoring } from "../src/parser/render/types";
+import type { DisplayGeometry, ScalarColoring } from "../src/parser/render/types";
 import { renderStreamlinePanel, StreamlinePanelState } from "./streamlinePanel";
 import {
   appendSeedPoint,
@@ -67,6 +68,8 @@ import {
   StreamSeedKind,
   StreamlineStyle,
 } from "../src/parser/streamlineForm";
+import { velocityFieldNames } from "../src/parser/streamlines";
+import { stressFieldNames } from "../src/parser/stressLines";
 import { buildStreamlineTubes } from "../src/parser/streamlineTubes";
 import { renderFlowBalancePanel, FlowBalancePanelState } from "./flowBalancePanel";
 import { renderAlePanel, type AlePanelState } from "./alePanel";
@@ -78,6 +81,8 @@ import { buildFlowBalanceRequest, defaultFlowBalanceForm } from "../src/parser/f
 import type { FlowBalance } from "../src/parser/flowBalance";
 import { renderModeAnimationPanel, updateModePhase, type ModePanelState } from "./modeAnimationPanel";
 import { complexComponents, complexViewName, modeFrequencyLabel, pairComplexFields, type ComplexView } from "../src/parser/render/modeAnimation";
+import { renderCrackIntensityPanel, type CrackIntensityPanelState } from "./crackIntensityPanel";
+import { crackParts, intensityCsv, type FrontPoint, type IntensityResult } from "../src/parser/crackIntensity";
 import { renderRecoverFluxPanel, type RecoverFluxPanelState, type RecoverFluxReport } from "./recoverFluxPanel";
 import { renderSectionResultantPanel, type SectionResultantPanelState } from "./sectionResultantPanel";
 import {
@@ -132,7 +137,7 @@ import {
   renderIntegralPanel,
 } from "./integralPanel";
 import { isoLabelAnchor } from "../src/parser/isoSurface";
-import { computePlaneCut } from "../src/parser/planeCut";
+import { computePlaneCut, type PlaneCutResult } from "../src/parser/planeCut";
 import { mirrorExpand } from "../src/parser/render/mirrorDisplay";
 import { MIRROR_PLANES, mirrorPlaneAt, parseMirrorAction } from "../src/parser/render/mirrorPlanes";
 import { revolveExpand, type RevolveSpec } from "../src/parser/render/revolveDisplay";
@@ -178,6 +183,10 @@ import {
 import { BeamPanelInfo, BeamPanelState, renderBeamPanel } from "./beamPanel";
 import { ShellPanelInfo, ShellPanelState, renderShellPanel } from "./shellPanel";
 import { AxesPanelInfo, AxesPanelState, renderAxesPanel } from "./axesPanel";
+import { renderShapeCutPanel, shapeOf, type ShapeCutForm, type ShapeCutPanelState, type UnrolledPlot } from "./shapeCutPanel";
+import { cutSurfaceWithShape, describeShapeCut, unrollCut, type CutShape, type ShapeCutSurface } from "../src/parser/shapeCut";
+import { fmtPrecise } from "./panelWidgets";
+import { RoundFaceError, roundFaceAt } from "../src/parser/roundFace";
 import { renderVolumePanel, type VolumePanelState, type VolumeViewMode } from "./volumePanel";
 import type { Lattice } from "../src/parser/render/imageLattice";
 import { OPACITY_PRESETS, opacityToData } from "../src/parser/render/opacityTransfer";
@@ -196,12 +205,13 @@ import {
   cutCapEdgeGeometry,
   cutCapGeometry,
   cutCapScalars,
+  cutElementEdges,
   fieldColoringFor,
   isoGeometry,
   ScalarStyle,
 } from "./fieldRender";
 import { COLORMAPS, DEFAULT_COLORMAP, colorAt, getColormap, isDivergingColormap } from "./colormaps";
-import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
+import { FieldComponent, autoDeformScale, componentLabel, computeFieldRange, effectiveRange, fieldExtremes, interpolateStops, resolveColorRange, spacedIsoValues, transformStops } from "../src/parser/fieldScalars";
 import { STANDARD_VIEWS } from "../src/parser/shortcutCatalog";
 import { resolveFieldDisplay, type FieldDisplayRequest } from "../src/parser/fieldDisplay";
 import { LegendSpec } from "./screenshotLegend";
@@ -213,6 +223,8 @@ import { renderScreenshotPanel, setCaptionCompletionContext } from "./screenshot
 import { blockCentroids } from "../src/parser/render/hardwareSelection";
 import { resolveEntity, resolvePick } from "../src/parser/pickResolve";
 import { polyhedronOfElement } from "../src/parser/polyhedraTopology";
+import { flatViewNormal } from "../src/parser/render/upAxis";
+import { isVolumeBlock, surfaceEnclosesVolume } from "../src/parser/skinCover";
 import { buildMembershipIndex, MembershipIndex } from "../src/parser/smpMembership";
 import { findIsolatedNodeIds, findIsolatedNodeIdsInScope } from "../src/parser/isolatedNodes";
 import { VtkCellType } from "../src/parser/geometryMap";
@@ -348,6 +360,9 @@ import {
   setMergeMeshPaths,
 } from "./meshMod";
 import { initEditHistory, renderOpHistory } from "./editHistory";
+import { initCrackForm, refreshCrackForm } from "./crackForm";
+import { initSewForm, resetSewForm } from "./sewForm";
+import { findBorderPairs } from "../src/parser/sewBorders";
 import {
   initVariablesPanel,
   setVariablesModel,
@@ -511,6 +526,11 @@ interface Layer {
 
 /** Whether a layer's actor should currently be drawn. */
 function layerShouldDraw(layer: Layer, paneIndex: number): boolean {
+  return layerWanted(layer, paneIndex) && !(shapeCutHidesMesh() && !isOverlayLayer(layer.id) && !isCompareLayer(layer.id));
+}
+
+/** The same rule without a round cut standing in for the mesh: what the user has on view. */
+function layerWanted(layer: Layer, paneIndex: number): boolean {
   return (
     (document.body.dataset.lodPreview !== "1" || layer.id === LOD_PREVIEW_LAYER_ID) &&
     layer.visible && layer.built && !layer.suppressed && !layer.userSuppressed && !layer.volumeSuppressed && paneDraws(layer.paneHidden, paneIndex) && compareDraws(layer, paneIndex)
@@ -631,6 +651,10 @@ const volumePanelEl = document.createElement("div");
 volumePanelEl.id = "volume-panel";
 volumePanelEl.style.display = "none";
 vtkSub.appendChild(volumePanelEl);
+const shapeCutPanelEl = document.createElement("div");
+shapeCutPanelEl.id = "shape-cut-panel";
+shapeCutPanelEl.style.display = "none";
+vtkSub.appendChild(shapeCutPanelEl);
 
 const integralPanelEl = document.createElement("div");
 integralPanelEl.id = "integral-panel";
@@ -648,6 +672,10 @@ const recoverPanelEl = document.createElement("div");
 recoverPanelEl.id = "recover-panel";
 recoverPanelEl.style.display = "none";
 vtkSub.appendChild(recoverPanelEl);
+const crackIntensityPanelEl = document.createElement("div");
+crackIntensityPanelEl.id = "crack-intensity-panel";
+crackIntensityPanelEl.style.display = "none";
+vtkSub.appendChild(crackIntensityPanelEl);
 const sectionResultantPanelEl = document.createElement("div");
 sectionResultantPanelEl.id = "section-resultant-panel";
 sectionResultantPanelEl.style.display = "none";
@@ -1184,7 +1212,7 @@ function setPaneLayout(next: PaneLayoutId): void {
   // Rebuild what the seeded state says each pane should be showing.
   eachPane((p) => {
     if (fieldVisible) applyFieldMode(p);
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   // Glyph overlays (spheres, beams, normals, the mesh-size colour surface)
   // are built by a factory rather than from a shared polydata, so a new pane
@@ -1226,10 +1254,11 @@ const STREAMLINE_SEED_MARKER_CAP = 1000;
 let streamlineVisible = false;
 /** Tags each request; a reply carrying an older tag is dropped. */
 let streamlineSeq = 0;
-let streamlineResult: { points: Float32Array; lines: Uint32Array; speed: Float32Array } | undefined;
+let streamlineResult: { points: Float32Array; lines: Uint32Array; speed: Float32Array; stress: boolean } | undefined;
 let streamlineState: StreamlinePanelState = {
   form: defaultStreamlineForm(),
   variables: [],
+  tensors: [],
   parts: [],
   busy: false,
   style: defaultStreamlineStyle(),
@@ -2334,6 +2363,11 @@ let normalsReport: MeshNormals | undefined;
 // non-manifold junctions are, drawn as edge lines (see surfaceDefects.ts).
 const NORMALS_HOLES_ID = "normals:holes";
 const NORMALS_HOLES_COLOR: RGB = [1.0, 0.65, 0.1];
+/** Where the Insert crack form would put the crack. */
+const CRACK_OUTLINE_ID = "crack:outline";
+/** The two sides of the borders the Sew form found. */
+const SEW_IDS = ["sew:first", "sew:second"];
+const SEW_SECOND_COLOR: RGB = [1.0, 0.3, 0.8];
 const NORMALS_JUNCTION_ID = "normals:nonmanifold";
 const NORMALS_JUNCTION_COLOR: RGB = [0.85, 0.3, 0.95];
 /** Edges drawn per defect class; a mesh with more is shown truncated and says so. */
@@ -2344,6 +2378,7 @@ const FIND_HIGHLIGHT_ID = "find:highlight";
 const FIND_HIGHLIGHT_COLOR: RGB = [1.0, 0.95, 0.0];
 const CUT_CAP_ID = "cut:cap";
 const CUT_CAP_EDGE_ID = "cut:cap-edges";
+const SHAPE_CUT_IDS = ["shape-cut", "shape-cut-edges"];
 const CUT_CAP_LAYER_IDS = [CUT_CAP_ID, CUT_CAP_EDGE_ID];
 const CUT_CAP_COLOR: RGB = [0.72, 0.72, 0.72];
 const CUT_CAP_EDGE_COLOR: RGB = [0.15, 0.15, 0.15];
@@ -2561,6 +2596,8 @@ function handleHostMessage(event: MessageEvent): void {
       showRendererNote();
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
+      resetSewForm();
+      refreshCrackForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -2652,16 +2689,19 @@ function handleHostMessage(event: MessageEvent): void {
       snapshotVisibility();
       delete document.body.dataset.meshSummary;
       hideSummaryOverlay(summaryOverlayEl);
+      const firstFrame = !model;
       model = adoptHostModel(msg.model as MdpaModel);
       // Staged frame (initial load / edit re-render): rows follow on demand.
       stagedFields = msg.fieldsPending ? { stageId: msg.stageId as number, requested: new Set() } : undefined;
       midNodeIds = (msg.midNodes as number[] | undefined) ?? [];
-      buildScene(false); // preserve camera position between frames
+      buildScene(firstFrame); // fit the first frame, then preserve the camera between frames
       updateFollowOnFrame();
       maybeAutoLod(msg.fieldsPending);
       showRendererNote();
       setMeshModFields(model.fields, model.globals);
       setMeshModParts(model.subModelParts);
+      resetSewForm();
+      refreshCrackForm();
       setMeshModSpheres(spheres().cells > 0);
       setVariablesModel(model.fields, model.subModelParts, model.globals);
       {
@@ -2949,6 +2989,7 @@ function handleHostMessage(event: MessageEvent): void {
       else if (r.kind === "probe") applyProbeResult(msg as Parameters<typeof applyProbeResult>[0]);
       else if (r.kind === "streamlines") applyStreamlineResult(msg as Parameters<typeof applyStreamlineResult>[0]);
       else if (r.kind === "flowBalance") applyFlowBalanceResult(msg as Parameters<typeof applyFlowBalanceResult>[0]);
+      else if (r.kind === "crackIntensity") applyCrackIntensityResult(msg as Parameters<typeof applyCrackIntensityResult>[0]);
       else if (r.kind === "recoverFlux") applyRecoverFluxResult(msg as Parameters<typeof applyRecoverFluxResult>[0]);
       else if (r.kind === "sectionResultant") applySectionResultantResult(msg as Parameters<typeof applySectionResultantResult>[0]);
       else if (r.kind === "linearizeStress") applyLinearizeStressResult(msg as Parameters<typeof applyLinearizeStressResult>[0]);
@@ -2963,6 +3004,7 @@ function handleHostMessage(event: MessageEvent): void {
       if (target === "variableDistance") setVariableDistancePath(paths);
       else if (target === "variableTransfer") setVariableTransferPath(paths);
       else if (target === "loadCombine") setCombinePickedPath(paths);
+      else if (target === "crackMesh") setCrackMeshPath(paths);
       else setMergeMeshPaths(paths, target);
       break;
     }
@@ -3090,14 +3132,6 @@ function handleHostMessage(event: MessageEvent): void {
 /** The layer id buildScene gives an EntityBlock (also read by the sphere layer). */
 function blockLayerId(block: EntityBlock): string {
   return `block:${block.kind}:${block.name}`;
-}
-
-function isVolumeBlock(block: EntityBlock): boolean {
-  const vt = block.vtkCellType;
-  if (vt === undefined) return false;
-  // VTK types >= 10 that are 3D volume cells
-  const volumeTypes = new Set([10, 12, 13, 14, 24, 25, 26, 27, 29]);
-  return volumeTypes.has(vt);
 }
 
 // --- Scene construction -------------------------------------------------
@@ -3253,21 +3287,15 @@ function buildScene(resetCam = true): void {
   };
   const blockNodes: OutlineNode[] = [];
 
-  // Volume blocks are hidden by default in favour of surface/line blocks —
-  // but when the model has ONLY volume blocks (e.g. a pure-tet .mdpa with no
-  // Conditions), hiding them would open an empty scene, so show them instead.
-  // MMG level-set interfaces don't count as covering surfaces: they cut
-  // through the domains rather than skinning them, so they must not hide the
-  // split volume (otherwise a level-set result looks like an empty scene).
-  const hasSurfaceBlock = model.blocks.some(
-    (b) => !isVolumeBlock(b) && !b.name.startsWith("MMG_Interface")
-  );
+  // Volume blocks open hidden behind the surface blocks that enclose them.
+  // Conditions on part of the surface, lines and points leave them in view.
+  const enclosed = surfaceEnclosesVolume(model);
 
   for (const block of model.blocks) {
     const [color, paletteIndex] = nextColorEntry();
     const id = blockLayerId(block);
     const visible =
-      nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !hasSurfaceBlock);
+      nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !enclosed);
     const cells: Cell[] = [];
     for (let i = 0; i < block.count; i++) {
       cells.push({
@@ -3485,7 +3513,15 @@ function buildScene(resetCam = true): void {
   invalidateMeasures();
   renderStats();
   plotPane.update();
-  if (resetCam) resetCamera();
+  if (resetCam) {
+    resetCamera();
+    // A frame in the XZ plane would open edge-on, as a single line.
+    const faceOn = flatViewNormal(model.bounds, displayAxis);
+    if (faceOn) {
+      snapCamera(focusedView(), faceOn, () => {});
+      focusedView().resetCamera();
+    }
+  }
 
   // Update grid axes bounding box to match the new model.
   eachPane((p) => {
@@ -3499,6 +3535,7 @@ function buildScene(resetCam = true): void {
     applyClipToPane(p);
     buildCutCap(p);
   });
+  if (shapeCut.active) refreshShapeCut();
   render();
   // Refresh the quality panel against the new model if it is open.
   if (qualityVisible) showQualityPanel();
@@ -3549,6 +3586,7 @@ function buildScene(resetCam = true): void {
   // ...and the recovered flux, whose reactions belong to the frame just replaced.
   refreshRecoverChoices();
   if (recoverVisible && recoverState.report) requestRecoverFlux();
+  refreshCrackIntensity();
 
   // Always repaint so an in-place rebuild (e.g. applying an edit with the camera
   // preserved) shows immediately instead of waiting for the next interaction.
@@ -3921,6 +3959,8 @@ function makeLayerProp(layer: Layer, paneIndex: number): RProp {
   prop.setVisible(false); // always start invisible; set by the caller
   // Only the homogeneous base blocks are pickable — see Layer.pickKind.
   prop.setPickable(layer.pickKind !== undefined);
+  // Conditions lie on the faces of the body they load: draw them in front.
+  if (layer.pickKind === "Conditions") prop.setCoincidentOffset({ polygon: [-2, -4] });
   // The pane's clip plane is recorded now and applied once geometry is bound.
   const pane = panes[paneIndex];
   prop.setClipPlane(pane?.clip.active ? pane.clipPlane : undefined);
@@ -4525,7 +4565,7 @@ function visibleCutParts(pane: Pane): string[] {
   if (i < 0 || isComparePane(pane)) return [];
   const paths: string[] = [];
   for (const [id, layer] of layers) {
-    if (id.startsWith("smp:") && layerShouldDraw(layer, i)) paths.push(id.slice("smp:".length));
+    if (id.startsWith("smp:") && layerWanted(layer, i)) paths.push(id.slice("smp:".length));
   }
   return paths;
 }
@@ -4547,7 +4587,13 @@ function cutScope(pane: Pane): MdpaModel | undefined {
 
 /** Re-cuts every pane whose Clip is on - a part was shown or hidden. */
 function refreshCutCaps(): void {
-  for (const pane of panes) if (pane.clip.active) scheduleCutCapRebuild(pane);
+  for (const pane of panes) if (pane.clip.active || shapeCut.active) scheduleCutCapRebuild(pane);
+}
+
+/** Redraws whatever cuts a pane shows: the clip plane's section and the round or box cut. */
+function rebuildCuts(pane: Pane): void {
+  if (pane.clip.active) buildCutCap(pane);
+  buildShapeCut(pane);
 }
 
 function buildCutCap(pane: Pane): void {
@@ -4561,8 +4607,11 @@ function buildCutCap(pane: Pane): void {
   const cut = computePlaneCut(scope, pane.clipPlane.getOrigin(), pane.clipPlane.getNormal());
   if (cut.polyCount === 0) return;
 
-  // Filled section. Colored by the active contour field when one is shown so
-  // Clip and Field combine; otherwise neutral gray.
+  drawCut(pane, cut, [CUT_CAP_ID, CUT_CAP_EDGE_ID], cutCapEdgeGeometry(cut));
+}
+
+/** A cut surface and its element edges, coloured by the pane's contour field when one is shown, else gray. */
+function drawCut(pane: Pane, cut: PlaneCutResult, [capId, edgeId]: string[], edgeGeometry: DisplayGeometry): void {
   const info = selectedFieldInfo(pane);
   const scalars =
     fieldVisible && pane.field.modes.has("contour") && info
@@ -4580,15 +4629,15 @@ function buildCutCap(pane: Pane): void {
     cap.setStyle({ color: CUT_CAP_COLOR });
   }
   cap.setStyle({ edgeVisible: false, ambient: 0.3, diffuse: 0.7 });
-  registerPaneOverlay(pane, CUT_CAP_ID, cap);
+  registerPaneOverlay(pane, capId, cap);
 
   // Element intersection edges, drawn just above the filled section.
   const edges = backend.createProp();
   edges.setCoincidentOffset({ line: [-4, -4] });
-  edges.setGeometry(backend.createGeometry(cutCapEdgeGeometry(cut)));
+  edges.setGeometry(backend.createGeometry(edgeGeometry));
   edges.setColoring({ kind: "none" });
   edges.setStyle({ color: CUT_CAP_EDGE_COLOR, lineWidth: 1, ambient: 1, diffuse: 0 });
-  registerPaneOverlay(pane, CUT_CAP_EDGE_ID, edges);
+  registerPaneOverlay(pane, edgeId, edges);
 }
 
 function setCut(on: boolean): void {
@@ -4651,7 +4700,7 @@ function scheduleCutCapRebuild(pane: Pane): void {
   if (cutFrame !== undefined) return;
   cutFrame = requestAnimationFrame(() => {
     cutFrame = undefined;
-    buildCutCap(pane);
+    rebuildCuts(pane);
     render();
   });
 }
@@ -5366,6 +5415,44 @@ setRefineCounter((select) => {
 
 // --- Edit / operation history -------------------------------------------
 initEditHistory((msg) => vscode.postMessage(msg));
+initCrackForm({
+  bounds: () => model?.bounds,
+  draw: (lines) => {
+    removeLayer(CRACK_OUTLINE_ID);
+    if (lines.length === 0) { restoreWireframe(); return; }
+    const cells = new Uint32Array(lines.reduce((sum, l) => sum + 3 * (l.length - 1), 0));
+    let at = 0, first = 0;
+    for (const l of lines) {
+      for (let i = 1; i < l.length; i++, at += 3) cells.set([2, first + i - 1, first + i], at);
+      first += l.length;
+    }
+    const geometry = backend.createGeometry({ points: Float32Array.from(lines.flat(2)), lines: cells });
+    registerGlobalOverlay(CRACK_OUTLINE_ID, () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setStyle({ color: NORMALS_HOLES_COLOR, lineWidth: 4, ambient: 1, diffuse: 0 });
+      return prop;
+    }, geometry);
+    applyFindWireframe();
+  },
+});
+initSewForm({
+  find: (tolerance) => {
+    if (!model) throw new Error(t("The mesh is still loading; try again."));
+    return findBorderPairs(model, tolerance);
+  },
+  draw: (pairs) => {
+    const cells = (edges: [number, number][]): Cell[] => edges.map(([a, b]) => ({ cellType: VtkCellType.LINE, nodeIds: new Int32Array([a, b]) }));
+    for (const id of SEW_IDS) removeLayer(id);
+    if (pairs.length > 0) {
+      // A gap can be thinner than a line, so the second border may cover the first.
+      addLayer(SEW_IDS[0], cells(pairs.flatMap((p) => p.firstEdges)), NORMALS_HOLES_COLOR, true);
+      addLayer(SEW_IDS[1], cells(pairs.flatMap((p) => p.secondEdges)), SEW_SECOND_COLOR, true);
+      for (const id of SEW_IDS) for (const prop of layers.get(id)?.props ?? []) prop.setStyle({ lineWidth: 4 });
+    }
+    render();
+  },
+});
 initOpQueue((msg) => vscode.postMessage(msg));
 
 // --- Variables panel -----------------------------------------------------
@@ -5565,10 +5652,12 @@ function dispatchToolbarAction(action: string | undefined, _target?: HTMLElement
   else if (action === "shells") toggleShellPanel();
   else if (action === "axes") toggleAxesPanel();
   else if (action === "volume") toggleVolumePanel();
+  else if (action === "shapeCut") toggleShapeCutPanel();
   else if (action === "normals") toggleNormals();
   else if (action === "integrals") toggleIntegralPanel();
   else if (action === "streamlines") toggleStreamlinePanel();
   else if (action === "flowBalance") toggleFlowPanel();
+  else if (action === "crackIntensity") toggleCrackIntensityPanel();
   else if (action === "recoverFlux") toggleRecoverPanel();
   else if (action === "sectionResultant") toggleSectionResultantPanel();
   else if (action === "loadCombine") toggleCombinePanel();
@@ -5923,9 +6012,11 @@ const LEFT_DOCK: { action: string; dismiss: () => void }[] = [
   { action: "shells", dismiss: () => dismissShellPanel() },
   { action: "axes", dismiss: () => dismissAxesPanel() },
   { action: "volume", dismiss: () => dismissVolumePanel() },
+  { action: "shapeCut", dismiss: () => dismissShapeCutPanel() },
   { action: "integrals", dismiss: () => dismissIntegralPanel() },
   { action: "streamlines", dismiss: () => dismissStreamlinePanel() },
   { action: "flowBalance", dismiss: () => dismissFlowPanel() },
+  { action: "crackIntensity", dismiss: () => dismissCrackIntensityPanel() },
   { action: "recoverFlux", dismiss: () => dismissRecoverPanel() },
   { action: "sectionResultant", dismiss: () => dismissSectionResultantPanel() },
   { action: "loadCombine", dismiss: () => dismissCombinePanel() },
@@ -6276,7 +6367,7 @@ function hideMeshSizePanel(): void {
   removeLayer(MESHSIZE_BIG_ID);
   syncPaneDimming();
   eachPane((p) => {
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   render();
 }
@@ -6365,7 +6456,7 @@ function applyMeshSizeColor(): void {
   }
   syncPaneDimming();
   eachPane((p) => {
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   render();
 }
@@ -6591,10 +6682,14 @@ function applyFieldIntegrals(msg: {
 // `traceStreamlines` core `mesh_derive` writes to a file), so this side asks,
 // waits for the reply that carries its own sequence tag, and draws.
 
-/** Nodal fields a trace can follow: 2 or 3 components. */
+/** Nodal fields a trace can follow. */
 function streamlineVariables(): string[] {
-  if (!model) return [];
-  return model.fields.filter((f) => f.kind === "Nodal" && (f.components === 2 || f.components === 3)).map((f) => f.variable);
+  return model ? velocityFieldNames(model) : [];
+}
+
+/** Stress tensors the stress lines can follow, on nodes or elements. */
+function stressLineVariables(): string[] {
+  return model ? stressFieldNames(model) : [];
 }
 
 /** Re-reads the field and part choices from the model, keeping the user's picks where they still exist. */
@@ -6603,9 +6698,18 @@ function refreshStreamlineChoices(): void {
   const parts = collectSubModelPartPaths();
   const form = streamlineState.form;
   if (!variables.includes(form.variable)) form.variable = variables[0] ?? "";
+  const tensors = stressLineVariables();
+  if (!tensors.includes(form.stressVariable ?? "")) form.stressVariable = tensors.find((v) => /stress/i.test(v)) ?? tensors[0] ?? "";
   if (!parts.includes(form.part)) form.part = "";
-  streamlineState = { ...streamlineState, variables, parts };
+  if (variables.length === 0 && tensors.length > 0) enterStressMode(form);
+  streamlineState = { ...streamlineState, variables, tensors, parts };
   if (streamlineVisible) renderStreamlines();
+}
+
+/** Stress lines start spread over the mesh unless the person already chose where. */
+function enterStressMode(form: StreamlinePanelState["form"]): void {
+  if (form.traceMode !== "stress" && form.seedKind === "points" && form.points.trim() === "") form.seedKind = "mesh";
+  form.traceMode = "stress";
 }
 
 function toggleStreamlinePanel(): void {
@@ -6725,6 +6829,7 @@ function requestStreamlines(): void {
     type: "meshAnalysis",
     kind: "streamlines",
     traceMode: r.traceMode,
+    stress: r.stress,
     variable: r.variable,
     seeds: r.seeds,
     direction: r.direction,
@@ -6818,8 +6923,10 @@ function renderStreamlines(): void {
       refreshStreamlineSeeds();
     },
     onTraceMode: (mode) => {
-      streamlineState.form.traceMode = mode;
+      if (mode === "stress") enterStressMode(streamlineState.form);
+      else streamlineState.form.traceMode = mode;
       renderStreamlines();
+      refreshStreamlineSeeds();
     },
     onTrace: requestStreamlines,
     onCancel: cancelStreamlines,
@@ -6894,7 +7001,10 @@ function applyStreamlineLayer(): void {
     if (s > hi) hi = s;
   }
   const style = streamlineState.style;
-  const coloring = fieldColoring(getColormap(DEFAULT_COLORMAP).stops, { min: lo, max: hi }, "point");
+  // Stress lines are two-toned like the principal direction marks: red pulls, blue pushes.
+  const coloring = r.stress
+    ? fieldColoring(STRESS_LINE_STOPS, { min: -Math.max(hi, -lo), max: Math.max(hi, -lo) }, "point")
+    : fieldColoring(getColormap(DEFAULT_COLORMAP).stops, { min: lo, max: hi }, "point");
   if (style.mode === "tubes" && model) {
     // Tubes are generated geometry over the same arrays; anything the tube
     // budget refuses falls back to lines with the reason on the panel.
@@ -6951,7 +7061,7 @@ function applyStreamlineResult(msg: {
   seq?: number;
   message?: string;
   summary?: string;
-  streamlines?: { points: ArrayLike<number>; lines: ArrayLike<number>; speed: ArrayLike<number>; lineCount: number };
+  streamlines?: { points: ArrayLike<number>; lines: ArrayLike<number>; speed: ArrayLike<number>; lineCount: number; stress?: boolean };
 }): void {
   // A reply that outlived its request (or the panel and its drawing) is dropped.
   if (!streamlineVisible && !streamlineState.hasResult) return;
@@ -6967,7 +7077,7 @@ function applyStreamlineResult(msg: {
     removeLayer(STREAMLINE_LAYER_ID);
     render();
   } else {
-    streamlineResult = { points: Float32Array.from(sl.points), lines: Uint32Array.from(sl.lines), speed: Float32Array.from(sl.speed) };
+    streamlineResult = { points: Float32Array.from(sl.points), lines: Uint32Array.from(sl.lines), speed: Float32Array.from(sl.speed), stress: sl.stress === true };
     applyStreamlineLayer();
   }
   streamlineState = { ...streamlineState, busy: false, progress: undefined, hasResult: sl.lineCount > 0, summary: msg.summary, isError: sl.lineCount === 0 };
@@ -7179,6 +7289,131 @@ function applyRecoverFluxResult(msg: { seq?: number; cancelled?: boolean; messag
   recoverState = { ...recoverState, busy: false, report, summary: undefined, isError: false };
   renderRecover();
   focusVariableField(info.key);
+}
+
+// --- Stress intensity along a crack front ---------------------------------------
+// Computed on the host (`meshAnalysis` kind "crackIntensity", the core behind MCP
+// `mesh_crack_intensity`). The front is drawn while there is an answer to it, with
+// the highest point, or the one pointed at in the plot, marked.
+const CRACK_FRONT_IDS = ["crack-front", "crack-front-point"];
+let crackIntensityVisible = false;
+let crackIntensitySeq = 0;
+let crackIntensityState: CrackIntensityPanelState = {
+  cracks: [], busy: false,
+  form: { crack: "Crack", meshPath: "", young: "", poisson: "0.3", pressure: "", toughness: "" },
+};
+
+function toggleCrackIntensityPanel(): void {
+  if (crackIntensityVisible) hideCrackIntensityPanel();
+  else if (model) {
+    closeLeftDockExcept("crackIntensity");
+    crackIntensityPanelEl.style.display = "";
+    crackIntensityVisible = true;
+    document.querySelector('[data-action="crackIntensity"]')?.classList.add("active");
+    refreshCrackIntensity();
+  }
+}
+
+/** Panel off screen; the answer is kept, the front no longer drawn. */
+function dismissCrackIntensityPanel(): void {
+  if (!crackIntensityVisible) return;
+  crackIntensityPanelEl.style.display = "none";
+  crackIntensityVisible = false;
+  document.querySelector('[data-action="crackIntensity"]')?.classList.remove("active");
+  clearCrackFront();
+}
+
+function hideCrackIntensityPanel(): void {
+  dismissCrackIntensityPanel();
+  crackIntensitySeq += 1;
+  crackIntensityState = { ...crackIntensityState, busy: false, message: undefined, report: undefined };
+  vscode.postMessage({ type: "meshAnalysisCancel", kind: "crackIntensity" });
+}
+
+/** A new frame or mesh: the cracks are listed again, and an answer on view is asked for again. */
+function refreshCrackIntensity(): void {
+  const cracks = model ? crackParts(model.subModelParts) : [];
+  const form = crackIntensityState.form;
+  if (cracks.length > 0 && !cracks.includes(form.crack)) form.crack = cracks[0];
+  crackIntensityState = { ...crackIntensityState, cracks };
+  if (!crackIntensityVisible) return;
+  if (crackIntensityState.report) requestCrackIntensity();
+  else renderCrackIntensity();
+}
+
+function setCrackMeshPath(paths: string[]): void {
+  if (!paths[0]) return;
+  crackIntensityState.form.meshPath = paths[0];
+  if (crackIntensityVisible) renderCrackIntensity();
+}
+
+function requestCrackIntensity(): void {
+  if (!model || compareBlocksAnalysis()) return;
+  const { form, cracks } = crackIntensityState;
+  const number = (text: string): number | undefined => (text.trim() === "" ? undefined : Number(text));
+  const [young, poisson, pressure, toughness] = [form.young, form.poisson, form.pressure, form.toughness].map(number);
+  const wrong = [young, poisson, pressure, toughness].some(Number.isNaN) ? t("Type numbers only.")
+    : young === undefined || poisson === undefined ? t("Give Young's modulus and Poisson's ratio.")
+      : toughness !== undefined && toughness <= 0 ? t("Give a toughness above zero, or none.")
+        : cracks.length === 0 && !form.meshPath ? t("Choose the mesh the case was solved on.") : undefined;
+  crackIntensitySeq += 1;
+  crackIntensityState = { ...crackIntensityState, busy: !wrong, message: wrong, toughness };
+  renderCrackIntensity();
+  if (wrong) return;
+  vscode.postMessage({
+    type: "meshAnalysis", kind: "crackIntensity", seq: crackIntensitySeq, path: cracks.length > 0 ? undefined : form.meshPath,
+    crack: { crack: form.crack.trim(), young, poisson, pressure, toughness },
+  });
+}
+
+function applyCrackIntensityResult(msg: { seq?: number; cancelled?: boolean; message?: string; intensity?: IntensityResult }): void {
+  if (msg.seq !== crackIntensitySeq || !crackIntensityVisible) return;
+  crackIntensityState = { ...crackIntensityState, busy: false, message: msg.cancelled || msg.intensity ? undefined : msg.message ?? t("The analysis could not run.") };
+  if (!msg.cancelled) {
+    const got = msg.intensity;
+    // The highest point crossed as a copy: the panel compares by identity.
+    crackIntensityState.report = got && { ...got, highest: got.points.find((p) => p.node === got.highest.node) ?? got.points[0] };
+  }
+  renderCrackIntensity();
+}
+
+function clearCrackFront(): void {
+  if (!layers.has(CRACK_FRONT_IDS[0])) return;
+  for (const id of CRACK_FRONT_IDS) removeLayer(id);
+  restoreWireframe();
+}
+
+function drawCrackFront(marked: FrontPoint): void {
+  const r = crackIntensityState.report;
+  if (!r) return;
+  const draw = (id: string, geometry: RGeometry, style: { lineWidth?: number; pointSize?: number; color: [number, number, number] }): void => {
+    removeLayer(id);
+    registerGlobalOverlay(id, () => {
+      const prop = backend.createProp();
+      prop.setGeometry(geometry);
+      prop.setStyle({ ...style, ambient: 1, diffuse: 0, edgeVisible: false });
+      return prop;
+    }, geometry);
+  };
+  if (!layers.has(CRACK_FRONT_IDS[0])) {
+    const ends = r.points.length - (r.closed ? 0 : 1);
+    const lines = Uint32Array.from({ length: 3 * ends }, (_, k) => (k % 3 === 0 ? 2 : (Math.floor(k / 3) + (k % 3) - 1) % r.points.length));
+    draw(CRACK_FRONT_IDS[0], backend.createGeometry({ points: Float32Array.from(r.points.flatMap((p) => p.at)), lines }), { color: SEW_SECOND_COLOR, lineWidth: 5 });
+    applyFindWireframe();
+  }
+  draw(CRACK_FRONT_IDS[1], backend.createGeometry({ points: Float32Array.from(marked.at), verts: Uint32Array.from([1, 0]) }), { color: [1, 0.15, 0.1], pointSize: 14 });
+  render();
+}
+
+function renderCrackIntensity(): void {
+  clearCrackFront();
+  renderCrackIntensityPanel(crackIntensityPanelEl, crackIntensityState, {
+    onClose: hideCrackIntensityPanel,
+    onCompute: requestCrackIntensity,
+    onBrowse: () => vscode.postMessage({ type: "pickMeshFile", target: "crackMesh" }),
+    onExport: () => { if (crackIntensityState.report) postAnalysisCsv(intensityCsv(crackIntensityState.report), "stress-intensity"); },
+    onPoint: (p) => { const r = crackIntensityState.report; if (r) drawCrackFront(p ?? r.highest); },
+  });
 }
 
 // --- Section resultant & stress linearisation (roadmap item 53, viewer half) ---
@@ -8311,6 +8546,223 @@ function renderSphereUI(): void {
   });
 }
 
+// --- Round or box cut (roadmap item 134) ---------------------------------------
+// A cylinder, sphere or box through the volume elements, drawn in every pane and
+// coloured by that pane's contour field like the clip plane's section. Display
+// only: the export writes a new file. The mesh around the cut is not drawn while
+// `hideMesh` is on, except during a pick, which needs something to click.
+const shapeCut: Omit<ShapeCutPanelState, "plot" | "coloured"> & { active: boolean } = {
+  active: false,
+  form: { kind: "cylinder", center: [0, 0, 0], axis: [0, 0, 1], radius: 0, half: [0, 0, 0] },
+  hideMesh: true,
+  picking: false,
+  exportAs: "surface",
+  reach: 1,
+  summary: "",
+  isError: false,
+};
+let shapeCutVisible = false;
+let shapeCutCache: { source: MdpaModel; key: string; cut: ShapeCutSurface } | undefined;
+
+function shapeCutHidesMesh(): boolean {
+  return shapeCut.active && shapeCut.hideMesh && !shapeCut.picking && !shapeCut.isError;
+}
+
+function shapeCutOf(pane: Pane): ShapeCutSurface | undefined {
+  const scope = cutScope(pane);
+  if (!scope) return undefined;
+  const shape = shapeOf(shapeCut.form);
+  const key = JSON.stringify(shape);
+  if (shapeCutCache?.source !== scope || shapeCutCache.key !== key) {
+    shapeCutCache = { source: scope, key, cut: cutSurfaceWithShape(scope, shape) };
+  }
+  return shapeCutCache.cut;
+}
+
+function buildShapeCut(pane: Pane): void {
+  for (const id of SHAPE_CUT_IDS) removePaneOverlay(pane, id);
+  if (!shapeCut.active || shapeCut.isError) return;
+  const cut = shapeCutOf(pane);
+  if (cut && cut.polyCount > 0) drawCut(pane, cut, SHAPE_CUT_IDS, cutElementEdges(cut));
+}
+
+/** Re-cuts after the shape, the mesh or the parts on view changed. */
+function refreshShapeCut(): void {
+  shapeCut.isError = false;
+  if (shapeCut.active) {
+    try {
+      const cut = shapeCutOf(focusedPane());
+      shapeCut.isError = !cut || cut.polyCount === 0;
+      shapeCut.summary = cut ? describeShapeCut(shapeOf(shapeCut.form), cut) : "";
+    } catch (e) {
+      shapeCut.isError = true;
+      shapeCut.summary = e instanceof Error ? e.message : String(e);
+    }
+  }
+  for (const layer of layers.values()) applyLayerVisibility(layer);
+  // The contour surface is a pane overlay, so it follows the mesh through a rebuild.
+  eachPane((p) => { if (fieldVisible) applyFieldMode(p); else buildShapeCut(p); });
+  if (!fieldVisible) renderShapeCutUI();
+  render();
+}
+
+/** The focused pane's contour on a cylinder cut, laid out flat. */
+function shapeCutPlot(): UnrolledPlot | undefined {
+  const shape = shapeOf(shapeCut.form);
+  const pane = focusedPane();
+  const info = selectedFieldInfo(pane);
+  if (shape.kind !== "cylinder" || shapeCut.isError || !info || !fieldVisible || !pane.field.modes.has("contour")) return undefined;
+  const cut = shapeCutOf(pane);
+  const scalars = cut && cutCapScalars(cut, info, currentComponent(pane), paneDisplayScale(pane, info));
+  if (!cut || !scalars) return undefined;
+  const values = new Float32Array(cut.polyCount * 3);
+  for (let i = 0; i < values.length; i++) {
+    const p = (i / 3) | 0;
+    values[i] = scalars.point ? scalars.point.values[cut.polys[p * 4 + 1 + (i % 3)]] : scalars.cell!.values[p];
+  }
+  const style = currentScalarStyle(pane, info);
+  const stops = transformStops(getColormap(style.colormap).stops, { log: style.log, bands: style.bands, min: style.min, max: style.max });
+  const span = style.max - style.min;
+  return {
+    ...unrollCut(cut, shape),
+    values,
+    color: (v) => {
+      const [r, g, b] = interpolateStops(stops, span > 0 ? Math.min(1, Math.max(0, (v - style.min) / span)) : 0.5);
+      return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+    },
+    label: paneDisplayUnit(pane, info) ? `${info.field.variable} (${paneDisplayUnit(pane, info)})` : info.field.variable,
+  };
+}
+
+function toggleShapeCutPanel(): void {
+  if (shapeCutVisible) hideShapeCutPanel();
+  else showShapeCutPanel();
+}
+
+function showShapeCutPanel(): void {
+  if (!model) return;
+  closeLeftDockExcept("shapeCut");
+  shapeCutPanelEl.style.display = "";
+  shapeCutVisible = true;
+  document.querySelector('[data-action="shapeCut"]')?.classList.add("active");
+  const { min, max } = model.bounds;
+  const size = max.map((v, k) => v - min[k]);
+  shapeCut.reach = Math.hypot(...size) / 2 || 1;
+  if (!shapeCut.active) {
+    if (shapeCut.form.radius === 0) {
+      // Through the middle, along the longest side: a shaft or a pipe is cut lengthwise at once.
+      const long = size.indexOf(Math.max(...size));
+      const across = size.filter((v, k) => k !== long && v > 0);
+      shapeCut.form = {
+        kind: "cylinder",
+        center: min.map((v, k) => (v + max[k]) / 2) as Vec3,
+        axis: [0, 1, 2].map((k) => (k === long ? 1 : 0)) as Vec3,
+        radius: (across.length ? Math.min(...across) : size[long]) / 4,
+        half: size.map((v) => v / 4 || shapeCut.reach / 4) as Vec3,
+      };
+    }
+    shapeCut.active = true;
+  }
+  refreshShapeCut();
+}
+
+/** Panel off screen, the cut left as it is - see LEFT_DOCK. */
+function dismissShapeCutPanel(): void {
+  shapeCutPanelEl.style.display = "none";
+  shapeCutVisible = false;
+  document.querySelector('[data-action="shapeCut"]')?.classList.remove("active");
+  if (shapeCut.picking) setShapeCutPicking(false);
+}
+
+/** The explicit close: the cut goes and the mesh comes back. */
+function hideShapeCutPanel(): void {
+  dismissShapeCutPanel();
+  shapeCut.active = false;
+  shapeCut.pickNote = undefined;
+  refreshShapeCut();
+  scheduleViewSave();
+}
+
+function setShapeCutPicking(on: boolean): void {
+  shapeCut.picking = on;
+  if (on) shapeCut.pickNote = undefined;
+  refreshShapeCut();
+}
+
+function pickRoundFace(at: [number, number, number]): void {
+  if (!model) return;
+  try {
+    const found = roundFaceAt(model, at);
+    const { shape, hole, edge } = found;
+    // On the face itself there is nothing to cut, so step half an element into the material.
+    const step = Math.min(edge, shape.radius) / 2;
+    shapeCut.form = {
+      ...shapeCut.form,
+      kind: shape.kind,
+      // Coordinates stored in single precision leave a hole on the axis a hair off 0.
+      center: (shape.kind === "sphere" ? shape.center : shape.origin).map((v) => (Math.abs(v) < 1e-6 * shape.radius ? 0 : v)) as Vec3,
+      ...(shape.kind === "cylinder" ? { axis: shape.axis } : {}),
+      radius: shape.radius + (hole ? step : -step),
+    };
+    const sizes = { radius: fmtPrecise(shape.radius), step: fmtPrecise(step) };
+    shapeCut.pickNote = hole
+      ? t("Hole of radius {radius}. The cut is {step} into the material.", sizes)
+      : t("Round face of radius {radius}. The cut is {step} into the material.", sizes);
+    shapeCut.picking = false;
+  } catch (e) {
+    shapeCut.pickNote = e instanceof RoundFaceError
+      ? e.reason === "flat"
+        ? t("This face is flat, or curves too little to tell its radius.")
+        : t("This face is neither a cylinder nor a sphere. Near a fillet's edge, pick closer to its middle.")
+      : e instanceof Error ? e.message : String(e);
+  }
+  refreshShapeCut();
+  scheduleViewSave();
+}
+
+function restoreShapeCut(shape: CutShape, hideMesh: boolean): void {
+  const form: ShapeCutForm = { ...shapeCut.form, kind: shape.kind, center: shape.kind === "cylinder" ? shape.origin : shape.center };
+  if (shape.kind === "cylinder") form.axis = shape.axis;
+  if (shape.kind === "box") form.half = shape.halfExtents;
+  else form.radius = shape.radius;
+  Object.assign(shapeCut, { form, hideMesh, active: true });
+  refreshShapeCut();
+}
+
+let shapeCutFrame: number | undefined;
+function renderShapeCutUI(): void {
+  if (!shapeCutVisible) return;
+  renderShapeCutPanel(shapeCutPanelEl, { ...shapeCut, plot: shapeCutPlot(), coloured: fieldVisible && focusedPane().field.modes.has("contour") }, {
+    onClose: () => hideShapeCutPanel(),
+    onForm: (form, final) => {
+      if (form.kind !== "box" && !(form.radius > 0)) form = { ...form, radius: shapeCut.form.radius || shapeCut.reach / 4 };
+      shapeCut.form = form;
+      if (final) {
+        shapeCut.pickNote = undefined;
+        refreshShapeCut();
+        scheduleViewSave();
+        return;
+      }
+      // A slider drag re-cuts the scene per frame and leaves the panel, which holds the slider, alone.
+      shapeCutFrame ??= requestAnimationFrame(() => {
+        shapeCutFrame = undefined;
+        eachPane((p) => buildShapeCut(p));
+        render();
+      });
+    },
+    onHideMesh: (on) => { shapeCut.hideMesh = on; refreshShapeCut(); scheduleViewSave(); },
+    onTogglePick: () => setShapeCutPicking(!shapeCut.picking),
+    onExportAs: (what) => { shapeCut.exportAs = what; },
+    onExport: () => {
+      const parts = visibleCutParts(focusedPane());
+      vscode.postMessage({
+        type: "menuExportDerived",
+        derive: { kind: "slice", shape: shapeOf(shapeCut.form), mode: shapeCut.exportAs, ...(parts.length > 0 ? { parts } : {}) },
+      });
+    },
+  });
+}
+
 // --- Volume view (roadmap item 22 D) -------------------------------------------
 // A model that is a dense regular lattice (.vti, sampled grids) can be drawn as
 // image data: a volume with an editable opacity curve, three slices or iso
@@ -9282,9 +9734,10 @@ function hideFieldPanel(): void {
     clearPaneFieldOverlays(p);
     p.scalarBar.setVisible(false);
     // Cap reverts to its neutral color once the field is gone.
-    if (p.clip.active) buildCutCap(p);
+    rebuildCuts(p);
   });
   syncPaneDimming();
+  renderShapeCutUI();
   document.querySelector('#toolbar button[data-action="field"]')?.classList.remove("active");
   render();
 }
@@ -9726,6 +10179,7 @@ function isOverlayLayer(id: string): boolean {
     id === STREAMLINE_LAYER_ID ||
     id === STREAMLINE_SEED_LAYER_ID ||
     id === PLOT_PROFILE_LINE_ID ||
+    id === CRACK_OUTLINE_ID ||
     id === PLOT_PROFILE_CURSOR_ID ||
     id === LOD_LAYER_ID ||
     id === LOD_PREVIEW_LAYER_ID ||
@@ -10423,12 +10877,12 @@ function applyFieldMode(pane: Pane): void {
   const wantGaussGlyphs = !!rawInfo?.integrationField && fs.gaussDisplayMode === "glyphs";
   const wantContour = !!info && fs.modes.has("contour") && !wantGaussGlyphs;
   const wantThreshold = !!info && fs.modes.has("threshold");
-  if ((wantContour || deformed) && !wantThreshold) buildSurfaceLayer(pane, info, prep, wantContour);
+  if ((wantContour || deformed) && !wantThreshold && !shapeCutHidesMesh()) buildSurfaceLayer(pane, info, prep, wantContour);
   if (wantGaussGlyphs && rawInfo && info) buildGaussGlyphLayer(pane, rawInfo, info);
   if (rawInfo?.isTensor && fs.modes.has("quiver")) buildPrincipalGlyphLayer(pane, rawInfo);
   else if (info?.isVector && fs.modes.has("quiver")) buildQuiverLayer(pane, info, prep);
   if (info && !info.isVector && fs.modes.has("iso")) buildIsoLayer(pane, info, useModel);
-  if (info && wantThreshold) buildThresholdLayer(pane, info, prep, wantContour);
+  if (info && wantThreshold && !shapeCutHidesMesh()) buildThresholdLayer(pane, info, prep, wantContour);
   if (info && fs.showExtremes) buildExtremesLayer(pane, info, prep);
   // The undeformed outline needs the warp to exist (a deformed pane with no
   // deform field draws nothing deformed, so there is no reference to keep)
@@ -10441,7 +10895,8 @@ function applyFieldMode(pane: Pane): void {
   // field, so a Contour/component/colormap change on it must rebuild them.
   if (sphereState.enabled && pane === focusedPane()) applySphereLayer();
   // Re-color the cut cap to match the (possibly changed) field/colormap.
-  if (pane.clip.active) buildCutCap(pane);
+  rebuildCuts(pane);
+  if (pane === focusedPane()) renderShapeCutUI(); // its plot and hint follow the contour
   // A new warp scale changes the reported deformed coordinates and distances.
   if (inspectVisible) renderInspectUI();
   render();
@@ -12331,12 +12786,12 @@ function buildCompareLayers(): OutlineNode | undefined {
   };
   const children: OutlineNode[] = [];
   // Same default as the primary mesh: volume blocks hide behind a surface
-  // when the peer has one, so a solid peer opens on its skin, not its tets.
-  const hasSurfaceBlock = peer.blocks.some((b) => !isVolumeBlock(b) && !b.name.startsWith("MMG_Interface"));
+  // when that encloses it, so a solid peer opens on its skin, not its tets.
+  const enclosed = surfaceEnclosesVolume(peer);
   for (const block of peer.blocks) {
     const [color, paletteIndex] = nextColorEntry();
     const id = `${COMPARE_LAYER_PREFIX}block:${block.kind}:${block.name}`;
-    const visible = nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !hasSurfaceBlock);
+    const visible = nextVisOverride?.get(id) ?? (!isVolumeBlock(block) || !enclosed);
     const cells: Cell[] = [];
     for (let i = 0; i < block.count; i++) {
       cells.push({
@@ -12845,6 +13300,7 @@ function captureViewState(): ViewState {
   v.selections = selectionSets;
   if (combineState.combinations.length > 0) v.combinations = combineState.combinations;
   if (combineState.envelopes.length > 0) v.envelopes = combineState.envelopes;
+  if (shapeCut.active) v.shapeCut = { shape: shapeOf(shapeCut.form), hideMesh: shapeCut.hideMesh };
   if (volumeState.mode !== "off") {
     v.volume = {
       scalar: volumeState.scalar || undefined,
@@ -13017,6 +13473,7 @@ function applyPendingView(): void {
       };
       if (combineVisible) renderCombine();
     }
+    if (view.shapeCut) restoreShapeCut(view.shapeCut.shape, view.shapeCut.hideMesh);
     if (view.volume?.mode && view.volume.mode !== "off") {
       if (view.volume.scalar) volumeState.scalar = view.volume.scalar;
       if (view.volume.colormap) volumeState.colormap = view.volume.colormap;
@@ -13283,6 +13740,8 @@ interface PickResolution {
   nodeId?: number;
   /** Set when the pick landed on a mirror copy: the id of the entity/node it reflects. */
   mirrorOf?: { entityId?: number; nodeId?: number };
+  /** The clicked point on the drawn surface. */
+  position: [number, number, number];
 }
 
 /**
@@ -13387,7 +13846,7 @@ function pickAt(displayX: number, displayY: number): PickResolution | undefined 
     const sn = result.nodeId !== undefined ? mi.sourceNodeId(result.nodeId) : undefined;
     if (se !== result.entityId || sn !== result.nodeId) mirrorOf = { entityId: se, nodeId: sn };
   }
-  return { kind: layer.pickKind, layerId: layer.id, entityId: result.entityId, nodeId: result.nodeId, mirrorOf };
+  return { kind: layer.pickKind, layerId: layer.id, entityId: result.entityId, nodeId: result.nodeId, mirrorOf, position: pickPos };
 }
 
 function handleInspectPick(displayX: number, displayY: number): void {
@@ -13398,12 +13857,16 @@ function handleInspectPick(displayX: number, displayY: number): void {
   if (!pick) {
     // A link line over empty space still picks its constraint — but never
     // while a measure/probe/seed click is in flight.
-    if (!measuring && !probing && !streamlineState.picking && tryPickConstraintLink(displayX, displayY)) return;
+    if (!measuring && !probing && !streamlineState.picking && !shapeCut.picking && tryPickConstraintLink(displayX, displayY)) return;
     if (!measuring) clearInspectSelection();
     return;
   }
   const result = { entityId: pick.entityId, nodeId: pick.nodeId };
 
+  if (shapeCut.picking) {
+    pickRoundFace(pick.position);
+    return;
+  }
   if (streamlineState.picking) {
     // Seed picking: the clicked corner node becomes a seed point (its own
     // coordinates, so a seed on the boundary is exactly on it).
@@ -13541,15 +14004,16 @@ renderRoot.addEventListener("pointerup", () => {
   lastFocusedPane = now;
   syncClipUI();
   if (fieldVisible) renderFieldPanelUI();
+  renderShapeCutUI();
   render(); // the readout/plane refresh above can move nothing else
 });
 
 renderRoot.addEventListener("pointerdown", (ev: PointerEvent) => {
-  if (!inspectMode && !streamlineState.picking) return;
+  if (!inspectMode && !streamlineState.picking && !shapeCut.picking) return;
   inspectDownPos = { x: ev.clientX, y: ev.clientY };
 });
 renderRoot.addEventListener("pointerup", (ev: PointerEvent) => {
-  if ((!inspectMode && !streamlineState.picking) || !inspectDownPos || ev.button !== 0) {
+  if ((!inspectMode && !streamlineState.picking && !shapeCut.picking) || !inspectDownPos || ev.button !== 0) {
     inspectDownPos = null;
     return;
   }

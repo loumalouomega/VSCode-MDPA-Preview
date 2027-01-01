@@ -22,6 +22,8 @@ La vista previa no es de solo lectura: las secciones **Edit** y **Mesh Modificat
 
 Las celdas adyacentes que comparten una arista reciben un único nodo medio lateral **soldado**, los campos nodales se interpolan en los nodos nuevos, y los SubModelParts se extienden con los nodos medios de sus aristas completamente encerradas. Las celdas que ya son cuadráticas o no tienen contraparte cuadrática quedan intactas. Los nuevos nodos medios se dibujan como una superposición semitransparente **Quadratic mid-nodes** (una fila alternable del esquema), para que pueda ver exactamente qué se agregó.
 
+Marque antes **curve the edges of round faces** y los nodos nuevos de cilindros, esferas y arcos circulares irán a la superficie redonda en lugar del centro de la arista recta. Ocho elementos alrededor de un círculo cubren entonces el 99,9 % de su área en lugar del 90 %. En un cilindro grueso a presión con 16 elementos alrededor, el error del desplazamiento interior bajó del 2 % al 0,05 %. Una arista que doblaría su celda queda recta, igual que las aristas de las pirámides; el mensaje las cuenta. Si indica muchas, refine primero: una pared con un lado curvo y el otro recto tiene un espesor incorrecto, lo que puede ser peor que dejar ambos rectos.
+
 Para remallado basado en MMG y división por level set, véase [Remallado MMG y división por level set](./mmg-remeshing).
 
 ## Transformar solo una parte de la malla
@@ -61,6 +63,37 @@ Triángulos y tetraedros. Las líneas y triángulos de frontera siguen automáti
 :::
 
 Las celdas que tomaron una división *parcial* son transicionales, y dividir una parcialmente repetidamente es lo que degrada la calidad de elemento. Se marcan, y un refine posterior las divide por completo en su lugar —así que un bucle estimar → refinar → estimar → refinar permanece bien formado sin que usted rastree nada—.
+
+##### Mantener redondas las caras redondas
+
+![El mismo tubo de ocho lados refinado dos veces: a la izquierda sigue siendo un polígono, a la derecha sus caras son redondas](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine-round.png)
+
+Refinar coloca nodos nuevos en el centro de aristas rectas, así que un cilindro dibujado con ocho lados conserva ocho lados, y el 90 % de su volumen, por fina que sea la malla. **New nodes** indica dónde van los nodos nuevos del contorno:
+
+- **stay on straight edges** — el valor predeterminado.
+- **follow round faces** — encuentra todos los cilindros y esferas del contorno y lleva a ellos los nodos nuevos. Dos niveles convierten los ocho lados en 32, el 99,4 % del volumen. En una malla plana encuentra los arcos circulares del borde.
+- **follow a part's round face** — lo mismo para un SubModelPart. Una parte que no es ni cilindro ni esfera se rechaza, con la distancia a la forma más próxima.
+- **follow a surface file** — para cualquier otra forma: una malla más fina de la misma pieza o un archivo CAD. Indique también **round part**, o deje **whole boundary**. Un archivo que no pasa por sus nodos se rechaza con la distancia mayor.
+
+Los nodos originales nunca se mueven. Una cara plana junto a una redonda sigue plana, y una arista compartida por dos superficies queda en ambas. Si una capa de celdas es más delgada que el abombamiento, los nodos nuevos del interior se mueven con él. Un movimiento que aun así doblaría una celda se reduce, y el mensaje cuenta los nodos que se quedaron cortos.
+
+::: tip Cuál usar
+Prefiera **follow round faces** para agujeros, ejes y bolas: usa la forma exacta. Un archivo CAD se sigue como los triángulos con que se lee, unos 60 por círculo, así que sirve para conos, redondeos y caras libres. Refine con redondeo desde la malla gruesa: una malla ya refinada con aristas rectas tiene lados planos y no se puede encontrar ninguna cara redonda.
+:::
+
+#### Insert crack
+
+Pone una grieta plana en una malla terminada, para calcular una pieza con un defecto. Elija una **elipse o círculo**, un **rectángulo** o una **grieta de borde** de frente recto, y colóquela con su centro, normal y dirección. La grieta se dibuja en naranja sobre la pieza en alambre mientras el formulario está abierto.
+
+![Insert crack: el formulario y el contorno de una grieta elíptica dentro de un bloque](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/insert-crack.png)
+
+**a** y **b** son semilongitudes a lo largo de la dirección y en transversal. Una elipse centrada en la superficie da una grieta superficial. En una grieta de borde, la dirección es hacia donde crecería, y todo lo que queda detrás del frente está agrietado. **Element size** es el tamaño en el frente, que se mantiene hasta la distancia **within** y crece a partir de ella.
+
+Los elementos se refinan alrededor del frente y se cortan a lo largo de la grieta, y sus nodos se duplican salvo en el frente. La pieza conserva su volumen, y los SubModelParts, condiciones y campos la siguen. Una parte nueva llamada **Crack** contiene **Upper** y **Lower**, las dos caras con condiciones listas para una presión, y **Front**, sus nodos en orden.
+
+Solo tetraedros lineales: ejecute antes **Simplexify** o **Quadratic → Linear**. Se rechaza una grieta que no toca la pieza, está en su superficie o la corta en dos, y también la que tiene un frente que sale de la pieza en más de dos puntos.
+
+**Precisión.** Con una grieta circular a tracción, la apertura en el centro queda un 7 % por debajo del valor exacto con diez elementos lineales en el radio, un 3 % con veinte y un 1 % con diez cuadráticos. Ejecute **Linear → Quadratic** después de insertar la grieta para el mejor resultado. Una capa de hexaedros alrededor del frente sería aún más precisa, pero necesita una malla hecha para ello. [Intensidad de tensiones](./stress-intensity.md) compara el resultado con la tenacidad del material.
 
 #### Cuadrático → Lineal
 
@@ -488,6 +521,9 @@ La sección **Edit** aloja operaciones interactivas impulsadas por formularios �
 
 - **Remove orphan nodes**: descartar nodos referenciados por ninguna celda y listados en ningún SubModelPart.
 - **Merge coincident nodes**: soldar nodos dentro de una **tolerancia** en uno.
+- **Sew open borders**: unir dos láminas cuyos nodos no coinciden a lo largo de la arista común. **Find borders** enumera las parejas que distan menos que **gap** y las dibuja, los primeros bordes en naranja y los segundos en rosa; desmarque las que no quiera unir. Al aplicar, los nodos de cada borde entran en los elementos del otro lado: cuatro aristas frente a seis pasan a ser ocho compartidas, sin astillas entre ellas. El primer borde conserva su forma, salvo que elija el segundo o **meet halfway** para que ambos se encuentren a medio camino. Los elementos que reciben un nodo se dividen en triángulos, y sus partes, condiciones y campos los siguen. Los bordes más alejados se dejan como están, y una pareja cuyos nodos no se alinean se rechaza con el motivo. En mallas de volumen, una las caras en el caso.
+
+  ![Sew open borders: un tubo, un segundo tramo con malla más gruesa y una brida a poca distancia, con ambas parejas de bordes enumeradas y dibujadas](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/sew-borders.png)
 - **Collapse slivers**: colapsar la arista más corta de cada tetraedro o triángulo cuyo volumen o área está por debajo de una **fracción** (predeterminada 0,05) de la mediana por clase; el id de nodo más bajo sobrevive. Un colapso que invertiría o plegaría un vecino previamente válido, o toca una celda de orden superior, se rechaza y se cuenta en el mensaje de estado. SubModelParts, restricciones y campos siguen a los nodos fusionados exactamente como en **Merge coincident nodes**; las celdas colapsadas se descartan.
 - **Scale**: factores de escala por eje (x, y, z).
 - **Translate**: desplazamiento por (dx, dy, dz).

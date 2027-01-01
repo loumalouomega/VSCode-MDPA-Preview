@@ -40,6 +40,8 @@ export interface ImportOptions {
   missing?: string[];
   numericColumns?: string[];
   units?: Record<string, string>;
+  /** Member results (`beam-results.jsonl`) only: the saved frame to read, from 1, or "last". All frames when absent. */
+  frame?: number | "last";
 }
 /** Pinned existing isolated-run receipt. A free-form runId is only a label. */
 export interface PlotRunBinding {

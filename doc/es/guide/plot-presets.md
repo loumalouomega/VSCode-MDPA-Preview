@@ -36,6 +36,14 @@ El flujo de un vector nodal de flujo de calor suministrado a través de SubModel
 
 Una columna de tabla suministrada contra otra —carga contra desplazamiento, presión contra flujo— con `x`/`y` como los ids de columna del importador (`c0`, `c1`, … en orden de archivo, tal como los muestra `plot_table_read`) y solo las unidades que la tabla suministra. Línea o dispersión.
 
+### Esfuerzos en barras
+
+`memberForces` dibuja el axil, el cortante o el momento a lo largo de las barras. Lee `beam-results.jsonl`, el archivo que un caso de vigas escribe junto a sus resultados. Indique el componente en `component`: `N`, `Vy` o `Mz`, y en el espacio también `Vz`, `T` o `My`. Cada tramo de barras conectadas es una curva a lo largo de su longitud. Se usa el último instante guardado, salvo que indique `frame`.
+
+Kratos guarda estos esfuerzos en secciones interiores de cada elemento, pero el momento máximo suele estar en un apoyo o bajo una carga. Por eso los valores se prolongan hasta los dos extremos de cada elemento con la curva que pasa por sus propias secciones. Esos puntos figuran en la tabla como `end (extended)`. Los diagnósticos indican el valor máximo y dónde está.
+
+Si el cálculo no tiene ese archivo, la herramienta enumera los resultados que hay que pedir. Los esfuerzos nunca se reconstruyen a partir de los desplazamientos.
+
 ## Conversión presión-densidad
 
 Una fuente de región `boundaryMean` o `mean` —y por tanto el preset de comparación de secciones y `plot_preset`— acepta un `pressureDensity` explícito en kg/m³ para un campo que registra presión cinemática SI (m²/s²) y la informa en Pa, para que dos secciones se resten en una caída de presión genuina. La densidad nunca se infiere, y todo lo que no sea un campo de presión cinemática bajo una de esas dos operaciones se rechaza por nombre. Los campos desconocidos, ya físicos y no de presión permanecen exactamente como están.

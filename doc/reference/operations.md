@@ -45,11 +45,12 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `fvmQuality` | FVM face quality | — | `fvmQuality` |
 | `geodesicDistance` | Geodesic distance on a surface | `sourceNodes` (ids), `sourcePart` (part), `timeFactor` (number), `tolerance` (number), `maxIterations` (int), `output` (string) | `geodesicDistance sourceNodes=1` |
 | `geodesicVoronoi` | Geodesic regions | `seeds` (string, required), `createParts` (bool), `output` (string), `prefix` (string) | `geodesicVoronoi seeds="1 4"` |
+| `insertCrack` | Insert crack | `shape` (enum: ellipse/rectangle/straight, required), `center` (vec3, required), `normal` (vec3, required), `direction` (vec3), `a` (number), `b` (number), `size` (number), `radius` (number), `name` (string) | `insertCrack shape=ellipse center=0,0,0 normal=0,0,1 a=0.1 size=0.01` |
 | `keepFields` | Keep only these fields | `variables` (list, required), `kind` (enum: Nodal/Elemental/Conditional) | `keepFields variables=A,B` |
 | `laplacianEigenmodes` | Laplace-Beltrami eigenmodes of a surface | `numModes` (int), `tolerance` (number), `maxIterations` (int), `output` (string) | `laplacianEigenmodes numModes=6` |
 | `levelset` | Level-set split (MMG) | `variable` (field, required), `isovalue` (number), `isosurf` (bool), `rmc` (number), `keepMaterials` (bool), `noSplit` (json), `baseRefs` (json), `hmin` (number), `hmax` (number), `hausd` (number), `hgrad` (number), `module` (enum: mmg3d/mmgs/mmg2d) | `levelset variable=SDF isovalue=0.1` |
 | `limitCheck` | Safety factor / limit check | `variable` (string, required), `layout` (json, required), `measure` (enum: vonMises/principalMax/tresca), `shear` (enum: tensor/engineering), `kind` (enum: Nodal/Elemental/Conditional), `allowables` (json), `propertiesAllowables` (json), `cap` (number), `safetyField` (string), `utilisationField` (string) | `limitCheck variable=CAUCHY_STRESS_TENSOR layout={"xx":0,"yy":1,"zz":2,"xy":3,"yz":4,"xz":5} allowables={"Beam":250e6} cap=15` |
-| `linearToQuadratic` | Linear → Quadratic | — | `linearToQuadratic` |
+| `linearToQuadratic` | Linear → Quadratic | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Quadratic → Linear | — | `linearize` |
 | `markComponents` | Mark connected components | `output` (string), `fragmentFraction` (number) | `markComponents` |
 | `mergeMesh` | Merge mesh | `paths` (list, required), `weld` (bool), `tolerance` (number), `name` (string) | `mergeMesh paths=other.mdpa weld=true` |
@@ -65,7 +66,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `prepareMetric` | Prepare an MMG metric (intersect, clamp, grade) | `arrays` (list, required), `output` (string), `targetVertices` (number), `norm` (number), `hmin` (number), `hmax` (number), `gradation` (number), `maxSweeps` (int) | `prepareMetric arrays=METRIC_H hmin=0.01 hmax=1` |
 | `projectToCad` | Project nodes onto the CAD B-rep | `path` (string, required), `faceField` (string), `edgeField` (string), `maxDistance` (number), `trimSamples` (int), `movePart` (part), `pinPart` (part) | `projectToCad path=part.cad.json` |
 | `reduceField` | Global reduction (min/max/mean/…) | `variable` (field, required), `kind` (enum: Nodal/Elemental/Conditional), `reduction` (enum: min/max/minAbs/maxAbs/mean/std/median/sum/count/q1/q3/iqr, required), `output` (string) | `reduceField variable=T reduction=max` |
-| `refine` | Refine | `levels` (int), `select` (json) | `refine levels=1` |
+| `refine` | Refine | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
 | `refinePatches` | Refine patches | `tolerance` (number), `relative` (bool), `normalWeight` (number), `epsilon` (number), `featureAngle` (number), `maxIterations` (int), `minPatchCells` (int), `ransacSeed` (int), `types` (json), `allowSplit` (bool), `allowMerge` (bool), `createParts` (bool) | `refinePatches tolerance=0.001 maxIterations=10` |
 | `regionAlgebra` | Combine SubModelParts | `operation` (enum: union/intersection/difference, required), `inputs` (list, required), `output` (string, required) | `regionAlgebra operation=union inputs=A,B output=AB` |
 | `registerLandmarks` | Register by landmark pairs | `source` (list, required), `target` (list, required), `weights` (list) | `registerLandmarks source=0,0,0,1,0,0,0,1,0 target=1,0,0,2,0,0,1,1,0` |
@@ -88,6 +89,7 @@ Every mesh operation and its command line. Generated from `OP_LABELS` and `COMMA
 | `selectRegion` | Select a region (box / plane / sphere / grown patch) | `name` (string, required), `kind` (enum: cell/point), `mode` (enum: all/any/centroid), `box` (json), `plane` (json), `sphere` (json), `where` (json), `quality` (json), `component` (int), `seed` (json), `featureAngle` (number), `normalTolerance` (number) | `selectRegion name=Top plane=[0,0,0,0,0,1] mode=centroid` |
 | `setElementRadius` | Set element radius | `value` (number, required), `mode` (enum: absolute/multiply, required), `target` (part) | `setElementRadius value=0.5 mode=absolute` |
 | `setProperty` | Set property value | `propertyId` (int, required), `name` (string, required), `value` (json, required) | `setProperty propertyId=1 name=YOUNG_MODULUS value=2.1e11` |
+| `sewBorders` | Sew open borders | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
 | `shrinkwrap` | Shrinkwrap onto a surface | `path` (string), `part` (part), `skin` (bool), `offset` (number), `blend` (number), `maxDistance` (number), `movePart` (part), `pinPart` (part), `normalWeight` (enum: angle/area), `recordDistance` (bool) | `shrinkwrap part=Wall` |
 | `simplexify` | Simplexify | — | `simplexify` |
 | `smooth` | Smooth | `method` (enum: laplacian/taubin/odt), `iterations` (int), `lambda` (number), `mu` (number), `fixBoundary` (bool), `preserveFeatures` (bool), `featureAngle` (number), `guardInversion` (bool) | `smooth method=taubin iterations=10` |

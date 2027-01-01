@@ -9,7 +9,7 @@ import {
   parseMdpaFileTs,
   parseMdpaTs,
 } from "../parser/mdpaParser";
-import { writeMdpa, writeMdpaTs } from "../parser/writers/mdpaWriter";
+import { writeMdpa, writeMdpaTs, withPartNodes } from "../parser/writers/mdpaWriter";
 import {
   isMdpaWasmAvailable,
   parseMdpaFileWasm,
@@ -111,7 +111,8 @@ test("parseMdpa & writeMdpa parity across every committed .mdpa fixture", () => 
     );
 
     // Round-trip parity (also exercises default parseMdpa / writeMdpa entry points)
-    const tsRound = parseMdpaTs(tsOut);
+    // `writeMdpa` also completes parts that list cells but no nodes.
+    const tsRound = parseMdpaTs(writeMdpaTs(withPartNodes(tsModel)));
     const wasmRound = parseMdpa(writeMdpa(wasmModel));
     assert.deepEqual(
       normalizeModel(wasmRound),
@@ -284,4 +285,11 @@ End ElementalData
   assert.match(ts, /2 \[2\]\(4,5\)/);
   assert.deepEqual(parseMdpaTs(ts).fields.map(f => Array.from(f.values)), [[0, 0, -1], [5], [4, 5]]);
   if (isMdpaWasmAvailable()) assert.equal(writeMdpaWasm(parseMdpaWasm(text)), ts);
+});
+
+test("both parsers read 4-node shells, membranes and surfaces as quadrilaterals", () => {
+  const cell = (name: string): string => `Begin Nodes\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\nEnd Nodes\nBegin Elements ${name}\n1 0 1 2 3 4\nEnd Elements\n`;
+  for (const [name, type] of [["ShellThinElement3D4N", 9], ["MembraneElement3D4N", 9], ["SurfaceElement3D4N", 9], ["SmallDisplacementElement3D4N", 10]] as const) {
+    for (const model of [parseMdpaTs(cell(name)), parseMdpaWasm(cell(name))]) assert.equal(model.blocks[0].vtkCellType, type, name);
+  }
 });

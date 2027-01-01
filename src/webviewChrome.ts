@@ -183,6 +183,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   integrals: "kratos.mdpa.fieldIntegrals",
   streamlines: "kratos.mdpa.streamlines",
   flowBalance: "kratos.mdpa.flowBalance",
+  crackIntensity: "kratos.mdpa.crackIntensity",
   recoverFlux: "kratos.mdpa.recoverFlux",
   sectionResultant: "kratos.mdpa.sectionResultant",
   loadCombine: "kratos.mdpa.loadCombine",
@@ -207,6 +208,7 @@ export const MENU_ACTION_COMMANDS: Readonly<Record<string, string>> = {
   shells: "kratos.mdpa.shellSections",
   axes: "kratos.mdpa.localAxes",
   volume: "kratos.mdpa.volume",
+  shapeCut: "kratos.mdpa.shapeCut",
   exportSkin: "kratos.mesh.exportSkin",
   exportPartitions: "kratos.mesh.exportPartitions",
   splitMesh: "kratos.mesh.splitMesh",
@@ -236,10 +238,12 @@ export const ADVANCED_MENU_HTML = `<div id="advanced-popup" class="hidden" role=
         </details>
         <details class="tb-fold" data-fold="analysis">
           <summary>Analysis</summary>
-          <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace steady streamlines of a nodal vector field from seed points, a line, a plane or a SubModelPart, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
+          <button type="button" class="file-menu-item" data-action="streamlines" role="menuitem" title="Trace streamlines of a vector field, or lines along the principal stress, and export them as line cells">${ic("fieldQuiver")}<span>Streamlines…</span></button>
+          <button type="button" class="file-menu-item" data-action="shapeCut" role="menuitem" title="Cut the results with a cylinder, sphere or box, and lay a cylinder out flat">${ic("cut")}<span>Round or box cut…</span></button>
           <button type="button" class="file-menu-item" data-action="integrals" role="menuitem" title="Cell-measure-weighted total and mean of every cell field, per mesh and per region">${ic("average")}<span>Field integrals…</span></button>
           <button type="button" class="file-menu-item" data-action="flowBalance" role="menuitem" title="Signed flux and area-weighted pressure through named SubModelPart boundaries: net flux, imbalance and pressure drop">${ic("average")}<span>Flow balance…</span></button>
           <button type="button" class="file-menu-item" data-action="sectionResultant" role="menuitem" title="Integrate traction on a cut plane (force and moment per SubModelPart) or linearise stress along a two-point path">${ic("average")}<span>Section resultant &amp; linearisation…</span></button>
+          <button type="button" class="file-menu-item" data-action="crackIntensity" role="menuitem" title="Read the stress intensity along the front of a crack made with Insert crack">${ic("fieldContour")}<span>Stress intensity…</span></button>
           <button type="button" class="file-menu-item" data-action="recoverFlux" role="menuitem" title="Recover a per-area traction from nodal reactions on a SubModelPart's faces and show it in the Field panel as a derived field (never saved)">${ic("average")}<span>Recovered flux…</span></button>
           <button type="button" class="file-menu-item" data-action="loadCombine" role="menuitem" title="Combine linear load cases with scale factors or compute min/max envelopes across results (display only)">${ic("merge")}<span>Load combinations &amp; envelopes…</span></button>
           <button type="button" class="file-menu-item" data-action="modeAnimation" role="menuitem" title="Sweep a vector result as a mode shape over one period, and view real/imaginary pairs as amplitude, phase, real, imaginary or the value at a phase (display only, never saved)">${ic("fieldQuiver")}<span>Mode animation…</span></button>
@@ -478,6 +482,19 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
               <button type="button" class="edit-apply" data-op="mergeNodes" title="Apply merge">${ic("check")}</button>
             </div>
           </div>
+          <div class="edit-form collapsed" id="sew-form">
+            <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Sew open borders</span></button>
+            <div class="edit-form-row">
+              <label class="edit-field" title="The largest gap to close. Empty: a tenth of the mean border edge."><span>gap</span><input type="text" id="sew-tol" class="edit-num edit-num-wide" placeholder="auto"></label>
+              <label class="edit-field edit-field-grow" title="Which border of each pair keeps its shape"><span>keep</span><select id="sew-fixed" class="edit-sel edit-sel-grow"><option value="first">first border</option><option value="second">second border</option><option value="middle">meet halfway</option></select></label>
+            </div>
+            <div class="edit-form-row edit-form-column" id="sew-pairs"></div>
+            <div class="edit-form-row"><span id="sew-note" class="edit-hint"></span></div>
+            <div class="edit-form-row">
+              <button type="button" id="sew-find" class="sb-action" title="List the borders that would be joined and draw them">${ic("find")}<span>Find borders</span></button>
+              <button type="button" class="edit-apply" data-op="sewBorders" title="Join the borders, putting the nodes of each into the elements across it">${ic("check")}</button>
+            </div>
+          </div>
           <div class="edit-form collapsed">
             <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("merge")}<span>Collapse slivers</span></button>
             <div class="edit-form-row">
@@ -579,6 +596,7 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
             <button type="button" class="sb-subsection-header" aria-expanded="false"><span class="sb-chevron"></span>${ic("catTopology")}<span>Element order &amp; topology</span></button>
             <div class="sb-subsection-body">
               <button type="button" id="mesh-mod-quadratic" class="sb-action" title="Insert mid-edge nodes to make the mesh quadratic">${ic("quadratic")}<span>Convert Linear → Quadratic</span></button>
+              <label class="edit-check" title="Put the new nodes of cylinders, spheres and arcs on the round surface, so the elements bend with it"><input type="checkbox" id="mesh-mod-quadratic-round"><span>curve the edges of round faces</span></label>
               <button type="button" id="mesh-mod-linearize" class="sb-action" title="Drop mid-side nodes back to a linear mesh (the inverse of Linear → Quadratic)">${ic("quadratic")}<span>Quadratic → Linear</span></button>
               <div class="edit-form collapsed">
                 <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("refine")}<span>Refine</span></button>
@@ -601,8 +619,46 @@ export const SIDEBAR_HTML = `<aside id="sidebar">
                   <label class="edit-field"><span>part</span><select id="refine-part" class="edit-num"></select></label>
                 </div>
                 <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow" title="Refining splits straight edges, so a coarse cylinder stays a polygon unless its new nodes move onto the round surface"><span>new nodes</span><select id="refine-round" class="edit-sel edit-sel-grow"><option value="">stay on straight edges</option><option value="all">follow round faces</option><option value="part">follow a part's round face</option><option value="file">follow a surface file</option></select></label>
+                </div>
+                <div class="edit-form-row hidden" id="refine-round-part-row">
+                  <label class="edit-field edit-field-grow"><span>round part</span><select id="refine-round-part" class="edit-sel edit-sel-grow"></select></label>
+                </div>
+                <div class="edit-form-row hidden" id="refine-round-file-row">
+                  <label class="edit-field edit-field-grow"><span>surface file</span><input type="text" id="refine-round-path" class="edit-text" placeholder="Choose a finer mesh or CAD file…" readonly></label>
+                  <button type="button" id="refine-round-browse" class="panel-icon-btn" title="Choose the surface the new nodes follow">${ic("open")}</button>
+                </div>
+                <div class="edit-form-row">
                   <button type="button" class="edit-apply" data-op="refine" title="Split cells into same-type children; a selection is closed so no hanging node is left">${ic("check")}</button>
                 </div>
+              </div>
+              <div class="edit-form collapsed" id="crack-form">
+                <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("cut")}<span>Insert crack</span></button>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow"><span>shape</span><select id="crack-shape" class="edit-sel edit-sel-grow"><option value="ellipse">ellipse or circle</option><option value="rectangle">rectangle</option><option value="straight">edge crack, straight front</option></select></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="Middle of the crack, or a point on a straight front. An ellipse centred on the surface makes a surface crack."><span>centre</span><input type="text" inputmode="decimal" id="crack-c-x" class="edit-num"><input type="text" inputmode="decimal" id="crack-c-y" class="edit-num"><input type="text" inputmode="decimal" id="crack-c-z" class="edit-num"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="Perpendicular to the crack"><span>normal</span><input type="text" inputmode="decimal" id="crack-n-x" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-n-y" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-n-z" class="edit-num" value="1"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-vector" title="The axis half length a is measured along. For a straight front, the way it would grow: everything behind it is cracked."><span>direction</span><input type="text" inputmode="decimal" id="crack-d-x" class="edit-num" value="1"><input type="text" inputmode="decimal" id="crack-d-y" class="edit-num" value="0"><input type="text" inputmode="decimal" id="crack-d-z" class="edit-num" value="0"></label>
+                </div>
+                <div class="edit-form-row" id="crack-lengths">
+                  <label class="edit-field edit-field-grow crack-length" title="Half length along the direction"><span>a</span><input type="text" inputmode="decimal" id="crack-a" class="edit-num"></label>
+                  <label class="edit-field edit-field-grow crack-length" title="Half length across the direction. Empty: the same as a."><span>b</span><input type="text" inputmode="decimal" id="crack-b" class="edit-num" placeholder="= a"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow crack-length" title="Element size at the front. Empty: a tenth of the smaller half length."><span>element size</span><input type="text" inputmode="decimal" id="crack-size" class="edit-num" placeholder="auto"></label>
+                  <label class="edit-field edit-field-grow crack-length" title="Distance from the front kept at that size. Empty: three elements."><span>within</span><input type="text" inputmode="decimal" id="crack-radius" class="edit-num" placeholder="auto"></label>
+                </div>
+                <div class="edit-form-row">
+                  <label class="edit-field edit-field-grow"><span>part name</span><input type="text" id="crack-name" class="edit-text" placeholder="Crack"></label>
+                  <button type="button" class="edit-apply" data-op="insertCrack" title="Refine around the front, cut the elements along the crack and double its nodes. Linear tetrahedra only.">${ic("check")}</button>
+                </div>
+                <div class="edit-form-row"><span id="crack-note" class="edit-hint"></span></div>
               </div>
               <div class="edit-form collapsed" id="repair-form">
                 <button type="button" class="edit-form-title"><span class="sb-chevron"></span>${ic("normals")}<span>Repair surface</span></button>

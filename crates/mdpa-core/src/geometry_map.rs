@@ -193,6 +193,12 @@ pub fn decode_type_name(raw_name: &str, kind: Option<EntityKind>) -> Option<u32>
         }
     }
 
+    // Three nodes in a row, not a triangle. See geometryMap.ts.
+    let named_line = name.match_indices("Line").any(|(i, _)| !name[i + 4..].starts_with("ar"));
+    if node_count == Some(3) && (named_line || name.contains("Beam") || name.contains("Truss")) {
+        return Some(vtk::QUADRATIC_EDGE);
+    }
+
     let mut vtk_cell_type = None;
     if let (Some(d), Some(n)) = (dimension, node_count) {
         if let Some(hit) = by_dim_nodes(d, n) {
@@ -205,7 +211,9 @@ pub fn decode_type_name(raw_name: &str, kind: Option<EntityKind>) -> Option<u32>
         }
     }
 
-    if kind == Some(EntityKind::Conditions) && dimension == Some(3) {
+    // Shells, membranes and surface elements are faces, except the solid shells.
+    let surface_element = kind == Some(EntityKind::Elements) && ["shell", "membrane", "surface"].iter().any(|w| lower.contains(w)) && !lower.contains("solidshell");
+    if (kind == Some(EntityKind::Conditions) || surface_element) && dimension == Some(3) {
         if let Some(ct) = vtk_cell_type {
             vtk_cell_type = Some(match ct {
                 vtk::TETRA => vtk::QUAD,
@@ -229,8 +237,22 @@ mod tests {
     fn test_decode() {
         assert_eq!(decode_type_name("Element2D3N", Some(EntityKind::Elements)), Some(vtk::TRIANGLE));
         assert_eq!(decode_type_name("LineCondition2D2N", Some(EntityKind::Conditions)), Some(vtk::LINE));
+        for name in ["LineCondition2D3N", "LineCondition3D3N", "SmallDisplacementLineLoadCondition2D3N"] {
+            assert_eq!(decode_type_name(name, Some(EntityKind::Conditions)), Some(vtk::QUADRATIC_EDGE));
+        }
+        for name in ["LinearTimoshenkoBeamElement2D3N", "LinearTrussElement3D3N"] {
+            assert_eq!(decode_type_name(name, Some(EntityKind::Elements)), Some(vtk::QUADRATIC_EDGE));
+        }
+        assert_eq!(decode_type_name("Line3D3", Some(EntityKind::Geometries)), Some(vtk::QUADRATIC_EDGE));
+        assert_eq!(decode_type_name("NavierStokesLinearLogWallCondition3D3N", Some(EntityKind::Conditions)), Some(vtk::TRIANGLE));
         assert_eq!(decode_type_name("SurfaceCondition3D4N", Some(EntityKind::Conditions)), Some(vtk::QUAD));
         assert_eq!(decode_type_name("SurfaceCondition3D9N", Some(EntityKind::Conditions)), Some(vtk::BIQUADRATIC_QUAD));
+        for name in ["ShellThinElement3D4N", "MITCThickShellCorotationalElement3D4N", "MembraneElement3D4N", "SurfaceElement3D4N"] {
+            assert_eq!(decode_type_name(name, Some(EntityKind::Elements)), Some(vtk::QUAD));
+        }
+        assert_eq!(decode_type_name("SurfaceElement3D9N", Some(EntityKind::Elements)), Some(vtk::BIQUADRATIC_QUAD));
+        assert_eq!(decode_type_name("ShellThinElement3D3N", Some(EntityKind::Elements)), Some(vtk::TRIANGLE));
+        assert_eq!(decode_type_name("SolidShellElementSprism3D6N", Some(EntityKind::Elements)), Some(vtk::WEDGE));
         assert_eq!(decode_type_name("Triangle2D3", Some(EntityKind::Geometries)), Some(vtk::TRIANGLE));
         assert_eq!(decode_type_name("Line2D2", Some(EntityKind::Geometries)), Some(vtk::LINE));
         assert_eq!(decode_type_name("TotalLagrangianElement3D10N", Some(EntityKind::Elements)), Some(vtk::QUADRATIC_TETRA));

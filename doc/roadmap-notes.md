@@ -212,7 +212,7 @@ Read [FreeCAD](https://github.com/FreeCAD/FreeCAD) at `85822bc` for analysis set
 | Evidence | Opportunity and owner |
 | --- | --- |
 | `femobjects/element_geometry1D.py`: sections entered as shapes; here `structural.ts` defaults area and inertias to `1.0` | Mesh: item 129. |
-| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: item 130. KKSS: the stepped-shaft check. |
+| `PartDesign/WizardShaft/ShaftDiagram.py`: shear, moment and torque diagrams | Mesh: shipped as Section Designer and the `memberForces` plot preset. KKSS: the stepped-shaft check. |
 | `CONDENSED_DOF_LIST` in the Kratos wheel; no FreeCAD equivalent found | Mesh: item 131. KKSS: building frames from IFC. |
 | `App/FemConstraintRigidBody.cpp`; example `ccx_rigid_body.py` | Mesh: item 132. |
 | `App/FemConstraintPlaneRotation.cpp` | Mesh: item 133. |
@@ -231,7 +231,7 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 | Evidence | Opportunity and owner |
 | --- | --- |
-| SMESH `src/Tools/blocFissure` (limits in `doc/principles.rst`) and `src/Tools/ZCracksPlug` | Mesh: items 136 and 137. KKSS: a cracked-component study. |
+| SMESH `src/Tools/blocFissure` (limits in `doc/principles.rst`) and `src/Tools/ZCracksPlug` | Mesh: Insert crack (former item 136) and stress intensity along its front (former item 137). KKSS: a cracked-component study. |
 | SMESH `double_nodes_page.rst`: joint elements, "On all boundaries" | Mesh: item 138. |
 | MEDCoupling `NatureOfField.dox`: intensive and extensive fields, conservation or maximum principle | Mesh: item 139. |
 | HOMARD `gui_create_hypothese.rst`: percentage, relative, mean + n·σ and jump criteria | Mesh: item 140. |
@@ -254,16 +254,16 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 
 | Evidence | Opportunity and owner |
 | --- | --- |
-| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: item 146. |
-| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: item 147. |
+| HOMARD `gui_create_boundary.rst`: following a CAD, discrete or analytical boundary | Mesh: done (former item 146), `round` on `refine`. Cones and tori are followed from a file, not fitted. |
+| SMESH `convert_to_from_quadratic_mesh.rst`: medium nodes on the geometry | Mesh: done (former item 147), `round` on `linearToQuadratic`. |
 | PARAVIS add-ons `DepthVsTime` and `SpatialPfl` | Mesh: item 148, reduced to the map, because `mesh_probe` with `allSteps` already samples the line. |
-| SMESH `sewing_meshes.rst` | Mesh: item 149. |
+| SMESH `sewing_meshes.rst` | Built: Edit ▸ Sew open borders (former Mesh item 149). |
 
 **Also already covered:** vector and tensor components in cylindrical axes (`transformField`), strain-gauge values, recognising planes, cylinders and other primitives in a mesh, face groups split at sharp edges, repair of edges shared by more than two faces, and envelopes over load cases.
 
 **Also set aside:** all-quadrilateral meshing along a channel's centre line, magnetic flux and rotating-machine filters, and sediment filters tied to hydraulic studies.
 
-The percentages in items 146 and 147 are hand calculations for regular polygons and parabolic arcs, not measurements.
+The percentages in former items 146 and 147 were hand calculations; `curvedBoundary.test.ts` now measures them (99.36% of the volume after two refinements, 99.92% of the area with curved edges). In a pressurised thick cylinder (radii 1 and 2, plane strain, six-node triangles, 16 around and 4 through the wall), Kratos 10.4.4 gives the inner displacement 1.96% low with straight edges and 0.05% high with curved ones. With 8 around and 2 through, the inner edges had to stay straight while the outer ones curved, and the error grew from 7% to 11%.
 
 ## Own ideas — 2026-12-23
 

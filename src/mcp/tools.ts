@@ -1,3 +1,5 @@
+import type { CutMode, CutShape } from "../parser/shapeCut";
+import { roundFaceOfPart } from "../parser/roundFace";
 import { fieldExtremes } from "../parser/fieldScalars";
 import { topologyChecks } from "../parser/topologyChecks";
 import { fieldCalcModel } from "../parser/fieldCalcHost";
@@ -65,6 +67,7 @@ import { collectModalMass } from "../parser/modalMass";
 import { frequencyResponseRecipe } from "../parser/frequencyResponse";
 import { frequencyResponseTable } from "../parser/frequencyResponseHost";
 import { recoverBoundaryFlux } from "../parser/boundaryFluxHost";
+import { crackIntensity, describeIntensity, intensityCsv, withResults, type IntensityParams } from "../parser/crackIntensity";
 import { segmentModel, SEGMENT_VARIABLE } from "../parser/segmentMesh";
 import { compareMeshes } from "../parser/meshCompareHost";
 import { compareFieldModel } from "../parser/meshCompareHost";
@@ -72,7 +75,7 @@ import { fieldUnitLabel } from "../parser/fieldDimensions";
 import { DeriveSpec, DERIVE_KINDS, DERIVE_STANDALONE_KINDS, recordedDeriveParameters } from "../parser/deriveMesh";
 import { GENERATOR_SHAPES, GeneratorShape, cadSurfaceOptionsFrom, CadSurfaceOptionsInput } from "../parser/kernelMeshes";
 import { KERNEL_OP_KINDS, KernelOpKind } from "../parser/kernelOps";
-import type { StreamSeeds } from "../parser/streamlines";
+import type { StreamSeeds, StressLineFamily } from "../parser/streamlines";
 import { pathlinesToModel } from "../parser/particleTrace";
 import { traceParticlesFromPath } from "../parser/particleSeries";
 import { writeRawMeshioBytes, type MeshioCadReadOptions } from "../parser/meshio";
@@ -1177,6 +1180,30 @@ export async function meshFlowBalance(args: {
  * faces of a SubModelPart recovered from nodal reactions by a consistent
  * boundary-mass projection, with its integral and the reaction sum.
  */
+export async function meshCrackIntensity(args: IntensityParams & {
+  path: string;
+  meshPath?: string;
+  timeStep?: number;
+  outputPath?: string;
+}, execution: PlotExecution = {}): Promise<object> {
+  const { path: file, meshPath, timeStep, outputPath, ...params } = args;
+  const results = (await loadMesh(file, undefined, timeStep, undefined, undefined, undefined, execution.signal)).model;
+  const mesh = meshPath ? (await loadMesh(meshPath, undefined, undefined, undefined, undefined, undefined, execution.signal)).model : results;
+  const r = crackIntensity(withResults(mesh, results), params);
+  const rows = r.points.map((p) => ({ node: p.node, s: p.s, x: p.at[0], y: p.at[1], z: p.at[2], kEnergy: p.kEnergy, g: p.g, kOpening: p.kOpening, k1: p.k1, k2: p.k2, k3: p.k3, nearSurface: p.nearSurface }));
+  if (outputPath) {
+    if (!/\.csv$/i.test(outputPath)) throw new Error("outputPath must end in .csv");
+    fs.writeFileSync(outputPath, intensityCsv(r));
+  }
+  // The table is thinned for a long front; the .csv holds every node.
+  const step = Math.ceil(rows.length / 60);
+  return {
+    path: file, message: describeIntensity(r), closed: r.closed, frontLength: r.frontLength, elementSize: r.elementSize, radii: r.radii,
+    highest: rows[r.points.indexOf(r.highest)], radiusSpread: r.radiusSpread, estimatesGap: r.gap, verdict: r.verdict, warnings: r.warnings,
+    frontNodes: rows.length, front: rows.filter((_, i) => i % step === 0), ...(outputPath ? { outputPath } : {}),
+  };
+}
+
 export async function meshRecoverFlux(args: {
   path: string;
   part: string;
@@ -2734,6 +2761,10 @@ export async function meshDerive(args: {
   seedPlane?: { origin: number[]; u: number[]; v: number[]; nu: number; nv: number };
   seedPart?: string;
   seedPartFaces?: { path: string; count: number; seed?: number };
+  /** streamlines: about this many seeds spread over the whole mesh. */
+  seedMesh?: number;
+  /** streamlines: follow the principal stress of the tensor `variable`. */
+  stress?: StressLineFamily;
   part?: string;
   count?: number;
   radius?: number;
@@ -2750,6 +2781,9 @@ export async function meshDerive(args: {
   maxSeeds?: number;
   origin?: number[];
   normal?: number[];
+  /** slice: a cylinder, sphere or box instead of a plane; `part` takes a round SubModelPart's own shape. */
+  cutShape?: { kind?: "cylinder" | "sphere" | "box"; origin?: number[]; axis?: number[]; center?: number[]; radius?: number; halfExtents?: number[]; part?: string; offset?: number };
+  cutSide?: CutMode;
   /** slice: cut only these SubModelParts (paths, subtree included) instead of the whole mesh. */
   parts?: string[];
   variable?: string;
@@ -2843,7 +2877,22 @@ export async function meshDerive(args: {
     return [v[0], v[1], v[2]];
   };
   let spec: DeriveSpec;
-  if (args.kind === "slice") {
+  if (args.kind !== "slice" && (args.cutShape || args.cutSide)) throw new Error("`cutShape` and `cutSide` belong to kind \"slice\".");
+  if (args.kind === "slice" && args.cutShape) {
+    if (args.origin || args.normal || args.chain) throw new Error("Give a `cutShape` or a plane (`origin` and `normal`), not both.");
+    const c = args.cutShape;
+    let shape: CutShape;
+    if (c.part) {
+      const round = roundFaceOfPart(src.model, c.part);
+      const offset = c.offset ?? round.edge / 2;
+      shape = { ...round.shape, radius: round.shape.radius + (round.hole ? offset : -offset) };
+    } else if (c.kind === "cylinder") shape = { kind: "cylinder", origin: triple(c.origin, "cutShape.origin"), axis: triple(c.axis, "cutShape.axis"), radius: c.radius ?? 0 };
+    else if (c.kind === "sphere") shape = { kind: "sphere", center: triple(c.center, "cutShape.center"), radius: c.radius ?? 0 };
+    else if (c.kind === "box") shape = { kind: "box", center: triple(c.center, "cutShape.center"), halfExtents: triple(c.halfExtents, "cutShape.halfExtents") };
+    else throw new Error("`cutShape` needs a `kind` (cylinder, sphere or box) or a round `part`.");
+    spec = { kind: "slice", shape, mode: args.cutSide, ...(args.parts && args.parts.length > 0 ? { parts: args.parts } : {}) };
+  } else if (args.kind === "slice") {
+    if (args.cutSide) throw new Error("`cutSide` needs a `cutShape`.");
     spec = { kind: "slice", origin: triple(args.origin, "origin"), normal: triple(args.normal, "normal"), ...(args.chain ? { chain: true, minLength: args.minLength } : {}), ...(args.parts && args.parts.length > 0 ? { parts: args.parts } : {}) };
   } else if (args.kind === "isosurface") {
     if (!args.variable) throw new Error("An isosurface needs a `variable`.");
@@ -2915,9 +2964,9 @@ export async function meshDerive(args: {
         ? { kind: "voxelize", ...lattice, fill: args.fill, attachOccupancy: args.attachOccupancy, plane: args.plane }
         : { kind: "sdfVolume", ...lattice, structure: args.structure, location: args.location, band: args.band, rootResolution: args.rootResolution, maxDepth: args.maxDepth };
   } else if (args.kind === "streamlines" || args.kind === "pathlines") {
-    if (!args.variable) throw new Error(`${args.kind === "pathlines" ? "Pathlines" : "Streamlines"} need a \`variable\` (a Nodal vector field).`);
-    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart, args.seedPartFaces].filter((x) => x !== undefined).length;
-    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane, seedPart and seedPartFaces.");
+    if (!args.variable) throw new Error(`${args.kind === "pathlines" ? "Pathlines" : "Streamlines"} need a \`variable\` (${args.stress ? "a stress tensor field" : "a Nodal vector field"}).`);
+    const given = [args.seedPoints, args.seedLine, args.seedPlane, args.seedPart, args.seedPartFaces, args.seedMesh].filter((x) => x !== undefined).length;
+    if (given !== 1) throw new Error("Give exactly one of seedPoints, seedLine, seedPlane, seedPart, seedPartFaces and seedMesh.");
     const seeds: StreamSeeds = args.seedPoints
       ? { kind: "points", points: args.seedPoints.map((p) => triple(p, "every seed point")) }
       : args.seedLine
@@ -2926,8 +2975,11 @@ export async function meshDerive(args: {
           ? { kind: "plane", origin: triple(args.seedPlane.origin, "seedPlane.origin"), u: triple(args.seedPlane.u, "seedPlane.u"), v: triple(args.seedPlane.v, "seedPlane.v"), nu: args.seedPlane.nu, nv: args.seedPlane.nv }
           : args.seedPartFaces
             ? { kind: "partFaces", path: args.seedPartFaces.path, count: args.seedPartFaces.count, seed: args.seedPartFaces.seed }
-            : { kind: "part", path: args.seedPart! };
+            : args.seedMesh !== undefined
+              ? { kind: "mesh", count: args.seedMesh }
+              : { kind: "part", path: args.seedPart! };
     if (args.kind === "pathlines") {
+      if (args.stress) throw new Error('`stress` needs kind "streamlines": stress lines are drawn in one frame.');
       if (!args.path) throw new Error('kind "pathlines" needs a `path`.');
       let lastPct = -1;
       const result = await traceParticlesFromPath(
@@ -2973,6 +3025,7 @@ export async function meshDerive(args: {
     spec = {
       kind: "streamlines",
       variable: args.variable,
+      stress: args.stress,
       seeds,
       direction: args.direction,
       maxSteps: args.maxSteps,
