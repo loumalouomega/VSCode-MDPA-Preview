@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMdpa } from "../parser/mdpaParser";
-import { withPartNodes, writeMdpa, writeMdpaTs } from "../parser/writers/mdpaWriter";
+import { withPartNodes, withReadableNames, writeMdpa, writeMdpaTs } from "../parser/writers/mdpaWriter";
 
 const SOURCE = `Begin Properties 0
 End Properties
@@ -53,4 +53,13 @@ test("an .mdpa source keeps its parts as written, and a complete model is not co
   assert.equal(parseMdpa(writeMdpa(model, { sourceText: SOURCE })).subModelParts[0].nodeIds.length, 0);
   const complete = withPartNodes(model);
   assert.equal(withPartNodes(complete), complete);
+});
+
+test("part names with spaces are written the way Kratos can read them", () => {
+  const model = parseMdpa(SOURCE);
+  model.subModelParts[0].name = "Outer part";
+  model.subModelParts[1].name = "Outer_part";
+  const named = withReadableNames(model);
+  assert.deepEqual(named.subModelParts.map((p) => [p.name, p.children[0]?.path]), [["Outer_part_2", "Outer_part_2/Fixed"], ["Outer_part", undefined]]);
+  assert.match(writeMdpa(model), /Begin SubModelPart Outer_part_2\n/);
 });

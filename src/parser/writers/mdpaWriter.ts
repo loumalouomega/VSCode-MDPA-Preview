@@ -274,6 +274,30 @@ export function withPartNodes(model: MdpaModel): MdpaModel {
   return { ...model, subModelParts: model.subModelParts.map(close) };
 }
 
+/**
+ * Spaces in part names as underscores: Kratos ends a name at the first space
+ * and then refuses the file. Two siblings that would share a name stay apart.
+ */
+export function withReadableNames(model: MdpaModel): MdpaModel {
+  const spaced = (parts: readonly SubModelPart[]): boolean => parts.some((p) => /\s/.test(p.name) || spaced(p.children));
+  if (!spaced(model.subModelParts)) return model;
+  const walk = (parts: readonly SubModelPart[], above: string): SubModelPart[] => {
+    const taken = new Set(parts.map((p) => p.name).filter((n) => !/\s/.test(n)));
+    return parts.map((p) => {
+      let name = p.name;
+      if (/\s/.test(name)) {
+        const base = name.trim().replace(/\s+/g, "_");
+        name = base;
+        for (let n = 2; taken.has(name); n++) name = `${base}_${n}`;
+        taken.add(name);
+      }
+      const path = above ? `${above}/${name}` : name;
+      return { ...p, name, path, children: walk(p.children, path) };
+    });
+  };
+  return { ...model, subModelParts: walk(model.subModelParts, "") };
+}
+
 /** Pure TypeScript serializer kept as the test oracle and fallback (roadmap item 87). */
 export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
   const lines: string[] = [];
@@ -315,6 +339,7 @@ export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): stri
 export function writeMdpa(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
   // A model read from `.mdpa` keeps its parts as their author listed them.
   if (opts.sourceText === undefined) model = withPartNodes(model);
+  model = withReadableNames(model);
   if (isMdpaWasmAvailable()) {
     let text: string | undefined;
     try {
