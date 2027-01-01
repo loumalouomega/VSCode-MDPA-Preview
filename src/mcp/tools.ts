@@ -265,12 +265,12 @@ interface CachedMesh {
 const CACHE_MAX = 4;
 const meshCache = new Map<string, CachedMesh>();
 
-function invalidateCache(fsPath: string): void {
+export function invalidateCache(fsPath: string): void {
   meshCache.delete(path.resolve(fsPath));
 }
 
 /** Throws the error every cancelled MCP request surfaces (matched by /cancelled/ in tests). */
-function throwIfCancelled(signal: AbortSignal | undefined): void {
+export function throwIfCancelled(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new Error("cancelled");
 }
 
@@ -552,7 +552,7 @@ export async function meshHeaderInfo(fsPath: string, inputFormat?: string): Prom
  * sidecar rules beside `meshPath`, evaluated against `model`. The quality
  * pass runs only when a quality rule needs it.
  */
-function evaluatedRules(
+export function evaluatedRules(
   model: MdpaModel,
   meshPath: string
 ): {

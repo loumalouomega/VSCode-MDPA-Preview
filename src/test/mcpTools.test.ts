@@ -57,6 +57,7 @@ import { parseMeshFile, readMeshTimeSteps } from "../parser/meshFileParser";
 import { writeMeshFileAsync } from "../parser/writers/meshWriter";
 import { serializeOps } from "../parser/operations";
 import { parseBatchManifest } from "../parser/batchPlan";
+import { MDPA_3D, tmpDir, writeFixture } from "./mcpFixtures";
 
 // volume part and two boundary parts.
 /** A unit cube's closed, consistently wound triangle skin (SurfaceCondition3D3N) — the fitCad showcase. */
@@ -85,56 +86,6 @@ Begin Conditions SurfaceCondition3D3N
 11 0 4 1 5
 12 0 4 5 8
 End Conditions
-`;
-
-const MDPA_3D = `Begin Properties 0
-End Properties
-
-Begin Nodes
-1 0.0 0.0 0.0
-2 1.0 0.0 0.0
-3 0.0 1.0 0.0
-4 0.0 0.0 1.0
-End Nodes
-
-Begin Elements Element3D4N
-1 0 1 2 3 4
-End Elements
-
-Begin Conditions SurfaceCondition3D3N
-1 0 1 2 3
-End Conditions
-
-Begin SubModelPart Parts
-  Begin SubModelPart Solid
-    Begin SubModelPartNodes
-    1
-    2
-    3
-    4
-    End SubModelPartNodes
-    Begin SubModelPartElements
-    1
-    End SubModelPartElements
-  End SubModelPart
-End SubModelPart
-
-Begin SubModelPart Support
-  Begin SubModelPartNodes
-  1
-  2
-  3
-  End SubModelPartNodes
-  Begin SubModelPartConditions
-  1
-  End SubModelPartConditions
-End SubModelPart
-
-Begin SubModelPart Loaded
-  Begin SubModelPartNodes
-  4
-  End SubModelPartNodes
-End SubModelPart
 `;
 
 // A unit cube as 6 tetrahedra about the 1-7 diagonal, with one SubModelPart.
@@ -173,16 +124,6 @@ Begin SubModelPart Lower
   End SubModelPartElements
 End SubModelPart
 `;
-
-function tmpDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "mcp-tools-"));
-}
-
-function writeFixture(dir: string, name = "beam.mdpa"): string {
-  const p = path.join(dir, name);
-  fs.writeFileSync(p, MDPA_3D);
-  return p;
-}
 
 test("mesh_info reports each field's true extremes and the entity ids holding them", async () => {
   const dir = tmpDir();
