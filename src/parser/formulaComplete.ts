@@ -15,7 +15,7 @@ import {
   REMESH_DISTANCE_VAR,
   SIZE_EXPR_VARIABLES,
   remeshSizeExprVars,
-} from "./sizeExpr";
+} from "kkss-common/sizeExpr";
 
 export type FormulaCompletionKind =
   | "nodal"

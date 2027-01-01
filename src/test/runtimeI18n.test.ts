@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { setRuntimeLocale, t } from "../parser/i18n/runtime";
 import { catalogueFor, shippedLocales } from "../parser/i18n/messages";
 import { buildPreviewHtml } from "../webviewChrome";
+import { sharedWebviewSource } from "./sharedWebviewSource";
 import { ribbonText } from "../parser/ribbonSpec";
 
 test("English and unknown locales are the identity, placeholders still fill", () => {
@@ -42,7 +43,7 @@ test("every catalogue key is used by the chrome or a t() literal, with matching 
   const dir = path.join(__dirname, "..", "..", "webview");
   const hostDir = path.join(__dirname, "..", "..", "src");
   const hostFiles = ["opHistory.ts", "opApply.ts", "meshExport.ts", "problemArchive.ts", "batchCommand.ts", "extension.ts", "sequenceExport.ts", "previewSession.ts", "whatsNew.ts", "meshDocument.ts", "mediaExport.ts", "vtkEditorProvider.ts", "mdpaEditorProvider.ts", "emptyPreview.ts", "viewSidecarHost.ts", "parser/kernelMeshes.ts"].map((f) => fs.readFileSync(path.join(hostDir, f), "utf8"));
-  const src = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(hostFiles).join("\n");
+  const src = [dir, path.join(dir, "plots")].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(d, f), "utf8"))).concat(hostFiles, sharedWebviewSource).join("\n");
   const literals = new Set([...src.matchAll(/\btr?\("((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).concat(ribbonText()));
   const chrome = buildPreviewHtml({ scriptUri: "s", designSystemUri: "d", styleUri: "c", cspSource: "x", nonce: "n", title: "T", theme: "dark" });
   for (const loc of shippedLocales()) {

@@ -8,7 +8,7 @@
 import { TOOLBAR_ICONS } from "../src/toolbarIcons";
 import { t } from "../src/parser/i18n/runtime";
 import { closeAllDropdowns, setupDropdown } from "./dropdownMenu";
-import { ribbonTools } from "./ribbonTools";
+import { ribbonTools } from "kkss-common/ribbonTools";
 import { UI_GLYPHS, glyph, type UiGlyphId } from "../src/uiGlyphs";
 import {
   DEFAULT_RIBBON_TAB,

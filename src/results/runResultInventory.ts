@@ -2,7 +2,7 @@
  * No run registry, inferred output folders, or retrospective ownership claims. */
 import * as path from "node:path";
 import { plotSourceIdentity } from "../parser/plot/revision";
-import type { ExecutionArtifact } from "./runReceipt";
+import type { ExecutionArtifact } from "kkss-common/runReceipt";
 
 /** Called by the owning execution/explicit importer while freezing its receipt.
  * Readers must never upgrade an old receipt by hashing today's output bytes. */

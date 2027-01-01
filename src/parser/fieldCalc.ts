@@ -19,7 +19,7 @@
  */
 
 import { FieldData, FieldBlockKind, MdpaModel } from "./types";
-import { parseSizeExpr, type CompiledExpr, type ExprNode } from "./sizeExpr";
+import { parseSizeExpr, type CompiledExpr, type ExprNode } from "kkss-common/sizeExpr";
 import { globalScopeValues } from "./globalReduce";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
 import { nodeIndexMap } from "./writers/writerCommon";

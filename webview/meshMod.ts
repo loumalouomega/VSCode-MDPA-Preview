@@ -15,7 +15,7 @@ import { parseUnitsText } from "../src/parser/fieldCalcUnits";
 import { FORMS_181, form181Id, type Form181 } from "../src/parser/meshio181Forms";
 import { t } from "../src/parser/i18n/runtime";
 import { fieldUnitLabel } from "../src/parser/fieldDimensions";
-import { validateSizeExpr, remeshSizeExprVars, describeUnknownRemeshVar } from "../src/parser/sizeExpr";
+import { validateSizeExpr, remeshSizeExprVars, describeUnknownRemeshVar } from "kkss-common/sizeExpr";
 import { noteFieldFire, noteFieldFireFromMessage } from "./fieldRegistry";
 import { ensureBoundaryLayerVariables } from "./variablesPanel";
 import { scopeVariables as fieldScopeVariables } from "../src/parser/fieldCalc";

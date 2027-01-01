@@ -17,7 +17,7 @@
  */
 
 import { EntityKind, MdpaModel } from "./types";
-import { parsePredicate, type ExprNode } from "./sizeExpr";
+import { parsePredicate, type ExprNode } from "kkss-common/sizeExpr";
 import { expandRegionalScalars, mayHaveRegionalScalars } from "./regionalScalars";
 import { scopeVariables, valueMaps } from "./fieldCalc";
 import { globalScopeValues } from "./globalReduce";
