@@ -1,141 +1,15 @@
 //! Element length/area/volume measures (`elementMeasures`), matching
 //! `src/parser/selectCells.ts` (roadmap item 87 follow-up).
 
+use kkss_common::cells::decomposition::decomposition;
+use crate::mesh_edit::{edit_api, getters, parse_json};
+use kkss_common::jsmath::hypot3_scaled_nan as hypot3;
+use kkss_common::vec3::sub;
 use crate::fxhash::NodeIndex;
-use serde_json::{json, Value};
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
-const VTX_VERTEX: i32 = 1;
-const VTX_LINE: i32 = 3;
-const VTX_TRIANGLE: i32 = 5;
-const VTX_QUAD: i32 = 9;
-const VTX_TETRA: i32 = 10;
-const VTX_HEXAHEDRON: i32 = 12;
-const VTX_WEDGE: i32 = 13;
-const VTX_PYRAMID: i32 = 14;
-const VTX_QUADRATIC_EDGE: i32 = 21;
-const VTX_QUADRATIC_TRIANGLE: i32 = 22;
-const VTX_QUADRATIC_QUAD: i32 = 23;
-const VTX_QUADRATIC_TETRA: i32 = 24;
-const VTX_QUADRATIC_HEXAHEDRON: i32 = 25;
-const VTX_QUADRATIC_WEDGE: i32 = 26;
-const VTX_QUADRATIC_PYRAMID: i32 = 27;
-const VTX_BIQUADRATIC_QUAD: i32 = 28;
-const VTX_TRIQUADRATIC_HEXAHEDRON: i32 = 29;
-const VTX_POLYHEDRON: i32 = 42;
-
-static TET_TETS: [[u8; 4]; 1] = [[0, 1, 2, 3]];
-static PYRAMID_TETS: [[u8; 4]; 2] = [[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: [[u8; 4]; 3] = [[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: [[u8; 4]; 6] = [
-    [0, 1, 2, 6],
-    [0, 2, 3, 6],
-    [0, 3, 7, 6],
-    [0, 7, 4, 6],
-    [0, 4, 5, 6],
-    [0, 5, 1, 6],
-];
-static TRI_TRIS: [[u8; 3]; 1] = [[0, 1, 2]];
-static QUAD_TRIS: [[u8; 3]; 2] = [[0, 1, 2], [0, 2, 3]];
-const NO_TETS: &[[u8; 4]] = &[];
-const NO_TRIS: &[[u8; 3]] = &[];
-
-fn category(cell_type: Option<i32>) -> u8 {
-    match cell_type.unwrap_or(-1) {
-        VTX_VERTEX => 0, // point / dimension 0
-        VTX_LINE | VTX_QUADRATIC_EDGE => 1,
-        VTX_TRIANGLE
-        | VTX_QUADRATIC_TRIANGLE
-        | VTX_QUAD
-        | VTX_QUADRATIC_QUAD
-        | VTX_BIQUADRATIC_QUAD => 2,
-        VTX_TETRA
-        | VTX_QUADRATIC_TETRA
-        | VTX_HEXAHEDRON
-        | VTX_QUADRATIC_HEXAHEDRON
-        | VTX_TRIQUADRATIC_HEXAHEDRON
-        | VTX_WEDGE
-        | VTX_QUADRATIC_WEDGE
-        | VTX_PYRAMID
-        | VTX_QUADRATIC_PYRAMID
-        | VTX_POLYHEDRON => 3,
-        _ => 0,
-    }
-}
-
-struct Decomp {
-    corners: usize,
-    tets: &'static [[u8; 4]],
-    tris: &'static [[u8; 3]],
-}
-
-fn decomposition(cell_type: i32) -> Decomp {
-    match cell_type {
-        VTX_TRIANGLE | VTX_QUADRATIC_TRIANGLE => Decomp {
-            corners: 3,
-            tets: NO_TETS,
-            tris: &TRI_TRIS,
-        },
-        VTX_QUAD | VTX_QUADRATIC_QUAD | VTX_BIQUADRATIC_QUAD => Decomp {
-            corners: 4,
-            tets: NO_TETS,
-            tris: &QUAD_TRIS,
-        },
-        VTX_TETRA | VTX_QUADRATIC_TETRA => Decomp {
-            corners: 4,
-            tets: &TET_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_PYRAMID | VTX_QUADRATIC_PYRAMID => Decomp {
-            corners: 5,
-            tets: &PYRAMID_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_WEDGE | VTX_QUADRATIC_WEDGE => Decomp {
-            corners: 6,
-            tets: &WEDGE_TETS,
-            tris: NO_TRIS,
-        },
-        VTX_HEXAHEDRON
-        | VTX_QUADRATIC_HEXAHEDRON
-        | VTX_TRIQUADRATIC_HEXAHEDRON => Decomp {
-            corners: 8,
-            tets: &HEX_TETS,
-            tris: NO_TRIS,
-        },
-        _ => Decomp {
-            corners: 0,
-            tets: NO_TETS,
-            tris: NO_TRIS,
-        },
-    }
-}
-
 type Vec3 = [f64; 3];
-
-fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    let x = a.abs();
-    let y = b.abs();
-    let z = c.abs();
-    if x.is_nan() || y.is_nan() || z.is_nan() {
-        return f64::NAN;
-    }
-    let max = x.max(y).max(z);
-    if max == f64::INFINITY {
-        return f64::INFINITY;
-    }
-    if max == 0.0 {
-        return 0.0;
-    }
-    let sx = x / max;
-    let sy = y / max;
-    let sz = z / max;
-    max * (sx * sx + sy * sy + sz * sz).sqrt()
-}
 
 struct SourceBlock {
     vtk_type: i32,
@@ -158,16 +32,22 @@ pub struct WasmElementMeasures {
     out_measures: Vec<f64>,
 }
 
+edit_api!(WasmElementMeasures: result);
+
+getters!(WasmElementMeasures {
+    entityIds: Int32Array = out_ids,
+    measureValues: Float64Array = out_measures,
+});
+
 #[wasm_bindgen]
 impl WasmElementMeasures {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
     ) -> Result<WasmElementMeasures, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"]
             .as_u64()
             .unwrap_or(node_ids.len() as u64) as usize;
@@ -178,8 +58,8 @@ impl WasmElementMeasures {
         };
         Ok(WasmElementMeasures {
             node_count,
-            node_ids: node_ids.to_vec(),
-            coords: coords.to_vec(),
+            node_ids,
+            coords,
             revolve,
             blocks: Vec::new(),
             finished: false,
@@ -227,7 +107,7 @@ impl WasmElementMeasures {
 
         let mut dimension: u8 = 0;
         for block in &self.blocks {
-            let cat = category(Some(block.vtk_type));
+            let cat = decomposition(block.vtk_type).dim;
             if cat > dimension {
                 dimension = cat;
             }
@@ -236,7 +116,7 @@ impl WasmElementMeasures {
         let mut out_ids: Vec<i32> = Vec::new();
         let mut out_measures: Vec<f64> = Vec::new();
         for block in &self.blocks {
-            let cat = category(Some(block.vtk_type));
+            let cat = decomposition(block.vtk_type).dim;
             if cat != dimension || dimension == 0 {
                 continue;
             }
@@ -326,20 +206,5 @@ impl WasmElementMeasures {
         self.report_json = json!({ "dimension": reported_dim }).to_string();
         self.out_ids = out_ids;
         self.out_measures = out_measures;
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = entityIds)]
-    pub fn entity_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = measureValues)]
-    pub fn measure_values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_measures.as_slice())
     }
 }

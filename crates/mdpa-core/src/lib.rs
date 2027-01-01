@@ -1,5 +1,11 @@
 //! WASM entry points for `mdpa-core` (Roadmap item 87).
 
+// Kernels shared with CAD-Preview, under the names the modules here use.
+pub use kkss_common::cells::{
+    display, geom_kernel, iso, metrics, nearest, quadratic, refine_shared, skin, surface_defects, surface_tris,
+};
+pub use kkss_common::{facet as node_key, hash as fxhash};
+
 pub mod cell_inversion;
 pub mod cell_locator;
 pub mod collapse_slivers;
@@ -23,16 +29,12 @@ pub mod boundary_flux;
 pub mod components;
 pub mod constraints;
 pub mod default_sphere_radius;
-pub mod display;
 pub mod element_measures;
-pub mod fxhash;
 pub mod field_calc;
 pub mod field_convert_units;
 pub mod field_histogram;
 pub mod field_series_stats;
 pub mod flow_balance;
-pub mod geom_kernel;
-pub mod iso;
 pub mod labels;
 pub mod limit_check;
 pub mod load_case_combine;
@@ -40,26 +42,21 @@ pub mod global_reduce;
 pub mod formula_select;
 pub mod frequency_response;
 pub mod geometry_map;
-pub mod metrics;
 pub mod merge_mesh;
 pub mod merge_nodes;
 pub mod mesh_compare;
+pub mod mesh_edit;
 pub mod mesh_normals;
 pub mod modal_probe;
-pub mod skin;
 pub mod sphere_stats;
 pub mod solid_section_resultant;
-pub mod surface_defects;
 pub mod simplexify;
 pub mod streamlines;
-pub mod surface_tris;
 pub mod tensor_invariants;
 pub mod threshold_cells;
 pub mod transform_coords;
 pub mod transform_field;
-pub mod nearest;
 pub mod nodal_sampling;
-pub mod node_key;
 pub mod obj;
 pub mod objply_writer;
 pub mod ply;
@@ -79,9 +76,7 @@ pub mod polyhedron_decompose;
 pub mod predicted_compare;
 pub mod part_measures;
 pub mod properties;
-pub mod refine_selective;
-pub mod refine_shared;
-pub mod refine_uniform;
+pub mod refine_mesh;
 pub mod remesh_fields;
 pub mod remesh_rebuild;
 pub mod remesh_stage;
@@ -89,13 +84,13 @@ pub mod renumber_mesh;
 pub mod revolved_integrate;
 pub mod section_resultant;
 pub mod set_element_radius;
-pub mod quadratic;
 pub mod types;
 pub mod writer;
 
+use crate::mesh_edit::{getters, parse_json};
 use wasm_bindgen::prelude::*;
 
-use crate::parser::{MdpaParser, MdpaSummaryScanner, ParsedModel};
+use crate::parser::{LineSink, MdpaParser, MdpaSummaryScanner, ParsedModel};
 use crate::writer::{
     write_mdpa_bytes, WriteBlockData, WriteFieldData, WriteInput, WriteModelMeta,
 };
@@ -107,21 +102,16 @@ pub struct WasmParsedMdpa {
     inner: ParsedModel,
 }
 
+getters!(WasmParsedMdpa {
+    nodeIds: Int32Array = inner.node_ids,
+    coords: Float32Array = inner.coords,
+});
+
 #[wasm_bindgen]
 impl WasmParsedMdpa {
     #[wasm_bindgen(js_name = metaJson)]
     pub fn meta_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.inner.meta).map_err(|e| JsValue::from_str(&e.to_string()))
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.coords.as_slice())
     }
 
     #[wasm_bindgen(js_name = blockEntityIds)]
@@ -425,6 +415,111 @@ impl WasmSkinExtractor {
     }
 }
 
+fn blocks_json(blocks: &[crate::obj::ObjBlock]) -> Vec<serde_json::Value> {
+    let describe = |b: &crate::obj::ObjBlock| {
+        serde_json::json!({
+            "name": b.name,
+            "vtkCellType": b.vtk_cell_type,
+            "stride": b.stride,
+            "count": b.entity_ids.len(),
+        })
+    };
+    blocks.iter().map(describe).collect()
+}
+
+fn diagnostics_json(diagnostics: &[crate::obj::ObjDiagnostic]) -> Vec<serde_json::Value> {
+    let describe = |d: &crate::obj::ObjDiagnostic| {
+        serde_json::json!({ "line": d.line, "message": d.message })
+    };
+    diagnostics.iter().map(describe).collect()
+}
+
+/// The coordinates, blocks and fields of a parse result.
+macro_rules! parsed_blocks {
+    ($class:ident) => {
+        getters!($class { coords: Float32Array = inner.coords });
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = blockEntityIds)]
+            pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
+                self.inner.blocks[idx].entity_ids.as_slice().into()
+            }
+
+            #[wasm_bindgen(js_name = blockConnectivity)]
+            pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
+                self.inner.blocks[idx].connectivity.as_slice().into()
+            }
+        }
+    };
+    ($class:ident, fields) => {
+        parsed_blocks!($class);
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = fieldValues)]
+            pub fn field_values(&self, idx: usize) -> js_sys::Float64Array {
+                self.inner.fields[idx].values.as_slice().into()
+            }
+        }
+    };
+}
+
+/// The bulk arrays TypeScript streams into a builder, in call order.
+macro_rules! model_inputs {
+    ($class:ident) => {
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = setNodes)]
+            pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
+                self.inner.node_ids = node_ids;
+                self.inner.coords = coords;
+            }
+        }
+    };
+    ($class:ident, blocks $(, $more:ident)?) => {
+        model_inputs!($class $(, $more)?);
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = addBlock)]
+            pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
+                self.inner.blocks.push(crate::vtk_writer::BlockData { entity_ids, connectivity });
+            }
+        }
+    };
+    ($class:ident, connectivity $(, $more:ident)?) => {
+        model_inputs!($class $(, $more)?);
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = addBlock)]
+            pub fn add_block(&mut self, connectivity: Vec<i32>) {
+                self.inner.blocks_conn.push(connectivity);
+            }
+        }
+    };
+    ($class:ident, fields) => {
+        model_inputs!($class);
+        #[wasm_bindgen]
+        impl $class {
+            #[wasm_bindgen(js_name = addField)]
+            pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
+                self.inner.fields.push(crate::vtk_writer::FieldDataIn { ids, values });
+            }
+        }
+    };
+}
+
+/// Arrays of `inner.result`, empty until `finish()` has run.
+macro_rules! result_getters {
+    ($class:ident { $($name:ident: $array:ident = $field:ident),* $(,)? }) => {
+        #[wasm_bindgen]
+        impl $class {$(
+            #[wasm_bindgen(js_name = $name)]
+            pub fn $field(&self) -> js_sys::$array {
+                self.inner.result.as_ref().map_or(&[][..], |r| &r.$field).into()
+            }
+        )*}
+    };
+}
+
 /// STL parse result (roadmap item 87, Phase 3a).
 #[wasm_bindgen]
 pub struct WasmStlResult {
@@ -437,23 +532,13 @@ impl WasmStlResult {
     #[wasm_bindgen(js_name = metaJson)]
     pub fn meta_json(&self) -> String {
         let solids: Vec<&str> = self.inner.solids.iter().map(|s| s.name.as_str()).collect();
-        let diags: Vec<serde_json::Value> = self
-            .inner
-            .diagnostics
-            .iter()
-            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
-            .collect();
+        let diags = diagnostics_json(&self.inner.diagnostics);
         serde_json::json!({
             "nodeCount": self.inner.node_count,
             "solids": solids,
             "diagnostics": diags,
         })
         .to_string()
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.coords.as_slice())
     }
 
     #[wasm_bindgen(js_name = solidEntityIds)]
@@ -466,6 +551,8 @@ impl WasmStlResult {
         js_sys::Int32Array::from(self.inner.solids[idx].connectivity.as_slice())
     }
 }
+
+getters!(WasmStlResult { coords: Float32Array = inner.coords });
 
 /// Render ASCII STL text from coords + triangle indices (roadmap item 87,
 /// STL-writer phase); the boundary walk stays in `surfaceTrianglesHost`.
@@ -492,43 +579,13 @@ impl WasmObjResult {
     /// `{blocks: [{name, vtkCellType, stride, count}], diagnostics: [{line, message}]}`.
     #[wasm_bindgen(js_name = metaJson)]
     pub fn meta_json(&self) -> String {
-        let blocks: Vec<serde_json::Value> = self
-            .inner
-            .blocks
-            .iter()
-            .map(|b| {
-                serde_json::json!({
-                    "name": b.name,
-                    "vtkCellType": b.vtk_cell_type,
-                    "stride": b.stride,
-                    "count": b.entity_ids.len(),
-                })
-            })
-            .collect();
-        let diags: Vec<serde_json::Value> = self
-            .inner
-            .diagnostics
-            .iter()
-            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
-            .collect();
+        let blocks = blocks_json(&self.inner.blocks);
+        let diags = diagnostics_json(&self.inner.diagnostics);
         serde_json::json!({ "blocks": blocks, "diagnostics": diags }).to_string()
     }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockEntityIds)]
-    pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].entity_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].connectivity.as_slice())
-    }
 }
+
+parsed_blocks!(WasmObjResult);
 
 /// Parse an OBJ buffer; `undefined` when the TypeScript parser must handle it.
 #[wasm_bindgen(js_name = parseObjBytes)]
@@ -547,54 +604,19 @@ impl WasmPlyResult {
     /// `{blocks: [{name, vtkCellType, stride, count}], fields: [{name}], diagnostics: [{line, message}]}`.
     #[wasm_bindgen(js_name = metaJson)]
     pub fn meta_json(&self) -> String {
-        let blocks: Vec<serde_json::Value> = self
-            .inner
-            .blocks
-            .iter()
-            .map(|b| {
-                serde_json::json!({
-                    "name": b.name,
-                    "vtkCellType": b.vtk_cell_type,
-                    "stride": b.stride,
-                    "count": b.entity_ids.len(),
-                })
-            })
-            .collect();
+        let blocks = blocks_json(&self.inner.blocks);
         let fields: Vec<serde_json::Value> = self
             .inner
             .fields
             .iter()
             .map(|f| serde_json::json!({ "name": f.name }))
             .collect();
-        let diags: Vec<serde_json::Value> = self
-            .inner
-            .diagnostics
-            .iter()
-            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
-            .collect();
+        let diags = diagnostics_json(&self.inner.diagnostics);
         serde_json::json!({ "blocks": blocks, "fields": fields, "diagnostics": diags }).to_string()
     }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockEntityIds)]
-    pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].entity_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].connectivity.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self, idx: usize) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.inner.fields[idx].values.as_slice())
-    }
 }
+
+parsed_blocks!(WasmPlyResult, fields);
 
 /// Parse a PLY buffer; `undefined` when the TypeScript parser must handle it.
 #[wasm_bindgen(js_name = parsePlyBytes)]
@@ -613,19 +635,7 @@ impl WasmVtkResult {
     /// `{blocks: [{name, vtkCellType, stride, count}], fields: [{name, kind, components, tuples, numericType}], expansion: [i32], nCellsActual, diagnostics}`.
     #[wasm_bindgen(js_name = metaJson)]
     pub fn meta_json(&self) -> String {
-        let blocks: Vec<serde_json::Value> = self
-            .inner
-            .blocks
-            .iter()
-            .map(|b| {
-                serde_json::json!({
-                    "name": b.name,
-                    "vtkCellType": b.vtk_cell_type,
-                    "stride": b.stride,
-                    "count": b.entity_ids.len(),
-                })
-            })
-            .collect();
+        let blocks = blocks_json(&self.inner.blocks);
         let fields: Vec<serde_json::Value> = self
             .inner
             .fields
@@ -640,12 +650,7 @@ impl WasmVtkResult {
                 })
             })
             .collect();
-        let diags: Vec<serde_json::Value> = self
-            .inner
-            .diagnostics
-            .iter()
-            .map(|d| serde_json::json!({ "line": d.line, "message": d.message }))
-            .collect();
+        let diags = diagnostics_json(&self.inner.diagnostics);
         serde_json::json!({
             "blocks": blocks,
             "fields": fields,
@@ -655,27 +660,9 @@ impl WasmVtkResult {
         })
         .to_string()
     }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockEntityIds)]
-    pub fn block_entity_ids(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].entity_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, idx: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.blocks[idx].connectivity.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self, idx: usize) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.inner.fields[idx].values.as_slice())
-    }
 }
+
+parsed_blocks!(WasmVtkResult, fields);
 
 /// Parse a legacy VTK ASCII buffer; `undefined` when the TS parser must handle it.
 #[wasm_bindgen(js_name = parseVtkBytes)]
@@ -696,20 +683,9 @@ pub struct WasmVtkLegacyWriter {
 impl WasmVtkLegacyWriter {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmVtkLegacyWriter, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
-        let mut blocks_meta = Vec::new();
-        if let Some(arr) = meta["blocks"].as_array() {
-            for b in arr {
-                blocks_meta.push(crate::vtk_writer::BlockMeta {
-                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
-                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
-                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
-                    count: b["count"].as_u64().unwrap_or(0) as usize,
-                });
-            }
-        }
+        let blocks_meta = crate::vtk_writer::BlockMeta::parse_all(&meta);
         let mut fields_meta = Vec::new();
         if let Some(arr) = meta["fields"].as_array() {
             for f in arr {
@@ -733,33 +709,13 @@ impl WasmVtkLegacyWriter {
         })
     }
 
-    #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
-        self.inner.node_ids = node_ids;
-        self.inner.coords = coords;
-    }
-
-    #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
-        self.inner.blocks.push(crate::vtk_writer::BlockData {
-            entity_ids,
-            connectivity,
-        });
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
-        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids,
-            values,
-        });
-    }
-
     #[wasm_bindgen(js_name = build)]
     pub fn build(&self) -> String {
         self.inner.build()
     }
 }
+
+model_inputs!(WasmVtkLegacyWriter, blocks, fields);
 
 /// VTK XML writer builder (roadmap item 87, XML-writer phase): same
 /// bulk-transfer shape as `WasmVtkLegacyWriter`, plus the polyhedra side
@@ -773,20 +729,9 @@ pub struct WasmVtkXmlWriter {
 impl WasmVtkXmlWriter {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmVtkXmlWriter, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
-        let mut blocks_meta = Vec::new();
-        if let Some(arr) = meta["blocks"].as_array() {
-            for b in arr {
-                blocks_meta.push(crate::vtk_writer::BlockMeta {
-                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
-                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
-                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
-                    count: b["count"].as_u64().unwrap_or(0) as usize,
-                });
-            }
-        }
+        let blocks_meta = crate::vtk_writer::BlockMeta::parse_all(&meta);
         let mut fields_meta = Vec::new();
         if let Some(arr) = meta["fields"].as_array() {
             for f in arr {
@@ -810,28 +755,6 @@ impl WasmVtkXmlWriter {
                 polyhedra: None,
             },
         })
-    }
-
-    #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
-        self.inner.node_ids = node_ids;
-        self.inner.coords = coords;
-    }
-
-    #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
-        self.inner.blocks.push(crate::vtk_writer::BlockData {
-            entity_ids,
-            connectivity,
-        });
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
-        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids,
-            values,
-        });
     }
 
     #[wasm_bindgen(js_name = setPolyhedra)]
@@ -867,11 +790,19 @@ impl WasmVtkXmlWriter {
     }
 }
 
+model_inputs!(WasmVtkXmlWriter, blocks, fields);
+
 /// Mid-edge node insertion for linear -> quadratic (roadmap item 87, Phase 3b).
 #[wasm_bindgen]
 pub struct WasmQuadraticBuilder {
     inner: crate::quadratic::QuadraticBuilder,
 }
+
+getters!(WasmQuadraticBuilder {
+    newIds: Int32Array = inner.new_ids,
+    parents: Int32Array = inner.parents,
+    midCoords: Float32Array = inner.mid_coords,
+});
 
 #[wasm_bindgen]
 impl WasmQuadraticBuilder {
@@ -895,21 +826,6 @@ impl WasmQuadraticBuilder {
         self.inner
             .convert_block(vtk_type, connectivity, count, stride)
             .map(|v| js_sys::Int32Array::from(v.as_slice()))
-    }
-
-    #[wasm_bindgen(js_name = newIds)]
-    pub fn new_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.new_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = parents)]
-    pub fn parents(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.inner.parents.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = midCoords)]
-    pub fn mid_coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.mid_coords.as_slice())
     }
 }
 
@@ -1043,8 +959,7 @@ pub struct WasmObjPlyWriter {
 impl WasmObjPlyWriter {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmObjPlyWriter, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
         let mut blocks_meta = Vec::new();
         if let Some(arr) = meta["blocks"].as_array() {
@@ -1078,25 +993,6 @@ impl WasmObjPlyWriter {
         })
     }
 
-    #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
-        self.inner.node_ids = node_ids;
-        self.inner.coords = coords;
-    }
-
-    #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: Vec<i32>) {
-        self.inner.blocks_conn.push(connectivity);
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
-        self.inner.fields.push(crate::vtk_writer::FieldDataIn {
-            ids,
-            values,
-        });
-    }
-
     #[wasm_bindgen(js_name = setBoundaryTris)]
     pub fn set_boundary_tris(&mut self, tris: Vec<i32>) {
         self.inner.boundary_tris = tris;
@@ -1113,6 +1009,8 @@ impl WasmObjPlyWriter {
     }
 }
 
+model_inputs!(WasmObjPlyWriter, connectivity, fields);
+
 /// Isosurface extractor builder (roadmap item 87, isoSurface phase): meta
 /// JSON in the constructor (iso value, field components, block types),
 /// bulk arrays streamed in call order, `finish()` runs the contouring.
@@ -1125,8 +1023,7 @@ pub struct WasmIsoExtractor {
 impl WasmIsoExtractor {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmIsoExtractor, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let iso_value = meta["isoValue"].as_f64().unwrap_or(0.0);
         let components = meta["components"].as_u64().unwrap_or(1) as usize;
         let mut blocks_meta = Vec::new();
@@ -1154,17 +1051,6 @@ impl WasmIsoExtractor {
         })
     }
 
-    #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
-        self.inner.node_ids = node_ids;
-        self.inner.coords = coords;
-    }
-
-    #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, connectivity: Vec<i32>) {
-        self.inner.blocks_conn.push(connectivity);
-    }
-
     #[wasm_bindgen(js_name = setField)]
     pub fn set_field(&mut self, ids: Vec<i32>, values: Vec<f64>) {
         self.inner.field_ids = ids;
@@ -1176,35 +1062,19 @@ impl WasmIsoExtractor {
         self.inner.finish();
     }
 
-    #[wasm_bindgen(js_name = points)]
-    pub fn points(&self) -> js_sys::Float32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Float32Array::from(r.points.as_slice()),
-            None => js_sys::Float32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = triangles)]
-    pub fn triangles(&self) -> js_sys::Uint32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Uint32Array::from(r.triangles.as_slice()),
-            None => js_sys::Uint32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = lines)]
-    pub fn lines(&self) -> js_sys::Uint32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Uint32Array::from(r.lines.as_slice()),
-            None => js_sys::Uint32Array::new_with_length(0),
-        }
-    }
-
     #[wasm_bindgen(js_name = is2d)]
     pub fn is_2d(&self) -> bool {
         self.inner.result.as_ref().map(|r| r.is_2d).unwrap_or(false)
     }
 }
+
+model_inputs!(WasmIsoExtractor, connectivity);
+
+result_getters!(WasmIsoExtractor {
+    points: Float32Array = points,
+    triangles: Uint32Array = triangles,
+    lines: Uint32Array = lines,
+});
 
 /// Display-geometry builder, linear path (roadmap item 87, display phase):
 /// meta JSON in the constructor, bulk cells/scalars streamed in, `finish()`
@@ -1218,8 +1088,7 @@ pub struct WasmDisplayBuilder {
 impl WasmDisplayBuilder {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmDisplayBuilder, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         Ok(WasmDisplayBuilder {
             inner: crate::display::DisplayBuilder {
                 want_pick_maps: meta["wantPickMaps"].as_bool().unwrap_or(false),
@@ -1237,12 +1106,6 @@ impl WasmDisplayBuilder {
                 result: None,
             },
         })
-    }
-
-    #[wasm_bindgen(js_name = setNodes)]
-    pub fn set_nodes(&mut self, node_ids: Vec<i32>, coords: Vec<f32>) {
-        self.inner.node_ids = node_ids;
-        self.inner.coords = coords;
     }
 
     #[wasm_bindgen(js_name = setCells)]
@@ -1278,75 +1141,35 @@ impl WasmDisplayBuilder {
     pub fn is_null(&self) -> bool {
         self.inner.result.as_ref().map(|r| r.is_null).unwrap_or(true)
     }
+}
 
-    #[wasm_bindgen(js_name = points)]
-    pub fn points(&self) -> js_sys::Float32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Float32Array::from(r.points.as_slice()),
-            None => js_sys::Float32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = polys)]
-    pub fn polys(&self) -> js_sys::Uint32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Uint32Array::from(r.polys.as_slice()),
-            None => js_sys::Uint32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = lines)]
-    pub fn lines(&self) -> js_sys::Uint32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Uint32Array::from(r.lines.as_slice()),
-            None => js_sys::Uint32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = verts)]
-    pub fn verts(&self) -> js_sys::Uint32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Uint32Array::from(r.verts.as_slice()),
-            None => js_sys::Uint32Array::new_with_length(0),
-        }
-    }
-
+#[wasm_bindgen]
+impl WasmDisplayBuilder {
     #[wasm_bindgen(js_name = pointScalars)]
     pub fn point_scalars(&self) -> js_sys::Float32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Float32Array::from(
-                r.point_scalars.iter().map(|&v| v as f32).collect::<Vec<_>>().as_slice(),
-            ),
-            None => js_sys::Float32Array::new_with_length(0),
-        }
+        narrowed(self.inner.result.as_ref().map_or(&[], |r| &r.point_scalars))
     }
 
     #[wasm_bindgen(js_name = cellScalars)]
     pub fn cell_scalars(&self) -> js_sys::Float32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Float32Array::from(
-                r.cell_scalars.iter().map(|&v| v as f32).collect::<Vec<_>>().as_slice(),
-            ),
-            None => js_sys::Float32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = pointGlobalIds)]
-    pub fn point_global_ids(&self) -> js_sys::Int32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Int32Array::from(r.point_global_ids.as_slice()),
-            None => js_sys::Int32Array::new_with_length(0),
-        }
-    }
-
-    #[wasm_bindgen(js_name = cellEntityIds)]
-    pub fn cell_entity_ids(&self) -> js_sys::Int32Array {
-        match &self.inner.result {
-            Some(r) => js_sys::Int32Array::from(r.cell_entity_ids.as_slice()),
-            None => js_sys::Int32Array::new_with_length(0),
-        }
+        narrowed(self.inner.result.as_ref().map_or(&[], |r| &r.cell_scalars))
     }
 }
+
+fn narrowed(values: &[f64]) -> js_sys::Float32Array {
+    values.iter().map(|&v| v as f32).collect::<Vec<_>>().as_slice().into()
+}
+
+model_inputs!(WasmDisplayBuilder);
+
+result_getters!(WasmDisplayBuilder {
+    points: Float32Array = points,
+    polys: Uint32Array = polys,
+    lines: Uint32Array = lines,
+    verts: Uint32Array = verts,
+    pointGlobalIds: Int32Array = point_global_ids,
+    cellEntityIds: Int32Array = cell_entity_ids,
+});
 
 /// Cell-layout builder (roadmap item 87, flat-layout phase): the
 /// `buildCellLayout` walk behind `modelToMeshio`, in Rust, exposed as flat
@@ -1370,21 +1193,10 @@ pub struct WasmLayoutBuilder {
 impl WasmLayoutBuilder {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmLayoutBuilder, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let mut names = Vec::new();
-        let mut blocks_meta = Vec::new();
-        if let Some(arr) = meta["blocks"].as_array() {
-            for b in arr {
-                names.push(b["name"].as_str().unwrap_or("").to_string());
-                blocks_meta.push(crate::vtk_writer::BlockMeta {
-                    kind: b["kind"].as_i64().unwrap_or(0) as i32,
-                    vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
-                    stride: b["stride"].as_u64().unwrap_or(0) as usize,
-                    count: b["count"].as_u64().unwrap_or(0) as usize,
-                });
-            }
-        }
+        let meta = parse_json(&meta_json)?;
+        let names = meta["blocks"].as_array().into_iter().flatten();
+        let names = names.map(|b| b["name"].as_str().unwrap_or("").to_string()).collect();
+        let blocks_meta = crate::vtk_writer::BlockMeta::parse_all(&meta);
         Ok(WasmLayoutBuilder {
             names,
             blocks_meta,
@@ -1555,21 +1367,17 @@ pub struct WasmLabelPickResult {
     inner: crate::labels::PickResult,
 }
 
+getters!(WasmLabelPickResult {
+    indices: Uint32Array = inner.indices,
+    ys: Float32Array = inner.ys,
+});
+
 #[wasm_bindgen]
 impl WasmLabelPickResult {
-    #[wasm_bindgen(js_name = indices)]
-    pub fn indices(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.inner.indices.as_slice())
-    }
-    #[wasm_bindgen(js_name = xs)]
+   #[wasm_bindgen(js_name = xs)]
     pub fn xs(&self) -> js_sys::Float32Array {
         js_sys::Float32Array::from(self.inner.xs.as_slice())
-    }
-    #[wasm_bindgen(js_name = ys)]
-    pub fn ys(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.inner.ys.as_slice())
-    }
-    #[wasm_bindgen(js_name = occluded)]
+    }    #[wasm_bindgen(js_name = occluded)]
     pub fn occluded(&self) -> u32 {
         self.inner.occluded
     }
@@ -1578,7 +1386,7 @@ impl WasmLabelPickResult {
 #[wasm_bindgen]
 impl WasmLabelPicker {
     #[wasm_bindgen(constructor)]
-    pub fn new(points: &[f32]) -> WasmLabelPicker {
+    pub fn new(points: Vec<f32>) -> WasmLabelPicker {
         WasmLabelPicker { inner: crate::labels::LabelPicker::new(points) }
     }
 

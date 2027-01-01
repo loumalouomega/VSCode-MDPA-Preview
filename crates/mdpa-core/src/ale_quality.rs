@@ -3,23 +3,11 @@
 //! frame. Mirrors `measureModel` / `compareToReference` / `aleQualitySeries`
 //! in `src/parser/aleQuality.ts` (roadmap item 87 follow-up).
 
+use kkss_common::cells::decomposition::decomposition;
+use kkss_common::vec3::sub;
 use crate::fxhash::NodeIndex;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
-
-static TET_TETS: &[[usize; 4]] = &[[0, 1, 2, 3]];
-static PYRAMID_TETS: &[[usize; 4]] = &[[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: &[[usize; 4]] = &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: &[[usize; 4]] = &[
-    [0, 1, 2, 6],
-    [0, 2, 3, 6],
-    [0, 3, 7, 6],
-    [0, 7, 4, 6],
-    [0, 4, 5, 6],
-    [0, 5, 1, 6],
-];
-static TRI_TRIS: &[[usize; 3]] = &[[0, 1, 2]];
-static QUAD_TRIS: &[[usize; 3]] = &[[0, 1, 2], [0, 2, 3]];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Category {
@@ -38,29 +26,6 @@ fn cell_category(vtk_type: i32) -> Category {
         10 | 24 | 12 | 25 | 29 | 13 | 26 | 14 | 27 | 42 => Category::Volume,
         _ => Category::Unknown,
     }
-}
-
-fn decomposition(
-    vtk_type: i32,
-) -> (
-    usize,
-    Option<&'static [[usize; 4]]>,
-    Option<&'static [[usize; 3]]>,
-) {
-    match vtk_type {
-        5 | 22 => (3, None, Some(TRI_TRIS)),
-        9 | 23 | 28 => (4, None, Some(QUAD_TRIS)),
-        10 | 24 => (4, Some(TET_TETS), None),
-        14 | 27 => (5, Some(PYRAMID_TETS), None),
-        13 | 26 => (6, Some(WEDGE_TETS), None),
-        12 | 25 | 29 => (8, Some(HEX_TETS), None),
-        _ => (0, None, None),
-    }
-}
-
-#[inline(always)]
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 #[inline(always)]
@@ -288,14 +253,8 @@ impl WasmAleQuality {
             } else if cat != Category::Surface {
                 continue;
             }
-            let (corners, tets, tris) = decomposition(b.vtk_type);
-            if is_volume {
-                if tets.is_none() {
-                    continue;
-                }
-            } else if tris.is_none() {
-                continue;
-            }
+            let split = decomposition(b.vtk_type);
+            let corners = split.corners;
             if corners == 0 {
                 continue;
             }
@@ -323,23 +282,19 @@ impl WasmAleQuality {
                 }
                 let mut m = 0.0f64;
                 let mut q = f64::INFINITY;
-                if is_volume {
-                    for t in tets.unwrap() {
-                        let (mm, qq) =
-                            tet_quality(nodes[t[0]], nodes[t[1]], nodes[t[2]], nodes[t[3]]);
-                        m += mm;
-                        if qq < q {
-                            q = qq;
-                        }
+                let mut add = |(measure, quality): (f64, f64)| {
+                    m += measure;
+                    if quality < q {
+                        q = quality;
                     }
-                } else {
-                    for t in tris.unwrap() {
-                        let (mm, qq) = tri_quality(nodes[t[0]], nodes[t[1]], nodes[t[2]]);
-                        m += mm;
-                        if qq < q {
-                            q = qq;
-                        }
-                    }
+                };
+                for t in split.tets {
+                    let [a, b, c, d] = t.map(|k| nodes[k as usize]);
+                    add(tet_quality(a, b, c, d));
+                }
+                for t in split.tris {
+                    let [a, b, c] = t.map(|k| nodes[k as usize]);
+                    add(tri_quality(a, b, c));
                 }
                 cur_ids.push(b.entity_ids.get(c).copied().unwrap_or(0));
                 cur_measure.push(m);

@@ -2,8 +2,8 @@
 //! amplitude/imaginary field pair, mirroring `displacementPeak` in
 //! `src/parser/frequencyResponse.ts` (roadmap item 87 follow-up).
 
+use crate::mesh_edit::parse_json;
 use crate::fxhash::NodeIndex;
-use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -28,8 +28,7 @@ impl WasmFrequencyPeak {
         phase_values: &[f64],
         scope_ids: &[i32],
     ) -> Result<WasmFrequencyPeak, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let w = meta["reComponents"].as_i64().unwrap_or(0);
         let wi = meta["imComponents"].as_i64().unwrap_or(w);
         let phase_components = meta["phaseComponents"].as_i64().unwrap_or(0);

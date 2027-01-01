@@ -22,21 +22,13 @@ jobs:
 
       - run: npm ci
 
-      # The core Rust/WASM modules (crates/mdpa-core) ship in the .vsix as
+      # The core Rust/WASM module (crates/mdpa-core) ships in the .vsix as
       # dist/mdpa-core/ (extension host + MCP/workers) and media/mdpa-core/
-      # (webview). Compile them from source before the tests so the wasm
-      # parity tests exercise this checkout's Rust code rather than only the
-      # last committed artifacts. `npm run build:mdpa-wasm` needs the wasm32
-      # target and the wasm-bindgen CLI matching Cargo.toml's exact pin.
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Install wasm-bindgen-cli
-        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
-
+      # (webview). Compile it from source before the tests and require the
+      # committed artifacts to match, so the wasm parity tests exercise this
+      # checkout's Rust code.
       - name: Build the Rust/WASM core
-        run: npm run build:mdpa-wasm
+        uses: ./.github/actions/build-mdpa-core
 
       - name: Run tests
         run: npm test

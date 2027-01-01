@@ -4,34 +4,13 @@
 //! I-beam dimension solving from section inertias), and local beam frames
 //! from default Kratos rules / `LOCAL_AXIS_2` / `ANG_ROT`.
 
-use crate::fxhash::{FxHashMap, NodeIndex};
-use serde_json::Value;
+use crate::mesh_edit::{getters, parse_json};
+use kkss_common::jsmath::hypot3_scaled as hypot3;
+use crate::beam_elements::{ends_of, first_nodes, positive, BeamLines, SectionAreas};
+use crate::fxhash::{FxHashMap, IdMap};
+use kkss_common::cells::nodes::Nodes;
+use kkss_common::vec3::cross;
 use wasm_bindgen::prelude::*;
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() || c.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() || c.is_nan() {
-        return f64::NAN;
-    }
-    let m = a.abs().max(b.abs()).max(c.abs());
-    if m == 0.0 {
-        return 0.0;
-    }
-    let x = a / m;
-    let y = b / m;
-    let z = c / m;
-    m * (x * x + y * y + z * z).sqrt()
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
 
 fn normalize(v: [f64; 3]) -> Option<[f64; 3]> {
     let len = hypot3(v[0], v[1], v[2]);
@@ -207,21 +186,25 @@ impl Default for DrawingProperty {
 /// `buildBeamDrawing` in `src/parser/render/sections.ts`.
 #[wasm_bindgen]
 pub struct WasmBeamDrawing {
-    node_index: NodeIndex,
-    coords: Vec<f32>,
-    field_values: FxHashMap<i32, f64>,
-    property_dense: Vec<DrawingProperty>,
-    property_sparse: FxHashMap<i32, DrawingProperty>,
+    lines: BeamLines,
+    areas: SectionAreas,
+    properties: IdMap<DrawingProperty>,
     fallback_diameter: f64,
-    centers: Vec<f32>,
-    axes: Vec<f32>,
     profile_shape: Vec<u8>,
     profile_h: Vec<f64>,
     profile_w: Vec<f64>,
     profile_equivalent: Vec<u8>,
     equivalent: u64,
-    skipped: u64,
 }
+
+getters!(WasmBeamDrawing {
+    centers: Float32Array = lines.centers,
+    axes: Float32Array = lines.axes,
+    profileShape: Uint8Array = profile_shape,
+    profileH: Float64Array = profile_h,
+    profileW: Float64Array = profile_w,
+    profileEquivalent: Uint8Array = profile_equivalent,
+});
 
 #[wasm_bindgen]
 impl WasmBeamDrawing {
@@ -231,81 +214,28 @@ impl WasmBeamDrawing {
         fallback_diameter: f64,
         node_count: u32,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         field_ids: &[i32],
         field_values: &[f64],
     ) -> Result<WasmBeamDrawing, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let has_field = meta["hasField"].as_bool().unwrap_or(false);
-        let n = (node_count as usize).min(node_ids.len());
-        let mut by_id: FxHashMap<i32, f64> = FxHashMap::default();
-        if has_field {
-            by_id.reserve(field_ids.len());
-            for i in 0..field_ids.len() {
-                let v = field_values.get(i).copied().unwrap_or(f64::NAN);
-                by_id.insert(field_ids[i], v);
-            }
-        }
         Ok(WasmBeamDrawing {
-            node_index: NodeIndex::new(&node_ids[..n]),
-            coords: coords.to_vec(),
-            field_values: by_id,
-            property_dense: Vec::new(),
-            property_sparse: FxHashMap::default(),
+            lines: BeamLines::new(node_count, node_ids, coords),
+            areas: SectionAreas::new(has_field, field_ids, field_values),
+            properties: IdMap::default(),
             fallback_diameter,
-            centers: Vec::new(),
-            axes: Vec::new(),
             profile_shape: Vec::new(),
             profile_h: Vec::new(),
             profile_w: Vec::new(),
             profile_equivalent: Vec::new(),
             equivalent: 0,
-            skipped: 0,
         })
     }
 
     #[wasm_bindgen(js_name = addProperty)]
     pub fn add_property(&mut self, id: i32, area: f64, i22: f64, i33: f64, shape: u32) {
-        let prop = DrawingProperty {
-            area,
-            i22,
-            i33,
-            shape: shape as u8,
-        };
-        if id >= 0 && (id as u32) <= 1_048_576 {
-            let idx = id as usize;
-            if idx >= self.property_dense.len() {
-                self.property_dense.resize(idx + 1, DrawingProperty::default());
-            }
-            self.property_dense[idx] = prop;
-        } else {
-            self.property_sparse.insert(id, prop);
-        }
-    }
-
-    fn property_at(&self, id: i32) -> DrawingProperty {
-        if id >= 0 && (id as usize) < self.property_dense.len() {
-            self.property_dense[id as usize]
-        } else {
-            self.property_sparse
-                .get(&id)
-                .copied()
-                .unwrap_or_default()
-        }
-    }
-
-    fn coord_at(&self, node_id: Option<i32>) -> Option<[f64; 3]> {
-        let row = self.node_index.get(node_id?)? as usize;
-        let base = row.saturating_mul(3);
-        let get = |k: usize| -> f64 {
-            self.coords
-                .get(base.saturating_add(k))
-                .copied()
-                .map(|v| v as f64)
-                .unwrap_or(f64::NAN)
-        };
-        Some([get(0), get(1), get(2)])
+        self.properties.insert(id, DrawingProperty { area, i22, i33, shape: shape as u8 });
     }
 
     #[wasm_bindgen(js_name = addBlock)]
@@ -318,135 +248,42 @@ impl WasmBeamDrawing {
         connectivity: &[i32],
         property_ids: &[i32],
     ) {
-        self.centers.reserve(count.saturating_mul(3));
-        self.axes.reserve(count.saturating_mul(3));
+        self.lines.reserve(count);
         self.profile_shape.reserve(count);
         self.profile_h.reserve(count);
         self.profile_w.reserve(count);
         self.profile_equivalent.reserve(count);
+        let property_ids = if has_property_ids { property_ids } else { &[] };
         for i in 0..count {
-            let base = (i as i64).saturating_mul(stride as i64);
-            let n0 = if base >= 0 && (base as usize) < connectivity.len() {
-                Some(connectivity[base as usize])
-            } else {
-                None
-            };
-            let n1_idx = base.saturating_add(1);
-            let n1 = if n1_idx >= 0 && (n1_idx as usize) < connectivity.len() {
-                Some(connectivity[n1_idx as usize])
-            } else {
-                None
-            };
-            let Some(a) = self.coord_at(n0) else {
-                self.skipped += 1;
-                continue;
-            };
-            let Some(c) = self.coord_at(n1) else {
-                self.skipped += 1;
-                continue;
-            };
-            let dx = c[0] - a[0];
-            let dy = c[1] - a[1];
-            let dz = c[2] - a[2];
-            if !(dx.abs() + dy.abs() + dz.abs() > 0.0) {
-                self.skipped += 1;
+            if !self.lines.add(i, stride, connectivity) {
                 continue;
             }
-            let pid = if has_property_ids {
-                property_ids.get(i).copied()
-            } else {
-                None
-            };
-            let prop = pid.map(|id| self.property_at(id)).unwrap_or_default();
-            let mut area: Option<f64> = None;
-            if prop.area.is_finite() && prop.area > 0.0 {
-                area = Some(prop.area);
-            }
-            if area.is_none() {
-                if let Some(&eid) = entity_ids.get(i) {
-                    if let Some(&v) = self.field_values.get(&eid) {
-                        if v.is_finite() && v > 0.0 {
-                            area = Some(v);
-                        }
-                    }
-                }
-            }
-            let (shape, h, w, is_equivalent) = match area {
-                None => (0u8, self.fallback_diameter, self.fallback_diameter, true),
-                Some(a_value) => {
-                    let mut solved: Option<(u8, f64, f64)> = None;
-                    if prop.shape == 1
-                        && prop.i22.is_finite()
-                        && prop.i22 > 0.0
-                        && prop.i33.is_finite()
-                        && prop.i33 > 0.0
-                    {
-                        if let Some((rh, rw)) = rect_dims(a_value, prop.i22, prop.i33) {
-                            solved = Some((1, rh, rw));
-                        }
-                    } else if prop.shape == 2
-                        && prop.i22.is_finite()
-                        && prop.i22 > 0.0
-                        && prop.i33.is_finite()
-                        && prop.i33 > 0.0
-                    {
-                        if let Some((ih, iw)) = i_beam_dims(a_value, prop.i22, prop.i33) {
-                            solved = Some((2, ih, iw));
-                        }
-                    }
-                    match solved {
-                        Some((s, ph, pw)) => (s, ph, pw, false),
-                        None => {
-                            let d = 2.0 * (a_value / std::f64::consts::PI).sqrt();
-                            (0u8, d, d, true)
-                        }
-                    }
-                }
-            };
+            let prop = property_ids.get(i).and_then(|&p| self.properties.get(p)).unwrap_or_default();
+            let area = self.areas.get(Some(prop.area), entity_ids.get(i));
+            let solved = area.and_then(|a| {
+                let (i22, i33) = (positive(prop.i22)?, positive(prop.i33)?);
+                let dims = match prop.shape {
+                    1 => rect_dims(a, i22, i33),
+                    2 => i_beam_dims(a, i22, i33),
+                    _ => None,
+                };
+                dims.map(|(h, w)| (prop.shape, h, w))
+            });
+            let is_equivalent = solved.is_none();
+            let (shape, h, w) = solved.unwrap_or_else(|| {
+                let d = area.map_or(self.fallback_diameter, |a| {
+                    2.0 * (a / std::f64::consts::PI).sqrt()
+                });
+                (0, d, d)
+            });
             if is_equivalent {
                 self.equivalent += 1;
             }
-            self.centers.push(((a[0] + c[0]) / 2.0) as f32);
-            self.centers.push(((a[1] + c[1]) / 2.0) as f32);
-            self.centers.push(((a[2] + c[2]) / 2.0) as f32);
-            self.axes.push(dx as f32);
-            self.axes.push(dy as f32);
-            self.axes.push(dz as f32);
             self.profile_shape.push(shape);
             self.profile_h.push(h);
             self.profile_w.push(w);
             self.profile_equivalent.push(if is_equivalent { 1 } else { 0 });
         }
-    }
-
-    #[wasm_bindgen(js_name = centers)]
-    pub fn centers(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.centers.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = axes)]
-    pub fn axes(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.axes.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = profileShape)]
-    pub fn profile_shape(&self) -> js_sys::Uint8Array {
-        js_sys::Uint8Array::from(self.profile_shape.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = profileH)]
-    pub fn profile_h(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.profile_h.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = profileW)]
-    pub fn profile_w(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.profile_w.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = profileEquivalent)]
-    pub fn profile_equivalent(&self) -> js_sys::Uint8Array {
-        js_sys::Uint8Array::from(self.profile_equivalent.as_slice())
     }
 
     #[wasm_bindgen(js_name = equivalent)]
@@ -456,7 +293,7 @@ impl WasmBeamDrawing {
 
     #[wasm_bindgen(js_name = skipped)]
     pub fn skipped(&self) -> f64 {
-        self.skipped as f64
+        self.lines.skipped as f64
     }
 }
 
@@ -483,10 +320,8 @@ fn axis2_map(has: bool, ids: &[i32], values: &[f64]) -> FxHashMap<i32, [f64; 3]>
 /// mirroring `beamLocalAxes` in `src/parser/render/sections.ts`.
 #[wasm_bindgen]
 pub struct WasmBeamLocalAxes {
-    node_index: NodeIndex,
-    coords: Vec<f32>,
-    ang_dense: Vec<f64>,
-    ang_sparse: FxHashMap<i32, f64>,
+    nodes: Nodes,
+    angles: IdMap<f64>,
     elemental_axis2: FxHashMap<i32, [f64; 3]>,
     conditional_axis2: FxHashMap<i32, [f64; 3]>,
     xs: Vec<f32>,
@@ -496,6 +331,14 @@ pub struct WasmBeamLocalAxes {
     order_indices: Vec<u32>,
     unresolvable: u64,
 }
+
+getters!(WasmBeamLocalAxes {
+    x: Float32Array = xs,
+    y: Float32Array = ys,
+    z: Float32Array = zs,
+    orderBlock: Uint32Array = order_blocks,
+    orderIndex: Uint32Array = order_indices,
+});
 
 #[wasm_bindgen]
 impl WasmBeamLocalAxes {
@@ -511,12 +354,9 @@ impl WasmBeamLocalAxes {
         conditional_ids: &[i32],
         conditional_values: &[f64],
     ) -> WasmBeamLocalAxes {
-        let n = (node_count as usize).min(node_ids.len());
         WasmBeamLocalAxes {
-            node_index: NodeIndex::new(&node_ids[..n]),
-            coords,
-            ang_dense: Vec::new(),
-            ang_sparse: FxHashMap::default(),
+            nodes: first_nodes(node_count, node_ids, coords),
+            angles: IdMap::default(),
             elemental_axis2: axis2_map(has_elemental_axis2, elemental_ids, elemental_values),
             conditional_axis2: axis2_map(
                 has_conditional_axis2,
@@ -534,37 +374,7 @@ impl WasmBeamLocalAxes {
 
     #[wasm_bindgen(js_name = addProperty)]
     pub fn add_property(&mut self, id: i32, angle: f64) {
-        if id >= 0 && (id as u32) <= 1_048_576 {
-            let idx = id as usize;
-            if idx >= self.ang_dense.len() {
-                self.ang_dense.resize(idx + 1, f64::NAN);
-            }
-            self.ang_dense[idx] = angle;
-        } else {
-            self.ang_sparse.insert(id, angle);
-        }
-    }
-
-    fn angle_at(&self, id: i32) -> f64 {
-        if id >= 0 && (id as usize) < self.ang_dense.len() {
-            let v = self.ang_dense[id as usize];
-            if v.is_nan() { 0.0 } else { v }
-        } else {
-            self.ang_sparse.get(&id).copied().unwrap_or(0.0)
-        }
-    }
-
-    fn coord_at(&self, node_id: Option<i32>) -> Option<[f64; 3]> {
-        let row = self.node_index.get(node_id?)? as usize;
-        let base = row.saturating_mul(3);
-        let get = |k: usize| -> f64 {
-            self.coords
-                .get(base.saturating_add(k))
-                .copied()
-                .map(|v| v as f64)
-                .unwrap_or(f64::NAN)
-        };
-        Some([get(0), get(1), get(2)])
+        self.angles.insert(id, angle);
     }
 
     #[wasm_bindgen(js_name = addBlock)]
@@ -585,90 +395,30 @@ impl WasmBeamLocalAxes {
         self.zs.reserve(count.saturating_mul(3));
         self.order_blocks.reserve(count);
         self.order_indices.reserve(count);
+        let property_ids = if has_property_ids { property_ids } else { &[] };
+        let axis2 = if is_elements { &self.elemental_axis2 } else { &self.conditional_axis2 };
         for i in 0..count {
-            let base = (i as i64).saturating_mul(stride as i64);
-            let n0 = if base >= 0 && (base as usize) < connectivity.len() {
-                Some(connectivity[base as usize])
-            } else {
-                None
-            };
-            let n1_idx = base.saturating_add(1);
-            let n1 = if n1_idx >= 0 && (n1_idx as usize) < connectivity.len() {
-                Some(connectivity[n1_idx as usize])
-            } else {
-                None
-            };
-            let (Some(a), Some(c)) = (self.coord_at(n0), self.coord_at(n1)) else {
-                self.unresolvable += 1;
-                continue;
-            };
-            let dir = normalize([c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+            let dir = ends_of(&self.nodes, i, stride, connectivity)
+                .and_then(|(a, c)| normalize([c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
             let Some(dir) = dir else {
                 self.unresolvable += 1;
                 continue;
             };
-            let ang_rot = if has_property_ids {
-                property_ids.get(i).map(|&pid| self.angle_at(pid)).unwrap_or(0.0)
-            } else {
-                0.0
-            };
-            let given = entity_ids.get(i).and_then(|&eid| {
-                if is_elements {
-                    self.elemental_axis2.get(&eid).copied()
-                } else {
-                    self.conditional_axis2.get(&eid).copied()
-                }
-            });
-            let (y, z) = if let Some(g) = given {
-                if let Some(zn) = normalize(cross(dir, g)) {
-                    if let Some(yn) = normalize(cross(zn, dir)) {
-                        (yn, zn)
-                    } else {
-                        default_beam_frame(dir, ang_rot)
-                    }
-                } else {
-                    default_beam_frame(dir, ang_rot)
-                }
-            } else {
-                default_beam_frame(dir, ang_rot)
-            };
-            self.xs.push(dir[0] as f32);
-            self.xs.push(dir[1] as f32);
-            self.xs.push(dir[2] as f32);
-            self.ys.push(y[0] as f32);
-            self.ys.push(y[1] as f32);
-            self.ys.push(y[2] as f32);
-            self.zs.push(z[0] as f32);
-            self.zs.push(z[1] as f32);
-            self.zs.push(z[2] as f32);
+            let angle = property_ids.get(i).and_then(|&p| self.angles.get(p)).filter(|v| !v.is_nan());
+            let (y, z) = entity_ids
+                .get(i)
+                .and_then(|eid| axis2.get(eid))
+                .and_then(|&given| {
+                    let z = normalize(cross(dir, given))?;
+                    Some((normalize(cross(z, dir))?, z))
+                })
+                .unwrap_or_else(|| default_beam_frame(dir, angle.unwrap_or(0.0)));
+            self.xs.extend(dir.map(|v| v as f32));
+            self.ys.extend(y.map(|v| v as f32));
+            self.zs.extend(z.map(|v| v as f32));
             self.order_blocks.push(block_ordinal);
             self.order_indices.push(i as u32);
         }
-    }
-
-    #[wasm_bindgen(js_name = x)]
-    pub fn x(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.xs.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = y)]
-    pub fn y(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.ys.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = z)]
-    pub fn z(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.zs.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = orderBlock)]
-    pub fn order_block(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.order_blocks.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = orderIndex)]
-    pub fn order_index(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.order_indices.as_slice())
     }
 
     #[wasm_bindgen(js_name = unresolvable)]

@@ -2,9 +2,9 @@
 //! coordinates, nodal fields, vector components and globals for every cell,
 //! mirroring `src/parser/formulaSelect.ts` (roadmap item 87 follow-up).
 
+use crate::mesh_edit::{getters, parse_json};
 use crate::field_calc::{eval_expr, parse_expr, truthy, Expr};
 use crate::fxhash::{FxHashMap, NodeIndex};
-use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 struct FieldDef {
@@ -67,16 +67,22 @@ pub struct WasmFormulaSelect {
     finished: bool,
 }
 
+getters!(WasmFormulaSelect {
+    nodeIds: Int32Array = out_node_ids,
+    elementIds: Int32Array = out_element_ids,
+    conditionIds: Int32Array = out_condition_ids,
+    geometryIds: Int32Array = out_geometry_ids,
+});
+
 #[wasm_bindgen]
 impl WasmFormulaSelect {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
     ) -> Result<WasmFormulaSelect, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
         let rule = match meta["rule"].as_str().unwrap_or("all") {
             "any" => 1u8,
@@ -95,16 +101,11 @@ impl WasmFormulaSelect {
             }
         }
         let program = parse_expr(&meta["program"], &var_slots).map_err(|e| JsValue::from_str(&e))?;
-        let slice = if node_count <= node_ids.len() {
-            &node_ids[..node_count]
-        } else {
-            node_ids
-        };
         Ok(WasmFormulaSelect {
             node_count,
-            node_ids: node_ids.to_vec(),
-            coords: coords.to_vec(),
-            node_index: NodeIndex::new(slice),
+            node_index: NodeIndex::new(&node_ids[..node_count.min(node_ids.len())]),
+            node_ids,
+            coords,
             program,
             var_names,
             rule,
@@ -420,25 +421,5 @@ impl WasmFormulaSelect {
         self.out_element_ids = element_ids;
         self.out_condition_ids = condition_ids;
         self.out_geometry_ids = geometry_ids;
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = elementIds)]
-    pub fn element_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_element_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = conditionIds)]
-    pub fn condition_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_condition_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = geometryIds)]
-    pub fn geometry_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_geometry_ids.as_slice())
     }
 }

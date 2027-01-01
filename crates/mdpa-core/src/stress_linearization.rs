@@ -2,12 +2,13 @@
 //! `linearizeStressAlongPath` in `src/parser/sectionResultant.ts`
 //! (roadmap item 87 follow-up).
 
-use crate::cell_locator::{collect_block_meshio, parse_block_metas, BlockMeta, Locator, Simplex};
-use crate::fxhash::NodeIndex;
+use crate::cell_locator::{parse_block_metas, BlockMeta};
+use crate::mesh_edit::{edit_api, parse_json};
+use kkss_common::cells::sampler::NodalSampler;
+use kkss_common::tensor::{from_six_components, von_mises};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 
-const NO_CELLS_ERROR: &str = "The mesh has no cells to sample from.";
 const FEWER_THAN_TWO_ERROR: &str =
     "Fewer than 2 path samples lie inside the mesh with valid stress values.";
 
@@ -18,22 +19,6 @@ struct StressMeta {
     layout_name: Option<String>,
     shear_factor: f64,
     length: f64,
-}
-
-fn von_mises_sym6(s: &[f64; 6]) -> f64 {
-    let tr = s[0] + s[1] + s[2];
-    let m = tr / 3.0;
-    let mut dd = 0.0f64;
-    dd += (s[0] - m) * (s[0] - m);
-    dd += s[3] * s[3];
-    dd += s[5] * s[5];
-    dd += s[3] * s[3];
-    dd += (s[1] - m) * (s[1] - m);
-    dd += s[4] * s[4];
-    dd += s[5] * s[5];
-    dd += s[4] * s[4];
-    dd += (s[2] - m) * (s[2] - m);
-    (1.5 * dd).sqrt()
 }
 
 fn sym6_from_tuple(
@@ -74,28 +59,24 @@ fn sym6_from_tuple(
 fn summary_json(s: &[f64; 6]) -> serde_json::Value {
     json!({
         "components": [s[0], s[1], s[2], s[3], s[4], s[5]],
-        "vonMises": von_mises_sym6(s),
+        "vonMises": von_mises(&from_six_components(*s)),
     })
 }
 
 #[wasm_bindgen]
 pub struct WasmStressLinearization {
     meta: StressMeta,
-    node_index: NodeIndex,
-    node_ids: Vec<i32>,
-    coords: Vec<f32>,
-    field_row: NodeIndex,
-    field_values: Vec<f64>,
+    mesh: NodalSampler,
     positions: Vec<f64>,
     distances: Vec<f64>,
     block_metas: Vec<BlockMeta>,
-    tets: Vec<Simplex>,
-    tris: Vec<Simplex>,
     error_message: Option<String>,
     report_json: String,
     sample_data: Vec<f64>,
     finished: bool,
 }
+
+edit_api!(WasmStressLinearization: error);
 
 #[wasm_bindgen]
 impl WasmStressLinearization {
@@ -103,14 +84,13 @@ impl WasmStressLinearization {
     pub fn new(
         meta_json: String,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         field_ids: &[i32],
-        field_values: &[f64],
-        positions: &[f64],
-        distances: &[f64],
+        field_values: Vec<f64>,
+        positions: Vec<f64>,
+        distances: Vec<f64>,
     ) -> Result<WasmStressLinearization, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let components = meta["components"].as_u64().unwrap_or(1) as usize;
         let mut layout = [None; 6];
         if let Some(arr) = meta["layout"].as_array() {
@@ -128,7 +108,7 @@ impl WasmStressLinearization {
             .map(|s| s.to_string());
         let shear_factor = meta["shearFactor"].as_f64().unwrap_or(1.0);
         let length = meta["length"].as_f64().unwrap_or(0.0);
-        let (block_metas, tet_cap, tri_cap) = parse_block_metas(meta.get("blocks"));
+        let (block_metas, tets, tris) = parse_block_metas(meta.get("blocks"));
         Ok(WasmStressLinearization {
             meta: StressMeta {
                 components,
@@ -138,16 +118,10 @@ impl WasmStressLinearization {
                 shear_factor,
                 length,
             },
-            node_index: NodeIndex::new(node_ids),
-            node_ids: node_ids.to_vec(),
-            coords: coords.to_vec(),
-            field_row: NodeIndex::new(field_ids),
-            field_values: field_values.to_vec(),
-            positions: positions.to_vec(),
-            distances: distances.to_vec(),
+            mesh: NodalSampler::new(node_ids, coords, components, field_ids, field_values, tets, tris),
+            positions,
+            distances,
             block_metas,
-            tets: Vec::with_capacity(tet_cap),
-            tris: Vec::with_capacity(tri_cap),
             error_message: None,
             report_json: "{}".to_string(),
             sample_data: Vec::new(),
@@ -157,19 +131,9 @@ impl WasmStressLinearization {
 
     #[wasm_bindgen(js_name = addBlock)]
     pub fn add_block(&mut self, index: usize, connectivity: &[i32]) {
-        let Some(meta) = self.block_metas.get(index).copied() else {
-            return;
-        };
-        collect_block_meshio(
-            meta.vtk,
-            meta.count,
-            meta.stride,
-            connectivity,
-            &self.node_index,
-            &self.coords,
-            &mut self.tets,
-            &mut self.tris,
-        );
+        if let Some(b) = self.block_metas.get(index) {
+            self.mesh.add_block(b.vtk, b.count, b.stride, connectivity);
+        }
     }
 
     #[wasm_bindgen(js_name = finish)]
@@ -178,101 +142,18 @@ impl WasmStressLinearization {
             return;
         }
         self.finished = true;
-        let use_tets = !self.tets.is_empty();
-        let build_result = {
-            let simplices = if use_tets { &self.tets } else { &self.tris };
-            if simplices.is_empty() {
-                Err(NO_CELLS_ERROR.to_string())
-            } else {
-                Locator::build(simplices)
-            }
-        };
-        let locator = match build_result {
-            Ok(locator) => locator,
-            Err(e) => {
-                self.error_message = Some(e);
-                return;
-            }
-        };
-        let simplices = if use_tets { &self.tets } else { &self.tris };
-
-        let node_count = self.node_ids.len();
         let components = self.meta.components;
-        let sample_c = components.max(1);
-        let mut node_row = vec![-1i32; node_count];
-        for i in 0..node_count {
-            let id = self.node_ids[i];
-            if let Some(row) = self.field_row.get(id) {
-                let r = row as usize;
-                let mut ok = true;
-                for k in 0..sample_c {
-                    let v = self
-                        .field_values
-                        .get(r * sample_c + k)
-                        .copied()
-                        .unwrap_or(f64::NAN);
-                    if !v.is_finite() {
-                        ok = false;
-                    }
-                }
-                if ok {
-                    node_row[i] = row as i32;
-                }
-            }
-        }
-
         let sample_count = self.distances.len();
         let outcome: Result<(String, Vec<f64>), String> = (|| {
-            let mut values = vec![0.0f64; sample_count * sample_c];
-            let mut covered = vec![false; sample_count];
-            let mut sums = vec![0.0f64; sample_c];
-            for i in 0..sample_count {
-                for v in sums.iter_mut() {
-                    *v = 0.0;
-                }
-                let p = [
-                    self.positions.get(i * 3).copied().unwrap_or(f64::NAN),
-                    self.positions.get(i * 3 + 1).copied().unwrap_or(f64::NAN),
-                    self.positions.get(i * 3 + 2).copied().unwrap_or(f64::NAN),
-                ];
-                let Some((si, weights, len)) = locator.locate(simplices, p) else {
-                    continue;
-                };
-                let s = &simplices[si];
-                let mut cov = 0.0f64;
-                for k in 0..len as usize {
-                    let id = s.ids[k];
-                    let Some(mi) = self.node_index.get(id) else {
-                        continue;
-                    };
-                    let row = node_row[mi as usize];
-                    if row >= 0 {
-                        let w = weights[k];
-                        cov += w;
-                        let r = row as usize;
-                        for q in 0..sample_c {
-                            sums[q] += w
-                                * self
-                                    .field_values
-                                    .get(r * sample_c + q)
-                                    .copied()
-                                    .unwrap_or(0.0);
-                        }
-                    }
-                }
-                if (cov - 1.0).abs() < 1e-9 && sums.iter().all(|v| v.is_finite()) {
-                    covered[i] = true;
-                    values[i * sample_c..(i + 1) * sample_c].copy_from_slice(&sums);
-                }
-            }
+            let samples = self.mesh.sample(&self.positions, sample_count)?;
 
             let mut valid_idx: Vec<usize> = Vec::new();
             let mut sym_samples: Vec<[f64; 6]> = Vec::new();
             for i in 0..sample_count {
-                if !covered[i] {
+                if !samples.covered[i] {
                     continue;
                 }
-                let tuple = &values[i * sample_c..i * sample_c + components];
+                let tuple = &samples.row(i)[..components];
                 if let Some(w) = self.meta.layout_width {
                     if tuple.len() != w {
                         return Err(format!(
@@ -339,7 +220,7 @@ impl WasmStressLinearization {
             let mut peak_max = 0.0f64;
             let mut total_max = 0.0f64;
             let mut sample_data = Vec::with_capacity(valid_idx.len() * 8);
-            let mem_vm = von_mises_sym6(&membrane);
+            let mem_vm = von_mises(&from_six_components(membrane));
             for m in 0..valid_idx.len() {
                 let idx = valid_idx[m];
                 let dist = self
@@ -354,9 +235,9 @@ impl WasmStressLinearization {
                     b_local[k] = bending[k] * factor;
                     p_local[k] = sym_samples[m][k] - membrane[k] - b_local[k];
                 }
-                let tot_vm = von_mises_sym6(&sym_samples[m]);
-                let bnd_vm = von_mises_sym6(&b_local);
-                let pk_vm = von_mises_sym6(&p_local);
+                let tot_vm = von_mises(&from_six_components(sym_samples[m]));
+                let bnd_vm = von_mises(&from_six_components(b_local));
+                let pk_vm = von_mises(&from_six_components(p_local));
                 if pk_vm > peak_max {
                     peak_max = pk_vm;
                 }
@@ -398,11 +279,6 @@ impl WasmStressLinearization {
                 self.error_message = Some(message);
             }
         }
-    }
-
-    #[wasm_bindgen(js_name = errorMessage)]
-    pub fn error_message(&self) -> String {
-        self.error_message.clone().unwrap_or_default()
     }
 
     #[wasm_bindgen(js_name = reportJson)]

@@ -5,8 +5,9 @@
 //! term sums with gap propagation, and max/min/absMax envelopes naming the
 //! 1-based governing source.
 
+use crate::mesh_edit::{edit_api, getters, parse_json};
 use crate::fxhash::NodeIndex;
-use serde_json::{json, Value};
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
@@ -81,14 +82,20 @@ fn get_value(values: &[f64], idx: usize) -> f64 {
     values.get(idx).copied().unwrap_or(f64::NAN)
 }
 
+edit_api!(WasmLoadCaseTarget: result);
+
+getters!(WasmLoadCaseTarget {
+    values: Float64Array = out_values,
+    governing: Float64Array = out_governing,
+});
+
 #[wasm_bindgen]
 impl WasmLoadCaseTarget {
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: String, ref_ids: &[i32]) -> Result<WasmLoadCaseTarget, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    pub fn new(meta_json: String, ref_ids: Vec<i32>) -> Result<WasmLoadCaseTarget, JsValue> {
+        let meta = parse_json(&meta_json)?;
         Ok(WasmLoadCaseTarget {
-            ref_ids: ref_ids.to_vec(),
+            ref_ids,
             components: meta["components"].as_u64().unwrap_or(0) as usize,
             operation: meta["operation"].as_u64().unwrap_or(0) as u8,
             mode: meta["mode"].as_str().unwrap_or("").to_string(),
@@ -275,20 +282,5 @@ impl WasmLoadCaseTarget {
         self.out_values = out;
         self.out_governing = gov;
         self.report_json = json!({ "gaps": gaps }).to_string();
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = values)]
-    pub fn values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_values.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = governing)]
-    pub fn governing(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_governing.as_slice())
     }
 }

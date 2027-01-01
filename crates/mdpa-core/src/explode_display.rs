@@ -3,19 +3,11 @@
 //! translation/separation, shared-node duplication variants, re-mapped
 //! connectivity and Nodal field expansion.
 
+use crate::mesh_edit::{getters, parse_json};
+use kkss_common::jsmath::min_or_last as js_min;
 use crate::fxhash::{FxHashMap, NodeIndex};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
-
-fn js_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a < b {
-        a
-    } else {
-        b
-    }
-}
 
 struct BlockInput {
     kind: u8,
@@ -89,19 +81,25 @@ pub struct WasmExplode {
     bounds_max: [f64; 3],
 }
 
+getters!(WasmExplode {
+    nodeIds: Int32Array = out_node_ids,
+    coords: Float32Array = out_coords,
+    boundsMin: Float64Array = bounds_min,
+    boundsMax: Float64Array = bounds_max,
+});
+
 #[wasm_bindgen]
 impl WasmExplode {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
         node_count: u32,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
     ) -> Result<WasmExplode, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let n = node_count as usize;
-        let node_ids_vec = node_ids.to_vec();
+        let node_ids_vec = node_ids;
         let index_n = n.min(node_ids_vec.len());
         let get_f64 = |v: Option<&Value>, d: f64| -> f64 {
             v.and_then(|x| x.as_f64()).unwrap_or(d)
@@ -122,7 +120,7 @@ impl WasmExplode {
             node_count: n,
             node_index: NodeIndex::new(&node_ids_vec[..index_n]),
             node_ids: node_ids_vec,
-            coords: coords.to_vec(),
+            coords,
             node_stride: meta["nodeStride"].as_f64().unwrap_or(0.0) as i64,
             factor: meta["factor"].as_f64().unwrap_or(0.0),
             centre,
@@ -532,26 +530,6 @@ impl WasmExplode {
     pub fn unseparable_json(&self) -> String {
         let pairs: Vec<Vec<u32>> = self.unseparable.iter().map(|&(p, q)| vec![p, q]).collect();
         serde_json::to_string(&pairs).unwrap_or_else(|_| "[]".to_string())
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMin)]
-    pub fn bounds_min(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_min.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMax)]
-    pub fn bounds_max(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_max.as_slice())
     }
 
     #[wasm_bindgen(js_name = blockConnectivity)]

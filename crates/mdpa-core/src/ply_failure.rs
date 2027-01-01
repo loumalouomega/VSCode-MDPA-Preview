@@ -4,7 +4,7 @@
 //! layout/shear, ply-angle stress rotation, ply strength constants and all
 //! three output arrays across every ply.
 
-use serde_json::Value;
+use crate::mesh_edit::parse_json;
 use wasm_bindgen::prelude::*;
 
 struct PlyData {
@@ -34,8 +34,7 @@ pub struct WasmPlyFailure {
 impl WasmPlyFailure {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String, field_values: &[f64]) -> Result<WasmPlyFailure, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let components = meta["components"].as_u64().unwrap_or(0) as usize;
         let layout_kind = meta["layoutKind"].as_u64().unwrap_or(0) as u8;
         let row_count = meta["rowCount"].as_u64().unwrap_or(0) as usize;

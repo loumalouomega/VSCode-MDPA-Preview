@@ -1,59 +1,14 @@
 //! Simplexification of mixed cell blocks (hex->6 tets, wedge->3, pyramid->2,
 //! quad->2 tris), mirroring `src/parser/simplexify.ts`.
 
+use kkss_common::cells::decomposition::{decomposition, Decomposition};
+use crate::mesh_edit::parse_json;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::FxHashMap;
 
-static TRI_TRIS: &[[u8; 3]] = &[[0, 1, 2]];
-static QUAD_TRIS: &[[u8; 3]] = &[[0, 1, 2], [0, 2, 3]];
-static TET_TETS: &[[u8; 4]] = &[[0, 1, 2, 3]];
-static PYRAMID_TETS: &[[u8; 4]] = &[[0, 1, 2, 4], [0, 2, 3, 4]];
-static WEDGE_TETS: &[[u8; 4]] = &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
-static HEX_TETS: &[[u8; 4]] = &[
-    [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6],
-    [0, 7, 4, 6], [0, 4, 5, 6], [0, 5, 1, 6],
-];
-
-enum Simplices {
-    Tris(&'static [[u8; 3]]),
-    Tets(&'static [[u8; 4]]),
-}
-
-struct DecompInfo {
-    /// Target VTK cell type: TRIANGLE (5) or TETRA (10).
-    target_type: i32,
-    corners: usize,
-    simplices: Simplices,
-}
-
-fn decomp(vtk_type: i32) -> Option<DecompInfo> {
-    let tris = |t: &'static [[u8; 3]]| Some(DecompInfo { target_type: 5, corners: 3, simplices: Simplices::Tris(t) });
-    let tets = |t: &'static [[u8; 4]]| Some(DecompInfo { target_type: 10, corners: 4, simplices: Simplices::Tets(t) });
-    match vtk_type {
-        5 | 22 => tris(TRI_TRIS),
-        9 | 23 | 28 => tris(QUAD_TRIS),
-        10 | 24 => tets(TET_TETS),
-        14 | 27 => tets(PYRAMID_TETS),
-        13 | 26 => tets(WEDGE_TETS),
-        12 | 25 | 29 => tets(HEX_TETS),
-        _ => None,
-    }
-}
-
-impl Simplices {
-    fn len(&self) -> usize {
-        match self {
-            Simplices::Tris(t) => t.len(),
-            Simplices::Tets(t) => t.len(),
-        }
-    }
-    #[inline]
-    fn get(&self, s: usize, k: usize) -> usize {
-        match self {
-            Simplices::Tris(t) => t[s][k] as usize,
-            Simplices::Tets(t) => t[s][k] as usize,
-        }
-    }
+/// Target VTK cell type (TRIANGLE or TETRA) and its corner count.
+fn target_of(split: &Decomposition) -> (i32, usize) {
+    if split.dim == 2 { (5, 3) } else { (10, 4) }
 }
 
 /// Bump the trailing node-count token: Element3D8N -> Element3D4N.
@@ -139,8 +94,7 @@ pub struct WasmSimplexify {
 impl WasmSimplexify {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String) -> Result<WasmSimplexify, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let next_id = meta["nextIdStart"].as_i64().unwrap_or(1);
         let mut blocks = Vec::new();
         if let Some(arr) = meta["blocks"].as_array() {
@@ -178,8 +132,8 @@ impl WasmSimplexify {
         connectivity: &[i32],
     ) {
         let Some(block) = self.blocks.get(index).cloned() else { return; };
-        let info = block.vtk_cell_type.and_then(decomp);
-        let Some(info) = info else {
+        let split = decomposition(block.vtk_cell_type.unwrap_or(-1));
+        if !split.is_split() {
             self.outputs.push(OutputBlock::Skipped(OutMeta {
                 skipped: true,
                 kind: block.kind,
@@ -190,9 +144,11 @@ impl WasmSimplexify {
                 has_properties: block.has_properties,
             }));
             return;
-        };
-        let per_cell = info.simplices.len();
-        let corners = info.corners;
+        }
+        let per_cell = split.pieces();
+        let (target_type, corners) = target_of(&split);
+        // Local corners of every piece in turn.
+        let locals = [split.tris.as_flattened(), split.tets.as_flattened()].concat();
         let out_count = block.count * per_cell;
         let mut out_entity_ids = vec![0i32; out_count];
         let mut out_property_ids = if block.has_properties {
@@ -200,7 +156,7 @@ impl WasmSimplexify {
         } else {
             None
         };
-        let mut out_connectivity = vec![0i32; out_count * corners];
+        let mut out_connectivity = Vec::with_capacity(out_count * corners);
         let kind = block.kind;
         let stride = block.stride;
         for c in 0..block.count {
@@ -220,14 +176,10 @@ impl WasmSimplexify {
                 if let Some(props) = &mut out_property_ids {
                     props[out] = property_ids.get(c).copied().unwrap_or(0);
                 }
-                let out_conn_base = out * corners;
-                for k in 0..corners {
-                    let local = info.simplices.get(s, k);
-                    let src = c * stride + local;
-                    out_connectivity[out_conn_base + k] =
-                        connectivity.get(src).copied().unwrap_or(0);
-                }
             }
+            out_connectivity.extend(
+                locals.iter().map(|&k| connectivity.get(c * stride + k as usize).copied().unwrap_or(0)),
+            );
             if kind < 3 {
                 let range = if per_cell > 1 {
                     ChildRange {
@@ -249,7 +201,7 @@ impl WasmSimplexify {
                 skipped: false,
                 kind,
                 name: rename_to_node_count(&block.name, corners),
-                vtk_cell_type: Some(info.target_type),
+                vtk_cell_type: Some(target_type),
                 count: out_count,
                 stride: corners,
                 has_properties: block.has_properties,

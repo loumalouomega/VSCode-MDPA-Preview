@@ -3,6 +3,7 @@
 //! follow-up): scalar / vector-magnitude / component selection, finite-only
 //! range, one-bin constant fields, gaps and edges.
 
+use crate::mesh_edit::{getters, parse_json};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -125,12 +126,16 @@ fn run_all<F: Fn(usize) -> f64>(
     (min, max, edges, counts, total, gaps)
 }
 
+getters!(WasmFieldHistogram {
+    edges: Float64Array = edges,
+    counts: Float64Array = counts,
+});
+
 #[wasm_bindgen]
 impl WasmFieldHistogram {
     #[wasm_bindgen(constructor)]
     pub fn new(meta_json: String, values: &[f64]) -> Result<WasmFieldHistogram, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let rows = meta["rows"].as_u64().unwrap_or(0) as usize;
         let c = meta["components"].as_u64().unwrap_or(1) as usize;
         let component = meta.get("component").cloned().unwrap_or(json!("mag"));
@@ -180,15 +185,5 @@ impl WasmFieldHistogram {
     #[wasm_bindgen(js_name = resultJson)]
     pub fn result_json(&self) -> String {
         self.result_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = edges)]
-    pub fn edges(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.edges.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = counts)]
-    pub fn counts(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.counts.as_slice())
     }
 }

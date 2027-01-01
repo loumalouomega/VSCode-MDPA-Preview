@@ -17,8 +17,8 @@ pub struct LabelPicker {
 }
 
 impl LabelPicker {
-    pub fn new(points: &[f32]) -> LabelPicker {
-        LabelPicker { points: points.to_vec() }
+    pub fn new(points: Vec<f32>) -> LabelPicker {
+        LabelPicker { points }
     }
 
     pub fn with_capacity(capacity: usize) -> LabelPicker {

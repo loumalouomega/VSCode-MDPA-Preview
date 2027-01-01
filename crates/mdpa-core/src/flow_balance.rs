@@ -2,6 +2,9 @@
 //! `boundaryQuadrature`, `exteriorQuadrature` and the numeric section core of
 //! `flowBalance` in `src/parser/flowBalance.ts`.
 
+use kkss_common::jsmath::hypot3_plain as hypot3;
+use crate::mesh_edit::{edit_api, parse_json, CellBlock, EntityPart};
+use kkss_common::cells::nodes::point_at;
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 
@@ -67,10 +70,6 @@ fn line_edges(corners: usize) -> Vec<Vec<usize>> {
     (0..corners).map(|i| vec![i, (i + 1) % corners]).collect()
 }
 
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    (a * a + b * b + c * c).sqrt()
-}
-
 fn push_unique(v: &mut Vec<String>, s: &str) {
     if !v.iter().any(|x| x == s) { v.push(s.to_string()); }
 }
@@ -82,54 +81,40 @@ struct FaceKey {
     extra: Vec<u32>,
 }
 
-fn make_key_slice(corners: &[u32]) -> FaceKey {
+fn make_key(corners: &[u32]) -> FaceKey {
     let n = corners.len();
+    let mut ids = [0u32; 4];
+    // Faces from cell tables have at most 4 corners; those of polyhedra may have more.
+    let mut extra = Vec::new();
     if n <= 4 {
-        let mut ids = [0u32; 4];
         ids[..n].copy_from_slice(corners);
         ids[..n].sort_unstable();
-        FaceKey { len: n as u8, ids, extra: Vec::new() }
     } else {
-        let mut v = corners.to_vec();
-        v.sort_unstable();
-        let mut ids = [0u32; 4];
-        ids.copy_from_slice(&v[..4]);
-        FaceKey { len: n as u8, ids, extra: v }
+        extra = corners.to_vec();
+        extra.sort_unstable();
+        ids.copy_from_slice(&extra[..4]);
+    }
+    FaceKey { len: n as u8, ids, extra }
+}
+
+impl CellBlock {
+    fn corners(&self) -> usize {
+        match corner_count(self.vtk_cell_type) {
+            0 => self.stride,
+            n => n.min(self.stride),
+        }
+    }
+
+    /// Faces of a volume cell or edges of a surface cell, as corner positions.
+    fn sides(&self, volume: bool) -> Option<Vec<Vec<usize>>> {
+        if volume { volume_faces(self.vtk_cell_type) } else { Some(line_edges(self.corners())) }
     }
 }
 
-fn make_key_small(ids: &[u32; 4], n: usize) -> FaceKey {
-    let mut out = [0u32; 4];
-    out[..n].copy_from_slice(&ids[..n]);
-    out[..n].sort_unstable();
-    FaceKey { len: n as u8, ids: out, extra: Vec::new() }
-}
-
-fn make_key_indices(corners: &[u32]) -> FaceKey {
-    // Faces from cell tables are <= 4 corners; polyhedra may be larger.
-    make_key_slice(corners)
-}
-
-#[derive(Clone)]
-struct BlockMeta {
-    kind: u8, // 0 Elements, 1 Conditions, 2 Geometries
-    name: String,
-    vtk: Option<i32>,
-    count: usize,
-    stride: usize,
-}
-
 struct BlockRec {
-    meta: BlockMeta,
+    meta: CellBlock,
     entity_ids: Vec<i32>,
     connectivity: Vec<i32>,
-}
-
-struct PartRec {
-    path: String,
-    elements: Vec<i32>,
-    conditions: Vec<i32>,
-    children: Vec<usize>,
 }
 
 struct FieldRec {
@@ -151,19 +136,39 @@ struct FlowModel {
     node_ids: Vec<i32>,
     coords: Vec<f32>,
     node_index: NodeIndex,
-    blocks_meta: Vec<BlockMeta>,
+    blocks_meta: Vec<CellBlock>,
     blocks: Vec<BlockRec>,
-    parts: Vec<PartRec>,
+    parts: Vec<EntityPart>,
     v_field: Option<FieldRec>,
     p_field: Option<FieldRec>,
     poly: Option<PolyData>,
 }
 
+impl BlockRec {
+    fn id(&self, c: usize) -> i32 {
+        self.entity_ids.get(c).copied().unwrap_or(0)
+    }
+}
+
 impl FlowModel {
     fn coord(&self, idx: u32) -> V3 {
-        let o = idx as usize * 3;
-        let get = |k: usize| self.coords.get(o + k).copied().unwrap_or(f32::NAN) as f64;
-        [get(0), get(1), get(2)]
+        point_at(&self.coords, idx as usize)
+    }
+
+    /// The node rows of cell `c`, or `None` when a corner has no node.
+    fn corners_of(&self, block: &BlockRec, c: usize) -> Option<Vec<u32>> {
+        let start = c * block.meta.stride;
+        let nodes = block.connectivity.get(start..start + block.meta.corners())?;
+        nodes.iter().map(|&id| self.node_index.get(id)).collect()
+    }
+
+    fn centroid(&self, corners: &[u32]) -> V3 {
+        let mut sum = [0.0f64; 3];
+        for &p in corners {
+            let q = self.coord(p);
+            for d in 0..3 { sum[d] += q[d]; }
+        }
+        sum.map(|v| v / corners.len() as f64)
     }
 
     fn node_id(&self, idx: u32) -> i32 {
@@ -184,7 +189,7 @@ impl FlowModel {
     }
 
     fn has_volume(&self) -> bool {
-        self.blocks_meta.iter().any(|b| b.kind == 0 && cell_category(b.vtk) == Cat::Volume)
+        self.blocks_meta.iter().any(|b| b.kind == 0 && cell_category(b.vtk_cell_type) == Cat::Volume)
     }
 
     fn facets_of(&self, ids: &FxHashSet<i32>) -> (Vec<Facet>, Option<Cat>, Vec<String>) {
@@ -193,28 +198,15 @@ impl FlowModel {
         let mut higher_order: Vec<String> = Vec::new();
         for block in &self.blocks {
             if block.meta.kind != 1 { continue; } // Conditions
-            let cat = cell_category(block.meta.vtk);
+            let cat = cell_category(block.meta.vtk_cell_type);
             if cat != Cat::Surface && cat != Cat::Line { continue; }
-            let corner_total = {
-                let cc = corner_count(block.meta.vtk);
-                if cc == 0 { block.meta.stride } else { cc }
-            };
-            let n = corner_total.min(block.meta.stride);
-            let stride = block.meta.stride;
             for c in 0..block.meta.count {
-                let id = block.entity_ids.get(c).copied().unwrap_or(0);
+                let id = block.id(c);
                 if !ids.contains(&id) { continue; }
-                if stride > corner_total {
+                if block.meta.stride > block.meta.corners() {
                     push_unique(&mut higher_order, &block.meta.name);
                 }
-                let mut corners: Vec<u32> = Vec::with_capacity(n);
-                let mut ok = true;
-                for k in 0..n {
-                    let Some(&nid) = block.connectivity.get(c * stride + k) else { ok = false; break; };
-                    let Some(idx) = self.node_index.get(nid) else { ok = false; break; };
-                    corners.push(idx);
-                }
-                if !ok { continue; }
+                let Some(corners) = self.corners_of(block, c) else { continue; };
                 facets.push(Facet { corners, condition_id: id, label: None, shared_outside: false });
                 if category.is_none() { category = Some(cat); }
             }
@@ -227,55 +219,19 @@ impl FlowModel {
         let want = if category == Cat::Surface { Cat::Volume } else { Cat::Surface };
         for block in &self.blocks {
             if block.meta.kind != 0 { continue; }
-            if cell_category(block.meta.vtk) != want { continue; }
-            let corners = {
-                let cc = corner_count(block.meta.vtk);
-                let c = if cc == 0 { block.meta.stride } else { cc };
-                c.min(block.meta.stride)
-            };
-            let table: Option<Vec<Vec<usize>>> = if category == Cat::Surface {
-                volume_faces(block.meta.vtk)
-            } else {
-                Some(line_edges(corners))
-            };
-            let Some(table) = table else { continue; };
+            if cell_category(block.meta.vtk_cell_type) != want { continue; }
+            let Some(sides) = block.meta.sides(category == Cat::Surface) else { continue; };
             for c in 0..block.meta.count {
-                let mut ci: Vec<u32> = Vec::with_capacity(corners);
-                let mut ok = true;
-                for k in 0..corners {
-                    let Some(&nid) = block.connectivity.get(c * block.meta.stride + k) else { ok = false; break; };
-                    let Some(idx) = self.node_index.get(nid) else { ok = false; break; };
-                    ci.push(idx);
-                }
-                if !ok { continue; }
-                let mut centroid: Option<V3> = None;
-                for face in &table {
-                    let mut key_ids = [0u32; 4];
-                    for (j, &li) in face.iter().enumerate() {
-                        key_ids[j] = ci[li];
-                    }
-                    let key = make_key_small(&key_ids, face.len());
+                let Some(corners) = self.corners_of(block, c) else { continue; };
+                for side in &sides {
+                    let mut nodes = [0u32; 4];
+                    let key = make_key(pick(&corners, side, &mut nodes));
                     if !wanted.contains(&key) { continue; }
-                    if centroid.is_none() {
-                        let mut cx = 0.0f64;
-                        let mut cy = 0.0f64;
-                        let mut cz = 0.0f64;
-                        for &p in &ci {
-                            let q = self.coord(p);
-                            cx += q[0]; cy += q[1]; cz += q[2];
-                        }
-                        let n = ci.len() as f64;
-                        centroid = Some([cx / n, cy / n, cz / n]);
-                    }
-                    if let Some(hit) = out.get_mut(&key) {
-                        hit.count += 1;
-                    } else {
-                        out.insert(key, Adjacency {
-                            count: 1,
-                            centroid: centroid.unwrap(),
-                            owner_corners: ci.clone(),
-                        });
-                    }
+                    out.entry(key).and_modify(|hit| hit.count += 1).or_insert_with(|| Adjacency {
+                        count: 1,
+                        centroid: self.centroid(&corners),
+                        owner_corners: corners.clone(),
+                    });
                 }
             }
         }
@@ -293,6 +249,120 @@ impl FlowModel {
             if k < 3 { out[k] = v; }
         }
         true
+    }
+}
+
+/// The corners a cell side is made of.
+fn pick<'a>(corners: &[u32], side: &[usize], nodes: &'a mut [u32; 4]) -> &'a [u32] {
+    for (n, &i) in nodes.iter_mut().zip(side) { *n = corners[i]; }
+    &nodes[..side.len()]
+}
+
+/// The elements whose outer boundary is wanted: those in `ids`, or all of them.
+/// A polyhedron stands in for the child elements it was split into.
+struct Region<'a> {
+    model: &'a FlowModel,
+    volume: bool,
+    poly: Option<&'a PolyData>,
+    poly_children: FxHashSet<i32>,
+    ids: Option<FxHashSet<i32>>,
+}
+
+#[derive(Default)]
+struct RegionStats {
+    cells: u64,
+    poly_cells: u64,
+    partial_polyhedra: u64,
+    skipped: u64,
+    higher_order: Vec<String>,
+}
+
+impl PolyData {
+    /// The faces of polyhedron `p` and its corners in first-seen order, or `None`
+    /// when a node is missing or there are fewer than 4 faces.
+    fn cell(&self, p: usize, index: &NodeIndex) -> Option<(Vec<Vec<u32>>, Vec<u32>)> {
+        let mut seen: FxHashSet<u32> = FxHashSet::default();
+        let mut corners: Vec<u32> = Vec::new();
+        let mut faces: Vec<Vec<u32>> = Vec::new();
+        for f in range_of(&self.cell_offsets, p) {
+            let mut face: Vec<u32> = Vec::new();
+            for k in range_of(&self.face_offsets, f) {
+                let node = index.get(self.nodes.get(k).copied().unwrap_or(0))?;
+                face.push(node);
+                if seen.insert(node) { corners.push(node); }
+            }
+            faces.push(face);
+        }
+        (faces.len() >= 4).then_some((faces, corners))
+    }
+}
+
+fn range_of(offsets: &[i32], i: usize) -> std::ops::Range<usize> {
+    let at = |i: usize| offsets.get(i).copied().unwrap_or(0) as usize;
+    at(i)..at(i + 1)
+}
+
+impl Region<'_> {
+    /// Calls `visit(cell corners, face corners)` for every face of the cells in the
+    /// region, or outside it when `inside` is false. Only cells with missing nodes
+    /// are counted outside.
+    fn visit(&self, inside: bool, mut visit: impl FnMut(&[u32], &[u32])) -> RegionStats {
+        let mut stats = RegionStats::default();
+        let want = if self.volume { Cat::Volume } else { Cat::Surface };
+        for block in self.model.blocks.iter().filter(|b| b.meta.kind == 0) {
+            let category = cell_category(block.meta.vtk_cell_type);
+            let sides = match category {
+                _ if category == want => block.meta.sides(self.volume),
+                Cat::Unknown => None,
+                _ => continue,
+            };
+            let Some(sides) = sides else {
+                if inside { stats.skipped += block.meta.count as u64; }
+                continue;
+            };
+            if inside && block.meta.stride > block.meta.corners() {
+                push_unique(&mut stats.higher_order, &block.meta.name);
+            }
+            for c in 0..block.meta.count {
+                let id = block.id(c);
+                if self.poly.is_some() && self.poly_children.contains(&id) { continue; }
+                if self.ids.as_ref().is_some_and(|r| r.contains(&id) != inside) { continue; }
+                let Some(corners) = self.model.corners_of(block, c) else {
+                    stats.skipped += 1;
+                    continue;
+                };
+                if inside { stats.cells += 1; }
+                for side in &sides {
+                    visit(&corners, pick(&corners, side, &mut [0u32; 4]));
+                }
+            }
+        }
+        let Some(t) = self.poly else { return stats; };
+        for p in 0..t.count {
+            let children = range_of(&t.child_offsets, p);
+            let count = children.len();
+            let mut members = count;
+            if let Some(ids) = &self.ids {
+                let child = |k: usize| t.child_ids.get(k).copied().unwrap_or(0);
+                members = children.filter(|&k| ids.contains(&child(k))).count();
+                if (members > 0) != inside { continue; }
+            }
+            if !inside {
+                if let Some((faces, corners)) = t.cell(p, &self.model.node_index) {
+                    for face in &faces { visit(&corners, face); }
+                }
+                continue;
+            }
+            if members > 0 && members < count { stats.partial_polyhedra += 1; }
+            let Some((faces, corners)) = t.cell(p, &self.model.node_index) else {
+                stats.skipped += 1;
+                continue;
+            };
+            stats.cells += 1;
+            stats.poly_cells += 1;
+            for face in &faces { visit(&corners, face); }
+        }
+        stats
     }
 }
 
@@ -346,6 +416,7 @@ fn owner_straddles(
     lo < -tol && hi > tol
 }
 
+#[derive(Default)]
 struct QuadResult {
     dimension: u32,
     measure: f64,
@@ -358,24 +429,6 @@ struct QuadResult {
     sample_positions: Vec<f64>,
     sample_normals: Vec<f64>,
     sample_weights: Vec<f64>,
-}
-
-impl QuadResult {
-    fn new() -> Self {
-        QuadResult {
-            dimension: 0,
-            measure: 0.0,
-            excluded_measure: 0.0,
-            incomplete: false,
-            warnings: Vec::new(),
-            sample_condition_ids: Vec::new(),
-            sample_nodes: Vec::new(),
-            sample_shape: Vec::new(),
-            sample_positions: Vec::new(),
-            sample_normals: Vec::new(),
-            sample_weights: Vec::new(),
-        }
-    }
 }
 
 fn sweep_value(revolve_about: Option<&str>, q: V3) -> f64 {
@@ -398,16 +451,7 @@ fn quadrature_from_facets(
     result: &mut QuadResult,
 ) -> Result<(), String> {
     result.dimension = dimension;
-    result.measure = 0.0;
-    result.excluded_measure = 0.0;
     result.incomplete = missing_count > 0;
-    result.warnings.clear();
-    result.sample_condition_ids.clear();
-    result.sample_nodes.clear();
-    result.sample_shape.clear();
-    result.sample_positions.clear();
-    result.sample_normals.clear();
-    result.sample_weights.clear();
     if missing_count > 0 {
         result.warnings.push(format!("{} requested Conditions are missing, unsupported or reference absent nodes; their measure cannot be computed.", missing_count));
     }
@@ -463,7 +507,7 @@ fn quadrature_from_facets(
             }
             let mut sign = 1.0f64;
             if orientation == Some("outward") {
-                let key = make_key_indices(&facet.corners);
+                let key = make_key(&facet.corners);
                 let owner = adj.and_then(|m| m.get(&key));
                 let bad = match owner {
                     Some(o) => o.count != 1,
@@ -565,7 +609,7 @@ fn boundary_quadrature(model: &FlowModel, part_path: &str, orientation: Option<&
     }
     let adj = if orientation == Some("outward") {
         let mut wanted: FxHashSet<FaceKey> = FxHashSet::default();
-        for f in &facets { wanted.insert(make_key_indices(&f.corners)); }
+        for f in &facets { wanted.insert(make_key(&f.corners)); }
         Some(model.adjacency(&wanted, category.unwrap()))
     } else {
         None
@@ -584,7 +628,7 @@ fn exterior_quadrature(
     include_interface: bool,
     result: &mut QuadResult,
 ) -> Result<(), String> {
-    let region: Option<FxHashSet<i32>> = if let Some(path) = part_path {
+    let ids: Option<FxHashSet<i32>> = if let Some(path) = part_path {
         let Some(part_idx) = model.find_part(path) else {
             return Err(format!("No SubModelPart \"{}\".", path));
         };
@@ -595,135 +639,23 @@ fn exterior_quadrature(
         None
     };
     let volume = model.has_volume();
-    let want = if volume { Cat::Volume } else { Cat::Surface };
     let category = if volume { Cat::Surface } else { Cat::Line };
-    let category_str = if volume { "surface" } else { "line" };
     let want_str = if volume { "volume" } else { "surface" };
-    let topology = if volume {
-        model.poly.as_ref().filter(|p| p.count > 0)
-    } else {
-        None
-    };
-    let mut poly_children: FxHashSet<i32> = FxHashSet::default();
-    if let Some(t) = topology {
-        for &id in &t.child_ids { poly_children.insert(id); }
-    }
+    let poly = model.poly.as_ref().filter(|p| volume && p.count > 0);
+    let poly_children = poly.iter().flat_map(|t| t.child_ids.iter().copied()).collect();
+    let region = Region { model, volume, poly, poly_children, ids };
     let mut counts: FxHashMap<FaceKey, u32> = FxHashMap::default();
+    let stats = region.visit(true, |_, face| *counts.entry(make_key(face)).or_insert(0) += 1);
+    let mut skipped_cells = stats.skipped;
     let mut outside: FxHashSet<FaceKey> = FxHashSet::default();
-    let mut region_cells: u64 = 0;
-    let mut poly_cells: u64 = 0;
-    let mut partial_polyhedra: u64 = 0;
-    let mut skipped_cells: u64 = 0;
-    let mut higher_order: Vec<String> = Vec::new();
-    let passes: &[bool] = if region.is_some() { &[true, false] } else { &[true] };
-    for &pass in passes {
-        for block in &model.blocks {
-            if block.meta.kind != 0 { continue; }
-            let category0 = cell_category(block.meta.vtk);
-            if category0 == Cat::Unknown && pass {
-                skipped_cells += block.meta.count as u64;
-                continue;
-            }
-            if category0 != want { continue; }
-            let corners = {
-                let cc = corner_count(block.meta.vtk);
-                let c = if cc == 0 { block.meta.stride } else { cc };
-                c.min(block.meta.stride)
-            };
-            let table: Option<Vec<Vec<usize>>> = if volume {
-                volume_faces(block.meta.vtk)
-            } else {
-                Some(line_edges(corners))
-            };
-            let Some(table) = table else {
-                if pass { skipped_cells += block.meta.count as u64; }
-                continue;
-            };
-            if pass && block.meta.stride > corners {
-                push_unique(&mut higher_order, &block.meta.name);
-            }
-            for c in 0..block.meta.count {
-                let entity_id = block.entity_ids.get(c).copied().unwrap_or(0);
-                if topology.is_some() && poly_children.contains(&entity_id) { continue; }
-                if let Some(reg) = &region {
-                    if reg.contains(&entity_id) != pass { continue; }
-                }
-                let mut ci: Vec<u32> = Vec::with_capacity(corners);
-                let mut ok = true;
-                for k in 0..corners {
-                    let Some(&nid) = block.connectivity.get(c * block.meta.stride + k) else { ok = false; break; };
-                    let Some(idx) = model.node_index.get(nid) else { ok = false; break; };
-                    ci.push(idx);
-                }
-                if !ok {
-                    skipped_cells += 1;
-                    continue;
-                }
-                if pass { region_cells += 1; }
-                for face in &table {
-                    let mut ids = [0u32; 4];
-                    for (j, &li) in face.iter().enumerate() { ids[j] = ci[li]; }
-                    let key = make_key_small(&ids, face.len());
-                    if pass {
-                        *counts.entry(key).or_insert(0) += 1;
-                    } else if counts.contains_key(&key) {
-                        outside.insert(key);
-                    }
-                }
-            }
-        }
-        if let Some(t) = topology {
-            for p in 0..t.count {
-                let c0 = *t.child_offsets.get(p).unwrap_or(&0) as usize;
-                let c1 = *t.child_offsets.get(p + 1).unwrap_or(&0) as usize;
-                let mut in_children = 0usize;
-                for k in c0..c1 {
-                    let cid = *t.child_ids.get(k).unwrap_or(&0);
-                    if region.as_ref().map_or(true, |r| r.contains(&cid)) { in_children += 1; }
-                }
-                let partial = region.is_some() && in_children > 0 && in_children < c1.saturating_sub(c0);
-                let member = region.is_none() || in_children > 0;
-                let outside_member = region.is_some() && in_children == 0;
-                if if pass { !member } else { !outside_member } { continue; }
-                if partial && pass { partial_polyhedra += 1; }
-                let f0 = *t.cell_offsets.get(p).unwrap_or(&0) as usize;
-                let f1 = *t.cell_offsets.get(p + 1).unwrap_or(&0) as usize;
-                let mut corner_seen: FxHashSet<u32> = FxHashSet::default();
-                let mut corner_set: Vec<u32> = Vec::new();
-                let mut faces: Vec<Vec<u32>> = Vec::new();
-                let mut ok = true;
-                for f in f0..f1 {
-                    let n0 = *t.face_offsets.get(f).unwrap_or(&0) as usize;
-                    let n1 = *t.face_offsets.get(f + 1).unwrap_or(&0) as usize;
-                    let mut face: Vec<u32> = Vec::new();
-                    for k in n0..n1 {
-                        let node_id = *t.nodes.get(k).unwrap_or(&0);
-                        let Some(idx) = model.node_index.get(node_id) else { ok = false; break; };
-                        face.push(idx);
-                        if corner_seen.insert(idx) { corner_set.push(idx); }
-                    }
-                    if !ok { break; }
-                    faces.push(face);
-                }
-                if !ok || faces.len() < 4 {
-                    if pass { skipped_cells += 1; }
-                    continue;
-                }
-                if pass {
-                    region_cells += 1;
-                    poly_cells += 1;
-                }
-                for face in &faces {
-                    let key = make_key_slice(face);
-                    if pass {
-                        *counts.entry(key).or_insert(0) += 1;
-                    } else if counts.contains_key(&key) {
-                        outside.insert(key);
-                    }
-                }
-            }
-        }
+    if region.ids.is_some() {
+        let others = region.visit(false, |_, face| {
+            let key = make_key(face);
+            if counts.contains_key(&key) { outside.insert(key); }
+        });
+        skipped_cells += others.skipped;
     }
+    let RegionStats { cells: region_cells, poly_cells, partial_polyhedra, higher_order, .. } = stats;
     if region_cells == 0 {
         let extra = if skipped_cells > 0 {
             format!(" {} Element(s) of unsupported type or with unresolved nodes were skipped.", skipped_cells)
@@ -741,135 +673,25 @@ fn exterior_quadrature(
     let mut facets: Vec<Facet> = Vec::new();
     let mut adj: FxHashMap<FaceKey, Adjacency> = FxHashMap::default();
     let mut interface_faces: u64 = 0;
-    for block in &model.blocks {
-        if block.meta.kind != 0 { continue; }
-        let category0 = cell_category(block.meta.vtk);
-        if category0 != want { continue; }
-        let corners = {
-            let cc = corner_count(block.meta.vtk);
-            let c = if cc == 0 { block.meta.stride } else { cc };
-            c.min(block.meta.stride)
-        };
-        let table: Option<Vec<Vec<usize>>> = if volume {
-            volume_faces(block.meta.vtk)
-        } else {
-            Some(line_edges(corners))
-        };
-        let Some(table) = table else { continue; };
-        for c in 0..block.meta.count {
-            let entity_id = block.entity_ids.get(c).copied().unwrap_or(0);
-            if topology.is_some() && poly_children.contains(&entity_id) { continue; }
-            if let Some(reg) = &region {
-                if !reg.contains(&entity_id) { continue; }
-            }
-            let mut ci: Vec<u32> = Vec::with_capacity(corners);
-            let mut ok = true;
-            for k in 0..corners {
-                let Some(&nid) = block.connectivity.get(c * block.meta.stride + k) else { ok = false; break; };
-                let Some(idx) = model.node_index.get(nid) else { ok = false; break; };
-                ci.push(idx);
-            }
-            if !ok { continue; }
-            let mut centroid: Option<V3> = None;
-            for face in &table {
-                let mut ids = [0u32; 4];
-                for (j, &li) in face.iter().enumerate() { ids[j] = ci[li]; }
-                let key = make_key_small(&ids, face.len());
-                if counts.get(&key).copied().unwrap_or(0) != 1 { continue; }
-                let shared = outside.contains(&key);
-                if shared { interface_faces += 1; }
-                if centroid.is_none() {
-                    let mut sx = 0.0f64;
-                    let mut sy = 0.0f64;
-                    let mut sz = 0.0f64;
-                    for &p in &ci {
-                        let q = model.coord(p);
-                        sx += q[0]; sy += q[1]; sz += q[2];
-                    }
-                    let n = ci.len() as f64;
-                    centroid = Some([sx / n, sy / n, sz / n]);
-                }
-                let fc: Vec<u32> = (0..face.len()).map(|j| ids[j]).collect();
-                let node_list: Vec<String> = fc.iter().map(|&i| model.node_id(i).to_string()).collect();
-                let label = format!("Exterior {} (nodes {})", if volume { "face" } else { "edge" }, node_list.join(","));
-                facets.push(Facet {
-                    corners: fc,
-                    condition_id: -1,
-                    label: Some(label),
-                    shared_outside: shared && !include_interface,
-                });
-                adj.insert(key, Adjacency {
-                    count: if shared && !include_interface { 2 } else { 1 },
-                    centroid: centroid.unwrap(),
-                    owner_corners: ci.clone(),
-                });
-            }
-        }
-    }
-    if let Some(t) = topology {
-        for p in 0..t.count {
-            let c0 = *t.child_offsets.get(p).unwrap_or(&0) as usize;
-            let c1 = *t.child_offsets.get(p + 1).unwrap_or(&0) as usize;
-            let mut in_children = 0usize;
-            for k in c0..c1 {
-                let cid = *t.child_ids.get(k).unwrap_or(&0);
-                if region.as_ref().map_or(true, |r| r.contains(&cid)) { in_children += 1; }
-            }
-            let member = region.is_none() || in_children > 0;
-            if !member { continue; }
-            let f0 = *t.cell_offsets.get(p).unwrap_or(&0) as usize;
-            let f1 = *t.cell_offsets.get(p + 1).unwrap_or(&0) as usize;
-            let mut corner_seen: FxHashSet<u32> = FxHashSet::default();
-            let mut corner_set: Vec<u32> = Vec::new();
-            let mut faces: Vec<Vec<u32>> = Vec::new();
-            let mut ok = true;
-            for f in f0..f1 {
-                let n0 = *t.face_offsets.get(f).unwrap_or(&0) as usize;
-                let n1 = *t.face_offsets.get(f + 1).unwrap_or(&0) as usize;
-                let mut face: Vec<u32> = Vec::new();
-                for k in n0..n1 {
-                    let node_id = *t.nodes.get(k).unwrap_or(&0);
-                    let Some(idx) = model.node_index.get(node_id) else { ok = false; break; };
-                    face.push(idx);
-                    if corner_seen.insert(idx) { corner_set.push(idx); }
-                }
-                if !ok { break; }
-                faces.push(face);
-            }
-            if !ok || faces.len() < 4 { continue; }
-            let mut centroid: Option<V3> = None;
-            for face in &faces {
-                let key = make_key_slice(face);
-                if counts.get(&key).copied().unwrap_or(0) != 1 { continue; }
-                let shared = outside.contains(&key);
-                if shared { interface_faces += 1; }
-                if centroid.is_none() {
-                    let mut sx = 0.0f64;
-                    let mut sy = 0.0f64;
-                    let mut sz = 0.0f64;
-                    for &p in &corner_set {
-                        let q = model.coord(p);
-                        sx += q[0]; sy += q[1]; sz += q[2];
-                    }
-                    let n = corner_set.len() as f64;
-                    centroid = Some([sx / n, sy / n, sz / n]);
-                }
-                let node_list: Vec<String> = face.iter().map(|&i| model.node_id(i).to_string()).collect();
-                let label = format!("Exterior {} (nodes {})", if volume { "face" } else { "edge" }, node_list.join(","));
-                facets.push(Facet {
-                    corners: face.clone(),
-                    condition_id: -1,
-                    label: Some(label),
-                    shared_outside: shared && !include_interface,
-                });
-                adj.insert(key, Adjacency {
-                    count: if shared && !include_interface { 2 } else { 1 },
-                    centroid: centroid.unwrap(),
-                    owner_corners: corner_set.clone(),
-                });
-            }
-        }
-    }
+    region.visit(true, |corners, face| {
+        let key = make_key(face);
+        if counts.get(&key) != Some(&1) { return; }
+        let shared = outside.contains(&key);
+        if shared { interface_faces += 1; }
+        let nodes: Vec<String> = face.iter().map(|&i| model.node_id(i).to_string()).collect();
+        let side = if volume { "face" } else { "edge" };
+        facets.push(Facet {
+            corners: face.to_vec(),
+            condition_id: -1,
+            label: Some(format!("Exterior {side} (nodes {})", nodes.join(","))),
+            shared_outside: shared && !include_interface,
+        });
+        adj.insert(key, Adjacency {
+            count: if shared && !include_interface { 2 } else { 1 },
+            centroid: model.centroid(corners),
+            owner_corners: corners.to_vec(),
+        });
+    });
     if facets.is_empty() {
         return Err("The region has no exterior boundary (every face is shared between region elements).".to_string());
     }
@@ -888,7 +710,7 @@ fn exterior_quadrature(
         result.warnings.push(format!("Region Elements {} are higher-order: faces and Nodal field values use the corner skeleton (mid-side nodes are ignored).", higher_order.join(", ")));
     }
     if poly_cells > 0 {
-        let child_len = topology.map(|t| t.child_ids.len()).unwrap_or(0);
+        let child_len = poly.map(|t| t.child_ids.len()).unwrap_or(0);
         result.warnings.push(format!("Native polyhedral faces used for {} polyhedron cell(s) (their {} decomposed child tetrahedra were excluded from face counting).", poly_cells, child_len));
     }
     if partial_polyhedra > 0 {
@@ -912,7 +734,6 @@ fn exterior_quadrature(
         result.warnings.push(format!("{} exterior {} shared with an element outside the region (or degenerate) were excluded; the interface side is not chosen silently. First: {}", excluded.len(), if category == Cat::Surface { "faces" } else { "edges" }, excluded[0]));
     }
     result.warnings.push(format!("Exterior boundary of {} {} element(s): {} faces owned once, {} interior faces skipped. Nodal fields only; no Conditions are read.", region_cells, want_str, facets.len(), interior));
-    let _ = category_str;
     Ok(())
 }
 
@@ -967,7 +788,7 @@ fn flow_balance_core(
         let mut category: Option<Cat> = None;
         for r in &resolved {
             if category.is_none() { category = r.category; }
-            for f in &r.facets { wanted.insert(make_key_indices(&f.corners)); }
+            for f in &r.facets { wanted.insert(make_key(&f.corners)); }
         }
         match category {
             Some(cat) if !wanted.is_empty() => Some(model.adjacency(&wanted, cat)),
@@ -1063,7 +884,7 @@ fn flow_balance_core(
             sec.area += facet_area;
             let mut sign = 1.0f64;
             if orientation == "outward" {
-                let key = make_key_indices(c);
+                let key = make_key(c);
                 let a = adj.as_ref().and_then(|m| m.get(&key));
                 let Some(a) = a else {
                     sec.unoriented += 1;
@@ -1186,7 +1007,7 @@ impl WasmFlowBalance {
         match self.config.mode {
             Mode::Boundary => {
                 let path = self.config.part_path.clone().unwrap_or_default();
-                let mut result = QuadResult::new();
+                let mut result = QuadResult::default();
                 match boundary_quadrature(
                     &self.model,
                     &path,
@@ -1199,7 +1020,7 @@ impl WasmFlowBalance {
                 }
             }
             Mode::Exterior => {
-                let mut result = QuadResult::new();
+                let mut result = QuadResult::default();
                 match exterior_quadrature(
                     &self.model,
                     self.config.part_path.as_deref(),
@@ -1249,45 +1070,21 @@ impl WasmFlowBalance {
     }
 }
 
+edit_api!(WasmFlowBalance: error);
+
 #[wasm_bindgen]
 impl WasmFlowBalance {
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: String, node_ids: &[i32], coords: &[f32]) -> Result<WasmFlowBalance, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    pub fn new(meta_json: String, node_ids: Vec<i32>, coords: Vec<f32>) -> Result<WasmFlowBalance, JsValue> {
+        let meta = parse_json(&meta_json)?;
         let config = Config::from_meta(&meta).map_err(|e| JsValue::from_str(&e))?;
-        let mut blocks_meta = Vec::new();
-        if let Some(arr) = meta["blocks"].as_array() {
-            for b in arr {
-                let kind = b["kind"].as_u64().unwrap_or(0) as u8;
-                let name = b["name"].as_str().unwrap_or("").to_string();
-                let vtk = if b["vtkCellType"].is_null() { None } else { b["vtkCellType"].as_i64().map(|v| v as i32) };
-                let count = b["count"].as_u64().unwrap_or(0) as usize;
-                let stride = b["stride"].as_u64().unwrap_or(0) as usize;
-                blocks_meta.push(BlockMeta { kind, name, vtk, count, stride });
-            }
-        }
-        let mut parts: Vec<PartRec> = Vec::new();
-        let mut parent_of: Vec<i32> = Vec::new();
-        if let Some(arr) = meta["parts"].as_array() {
-            for p in arr {
-                let path = p["path"].as_str().unwrap_or("").to_string();
-                let parent = p["parent"].as_i64().unwrap_or(-1) as i32;
-                parts.push(PartRec { path, elements: Vec::new(), conditions: Vec::new(), children: Vec::new() });
-                parent_of.push(parent);
-            }
-        }
-        for i in 0..parts.len() {
-            let parent = parent_of[i];
-            if parent >= 0 && (parent as usize) < parts.len() {
-                parts[parent as usize].children.push(i);
-            }
-        }
+        let blocks_meta = CellBlock::parse_all(&meta["blocks"]);
+        let parts = EntityPart::parse_all(&meta["parts"]);
         Ok(WasmFlowBalance {
             model: FlowModel {
-                node_ids: node_ids.to_vec(),
-                coords: coords.to_vec(),
-                node_index: NodeIndex::new(node_ids),
+                node_index: NodeIndex::new(&node_ids),
+                node_ids,
+                coords,
                 blocks_meta,
                 blocks: Vec::new(),
                 parts,
@@ -1348,11 +1145,6 @@ impl WasmFlowBalance {
         if self.finished { return; }
         self.finished = true;
         self.finish_inner();
-    }
-
-    #[wasm_bindgen(js_name = errorMessage)]
-    pub fn error_message(&self) -> String {
-        self.error_message.clone().unwrap_or_default()
     }
 
     #[wasm_bindgen(js_name = dimension)]

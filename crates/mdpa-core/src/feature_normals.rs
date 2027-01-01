@@ -4,24 +4,9 @@
 //! accumulates angle-weighted normals, and returns the re-indexed point/poly
 //! arrays. `featureDeg` is clamped to `cos_t` in TypeScript before entry.
 
+use crate::mesh_edit::getters;
+use kkss_common::jsmath::hypot3_scaled as hypot3;
 use wasm_bindgen::prelude::*;
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() || c.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() || c.is_nan() {
-        return f64::NAN;
-    }
-    let m = a.abs().max(b.abs()).max(c.abs());
-    if m == 0.0 {
-        return 0.0;
-    }
-    let x = a / m;
-    let y = b / m;
-    let z = c / m;
-    m * (x * x + y * y + z * z).sqrt()
-}
 
 #[inline]
 fn point_at(points: &[f32], idx: usize) -> f64 {
@@ -45,6 +30,13 @@ pub struct WasmFeatureNormals {
     point_source: Vec<u32>,
     split_count: u32,
 }
+
+getters!(WasmFeatureNormals {
+    points: Float32Array = points,
+    polys: Uint32Array = polys,
+    normals: Float32Array = normals,
+    pointSource: Uint32Array = point_source,
+});
 
 #[wasm_bindgen]
 impl WasmFeatureNormals {
@@ -274,26 +266,6 @@ impl WasmFeatureNormals {
     #[wasm_bindgen(js_name = ok)]
     pub fn ok(&self) -> bool {
         self.ok
-    }
-
-    #[wasm_bindgen(js_name = points)]
-    pub fn points(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.points.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = polys)]
-    pub fn polys(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.polys.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = normals)]
-    pub fn normals(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.normals.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = pointSource)]
-    pub fn point_source(&self) -> js_sys::Uint32Array {
-        js_sys::Uint32Array::from(self.point_source.as_slice())
     }
 
     #[wasm_bindgen(js_name = splitCount)]

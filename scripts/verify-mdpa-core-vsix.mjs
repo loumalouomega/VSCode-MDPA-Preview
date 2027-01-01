@@ -27,7 +27,7 @@ const entries = new Map(
 const REQUIRED = [
   ["extension/dist/mdpa-core/mdpa_core.js", "src/parser/wasm/mdpa-core/mdpa_core.js"],
   ["extension/dist/mdpa-core/mdpa_core_bg.wasm", "src/parser/wasm/mdpa-core/mdpa_core_bg.wasm"],
-  ["extension/media/mdpa-core/mdpa_core_bg.wasm", "src/parser/wasm/mdpa-core-web/mdpa_core_bg.wasm"],
+  ["extension/media/mdpa-core/mdpa_core_bg.wasm", "src/parser/wasm/mdpa-core/mdpa_core_bg.wasm"],
 ];
 const problems = [];
 let unpacked = 0;

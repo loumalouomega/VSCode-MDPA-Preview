@@ -47,6 +47,7 @@ import {
 export { REFINE_LEVEL_VARIABLE };
 import { carryFieldMeta } from "./fieldDimensions";
 import { maxOf } from "./arrayExtent";
+import { idIndex } from "./idIndex";
 
 const C = VtkCellType;
 
@@ -1005,39 +1006,45 @@ function bumpRefineLevels(before: MdpaModel, after: MdpaModel): MdpaModel {
   ] as [EntityKind, "Elemental" | "Conditional"][]) {
     const prevLevels = readRefineLevels(before, location);
     const afterLevels = readRefineLevels(after, location);
-    const prevRow = new Map<number, { block: EntityBlock; offset: number; len: number }>();
-    for (const block of before.blocks) {
-      if (block.kind !== kind) continue;
-      for (let c = 0; c < block.count; c++) {
-        prevRow.set(block.entityIds[c], {
-          block,
-          offset: c * block.stride,
-          len: block.stride,
-        });
-      }
+    // Every cell of this kind before the level, by its position over all blocks.
+    const prevBlocks = before.blocks.filter((b) => b.kind === kind);
+    const prevStart: number[] = [];
+    let prevCount = 0;
+    for (const b of prevBlocks) {
+      prevStart.push(prevCount);
+      prevCount += b.count;
     }
-    const ids: number[] = [];
-    const vals: number[] = [];
-    for (const block of after.blocks) {
-      if (block.kind !== kind) continue;
+    const prevIds = new Int32Array(prevCount);
+    prevBlocks.forEach((b, i) => prevIds.set(b.entityIds.subarray(0, b.count), prevStart[i]));
+    const prevRow = idIndex(prevIds);
+
+    const afterBlocks = after.blocks.filter((b) => b.kind === kind);
+    const capacity = afterBlocks.reduce((n, b) => n + b.count, 0);
+    const ids = new Int32Array(capacity);
+    const vals = new Float64Array(capacity);
+    let found = 0;
+    for (const block of afterBlocks) {
+      const { connectivity, stride } = block;
       for (let c = 0; c < block.count; c++) {
         const id = block.entityIds[c];
-        const prev = prevRow.get(id);
+        const row = prevRow.get(id);
         let same = false;
-        if (prev && prev.len === block.stride) {
-          same = true;
-          const off = c * block.stride;
-          for (let k = 0; k < block.stride; k++) {
-            if (prev.block.connectivity[prev.offset + k] !== block.connectivity[off + k]) {
-              same = false;
-              break;
-            }
+        if (row !== undefined) {
+          let p = prevBlocks.length - 1;
+          while (prevStart[p] > row) p--;
+          const prev = prevBlocks[p];
+          if (prev.stride === stride) {
+            const from = (row - prevStart[p]) * stride;
+            const to = c * stride;
+            let k = 0;
+            while (k < stride && prev.connectivity[from + k] === connectivity[to + k]) k++;
+            same = k === stride;
           }
         }
         const level = same ? prevLevels.get(id) ?? 0 : (afterLevels.get(id) ?? 0) + 1;
         if (level > 0) {
-          ids.push(id);
-          vals.push(level);
+          ids[found] = id;
+          vals[found++] = level;
         }
       }
     }
@@ -1045,19 +1052,48 @@ function bumpRefineLevels(before: MdpaModel, after: MdpaModel): MdpaModel {
       (f) => f.kind === location && f.variable === REFINE_LEVEL_VARIABLE
     );
     if (idx >= 0) fields.splice(idx, 1);
-    if (ids.length === 0) continue;
+    if (found === 0) continue;
     // Keep ids sorted for deterministic parity across TS and WASM.
-    const order = ids.map((id, i) => ({ id, v: vals[i] })).sort((a, b) => a.id - b.id);
     fields.push({
       kind: location,
       variable: REFINE_LEVEL_VARIABLE,
       components: 1,
-      ids: Int32Array.from(order, (e) => e.id),
-      values: Float64Array.from(order, (e) => e.v),
+      ...sortedById(ids.subarray(0, found), vals.subarray(0, found)),
     });
     changed = true;
   }
   return changed ? { ...after, fields } : after;
+}
+
+/** One value per id, in id order; equal ids keep the order they came in. */
+function sortedById(ids: Int32Array, vals: Float64Array): { ids: Int32Array; values: Float64Array } {
+  const n = ids.length;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (ids[i] < min) min = ids[i];
+    if (ids[i] > max) max = ids[i];
+  }
+  const outIds = new Int32Array(n);
+  const values = new Float64Array(n);
+  if (max - min > 4 * n + 1024) {
+    const order = Array.from(ids, (_, i) => i).sort((a, b) => ids[a] - ids[b]);
+    order.forEach((from, to) => {
+      outIds[to] = ids[from];
+      values[to] = vals[from];
+    });
+    return { ids: outIds, values };
+  }
+  // Ids lie close together, so count how many come before each one.
+  const next = new Int32Array(max - min + 2);
+  for (let i = 0; i < n; i++) next[ids[i] - min + 1]++;
+  for (let i = 1; i < next.length; i++) next[i] += next[i - 1];
+  for (let i = 0; i < n; i++) {
+    const to = next[ids[i] - min]++;
+    outIds[to] = ids[i];
+    values[to] = vals[i];
+  }
+  return { ids: outIds, values };
 }
 
 export function refineUniformWithKernel(

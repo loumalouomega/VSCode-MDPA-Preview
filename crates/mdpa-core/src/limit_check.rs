@@ -4,60 +4,16 @@
 //! shear extraction, equivalent stress measures (von Mises/principalMax/tresca),
 //! cap/gap/exceeding counts, and output field buffers.
 
+use crate::mesh_edit::TensorField;
+use kkss_common::tensor::{principal_values, von_mises, Tensor};
+use crate::mesh_edit::{edit_api, getters, parse_json};
 use crate::fxhash::FxHashMap;
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
-type V3 = [f64; 3];
-
-fn principal_values(t: &[f64; 9]) -> V3 {
-    let a = t[0];
-    let b = t[4];
-    let c = t[8];
-    let d = t[1];
-    let e = t[5];
-    let f = t[2];
-    let p1 = d * d + f * f + e * e;
-    if p1 == 0.0 {
-        let mut v = [a, b, c];
-        v.sort_by(|x, y| y.partial_cmp(x).unwrap_or(std::cmp::Ordering::Equal));
-        return v;
-    }
-    let q = (a + b + c) / 3.0;
-    let p2 = (a - q) * (a - q) + (b - q) * (b - q) + (c - q) * (c - q) + 2.0 * p1;
-    let p = (p2 / 6.0).sqrt();
-    let big_b = [
-        (a - q) / p, d / p, f / p,
-        d / p, (b - q) / p, e / p,
-        f / p, e / p, (c - q) / p,
-    ];
-    let det_b = big_b[0] * (big_b[4] * big_b[8] - big_b[5] * big_b[7])
-        - big_b[1] * (big_b[3] * big_b[8] - big_b[5] * big_b[6])
-        + big_b[2] * (big_b[3] * big_b[7] - big_b[4] * big_b[6]);
-    let r = (det_b / 2.0).max(-1.0).min(1.0);
-    let phi = r.acos() / 3.0;
-    let e1 = q + 2.0 * p * phi.cos();
-    let e3 = q + 2.0 * p * (phi + 2.0 * std::f64::consts::PI / 3.0).cos();
-    [e1, 3.0 * q - e1 - e3, e3]
-}
-
-fn invariant_of(t: &[f64; 9], measure: u8) -> f64 {
+fn invariant_of(t: &Tensor, measure: u8) -> f64 {
     match measure {
-        0 => {
-            // vonMises
-            let tr = t[0] + t[4] + t[8];
-            let m = tr / 3.0;
-            let dev = [
-                t[0] - m, t[1], t[2],
-                t[3], t[4] - m, t[5],
-                t[6], t[7], t[8] - m,
-            ];
-            let mut dd = 0.0;
-            for v in dev {
-                dd += v * v;
-            }
-            (1.5 * dd).sqrt()
-        }
+        0 => von_mises(t),
         1 => principal_values(t)[0],
         2 => {
             let v = principal_values(t);
@@ -79,11 +35,7 @@ fn assign_min(map: &mut FxHashMap<i32, f64>, id: i32, val: f64) {
 #[wasm_bindgen]
 pub struct WasmLimitCheck {
     field_kind: u8,
-    components: usize,
-    layout_kind: u8, // 0 explicit, 1 full3x3, 2 full2x2
-    layout_name: String,
-    indices: [i32; 6],
-    shear_factor: f64,
+    tensor: TensorField,
     measure: u8,
     cap: f64,
     field_ids: Vec<i32>,
@@ -96,61 +48,25 @@ pub struct WasmLimitCheck {
     out_utilisation: Vec<f64>,
 }
 
-impl WasmLimitCheck {
-    fn layout_error(&self) -> Option<String> {
-        match self.layout_kind {
-            1 => {
-                if self.components != 9 {
-                    return Some(format!(
-                        "Tensor layout {} needs a 9-component field; this field has {}.",
-                        self.layout_name, self.components
-                    ));
-                }
-            }
-            2 => {
-                if self.components != 4 {
-                    return Some(format!(
-                        "Tensor layout {} needs a 4-component field; this field has {}.",
-                        self.layout_name, self.components
-                    ));
-                }
-            }
-            _ => {
-                for &idx in &self.indices {
-                    if idx >= 0 && idx as usize >= self.components {
-                        return Some(format!(
-                            "Tensor component index {} is outside this {}-component field.",
-                            idx, self.components
-                        ));
-                    }
-                }
-            }
-        }
-        None
-    }
-}
+edit_api!(WasmLimitCheck: result);
+
+getters!(WasmLimitCheck {
+    safetyFactors: Float64Array = out_safety,
+    utilisations: Float64Array = out_utilisation,
+});
 
 #[wasm_bindgen]
 impl WasmLimitCheck {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        field_ids: &[i32],
-        field_values: &[f64],
+        field_ids: Vec<i32>,
+        field_values: Vec<f64>,
     ) -> Result<WasmLimitCheck, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let field_kind = meta["fieldKind"].as_u64().unwrap_or(0) as u8;
         let components = meta["components"].as_u64().unwrap_or(0) as usize;
-        let layout_kind = meta["layoutKind"].as_u64().unwrap_or(0) as u8;
-        let layout_name = meta["layoutName"].as_str().unwrap_or("").to_string();
-        let mut indices = [-1i32; 6];
-        if let Some(arr) = meta["indices"].as_array() {
-            for k in 0..indices.len().min(arr.len()) {
-                indices[k] = arr[k].as_i64().unwrap_or(-1) as i32;
-            }
-        }
-        let shear_factor = meta["shear"].as_f64().unwrap_or(1.0);
+        let tensor = TensorField::parse(&meta, components);
         let measure = meta["measure"].as_u64().unwrap_or(0) as u8;
         let cap = meta["cap"].as_f64().unwrap_or(15.0);
         let mut prop_map: FxHashMap<i32, f64> = FxHashMap::default();
@@ -166,15 +82,11 @@ impl WasmLimitCheck {
         }
         Ok(WasmLimitCheck {
             field_kind,
-            components,
-            layout_kind,
-            layout_name,
-            indices,
-            shear_factor,
+            tensor,
             measure,
             cap,
-            field_ids: field_ids.to_vec(),
-            field_values: field_values.to_vec(),
+            field_ids,
+            field_values,
             prop_map,
             allowable_by_id: FxHashMap::default(),
             finished: false,
@@ -264,7 +176,6 @@ impl WasmLimitCheck {
         }
         self.finished = true;
         let n = self.field_ids.len();
-        let w = self.components;
         let mut sf_values = vec![0.0f64; n];
         let mut util_values = vec![0.0f64; n];
         let mut computed = 0u64;
@@ -284,37 +195,18 @@ impl WasmLimitCheck {
                 continue;
             };
             if !layout_checked {
-                if let Some(err) = self.layout_error() {
+                if let Some(err) = self.tensor.problem() {
                     problem = Some(err);
                     break;
                 }
                 layout_checked = true;
             }
-            let base = i.saturating_mul(w);
-            let get = |idx: i32| -> f64 {
-                if idx < 0 {
-                    0.0
-                } else {
-                    self.field_values
-                        .get(base + idx as usize)
-                        .copied()
-                        .unwrap_or(f64::NAN)
-                }
-            };
-            let f = self.shear_factor;
-            let xx = get(self.indices[0]);
-            let yy = get(self.indices[1]);
-            let zz = get(self.indices[2]);
-            let xy = get(self.indices[3]) * f;
-            let yz = get(self.indices[4]) * f;
-            let xz = get(self.indices[5]) * f;
-            let t = [xx, xy, xz, xy, yy, yz, xz, yz, zz];
-            if !t.iter().all(|v| v.is_finite()) {
+            let Some(t) = self.tensor.row(&self.field_values, i) else {
                 sf_values[i] = f64::NAN;
                 util_values[i] = f64::NAN;
                 gaps += 1;
                 continue;
-            }
+            };
             let eq = invariant_of(&t, self.measure);
             if !eq.is_finite() || eq <= 0.0 {
                 sf_values[i] = f64::NAN;
@@ -353,20 +245,5 @@ impl WasmLimitCheck {
         .to_string();
         self.out_safety = sf_values;
         self.out_utilisation = util_values;
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = safetyFactors)]
-    pub fn safety_factors(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_safety.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = utilisations)]
-    pub fn utilisations(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_utilisation.as_slice())
     }
 }

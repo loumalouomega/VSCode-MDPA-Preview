@@ -1,6 +1,7 @@
 //! Structural stress-error recovery and energy-norm estimate, mirroring
 //! `estimateStressErrorModel` in `src/parser/stressError.ts`.
 
+use crate::mesh_edit::{getters, parse_json};
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, NodeIndex};
 
@@ -330,19 +331,24 @@ pub struct WasmStressError {
     strain_energy_norm: f64,
 }
 
+getters!(WasmStressError {
+    elementIds: Int32Array = all_element_ids,
+    values: Float64Array = stress_values,
+    flaggedIds: Int32Array = flagged,
+});
+
 #[wasm_bindgen]
 impl WasmStressError {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
         node_ids: &[i32],
-        coords: &[f32],
+        coords: Vec<f32>,
         disp_ids: &[i32],
-        disp_values: &[f64],
+        disp_values: Vec<f64>,
         disp_components: u32,
     ) -> Result<WasmStressError, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let mut materials = FxHashMap::default();
         if let Some(arr) = meta["materials"].as_array() {
             for m in arr {
@@ -354,9 +360,9 @@ impl WasmStressError {
         }
         Ok(WasmStressError {
             node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             disp_row: NodeIndex::new(disp_ids),
-            disp_values: disp_values.to_vec(),
+            disp_values,
             dw: disp_components as usize,
             materials,
             plane_strain: meta["planeStrain"].as_bool().unwrap_or(false),
@@ -525,21 +531,6 @@ impl WasmStressError {
             }
         }
         self.stress_values = values;
-    }
-
-    #[wasm_bindgen(js_name = elementIds)]
-    pub fn element_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.all_element_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = values)]
-    pub fn values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.stress_values.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = flaggedIds)]
-    pub fn flagged_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.flagged.as_slice())
     }
 
     #[wasm_bindgen(js_name = relativeErrorPercent)]

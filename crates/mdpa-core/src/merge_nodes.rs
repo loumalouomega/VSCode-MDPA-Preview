@@ -4,6 +4,9 @@
 //! follow-up).
 
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
+use crate::mesh_edit::{
+    edit_api, edit_constraints, is_self_referential, map_row_nodes, value_to_i32, MeshEdit, OutBlock, PartIds,
+};
 use serde_json::{json, Value};
 use std::hash::{Hash, Hasher};
 use wasm_bindgen::prelude::*;
@@ -269,79 +272,28 @@ impl Resolver {
     }
 }
 
-struct SourceField {
-    components: usize,
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
-struct OutField {
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
 #[wasm_bindgen]
 pub struct WasmMergeNodes {
-    node_count: usize,
-    node_ids: Vec<i32>,
-    coords: Vec<f32>,
+    edit: MeshEdit,
     tolerance: f64,
-    has_constraints: bool,
-    constraints_json: String,
     block_connectivities: Vec<Vec<i32>>,
-    parts: Vec<Vec<i32>>,
-    fields: Vec<SourceField>,
-    finished: bool,
-    report_json: String,
-    out_node_ids: Vec<i32>,
-    out_coords: Vec<f32>,
-    out_block_conns: Vec<Vec<i32>>,
-    out_fields: Vec<OutField>,
-    out_parts: Vec<Vec<i32>>,
-    out_constraints_json: String,
 }
+
+edit_api!(WasmMergeNodes.edit:
+    add_part_nodes add_nodal_field constraints result nodes
+    block_connectivity fields fixed part_nodes);
 
 #[wasm_bindgen]
 impl WasmMergeNodes {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
     ) -> Result<WasmMergeNodes, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let node_count = meta["nodeCount"]
-            .as_u64()
-            .unwrap_or(node_ids.len() as u64) as usize;
+        let (edit, meta) = MeshEdit::new(&meta_json, node_ids, coords)?;
         let tolerance = meta["tolerance"].as_f64().unwrap_or(1e-6);
-        let has_constraints = meta["hasConstraints"].as_bool().unwrap_or(false);
-        Ok(WasmMergeNodes {
-            node_count,
-            node_ids: node_ids.to_vec(),
-            coords: coords.to_vec(),
-            tolerance,
-            has_constraints,
-            constraints_json: "[]".to_string(),
-            block_connectivities: Vec::new(),
-            parts: Vec::new(),
-            fields: Vec::new(),
-            finished: false,
-            report_json: "{}".to_string(),
-            out_node_ids: Vec::new(),
-            out_coords: Vec::new(),
-            out_block_conns: Vec::new(),
-            out_fields: Vec::new(),
-            out_parts: Vec::new(),
-            out_constraints_json: "null".to_string(),
-        })
-    }
-
-    #[wasm_bindgen(js_name = setConstraints)]
-    pub fn set_constraints(&mut self, json: String) {
-        self.constraints_json = json;
+        Ok(WasmMergeNodes { edit, tolerance, block_connectivities: Vec::new() })
     }
 
     #[wasm_bindgen(js_name = addBlock)]
@@ -349,52 +301,30 @@ impl WasmMergeNodes {
         self.block_connectivities.push(connectivity);
     }
 
-    #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(&mut self, node_ids: Vec<i32>) {
-        self.parts.push(node_ids);
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(
-        &mut self,
-        components: usize,
-        ids: Vec<i32>,
-        values: Vec<f64>,
-        has_fixed: bool,
-        fixed: Vec<u8>,
-    ) {
-        self.fields.push(SourceField {
-            components,
-            ids,
-            values,
-            fixed: if has_fixed { Some(fixed) } else { None },
-        });
-    }
-
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {
-        if self.finished {
+        let edit = &mut self.edit;
+        if !edit.start() {
             return;
         }
-        self.finished = true;
         let tol = if self.tolerance > 0.0 {
             self.tolerance
         } else {
             1e-6
         };
-        let node_limit = self.node_count.min(self.node_ids.len());
-        let node_slice = &self.node_ids[..node_limit];
+        let node_limit = edit.node_count.min(edit.node_ids.len());
+        let node_slice = &edit.node_ids[..node_limit];
 
         // Tolerance-grid grouping, exactly as TS builds `groupRep` + `rep`.
         let mut group_rep: FxHashMap<GridKey, i32> =
-            FxHashMap::with_capacity_and_hasher(self.node_count, Default::default());
-        let mut rep_table = Table::new(self.node_count, &self.node_ids);
-        for i in 0..self.node_count {
-            let id = self.node_ids.get(i).copied().unwrap_or(0);
+            FxHashMap::with_capacity_and_hasher(edit.node_count, Default::default());
+        let mut rep_table = Table::new(edit.node_count, &edit.node_ids);
+        for i in 0..edit.node_count {
+            let id = edit.node_ids.get(i).copied().unwrap_or(0);
             let s = i.saturating_mul(3);
-            let x = self.coords.get(s).copied().unwrap_or(f32::NAN);
-            let y = self.coords.get(s + 1).copied().unwrap_or(f32::NAN);
-            let z = self.coords.get(s + 2).copied().unwrap_or(f32::NAN);
+            let x = edit.coords.get(s).copied().unwrap_or(f32::NAN);
+            let y = edit.coords.get(s + 1).copied().unwrap_or(f32::NAN);
+            let z = edit.coords.get(s + 2).copied().unwrap_or(f32::NAN);
             let key = grid_key(x, y, z, tol);
             match group_rep.get(&key).copied() {
                 Some(existing) => {
@@ -410,9 +340,9 @@ impl WasmMergeNodes {
         }
 
         // `const merged = nodeCount - new Set([...nodeIds].map(resolve)).size;`
-        let merged = self.node_count as i64 - rep_table.count_unique_resolved(&self.node_ids) as i64;
+        let merged = edit.node_count as i64 - rep_table.count_unique_resolved(&edit.node_ids) as i64;
         if merged == 0 {
-            self.report_json = json!({
+            edit.report_json = json!({
                 "merged": 0i64,
                 "constraintsDropped": 0u64,
                 "bounds": { "min": [0.0, 0.0, 0.0], "max": [0.0, 0.0, 0.0] },
@@ -441,7 +371,7 @@ impl WasmMergeNodes {
             let row = survivor_index.get(id).map(|r| r as usize);
             for k in 0..3 {
                 let v = row
-                    .and_then(|r| self.coords.get(r * 3 + k).copied())
+                    .and_then(|r| edit.coords.get(r * 3 + k).copied())
                     .unwrap_or(f32::NAN);
                 out_coords.push(v);
                 let vd = v as f64;
@@ -455,272 +385,57 @@ impl WasmMergeNodes {
         }
         let bounds_json = json!({ "min": min, "max": max });
 
-        // Blocks: rewire every connectivity entry.
-        let mut out_block_conns: Vec<Vec<i32>> = Vec::with_capacity(self.block_connectivities.len());
-        for conn in &self.block_connectivities {
-            let mut out = Vec::with_capacity(conn.len());
-            for &id in conn {
-                out.push(resolver.get(id).unwrap_or(0));
+        // Blocks: rewire every connectivity entry, in place.
+        let rewired = std::mem::take(&mut self.block_connectivities).into_iter().map(|mut connectivity| {
+            for id in &mut connectivity {
+                *id = resolver.get(*id).unwrap_or(0);
             }
-            out_block_conns.push(out);
-        }
+            OutBlock { connectivity, ..Default::default() }
+        });
+        edit.out_blocks = rewired.collect();
 
         // SubModelPart node lists: remap then dedupe preserving first order.
-        let mut out_parts: Vec<Vec<i32>> = Vec::with_capacity(self.parts.len());
-        for ids in &self.parts {
+        let mut out_parts = Vec::with_capacity(edit.parts.len());
+        for part in &edit.parts {
             let mut seen: FxHashSet<Option<i32>> = FxHashSet::default();
             let mut out = Vec::new();
-            for &id in ids {
+            for &id in &part.node_ids {
                 let r = resolver.get(id);
                 if seen.insert(r) {
                     out.push(r.unwrap_or(0));
                 }
             }
-            out_parts.push(out);
+            out_parts.push(PartIds { node_ids: out, ..Default::default() });
         }
 
         // Nodal fields collapse onto representatives (representative record wins).
-        let mut out_fields: Vec<OutField> = Vec::with_capacity(self.fields.len());
-        for f in &self.fields {
-            let comps = f.components;
-            let mut chosen: FxHashMap<Option<i32>, usize> = FxHashMap::default();
-            let mut order: Vec<Option<i32>> = Vec::new();
-            let mut vals: Vec<f64> = Vec::new();
-            let mut fixed_out: Vec<u8> = Vec::new();
-            let has_fixed = f.fixed.is_some();
-            for i in 0..f.ids.len() {
-                let orig = f.ids[i];
-                let r = resolver.get(orig);
-                let fixed_val = f
-                    .fixed
-                    .as_ref()
-                    .and_then(|fx| fx.get(i).copied())
-                    .unwrap_or(0);
-                if r == Some(orig) || !chosen.contains_key(&r) {
-                    if let Some(&slot) = chosen.get(&r) {
-                        for k in 0..comps {
-                            vals[slot * comps + k] = f
-                                .values
-                                .get(i * comps + k)
-                                .copied()
-                                .unwrap_or(0.0);
-                        }
-                        if has_fixed {
-                            fixed_out[slot] = fixed_val;
-                        }
-                    } else {
-                        let slot = order.len();
-                        chosen.insert(r, slot);
-                        order.push(r);
-                        for k in 0..comps {
-                            vals.push(
-                                f.values
-                                    .get(i * comps + k)
-                                    .copied()
-                                    .unwrap_or(0.0),
-                            );
-                        }
-                        if has_fixed {
-                            fixed_out.push(fixed_val);
-                        }
-                    }
-                }
-            }
-            let ids = order.into_iter().map(|r| r.unwrap_or(0)).collect();
-            out_fields.push(OutField {
-                ids,
-                values: vals,
-                fixed: if has_fixed { Some(fixed_out) } else { None },
-            });
-        }
+        edit.out_fields = edit.fields.iter().map(|f| f.merge_onto(|id| resolver.get(id))).collect();
 
         // Constraints: map every node id, drop rows with unmapped nodes, then
-        // drop rows made self-referential (slave resolves to a master).
+        // drop rows made self-referential (slave resolves to a master). Only the
+        // latter are counted.
         let mut constraints_dropped = 0u64;
-        let mut constraints_out_json = "null".to_string();
-        if self.has_constraints {
-            let (blocks_out, dropped) =
-                map_constraints(&self.constraints_json, &resolver);
-            constraints_dropped = dropped;
-            if let Some(blocks) = blocks_out {
-                constraints_out_json = serde_json::to_string(&Value::Array(blocks))
-                    .unwrap_or_else(|_| "null".to_string());
-            }
-        }
+        let constraints = edit.constraints().and_then(|blocks| {
+            edit_constraints(blocks, |row| {
+                let to = |v: &Value| value_to_i32(v).and_then(|id| resolver.get(id)).map(Value::from);
+                if map_row_nodes(row, to).is_none() {
+                    return false;
+                }
+                let degenerate = is_self_referential(row);
+                constraints_dropped += degenerate as u64;
+                !degenerate
+            })
+        });
+        edit.set_out_constraints(&constraints);
 
-        self.out_node_ids = out_node_ids;
-        self.out_coords = out_coords;
-        self.out_block_conns = out_block_conns;
-        self.out_fields = out_fields;
-        self.out_parts = out_parts;
-        self.out_constraints_json = constraints_out_json;
-        self.report_json = json!({
+        edit.out_node_ids = out_node_ids;
+        edit.out_coords = out_coords;
+        edit.out_parts = out_parts;
+        edit.report_json = json!({
             "merged": merged,
             "constraintsDropped": constraints_dropped,
             "bounds": bounds_json,
         })
         .to_string();
     }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = constraintsJson)]
-    pub fn constraints_json(&self) -> String {
-        self.out_constraints_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_block_conns
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldIds)]
-    pub fn field_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_fields
-                .get(index)
-                .map(|f| f.ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self, index: usize) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(
-            self.out_fields
-                .get(index)
-                .map(|f| f.values.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldFixed)]
-    pub fn field_fixed(&self, index: usize) -> js_sys::Uint8Array {
-        js_sys::Uint8Array::from(
-            self.out_fields
-                .get(index)
-                .and_then(|f| f.fixed.as_ref())
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partNodeIds)]
-    pub fn part_node_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-}
-
-fn value_to_i32(v: &Value) -> Option<i32> {
-    if let Some(i) = v.as_i64() {
-        return i32::try_from(i).ok();
-    }
-    if let Some(u) = v.as_u64() {
-        return i32::try_from(u).ok();
-    }
-    if let Some(f) = v.as_f64() {
-        if f.is_finite()
-            && f.fract() == 0.0
-            && f >= i32::MIN as f64
-            && f <= i32::MAX as f64
-        {
-            return Some(f as i32);
-        }
-    }
-    None
-}
-
-fn map_constraints(json_text: &str, resolver: &Resolver) -> (Option<Vec<Value>>, u64) {
-    let parsed: Value = serde_json::from_str(json_text).unwrap_or(Value::Array(Vec::new()));
-    let blocks = parsed.as_array().cloned().unwrap_or_default();
-    let mut kept_blocks: Vec<Value> = Vec::new();
-    let mut dropped = 0u64;
-    for block in blocks {
-        let mut rows_out: Vec<Value> = Vec::new();
-        let rows = block
-            .get("rows")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for row in rows {
-            let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            if kind == "raw" {
-                rows_out.push(row);
-                continue;
-            }
-            let mut new_row = row.clone();
-            let map_list = |key: &str| -> Option<Vec<Value>> {
-                let mut out = Vec::new();
-                if let Some(arr) = row.get(key).and_then(|v| v.as_array()) {
-                    for v in arr {
-                        let mapped = value_to_i32(v).and_then(|id| resolver.get(id));
-                        match mapped {
-                            Some(m) => out.push(json!(m)),
-                            None => return None,
-                        }
-                    }
-                }
-                Some(out)
-            };
-            let slave_vals = match map_list("slaveIds") {
-                Some(v) => v,
-                None => continue,
-            };
-            let master_vals = match map_list("masterIds") {
-                Some(v) => v,
-                None => continue,
-            };
-            let slaves: FxHashSet<i32> = slave_vals
-                .iter()
-                .filter_map(value_to_i32)
-                .collect();
-            let degenerate = master_vals
-                .iter()
-                .filter_map(value_to_i32)
-                .any(|m| slaves.contains(&m));
-            if degenerate {
-                dropped += 1;
-                continue;
-            }
-            new_row["slaveIds"] = Value::Array(slave_vals);
-            new_row["masterIds"] = Value::Array(master_vals);
-            rows_out.push(new_row);
-        }
-        if !rows_out.is_empty() {
-            let mut nb = block.clone();
-            nb["rows"] = Value::Array(rows_out);
-            kept_blocks.push(nb);
-        }
-    }
-    (
-        if kept_blocks.is_empty() {
-            None
-        } else {
-            Some(kept_blocks)
-        },
-        dropped,
-    )
 }

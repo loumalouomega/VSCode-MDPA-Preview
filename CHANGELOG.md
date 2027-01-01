@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Edit large meshes faster. On 180,000 tetrahedra with constraints, fields and a SubModelPart, renumbering is about 2 times as fast, cropping, merging nodes, deleting cells or a part and converting to linear 1.5 to 1.8 times, and averaging fields 1.4 times. Peak memory of the Rust core falls from 371 to 208 MB. Results are unchanged.
+
+- Share the Rust code for geometry, tensors and point search with CAD-Preview through KKSS-Common. CI now rebuilds the Rust core and compares it with the committed files.
+
 - Plot shear, axial force and bending moment along beam members with the plot tools. The Plots workspace and `plot_table_read` open a run's `beam-results.jsonl` as a table, and the new `memberForces` preset of `plot_preset` draws one component. Values are continued to the member ends, where the peak usually is, and are marked as such. A saved Kratos run of a simply supported beam gives FL/4.
 - Read three-node edges as edges: `LineCondition2D3N`, `LineCondition3D3N`, `Line2D3` and three-node beams and trusses. They were taken for triangles, so the boundary lines of quadratic plane meshes drew as slivers and measured zero length
 - Read the stress intensity along a crack: **Advanced ▸ Stress intensity…** gives K along the front of an inserted crack from the energy and from the opening, against the toughness if you give one. On a circular crack solved with Kratos the energy came 4% low with linear elements and 1% low with quadratic ones. Plastic, damaged and large-deformation results are refused (`mesh_crack_intensity`).

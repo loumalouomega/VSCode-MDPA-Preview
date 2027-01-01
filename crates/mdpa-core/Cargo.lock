@@ -62,12 +62,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kkss-common"
+version = "1.0.3"
+source = "git+https://github.com/loumalouomega/KKSS-Common?rev=ef9d41c774f074b1459de7df60a63514649e097a#ef9d41c774f074b1459de7df60a63514649e097a"
+
+[[package]]
 name = "mdpa-core"
 version = "0.1.0"
 dependencies = [
  "fast-float2",
  "itoa",
  "js-sys",
+ "kkss-common",
  "memchr",
  "ryu",
  "serde",

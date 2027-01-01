@@ -3,25 +3,10 @@
 //! line cells emit all edges; volume cells emit boundary faces plus sharp
 //! feature edges, with deduplication and an optional segment cap.
 
+use kkss_common::cells::nodes::point_at;
+use kkss_common::vec3::newell_normal;
 use crate::fxhash::{FxHashMap, FxHashSet};
 use wasm_bindgen::prelude::*;
-
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
-    if a.is_infinite() || b.is_infinite() || c.is_infinite() {
-        return f64::INFINITY;
-    }
-    if a.is_nan() || b.is_nan() || c.is_nan() {
-        return f64::NAN;
-    }
-    let m = a.abs().max(b.abs()).max(c.abs());
-    if m == 0.0 {
-        return 0.0;
-    }
-    let x = a / m;
-    let y = b / m;
-    let z = c / m;
-    m * (x * x + y * y + z * z).sqrt()
-}
 
 const LINE_EDGES: &[(u8, u8)] = &[(0, 1)];
 const TRI_EDGES: &[(u8, u8)] = &[(0, 1), (1, 2), (2, 0)];
@@ -176,6 +161,20 @@ impl WasmDeformOutline {
         max_segments: f64,
     ) -> WasmDeformOutline {
         let cell_count = cell_types.len();
+        // The corner positions of a cell, or `None` when it is incomplete.
+        let corner_rows = |ci: usize| -> Option<[u32; 8]> {
+            let corners = corners_of(cell_types[ci])?;
+            let offset = |i: usize| cell_offsets.get(i).copied().unwrap_or(0) as usize;
+            let (start, end) = (offset(ci), offset(ci + 1));
+            if end.saturating_sub(start) < corners {
+                return None;
+            }
+            let mut pos = [0u32; 8];
+            for (k, p) in pos[..corners].iter_mut().enumerate() {
+                *p = u32::try_from(*cell_nodes.get(start + k)?).ok()?;
+            }
+            Some(pos)
+        };
         let mut skipped: u64 = 0;
         let mut faces: FxHashMap<FaceKey, FaceRecord> = FxHashMap::default();
         faces.reserve(cell_count.saturating_mul(2));
@@ -187,30 +186,10 @@ impl WasmDeformOutline {
             let Some(face_defs) = faces_of(linear) else {
                 continue;
             };
-            let Some(corners) = corners_of(t) else {
+            let Some(pos) = corner_rows(ci) else {
                 skipped += 1;
                 continue;
             };
-            let start = cell_offsets.get(ci).copied().unwrap_or(0) as usize;
-            let end = cell_offsets.get(ci + 1).copied().unwrap_or(0) as usize;
-            if end.saturating_sub(start) < corners {
-                skipped += 1;
-                continue;
-            }
-            let mut pos = [0u32; 8];
-            let mut ok = true;
-            for k in 0..corners {
-                let p = cell_nodes.get(start + k).copied().unwrap_or(-1);
-                if p < 0 {
-                    ok = false;
-                    break;
-                }
-                pos[k] = p as u32;
-            }
-            if !ok {
-                skipped += 1;
-                continue;
-            }
             for face in face_defs {
                 let flen = face.len();
                 let mut fpos = [0u32; 4];
@@ -251,29 +230,8 @@ impl WasmDeformOutline {
             if len < 2 {
                 continue;
             }
-            let mut nx = 0.0f64;
-            let mut ny = 0.0f64;
-            let mut nz = 0.0f64;
-            for i in 0..len {
-                let j = (i + 1) % len;
-                let ra = rec.nodes[i] as usize * 3;
-                let rb = rec.nodes[j] as usize * 3;
-                let x0 = coords.get(ra).copied().unwrap_or(f32::NAN) as f64;
-                let y0 = coords.get(ra + 1).copied().unwrap_or(f32::NAN) as f64;
-                let z0 = coords.get(ra + 2).copied().unwrap_or(f32::NAN) as f64;
-                let x1 = coords.get(rb).copied().unwrap_or(f32::NAN) as f64;
-                let y1 = coords.get(rb + 1).copied().unwrap_or(f32::NAN) as f64;
-                let z1 = coords.get(rb + 2).copied().unwrap_or(f32::NAN) as f64;
-                nx += (y0 - y1) * (z0 + z1);
-                ny += (z0 - z1) * (x0 + x1);
-                nz += (x0 - x1) * (y0 + y1);
-            }
-            let nlen = hypot3(nx, ny, nz);
-            let normal = if nlen > 0.0 {
-                [nx / nlen, ny / nlen, nz / nlen]
-            } else {
-                [0.0, 0.0, 0.0]
-            };
+            let points = rec.nodes.map(|n| point_at(coords, n as usize));
+            let normal = newell_normal(&points[..len], [0.0; 3]);
             for e in 0..len {
                 let a = rec.nodes[e];
                 let b = rec.nodes[(e + 1) % len];
@@ -299,30 +257,10 @@ impl WasmDeformOutline {
                 skipped += 1;
                 continue;
             };
-            let Some(corners) = corners_of(t) else {
+            let Some(pos) = corner_rows(ci) else {
                 skipped += 1;
                 continue;
             };
-            let start = cell_offsets.get(ci).copied().unwrap_or(0) as usize;
-            let end = cell_offsets.get(ci + 1).copied().unwrap_or(0) as usize;
-            if end.saturating_sub(start) < corners {
-                skipped += 1;
-                continue;
-            }
-            let mut pos = [0u32; 8];
-            let mut ok = true;
-            for k in 0..corners {
-                let p = cell_nodes.get(start + k).copied().unwrap_or(-1);
-                if p < 0 {
-                    ok = false;
-                    break;
-                }
-                pos[k] = p as u32;
-            }
-            if !ok {
-                skipped += 1;
-                continue;
-            }
             let volume = faces_of(linear).is_some();
             for &(ca, cb) in edge_defs {
                 let a = pos[ca as usize];

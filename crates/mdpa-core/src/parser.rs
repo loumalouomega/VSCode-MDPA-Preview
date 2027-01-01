@@ -289,6 +289,78 @@ fn next_token<'a>(slice: &mut &'a [u8]) -> Option<&'a [u8]> {
     Some(&b[start..i])
 }
 
+/// A parser fed whole lines. Bytes after the last newline wait in `pending`.
+pub trait LineSink {
+    fn pending(&mut self) -> &mut Vec<u8>;
+
+    /// One line whose comment is already removed.
+    fn feed_code(&mut self, code: &[u8]);
+
+    #[inline]
+    fn feed_line_bytes(&mut self, raw_line: &[u8]) {
+        self.feed_code(strip_comment_bytes(raw_line));
+    }
+
+    /// The unterminated last line, if there is one.
+    fn feed_pending(&mut self) {
+        let mut line = std::mem::take(self.pending());
+        if !line.is_empty() {
+            self.feed_line_bytes(line.strip_suffix(b"\r").unwrap_or(&line));
+        }
+        // Keep the allocation for the next chunk.
+        line.clear();
+        *self.pending() = line;
+    }
+
+    /// Feed a raw UTF-8 byte chunk (streaming). Lines split across chunks are buffered.
+    fn feed_chunk(&mut self, chunk: &[u8]) {
+        let mut rest = chunk;
+        if !self.pending().is_empty() {
+            let newline = memchr::memchr(b'\n', chunk);
+            self.pending().extend_from_slice(&chunk[..newline.unwrap_or(chunk.len())]);
+            let Some(newline) = newline else {
+                return;
+            };
+            self.feed_pending();
+            rest = &chunk[newline + 1..];
+        }
+        let unterminated = for_each_line(rest, |line| self.feed_code(line));
+        self.pending().extend_from_slice(&rest[unterminated..]);
+    }
+}
+
+/// Bounds of the nodes, all zero without nodes, and whether any leaves the XY plane.
+fn bounds_of(coords: &[f32], node_count: usize) -> (BoundsMeta, bool) {
+    if node_count == 0 {
+        return (BoundsMeta { min: [0.0; 3], max: [0.0; 3] }, false);
+    }
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    let mut is_3d = false;
+    for p in coords[..node_count * 3].chunks_exact(3) {
+        for k in 0..3 {
+            let v = p[k] as f64;
+            if v < min[k] {
+                min[k] = v;
+            }
+            if v > max[k] {
+                max[k] = v;
+            }
+        }
+        is_3d |= (p[2] as f64).abs() > 1e-12;
+    }
+    (BoundsMeta { min, max }, is_3d)
+}
+
+/// A block's type and arguments, as the metadata list shows them.
+fn block_label(block_type: &str, args: &[&str]) -> String {
+    if args.is_empty() {
+        block_type.to_string()
+    } else {
+        format!("{} {}", block_type, args.join(" "))
+    }
+}
+
 pub struct MdpaParser {
     line_no: usize,
     node_ids: Vec<i32>,
@@ -304,6 +376,42 @@ pub struct MdpaParser {
     diagnostics: Vec<MdpaDiagnostic>,
     stack: Vec<Frame>,
     pending: Vec<u8>,
+}
+
+impl LineSink for MdpaParser {
+    fn pending(&mut self) -> &mut Vec<u8> {
+        &mut self.pending
+    }
+
+    #[inline]
+    fn feed_code(&mut self, code: &[u8]) {
+        self.line_no += 1;
+        let stripped = trim_ascii_bytes(code);
+        if stripped.is_empty() {
+            return;
+        }
+
+        // Fast check for Begin / End (only match when followed by whitespace or EOL)
+        let mut cursor = stripped;
+        let Some(head) = next_token(&mut cursor) else {
+            return;
+        };
+
+        if head == b"Begin" {
+            let s = String::from_utf8_lossy(stripped);
+            let tokens: Vec<&str> = s.split_whitespace().collect();
+            self.handle_begin(&tokens);
+            return;
+        }
+        if head == b"End" {
+            let s = String::from_utf8_lossy(stripped);
+            let tokens: Vec<&str> = s.split_whitespace().collect();
+            self.handle_end(&tokens);
+            return;
+        }
+
+        self.handle_data(stripped, head, cursor);
+    }
 }
 
 impl MdpaParser {
@@ -326,37 +434,6 @@ impl MdpaParser {
         }
     }
 
-    /// Feed a raw UTF-8 byte chunk (streaming). Lines split across chunks are buffered.
-    pub fn feed_chunk(&mut self, chunk: &[u8]) {
-        if chunk.is_empty() {
-            return;
-        }
-        let mut start = 0usize;
-        if !self.pending.is_empty() {
-            if let Some(nl) = memchr::memchr(b'\n', chunk) {
-                self.pending.extend_from_slice(&chunk[..nl]);
-                let mut line = std::mem::take(&mut self.pending);
-                if line.last() == Some(&b'\r') {
-                    line.pop();
-                }
-                self.feed_line_bytes(&line);
-                // Reclaim allocation without freeing
-                line.clear();
-                self.pending = line;
-                start = nl + 1;
-            } else {
-                self.pending.extend_from_slice(chunk);
-                return;
-            }
-        }
-
-        let rest = &chunk[start..];
-        let line_start = for_each_line(rest, |line| self.feed_code(line));
-        if line_start < rest.len() {
-            self.pending.extend_from_slice(&rest[line_start..]);
-        }
-    }
-
     /// Parse a complete buffer in one shot (matches `text.split(/\r?\n/)` line numbering).
     pub fn parse_all_bytes(bytes: &[u8]) -> ParsedModel {
         let mut parser = Self::new();
@@ -369,24 +446,15 @@ impl MdpaParser {
 
         let line_start = for_each_line(bytes, |line| parser.feed_code(line));
         // Always process the trailing slice after the last '\n' (matches `text.split(/\r?\n/)`)
-        let mut tail = &bytes[line_start..];
-        if tail.last() == Some(&b'\r') {
-            tail = &tail[..tail.len() - 1];
-        }
-        parser.feed_line_bytes(tail);
+        let tail = &bytes[line_start..];
+        parser.feed_line_bytes(tail.strip_suffix(b"\r").unwrap_or(tail));
 
         parser.finish_internal()
     }
 
     /// Finish a streamed parse (flushes any remaining bytes in `pending`).
     pub fn finish_stream(mut self) -> ParsedModel {
-        if !self.pending.is_empty() {
-            let mut line = std::mem::take(&mut self.pending);
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-            self.feed_line_bytes(&line);
-        }
+        self.feed_pending();
         self.finish_internal()
     }
 
@@ -526,39 +594,7 @@ impl MdpaParser {
         }
 
         let node_count = node_ids.len();
-        let mut is_3d = false;
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        for i in 0..node_count {
-            let x = coords[i * 3] as f64;
-            let y = coords[i * 3 + 1] as f64;
-            let z = coords[i * 3 + 2] as f64;
-            if x < min[0] {
-                min[0] = x;
-            }
-            if y < min[1] {
-                min[1] = y;
-            }
-            if z < min[2] {
-                min[2] = z;
-            }
-            if x > max[0] {
-                max[0] = x;
-            }
-            if y > max[1] {
-                max[1] = y;
-            }
-            if z > max[2] {
-                max[2] = z;
-            }
-            if z.abs() > 1e-12 {
-                is_3d = true;
-            }
-        }
-        if node_count == 0 {
-            min = [0.0, 0.0, 0.0];
-            max = [0.0, 0.0, 0.0];
-        }
+        let (bounds, is_3d) = bounds_of(&coords, node_count);
         let meta = ParsedModelMeta {
             node_count,
             blocks: block_metas,
@@ -567,7 +603,7 @@ impl MdpaParser {
             fields: Vec::new(),
             diagnostics: Vec::new(),
             is_3d,
-            bounds: BoundsMeta { min, max },
+            bounds,
             properties: None,
             constraints: None,
         };
@@ -581,40 +617,18 @@ impl MdpaParser {
         })
     }
 
-    #[inline]
-    pub fn feed_line_bytes(&mut self, raw_line: &[u8]) {
-        self.feed_code(strip_comment_bytes(raw_line));
+    fn push(&mut self, block_type: &str, kind: FrameKind) {
+        self.stack.push(Frame { block_type: block_type.to_string(), kind });
     }
 
-    /// One line whose comment is already removed.
-    #[inline]
-    fn feed_code(&mut self, code: &[u8]) {
-        self.line_no += 1;
-        let stripped = trim_ascii_bytes(code);
-        if stripped.is_empty() {
-            return;
-        }
+    fn warn(&mut self, message: String) {
+        self.diagnostics.push(MdpaDiagnostic { line: self.line_no, message });
+    }
 
-        // Fast check for Begin / End (only match when followed by whitespace or EOL)
-        let mut cursor = stripped;
-        let Some(head) = next_token(&mut cursor) else {
-            return;
-        };
-
-        if head == b"Begin" {
-            let s = String::from_utf8_lossy(stripped);
-            let tokens: Vec<&str> = s.split_whitespace().collect();
-            self.handle_begin(&tokens);
-            return;
-        }
-        if head == b"End" {
-            let s = String::from_utf8_lossy(stripped);
-            let tokens: Vec<&str> = s.split_whitespace().collect();
-            self.handle_end(&tokens);
-            return;
-        }
-
-        self.handle_data(stripped, head, cursor);
+    /// Lists a block whose rows are only counted, and returns its position.
+    fn push_meta(&mut self, block_type: &str, args: &[&str]) -> usize {
+        self.meta.push(MetaBlock { label: block_label(block_type, args), line_count: 0 });
+        self.meta.len() - 1
     }
 
     fn property_set_in_scope(&self) -> Option<usize> {
@@ -638,14 +652,8 @@ impl MdpaParser {
 
     fn handle_begin(&mut self, tokens: &[&str]) {
         let Some(&block_type) = tokens.get(1) else {
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: "`Begin` without a block type.".to_string(),
-            });
-            self.stack.push(Frame {
-                block_type: "<unknown>".to_string(),
-                kind: FrameKind::Unknown,
-            });
+            self.warn("`Begin` without a block type.".to_string());
+            self.push("<unknown>", FrameKind::Unknown);
             return;
         };
         let args = &tokens[2..];
@@ -665,23 +673,17 @@ impl MdpaParser {
                         };
                         let table_idx = self.properties[prop_idx].tables.len();
                         self.properties[prop_idx].tables.push(table);
-                        self.stack.push(Frame {
-                            block_type: block_type.to_string(),
-                            kind: FrameKind::PropNested {
+                        self.push(block_type, FrameKind::PropNested {
                                 prop_idx: Some(prop_idx),
                                 table_idx: Some(table_idx),
-                            },
-                        });
+                            });
                         return;
                     }
                 }
-                self.stack.push(Frame {
-                    block_type: block_type.to_string(),
-                    kind: FrameKind::PropNested {
+                self.push(block_type, FrameKind::PropNested {
                         prop_idx: None,
                         table_idx: None,
-                    },
-                });
+                    });
                 return;
             }
         }
@@ -689,51 +691,30 @@ impl MdpaParser {
         if block_type == "Properties" {
             let id = args.first().and_then(|s| parse_strict_i32(s));
             if id.is_none() {
-                self.diagnostics.push(MdpaDiagnostic {
-                    line: self.line_no,
-                    message: format!(
+                self.warn(format!(
                         "\"Begin Properties {}\" has no readable id; its values are ignored.",
                         args.join(" ")
-                    ),
-                });
+                    ));
             }
-            let label = if args.is_empty() {
-                block_type.to_string()
-            } else {
-                format!("{} {}", block_type, args.join(" "))
-            };
-            let meta_idx = self.meta.len();
-            self.meta.push(MetaBlock {
-                label,
-                line_count: 0,
-            });
+            let meta_idx = self.push_meta(block_type, args);
             let mut prop_idx = None;
             if let Some(id_val) = id {
                 if self.properties.iter().any(|p| p.id == id_val) {
-                    self.diagnostics.push(MdpaDiagnostic {
-                        line: self.line_no,
-                        message: format!(
+                    self.warn(format!(
                             "Duplicate \"Begin Properties {}\"; the first block's values are kept.",
                             id_val
-                        ),
-                    });
+                        ));
                 } else {
                     prop_idx = Some(self.properties.len());
                     self.properties.push(PropertySet::empty(id_val));
                 }
             }
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Properties { meta_idx, prop_idx },
-            });
+            self.push(block_type, FrameKind::Properties { meta_idx, prop_idx });
             return;
         }
 
         if block_type == "Nodes" {
-            self.stack.push(Frame {
-                block_type: "Nodes".to_string(),
-                kind: FrameKind::Nodes,
-            });
+            self.push("Nodes", FrameKind::Nodes);
         } else if let Some(kind) = entity_kind(block_type) {
             let name = args.first().copied().unwrap_or("<unnamed>");
             let key = (kind, name.to_string());
@@ -758,10 +739,7 @@ impl MdpaParser {
                 self.block_index.insert(key, idx);
                 idx
             };
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Block(block_idx),
-            });
+            self.push(block_type, FrameKind::Block(block_idx));
         } else if block_type == "SubModelPart" {
             let name = args.first().copied().unwrap_or("<unnamed>");
             let parent = self.top_submodel_part();
@@ -786,66 +764,27 @@ impl MdpaParser {
             } else {
                 self.root_subparts.push(part_idx);
             }
-            self.stack.push(Frame {
-                block_type: "SubModelPart".to_string(),
-                kind: FrameKind::SubModelPart(part_idx),
-            });
+            self.push("SubModelPart", FrameKind::SubModelPart(part_idx));
         } else if block_type == "SubModelPartData" {
             // A part's own data block (roadmap item 69, DEM inlets): rows
             // accumulate verbatim onto the enclosing part.
             if let Some(part_idx) = self.top_submodel_part() {
-                let label = if args.is_empty() {
-                    block_type.to_string()
-                } else {
-                    format!("{} {}", block_type, args.join(" "))
-                };
-                let meta_idx = self.meta.len();
-                self.meta.push(MetaBlock {
-                    label,
-                    line_count: 0,
-                });
-                self.stack.push(Frame {
-                    block_type: block_type.to_string(),
-                    kind: FrameKind::SmpData { part_idx, meta_idx },
-                });
+                let meta_idx = self.push_meta(block_type, args);
+                self.push(block_type, FrameKind::SmpData { part_idx, meta_idx });
             } else {
-                self.diagnostics.push(MdpaDiagnostic {
-                    line: self.line_no,
-                    message: "SubModelPartData outside any SubModelPart.".to_string(),
-                });
-                self.stack.push(Frame {
-                    block_type: block_type.to_string(),
-                    kind: FrameKind::Ignored,
-                });
+                self.warn("SubModelPartData outside any SubModelPart.".to_string());
+                self.push(block_type, FrameKind::Ignored);
             }
         } else if let Some(key) = sublist_key(block_type) {
             if let Some(part_idx) = self.top_submodel_part() {
-                self.stack.push(Frame {
-                    block_type: block_type.to_string(),
-                    kind: FrameKind::ListTarget { part_idx, key },
-                });
+                self.push(block_type, FrameKind::ListTarget { part_idx, key });
             } else {
-                self.diagnostics.push(MdpaDiagnostic {
-                    line: self.line_no,
-                    message: format!("{} outside any SubModelPart.", block_type),
-                });
-                self.stack.push(Frame {
-                    block_type: block_type.to_string(),
-                    kind: FrameKind::Ignored,
-                });
+                self.warn(format!("{} outside any SubModelPart.", block_type));
+                self.push(block_type, FrameKind::Ignored);
             }
         } else if let Some(kind) = field_kind(block_type) {
             let variable = args.first().copied().unwrap_or("<unnamed>").to_string();
-            let label = if args.is_empty() {
-                block_type.to_string()
-            } else {
-                format!("{} {}", block_type, args.join(" "))
-            };
-            let meta_idx = self.meta.len();
-            self.meta.push(MetaBlock {
-                label,
-                line_count: 0,
-            });
+            let meta_idx = self.push_meta(block_type, args);
             let field_idx = self.staging_fields.len();
             self.staging_fields.push(StagingField {
                 kind,
@@ -857,57 +796,24 @@ impl MdpaParser {
                 fixed: Vec::new(),
                 is_nodal: kind == FieldBlockKind::Nodal,
             });
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Field {
+            self.push(block_type, FrameKind::Field {
                     meta_idx,
                     field_idx,
-                },
-            });
+                });
         } else if block_type == "Constraints" {
-            let label = if args.is_empty() {
-                block_type.to_string()
-            } else {
-                format!("{} {}", block_type, args.join(" "))
-            };
-            let meta_idx = self.meta.len();
-            self.meta.push(MetaBlock {
-                label,
-                line_count: 0,
-            });
+            let meta_idx = self.push_meta(block_type, args);
             let constraint_idx = self.constraint_blocks.len();
             self.constraint_blocks.push(ConstraintBlock::empty(args));
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Constraints {
+            self.push(block_type, FrameKind::Constraints {
                     meta_idx,
                     constraint_idx,
-                },
-            });
+                });
         } else if is_meta_type(block_type) {
-            let label = if args.is_empty() {
-                block_type.to_string()
-            } else {
-                format!("{} {}", block_type, args.join(" "))
-            };
-            let meta_idx = self.meta.len();
-            self.meta.push(MetaBlock {
-                label,
-                line_count: 0,
-            });
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Meta(meta_idx),
-            });
+            let meta_idx = self.push_meta(block_type, args);
+            self.push(block_type, FrameKind::Meta(meta_idx));
         } else {
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: format!("Unknown block type \"{}\"; contents ignored.", block_type),
-            });
-            self.stack.push(Frame {
-                block_type: block_type.to_string(),
-                kind: FrameKind::Ignored,
-            });
+            self.warn(format!("Unknown block type \"{}\"; contents ignored.", block_type));
+            self.push(block_type, FrameKind::Ignored);
         }
     }
 
@@ -915,21 +821,15 @@ impl MdpaParser {
         let end_type = tokens.get(1).copied();
         match self.stack.pop() {
             None => {
-                self.diagnostics.push(MdpaDiagnostic {
-                    line: self.line_no,
-                    message: format!("Stray \"End {}\".", end_type.unwrap_or("")),
-                });
+                self.warn(format!("Stray \"End {}\".", end_type.unwrap_or("")));
             }
             Some(frame) => {
                 if let Some(et) = end_type {
                     if frame.block_type != et && frame.block_type != "<unknown>" {
-                        self.diagnostics.push(MdpaDiagnostic {
-                            line: self.line_no,
-                            message: format!(
+                        self.warn(format!(
                                 "\"End {}\" does not match open block \"{}\".",
                                 et, frame.block_type
-                            ),
-                        });
+                            ));
                     }
                 }
             }
@@ -939,34 +839,22 @@ impl MdpaParser {
     #[inline]
     fn handle_data(&mut self, line: &[u8], head: &[u8], mut cursor: &[u8]) {
         let Some(frame) = self.stack.last() else {
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: "Data line outside any block.".to_string(),
-            });
+            self.warn("Data line outside any block.".to_string());
             return;
         };
 
         match frame.kind {
             FrameKind::Nodes => {
                 let Some(tx) = next_token(&mut cursor) else {
-                    self.diagnostics.push(MdpaDiagnostic {
-                        line: self.line_no,
-                        message: "Node line needs id X Y Z.".to_string(),
-                    });
+                    self.warn("Node line needs id X Y Z.".to_string());
                     return;
                 };
                 let Some(ty) = next_token(&mut cursor) else {
-                    self.diagnostics.push(MdpaDiagnostic {
-                        line: self.line_no,
-                        message: "Node line needs id X Y Z.".to_string(),
-                    });
+                    self.warn("Node line needs id X Y Z.".to_string());
                     return;
                 };
                 let Some(tz) = next_token(&mut cursor) else {
-                    self.diagnostics.push(MdpaDiagnostic {
-                        line: self.line_no,
-                        message: "Node line needs id X Y Z.".to_string(),
-                    });
+                    self.warn("Node line needs id X Y Z.".to_string());
                     return;
                 };
                 let id = parse_i32_token(head).unwrap_or(0);
@@ -1100,10 +988,7 @@ impl MdpaParser {
 
         let Some(id) = parse_i32_token(head) else {
             let head_str = String::from_utf8_lossy(head);
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: format!("Invalid {}Data entity id \"{}\".", kind.as_str(), head_str),
-            });
+            self.warn(format!("Invalid {}Data entity id \"{}\".", kind.as_str(), head_str));
             return;
         };
 
@@ -1136,10 +1021,7 @@ impl MdpaParser {
             }
 
             if val.is_nan() {
-                self.diagnostics.push(MdpaDiagnostic {
-                    line: self.line_no,
-                    message: format!("Invalid {}Data value for entity {}.", kind.as_str(), id),
-                });
+                self.warn(format!("Invalid {}Data value for entity {}.", kind.as_str(), id));
                 return;
             }
 
@@ -1183,10 +1065,7 @@ impl MdpaParser {
         let width = f.flat_values.len() - row_start;
         if width == 0 || any_nan {
             f.flat_values.truncate(row_start);
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: format!("Invalid {}Data value for entity {}.", kind.as_str(), id),
-            });
+            self.warn(format!("Invalid {}Data value for entity {}.", kind.as_str(), id));
             return;
         }
 
@@ -1213,13 +1092,10 @@ impl MdpaParser {
 
     fn finish_internal(mut self) -> ParsedModel {
         if !self.stack.is_empty() {
-            self.diagnostics.push(MdpaDiagnostic {
-                line: self.line_no,
-                message: format!(
+            self.warn(format!(
                     "{} block(s) not closed by end of file.",
                     self.stack.len()
-                ),
-            });
+                ));
         }
 
         let node_count = self.node_ids.len();
@@ -1295,39 +1171,7 @@ impl MdpaParser {
             .collect();
 
         // Bounds + dimensionality (computed from f32 coords, matching TS Float32Array)
-        let mut is_3d = false;
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        for i in 0..node_count {
-            let x = self.coords[i * 3] as f64;
-            let y = self.coords[i * 3 + 1] as f64;
-            let z = self.coords[i * 3 + 2] as f64;
-            if x < min[0] {
-                min[0] = x;
-            }
-            if y < min[1] {
-                min[1] = y;
-            }
-            if z < min[2] {
-                min[2] = z;
-            }
-            if x > max[0] {
-                max[0] = x;
-            }
-            if y > max[1] {
-                max[1] = y;
-            }
-            if z > max[2] {
-                max[2] = z;
-            }
-            if z.abs() > 1e-12 {
-                is_3d = true;
-            }
-        }
-        if node_count == 0 {
-            min = [0.0, 0.0, 0.0];
-            max = [0.0, 0.0, 0.0];
-        }
+        let (bounds, is_3d) = bounds_of(&self.coords, node_count);
 
         let meta = ParsedModelMeta {
             node_count,
@@ -1337,7 +1181,7 @@ impl MdpaParser {
             fields: field_metas,
             diagnostics: self.diagnostics,
             is_3d,
-            bounds: BoundsMeta { min, max },
+            bounds,
             properties: if self.properties.is_empty() {
                 None
             } else {
@@ -1470,6 +1314,7 @@ fn build_submodel_part_meta(
 
 // ---- Summary scanner (exact port of MdpaSummaryScanner) ----
 
+#[derive(Default)]
 struct ScanFrame {
     block_type: String,
     is_properties: bool,
@@ -1490,60 +1335,11 @@ pub struct MdpaSummaryScanner {
     pending: Vec<u8>,
 }
 
-impl MdpaSummaryScanner {
-    pub fn new() -> Self {
-        Self {
-            stack: Vec::new(),
-            part_stack: Vec::new(),
-            line_no: 0,
-            result: MdpaScanResult {
-                node_count: 0,
-                blocks: Vec::new(),
-                parts: Vec::new(),
-                fields: Vec::new(),
-                property_ids: Vec::new(),
-                constraint_blocks: Vec::new(),
-                diagnostics: Vec::new(),
-            },
-            pending: Vec::new(),
-        }
+impl LineSink for MdpaSummaryScanner {
+    fn pending(&mut self) -> &mut Vec<u8> {
+        &mut self.pending
     }
 
-    pub fn feed_chunk(&mut self, chunk: &[u8]) {
-        if chunk.is_empty() {
-            return;
-        }
-        let mut start = 0usize;
-        if !self.pending.is_empty() {
-            if let Some(nl) = memchr::memchr(b'\n', chunk) {
-                self.pending.extend_from_slice(&chunk[..nl]);
-                let mut line = std::mem::take(&mut self.pending);
-                if line.last() == Some(&b'\r') {
-                    line.pop();
-                }
-                self.feed_line_bytes(&line);
-                line.clear();
-                self.pending = line;
-                start = nl + 1;
-            } else {
-                self.pending.extend_from_slice(chunk);
-                return;
-            }
-        }
-
-        let rest = &chunk[start..];
-        let line_start = for_each_line(rest, |line| self.feed_code(line));
-        if line_start < rest.len() {
-            self.pending.extend_from_slice(&rest[line_start..]);
-        }
-    }
-
-    #[inline]
-    pub fn feed_line_bytes(&mut self, raw_line: &[u8]) {
-        self.feed_code(strip_comment_bytes(raw_line));
-    }
-
-    /// One line whose comment is already removed.
     #[inline]
     fn feed_code(&mut self, code: &[u8]) {
         self.line_no += 1;
@@ -1571,37 +1367,41 @@ impl MdpaSummaryScanner {
             }
         }
     }
+}
+
+impl MdpaSummaryScanner {
+    pub fn new() -> Self {
+        Self {
+            stack: Vec::new(),
+            part_stack: Vec::new(),
+            line_no: 0,
+            result: MdpaScanResult {
+                node_count: 0,
+                blocks: Vec::new(),
+                parts: Vec::new(),
+                fields: Vec::new(),
+                property_ids: Vec::new(),
+                constraint_blocks: Vec::new(),
+                diagnostics: Vec::new(),
+            },
+            pending: Vec::new(),
+        }
+    }
+
+    fn push(&mut self, block_type: &str, frame: ScanFrame) {
+        self.stack.push(ScanFrame { block_type: block_type.to_string(), ..frame });
+    }
 
     fn begin(&mut self, tokens: &[&str]) {
         let Some(&block_type) = tokens.get(1) else {
-            self.stack.push(ScanFrame {
-                block_type: "<unknown>".to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: false,
-                count: 0,
-                entity: None,
-                field: None,
-                list: None,
-                is_part: false,
-            });
+            self.push("<unknown>", ScanFrame::default());
             return;
         };
         let args = &tokens[2..];
 
         if let Some(enclosing) = self.stack.last() {
             if enclosing.is_properties || enclosing.prop_nested {
-                self.stack.push(ScanFrame {
-                    block_type: block_type.to_string(),
-                    is_properties: false,
-                    prop_nested: true,
-                    counting: false,
-                    count: 0,
-                    entity: None,
-                    field: None,
-                    list: None,
-                    is_part: false,
-                });
+                self.push(block_type, ScanFrame { prop_nested: true, ..Default::default() });
                 return;
             }
         }
@@ -1610,75 +1410,25 @@ impl MdpaSummaryScanner {
             if let Some(id) = args.first().and_then(|a| parse_i32_token(a.as_bytes())) {
                 self.result.property_ids.push(id);
             }
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: true,
-                prop_nested: false,
-                counting: false,
-                count: 0,
-                entity: None,
-                field: None,
-                list: None,
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { is_properties: true, ..Default::default() });
             return;
         }
         if block_type == "Nodes" {
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: true,
-                count: 0,
-                entity: None,
-                field: None,
-                list: None,
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { counting: true, ..Default::default() });
             return;
         }
         if let Some(kind) = entity_kind(block_type) {
             let name = args.first().copied().unwrap_or(block_type).to_string();
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: true,
-                count: 0,
-                entity: Some((kind, name)),
-                field: None,
-                list: None,
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { counting: true, entity: Some((kind, name)), ..Default::default() });
             return;
         }
         if let Some(kind) = field_kind(block_type) {
             let variable = args.first().copied().unwrap_or("").to_string();
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: true,
-                count: 0,
-                entity: None,
-                field: Some((kind, variable)),
-                list: None,
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { counting: true, field: Some((kind, variable)), ..Default::default() });
             return;
         }
         if let Some(list) = sublist_key(block_type) {
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: true,
-                count: 0,
-                entity: None,
-                field: None,
-                list: Some(list),
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { counting: true, list: Some(list), ..Default::default() });
             return;
         }
         if block_type == "SubModelPart" {
@@ -1689,47 +1439,17 @@ impl MdpaSummaryScanner {
                 path,
                 counts: MdpaScanPartCounts::default(),
             });
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: false,
-                count: 0,
-                entity: None,
-                field: None,
-                list: None,
-                is_part: true,
-            });
+            self.push(block_type, ScanFrame { is_part: true, ..Default::default() });
             return;
         }
         if block_type == "Constraints" {
             self.result
                 .constraint_blocks
                 .push(args.first().copied().unwrap_or("").to_string());
-            self.stack.push(ScanFrame {
-                block_type: block_type.to_string(),
-                is_properties: false,
-                prop_nested: false,
-                counting: true,
-                count: 0,
-                entity: None,
-                field: None,
-                list: None,
-                is_part: false,
-            });
+            self.push(block_type, ScanFrame { counting: true, ..Default::default() });
             return;
         }
-        self.stack.push(ScanFrame {
-            block_type: block_type.to_string(),
-            is_properties: false,
-            prop_nested: false,
-            counting: false,
-            count: 0,
-            entity: None,
-            field: None,
-            list: None,
-            is_part: false,
-        });
+        self.push(block_type, ScanFrame::default());
     }
 
     fn end(&mut self) {
@@ -1797,13 +1517,7 @@ impl MdpaSummaryScanner {
     }
 
     pub fn finish(mut self) -> MdpaScanResult {
-        if !self.pending.is_empty() {
-            let mut line = std::mem::take(&mut self.pending);
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-            self.feed_line_bytes(&line);
-        }
+        self.feed_pending();
         if !self.stack.is_empty() {
             self.result.diagnostics.push(MdpaDiagnostic {
                 line: self.line_no,

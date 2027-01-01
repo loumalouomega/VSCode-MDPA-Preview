@@ -1,32 +1,16 @@
 //! Revolved (axisymmetric) field integrals for planar xy meshes, mirroring
 //! `integrateRevolved` in `src/parser/revolvedIntegrate.ts`.
 
+use kkss_common::cells::decomposition::decomposition;
+use crate::mesh_edit::{parse_json, CellBlock, EntityPart};
 use wasm_bindgen::prelude::*;
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 
 const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
-static TRI_TRIS: &[[u8; 3]] = &[[0, 1, 2]];
-static QUAD_TRIS: &[[u8; 3]] = &[[0, 1, 2], [0, 2, 3]];
-
-#[derive(Clone)]
-struct BlockMeta {
-    kind: usize,
-    name: String,
-    vtk_cell_type: Option<i32>,
-    count: usize,
-    stride: usize,
-}
 
 struct BlockRec {
-    meta: BlockMeta,
+    meta: CellBlock,
     entity_ids: Vec<i32>,
-}
-
-struct PartRec {
-    path: String,
-    elements: Vec<i32>,
-    conditions: Vec<i32>,
-    children: Vec<usize>,
 }
 
 struct NwCell {
@@ -109,14 +93,6 @@ fn cell_category(vtk: Option<i32>) -> u8 {
     }
 }
 
-fn decomp_tris(vtk: Option<i32>) -> (usize, Option<&'static [[u8; 3]]>) {
-    match vtk {
-        Some(5) | Some(22) => (3, Some(TRI_TRIS)),
-        Some(9) | Some(23) | Some(28) => (4, Some(QUAD_TRIS)),
-        _ => (0, None),
-    }
-}
-
 fn num_json(v: f64) -> serde_json::Value {
     if v.is_finite() {
         serde_json::Value::from(v)
@@ -151,10 +127,10 @@ pub struct WasmRevolvedIntegrate {
     r_off: usize,
     node_index: NodeIndex,
     coords: Vec<f32>,
-    block_metas: Vec<BlockMeta>,
+    block_metas: Vec<CellBlock>,
     blocks: Vec<BlockRec>,
     top_dim: [u8; 2],
-    parts: Vec<PartRec>,
+    parts: Vec<EntityPart>,
     weights: [WMap; 2],
     node_weights: [NwMap; 2],
     nw_data: NwData,
@@ -341,52 +317,21 @@ impl WasmRevolvedIntegrate {
 #[wasm_bindgen]
 impl WasmRevolvedIntegrate {
     #[wasm_bindgen(constructor)]
-    pub fn new(meta_json: String, node_ids: &[i32], coords: &[f32]) -> Result<WasmRevolvedIntegrate, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    pub fn new(meta_json: String, node_ids: &[i32], coords: Vec<f32>) -> Result<WasmRevolvedIntegrate, JsValue> {
+        let meta = parse_json(&meta_json)?;
         let axis_label = meta["axis"].as_str().unwrap_or("y").to_string();
         let r_off = if axis_label == "y" { 0 } else { 1 };
-        let mut block_metas = Vec::new();
+        let block_metas = CellBlock::parse_all(&meta["blocks"]);
         let mut top_dim = [0u8; 2];
-        if let Some(arr) = meta["blocks"].as_array() {
-            for b in arr {
-                let kind = b["kind"].as_u64().unwrap_or(0) as usize;
-                let name = b["name"].as_str().unwrap_or("").to_string();
-                let vtk_cell_type = if b["vtkCellType"].is_null() {
-                    None
-                } else {
-                    b["vtkCellType"].as_i64().map(|v| v as i32)
-                };
-                let count = b["count"].as_u64().unwrap_or(0) as usize;
-                let stride = b["stride"].as_u64().unwrap_or(0) as usize;
-                if kind < 2 {
-                    let d = cell_category(vtk_cell_type);
-                    if d > top_dim[kind] { top_dim[kind] = d; }
-                }
-                block_metas.push(BlockMeta { kind, name, vtk_cell_type, count, stride });
-            }
+        for b in block_metas.iter().filter(|b| b.kind < 2) {
+            top_dim[b.kind] = top_dim[b.kind].max(cell_category(b.vtk_cell_type));
         }
-        let mut parts: Vec<PartRec> = Vec::new();
-        let mut parent_of: Vec<i32> = Vec::new();
-        if let Some(arr) = meta["parts"].as_array() {
-            for p in arr {
-                let path = p["path"].as_str().unwrap_or("").to_string();
-                let parent = p["parent"].as_i64().unwrap_or(-1) as i32;
-                parts.push(PartRec { path, elements: Vec::new(), conditions: Vec::new(), children: Vec::new() });
-                parent_of.push(parent);
-            }
-        }
-        for i in 0..parts.len() {
-            let parent = parent_of[i];
-            if parent >= 0 && (parent as usize) < parts.len() {
-                parts[parent as usize].children.push(i);
-            }
-        }
+        let parts = EntityPart::parse_all(&meta["parts"]);
         Ok(WasmRevolvedIntegrate {
             axis_label,
             r_off,
             node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            coords,
             block_metas,
             blocks: Vec::new(),
             top_dim,
@@ -427,13 +372,13 @@ impl WasmRevolvedIntegrate {
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(&mut self, index: usize, entity_ids: &[i32], connectivity: &[i32]) {
+    pub fn add_block(&mut self, index: usize, entity_ids: Vec<i32>, connectivity: &[i32]) {
         let Some(meta) = self.block_metas.get(index).cloned() else { return; };
         let kind = meta.kind;
         let d = cell_category(meta.vtk_cell_type);
         if kind < 2 && d > 0 && d == self.top_dim[kind] && meta.stride > 0 {
-            let (dec_corners, tris) = decomp_tris(meta.vtk_cell_type);
-            let corners = if dec_corners == 0 { meta.stride } else { dec_corners };
+            let split = decomposition(meta.vtk_cell_type.unwrap_or(-1));
+            let corners = if split.is_split() { split.corners } else { meta.stride };
             let mut ids: Vec<i32> = Vec::with_capacity(corners);
             let mut nw: Vec<f64> = Vec::with_capacity(corners);
             for c in 0..meta.count {
@@ -450,30 +395,26 @@ impl WasmRevolvedIntegrate {
                 nw.resize(ids.len(), 0.0);
                 let mut w = 0.0f64;
                 if d == 2 {
-                    if let Some(tris) = tris {
-                        for t in tris {
-                            let (Some(a), Some(bb), Some(cc)) = (
-                                self.pt(ids[t[0] as usize]),
-                                self.pt(ids[t[1] as usize]),
-                                self.pt(ids[t[2] as usize]),
-                            ) else { continue; };
-                            let area = 0.5 * ((bb[0] - a[0]) * (cc[1] - a[1]) - (cc[0] - a[0]) * (bb[1] - a[1])).abs();
-                            let ra = a[self.r_off];
-                            let rb = bb[self.r_off];
-                            let rc = cc[self.r_off];
-                            w += (area * (ra + rb + rc)) / 3.0;
-                            let sum = ra + rb + rc;
-                            let tw = [
-                                (TWO_PI * area * (sum + ra)) / 12.0,
-                                (TWO_PI * area * (sum + rb)) / 12.0,
-                                (TWO_PI * area * (sum + rc)) / 12.0,
-                            ];
-                            for j in 0..3 {
-                                nw[t[j] as usize] += tw[j];
-                            }
+                    for t in split.tris {
+                        let (Some(a), Some(bb), Some(cc)) = (
+                            self.pt(ids[t[0] as usize]),
+                            self.pt(ids[t[1] as usize]),
+                            self.pt(ids[t[2] as usize]),
+                        ) else { continue; };
+                        let area = 0.5 * ((bb[0] - a[0]) * (cc[1] - a[1]) - (cc[0] - a[0]) * (bb[1] - a[1])).abs();
+                        let ra = a[self.r_off];
+                        let rb = bb[self.r_off];
+                        let rc = cc[self.r_off];
+                        w += (area * (ra + rb + rc)) / 3.0;
+                        let sum = ra + rb + rc;
+                        let tw = [
+                            (TWO_PI * area * (sum + ra)) / 12.0,
+                            (TWO_PI * area * (sum + rb)) / 12.0,
+                            (TWO_PI * area * (sum + rc)) / 12.0,
+                        ];
+                        for j in 0..3 {
+                            nw[t[j] as usize] += tw[j];
                         }
-                    } else {
-                        continue;
                     }
                 } else if d == 1 {
                     if ids.len() < 2 { continue; }
@@ -492,7 +433,7 @@ impl WasmRevolvedIntegrate {
                 self.node_weights[kind].insert(eid, &ids, &nw, &mut self.nw_data);
             }
         }
-        self.blocks.push(BlockRec { meta, entity_ids: entity_ids.to_vec() });
+        self.blocks.push(BlockRec { meta, entity_ids });
     }
 
     #[wasm_bindgen(js_name = finish)]

@@ -1,0 +1,8 @@
+# Pinned because the wasm-bindgen output is committed under src/parser/wasm/ and CI
+# rebuilds it and requires byte-identical output. 1.100.1 is the toolchain that
+# produced the current artifacts (shared with KKSS); bump it only in a change
+# that reruns `npm run build:mdpa-wasm` and commits the refreshed output.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

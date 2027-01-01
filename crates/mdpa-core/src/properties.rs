@@ -51,22 +51,6 @@ impl PropertySet {
     }
 }
 
-fn number_list(text: &str) -> Option<Vec<f64>> {
-    let mut out = Vec::new();
-    for part in text.split(',') {
-        let p = part.trim();
-        if p.is_empty() {
-            continue;
-        }
-        let n = parse_f64_token(p.as_bytes());
-        if !n.is_finite() {
-            return None;
-        }
-        out.push(n);
-    }
-    if out.is_empty() { None } else { Some(out) }
-}
-
 fn unwrap_parens(text: &str) -> Option<&str> {
     let t = text.trim();
     if t.starts_with('(') && t.ends_with(')') && t.len() >= 2 {
@@ -135,7 +119,7 @@ pub fn parse_property_value<F: FnMut(String)>(raw: &str, mut on_diag: F) -> Prop
 
     if let Some((rows_declared, cols_declared, payload)) = parse_dim_spec(text) {
         if cols_declared.is_none() {
-            let values = unwrap_parens(payload).and_then(number_list);
+            let values = unwrap_parens(payload).and_then(crate::constraints::number_list);
             let Some(values) = values else {
                 on_diag(format!(
                     "vector value \"{}\" is not a parenthesised list of numbers.",
@@ -176,7 +160,7 @@ pub fn parse_property_value<F: FnMut(String)>(raw: &str, mut on_diag: F) -> Prop
                     j += 1;
                 }
                 if j < ob.len() && ob[j] == b')' {
-                    if let Some(nums) = number_list(&outer[start..j]) {
+                    if let Some(nums) = crate::constraints::number_list(&outer[start..j]) {
                         rows.push(nums);
                     } else {
                         bad = true;

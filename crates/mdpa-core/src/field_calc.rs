@@ -1,6 +1,9 @@
 //! Expression field calculator, mirroring `fieldCalcModel` in
 //! `src/parser/fieldCalc.ts` (roadmap item 87 follow-up).
 
+use kkss_common::cells::{cell_nodes::CellNodes, nodes::Nodes};
+use crate::mesh_edit::{getters, parse_json};
+use kkss_common::jsmath::js_round;
 use crate::cell_locator::{js_max, js_min};
 use crate::fxhash::{FxHashMap, FxHashSet, NodeIndex};
 use wasm_bindgen::prelude::*;
@@ -130,19 +133,6 @@ pub(crate) fn truthy(v: f64) -> bool {
     v != 0.0 && !v.is_nan()
 }
 
-fn js_round(x: f64) -> f64 {
-    if x.is_nan() || x.is_infinite() || x == 0.0 {
-        return x;
-    }
-    let f = x.floor();
-    let r = if x - f >= 0.5 { f + 1.0 } else { f };
-    if r == 0.0 && x.is_sign_negative() {
-        -0.0
-    } else {
-        r
-    }
-}
-
 pub(crate) fn eval_expr(e: &Expr, slots: &[f64]) -> f64 {
     match e {
         Expr::Num(v) => *v,
@@ -268,12 +258,6 @@ impl FieldLookup {
     }
 }
 
-struct CellRec {
-    entity_id: i32,
-    start: usize,
-    len: usize,
-}
-
 struct SlotSource {
     coord: Option<usize>,
     field: Option<(usize, usize)>,
@@ -287,30 +271,31 @@ pub struct WasmFieldCalc {
     program: Expr,
     fallbacks: Vec<f64>,
     node_ids: Vec<i32>,
-    node_index: NodeIndex,
-    coords: Vec<f32>,
+    nodes: Nodes,
     needed_keys: FxHashSet<String>,
     fields: Vec<FieldLookup>,
     key_map: FxHashMap<String, (usize, usize)>,
-    cells: Vec<CellRec>,
-    id_slots: FxHashMap<i32, usize>,
-    node_data: Vec<i32>,
+    cells: CellNodes,
     out_ids: Vec<i32>,
     out_values: Vec<f64>,
     finished: bool,
 }
+
+getters!(WasmFieldCalc {
+    ids: Int32Array = out_ids,
+    values: Float64Array = out_values,
+});
 
 #[wasm_bindgen]
 impl WasmFieldCalc {
     #[wasm_bindgen(constructor)]
     pub fn new(
         meta_json: String,
-        node_ids: &[i32],
-        coords: &[f32],
+        node_ids: Vec<i32>,
+        coords: Vec<f32>,
         fallbacks: &[f64],
     ) -> Result<WasmFieldCalc, JsValue> {
-        let meta: serde_json::Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let location = meta["location"].as_str().unwrap_or("Nodal").to_string();
         let mut variables_used: Vec<String> = Vec::new();
         if let Some(arr) = meta["variablesUsed"].as_array() {
@@ -338,15 +323,12 @@ impl WasmFieldCalc {
             variables_used,
             program,
             fallbacks: fb,
-            node_ids: node_ids.to_vec(),
-            node_index: NodeIndex::new(node_ids),
-            coords: coords.to_vec(),
+            nodes: Nodes::new(&node_ids, coords),
+            node_ids,
             needed_keys,
             fields: Vec::new(),
             key_map: FxHashMap::default(),
-            cells: Vec::new(),
-            id_slots: FxHashMap::default(),
-            node_data: Vec::new(),
+            cells: CellNodes::default(),
             out_ids: Vec::new(),
             out_values: Vec::new(),
             finished: false,
@@ -370,32 +352,8 @@ impl WasmFieldCalc {
         } else {
             "Elements"
         };
-        if kind != wanted {
-            return;
-        }
-        self.cells.reserve(count);
-        self.node_data.reserve(count.saturating_mul(stride));
-        for c in 0..count {
-            let entity_id = entity_ids.get(c).copied().unwrap_or(0);
-            let base = c.saturating_mul(stride);
-            let start = base.min(connectivity.len());
-            let end = base.saturating_add(stride).min(connectivity.len());
-            let len = end.saturating_sub(start);
-            let data_start = self.node_data.len();
-            self.node_data.extend_from_slice(&connectivity[start..end]);
-            if let Some(&slot) = self.id_slots.get(&entity_id) {
-                let rec = &mut self.cells[slot];
-                rec.start = data_start;
-                rec.len = len;
-            } else {
-                let slot = self.cells.len();
-                self.cells.push(CellRec {
-                    entity_id,
-                    start: data_start,
-                    len,
-                });
-                self.id_slots.insert(entity_id, slot);
-            }
+        if kind == wanted {
+            self.cells.add_block(count, stride, entity_ids, connectivity);
         }
     }
 
@@ -405,7 +363,7 @@ impl WasmFieldCalc {
         variable: &str,
         components: usize,
         ids: &[i32],
-        values: &[f64],
+        values: Vec<f64>,
     ) {
         let lower = variable.to_lowercase();
         let mut keys: Vec<(String, usize)> = Vec::new();
@@ -427,7 +385,7 @@ impl WasmFieldCalc {
         let slot = self.fields.len();
         self.fields.push(FieldLookup {
             index: NodeIndex::new(ids),
-            values: values.to_vec(),
+            values,
             components,
         });
         for (key, comp) in matching {
@@ -466,75 +424,34 @@ impl WasmFieldCalc {
         let mut slots: Vec<f64> = vec![f64::NAN; sources.len()];
         let mut out_ids: Vec<i32> = Vec::new();
         let mut out_values: Vec<f64> = Vec::new();
-
+        let mut evaluate = |id: i32, at: [f64; 3]| {
+            for (value, slot) in slots.iter_mut().zip(&sources) {
+                *value = match slot.coord {
+                    Some(axis) => at[axis],
+                    None => slot
+                        .field
+                        .and_then(|(fs, comp)| self.fields[fs].get(id, comp))
+                        .unwrap_or(slot.fallback),
+                };
+            }
+            let v = eval_expr(&self.program, &slots);
+            if !v.is_nan() {
+                out_ids.push(id);
+                out_values.push(v);
+            }
+        };
         if self.location == "Nodal" {
-            let n = self.node_ids.len();
-            for i in 0..n {
-                let id = self.node_ids[i];
-                let x = self.coords.get(i * 3).copied().unwrap_or(f32::NAN) as f64;
-                let y = self.coords.get(i * 3 + 1).copied().unwrap_or(f32::NAN) as f64;
-                let z = self.coords.get(i * 3 + 2).copied().unwrap_or(f32::NAN) as f64;
-                for (s, slot) in sources.iter().enumerate() {
-                    if let Some(axis) = slot.coord {
-                        slots[s] = [x, y, z][axis];
-                    } else {
-                        let val = slot
-                            .field
-                            .and_then(|(fs, comp)| self.fields[fs].get(id, comp));
-                        slots[s] = val.unwrap_or(slot.fallback);
-                    }
-                }
-                let v = eval_expr(&self.program, &slots);
-                if !v.is_nan() {
-                    out_ids.push(id);
-                    out_values.push(v);
-                }
+            for (row, &id) in self.node_ids.iter().enumerate() {
+                evaluate(id, self.nodes.at(row));
             }
         } else {
-            for cell in &self.cells {
-                let nodes = &self.node_data[cell.start..cell.start + cell.len];
-                let mut sum = [0.0f64; 3];
-                for &nid in nodes {
-                    if let Some(idx) = self.node_index.get(nid) {
-                        let o = idx as usize * 3;
-                        sum[0] += self.coords.get(o).copied().unwrap_or(f32::NAN) as f64;
-                        sum[1] += self.coords.get(o + 1).copied().unwrap_or(f32::NAN) as f64;
-                        sum[2] += self.coords.get(o + 2).copied().unwrap_or(f32::NAN) as f64;
-                    }
-                }
-                let k = nodes.len().max(1) as f64;
-                let x = sum[0] / k;
-                let y = sum[1] / k;
-                let z = sum[2] / k;
-                let id = cell.entity_id;
-                for (s, slot) in sources.iter().enumerate() {
-                    if let Some(axis) = slot.coord {
-                        slots[s] = [x, y, z][axis];
-                    } else {
-                        let val = slot
-                            .field
-                            .and_then(|(fs, comp)| self.fields[fs].get(id, comp));
-                        slots[s] = val.unwrap_or(slot.fallback);
-                    }
-                }
-                let v = eval_expr(&self.program, &slots);
-                if !v.is_nan() {
-                    out_ids.push(id);
-                    out_values.push(v);
-                }
+            for (id, nodes) in self.cells.iter() {
+                let (sum, _) = self.nodes.sum(nodes);
+                let n = nodes.len().max(1) as f64;
+                evaluate(id, sum.map(|v| v / n));
             }
         }
         self.out_ids = out_ids;
         self.out_values = out_values;
-    }
-
-    #[wasm_bindgen(js_name = ids)]
-    pub fn ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = values)]
-    pub fn values(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_values.as_slice())
     }
 }

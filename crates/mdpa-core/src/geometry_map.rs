@@ -17,26 +17,7 @@ impl EntityKind {
     }
 }
 
-pub mod vtk {
-    pub const VERTEX: u32 = 1;
-    pub const LINE: u32 = 3;
-    pub const TRIANGLE: u32 = 5;
-    pub const QUAD: u32 = 9;
-    pub const TETRA: u32 = 10;
-    pub const HEXAHEDRON: u32 = 12;
-    pub const WEDGE: u32 = 13;
-    pub const PYRAMID: u32 = 14;
-    pub const QUADRATIC_EDGE: u32 = 21;
-    pub const QUADRATIC_TRIANGLE: u32 = 22;
-    pub const QUADRATIC_QUAD: u32 = 23;
-    pub const QUADRATIC_TETRA: u32 = 24;
-    pub const QUADRATIC_HEXAHEDRON: u32 = 25;
-    pub const QUADRATIC_WEDGE: u32 = 26;
-    pub const QUADRATIC_PYRAMID: u32 = 27;
-    pub const BIQUADRATIC_QUAD: u32 = 28;
-    pub const TRIQUADRATIC_HEXAHEDRON: u32 = 29;
-    pub const QUADRATIC_WEDGE_18: u32 = 32;
-}
+pub use kkss_common::cells::vtk;
 
 const FAMILY_WORDS: &[&str] = &[
     "point",

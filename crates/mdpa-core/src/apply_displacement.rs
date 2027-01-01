@@ -3,8 +3,9 @@
 //! `src/parser/applyDisplacement.ts` (roadmap item 87 follow-up). The host keeps
 //! validation, inversion reporting and metadata.
 
+use crate::mesh_edit::{edit_api, getters, parse_json};
 use crate::fxhash::NodeIndex;
-use serde_json::{json, Value};
+use serde_json::json;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -14,6 +15,14 @@ pub struct WasmApplyDisplacement {
     bounds_max: [f64; 3],
     report_json: String,
 }
+
+edit_api!(WasmApplyDisplacement: result);
+
+getters!(WasmApplyDisplacement {
+    coords: Float32Array = out_coords,
+    boundsMin: Float64Array = bounds_min,
+    boundsMax: Float64Array = bounds_max,
+});
 
 #[wasm_bindgen]
 impl WasmApplyDisplacement {
@@ -26,8 +35,7 @@ impl WasmApplyDisplacement {
         field_values: &[f64],
         scale: f64,
     ) -> Result<WasmApplyDisplacement, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"].as_u64().unwrap_or(0) as usize;
         let components = meta["components"].as_u64().unwrap_or(0) as usize;
         let field_index = NodeIndex::new(field_ids);
@@ -91,24 +99,4 @@ impl WasmApplyDisplacement {
 
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {}
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMin)]
-    pub fn bounds_min(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_min.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMax)]
-    pub fn bounds_max(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.bounds_max.as_slice())
-    }
 }

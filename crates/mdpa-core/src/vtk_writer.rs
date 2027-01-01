@@ -19,6 +19,21 @@ pub struct BlockMeta {
     pub count: usize,
 }
 
+impl BlockMeta {
+    pub fn parse_all(meta: &serde_json::Value) -> Vec<BlockMeta> {
+        let size = |v: &serde_json::Value| v.as_u64().unwrap_or(0) as usize;
+        let blocks = meta["blocks"].as_array().into_iter().flatten();
+        blocks
+            .map(|b| BlockMeta {
+                kind: b["kind"].as_i64().unwrap_or(0) as i32,
+                vtk_cell_type: b["vtkCellType"].as_u64().map(|v| v as u32),
+                stride: size(&b["stride"]),
+                count: size(&b["count"]),
+            })
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FieldMeta {
     pub name: String,

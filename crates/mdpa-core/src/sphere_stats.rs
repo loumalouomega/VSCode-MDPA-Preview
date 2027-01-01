@@ -2,8 +2,8 @@
 //! block counts, unique entity/node coverage and scalar RADIUS field range,
 //! mirroring `src/parser/sphereElements.ts` (roadmap item 87 follow-up).
 
+use crate::mesh_edit::parse_json;
 use crate::fxhash::FxHashSet;
-use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -30,8 +30,7 @@ impl WasmSphereStats {
         field_ids: &[i32],
         field_values: &[f64],
     ) -> Result<WasmSphereStats, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let has_field = meta["hasField"].as_bool().unwrap_or(false);
         let is_nodal = meta["isNodal"].as_bool().unwrap_or(false);
         let (field_ids, field_values) = if has_field {

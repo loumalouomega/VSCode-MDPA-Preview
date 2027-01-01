@@ -4,6 +4,10 @@
 //! `src/parser/renumberMesh.ts` (roadmap item 87 follow-up).
 
 use crate::fxhash::{FxHashMap, FxHashSet};
+use crate::mesh_edit::{
+    defined_constraint_ids, edit_api, edit_constraints, map_row_nodes, value_to_i32, value_to_i64, MeshEdit,
+    OutBlock, OutField, PartIds,
+};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -177,168 +181,53 @@ struct SourceBlock {
     connectivity: Vec<i32>,
 }
 
-struct SourcePart {
-    node_ids: Vec<i32>,
-    element_ids: Vec<i32>,
-    condition_ids: Vec<i32>,
-    geometry_ids: Vec<i32>,
-    constraint_ids: Vec<i32>,
-}
-
-struct SourceField {
-    kind: u8,
-    components: usize,
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
-struct OutPart {
-    node_ids: Vec<i32>,
-    element_ids: Vec<i32>,
-    condition_ids: Vec<i32>,
-    geometry_ids: Vec<i32>,
-    constraint_ids: Vec<i32>,
-}
-
-struct OutField {
-    ids: Vec<i32>,
-    values: Vec<f64>,
-    fixed: Option<Vec<u8>>,
-}
-
 #[wasm_bindgen]
 pub struct WasmRenumber {
-    node_count: usize,
-    node_ids: Vec<i32>,
+    edit: MeshEdit,
     do_nodes: bool,
     do_entities: bool,
     start: i64,
-    has_constraints: bool,
-    constraints_json: String,
     blocks: Vec<SourceBlock>,
-    parts: Vec<SourcePart>,
-    fields: Vec<SourceField>,
-    finished: bool,
-    report_json: String,
-    out_node_ids: Vec<i32>,
-    out_block_entity_ids: Vec<Vec<i32>>,
-    out_block_connectivity: Vec<Vec<i32>>,
-    out_fields: Vec<OutField>,
-    out_parts: Vec<OutPart>,
-    out_constraints_json: String,
-    has_constraints_out: bool,
-    field_mapped: Vec<bool>,
-    field_all_kept: Vec<bool>,
 }
+
+edit_api!(WasmRenumber.edit:
+    add_part add_field constraints result
+    block_entity_ids block_connectivity
+    fields fixed part_nodes part_entities part_constraints);
 
 #[wasm_bindgen]
 impl WasmRenumber {
     #[wasm_bindgen(constructor)]
-    pub fn new(
-        meta_json: String,
-        node_ids: &[i32],
-    ) -> Result<WasmRenumber, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        let node_count = meta["nodeCount"]
-            .as_u64()
-            .unwrap_or(node_ids.len() as u64) as usize;
-        let do_nodes = meta["doNodes"].as_bool().unwrap_or(true);
-        let do_entities = meta["doEntities"].as_bool().unwrap_or(true);
-        let start = meta["start"].as_i64().unwrap_or(1);
-        let has_constraints = meta["hasConstraints"].as_bool().unwrap_or(false);
+    pub fn new(meta_json: String, node_ids: Vec<i32>) -> Result<WasmRenumber, JsValue> {
+        let (edit, meta) = MeshEdit::new(&meta_json, node_ids, Vec::new())?;
         Ok(WasmRenumber {
-            node_count,
-            node_ids: node_ids.to_vec(),
-            do_nodes,
-            do_entities,
-            start,
-            has_constraints,
-            constraints_json: "[]".to_string(),
+            edit,
+            do_nodes: meta["doNodes"].as_bool().unwrap_or(true),
+            do_entities: meta["doEntities"].as_bool().unwrap_or(true),
+            start: meta["start"].as_i64().unwrap_or(1),
             blocks: Vec::new(),
-            parts: Vec::new(),
-            fields: Vec::new(),
-            finished: false,
-            report_json: "{}".to_string(),
-            out_node_ids: Vec::new(),
-            out_block_entity_ids: Vec::new(),
-            out_block_connectivity: Vec::new(),
-            out_fields: Vec::new(),
-            out_parts: Vec::new(),
-            out_constraints_json: "null".to_string(),
-            has_constraints_out: false,
-            field_mapped: Vec::new(),
-            field_all_kept: Vec::new(),
         })
     }
 
-    #[wasm_bindgen(js_name = setConstraints)]
-    pub fn set_constraints(&mut self, json: String) {
-        self.constraints_json = json;
+    #[wasm_bindgen(js_name = nodeIds)]
+    pub fn node_ids(&self) -> js_sys::Int32Array {
+        js_sys::Int32Array::from(self.edit.out_node_ids.as_slice())
     }
 
     #[wasm_bindgen(js_name = addBlock)]
-    pub fn add_block(
-        &mut self,
-        kind: u8,
-        entity_ids: Vec<i32>,
-        connectivity: Vec<i32>,
-    ) {
-        self.blocks.push(SourceBlock {
-            kind,
-            entity_ids,
-            connectivity,
-        });
-    }
-
-    #[wasm_bindgen(js_name = addPart)]
-    pub fn add_part(
-        &mut self,
-        node_ids: Vec<i32>,
-        element_ids: Vec<i32>,
-        condition_ids: Vec<i32>,
-        geometry_ids: Vec<i32>,
-        constraint_ids: Vec<i32>,
-    ) {
-        self.parts.push(SourcePart {
-            node_ids,
-            element_ids,
-            condition_ids,
-            geometry_ids,
-            constraint_ids,
-        });
-    }
-
-    #[wasm_bindgen(js_name = addField)]
-    pub fn add_field(
-        &mut self,
-        kind: u8,
-        components: usize,
-        ids: Vec<i32>,
-        values: Vec<f64>,
-        has_fixed: bool,
-        fixed: Vec<u8>,
-    ) {
-        self.fields.push(SourceField {
-            kind,
-            components,
-            ids,
-            values,
-            fixed: if has_fixed { Some(fixed) } else { None },
-        });
+    pub fn add_block(&mut self, kind: u8, entity_ids: Vec<i32>, connectivity: Vec<i32>) {
+        self.blocks.push(SourceBlock { kind, entity_ids, connectivity });
     }
 
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {
-        if self.finished {
+        if !self.edit.start() {
             return;
         }
-        self.finished = true;
         let start = self.start;
 
         let node_map = if self.do_nodes {
-            IdMap::build_from_ids(&self.node_ids, start)
+            IdMap::build_from_ids(&self.edit.node_ids, start)
         } else {
             IdMap::identity()
         };
@@ -368,11 +257,9 @@ impl WasmRenumber {
         // ---- constraint space ------------------------------------------------
         let mut defined_before: FxHashSet<i64> = FxHashSet::default();
         let mut raw_rows = 0i64;
-        let mut constraint_blocks: Option<Vec<Value>> = if self.has_constraints {
-            let parsed: Value =
-                serde_json::from_str(&self.constraints_json).unwrap_or(Value::Array(Vec::new()));
-            let blocks = parsed.as_array().cloned().unwrap_or_default();
-            for block in &blocks {
+        let mut constraint_blocks = self.edit.constraints();
+        if let Some(blocks) = &constraint_blocks {
+            for block in blocks {
                 if let Some(rows) = block.get("rows").and_then(|v| v.as_array()) {
                     for row in rows {
                         let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
@@ -386,17 +273,19 @@ impl WasmRenumber {
                     }
                 }
             }
-            Some(blocks)
-        } else {
-            None
-        };
+        }
 
         let mut constraints_dropped = 0i64;
-        if constraint_blocks.is_some() && self.do_nodes && !node_map.is_empty() {
-            let (mapped, dropped) =
-                map_constraint_nodes(constraint_blocks.as_ref().unwrap(), &node_map);
-            constraints_dropped = dropped;
-            constraint_blocks = if mapped.is_empty() { None } else { Some(mapped) };
+        if self.do_nodes && !node_map.is_empty() {
+            // `mapConstraintNodes(constraints, id => nodeMap.get(id))`.
+            constraint_blocks = constraint_blocks.and_then(|blocks| {
+                edit_constraints(blocks, |row| {
+                    let to = |v: &Value| value_to_i32(v).and_then(|id| node_map.get(id)).map(Value::from);
+                    let kept = map_row_nodes(row, to).is_some();
+                    constraints_dropped += !kept as i64;
+                    kept
+                })
+            });
         }
 
         let constraint_survivors: FxHashSet<i64> = constraint_blocks
@@ -423,9 +312,15 @@ impl WasmRenumber {
             .filter(|(&from, &to)| from != to)
             .count() as i64;
         if constraints_renumbered > 0 {
-            if let Some(blocks) = &constraint_blocks {
-                constraint_blocks = Some(remap_constraint_ids(blocks, &constraint_relabel));
-            }
+            // `remapConstraintIds(blocks, map)`: relabel each linear row's own id.
+            constraint_blocks = constraint_blocks.and_then(|blocks| {
+                edit_constraints(blocks, |row| {
+                    if let Some(to) = row.get("id").and_then(value_to_i64).and_then(|id| constraint_relabel.get(&id)) {
+                        row["id"] = json!(to);
+                    }
+                    true
+                })
+            });
         }
 
         let changed = node_map.changed != 0
@@ -436,12 +331,12 @@ impl WasmRenumber {
         let mut dangling_refs = 0i64;
         let mut constraint_ids_remapped = 0i64;
         let mut constraint_ids_left_undefined = 0i64;
-        let mut field_mapped = vec![false; self.fields.len()];
-        let mut field_all_kept = vec![true; self.fields.len()];
+        let mut field_mapped = vec![false; self.edit.fields.len()];
+        let mut field_all_kept = vec![true; self.edit.fields.len()];
 
         if !changed {
             let mut count = 0i64;
-            for p in &self.parts {
+            for p in &self.edit.parts {
                 for &id in &p.constraint_ids {
                     if !defined_before.contains(&(id as i64)) {
                         count += 1;
@@ -452,9 +347,9 @@ impl WasmRenumber {
         } else {
             // ---- node ids ----------------------------------------------------
             if self.do_nodes {
-                let mut out = Vec::with_capacity(self.node_count);
-                for i in 0..self.node_count {
-                    let id = self.node_ids.get(i).copied().unwrap_or(0);
+                let mut out = Vec::with_capacity(self.edit.node_count);
+                for i in 0..self.edit.node_count {
+                    let id = self.edit.node_ids.get(i).copied().unwrap_or(0);
                     let to = node_map.get(id).unwrap_or(id as i64);
                     out.push(to as i32);
                 }
@@ -468,12 +363,11 @@ impl WasmRenumber {
                         }
                     }
                 }
-                self.out_node_ids = out;
+                self.edit.out_node_ids = out;
             }
 
             // ---- blocks ------------------------------------------------------
-            let mut out_block_eids = Vec::with_capacity(self.blocks.len());
-            let mut out_block_conn = Vec::with_capacity(self.blocks.len());
+            let mut out_blocks = Vec::with_capacity(self.blocks.len());
             for block in &self.blocks {
                 let emap = &entity_maps[(block.kind as usize).min(2)];
                 let needs_entity = !emap.is_empty();
@@ -485,7 +379,6 @@ impl WasmRenumber {
                         eout.push(to as i32);
                     }
                 }
-                out_block_eids.push(eout);
                 let mut cout = Vec::new();
                 if self.do_nodes {
                     cout.reserve(block.connectivity.len());
@@ -502,36 +395,23 @@ impl WasmRenumber {
                         }
                     }
                 }
-                out_block_conn.push(cout);
+                out_blocks.push(OutBlock { entity_ids: eout, connectivity: cout, ..Default::default() });
             }
-            self.out_block_entity_ids = out_block_eids;
-            self.out_block_connectivity = out_block_conn;
+            self.edit.out_blocks = out_blocks;
 
             // ---- fields ------------------------------------------------------
-            let mut out_fields = Vec::with_capacity(self.fields.len());
-            for (fi, f) in self.fields.iter().enumerate() {
+            let mut out_fields = Vec::with_capacity(self.edit.fields.len());
+            for (fi, f) in self.edit.fields.iter().enumerate() {
                 let map = match f.kind {
                     0 => Some(&node_map),
                     1 => Some(&entity_maps[0]),
                     2 => Some(&entity_maps[1]),
                     _ => None,
                 };
-                let Some(map) = map else {
-                    out_fields.push(OutField {
-                        ids: Vec::new(),
-                        values: Vec::new(),
-                        fixed: None,
-                    });
+                let Some(map) = map.filter(|m| !m.is_empty()) else {
+                    out_fields.push(OutField::default());
                     continue;
                 };
-                if map.is_empty() {
-                    out_fields.push(OutField {
-                        ids: Vec::new(),
-                        values: Vec::new(),
-                        fixed: None,
-                    });
-                    continue;
-                }
                 field_mapped[fi] = true;
                 let mut rows: Vec<usize> = Vec::new();
                 let mut raw_ids: Vec<i64> = Vec::new();
@@ -546,45 +426,15 @@ impl WasmRenumber {
                 let all_kept = rows.len() == f.ids.len();
                 field_all_kept[fi] = all_kept;
                 let ids: Vec<i32> = raw_ids.into_iter().map(|v| v as i32).collect();
-                if all_kept {
-                    out_fields.push(OutField {
-                        ids,
-                        values: Vec::new(),
-                        fixed: None,
-                    });
-                } else {
-                    let mut vals = Vec::with_capacity(rows.len() * f.components);
-                    for &src in &rows {
-                        for k in 0..f.components {
-                            vals.push(
-                                f.values
-                                    .get(src * f.components + k)
-                                    .copied()
-                                    .unwrap_or(0.0),
-                            );
-                        }
-                    }
-                    let fixed = f.fixed.as_ref().map(|fx| {
-                        let mut out = Vec::with_capacity(rows.len());
-                        for &src in &rows {
-                            out.push(fx.get(src).copied().unwrap_or(0));
-                        }
-                        out
-                    });
-                    out_fields.push(OutField {
-                        ids,
-                        values: vals,
-                        fixed,
-                    });
-                }
+                // A field that keeps every record keeps its values, so only ids go back.
+                let sliced = if all_kept { OutField::default() } else { f.slice(&rows) };
+                out_fields.push(OutField { ids, ..sliced });
             }
-            self.out_fields = out_fields;
-            self.field_mapped = field_mapped.clone();
-            self.field_all_kept = field_all_kept.clone();
+            self.edit.out_fields = out_fields;
 
             // ---- SubModelParts ----------------------------------------------
-            let mut out_parts = Vec::with_capacity(self.parts.len());
-            for part in &self.parts {
+            let mut out_parts = Vec::with_capacity(self.edit.parts.len());
+            for part in &self.edit.parts {
                 let node_ids =
                     relabel_list(&node_map, &part.node_ids, &mut dangling_refs);
                 let element_ids =
@@ -601,7 +451,7 @@ impl WasmRenumber {
                     &mut constraint_ids_left_undefined,
                     &mut constraint_ids_remapped,
                 );
-                out_parts.push(OutPart {
+                out_parts.push(PartIds {
                     node_ids,
                     element_ids,
                     condition_ids,
@@ -609,21 +459,15 @@ impl WasmRenumber {
                     constraint_ids,
                 });
             }
-            self.out_parts = out_parts;
+            self.edit.out_parts = out_parts;
         }
 
-        self.has_constraints_out = constraint_blocks.is_some();
-        self.out_constraints_json = if let Some(blocks) = &constraint_blocks {
-            serde_json::to_string(&Value::Array(blocks.clone()))
-                .unwrap_or_else(|_| "null".to_string())
-        } else {
-            "null".to_string()
-        };
+        self.edit.set_out_constraints(&constraint_blocks);
 
         let mk_span = |m: &IdMap| -> [i64; 2] {
             [m.max_before as i64, m.max_after]
         };
-        self.report_json = json!({
+        self.edit.report_json = json!({
             "changed": changed,
             "nodesRenumbered": node_map.changed,
             "entitiesRenumbered": entities_changed,
@@ -655,125 +499,9 @@ impl WasmRenumber {
             ],
             "fieldMapped": field_mapped,
             "fieldAllKept": field_all_kept,
-            "hasConstraintsOut": self.has_constraints_out,
+            "hasConstraintsOut": self.edit.has_constraints_out,
         })
         .to_string();
-    }
-
-    #[wasm_bindgen(js_name = resultJson)]
-    pub fn result_json(&self) -> String {
-        self.report_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = constraintsJson)]
-    pub fn constraints_json(&self) -> String {
-        self.out_constraints_json.clone()
-    }
-
-    #[wasm_bindgen(js_name = nodeIds)]
-    pub fn node_ids(&self) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(self.out_node_ids.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = blockEntityIds)]
-    pub fn block_entity_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_block_entity_ids
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = blockConnectivity)]
-    pub fn block_connectivity(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_block_connectivity
-                .get(index)
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldIds)]
-    pub fn field_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_fields
-                .get(index)
-                .map(|f| f.ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldValues)]
-    pub fn field_values(&self, index: usize) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(
-            self.out_fields
-                .get(index)
-                .map(|f| f.values.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = fieldFixed)]
-    pub fn field_fixed(&self, index: usize) -> js_sys::Uint8Array {
-        js_sys::Uint8Array::from(
-            self.out_fields
-                .get(index)
-                .and_then(|f| f.fixed.as_ref())
-                .map(|v| v.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partNodeIds)]
-    pub fn part_node_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|p| p.node_ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partElementIds)]
-    pub fn part_element_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|p| p.element_ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partConditionIds)]
-    pub fn part_condition_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|p| p.condition_ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partGeometryIds)]
-    pub fn part_geometry_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|p| p.geometry_ids.as_slice())
-                .unwrap_or(&[]),
-        )
-    }
-
-    #[wasm_bindgen(js_name = partConstraintIds)]
-    pub fn part_constraint_ids(&self, index: usize) -> js_sys::Int32Array {
-        js_sys::Int32Array::from(
-            self.out_parts
-                .get(index)
-                .map(|p| p.constraint_ids.as_slice())
-                .unwrap_or(&[]),
-        )
     }
 }
 
@@ -824,125 +552,4 @@ fn relabel_constraint_list(
     }
     out.sort_unstable();
     out.into_iter().map(|v| v as i32).collect()
-}
-
-fn value_to_i64(v: &Value) -> Option<i64> {
-    if let Some(i) = v.as_i64() {
-        return Some(i);
-    }
-    if let Some(u) = v.as_u64() {
-        return i64::try_from(u).ok();
-    }
-    if let Some(f) = v.as_f64() {
-        if f.is_finite() && f.fract() == 0.0 && f >= i64::MIN as f64 && f <= i64::MAX as f64 {
-            return Some(f as i64);
-        }
-    }
-    None
-}
-
-fn defined_constraint_ids(blocks: &[Value]) -> Vec<i64> {
-    let mut out = Vec::new();
-    for block in blocks {
-        if let Some(rows) = block.get("rows").and_then(|v| v.as_array()) {
-            for row in rows {
-                if row.get("kind").and_then(|v| v.as_str()) == Some("linear") {
-                    if let Some(id) = row.get("id").and_then(value_to_i64) {
-                        out.push(id);
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
-/// `mapConstraintNodes(constraints, id => nodeMap.get(id))`.
-fn map_constraint_nodes(blocks: &[Value], node_map: &IdMap) -> (Vec<Value>, i64) {
-    let mut out = Vec::new();
-    let mut dropped = 0i64;
-    for block in blocks {
-        let mut rows_out = Vec::new();
-        let rows = block
-            .get("rows")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for row in rows {
-            let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            if kind == "raw" {
-                rows_out.push(row);
-                continue;
-            }
-            let mut new_row = row.clone();
-            let map_list = |key: &str| -> Option<Vec<Value>> {
-                let mut arr_out = Vec::new();
-                if let Some(arr) = row.get(key).and_then(|v| v.as_array()) {
-                    for v in arr {
-                        let old = value_to_i64(v)?;
-                        let old_i32 = i32::try_from(old).ok()?;
-                        let to = node_map.get(old_i32)?;
-                        arr_out.push(json!(to));
-                    }
-                }
-                Some(arr_out)
-            };
-            let slave_vals = match map_list("slaveIds") {
-                Some(v) => v,
-                None => {
-                    dropped += 1;
-                    continue;
-                }
-            };
-            let master_vals = match map_list("masterIds") {
-                Some(v) => v,
-                None => {
-                    dropped += 1;
-                    continue;
-                }
-            };
-            new_row["slaveIds"] = Value::Array(slave_vals);
-            new_row["masterIds"] = Value::Array(master_vals);
-            rows_out.push(new_row);
-        }
-        if !rows_out.is_empty() {
-            let mut nb = block.clone();
-            nb["rows"] = Value::Array(rows_out);
-            out.push(nb);
-        }
-    }
-    (out, dropped)
-}
-
-/// `remapConstraintIds(blocks, map)`: relabel each linear row's own id.
-fn remap_constraint_ids(blocks: &[Value], relabel: &FxHashMap<i64, i64>) -> Vec<Value> {
-    let mut out = Vec::new();
-    for block in blocks {
-        let mut rows_out = Vec::new();
-        let rows = block
-            .get("rows")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        for row in rows {
-            let kind = row.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-            if kind == "raw" {
-                rows_out.push(row);
-                continue;
-            }
-            let mut new_row = row.clone();
-            if let Some(old) = row.get("id").and_then(value_to_i64) {
-                if let Some(&to) = relabel.get(&old) {
-                    new_row["id"] = json!(to);
-                }
-            }
-            rows_out.push(new_row);
-        }
-        if !rows_out.is_empty() {
-            let mut nb = block.clone();
-            nb["rows"] = Value::Array(rows_out);
-            out.push(nb);
-        }
-    }
-    out
 }

@@ -4,8 +4,8 @@
 //! Float32Array, and recomputes bounds from the untruncated f64 point values
 //! exactly like the TypeScript oracle.
 
+use crate::mesh_edit::{getters, parse_json};
 use crate::fxhash::FxHashSet;
-use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 enum SelectionSet {
@@ -75,6 +75,12 @@ pub struct WasmTransformCoords {
     out_max: [f64; 3],
 }
 
+getters!(WasmTransformCoords {
+    coords: Float32Array = out_coords,
+    boundsMin: Float64Array = out_min,
+    boundsMax: Float64Array = out_max,
+});
+
 #[wasm_bindgen]
 impl WasmTransformCoords {
     #[wasm_bindgen(constructor)]
@@ -85,8 +91,7 @@ impl WasmTransformCoords {
         selected_ids: &[i32],
         params_slice: &[f64],
     ) -> Result<WasmTransformCoords, JsValue> {
-        let meta: Value =
-            serde_json::from_str(&meta_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let meta = parse_json(&meta_json)?;
         let node_count = meta["nodeCount"]
             .as_u64()
             .unwrap_or(node_ids.len() as u64) as usize;
@@ -190,19 +195,4 @@ impl WasmTransformCoords {
 
     #[wasm_bindgen(js_name = finish)]
     pub fn finish(&mut self) {}
-
-    #[wasm_bindgen(js_name = coords)]
-    pub fn coords(&self) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.out_coords.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMin)]
-    pub fn bounds_min(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_min.as_slice())
-    }
-
-    #[wasm_bindgen(js_name = boundsMax)]
-    pub fn bounds_max(&self) -> js_sys::Float64Array {
-        js_sys::Float64Array::from(self.out_max.as_slice())
-    }
 }

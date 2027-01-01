@@ -80,7 +80,30 @@ function tetModel(n, shuffled) {
   };
 }
 
-const MODULES = ["elementMetrics.js", "extractSkin.js", "geomKernels.js", "mdpaWasm.js", "mergeNodesHost.js", "meshGeometryHost.js", "meshNormalsHost.js", "planeCutHost.js", "refineMeshHost.js", "remeshFieldsHost.js", "streamlinesHost.js", "render/displayGeometry.js", "surfaceDefectsHost.js", "writers/mdpaWriter.js", "writers/meshWriter.js", "writers/surfaceTrianglesHost.js"];
+/**
+ * The same mesh with a SubModelPart, elemental data and many constraints, for the
+ * editing kernels. Ids leave gaps, as a mesh that was already edited has.
+ */
+function editModel(model) {
+  const b = model.blocks[0];
+  const half = b.count >> 1;
+  const partNodes = Int32Array.from(new Set(b.connectivity.subarray(0, half * 4))).sort();
+  const rows = Array.from({ length: Math.min(20000, model.nodeCount >> 1) }, (_, i) => ({
+    kind: "linear", id: i + 1, constant: 0, weights: [0.5, 0.5],
+    slaveIds: [model.nodeIds[i * 2]], masterIds: [model.nodeIds[i * 2 + 1], model.nodeIds[model.nodeCount - 1 - i]],
+  }));
+  return {
+    ...model,
+    constraints: [{ name: "LinearMasterSlaveConstraint", variables: ["DISPLACEMENT_X"], rows }],
+    fields: [...model.fields, { kind: "Elemental", variable: "STRESS", components: 6, ids: b.entityIds, values: Float64Array.from({ length: b.count * 6 }, (_, i) => Math.cos(i)) }],
+    subModelParts: [{
+      name: "Half", path: "Half", nodeIds: partNodes, elementIds: b.entityIds.slice(0, half), conditionIds: new Int32Array(0), geometryIds: new Int32Array(0),
+      constraintIds: Int32Array.from(rows, (r) => r.id), children: [], tableIds: [], data: {},
+    }],
+  };
+}
+
+const MODULES = ["collapseSliversHost.js", "cropMeshHost.js", "deleteSubModelPartHost.js", "linearizeHost.js", "removeOrphanNodesHost.js", "renumberMeshHost.js", "selectCellsHost.js", "elementMetrics.js", "fieldCalcHost.js", "flowBalanceHost.js", "sectionResultantHost.js", "tensorInvariantsHost.js", "extractSkin.js", "geomKernels.js", "mdpaWasm.js", "mergeNodesHost.js", "meshGeometryHost.js", "meshNormalsHost.js", "planeCutHost.js", "refineMeshHost.js", "remeshFieldsHost.js", "streamlinesHost.js", "render/displayGeometry.js", "surfaceDefectsHost.js", "writers/mdpaWriter.js", "writers/meshWriter.js", "writers/surfaceTrianglesHost.js"];
 
 /** One build with its own copy of the compiled TypeScript that dispatches to it. */
 function load(dir, model) {
@@ -110,6 +133,9 @@ function load(dir, model) {
   const b = model.blocks[0];
   const cells = Array.from({ length: b.count }, (_, i) => ({ cellType: 10, nodeIds: b.connectivity.subarray(i * 4, i * 4 + 4), entityId: b.entityIds[i] }));
   const mid = model.bounds.max[0] / 2 + 0.013;
+  const edit = editModel(model);
+  const odd = b.entityIds.filter((id) => id % 2);
+  const loose = { ...edit, blocks: [{ ...b, count: b.count >> 1, entityIds: b.entityIds.subarray(0, b.count >> 1), propertyIds: b.propertyIds.subarray(0, b.count >> 1), connectivity: b.connectivity.subarray(0, (b.count >> 1) * 4) }], subModelParts: [], constraints: undefined };
   const cases = {
     parse: () => { const h = wasm.parseMdpaBytes(text); const r = [h.metaJson(), h.nodeIds(), h.coords(), h.blockConnectivity(0), h.fieldValues(0), h.fieldValues(1)]; h.free(); return r; },
     summary: () => { const s = new wasm.WasmMdpaSummaryScanner(); s.feedChunk(text); const r = s.finishJson(); s.free(); return r; },
@@ -132,6 +158,22 @@ function load(dir, model) {
     // The target is the same mesh grown by 0.4 %, so its boundary nodes lie just outside the source.
     remeshFields: () => P("remeshFieldsHost.js").remapFieldsOntoRemesh({ ...model, fields: [], coords: model.coords.map((x) => mid + (x - mid) * 1.004) }, model),
     mergeNodes: () => P("mergeNodesHost.js").mergeNodes(model, 0.15),
+    mergeEdit: () => P("mergeNodesHost.js").mergeNodes(edit, 0.15),
+    crop: () => P("cropMeshHost.js").cropModel(edit, { kind: "plane", point: [mid, mid, mid], normal: [1, 0.2, 0.1], mode: "all" }),
+    deleteCells: () => P("selectCellsHost.js").deleteEntities(edit, { Elements: odd }),
+    deletePart: () => P("deleteSubModelPartHost.js").deleteSubModelPart(edit, "Half"),
+    linearize: () => P("linearizeHost.js").linearize({ ...edit, blocks: [{ ...b, vtkCellType: 22, stride: 6, count: Math.floor((b.count * 4) / 6) }] }),
+    orphans: () => P("removeOrphanNodesHost.js").removeOrphanNodes(loose),
+    renumber: () => P("renumberMeshHost.js").renumberModel(edit, { start: 7 }),
+    collapse: () => P("collapseSliversHost.js").collapseSlivers(edit, { fraction: 0.6 }),
+    refineEdit: () => P("refineMeshHost.js").refineModel({ ...edit, constraints: undefined }, 1),
+    refineSome: () => P("refineMeshHost.js").refineModel({ ...edit, constraints: undefined }, { levels: 1, select: { by: "ids", kind: "Elements", ids: Array.from(b.entityIds).filter((id) => id % 50 === 0) } }),
+    toElements: () => P("fieldCalcHost.js").averageField(edit, { variable: "DISPLACEMENT", direction: "nodalToElemental" }).model.fields,
+    toNodes: () => P("fieldCalcHost.js").averageField(edit, { variable: "STRESS", direction: "elementalToNodal" }).model.fields,
+    fieldCalc: () => P("fieldCalcHost.js").fieldCalcModel(edit, { expr: "x + y * z", location: "Elemental", output: "E" }).model.fields,
+    exterior: () => P("flowBalanceHost.js").exteriorQuadrature(edit, "Half"),
+    tensors: () => P("tensorInvariantsHost.js").computeTensorInvariants(edit, { variable: "STRESS", kind: "Elemental", invariants: ["vonMises", "principalMax", "tresca"] }),
+    section: () => P("sectionResultantHost.js").computeSectionResultant(edit, { variable: "STRESS", source: "solidStress", origin: [mid, mid, mid], normal: [0.6, 0.64, 0.48] }),
   };
   return { cases, memoryMb: () => memory.buffer.byteLength / 2 ** 20 };
 }
