@@ -12,8 +12,9 @@
  * node table once and keeps only the referenced rows, so its memory is bounded
  * by the sample (`N * stride` node ids), not by the file. Each selected cell
  * keeps its original node ids in connectivity, matching the full parser's
- * representation.
+ * representation; the blocks given are as they stand in an `.mdpa` file.
  */
+import { fromKratosOrder } from "./kratosOrder";
 import type { EntityBlock, EntityKind, MdpaModel } from "./types";
 
 /** Info handed to `MdpaParseOptions.partial.onPartial`. */
@@ -227,7 +228,7 @@ export function sampleGeometry(
 
   return {
     sampledCells,
-    model: {
+    model: fromKratosOrder({
       nodeCount: nodeIds.length,
       nodeIds,
       coords,
@@ -238,6 +239,6 @@ export function sampleGeometry(
       diagnostics: [],
       is3D,
       bounds: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
-    },
+    }),
   };
 }
