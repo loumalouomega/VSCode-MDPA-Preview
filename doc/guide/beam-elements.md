@@ -94,6 +94,10 @@ The tubes follow the [deformed-shape warp](./field-visualization) like every oth
 - **`Line2D3` and `CrLinearBeamElement3D3N` are read as triangles.** A name of the form `<X>3D3N` is ambiguous — `Element3D3N` is a triangle far more often than it is a quadratic beam — and the extension resolves it that way. Only a suffix-less name such as `Line3` is read as a quadratic edge.
 - **The section is read, not written.** There is no operation that edits `CROSS_AREA`: it belongs in the `Properties` block, which a Save emits from the model so the round-trip preserves it. The panel's constant is a viewing aid, not mesh data.
 
+## Checking steel members
+
+**Steel check** in Section Designer gives each steel member of a solved frame its utilisation to EN 1993-1-1, with the governing check, its position and the load combination. See [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) for what it covers and what it leaves out. `steel_member_check` does the same without a window.
+
 ## Preserving beam end releases
 
 Open a static CrLinear `beam-results.jsonl` in Section Designer. When a member reports `releasedAxes`, **Frame** and **Displacement** draw gold rings inside that member’s ends. Labels identify the local bending rotations. Select a sample to read the node IDs in **Frame** or **Diagram**. Older runs need a fresh export to show these markers. A zero bending sample alone never creates a hinge.

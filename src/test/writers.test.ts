@@ -149,6 +149,20 @@ test("MDPA writer emits a default Properties block for a model with none", () =>
 
 // ---- Legacy VTK -----------------------------------------------------------------
 
+test("MDPA writer declares every properties id its cells use, and still reports dropped sets", () => {
+  const ids = (text: string): number[] => [...text.matchAll(/^Begin Properties (\d+)/gm)].map((m) => Number(m[1]));
+  const m = parseMdpa("Begin Properties 3\n DENSITY 7850\nEnd Properties\nBegin Nodes\n1 0 0 0\n2 1 0 0\nEnd Nodes\nBegin Elements Element3D2N\n1 3 1 2\nEnd Elements\n");
+  const load: MdpaModel["blocks"][number] = { ...m.blocks[0], kind: "Conditions", name: "PointLoadCondition3D1N", stride: 1, count: 1, entityIds: Int32Array.of(1), connectivity: Int32Array.of(2), propertyIds: Int32Array.of(0) };
+  const withLoad = { ...m, blocks: [...m.blocks, load] };
+  assert.deepEqual(ids(writeMdpa(m)), [3]);
+  assert.deepEqual(ids(writeMdpa(withLoad)), [0, 3]);
+  assert.match(writeMdpa(withLoad), /DENSITY 7850/);
+  const warnings: string[] = [];
+  const dropped = writeMdpa({ ...withLoad, properties: undefined }, { sourceText: writeMdpa(m), onWarning: (w) => warnings.push(w) });
+  assert.deepEqual(ids(dropped), [0, 3]);
+  assert.match(warnings.join(), /1 Properties block/);
+});
+
 test("legacy VTK round-trip preserves geometry and cells", () => {
   const m = surfaceModel();
   const round = parseVtk(writeVtkLegacy(m));

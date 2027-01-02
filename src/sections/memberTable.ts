@@ -19,7 +19,7 @@ export function isMemberResults(text: string): boolean {
 }
 
 /** The polynomial through a member's own stations, at `t` (0 and 1 are its ends). */
-function extend(rows: { t: number; values: Vec }[], t: number): Vec {
+export function extend(rows: { t: number; values: Vec }[], t: number): Vec {
   return rows[0].values.map((_, k) => rows.reduce((sum, a, i) => sum + a.values[k] * rows.reduce((w, b, j) => (i === j ? w : (w * (t - b.t)) / (a.t - b.t)), 1), 0));
 }
 

@@ -30,6 +30,7 @@ import {
 import workerSource from "./sectionWorker.worker-source";
 import { colour, sweep } from "./sectionView";
 import { nominal } from "./nominal";
+import { drawSteel, pickMember, steelPanel, STEEL_PANEL_HTML, type SteelPick } from "./steelPanel";
 
 const fmt = (x: number) => (Math.abs(x) < 1e-12 ? "0" : Number(x.toPrecision(5)).toString());
 const colours = ["#389bbc", "#e69b45", "#9474dd", "#42b789", "#cc6981"];
@@ -46,14 +47,15 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
  header,footer,nav,.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  header,footer{grid-column:1/-1;background:#1a293a;padding:0 12px;overflow:auto}b{color:#fff;font-size:15px;margin-right:auto}
  aside{padding:0 14px 16px;overflow:auto}h3{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;margin:16px 0 8px;color:#75dcd1}
- input,select,button{background:#203349;color:#edf5fc;font:inherit;border:1px solid #3b5068;border-radius:5px;padding:5px 7px;min-width:0;max-width:100%}
+ input,select,button,textarea{background:#203349;color:#edf5fc;font:inherit;border:1px solid #3b5068;border-radius:5px;padding:5px 7px;min-width:0;max-width:100%}
  button,select{cursor:pointer}button:hover,button.active{background:#335376;border-color:#76dcd1}button:disabled{opacity:.5;cursor:default}
  .primary{background:#74dfcf;color:#102031;font-weight:600}.primary:hover{color:white}
  label{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:6px 0}label input,label select{width:53%}
  section{display:flex;flex-direction:column;background:#0b141f;overflow:hidden}canvas{width:100%;flex:1;min-height:0;cursor:crosshair;touch-action:none}
  nav{padding:10px}small,#hint{color:#9aaec5}#hint{padding:9px 14px}#status{margin-right:auto;max-width:75%;overflow:auto;max-height:39px}
- #props div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;padding:3px 0;border-bottom:1px solid #223449}
+ #props div,#steelDetails div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;padding:3px 0;border-bottom:1px solid #223449}
  #library,#filter,#name,#media,#field{width:100%}#library{margin:6px 0}#library option{padding:2px 6px}
+ #steelDetails div{gap:10px}#steelDetails p{margin:6px 0}#steelDetails small{display:block;margin:4px 0}#steelMembers,#steelCombinations{width:100%}#steelCombinations{resize:vertical}#steelSide button{display:block;margin:6px 0}
  .row>*{flex:1}#run{padding:0 10px 8px}#run select{max-width:48%}#run input{width:65px}#run input[type=range]{width:100%}
  #frameTools:not([hidden]),#motionTools:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
  #run{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#run[hidden]{display:none}
@@ -73,14 +75,14 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
  <label>Bar count<input id="count" type="number" value="2"></label><label>Pitch<input id="pitch" type="number" value="50"></label><button id="bars">Insert row of bars</button>
  <label>Angle · °<input id="angle" type="number" value="90"></label><button id="rotate">Rotate</button> <button id="mirror">Mirror z</button> <button id="move">Shift by z,y</button></aside>
  <section><nav><button id="sketch">Section</button><button id="mesh">Triangles</button><button id="finish">Close polygon</button><button id="clear">Clear</button></nav>
- <div id="run" hidden><nav><button id="diagram">Diagram</button><button id="ribbons">Frame</button><button id="motion">Displacement</button><button id="cut">Stress</button><button id="sweep">3D</button><button id="csv">CSV</button></nav>
+ <div id="run" hidden><nav><button id="diagram">Diagram</button><button id="ribbons">Frame</button><button id="motion">Displacement</button><button id="steel">Steel check</button><button id="cut">Stress</button><button id="sweep">3D</button><button id="csv">CSV</button></nav>
  <select id="scope" hidden aria-label="Member filter"></select> <select id="step" aria-label="Step"></select> <select id="path" aria-label="Path"></select>
  <div id="frameTools" hidden><button id="low">Min</button> <button id="high">Max</button> <label style="display:inline">Ribbon × <input id="gain" type="number" value="1" min="0" max="10" step=".25"></label></div>
  <div id="motionTools" hidden><button id="play">Animate</button> <button id="auto">Auto scale</button> <select id="speed" aria-label="Animation speed"><option value=".5">½ speed</option><option value="1" selected>Normal speed</option><option value="2">Double speed</option></select></div>
  <select id="quantity" aria-label="Diagram"></select> <select id="field" aria-label="Field"></select> <span id="multiple">×</span> <input id="scale" type="number" value="100" aria-label="Deformation scale"><input id="station" type="range" min="0" aria-label="Station"></div>
  <canvas></canvas><div id="hint"></div></section>
- <aside><h3>Mesh · mm</h3><label>Spacing<input id="size" type="number" step="any"></label><button id="refine">Refine ×2</button> <button id="export">Export JSON</button> <button id="dxf">DXF</button>
- <div id="props"></div></aside>
+ <aside><div id="sectionSide"><h3>Mesh · mm</h3><label>Spacing<input id="size" type="number" step="any"></label><button id="refine">Refine ×2</button> <button id="export">Export JSON</button> <button id="dxf">DXF</button>
+ <div id="props"></div></div><div id="steelSide" hidden>${STEEL_PANEL_HTML}</div></aside>
  <footer><span id="status"></span><button class="primary" id="apply">Apply to beam</button></footer></main>`;
   document.body.append(dialog);
   dialog.showModal();
@@ -115,6 +117,8 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
     rows: ReturnType<typeof stations> = [],
     yaw = -0.48,
     pitch = 0.38;
+  let steelRun: typeof run,
+    runName = "";
   let samples: FrameSample[] = [],
     picks: Pick[] = [],
     tick = 0,
@@ -388,6 +392,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
             return;
           }
           run = readRun(text);
+          runName = file.files![0].name;
           scopes = ["All members", ...new Set(run.frames[0].members.flatMap(tags))];
           options("scope", scopes);
           get("scope").hidden = scopes.length === 1;
@@ -469,6 +474,15 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
       view = id;
       draw();
     });
+  let steelPicks: SteelPick[] = [];
+  const steelSide = steelPanel(root, draw, download, message);
+  click("steel", () => {
+    view = "steel";
+    if (run && steelRun !== run) {
+      steelRun = run;
+      steelSide.open(run, runName);
+    } else draw();
+  });
   click("mesh", () => {
     showMesh = !showMesh;
     draw();
@@ -481,7 +495,12 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
     get("quantity").hidden = !["diagram", "ribbons"].includes(view);
     get("field").hidden = !["cut", "sweep"].includes(view);
     get("scale").hidden = get("multiple").hidden = !["motion", "sweep"].includes(view);
-    get("station").hidden = get("path").hidden = get("csv").hidden = view === "motion";
+    const steel = view === "steel";
+    get("station").hidden = get("path").hidden = get("csv").hidden = view === "motion" || steel;
+    get("scope").hidden = steel || scopes.length < 2;
+    get("step").hidden = steel;
+    get("steelSide").hidden = !steel;
+    get("sectionSide").hidden = steel;
     get("csv").title = "Export selected path";
     for (const id of ["finish", "clear"]) get(id).hidden = view !== "sketch";
     get("mesh").hidden = !["cut", "sketch"].includes(view);
@@ -496,8 +515,13 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
     c.fillRect(0, 0, w, h);
     c.lineWidth = 1;
     c.font = "12px system-ui";
-    for (const id of ["sketch", "diagram", "ribbons", "motion", "cut", "sweep", "mesh"])
+    for (const id of ["sketch", "diagram", "ribbons", "motion", "cut", "sweep", "steel", "mesh"])
       get(id).classList.toggle("active", id === "mesh" ? showMesh : view === id);
+    if (steel && run) {
+      steelPicks = steelSide.report ? drawSteel(c, run.frames[0].members, steelSide.report, steelSide.selected, yaw, pitch) : [];
+      hint(steelSide.problem || "Largest utilisation of each member · dashed members are not checked · click a member · drag to orbit");
+      return;
+    }
     const row = rows[number("station")],
       field = +get("field").value;
     const at = row ? "Element " + row.member.element + " · s = " + fmt(row.station) + " m · " : "";
@@ -669,6 +693,10 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
   let dragging = false,
     travel = 0;
   canvas.onpointerup = (e) => {
+    if (view === "steel" && travel <= 5) {
+      steelSide.select(pickMember(steelPicks, e.offsetX, e.offsetY));
+      return;
+    }
     if (view !== "ribbons" || travel > 5) return;
     let nearest: Pick | undefined,
       d = 14;
@@ -682,7 +710,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
     if (nearest) pick(nearest.sample);
   };
   canvas.onpointerdown = (e) => {
-    if (["sweep", "ribbons", "motion"].includes(view)) {
+    if (["sweep", "ribbons", "motion", "steel"].includes(view)) {
       travel = 0;
       dragging = true;
       canvas.setPointerCapture(e.pointerId);
