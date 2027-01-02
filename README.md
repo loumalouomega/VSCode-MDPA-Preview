@@ -469,7 +469,7 @@ The Kratos name → VTK cell-type table mirrors the core `kratos/input_output/vt
 
 ## Third-party notices
 
-The section worker embeds [kkss-common](https://www.npmjs.com/package/kkss-common) 1.1.0 (MIT) for batched triangle areas. The formula parser, run receipts and the interface modules shared with CAD-Preview come from the same package. The build includes its license in `media/recording-licenses/kkss-common.txt`. The worker runs offline and falls back to scalar arithmetic if Wasm is unavailable.
+The section worker embeds [kkss-common](https://www.npmjs.com/package/kkss-common) 1.2.0 (MIT) for batched triangle areas. The formula parser, run receipts and the interface modules shared with CAD-Preview come from the same package. The build includes its license in `media/recording-licenses/kkss-common.txt`. The worker runs offline and falls back to scalar arithmetic if Wasm is unavailable.
 
 <details>
 <summary>Third-party components</summary>
