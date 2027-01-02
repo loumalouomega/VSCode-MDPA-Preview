@@ -65,7 +65,7 @@ Detection is automated by `.github/workflows/meshio-watch.yml`: a weekly job com
 ## Active work at a glance
 
 
-Start with load sliders (152) or lateral-torsional buckling (168). Probe local hexahedral refinement (144) before committing to it.
+Start with load sliders (152) or lateral-torsional buckling (168).
 
 | Item | Tier | Title | Effort | State |
 |---|---|---|---|---|
@@ -74,9 +74,9 @@ Start with load sliders (152) or lateral-torsional buckling (168). Probe local h
 | 2 | 1 | Run expensive meshio++ work in cancellable workers | L | Blocked — browser/host |
 | 19 | 2 | Plotting: unmet budgets and packaged acceptance | M–L | Blocked — browser/host |
 | 141 | 2 | Undo refinement where it is no longer needed | L | Needs probe |
-| 144 | 2 | Refine part of a hexahedral mesh | L | Needs probe |
 | 152 | 2 | Load sliders | S–M | Needs probe |
 | 168 | 2 | Lateral-torsional buckling in the steel check | M | Ready |
+| 169 | 2 | Partly refined hexahedra in more analyses | M | Needs probe |
 | 119 | 4 | WebGPU rendering and progressive GPU streaming for 10M+ cell meshes | L | Needs probe |
 
 The [Verification queue](#verification-queue) gathers all externally blocked acceptance runs (cross-repo, real-host/Remote-SSH, and solver runs) in one checklist so they can be dispatched together when a host or solver environment is available.
@@ -130,7 +130,7 @@ Admission criterion: useful extension-level capabilities that build on the integ
 
 Items 120–135 come from the [FreeCAD review](./roadmap-notes.md#freecad-review-—-2026-12-23). Most are independent; the exceptions name their dependency. Suggested order: 129 first, because its default values can give wrong results today, then 124, 123, 120, 125 and 121, then the rest.
 
-Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations; then the probe for 144, because it decides whether a larger piece of work follows.
+Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-—-2026-12-23). Suggested order: 140, 142, 139 and 138, which build on shipped operations.
 
 ### 141. Undo refinement where it is no longer needed — L
 
@@ -144,19 +144,6 @@ Items 138–145 come from the [SALOME review](./roadmap-notes.md#salome-review-�
 - If it passes, keep that record in a sidecar and offer refine and coarsen as one step with two thresholds.
 
 **Done when:** refining and then coarsening everything returns the original mesh, IDs included. A hot spot moving across a plate keeps the element count steady over ten steps. If the record is missing or no longer matches the mesh, the operation is refused with the reason.
-
-### 144. Refine part of a hexahedral mesh — L
-
-**State:** Needs probe · **Depends on:** item 140 for the criteria · **MCP:** widens the existing `refine` operation.
-
-**Why:** Refining a selected region works on triangles and tetrahedra only. Hexahedral meshes are refused, and the advice is to turn them into tetrahedra first, which gives up the reason for using hexahedra. HOMARD splits the marked hexahedra into eight and joins them to their neighbours with pyramids and tetrahedra. For a neighbour with one split face it uses four tetrahedra and five pyramids.
-
-**What remains:**
-
-- **Probe:** refine one corner cell of a 4 × 4 × 4 block, build the transition cells, and check conformity, volume and quality. Then confirm which Kratos elements accept the pyramids.
-- If it passes, support hexahedra and quadrilaterals, and replace transition cells with a full split when the next refinement reaches them.
-
-**Done when:** the volume is unchanged, no hanging node remains, and quality does not fall over five refinements at the same corner. A case type without a pyramid element refuses the mesh and names the element it lacks.
 
 Items 150–153 are this project's own ideas, from [reading the shipped tools together](./roadmap-notes.md#own-ideas-—-2026-12-23). Item 152 mostly connects parts that exist. Item 153 starts with a probe.
 
@@ -183,6 +170,20 @@ Items 150–153 are this project's own ideas, from [reading the shipped tools to
 - Section class 4 and angles stay refused.
 
 **Done when:** a published worked example of an unrestrained beam and one of a beam-column are each within 1% of their printed values, and the Kratos buckling analysis of a shell I-beam gives the same critical moment within 3%.
+
+### 169. Partly refined hexahedra in more analyses — M
+
+**State:** Needs probe · **Depends on:** — · **MCP:** no new tool; `case_generate` refuses fewer cases.
+
+**Why:** **Refine** on a selection of hexahedra or quadrilaterals ties the hanging nodes, and Generate accepts such a mesh only where a linear field came out exact in Kratos: static, implicit dynamic and eigenvalue analyses of solids, and heat conduction. Every other case type refuses it.
+
+**What remains:**
+
+- Probe flow, shells and buckling one at a time: a uniform flow past the border, a shell in constant bending, and the buckling load of a column against the whole mesh.
+- Central differences in Kratos 10.4.3 move tied nodes wrongly. Report it upstream; until it is fixed, explicit runs stay refused.
+- Quadratic hexahedra need the ties of a quadratic edge and face, with three and eight or nine corners, instead of a mean.
+
+**Done when:** each analysis either reproduces its linear or closed-form field across a border or stays refused with the reason.
 
 ## Tier 4 — Long-term platform bets
 

@@ -159,3 +159,12 @@ test("native .post.bin reader reads GiD Circle particles with Nodal VELOCITY and
   assert.ok(row >= 0);
   assert.ok(close(velocity.values[row * 3 + 2], -0.019619999453425407));
 });
+
+// Kratos 10.4.3 vibration modes of a flat ring sector, whose quadrilaterals give
+// two coordinates per integration point while the last mesh is one of 3D points.
+test("native .post.bin reader finds the modes of a flat model with line conditions", async () => {
+  const model = await parseMeshFile(path.join(__dirname, "..", "..", "src", "test", "fixtures", "gid-post", "flat_modes.post.bin"));
+  assert.equal(model.nodeCount, 25);
+  assert.deepEqual(model.fields.map((f) => f.variable), [510.715, 1389.89, 2496.45, 2555.42].map((f, i) => `${i + 1}_EigenFrequency_[Hz]_${f}_DISPLACEMENT`));
+  assert.ok(model.fields.every((f) => f.kind === "Nodal" && f.components === 3 && f.ids.length === 25));
+});

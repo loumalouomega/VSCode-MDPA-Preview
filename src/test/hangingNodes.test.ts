@@ -191,3 +191,29 @@ test("vector variables expand to components, scalars pass through, 2D drops Z", 
   const flat = { ...model, is3D: false };
   assert.deepEqual(expandConstraintVariables(flat, ["DISPLACEMENT"]), ["DISPLACEMENT_X", "DISPLACEMENT_Y"]);
 });
+
+test("small cells far from the origin keep their hanging nodes: coordinates are stored in single precision", () => {
+  // Cells of 1 cm, 100 m from the origin: a stored coordinate is off by up to 4 µm there.
+  // Turned by 30°, so the rounding moves the middle node off its edge.
+  const q = (a: number, b: number): string => `${100.1 + 0.01 * (a * Math.cos(Math.PI / 6) - b / 2)} ${200.3 + 0.01 * (a / 2 + b * Math.cos(Math.PI / 6))} 0`;
+  const model = parseMdpa(`Begin Nodes
+1 ${q(0, 0)}
+2 ${q(1, 0)}
+3 ${q(1, 1)}
+4 ${q(0, 1)}
+5 ${q(1.5, 0)}
+6 ${q(1.5, 0.5)}
+7 ${q(1, 0.5)}
+8 ${q(1.5, 1)}
+End Nodes
+Begin Elements Element2D4N
+1 0 1 2 3 4
+2 0 2 5 6 7
+3 0 7 6 8 3
+End Elements
+`);
+  const [h] = findHangingNodes(model).nodes;
+  assert.ok(h, "node 7 hangs on the edge 2-3");
+  assert.deepEqual([h.node, h.masters], [7, [2, 3]]);
+  assert.ok(Math.abs(h.weights[0] - 0.5) < 1e-2);
+});

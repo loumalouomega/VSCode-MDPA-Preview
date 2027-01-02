@@ -46,7 +46,7 @@ Where an operation changes geometry or topology, the shot places the mesh **befo
 
 ![Refine: a 2×2×2 block of hexahedra on the left, the same block after one level of uniform subdivision into 4×4×4 on the right, with the Refine form showing levels = 1](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine.png)
 
-Uniform subdivision: triangles/quadrilaterals/tetrahedra/hexahedra/wedges split into 4 or 8 children, lines into 2, up to 4 levels. Shared edges and faces are deduplicated to a single new node — so there are **no hanging nodes** — nodal fields interpolate exactly at the new nodes, and elemental/conditional fields and SubModelPart membership extend to the children. The 8 elements above become 64; a second level would make it 512, which is why the level count is capped.
+Triangles/quadrilaterals/tetrahedra/hexahedra/wedges split into 4 or 8 children, lines into 2, up to 4 levels. Shared edges and faces get a single new node, nodal fields interpolate exactly at the new nodes, and elemental/conditional fields and SubModelPart membership extend to the children. The 8 elements above become 64; a second level would make it 512, which is why the level count is capped.
 
 **Where** chooses what gets refined:
 
@@ -56,13 +56,20 @@ Uniform subdivision: triangles/quadrilaterals/tetrahedra/hexahedra/wedges split 
   **Pick** changes what the number means: the **top share of cells** (a percentage; equal values come together), the **top share of the range**, cells **above the mean** by that many standard deviations, or cells with a **jump to a neighbour** above it across a shared face or edge. **Smallest edge** leaves alone cells already that small, and the form shows how many cells would be marked. A statistic over a field with missing values is refused until **skip cells with no value** is ticked.
 - **a SubModelPart** — that part and its whole subtree. "Refine the boundary layer" without touching the rest.
 
-Refining only part of a mesh normally leaves **hanging nodes** — a node sitting in the middle of a neighbouring element's edge, which most solvers refuse. They are resolved for you: a neighbour that inherits a refined edge is given the smallest partial split that keeps the mesh conforming, and that split spreads until nothing is left dangling. The operation reports how far it had to spread.
+Refining only part of a mesh leaves **hanging nodes**: nodes in the middle of a neighbour's edge or face. They are resolved for you, in one of two ways.
 
-::: warning Selective refinement is simplex-only
-Triangles and tetrahedra. Boundary lines and triangles follow the volume they bound automatically, but a mesh of quadrilaterals, hexahedra or wedges is refused by name — there is no partial split of a hexahedron that stays a hexahedron. Run [Simplexify](#simplexify) first, or refine the whole mesh.
+- **Triangles and tetrahedra:** a neighbour that inherits a refined edge gets the smallest partial split that keeps the mesh conforming, and that split spreads until nothing is left dangling.
+- **Hexahedra, quadrilaterals and wedges:** the neighbours stay whole, and each hanging node is tied to the corners around it, so it follows them. The ties are `LinearMasterSlaveConstraint` rows in a SubModelPart named **HangingNodes**. Neighbours never differ by more than one level; where they would, the coarser one is split too.
+
+The message says how many cells were split besides the ones you chose, and how many nodes are tied. The ties stay right when you refine again, and disappear where the other side catches up. Generate ties what the case solves for, so you need not choose variables.
+
+A cantilever of 80 hexahedra shows the gain. Refined over the 3 m next to its clamp, it has 248 cells and the same bending stress near the clamp as the fully refined mesh of 640. Refined over 7 of its 10 m, it has 472 cells and a deflection within 0.1% of it.
+
+::: warning Not every analysis takes tied nodes
+Generate accepts them for static, implicit dynamic and eigenvalue analyses of solids, and for heat conduction, where a linear field comes out exact in Kratos. It refuses flow, shells, buckling, explicit dynamics and the remaining case types with the reason. Refine the whole mesh for those, or run [Simplexify](#simplexify) first. Pyramids and quadratic cells cannot be split, so a selection that touches them is refused.
 :::
 
-Cells that took a *partial* split are transitional, and repeatedly splitting one partially is what degrades element quality. They are flagged, and a later refine splits them fully instead — so an estimate → refine → estimate → refine loop stays well-shaped without you tracking anything.
+Triangles and tetrahedra that took a *partial* split are transitional, and repeatedly splitting one partially is what degrades element quality. They are flagged, and a later refine splits them fully instead — so an estimate → refine → estimate → refine loop stays well-shaped without you tracking anything.
 
 ##### Keep round faces round
 

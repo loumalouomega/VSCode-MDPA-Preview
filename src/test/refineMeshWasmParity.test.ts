@@ -611,7 +611,7 @@ End ElementalData
 });
 
 test("selective refine WASM matches TS for errors, string-key ids and degenerated/noop cases", selectiveOpts, () => {
-  const hex = parseMdpa(`Begin Properties 0
+  const pyramid = parseMdpa(`Begin Properties 0
 End Properties
 
 Begin Nodes
@@ -619,21 +619,18 @@ Begin Nodes
 2 1.0 0.0 0.0
 3 1.0 1.0 0.0
 4 0.0 1.0 0.0
-5 0.0 0.0 1.0
-6 1.0 0.0 1.0
-7 1.0 1.0 1.0
-8 0.0 1.0 1.0
+5 0.5 0.5 1.0
 End Nodes
 
-Begin Elements Element3D8N
-1 0 1 2 3 4 5 6 7 8
+Begin Elements Element3D5N
+1 0 1 2 3 4 5
 End Elements
 `);
   let hostMsg = "";
   let tsMsg = "";
-  try { refineModel(hex, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("host did not throw"); }
+  try { refineModel(pyramid, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("host did not throw"); }
   catch (err) { hostMsg = err instanceof Error ? err.message : String(err); }
-  try { refineModelTs(hex, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("TS did not throw"); }
+  try { refineModelTs(pyramid, { select: { by: "ids", kind: "Elements", ids: [1] } }); assert.fail("TS did not throw"); }
   catch (err) { tsMsg = err instanceof Error ? err.message : String(err); }
   assert.match(hostMsg, /Simplexify/);
   assert.equal(hostMsg, tsMsg);

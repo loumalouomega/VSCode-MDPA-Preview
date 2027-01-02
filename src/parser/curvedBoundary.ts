@@ -19,6 +19,7 @@ import { cellEdges } from "./meshTopology";
 import { cellCategory, cornerCount, nodeIndexMap } from "./writers/writerCommon";
 import { findSubModelPart } from "./subModelPartExtract";
 import { boundsOf } from "./modelBounds";
+import type { AfterLevel, LevelBorder } from "./refineMesh";
 import {
   SHARP_COS, along, centroid, cross, distanceTo, dot, foot, partFaces, roundFaceOfPart, roundFaces, skinOf, sub, unit,
   type Round, type Skin,
@@ -370,9 +371,11 @@ function settle(p: Vec3, on: ((q: Vec3) => Nearest | undefined)[]): Vec3 | undef
  * Puts the nodes `after` has in the middle of the surface edges and faces of
  * `before` onto their surfaces. `after` keeps the nodes of `before` first, in
  * the same order. `curved` marks a quadratic mesh: its cells bend instead of
- * splitting, so a fold is avoided by leaving the edge straight.
+ * splitting, so a fold is avoided by leaving the edge straight. At the border of
+ * a partly refined mesh the hanging nodes stay put, and those that stopped
+ * hanging count as new.
  */
-export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Rounding, curved = false): RoundedMesh {
+export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Rounding, curved = false, border?: LevelBorder): RoundedMesh {
   const old = before.nodeCount;
   const still: RoundedMesh = { model: after, next: () => rounding, moved: 0, heldBack: 0, maxMove: 0, followed: 0 };
   if (rounding.patches.length === 0 || after.nodeCount === old) return still;
@@ -383,7 +386,11 @@ export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Ro
   // and in the kernels, and stored as float32 in both.
   const place = (p: Vec3): string => p.map((v) => Math.fround(v) + 0).join(" ");
   const born = new Map<string, number[]>();
-  for (let i = old; i < after.nodeCount; i++) {
+  const pinned = new Set<number>();
+  const moved = (i: number): boolean => i >= old || (border !== undefined && border.freed.has(after.nodeIds[i]));
+  for (let i = 0; i < after.nodeCount; i++) {
+    if (border?.hanging.has(after.nodeIds[i])) pinned.add(i);
+    if (!moved(i)) continue;
     const key = place(point(after, i));
     const l = born.get(key);
     if (l) l.push(i); else born.set(key, [i]);
@@ -410,7 +417,7 @@ export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Ro
       seen.push({ patch: o.patch, normal: o.normal });
       on.push((q) => surface.nearest(q, o.normal));
     }
-    for (const n of middles(nodes)) limits.set(n, on);
+    for (const n of middles(nodes)) if (!pinned.has(n)) limits.set(n, on);
   };
   if (planar) {
     for (const p of rounding.patches) for (const f of p.faces) {
@@ -443,12 +450,23 @@ export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Ro
   }
   if (size === 0) return { ...still, next: () => carry(after, rounding, middles) };
   const boundary = new Set(move.keys());
+  // A hanging node stays in the middle of the corners it is tied to, which may move.
+  const index = pinned.size > 0 ? nodeIndexMap(after) : undefined;
+  const centre = (): void => {
+    for (const n of pinned) {
+      const masters = border!.hanging.get(after.nodeIds[n])!.map((id) => move.get(index!.get(id)!));
+      if (!masters.some(Boolean)) { move.delete(n); continue; }
+      move.set(n, masters.reduce<Vec3>((sum, d) => (d ? along(sum, d, 1 / masters.length) : sum), [0, 0, 0]));
+    }
+  };
+  centre();
 
   let cells = cellsAt(after, move, curved);
   let followed = 0;
   if (!curved && cells.some((c) => folds(after, c, move))) {
     // A layer thinner than the bulge: let the new nodes inside go along.
-    followed = drag(after, old, move, boundary);
+    followed = drag(after, (n) => moved(n) && !pinned.has(n), move, boundary);
+    centre();
     cells = cellsAt(after, move, false);
   }
   const share = new Map<number, number>();
@@ -462,6 +480,7 @@ export function followSurfaces(before: MdpaModel, after: MdpaModel, rounding: Ro
       share.set(n, (share.get(n) ?? 1) * keep);
       move.set(n, move.get(n)!.map((v) => v * keep) as Vec3);
     }
+    centre();
   }
 
   const coords = Float32Array.from(after.coords);
@@ -652,11 +671,11 @@ function curvedFolds(cell: Cell, was: Vec3[], now: Vec3[]): boolean {
  * Near neighbours pull hardest, which is what carries a move through a thin
  * layer and lets it fade in a thick one. Returns the number of nodes moved.
  */
-function drag(model: MdpaModel, old: number, move: Map<number, Vec3>, boundary: ReadonlySet<number>): number {
+function drag(model: MdpaModel, free: (n: number) => boolean, move: Map<number, Vec3>, boundary: ReadonlySet<number>): number {
   const index = nodeIndexMap(model);
   const near = new Map<number, Map<number, number>>();
   const link = (a: number, b: number): void => {
-    if (a < old || boundary.has(a)) return;
+    if (!free(a) || boundary.has(a)) return;
     let l = near.get(a);
     if (!l) near.set(a, (l = new Map()));
     if (l.has(b)) return;
@@ -682,9 +701,9 @@ function drag(model: MdpaModel, old: number, move: Map<number, Vec3>, boundary: 
   if (flat) for (const e of outline(skin)) { const n = cross(flat, unit(sub(skin.point(e[1]), skin.point(e[0])))); bar(e[0], n); bar(e[1], n); }
   else skin.faces.forEach((f, id) => { for (const n of f) bar(n, skin.normals[id]); });
 
-  const free = [...near.keys()];
+  const inside = [...near.keys()];
   for (let it = 0; it < 40; it++) {
-    for (const n of free) {
+    for (const n of inside) {
       let sum: Vec3 = [0, 0, 0], total = 0;
       for (const [m, w] of near.get(n)!) { total += w; const d = move.get(m); if (d) sum = along(sum, d, w); }
       let d = sum.map((v) => v / total) as Vec3;
@@ -694,7 +713,7 @@ function drag(model: MdpaModel, old: number, move: Map<number, Vec3>, boundary: 
   }
   const size = Math.max(...[...boundary].map((n) => length(move.get(n)!)));
   let count = 0;
-  for (const n of free) if (length(move.get(n)!) < 1e-4 * size) move.delete(n); else count++;
+  for (const n of inside) if (length(move.get(n)!) < 1e-4 * size) move.delete(n); else count++;
   return count;
 }
 
@@ -731,16 +750,16 @@ export function roundingFiles(option: RoundOption | undefined): string[] {
 }
 
 /** A per-level hook for `refineModel` that keeps the new nodes on their surfaces, and the report it fills. */
-export function roundingHook(model: MdpaModel, start: Rounding): { afterLevel: (before: MdpaModel, after: MdpaModel) => MdpaModel; report: RoundingReport } {
+export function roundingHook(model: MdpaModel, start: Rounding): { afterLevel: AfterLevel; report: RoundingReport } {
   let next = (): Rounding => start;
   const report: RoundingReport = { labels: start.labels, moved: 0, heldBack: 0, maxMove: 0, followed: 0 };
   // A kernel that fails half-way is run again in TypeScript from the first level.
   const restart = (): void => { next = () => start; Object.assign(report, { moved: 0, heldBack: 0, maxMove: 0, followed: 0 }); };
   return {
     report,
-    afterLevel(before, after) {
+    afterLevel(before, after, border) {
       if (before === model) restart();
-      const r = followSurfaces(before, after, next());
+      const r = followSurfaces(before, after, next(), false, border);
       next = r.next;
       report.moved += r.moved;
       report.heldBack += r.heldBack;

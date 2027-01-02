@@ -20,7 +20,7 @@ const COMMAND_SUMMARY_ES: Record<string, string> = {
   linearToQuadratic: "Insertar nodos medios laterales (elementos lineales a cuadráticos); round=true curva las aristas de las caras redondas",
   linearize: "Descartar nodos medios laterales (elementos cuadráticos a lineales)",
   simplexify: "Dividir celdas hex/cuña/pirámide/cuad en tetraedros/triángulos",
-  refine: "Subdividir celdas (uniformemente, o selectivamente con una clausura conforme); round=true mantiene redondas las caras redondas",
+  refine: "Subdividir celdas, todas o una selección; los hexaedros, cuadriláteros y cuñas junto a una selección se atan a ella en las variables de tie; round=true mantiene redondas las caras redondas",
   removeOrphanNodes: "Eliminar nodos referenciados por ninguna celda, parte ni restricción",
   mergeNodes: "Soldar nodos más cercanos que una tolerancia",
   insertCrack: "Insertar una grieta plana en una malla de tetraedros: elementos más finos en el frente y nodos duplicados en las caras",
