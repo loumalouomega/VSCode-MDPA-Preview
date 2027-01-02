@@ -5,7 +5,7 @@ import * as path from "node:path";
 import test from "node:test";
 
 import { esReferencePages } from "../parser/referenceDocsEs";
-import { extractMcpTools } from "../parser/mcpToolExtract";
+import { readMcpTools } from "../parser/mcpToolExtract";
 
 const root = path.join(__dirname, "..", "..");
 const filesIn = (dir: string, ext = ".md"): string[] =>
@@ -35,7 +35,7 @@ test("every Spanish guide page states its translation status and links to its En
 });
 
 test("every Spanish generated reference page states its translation status and links to the English source", () => {
-  const tools = extractMcpTools(fs.readFileSync(path.join(root, "src/mcp/register.ts"), "utf8"));
+  const tools = readMcpTools(root);
   const pages = esReferencePages(tools);
   assert.equal(pages.length, 3);
   for (const page of pages) {

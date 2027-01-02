@@ -5,6 +5,8 @@
  * (removed from the `typescript` package root in TypeScript 7).
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { EXPORTABLE_EXTENSIONS } from "./writers/exportFormats";
 
 export interface McpToolDoc {
@@ -432,4 +434,11 @@ export function extractMcpTools(registerSource: string): McpToolDoc[] {
   }
 
   return tools;
+}
+
+/** Every tool the server registers: `register.ts` first, then any other `src/mcp/*Register.ts` (an assembled host adds its own). */
+export function readMcpTools(root: string): McpToolDoc[] {
+  const dir = path.join(root, "src", "mcp");
+  const others = fs.readdirSync(dir).filter((file) => file.endsWith("Register.ts")).sort();
+  return ["register.ts", ...others].flatMap((file) => extractMcpTools(fs.readFileSync(path.join(dir, file), "utf8")));
 }
