@@ -96,6 +96,10 @@ Los valores de `Properties` ahora se analizan, así que también son visibles he
 - **`Line2D3` y `CrLinearBeamElement3D3N` se leen como triángulos.** Un nombre de la forma `<X>3D3N` es ambiguo —`Element3D3N` es un triángulo mucho más a menudo que una viga cuadrática— y la extensión lo resuelve así. Solo un nombre sin sufijo como `Line3` se lee como una arista cuadrática.
 - **La sección se lee, no se escribe.** No hay operación que edite `CROSS_AREA`: pertenece al bloque `Properties`, que un Save emite desde el modelo para que el viaje de ida y vuelta lo preserve. La constante del panel es una ayuda de visualización, no dato de malla.
 
+## Comprobar barras de acero
+
+**Steel check**, en Section Designer, da el aprovechamiento de cada barra de acero de una estructura resuelta según EN 1993-1-1, con la comprobación que gobierna, su posición y la combinación de cargas. En [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) se explica qué cubre y qué deja fuera: el pandeo lateral no se comprueba. `steel_member_check` hace lo mismo sin ventana.
+
 ## Conservar las rótulas de las vigas
 
 Al guardar un MDPA, Mesh escribe el tamaño de los vectores elementales `LOCAL_AXIS_2` y `CONDENSED_DOF_LIST`, incluso si se libera un solo giro. Separa las listas de distinta longitud en bloques distintos como hace la exportación de CAD. Mesh guarda cada bloque como un campo rectangular. Si mezclas longitudes en un bloque, el relleno con ceros puede liberar una traslación en Kratos.

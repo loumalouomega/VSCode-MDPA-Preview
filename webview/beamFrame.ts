@@ -2,8 +2,51 @@ import { extrema, transverseAxes, type FrameSample, type Member, type Vec } from
 import { colour } from "./sectionView";
 
 const fmt = (x: number) => Number(x.toPrecision(4)).toString();
-type Pixel = [number, number];
+export type Pixel = [number, number];
 export type Pick = { point: Pixel; sample: FrameSample };
+
+/**
+ * Orthographic view of `points`, fitted to the canvas below its title and above
+ * its legend. A frame in space stands on Z, a flat one in the XY plane on Y.
+ */
+export function camera(ctx: CanvasRenderingContext2D, points: Vec[], yaw: number, pitch: number) {
+  const { width: w, height: h } = ctx.canvas;
+  const cy = Math.cos(yaw),
+    sy = Math.sin(yaw),
+    cp = Math.cos(pitch),
+    sp = Math.sin(pitch);
+  const standing = points.some((p) => Math.abs(p[2] - points[0][2]) > 1e-9);
+  const project = (p: Vec): Pixel => {
+    const [x, y, z] = standing ? [p[0], p[2], -p[1]] : p;
+    return [x * cy + z * sy, -y * cp + sp * (z * cy - x * sy)];
+  };
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity;
+  const low = [Infinity, Infinity, Infinity],
+    high = low.map(() => -Infinity);
+  for (const p of points) {
+    const [x, y] = project(p);
+    left = Math.min(x, left);
+    right = Math.max(x, right);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+    p.forEach((v, i) => {
+      low[i] = Math.min(low[i], v);
+      high[i] = Math.max(high[i], v);
+    });
+  }
+  const span = Math.hypot(...high.map((v, i) => v - low[i]));
+  const size = Math.max(
+    0.000000001,
+    Math.min((w - 70) / Math.max(span * 1e-6, right - left), (h - 104) / Math.max(span * 1e-6, bottom - top)),
+  );
+  return (v: Vec): Pixel => {
+    const [x, y] = project(v);
+    return [w / 2 + (x - (left + right) / 2) * size, h / 2 + (y - (top + bottom) / 2) * size];
+  };
+}
 
 // Orthographic projection with the same fit throughout the displacement cycle.
 export function drawFrame(
@@ -49,37 +92,16 @@ export function drawFrame(
         const tip = transverseAxes(r.member)[axis].map((d, i) => base[i] + d * (v / (limit || 1)) * span * gain * 0.14);
         return { base, tip, v, r };
       });
-  const cy = Math.cos(yaw),
-    sy = Math.sin(yaw),
-    cp = Math.cos(pitch),
-    sp = Math.sin(pitch);
-  const project = ([x, y, z]: Vec): Pixel => [x * cy + z * sy, -y * cp + sp * (z * cy - x * sy)];
   const moved = (n: Member["nodes"][number], t: number) => n.x.map((x, i) => x + t * scale * n.u[i]);
-  let left = Infinity,
-    right = -Infinity,
-    top = Infinity,
-    bottom = -Infinity;
-  function fit(v: Vec) {
-    const [x, y] = project(v);
-    left = Math.min(x, left);
-    right = Math.max(x, right);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y);
-  }
-  for (const m of members)
-    for (const n of m.nodes) {
-      fit(n.x);
-      if (motion) fit(moved(n, 1));
-    }
-  for (const p of offsets) fit(p.tip);
-  const size = Math.max(
-    0.000000001,
-    Math.min((w - 70) / Math.max(span * 1e-6, right - left), (h - 104) / Math.max(span * 1e-6, bottom - top)),
+  const pixel = camera(
+    ctx,
+    [
+      ...members.flatMap((m) => m.nodes.flatMap((n) => (motion ? [n.x, moved(n, 1)] : [n.x]))),
+      ...offsets.map((p) => p.tip),
+    ],
+    yaw,
+    pitch,
   );
-  const pixel = (v: Vec): Pixel => {
-    const [x, y] = project(v);
-    return [w / 2 + (x - (left + right) / 2) * size, h / 2 + (y - (top + bottom) / 2) * size];
-  };
   function line(a: Pixel, b: Pixel, stroke: string | CanvasGradient, width = 1) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = width;

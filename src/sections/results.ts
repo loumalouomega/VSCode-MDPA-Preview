@@ -24,18 +24,30 @@ export interface Member {
   source: string;
   nodes: [End, End];
   samples: Station[];
+  /** Direction of local axis 2 (the height of the profile), if the mesh sets one. */
+  axis2?: Vec;
 }
-interface Frame {
+export interface Frame {
   case?: string;
   step: number;
   time: number;
   members: Member[];
 }
+export interface RunSection {
+  name: string;
+  design: Section | null;
+  /** Dimensions the solved case gave for its section, in metres. */
+  profile?: { shape: string; width?: number; height?: number; diameter?: number; wall?: number; flange?: number; radius?: number };
+  /** Steel grade of EN 1993-1-1 Table 3.1. */
+  grade?: string;
+  /** Young's modulus [Pa]. */
+  young?: number;
+}
 interface Header {
   version: number;
   dimension: number;
   form: string;
-  sections: { name: string; design: Section | null }[];
+  sections: RunSection[];
 }
 function requiredOutputs({ form, dimension }: Header) {
   if (form === "CrLinearBeamElement") return "FORCE and MOMENT";
@@ -84,6 +96,7 @@ export function readRun(text: string) {
         m.nodes.length !== 2 ||
         m.nodes.some((n) => !Number.isInteger(n.id) || ![n.x, n.u, n.r].every((v) => vector(v))) ||
         m.samples.some((p) => !vector(p.x)) ||
+        (m.axis2 !== undefined && !vector(m.axis2)) ||
         !lengthOf(m)
       )
         throw Error("Incomplete beam results");
@@ -181,12 +194,18 @@ export function extrema(samples: FrameSample[], component: number) {
   return { min, max, limit: Math.max(Math.abs(min.values[component]), Math.abs(max.values[component])) };
 }
 
-// Default Kratos member frame, shared by the extruded shape and the diagram.
+// The member frame, shared by the extruded shape and the diagram: the axis
+// the mesh sets, or the default of Kratos.
 export function transverseAxes(m: Member) {
   const [a, b] = m.nodes;
   const x = delta(b.x, a.x).map((v) => v / lengthOf(m));
   const h = Math.hypot(x[0], x[1]);
-  const y = h < 1e-10 ? [0, 1, 0] : [-x[1] / h, x[0] / h, 0];
-  const z = [-x[2] * y[1], x[2] * y[0], x[0] * y[1] - x[1] * y[0]];
+  let y = h < 1e-10 ? [0, 1, 0] : [-x[1] / h, x[0] / h, 0];
+  if (m.axis2) {
+    const along = m.axis2.reduce((s, v, i) => s + v * x[i], 0);
+    const across = m.axis2.map((v, i) => v - along * x[i]), size = Math.hypot(...across);
+    if (size > 1e-6 * Math.hypot(...m.axis2)) y = across.map((v) => v / size);
+  }
+  const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
   return { y, z };
 }

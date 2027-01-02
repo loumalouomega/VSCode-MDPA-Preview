@@ -1,4 +1,4 @@
-import { meshPeriodic, meshResample } from "./tools";
+import { meshPeriodic, meshResample, steelMemberCheck } from "./tools";
 /**
  * Binds the SDK-free handlers in tools.ts to an McpServer with zod input
  * schemas. Kept separate from tools.ts so the test build (tsconfig.test.json,
@@ -10,6 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { analyse } from "../sections/analysis";
 import { sectionValues } from "../sections/assignment";
 import type { Section } from "../sections/profile";
+import { STEEL_GRADES } from "../sections/steelSection";
 import { z } from "zod";
 import {
   meshInfo,
@@ -198,6 +199,28 @@ export function registerAllTools(server: McpServer): void {
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: String(error) }] };
     }
+  });
+  server.registerTool("steel_member_check", {
+    description: "Check the steel members of solved beam runs to EN 1993-1-1:2005. Reads beam-results.jsonl (written by beam cases) and gives every member a utilisation with its governing check, position and load combination: the section under axial force, shear, torsion and bending together (6.2), flexural buckling (6.3.1) and compression with bending (6.3.3, Annex B, lateral-torsional buckling taken as prevented). For I, H, U, round and rectangular tubes and bars of section class 1 to 3. Class 4, angles, curved members, other materials and members without section dimensions or grade are refused by name. Each result has its formula and inputs; `notChecked` lists what is left out, always including lateral-torsional buckling where it can occur. A member is the elements in line with one section. Buckling lengths default to the member length, which is too short for a frame that can sway. `combinations` is one per line (\"ULS 1: 1.35*G + 1.5*Q\") or [{id, factors}] over the load cases: the named cases or steps of a run (\"Step 1\") or the `name` of a run in `runs`, which then counts with its last step or `frame`; without it each case is checked alone. Forces are added linearly, so large-displacement runs cannot be factored. A check aid, not an engineer's verification. Read-only; .csv outputPath writes one row per member.",
+    inputSchema: {
+      runs: z.union([z.string(), z.array(z.object({ path: z.string(), name: z.string().optional().describe("Load case name for the combinations"), frame: z.union([z.number().int().positive(), z.literal("last")]).optional() })).min(1).max(200)]).describe("Path to beam-results.jsonl, or several runs on the same mesh as load cases"),
+      combinations: z.union([z.string(), z.array(z.object({ id: z.string(), factors: z.record(z.string(), z.number()) })).max(500)]).optional(),
+      grade: z.enum(STEEL_GRADES).optional().describe("Grade for every member instead of the one saved with the run (EN 1993-1-1 Table 3.1, by thickness)"),
+      yield: z.number().positive().optional().describe("Yield strength in MPa for every member, instead of a grade"),
+      gammaM0: z.number().optional().describe("Partial factor for sections (default 1.0)"),
+      gammaM1: z.number().optional().describe("Partial factor for buckling (default 1.0)"),
+      open: z.enum(["rolled", "welded"]).optional().describe("How I, H and U sections are made (default rolled)"),
+      hollow: z.enum(["hotFinished", "coldFormed", "welded"]).optional().describe("How tubes are made (default coldFormed, curve c)"),
+      sway: z.boolean().optional().describe("The frame can sway: equivalent moment factors at least 0.9 (default true)"),
+      lengthFactor: z.object({ strong: z.number().positive().optional(), weak: z.number().positive().optional() }).optional().describe("Buckling length over member length, about each axis"),
+      lengths: z.record(z.string(), z.object({ strong: z.number().positive().optional(), weak: z.number().positive().optional() })).optional().describe("Buckling lengths in m of single members, by member id"),
+      member: z.string().optional().describe("Return this member (id, name or an element number) with every check and its inputs"),
+      limit: z.number().int().positive().optional().describe("Most members to return, worst first (default 50)"),
+      outputPath: z.string().optional().describe("Write one row per member as .csv"),
+    },
+  }, async (args) => {
+    try { return { content: [{ type: "text", text: JSON.stringify(await steelMemberCheck(args)) }] }; }
+    catch (e) { return { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true }; }
   });
   server.registerTool("plot_table_read", {
     description: "Inspect a CSV/TSV table, or the member forces of a beam run (beam-results.jsonl: one row per station with frame, member, element, distance along the member and N, Vy, Mz and so on; options.frame picks one), without a mesh: delimiter/header correction, explicit numeric columns and supplied units, missing/nonfinite values as gaps. SHA-256 source revision and diagnostics; JSON defaults to 100 rows, max 10000.",
