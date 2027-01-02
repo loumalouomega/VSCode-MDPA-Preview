@@ -9,6 +9,7 @@ import { analyse } from "../sections/analysis";
 import { profile as drawn } from "../sections/profile";
 import { readRun, transverseAxes, type Member, type RunSection } from "../sections/results";
 import { readWeldSymbols, roundThroat, weldForce, weldGroup, weldStrength } from "../sections/steelWeld";
+import { memberForceTable } from "../sections/memberTable";
 import { steelMemberCheck } from "../mcp/tools";
 
 const near = (v: number, ref: number, tol = 0.01): void => assert.ok(Math.abs(v - ref) <= tol * Math.abs(ref), `${v} is not within ${tol * 100}% of ${ref}`);
@@ -207,6 +208,41 @@ test("combinations add factored cases, and the governing one is named", () => {
   near(value(governing.inputs, "N_Ed"), 1.35 * 300 + 1.5 * 200, 1e-9);
   assert.throws(() => check(text, "ULS: 1.35*G"), /names the load case "G".*Step 1, Step 2/);
   assert.throws(() => check(runOf(along(0, 1), [() => [-1, 0, 0, 0, 0, 0]], { form: "NonLinearTimoshenkoBeamElement" }), "A: 1.35*Step 1"), /cannot be factored/);
+});
+
+test("the peaks of an earthquake act either way on top of the other cases", () => {
+  // Stations at both ends too, and the size of each force without its sign, as an earthquake run saves them.
+  const peak = (text: string): string => text.split("\n").map((line, i) => {
+    const v = JSON.parse(line);
+    if (i === 0) return line;
+    for (const m of v.members) {
+      const [a, b] = m.nodes.map((n: { x: number[] }) => n.x);
+      const at = (t: number) => a.map((c: number, k: number) => c + t * (b[k] - c));
+      const [p, , q] = m.samples.map((x: { values: number[] }) => x.values), line = (t: number) => p.map((c: number, k: number) => Math.abs(c + ((t - 0.25) / 0.5) * (q[k] - c)));
+      m.samples = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ x: at(t), values: line(t) }));
+    }
+    return JSON.stringify({ ...v, peak: true });
+  }).join("\n");
+  const place = along(0, 1.5, 3), still = (s: number): number[] => [-3e5, 0, 0, 0, 0, 2e4 - 1e4 * s], shaking = (s: number): number[] => [1e5, 3e4, 0, 0, 0, 9e4 - 3e4 * s];
+  const G = casesOf(readRun(runOf(place, [still])), "G"), E = casesOf(readRun(peak(runOf(place, [shaking]))), "E");
+  const shaken = (text: string) => checkSteel([...G, ...E], parseCombinations(text)).members[0];
+  const both = shaken("E1: G + E"), find = (m: typeof both, name: RegExp) => m.checks.find((c) => name.test(c.name))!;
+  near(value(find(both, /^Compression with bending, strong/).inputs, "N_Ed"), 400, 1e-9);
+  near(value(find(both, /^Compression with bending, strong/).inputs, "M_s,Ed"), 110, 1e-9);
+  assert.equal(value(find(both, /^Compression with bending, strong/).inputs, "C_m,s"), 1);
+  near(value(find(both, /^Shear along the height/).inputs, "V_Ed"), 30, 1e-9);
+  assert.deepEqual(shaken("E1: G - E").utilisation, both.utilisation, "the sign of a peak means nothing");
+  // More tension than the other cases press: both ends of the range are checked.
+  const light = shaken("E1: 0.1*G + E");
+  near(value(find(light, /^Tension/).inputs, "N_Ed"), 70, 1e-9);
+  near(value(find(light, /^Compression$/).inputs, "N_Ed"), 130, 1e-9);
+  const report = checkSteel(E);
+  assert.ok(report.notes.some((n) => /Earthquake peaks count with both signs/.test(n)));
+  assert.ok(!checkSteel(G).notes.some((n) => /Earthquake/.test(n)));
+  // Peaks of a moment that changes its sign inside an element stay at or above the real ones everywhere.
+  const swing = checkSteel(casesOf(readRun(peak(runOf(along(0, 3), [(s) => [0, 1e4, 0, 0, 0, 1e4 * (1 - s)]]))))).members[0];
+  near(value(find(swing, /^Bending/).inputs, "M_s,Ed"), 20, 1e-9);
+  assert.match(memberForceTable(peak(runOf(place, [shaking]))).diagnostics.join(), /each can act with either sign/);
 });
 
 test("buckling lengths can be set for one member or for all", () => {

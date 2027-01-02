@@ -29,6 +29,8 @@ export interface Member {
 }
 export interface Frame {
   case?: string;
+  /** Largest values of an earthquake response. They have no sign and do not act at the same time. */
+  peak?: boolean;
   step: number;
   time: number;
   members: Member[];
