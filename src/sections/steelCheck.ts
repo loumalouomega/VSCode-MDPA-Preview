@@ -6,7 +6,7 @@
  * Forces in N and N·m as the run saves them, lengths in m; formulas work in N
  * and mm. Lateral-torsional buckling is not checked and every report says so.
  */
-import { extend } from "./memberTable";
+import { between, extend } from "./memberTable";
 import { delta, lengthOf, readRun, stations, transverseAxes, type Frame, type Member, type RunSection, type Vec } from "./results";
 import {
   bucklingCurves, checkProfile, profileOfDesign, reduction, sectionClass, steelConstants, thicknessOf, yieldOf,
@@ -191,7 +191,7 @@ interface Point { s: number; element: number; f: Forces }
 const DIVISIONS = 8;
 
 /** Forces along a member, from each element's own stations continued to its ends. */
-function forcesAlong(chain: Chain, members: Map<number, Member>): { points: Point[]; sparse: boolean } {
+function forcesAlong(chain: Chain, members: Map<number, Member>, peak: boolean): { points: Point[]; sparse: boolean } {
   const points: Point[] = [];
   const frame = transverseAxes(chain.elements[0].member);
   const flipFrame = chain.elements[0].turned ? -1 : 1;
@@ -207,15 +207,35 @@ function forcesAlong(chain: Chain, members: Map<number, Member>): { points: Poin
     const ts = distinct ? Array.from({ length: DIVISIONS + 1 }, (_, i) => i / DIVISIONS) : rows.map((r) => r.t);
     if (turned) ts.reverse();
     for (const t of ts) {
-      const v = distinct ? extend(rows, t) : rows.find((r) => r.t === t)!.values;
+      const v = distinct ? (peak ? between : extend)(rows, t) : rows.find((r) => r.t === t)!.values;
       const [N, Vy, Vz, T, My, Mz] = v.length === 3 ? [v[0], v[1], 0, 0, 0, v[2]] : v;
       // The cut face of a turned element looks the other way.
-      const inFrame = (y: number, z: number, axis: Vec): number => sign * flipFrame * (y * dot(own.y, axis) + z * dot(own.z, axis));
+      const inFrame = (y: number, z: number, axis: Vec): number =>
+        peak ? y * Math.abs(dot(own.y, axis)) + z * Math.abs(dot(own.z, axis)) : sign * flipFrame * (y * dot(own.y, axis) + z * dot(own.z, axis));
       points.push({ s: start + (turned ? 1 - t : t) * length, element: m.element, f: [N, inFrame(Vy, Vz, frame.y), inFrame(Vy, Vz, frame.z), T, inFrame(My, Mz, frame.z), inFrame(My, Mz, frame.y)] });
     }
     start += length;
   }
   return { points, sparse };
+}
+
+interface Part { factor: number; peak: boolean; points: Point[] }
+
+/**
+ * The forces of a combination. A peak acts either way, so it widens every force of
+ * the other cases: with the axial force once towards compression and once towards tension.
+ */
+function combined(parts: Part[]): Point[][] {
+  const sum = (list: Part[], i: number, j: number, weigh: (v: number) => number): number => list.reduce((s, q) => s + weigh(q.factor) * q.points[i].f[j], 0);
+  const peaks = parts.filter((p) => p.peak), steady = parts.filter((p) => !p.peak);
+  const points = (towards: number): Point[] => parts[0].points.map((p, i) => ({
+    ...p,
+    f: p.f.map((_, j) => {
+      const still = sum(steady, i, j, (v) => v), swing = sum(peaks, i, j, Math.abs);
+      return still + (j === 0 ? towards : still < 0 ? -1 : 1) * swing;
+    }) as Forces,
+  }));
+  return peaks.length ? [points(-1), points(1)] : [points(0)];
 }
 
 /** Table B.3: equivalent uniform moment factor of one bending diagram over the member. */
@@ -456,7 +476,7 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
   // A beam is cut at the face of its neighbours, so its weld lies that far from the node.
   const reachAt = (node: number): number => 1.5 * Math.max(0, ...chains.flatMap((c) => ([0, 1] as const).some((e) => endOf(c, e).node.id === node) ? [c] : []).map((c) => { const { profile } = steelOf(head.header.sections[c.elements[0].member.property - 1]); return profile ? Math.max(profile.h, profile.b) / 1000 : 0; }));
   const through = welds ? throughEnds(chains, (c) => { const { profile } = steelOf(head.header.sections[c.elements[0].member.property - 1]); return profile ? steelConstants(profile).A : 0; }) : undefined;
-  let sparse = false, single = 0, sharp = false;
+  let sparse = false, single = 0, sharp = false, peaks = false;
   for (const [index, chain] of chains.entries()) {
     const property = chain.elements[0].member.property, section = head.header.sections[property - 1];
     const elements = chain.elements.map((e) => e.member.element), id = String(Math.min(...elements));
@@ -484,7 +504,7 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
     const Lcr = { strong: own?.strong ?? chain.length * (options.lengthFactor?.strong ?? 1), weak: own?.weak ?? chain.length * (options.lengthFactor?.weak ?? 1) };
     if (!(Lcr.strong > 0 && Lcr.weak > 0)) throw Error(`${member.name}: buckling lengths must be positive.`);
     member.bucklingLength = Lcr;
-    const perCase = new Map([...ids].map(([key, map]) => [key, forcesAlong(chain, map)]));
+    const perCase = new Map([...ids].map(([key, map]) => [key, forcesAlong(chain, map, frames.get(key)!.peak === true)]));
     if ([...perCase.values()].some((v) => v.sparse)) sparse = true;
     if (elements.length === 1) single++;
     const making: Making = profile.shape === "i" || profile.shape === "u" ? settings.open : settings.hollow === "hotFinished" ? "rolled" : settings.hollow;
@@ -495,38 +515,43 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
     let worstClass: SectionClass = 1, four = "", bent = false, twisted = 0;
     const group = welds && grade ? weldGroup(profile) : undefined, atEnd: ({ q: number; f: Forces; combination: string } | undefined)[] = [undefined, undefined];
     for (const combination of used) {
-      const parts = Object.entries(combination.factors).filter(([, v]) => v !== 0).map(([name, factor]) => ({ factor, points: perCase.get(name)!.points }));
+      const parts = Object.entries(combination.factors).filter(([, v]) => v !== 0).map(([name, factor]): Part => ({ factor, peak: frames.get(name)!.peak === true, points: perCase.get(name)!.points }));
       if (!parts.length) continue;
-      const points: Point[] = parts[0].points.map((p, i) => ({ ...p, f: p.f.map((_, j) => parts.reduce((s, q) => s + q.factor * q.points[i].f[j], 0)) as Forces }));
-      // Rounding leftovers of the solver are not forces.
-      const big = Math.max(...points.map((p) => Math.max(Math.abs(p.f[0]), Math.abs(p.f[1]), Math.abs(p.f[2]))), 1e-9);
-      const bigM = Math.max(...points.map((p) => Math.max(Math.abs(p.f[3]), Math.abs(p.f[4]), Math.abs(p.f[5]))), big * chain.length * 1e-6);
-      let cls: SectionClass = 1;
-      const clean = points.map((p) => ({ ...p, f: p.f.map((v, i) => (Math.abs(v) < 1e-7 * (i < 3 ? big : bigM) ? 0 : i < 3 ? v : v * 1000)) as Forces }));
-      if (group) for (const end of [0, 1] as const) {
-        const f = clean[end ? clean.length - 1 : 0].f, q = weldForce(group, f);
-        if (q > (atEnd[end]?.q ?? 0)) atEnd[end] = { q, f, combination: combination.id };
-      }
-      for (const p of clean) {
-        const here = sectionClass(profile, steel.k, steel.fy, -p.f[0], { strong: Math.abs(p.f[4]), weak: Math.abs(p.f[5]) });
-        if (here > cls) cls = here;
-        if (here === 4) { four = `${combination.id}, element ${p.element}`; break; }
-        for (const r of sectionChecks(steel, p.f, here)) {
-          keep(r, combination.id, p);
-          if (r.name === "Torsion") twisted = Math.max(twisted, r.utilisation);
+      const shaken = parts.some((p) => p.peak);
+      if (shaken) peaks = true;
+      for (const points of combined(parts)) {
+        // Rounding leftovers of the solver are not forces.
+        const big = Math.max(...points.map((p) => Math.max(Math.abs(p.f[0]), Math.abs(p.f[1]), Math.abs(p.f[2]))), 1e-9);
+        const bigM = Math.max(...points.map((p) => Math.max(Math.abs(p.f[3]), Math.abs(p.f[4]), Math.abs(p.f[5]))), big * chain.length * 1e-6);
+        let cls: SectionClass = 1;
+        const clean = points.map((p) => ({ ...p, f: p.f.map((v, i) => (Math.abs(v) < 1e-7 * (i < 3 ? big : bigM) ? 0 : i < 3 ? v : v * 1000)) as Forces }));
+        if (group) for (const end of [0, 1] as const) {
+          const f = clean[end ? clean.length - 1 : 0].f, q = weldForce(group, f);
+          if (q > (atEnd[end]?.q ?? 0)) atEnd[end] = { q, f, combination: combination.id };
         }
-        if (p.f[4] !== 0) bent = true;
+        for (const p of clean) {
+          const here = sectionClass(profile, steel.k, steel.fy, -p.f[0], { strong: Math.abs(p.f[4]), weak: Math.abs(p.f[5]) });
+          if (here > cls) cls = here;
+          if (here === 4) { four = `${combination.id}, element ${p.element}`; break; }
+          for (const r of sectionChecks(steel, p.f, here)) {
+            keep(r, combination.id, p);
+            if (r.name === "Torsion") twisted = Math.max(twisted, r.utilisation);
+          }
+          if (p.f[4] !== 0) bent = true;
+        }
+        if (four) break;
+        if (cls > worstClass) worstClass = cls;
+        const compression = Math.max(0, ...clean.map((p) => -p.f[0]));
+        if (!(compression > 0)) continue;
+        // Peaks have no sign, so their diagram says nothing about its shape.
+        const factor = (j: 4 | 5): number => shaken ? 1 : momentFactor(clean.map((p) => ({ s: p.s, M: p.f[j] })), chain.length);
+        const s = factor(4), w = factor(5), floor = settings.sway ? 0.9 : 0;
+        for (const r of memberChecks(steel, {
+          lengths: { strong: Lcr.strong * 1000, weak: Lcr.weak * 1000 }, making, compression, cls,
+          Ms: Math.max(...clean.map((p) => Math.abs(p.f[4]))), Mw: Math.max(...clean.map((p) => Math.abs(p.f[5]))), Cm: { s: Math.max(floor, s), w: Math.max(floor, w), lt: s },
+        })) keep(r, combination.id);
       }
       if (four) break;
-      if (cls > worstClass) worstClass = cls;
-      const compression = Math.max(0, ...clean.map((p) => -p.f[0]));
-      if (!(compression > 0)) continue;
-      const factor = (j: 4 | 5): number => momentFactor(clean.map((p) => ({ s: p.s, M: p.f[j] })), chain.length);
-      const s = factor(4), w = factor(5), floor = settings.sway ? 0.9 : 0;
-      for (const r of memberChecks(steel, {
-        lengths: { strong: Lcr.strong * 1000, weak: Lcr.weak * 1000 }, making, compression, cls,
-        Ms: Math.max(...clean.map((p) => Math.abs(p.f[4]))), Mw: Math.max(...clean.map((p) => Math.abs(p.f[5]))), Cm: { s: Math.max(floor, s), w: Math.max(floor, w), lt: s },
-      })) keep(r, combination.id);
     }
     if (four) { refuse(`Its section is class 4 (${four}): parts of it buckle locally before they yield, which needs the effective widths of EN 1993-1-5.`); continue; }
     member.sectionClass = worstClass;
@@ -567,6 +592,7 @@ export function checkSteel(cases: LoadCase[], combinations: Combination[] = [], 
   const checked = report.members.filter((m) => m.utilisation !== undefined).sort((a, b) => b.utilisation! - a.utilisation!);
   if (checked.length) { report.utilisation = checked[0].utilisation; report.governing = checked[0].id; }
   report.notes.push("Buckling lengths are the member lengths unless you change them. A frame that can sway needs longer ones, or forces from a second-order analysis.");
+  if (peaks) report.notes.push("Earthquake peaks count with both signs and as if all of them acted at once, which is on the safe side.");
   if (single) report.notes.push(`${single} member(s) are a single element. A peak between their ends is missed when a load acts there: divide such members into several elements.`);
   if (sparse) report.notes.push("Some elements saved one station only, so their ends are not covered.");
   if (sharp) report.notes.push("Tubes count with sharp corners. Real ones have a few percent less area.");

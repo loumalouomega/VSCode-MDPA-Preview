@@ -54,6 +54,7 @@ Members need a section shape with its dimensions and a steel grade. Set **Sectio
 - **A member** is the elements that run in line with one section, whatever their numbering. It ends at every joint where another member meets it, so a column with a floor beam at half height counts as two.
 - **Buckling lengths** start at the member length. That is too short for a column of a frame that can sway, and for one that passes a joint which does not hold it. Enter the length for each axis in the panel. **Frame can sway** keeps the factors for the moment shape at 0.9 or more.
 - **Load combinations** are typed one per line, such as `ULS 1: 1.35*G + 1.5*Q`, over the steps or named cases of the run. **Add a run as load case** brings in another run on the same mesh under its file name. Forces are added linearly, so a large-displacement run cannot be factored.
+- **Earthquakes.** An earthquake run holds peaks without a sign. Add it as a load case beside the permanent loads and combine them, such as `G + 0.3*Q + E`. The peaks then count with both signs and as if all of them acted at once, which is on the safe side.
 - **Lateral-torsional buckling is not checked.** Every I, H or channel section bent about its strong axis says so. Section class 4, angles, curved members and other shapes are refused with the reason. Joints, deflections and fatigue are outside this check.
 
 ### Welds at the member ends

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Rank the hot spots of a stress tensor by its von Mises value, when no component is chosen. They were ranked by the length of the tensor as a vector, which means nothing for a stress.
 
 - **Weld sizes for steel frames.** **Steel check** gives the throat of the fillet weld that each member end needs, to EN 1993-1-8. **Compare with a CAD model…** shows whether the weld symbols pinned in CAD-Preview are large enough. `steel_member_check` has both under `welds`.
+- **Earthquake runs in the steel check.** The peak forces of an earthquake run have no sign. Add the run as a load case and combine it with the permanent loads, such as `G + 0.3*Q + E`: **Steel check** and `steel_member_check` count the peaks with both signs. Section Designer names such results **Earthquake peaks**.
 - **Steel check** for beam runs to EN 1993-1-1. Open a `beam-results.jsonl` in Section Designer and choose **Steel check** to see the utilisation of every member with its governing check, position and load combination. It covers section resistance, flexural buckling and compression with bending for I, H, channel and hollow sections and bars of class 1 to 3. Lateral-torsional buckling is listed as not checked. Also as `steel_member_check`, with a CSV table.
 
 - **Frame** and **Displacement** in Section Designer draw a frame in space standing on Z. It lay on its side, because Y was taken as up. Flat frames in the XY plane look as before.

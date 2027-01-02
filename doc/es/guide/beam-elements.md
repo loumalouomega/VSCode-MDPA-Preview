@@ -98,7 +98,7 @@ Los valores de `Properties` ahora se analizan, así que también son visibles he
 
 ## Comprobar barras de acero
 
-**Steel check**, en Section Designer, da el aprovechamiento de cada barra de acero de una estructura resuelta según EN 1993-1-1, con la comprobación que gobierna, su posición y la combinación de cargas. También dimensiona las soldaduras en ángulo de los extremos. En [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) se explica qué cubre y qué deja fuera: el pandeo lateral no se comprueba. `steel_member_check` hace lo mismo sin ventana.
+**Steel check**, en Section Designer, da el aprovechamiento de cada barra de acero de una estructura resuelta según EN 1993-1-1, con la comprobación que gobierna, su posición y la combinación de cargas. También dimensiona las soldaduras en ángulo de los extremos. Un cálculo sísmico se puede combinar con las cargas permanentes. En [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) se explica qué cubre y qué deja fuera: el pandeo lateral no se comprueba. `steel_member_check` hace lo mismo sin ventana.
 
 ## Conservar las rótulas de las vigas
 
