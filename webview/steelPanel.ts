@@ -8,6 +8,7 @@ import {
   type SteelMember,
   type SteelReport,
 } from "../src/sections/steelCheck";
+import { readWeldSymbols, type WeldSymbol } from "../src/sections/steelWeld";
 import { STEEL_GRADES, type SteelGrade } from "../src/sections/steelSection";
 import { lengthOf, readRun, type Member, type Vec } from "../src/sections/results";
 import { camera, type Pixel } from "./beamFrame";
@@ -17,7 +18,7 @@ const fmt = (x: number) => (Math.abs(x) < 1e-12 ? "0" : Number(x.toPrecision(4))
 const mm = (x: number) => Number(x.toFixed(4)).toString();
 
 /** Kept while the preview is open, so that closing the designer loses no input. */
-const remembered = { grade: "", gammaM0: 1, gammaM1: 1, hollow: "coldFormed", sway: true, combinations: "", lengths: {} as NonNullable<SteelCheckOptions["lengths"]> };
+const remembered = { grade: "", gammaM0: 1, gammaM1: 1, gammaM2: 1.25, hollow: "coldFormed", sway: true, combinations: "", lengths: {} as NonNullable<SteelCheckOptions["lengths"]> };
 
 export interface SteelPick {
   id: string;
@@ -146,13 +147,14 @@ export function pickMember(picks: SteelPick[], x: number, y: number, reach = 12)
 
 export const STEEL_PANEL_HTML = `<h3>Steel check · EN 1993-1-1</h3>
  <label>Steel grade<select id="steelGrade"></select></label>
- <label>γM0<input id="steelG0" type="number" min="0.9" max="2" step="0.05"></label><label>γM1<input id="steelG1" type="number" min="0.9" max="2" step="0.05"></label>
+ <label>γM0<input id="steelG0" type="number" min="0.9" max="2" step="0.05"></label><label>γM1<input id="steelG1" type="number" min="0.9" max="2" step="0.05"></label><label>γM2, welds<input id="steelG2" type="number" min="0.9" max="2" step="0.05"></label>
  <label>Tubes<select id="steelHollow"><option value="coldFormed">Cold formed</option><option value="hotFinished">Hot finished</option><option value="welded">Welded</option></select></label>
  <label>Frame can sway<input id="steelSway" type="checkbox" style="width:auto"></label>
  <h3>Load combinations</h3><textarea id="steelCombinations" rows="3" aria-label="Load combinations" placeholder="ULS 1: 1.35*G + 1.5*Q"></textarea>
  <small id="steelCases"></small><button id="steelAdd">Add a run as load case</button>
  <h3>Members</h3><select id="steelMembers" size="6" aria-label="Members by utilisation"></select>
  <div id="steelDetails"></div>
+ <h3>Weld symbols</h3><div id="steelSymbols"></div><button id="steelSymbolsOpen">Compare with a CAD model…</button>
  <button id="steelCsv">Save member table (CSV)</button>
  <p><small id="steelNotes"></small></p>`;
 
@@ -174,12 +176,14 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
     report: SteelReport | undefined,
     selected: string | undefined,
     picked = false,
-    problem = "";
+    problem = "",
+    symbols: WeldSymbol[] | undefined;
   get<HTMLSelectElement>("steelGrade").replaceChildren(new Option("As in the run", ""), ...STEEL_GRADES.map((g) => new Option(g, g)));
   function restore() {
     get("steelGrade").value = remembered.grade;
     get("steelG0").value = String(remembered.gammaM0);
     get("steelG1").value = String(remembered.gammaM1);
+    get("steelG2").value = String(remembered.gammaM2);
     get("steelHollow").value = remembered.hollow;
     get("steelSway").checked = remembered.sway;
     combinations.value = remembered.combinations;
@@ -195,6 +199,7 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
         hollow: remembered.hollow as SteelCheckOptions["hollow"],
         sway: remembered.sway,
         lengths: remembered.lengths,
+        welds: { gammaM2: remembered.gammaM2, ...(symbols ? { symbols } : {}) },
       });
       message(`${report.members.length} members · ${report.over} over 1 · ${report.refused} not checked`);
     } catch (error) {
@@ -220,6 +225,19 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
     get("steelCases").textContent = `One per line. Load cases: ${casesText()}. Without combinations each case is checked on its own.`;
     get("steelNotes").textContent = (report?.notes ?? []).join(" ");
     get<HTMLButtonElement>("steelCsv").disabled = !report;
+    const seen = report?.symbols ?? [];
+    get("steelSymbols").replaceChildren(
+      ...(seen.length
+        ? seen.flatMap((s) => {
+            const line = row(s.label ?? s.text ?? s.id, s.verdict === "not compared" ? "Not compared" : s.verdict === "ok" ? "Large enough" : `Too small: a${fmt(s.throat!)} of a${fmt(s.needed!)}`);
+            if (s.member) {
+              line.style.cursor = "pointer";
+              line.onclick = () => select(s.member);
+            }
+            return [line, text("small", [s.name ? `${s.name}, node ${s.node}.` : "", s.reason ?? ""].filter(Boolean).join(" "))];
+          })
+        : [text("small", symbols ? "The model has no weld symbols." : "Weld symbols pinned in the CAD view are compared with the sizes the forces need. Open the .annotations.json file beside the model.")]),
+    );
     detail();
   }
   const text = (tag: string, content: string) => {
@@ -267,6 +285,13 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
       details.append(text("h3", "All checks"));
       for (const c of m.checks) details.append(row(`${c.name} (${c.clause})`, c.utilisation.toFixed(3)));
     }
+    if (m.welds) {
+      details.append(text("h3", "Welds at its ends"));
+      for (const w of m.welds) {
+        details.append(row(`Node ${w.node}`, w.throat === undefined ? w.none! : w.butt ? `a${w.throat}, use a butt weld` : `a${w.throat}`));
+        if (w.needed !== undefined) details.append(text("small", `Needs ${fmt(w.needed)} mm all round, under ${w.combination}.`));
+      }
+    } else if (m.weldReason) details.append(text("h3", "Welds at its ends"), text("p", m.weldReason));
     if (m.notChecked.length) {
       details.append(text("h3", "Not checked"));
       for (const line of m.notChecked) details.append(text("p", line));
@@ -286,7 +311,7 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
       remembered[key] = get(id).value;
       solve();
     };
-  for (const [id, key] of [["steelG0", "gammaM0"], ["steelG1", "gammaM1"]] as const)
+  for (const [id, key] of [["steelG0", "gammaM0"], ["steelG1", "gammaM1"], ["steelG2", "gammaM2"]] as const)
     get(id).onchange = () => {
       remembered[key] = get(id).valueAsNumber;
       solve();
@@ -301,6 +326,20 @@ export function steelPanel(root: ShadowRoot, redraw: () => void, download: (name
   };
   get<HTMLButtonElement>("steelCsv").onclick = () => {
     if (report) download("steel-check.csv", steelCheckCsv(report));
+  };
+  get<HTMLButtonElement>("steelSymbolsOpen").onclick = () => {
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".json";
+    file.onchange = async () => {
+      try {
+        symbols = readWeldSymbols(await file.files![0].text());
+        solve();
+      } catch (error) {
+        message(error);
+      }
+    };
+    file.click();
   };
   get<HTMLButtonElement>("steelAdd").onclick = () => {
     const file = document.createElement("input");

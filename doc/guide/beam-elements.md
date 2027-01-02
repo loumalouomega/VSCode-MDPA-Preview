@@ -96,7 +96,7 @@ The tubes follow the [deformed-shape warp](./field-visualization) like every oth
 
 ## Checking steel members
 
-**Steel check** in Section Designer gives each steel member of a solved frame its utilisation to EN 1993-1-1, with the governing check, its position and the load combination. See [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) for what it covers and what it leaves out. `steel_member_check` does the same without a window.
+**Steel check** in Section Designer gives each steel member of a solved frame its utilisation to EN 1993-1-1, with the governing check, its position and the load combination. It also sizes the fillet welds at the member ends. See [Steel member check](https://github.com/loumalouomega/VSCode-MDPA-Preview/blob/master/BEAM_SECTIONS.md#steel-member-check) for what it covers and what it leaves out. `steel_member_check` does the same without a window.
 
 ## Preserving beam end releases
 
