@@ -88,6 +88,13 @@ test("fidelity worker client reports failed loads, nonzero exits, signals and mi
   await assert.rejects(runMeasurementWorker(file, "killed"), /killed: (terminated by SIGKILL|exited with code)/);
 });
 
+test("fidelity worker client keeps the result of a worker that hangs in its exit", async (t) => {
+  const file = worker(t, "process.send({ ready: true }); setInterval(() => {}, 1000)");
+  assert.deepEqual(await runMeasurementWorker(file, "stuck-exit", 60_000, 200), { ready: true });
+  fs.writeFileSync(file, "process.send({ first: true }, () => process.send({ second: true })); setInterval(() => {}, 1000)");
+  await assert.rejects(runMeasurementWorker(file, "stuck-duplicate", 60_000, 1000), /stuck-duplicate: sent more than one result/);
+});
+
 test("fidelity measurement worker refuses unknown writers", async () => {
   await assert.rejects(
     runMeasurementWorker(path.join(__dirname, "exportReportWorker.js"), "not-a-writer"),
