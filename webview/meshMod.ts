@@ -1412,6 +1412,7 @@ function updateCropKindUI(): void {
 function buildCropMsg(): Record<string, unknown> | undefined {
   const kind = (document.getElementById("crop-kind") as HTMLSelectElement | null)?.value ?? "bbox";
   const mode = (document.getElementById("crop-mode") as HTMLSelectElement | null)?.value ?? "all";
+  const how = mode === "cut" ? { op: "cutOut" } : { op: "crop", mode };
   const vec3 = (prefix: string): [number, number, number] | undefined => {
     const x = optNum(`${prefix}-x`);
     const y = optNum(`${prefix}-y`);
@@ -1421,11 +1422,11 @@ function buildCropMsg(): Record<string, unknown> | undefined {
   if (kind === "bbox") {
     const lo = vec3("crop-lo");
     const hi = vec3("crop-hi");
-    return lo && hi ? { type: "applyOp", op: "crop", kind, lo, hi, mode } : undefined;
+    return lo && hi ? { type: "applyOp", ...how, kind, lo, hi } : undefined;
   }
   const point = vec3("crop-point");
   const normal = vec3("crop-normal");
-  return point && normal ? { type: "applyOp", op: "crop", kind, point, normal, mode } : undefined;
+  return point && normal ? { type: "applyOp", ...how, kind, point, normal } : undefined;
 }
 
 /** Re-validates the field-calculator expression inline; returns true when it compiles. */

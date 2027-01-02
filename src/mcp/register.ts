@@ -46,6 +46,7 @@ import {
   meshFrequencyResponse,
   meshRecoverFlux,
   meshCrackIntensity,
+  meshZoomCheck,
   meshCompare,
   meshDerive,
   meshProbe,
@@ -88,6 +89,7 @@ const OPS_HELP = `Each entry is {"op": "<name>", ...params}:
 - {"op":"removeOrphanNodes"} — drop nodes referenced by no cell and no SubModelPart
 - {"op":"mergeNodes","tolerance":1e-6} — weld nodes closer than tolerance
 - {"op":"insertCrack","shape":"ellipse|rectangle|straight","center":[0,0,0],"normal":[0,0,1],"direction?":[1,0,0],"a?":0.1,"b?":0.1,"size?":0.01,"radius?":0.03,"name?":"Crack"} — put a flat crack into a mesh of LINEAR TETRAHEDRA. a and b are HALF lengths along direction and across it (b defaults to a); an ellipse centred on the surface makes a surface crack; straight is an edge crack that opens everything behind a front through center, with direction (required there) the way it would grow. Elements reach size at the front (default a tenth of the smaller half length) within radius, and grow away from it. Crack nodes are doubled except on the front. Adds the SubModelPart Crack with Upper and Lower (nodes and SurfaceCondition3D3N faces, pointing away from the material, ready for a pressure) and Front (nodes in order); existing parts, conditions and fields follow. Refused when the crack misses the part, lies on its surface, cuts it in two, or its front leaves it in more than two places. Give the stress intensity a finer front or quadratic elements (linearToQuadratic afterwards): opening is about 7% low with ten linear elements over the half length and 1% low with quadratic ones
+- {"op":"cutOut","kind":"bbox","lo":[x,y,z],"hi":[x,y,z],"name?":"Cut"} | {"op":"cutOut","kind":"plane","point":[x,y,z],"normal":[x,y,z],"name?":"Cut"} — cut a region out of a LINEAR mesh for a closer look: every element with a node inside stays whole, and the loads, supports and parts on it stay with it. The faces where the rest was cut away become conditions in the new SubModelPart, ready to be driven by the displacements of the whole model (case field source, match "spatial"). The outcome's details list the parts that lost entities with their counts before and after. Unlike crop, a face is never lost from an element that stays. Chain: linearize, cutOut, refine with round, linearToQuadratic with round
 - {"op":"sewBorders","tolerance?":0.01,"fixed?":"first|second|middle","pairs?":[1],"list?":false} — join open borders of a SURFACE mesh that lie within tolerance (default: a tenth of the mean border edge) but have different node spacing: end nodes and nearly coincident nodes merge, every other node is put into the element across the gap, which is split into triangles; elements, conditions on the seam, fields and SubModelParts follow. "list":true changes nothing and names the pairs with their node counts and gap; "pairs" picks some of them; "fixed" says which border keeps its shape (middle: both meet halfway). Borders farther apart are counted and left alone, a pair whose nodes do not line up is refused with the reason, and volume meshes are refused (tie them in the case instead)
 - {"op":"collapseSlivers","fraction?":0.05} — collapse tetrahedra/triangles below fraction × the per-kind median size by their shortest edge (lower id survives); a collapse that would invert a neighbour is refused and counted
 - {"op":"scale","sx":2,"sy":2,"sz":2} | {"op":"translate","dx":..,"dy":..,"dz":..}
@@ -566,11 +568,11 @@ export function registerAllTools(server: McpServer): void {
     "mesh_critical_points",
     {
       description:
-        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude or `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). With `hotSpots` it returns instead the separate places where the field peaks, ranked, each with its SubModelParts: peaks closer than `distance`, or with a dip between them smaller than `drop` (share of the field's range, default 0.05), count as one; `refinedPaths` (the same case on finer meshes, coarsest first) matches them by place, gives the change, and marks `stillGrowing` for a peak that rose on every one (possibly a sharp corner; one mesh alone never earns it). Read-only.",
+        "Local minima, maxima and saddle points of a Nodal field at the mesh nodes (piecewise-linear classification over each node's neighbours; a vector field uses its magnitude, a stress or strain tensor its von Mises value, or either one `component`). Saddles are reported for interior nodes only; ties break on node id. Returns at most `limit` points (default 200). With `hotSpots` it returns instead the separate places where the field peaks, ranked, each with its SubModelParts: peaks closer than `distance`, or with a dip between them smaller than `drop` (share of the field's range, default 0.05), count as one; `refinedPaths` (the same case on finer meshes, coarsest first) matches them by place, gives the change, and marks `stillGrowing` for a peak that rose on every one (possibly a sharp corner; one mesh alone never earns it). Read-only.",
       inputSchema: {
         path: meshPath,
         variable: z.string().describe("Nodal field"),
-        component: z.number().int().nonnegative().optional().describe("Vector component (default magnitude)"),
+        component: z.number().int().nonnegative().optional().describe("One component (default the magnitude of a vector, the von Mises value of a tensor)"),
         limit: z.number().int().positive().optional(),
         hotSpots: z
           .object({
@@ -781,6 +783,23 @@ export function registerAllTools(server: McpServer): void {
       },
     },
     runCancellable(meshCrackIntensity)
+  );
+
+  server.registerTool(
+    "mesh_zoom_check",
+    {
+      description:
+        "Was a closer look at a hot spot worth it, and was the region large enough? Compares the solved region (cut out of a mesh with mesh_transform's cutOut, refined, and driven on its cut faces with the displacements of the whole part) with the run of the whole part. highest and before are the highest stress in the region now and in the first run, with their places. onCut.share says how far the two runs are apart on the cut faces, as a share of the highest stress there; above 0.05 tooSmall is true: take a larger region. peakAtCut: the region does not hold the peak. innerCorner (degrees): the peak lies in a sharp inner corner, where no mesh gives a final value. The region keeps the deflection of the first run, so linear tetrahedra there still leave it some 5% low; quadratic elements below 0.2%. Read-only.",
+      inputSchema: {
+        path: meshPath.describe("The results of the region"),
+        meshPath: z.string().describe("The .mdpa the region was solved on, with the SubModelPart of its cut faces"),
+        wholePath: z.string().describe("The results of the whole part, the ones that drove the cut faces"),
+        part: z.string().optional().describe("SubModelPart of the cut faces (default Cut)"),
+        variable: z.string().optional().describe("Nodal stress in both results (default RECOVERED_STRESS, else VON_MISES_STRESS). A tensor is read as its von Mises value"),
+        timeStep: z.number().int().nonnegative().optional().describe("Step of a results series"),
+      },
+    },
+    runCancellable(meshZoomCheck)
   );
 
   server.registerTool(

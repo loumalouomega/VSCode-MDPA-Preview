@@ -24,6 +24,7 @@
  */
 
 import { separateBeamVectors } from "./beamVectors";
+import { toKratosOrder } from "../kratosOrder";
 import { FieldData, MdpaModel, SubModelPart } from "../types";
 import {
   countConstraints,
@@ -300,6 +301,7 @@ export function withReadableNames(model: MdpaModel): MdpaModel {
 
 /** Pure TypeScript serializer kept as the test oracle and fallback (roadmap item 87). */
 export function writeMdpaTs(model: MdpaModel, opts: MdpaWriteOptions = {}): string {
+  model = toKratosOrder(model);
   const lines: string[] = [];
 
   const preserved = opts.sourceText

@@ -222,6 +222,8 @@ Escribe el **índice de componente conexo** de cada Element como un campo Elemen
 
 Conserva solo las celdas dentro de una caja envolvente o a un lado de un plano, requiriendo o bien **todos** los nodos de una celda para que califiquen o **alguno** de ellos; cualquier cosa que quede sin referenciar después se elimina. Los SubModelParts se estrechan a los supervivientes en lugar de desaparecer. Arriba, una caja que corta en x = 4,5 conserva la mitad del bloque.
 
+Elige conservar **recortar, con las caras del corte como parte** para sacar una región y verla de cerca (`cutOut`). Se conserva entero cada elemento que toca la caja o el plano, con los apoyos, las cargas y los SubModelParts que lleva. Las caras por donde se cortó la malla pasan a ser condiciones en el SubModelPart **Cut**. El mensaje enumera las partes que perdieron elementos, porque una carga dada como total ya no sería la misma ahí. Admite elementos lineales; convierte antes a lineal una malla cuadrática. [Ver de cerca un punto de tensión alta](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/es/guide/simulation.md#ver-de-cerca-un-punto-de-tensión-alta) explica cómo calcular esa región.
+
 #### Merge mesh
 
 ![Merge mesh: un bloque 4×4×2 con un bloque 3×3×2 y uno 2×2×4 fusionados desde dos archivos en una única operación, cada uno listado como su propio SubModelPart — beam y column— y el formulario Merge mesh mostrando "2 files: beam.mdpa, column.mdpa"](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-mergeMesh.png)

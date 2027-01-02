@@ -23,6 +23,7 @@ export const OP_LABELS: Record<OpName, string> = {
   mergeNodes: "Merge coincident nodes",
   sewBorders: "Sew open borders",
   insertCrack: "Insert crack",
+  cutOut: "Cut out a region",
   collapseSlivers: "Collapse sliver cells",
   scale: "Scale",
   translate: "Translate",

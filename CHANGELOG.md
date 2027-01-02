@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Fix quadratic prisms and hexahedra in MDPA files (15, 20 and 27 nodes). Kratos lists their upright edges before the top ones, and the viewer used the order of VTK. A mesh made quadratic here and solved in Kratos therefore had folded elements: a unit cube of one 20-node element had a volume of -0.24. Kratos's own files were drawn with crossed edges. Reading, previewing and writing now use Kratos's order. **Convert such a mesh again if you saved it with an earlier version.**
+
+- Cut out a region together with what acts on it: **Crop ▸ keep cut out, cut faces as a part** (`cutOut`). Supports, loads and SubModelParts inside stay, and the cut faces become the SubModelPart `Cut`, so that results of the whole part can drive the region. `mesh_zoom_check` then compares the two runs: the peak before and now, whether the region was large enough, and whether the peak lies in a sharp inner corner that no mesh settles.
+
+- Read a nodal field between the nodes with the shape functions of the elements, quadratic ones included, when a case takes values from a result file.
+
+- Rank the hot spots of a stress tensor by its von Mises value, when no component is chosen. They were ranked by the length of the tensor as a vector, which means nothing for a stress.
+
 - Edit large meshes faster. On 180,000 tetrahedra with constraints, fields and a SubModelPart, renumbering is about 2 times as fast, cropping, merging nodes, deleting cells or a part and converting to linear 1.5 to 1.8 times, and averaging fields 1.4 times. Peak memory of the Rust core falls from 371 to 208 MB. Results are unchanged.
 
 - Share the Rust code for geometry, tensors and point search with CAD-Preview through KKSS-Common. CI now rebuilds the Rust core and compares it with the committed files.

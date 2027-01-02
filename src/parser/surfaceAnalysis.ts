@@ -13,6 +13,7 @@ import { decompositionFor } from "./cellDecomposition";
 import { loadMeshio } from "./meshio";
 import { meshioBlockOrder, modelToMeshio } from "./meshioConvert";
 import { triangleSurfaceOf } from "./gridSample";
+import { defaultTensorLayout, invariantOf, isSymmetricTensorField, tensorFromTuple } from "./tensorInvariants";
 import { cellCategory, nodeIndexMap } from "./writers/writerCommon";
 import type { EntityBlock, FieldData, MdpaModel } from "./types";
 
@@ -38,7 +39,7 @@ export interface GeodesicPathReport {
   /** Mesh node ids along the path (dijkstra only). */
   nodeIds?: number[];
   variable?: string;
-  /** The field's value (magnitude for a vector) at each path node; null where it has none. */
+  /** The field's value (see `nodalValues`) at each path node; null where it has none. */
   values?: (number | null)[];
   note: string;
 }
@@ -50,6 +51,7 @@ const scalarOf = (f: FieldData, row: number, component?: number): number => {
   return Math.hypot(...Array.from({ length: f.components }, (_, k) => f.values[o + k]));
 };
 
+/** One number per node: the component, or the magnitude of a vector, or the von Mises value of a stress or strain. */
 export function nodalValues(model: MdpaModel, variable: string, component?: number): Map<number, number> {
   const f = model.fields.find((x) => x.kind === "Nodal" && x.variable === variable);
   if (!f) throw new Error(`No Nodal field named "${variable}".`);
@@ -57,8 +59,13 @@ export function nodalValues(model: MdpaModel, variable: string, component?: numb
     throw new Error(`${variable} has ${f.components} component(s); component ${component} does not exist.`);
   }
   const out = new Map<number, number>();
+  const layout = component === undefined && isSymmetricTensorField(f) ? defaultTensorLayout(f.components) : undefined;
+  const vonMises = (r: number): number => {
+    const t = tensorFromTuple(f.values.subarray(r * f.components, (r + 1) * f.components), layout!);
+    return t ? invariantOf(t, "vonMises") : NaN;
+  };
   for (let r = 0; r < f.ids.length; r++) {
-    const v = scalarOf(f, r, component);
+    const v = layout ? vonMises(r) : scalarOf(f, r, component);
     if (Number.isFinite(v)) out.set(f.ids[r], v);
   }
   return out;

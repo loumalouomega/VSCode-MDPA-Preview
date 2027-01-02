@@ -222,6 +222,8 @@ Writes each Element's **connected-component index** as an Elemental field (`COMP
 
 Keeps only the cells inside a bounding box or on one side of a plane, either requiring **all** of a cell's nodes to qualify or **any** one of them; anything left unreferenced afterwards is removed. SubModelParts narrow to the survivors rather than disappearing. Above, a box cutting at x = 4.5 keeps half the block.
 
+Set **keep** to **cut out, cut faces as a part** to take a region out for a closer look (`cutOut`). Every element the box or plane touches is kept whole, with the supports, loads and SubModelParts on it. The faces where the mesh was cut become conditions in the SubModelPart **Cut**. The message lists the parts that lost elements, because a load given as a total would no longer be the same there. It takes linear elements; convert a quadratic mesh to linear first. [A closer look at a hot spot](https://github.com/loumalouomega/KKSS-Problemtypes/blob/master/doc/guide/simulation.md#a-closer-look-at-a-hot-spot) shows how to solve such a region.
+
 #### Merge mesh
 
 ![Merge mesh: a 4×4×2 block with a 3×3×2 and a 2×2×4 block merged in from two files in a single operation, each listed as its own SubModelPart — beam and column — and the Merge mesh form showing "2 files: beam.mdpa, column.mdpa"](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-mergeMesh.png)
@@ -346,7 +348,7 @@ Leave **fields** empty to transfer everything the source carries. **On clash** d
 
 #### Hot spots
 
-**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. Give one or more finer meshes of the same solved case in **Comparison mesh path** (coarsest first, separated by `;`) to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark. On solved cases with the default limits: the peak at the hole of a plate in tension changed by about 1% over meshes from 1,800 to 23,000 nodes and was not marked, while the inside corner of an L-bracket rose from 210 to 510 MPa and was. Peaks that come only from a coarse mesh are shown as *not found* on the finer ones.
+**Advanced ▸ Mesh analysis and region tools ▸ Rank hot spots** lists the separate places where the **Field for critical points** peaks, largest first; click a row to go there. Two peaks count as one when they are closer than the given length, or when the dip between them is smaller than the given share of the field's range. A stress tensor is ranked by its von Mises value unless you choose a component. Give one or more finer meshes of the same solved case in **Comparison mesh path** (coarsest first, separated by `;`) to see how each value changes: one that keeps rising is marked *still growing with refinement: possibly a sharp corner*. A single mesh never earns that mark. On solved cases with the default limits: the peak at the hole of a plate in tension changed by about 1% over meshes from 1,800 to 23,000 nodes and was not marked, while the inside corner of an L-bracket rose from 210 to 510 MPa and was. Peaks that come only from a coarse mesh are shown as *not found* on the finer ones.
 
 #### Variables
 

@@ -24,6 +24,7 @@ import type {
 import type { PropertySet, PropertyValue } from "./propertiesParser";
 import type { ConstraintBlock } from "./constraintsParser";
 import type { MdpaScanResult } from "./mdpaParser";
+import { fromKratosOrder, toKratosOrder } from "./kratosOrder";
 import { separateBeamVectors } from "./writers/beamVectors";
 import type { MdpaWriteOptions } from "./writers/mdpaWriter";
 import {
@@ -2173,7 +2174,7 @@ function hydrateModel(handle: WasmParsedMdpaHandle): MdpaModel {
       ...(meta.properties ? { properties: hydrateProperties(meta.properties) } : {}),
       ...(meta.constraints ? { constraints: meta.constraints } : {}),
     };
-    return model;
+    return fromKratosOrder(model);
   } finally {
     freeQuietly(handle);
   }
@@ -2432,6 +2433,7 @@ export function writeMdpaBytesWasm(
 ): Uint8Array {
   const mod = loadMdpaWasm();
   if (!mod) throw new Error("mdpa-core WASM module is not available.");
+  model = toKratosOrder(model);
 
   const subpartArrays: Int32Array[] = [];
   const collectSubpart = (p: SubModelPart): RawSubModelPartMeta => {

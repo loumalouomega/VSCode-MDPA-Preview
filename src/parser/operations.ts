@@ -16,6 +16,7 @@ import { OpName, OP_LABELS } from "./opLabels";
 import { linearToQuadratic } from "./linearToQuadratic";
 import { removeOrphanNodes } from "./removeOrphanNodesHost";
 import { describeCrack, insertCrack, type CrackParams } from "./insertCrack";
+import { cutOut, describeCutOut, type CutOutParams } from "./cutOut";
 import { mergeNodes } from "./mergeNodesHost";
 import { describePairs, describeSewing, findBorderPairs, sewBorders, type SewParams } from "./sewBorders";
 import { collapseSlivers } from "./collapseSliversHost";
@@ -272,6 +273,7 @@ export type OpRecord =
   // `list` only names the pairs that would be joined.
   | ({ op: "sewBorders"; list?: boolean } & SewParams)
   | ({ op: "insertCrack" } & CrackParams)
+  | ({ op: "cutOut" } & CutOutParams)
   // Collapses tetrahedra/triangles below fraction × the per-kind median by
   // their shortest edge (see collapseSlivers.ts).
   | { op: "collapseSlivers"; fraction?: number }
@@ -682,6 +684,8 @@ export interface OpApplied {
 /** A short summary of an op's effect for the result toast. */
 export interface OpOutcome extends OpApplied {
   message?: string;
+  /** What the message sums up, for a caller that acts on it. */
+  details?: Record<string, unknown>;
 }
 
 /**
@@ -833,6 +837,14 @@ export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<str
       try {
         const r = insertCrack(model, rec);
         return { model: r.model, message: describeCrack(r) };
+      } catch (err) {
+        return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case "cutOut": {
+      try {
+        const { model: cut, ...details } = cutOut(model, rec);
+        return { model: cut, message: describeCutOut({ model: cut, ...details }), details };
       } catch (err) {
         return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
       }
@@ -2061,6 +2073,7 @@ const KNOWN_OPS = new Set<OpName>([
   "mergeNodes",
   "sewBorders",
   "insertCrack",
+  "cutOut",
   "collapseSlivers",
   "scale",
   "translate",
@@ -3222,11 +3235,13 @@ export function opRecordFromMessage(
     }
     case "simplexify":
       return { op };
-    case "crop": {
+    case "crop":
+    case "cutOut": {
       const kind = msg.kind;
       const mode = msg.mode;
       if (mode !== undefined && !(typeof mode === "string" && CROP_MODES.has(mode))) return undefined;
       const modeVal = mode as "all" | "any" | undefined;
+      const named = typeof msg.name === "string" && msg.name.trim() ? { name: msg.name.trim() } : {};
       const vec3 = (v: unknown): [number, number, number] | undefined =>
         Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(Number(x)))
           ? (v.map(Number) as [number, number, number])
@@ -3234,12 +3249,14 @@ export function opRecordFromMessage(
       if (kind === "bbox") {
         const lo = vec3(msg.lo);
         const hi = vec3(msg.hi);
-        return lo && hi ? { op, kind, lo, hi, mode: modeVal } : undefined;
+        if (!lo || !hi) return undefined;
+        return op === "crop" ? { op, kind, lo, hi, mode: modeVal } : { op, kind, lo, hi, ...named };
       }
       if (kind === "plane") {
         const point = vec3(msg.point);
         const normal = vec3(msg.normal);
-        return point && normal ? { op, kind, point, normal, mode: modeVal } : undefined;
+        if (!point || !normal) return undefined;
+        return op === "crop" ? { op, kind, point, normal, mode: modeVal } : { op, kind, point, normal, ...named };
       }
       return undefined;
     }
@@ -4277,9 +4294,10 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
       }
       return bad("refine: unknown select.by");
     }
-    case "crop": {
+    case "crop":
+    case "cutOut": {
       const vec3ok = (v: unknown): boolean => Array.isArray(v) && v.length === 3;
-      if (rec.mode !== undefined && !CROP_MODES.has(rec.mode)) return bad("invalid mode");
+      if (rec.op === "crop" && rec.mode !== undefined && !CROP_MODES.has(rec.mode)) return bad("invalid mode");
       if (rec.kind === "bbox") return vec3ok(rec.lo) && vec3ok(rec.hi) ? true : bad("invalid lo/hi");
       if (rec.kind === "plane") {
         return vec3ok(rec.point) && vec3ok(rec.normal) ? true : bad("invalid point/normal");

@@ -464,6 +464,8 @@ export const de: Catalogue = {
   "Crop": "Zuschneiden",
   "all nodes in": "alle Knoten in",
   "any node in": "ein Knoten in",
+  "cut out, cut faces as a part": "ausschneiden, Schnittflächen als Teil",
+  "Keeps every element the box or plane touches, with the loads and supports on it, and puts the cut faces in the SubModelPart Cut. Linear elements.": "Behält jedes Element, das der Quader oder die Ebene berührt, mit seinen Lasten und Lagern, und legt die Schnittflächen in das SubModelPart Cut. Lineare Elemente.",
   "Keep only the cells inside the box/plane": "Nur Zellen innerhalb von Box/Ebene behalten",
   "Merge mesh…": "Netz zusammenführen…",
   "Choose one or more files…": "Eine oder mehrere Dateien wählen…",

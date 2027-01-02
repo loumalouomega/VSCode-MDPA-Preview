@@ -11,6 +11,7 @@ import {
   SubModelPart,
 } from "./types";
 import { decodeTypeName } from "./geometryMap";
+import { fromKratosOrder } from "./kratosOrder";
 import {
   PropertySet,
   PropertyTable,
@@ -720,7 +721,7 @@ export class MdpaParserCore {
       max[0] = max[1] = max[2] = 0;
     }
 
-    return {
+    return fromKratosOrder({
       nodeCount,
       nodeIds,
       coords,
@@ -737,7 +738,7 @@ export class MdpaParserCore {
       // Same conditional spread, same reason: a mesh with no Constraints block
       // is byte-identical to what it was before this existed.
       ...(this.constraintBlocks.length > 0 ? { constraints: this.constraintBlocks } : {}),
-    };
+    });
   }
 }
 
