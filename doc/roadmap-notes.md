@@ -238,7 +238,7 @@ Read the public [SALOME](https://github.com/SalomePlatform) modules for mesh pre
 | HOMARD `intro.rst`: unrefinement of earlier splits, never beyond the initial mesh | Mesh: item 141. |
 | SMESH `over_constrained_volumes.rst`, `double_elements_control.rst`, `bare_border_volumes.rst` | Mesh: item 142. |
 | EFICAS: parameter files checked against a catalogue | Mesh: item 143. |
-| HOMARD `intro.rst`: conforming hexahedral refinement with pyramids and tetrahedra | Mesh: item 144. |
+| HOMARD `intro.rst`: conforming hexahedral refinement with pyramids and tetrahedra | Mesh: shipped as **Refine** on a selection of hexahedra, which ties the hanging nodes instead of inserting other cells. Further analyses: item 169. |
 | KratosSalomePlugin `tui_examples/README.md`: `balls_barrier` and `rock_cablenet`, both placeholders | Mesh: item 145. |
 | KratosSalomePlugin `tui_examples/mok_fsi` | Already a KKSS tutorial. |
 

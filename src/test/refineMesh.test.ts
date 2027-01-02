@@ -633,7 +633,8 @@ test("a green cell is never green-refined — it is promoted to red", () => {
   assert.equal(hangingNodes(again.model), 0);
 });
 
-test("selecting a cell that cannot be split partially is refused by name", () => {
+test("selecting a cell that cannot be split into its own type is refused by name", () => {
+  // Hexahedra, quadrilaterals and wedges split whole (refineTied.test.ts); a pyramid cannot.
   const model = parseMdpa(`Begin Properties 0
 End Properties
 
@@ -642,19 +643,16 @@ Begin Nodes
 2 1.0 0.0 0.0
 3 1.0 1.0 0.0
 4 0.0 1.0 0.0
-5 0.0 0.0 1.0
-6 1.0 0.0 1.0
-7 1.0 1.0 1.0
-8 0.0 1.0 1.0
+5 0.5 0.5 1.0
 End Nodes
 
-Begin Elements Element3D8N
-1 0 1 2 3 4 5 6 7 8
+Begin Elements Element3D5N
+1 0 1 2 3 4 5
 End Elements
 `);
   assert.throws(
     () => refineModel(model, { select: { by: "ids", kind: "Elements", ids: [1] } }),
-    /Simplexify/
+    /Element3D5N.*Simplexify/
   );
 });
 

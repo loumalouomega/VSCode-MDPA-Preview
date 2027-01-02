@@ -52,6 +52,9 @@ export interface HangingResult {
 
 const QUAD_FACE = [[0, 1, 2, 3]];
 
+/** Two single-precision roundings of one coordinate, over three coordinates. */
+const FLOAT32_ERROR = 2 * 2 ** -24 * Math.sqrt(3);
+
 /** Faces of a cell whose corners can hold a bilinear parametrisation. */
 function facesOf(type: number): readonly (readonly number[])[] {
   if (type === VtkCellType.QUAD) return QUAD_FACE;
@@ -216,7 +219,9 @@ export function findHangingNodes(model: MdpaModel): HangingResult {
     let shortest = Infinity;
     const edges = cellEdges(cell.type) ?? [];
     for (const [a, b] of edges) shortest = Math.min(shortest, Math.hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1], corners[a][2] - corners[b][2]));
-    const tol = Math.max(shortest * 1e-6, 1e-12);
+    // Coordinates are single precision: far from the origin that alone moves a node off its edge.
+    const far = Math.max(...lo.map(Math.abs), ...hi.map(Math.abs));
+    const tol = Math.max(shortest * 1e-6, far * FLOAT32_ERROR, 1e-12);
     const i0 = lo.map((v) => Math.floor((v - tol) / size));
     const i1 = hi.map((v) => Math.floor((v + tol) / size));
     for (let i = i0[0]; i <= i1[0]; i++) for (let j = i0[1]; j <= i1[1]; j++) for (let k = i0[2]; k <= i1[2]; k++) {
@@ -304,7 +309,7 @@ export interface HangingConstraintResult {
   replaced: number;
 }
 
-export const DEFAULT_HANGING_VARIABLES = ["DISPLACEMENT_X", "DISPLACEMENT_Y", "DISPLACEMENT_Z"];
+export const DEFAULT_HANGING_VARIABLES = ["DISPLACEMENT"];
 
 /** Kratos `array_1d<double,3>` nodal variables a user may name without a component. */
 const KRATOS_VECTOR_VARIABLES = new Set([
@@ -346,7 +351,11 @@ export function addHangingNodeConstraints(model: MdpaModel, params: HangingConst
   const variables = expandConstraintVariables(model, params.variables?.length ? params.variables : DEFAULT_HANGING_VARIABLES);
   if (variables.length === 0) throw new Error("Name at least one variable to tie.");
   const { nodes, chained } = findHangingNodes(model);
+  return { ...writeHangingNodes(model, nodes, variables), chained };
+}
 
+/** Writes the ties of `nodes`, in place of those the mesh's `HangingNodes` part lists. */
+export function writeHangingNodes(model: MdpaModel, nodes: readonly HangingNode[], variables: readonly string[]): Omit<HangingConstraintResult, "chained"> {
   // Drop the previous generation (the ids the HangingNodes part lists).
   const previous = model.subModelParts.find((p) => p.path === HANGING_PART);
   const drop = new Set(previous ? Array.from(previous.constraintIds) : []);
@@ -357,7 +366,7 @@ export function addHangingNodeConstraints(model: MdpaModel, params: HangingConst
     parts = pruneSubModelPartConstraints(parts, new Set(definedConstraintIds(constraints))).parts;
   }
   if (nodes.length === 0) {
-    return { model: { ...model, constraints: constraints.length ? constraints : undefined, subModelParts: parts }, hanging: 0, constraints: 0, chained, replaced: drop.size };
+    return { model: { ...model, constraints: constraints.length ? constraints : undefined, subModelParts: parts }, hanging: 0, constraints: 0, replaced: drop.size };
   }
 
   let next = maxDefinedConstraintId(constraints);
@@ -395,7 +404,6 @@ export function addHangingNodeConstraints(model: MdpaModel, params: HangingConst
     model: { ...model, constraints: [...constraints, ...blocks], subModelParts: [...parts, owner] },
     hanging: nodes.length,
     constraints: ids.length,
-    chained,
     replaced: drop.size,
   };
 }

@@ -14,7 +14,8 @@
  *     mesh adds the plane normal xyz before the material (Kratos DEM's
  *     `WriteSphereMesh`/`WriteCircleMesh`, one node per particle)
  *   - `GaussPoints "name" …`: `Number Of Gauss Points: n` chunk, then
- *     `Natural Coordinates: Given` chunk and n×dim float32 to `End GaussPoints`
+ *     `Natural Coordinates: Given` chunk and n×(directions of the element) float32
+ *     to `End GaussPoints`
  *   - `Result "NAME" … Scalar|Vector|Matrix OnNodes|OnGaussPoints …`:
  *     `Values -1 Indexed` chunk, [id][floats] records to the -1 terminator,
  *     then `End Values`. Vector records carry a 4th magnitude float (dropped);
@@ -242,14 +243,17 @@ export function parseGidPostBinary(bytes: Uint8Array): GidPostBinaryParse {
         const countMatch = /Number Of Gauss Points:\s*(\d+)/.exec(t);
         if (countMatch) ngp = Number(countMatch[1]);
         else if (t.startsWith("Natural Coordinates: Given")) {
-          for (let i = 0; i < ngp * dim; i++) natural.push(r.f32());
+          // As many per point as the element has directions, not as the mesh has:
+          // the last mesh can be the nodes of a flat model, written as 3D points.
+          while (!r.peekChunk()?.startsWith("End GaussPoints")) natural.push(r.f32());
+          if (natural.length % ngp !== 0) fail(`"${name}" gives ${natural.length} coordinates for ${ngp} points`);
         }
       }
       rules.set(name, {
         name,
         elemType: etMatch ? etMatch[1] : currentMesh?.elemType ?? "",
         pointsPerElement: ngp,
-        naturalDim: dim,
+        naturalDim: natural.length > 0 ? natural.length / ngp : dim,
         ...(natural.length > 0 ? { naturalCoords: natural } : {}),
       });
       continue;
