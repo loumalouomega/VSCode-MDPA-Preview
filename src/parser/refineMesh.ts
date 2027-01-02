@@ -47,6 +47,8 @@ import {
 export { REFINE_LEVEL_VARIABLE };
 import { carryFieldMeta } from "./fieldDimensions";
 import { maxOf } from "./arrayExtent";
+import { DEFAULT_HANGING_VARIABLES, HANGING_PART, expandConstraintVariables, writeHangingNodes } from "./hangingNodes";
+import { closeMarks, keyOf, knownTies, tiesOf, type KnownTies, type Marks } from "./refineTied";
 import { idIndex } from "./idIndex";
 
 const C = VtkCellType;
@@ -193,6 +195,11 @@ export interface RefineParams {
   /** Absent = uniform, exactly as before. */
   select?: RefineSelector;
   /**
+   * The variables to tie at hanging nodes, when the region's border leaves any.
+   * Default: those the mesh already ties, else DISPLACEMENT.
+   */
+  tie?: string[];
+  /**
    * Called after each level with the mesh before and after it; what it returns
    * is refined next. Moving the new nodes between levels is what lets the next
    * level's nodes, inside as well, follow (see curvedBoundary.ts).
@@ -200,7 +207,15 @@ export interface RefineParams {
   afterLevel?: AfterLevel;
 }
 
-export type AfterLevel = (before: MdpaModel, after: MdpaModel) => MdpaModel;
+export type AfterLevel = (before: MdpaModel, after: MdpaModel, border?: LevelBorder) => MdpaModel;
+
+/** What a level with hanging nodes adds for `afterLevel`. */
+export interface LevelBorder {
+  /** Each tied node with the corners it must stay in the middle of. */
+  hanging: ReadonlyMap<number, readonly number[]>;
+  /** Nodes that were tied before and are ordinary nodes now. */
+  freed: ReadonlySet<number>;
+}
 
 export interface RefineResult {
   model: MdpaModel;
@@ -225,11 +240,23 @@ export interface RefineResult {
   unresolvedSelectionIds: number;
   /** Why nothing happened. A reason, not an error — see refineSelect.ts. */
   problem?: string;
+  /** Nodes left on the edges and faces of unsplit neighbours, each tied to their corners. */
+  hangingNodes?: number;
+  /** The variables those nodes are tied in. */
+  tied?: string[];
 }
 
 /** What one level returns internally: the result plus its parent->children maps. */
 interface LevelResult extends RefineResult {
   children: Record<EntityKind, Map<number, number[]>>;
+  /** Each node made, or taken over, in the middle of an edge, face or cell, with the nodes around it. */
+  parentsOf: Map<number, number[]>;
+}
+
+/** Splits exactly the marked cells, whatever their neighbours do (see refineTied.ts). */
+interface WholeCells {
+  marks: Marks;
+  ties: KnownTies;
 }
 
 function emptyResult(model: MdpaModel): RefineResult {
@@ -297,6 +324,7 @@ export function refineModelTs(
 
   const maxLevel = params.select?.by === "field" ? params.select.maxLevel : undefined;
   let carried = selection;
+  if (splitsWhole(model, selection)) return refineWhole(model, n, selection, maxLevel, params);
   for (let level = 0; level < n; level++) {
     if (carried && maxLevel !== undefined) {
       carried = filterByMaxLevel(current, carried, maxLevel);
@@ -335,6 +363,66 @@ export function refineModelTs(
     degeneratedToUniform: degenerated,
     unresolvedSelectionIds: selection?.unresolved ?? 0,
   };
+}
+
+const canSplit = (type: number | undefined): boolean => type !== undefined && geomFor(type) !== undefined;
+
+/**
+ * Whether this refinement leaves hanging nodes to tie: it splits part of a mesh
+ * that holds quadrilaterals, hexahedra or wedges, or the mesh has ties already.
+ * A selection of triangles and tetrahedra only keeps its transition cells.
+ */
+function splitsWhole(model: MdpaModel, selection: Selection | undefined): boolean {
+  if (model.subModelParts.some((p) => p.path === HANGING_PART && p.constraintIds.length > 0)) return true;
+  if (!selection) return false;
+  return model.blocks.some((b) => {
+    if (b.vtkCellType === undefined || b.vtkCellType === C.VERTEX || SIMPLEX_TYPES.has(b.vtkCellType)) return false;
+    return b.entityIds.some((id) => selection.cells[b.kind].has(id));
+  });
+}
+
+function refineWhole(model: MdpaModel, levels: number, selection: Selection | undefined, maxLevel: number | undefined, params: RefineParams): RefineResult {
+  const out = { ...emptyResult(model), unresolvedSelectionIds: selection?.unresolved ?? 0 };
+  const start = knownTies(model);
+  if (params.afterLevel && start.middle.length + start.other.length > 0) {
+    throw new Error("refine: round surfaces cannot be followed in a mesh that already has hanging nodes. Give the number of levels in one step instead, or leave the surfaces faceted.");
+  }
+  let carried = selection;
+  let ties = start;
+  let variables: string[] = [];
+  let hanging = 0;
+  for (let level = 0; level < levels; level++) {
+    const current = out.model;
+    if (carried && maxLevel !== undefined) carried = filterByMaxLevel(current, carried, maxLevel);
+    if (carried?.count === 0) break;
+    const { marks, passes } = closeMarks(current, carried?.cells, ties, canSplit);
+    const r = refineOnce(current, carried, { marks, ties });
+    if (r.refinedCells === 0) break;
+    carried = carryForward(carried, r.children);
+    const middles = new Map<number, number[]>(r.parentsOf);
+    for (const t of ties.middle) middles.set(t.node, t.masters);
+    const nodes = tiesOf(r.model, middles, ties.other);
+    variables = expandConstraintVariables(r.model, params.tie?.length ? params.tie : start.variables.length ? start.variables : DEFAULT_HANGING_VARIABLES);
+    let next = bumpRefineLevels(current, writeHangingNodes(r.model, nodes, variables).model);
+    if (params.afterLevel) {
+      const tied = new Map(nodes.map((h) => [h.node, h.masters]));
+      next = params.afterLevel(current, next, { hanging: tied, freed: new Set(ties.middle.map((t) => t.node).filter((id) => !tied.has(id))) });
+    }
+    ties = { middle: nodes.filter((h) => !ties.other.some((t) => t.node === h.node)), other: ties.other, variables };
+    hanging = nodes.length;
+    Object.assign(out, {
+      model: next,
+      selectedCells: selection?.count ?? 0,
+      redCells: out.redCells + r.redCells,
+      refinedCells: out.refinedCells + r.refinedCells,
+      producedCells: out.producedCells + r.producedCells,
+      addedNodes: out.addedNodes + r.addedNodes,
+      closurePasses: Math.max(out.closurePasses, passes),
+      skippedBlocks: r.skippedBlocks,
+      degeneratedToUniform: out.degeneratedToUniform || r.degeneratedToUniform,
+    });
+  }
+  return { ...out, hangingNodes: hanging, ...(hanging > 0 ? { tied: variables } : {}) };
 }
 
 /**
@@ -387,7 +475,7 @@ class IntBuf {
   }
 }
 
-function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
+function refineOnce(model: MdpaModel, selection?: Selection, whole?: WholeCells): LevelResult {
   const idx = nodeIndexMap(model);
   let packable = model.nodeCount > 0;
   for (let i = 0; packable && i < model.nodeCount; i++) {
@@ -418,6 +506,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   const sharedEdge = new Map<number, number>();
   /** For interpolating Nodal fields: the parent node ids of each new node. */
   const parentsOf = new Map<number, number[]>();
+  // A hanging node already sits where the split of its coarse cell wants one.
+  const waiting = new Map<string, number>(whole?.ties.middle.map((t) => [keyOf(t.masters), t.node]));
+  const takenOver = new Map<number, number[]>();
 
   const centroidKey = (ids: number[]): string => [...ids].sort((a, b) => a - b).join(",");
 
@@ -443,6 +534,11 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   };
 
   const create = (parentNodeIds: number[]): number => {
+    const there = waiting.size > 0 ? waiting.get(keyOf(parentNodeIds)) : undefined;
+    if (there !== undefined) {
+      takenOver.set(there, parentNodeIds);
+      return there;
+    }
     const id = nextId++;
     parentsOf.set(id, parentNodeIds);
     const acc = [0, 0, 0];
@@ -540,9 +636,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
   };
 
   let closurePasses = 0;
-  const selected = selection?.cells;
+  const selected = whole ? undefined : selection?.cells;
 
-  if (!selected) {
+  if (!selected && !whole) {
     // Uniform: every refinable cell splits fully, so every one of its edges
     // gets a midpoint. Recorded even though no closure runs, because the
     // hanging-node check below needs to know which edges moved — that check is
@@ -642,8 +738,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
     // block (quad/hex/wedge) is passed through exactly like an unrefinable one
     // — and must face the same hanging-node check, or it would be the silent
     // case all over again one cell type further along.
+    const marks = whole?.marks[b];
     const passesThrough =
-      !geom || (selected !== undefined && !SIMPLEX_TYPES.has(block.vtkCellType!));
+      !geom || (selected !== undefined && !SIMPLEX_TYPES.has(block.vtkCellType!)) || (marks !== undefined && !marks.includes(1));
     if (passesThrough) {
       skippedBlocks.push(block.name);
       // A skipped cell sharing only a VERTEX with a refined cell is harmless;
@@ -690,6 +787,8 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
           ? (wasGreen[block.kind].has(parentId) ? full : promoteMask(block.vtkCellType!, raw))
           : 0;
       }
+
+      if (marks && !marks[c]) mask = 0;
 
       if (mask === 0) {
         // Untouched: emitted verbatim, keeping its own id.
@@ -760,6 +859,7 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
       skippedBlocks,
       closurePasses,
       children: childrenOf,
+    parentsOf,
     };
   }
 
@@ -832,6 +932,9 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
     for (const [id, parents] of parentsOf) {
       if (parents.every((p) => owned.has(p))) extraNodes.push(id);
     }
+    for (const [id, parents] of takenOver) {
+      if (!owned.has(id) && parents.every((p) => owned.has(p))) extraNodes.push(id);
+    }
     return {
       ...part,
       nodeIds:
@@ -875,6 +978,7 @@ function refineOnce(model: MdpaModel, selection?: Selection): LevelResult {
       refinedCells === refinableCells,
     unresolvedSelectionIds: selection?.unresolved ?? 0,
     children: childrenOf,
+    parentsOf,
   };
 }
 
@@ -1227,9 +1331,12 @@ export function refineModelWithKernels(
           `(capped at ${MAX_LEVELS} to avoid exhausting memory).`
     );
   }
+  // The kernels know no ties.
+  if (!params.select && splitsWhole(model, undefined)) return refineModelTs(model, levelsOrParams);
   if (params.select) {
     if (!kernels.selective) return refineModelTs(model, levelsOrParams);
     const selection = resolveSelection(model, params.select);
+    if (!selection.problem && splitsWhole(model, selection)) return refineModelTs(model, levelsOrParams);
     if (selection.problem) {
       return {
         ...emptyResult(model),

@@ -204,7 +204,7 @@ const OPERATIONS: CommandSpec[] = [
   op("linearToQuadratic", "Insert mid-edge nodes (linear to quadratic elements); round=true curves the edges of round faces", "round:json", "linearToQuadratic round=true"),
   op("linearize", "Drop mid-side nodes (quadratic to linear elements)", "", "linearize"),
   op("simplexify", "Split hex/wedge/pyramid/quad cells into tetrahedra/triangles", "", "simplexify"),
-  op("refine", "Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round", "levels:int select:json round:json", "refine levels=1", ["levels"]),
+  op("refine", "Subdivide cells, all of them or a selection; hexahedra, quads and wedges beside a selection are tied to it in the variables of tie; round=true keeps round faces round", "levels:int select:json tie:list round:json", "refine levels=1", ["levels"]),
   op("removeOrphanNodes", "Remove nodes referenced by no cell, part or constraint", "", "removeOrphanNodes"),
   op("mergeNodes", "Weld nodes closer than a tolerance", "tolerance:number!", "mergeNodes tolerance=1e-6", ["tolerance"]),
   op("sewBorders", "Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs", "tolerance:number fixed(first|second|middle) pairs:ids list:bool", "sewBorders tolerance=0.01", ["tolerance"]),

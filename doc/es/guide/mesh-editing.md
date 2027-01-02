@@ -48,7 +48,7 @@ Donde una operación cambia geometría o topología, la captura pone la malla **
 
 ![Refine: un bloque 2×2×2 de hexaedros a la izquierda, el mismo bloque tras un nivel de subdivisión uniforme a 4×4×4 a la derecha, con el formulario Refine mostrando levels = 1](https://raw.githubusercontent.com/loumalouomega/VSCode-MDPA-Preview/master/images/op-refine.png)
 
-Subdivisión uniforme: triángulos/cuadriláteros/tetraedros/hexaedros/cuñas se dividen en 4 u 8 hijos, las líneas en 2, hasta 4 niveles. Las aristas y caras compartidas se deduplican a un único nodo nuevo —así que **no hay nodos colgantes**—, los campos nodales se interpolan exactamente en los nodos nuevos, y los campos elementales/condicionales y la membresía de SubModelPart se extienden a los hijos. Los 8 elementos de arriba se vuelven 64; un segundo nivel lo haría 512, por lo que el conteo de niveles está acotado.
+Triángulos/cuadriláteros/tetraedros/hexaedros/cuñas se dividen en 4 u 8 hijos, las líneas en 2, hasta 4 niveles. Las aristas y caras compartidas reciben un único nodo nuevo, los campos nodales se interpolan exactamente en los nodos nuevos, y los campos elementales/condicionales y la membresía de SubModelPart se extienden a los hijos. Los 8 elementos de arriba se vuelven 64; un segundo nivel lo haría 512, por lo que el conteo de niveles está acotado.
 
 **Where** elige qué se refina:
 
@@ -56,13 +56,20 @@ Subdivisión uniforme: triángulos/cuadriláteros/tetraedros/hexaedros/cuñas se
 - **marked by a field**: solo las celdas cuyo campo por celda pasa una comparación. Por defecto `ERROR_MARKED > 0.5`, que es exactamente lo que escribe [Error estimate](#error-estimate), así que *estimar el error, luego refinar donde está* no necesita paso extra. Cualquier campo por celda funciona: `ERROR_INDICATOR > 0.01` es igual de válido, y no necesita política de marcado alguna.
 - **a SubModelPart**: esa parte y su subárbol entero. «Refinar la capa límite» sin tocar el resto.
 
-Refinar solo parte de una malla normalmente deja **nodos colgantes** —un nodo sentado en medio de una arista de un elemento vecino, que la mayoría de solvers rechazan—. Se resuelven por usted: un vecino que hereda una arista refinada recibe la división parcial más pequeña que mantiene la malla conforme, y esa división se extiende hasta que no queda nada colgando. La operación informa qué tan lejos tuvo que extenderse.
+Refinar solo parte de una malla deja **nodos colgantes**: nodos en medio de una arista o cara de un vecino. Se resuelven por usted, de una de dos formas.
 
-::: warning El refinamiento selectivo es solo para simples
-Triángulos y tetraedros. Las líneas y triángulos de frontera siguen automáticamente al volumen que acotan, pero una malla de cuadriláteros, hexaedros o cuñas se rechaza por nombre —no hay división parcial de un hexaedro que permanezca hexaedro—. Ejecute [Simplexify](#simplexify) primero, o refine la malla completa.
+- **Triángulos y tetraedros:** un vecino que hereda una arista refinada recibe la división parcial más pequeña que mantiene la malla conforme, y esa división se extiende hasta que no queda nada colgando.
+- **Hexaedros, cuadriláteros y cuñas:** los vecinos quedan enteros y cada nodo colgante se ata a las esquinas que lo rodean, de modo que las sigue. Las ataduras son filas `LinearMasterSlaveConstraint` en un SubModelPart llamado **HangingNodes**. Los vecinos nunca difieren en más de un nivel; donde lo harían, también se divide el más grueso.
+
+El mensaje dice cuántas celdas se dividieron además de las elegidas y cuántos nodos están atados. Las ataduras siguen siendo correctas al refinar de nuevo y desaparecen donde el otro lado alcanza el mismo nivel. Generate ata lo que el caso resuelve, así que no hay que elegir variables.
+
+Una viga en voladizo de 80 hexaedros muestra la ganancia. Refinada en los 3 m junto al empotramiento tiene 248 celdas y la misma tensión de flexión cerca de él que la malla refinada por completo, de 640. Refinada en 7 de sus 10 m tiene 472 celdas y una flecha que difiere menos de un 0,1 %.
+
+::: warning No todos los análisis admiten nodos atados
+Generate los acepta en análisis estáticos, dinámicos implícitos y de autovalores de sólidos, y en conducción de calor, donde un campo lineal sale exacto en Kratos. Rechaza flujo, láminas, pandeo, dinámica explícita y los demás tipos de caso, con el motivo. Para esos, refine la malla completa o ejecute antes [Simplexify](#simplexify). Las pirámides y las celdas cuadráticas no se pueden dividir, así que una selección que las toque se rechaza.
 :::
 
-Las celdas que tomaron una división *parcial* son transicionales, y dividir una parcialmente repetidamente es lo que degrada la calidad de elemento. Se marcan, y un refine posterior las divide por completo en su lugar —así que un bucle estimar → refinar → estimar → refinar permanece bien formado sin que usted rastree nada—.
+Los triángulos y tetraedros que tomaron una división *parcial* son transicionales, y dividir una parcialmente repetidamente es lo que degrada la calidad de elemento. Se marcan, y un refine posterior las divide por completo en su lugar —así que un bucle estimar → refinar → estimar → refinar permanece bien formado sin que usted rastree nada—.
 
 ##### Mantener redondas las caras redondas
 

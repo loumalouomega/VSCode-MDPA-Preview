@@ -129,7 +129,7 @@ import {
   decimateProblem,
   DecimateOpParams,
 } from "./decimate";
-import { addHangingNodeConstraints } from "./hangingNodes";
+import { HANGING_PART, addHangingNodeConstraints } from "./hangingNodes";
 import { createConstraintModel, deleteConstraintsModel } from "./constraintOps";
 import { RENUMBER_TARGETS, RenumberParams, RenumberTarget } from "./renumberMesh";
 import { renumberModel } from "./renumberMeshHost";
@@ -368,7 +368,7 @@ export type OpRecord =
   | ({ op: "segment" } & SegmentParams)
   | ({ op: "refinePatches" } & RefinePatchesParams)
   | { op: "linearize" }
-  | { op: "refine"; levels?: number; select?: RefineSelector; round?: RoundOption }
+  | { op: "refine"; levels?: number; select?: RefineSelector; round?: RoundOption; tie?: string[] }
   | { op: "simplexify" }
   | ({ op: "crop" } & CropParams)
   | ({ op: "fieldCalc" } & FieldCalcParams)
@@ -1172,16 +1172,25 @@ export function applyOp(model: MdpaModel, rec: OpRecord, files?: ReadonlyMap<str
           return { model, noop: true, message: err instanceof Error ? err.message : String(err) };
         }
       }
-      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select, afterLevel: hook?.afterLevel });
+      const r = refineModel(model, { levels: rec.levels ?? 1, select: rec.select, tie: rec.tie, afterLevel: hook?.afterLevel });
       if (r.refinedCells === 0) {
         return { model, noop: true, message: r.problem ?? "No cells could be refined." };
       }
       const parts = [
-        rec.select
+        rec.select && r.hangingNodes === undefined
           ? `Refined ${r.selectedCells} selected + ${r.refinedCells - r.selectedCells} closure cell(s)` +
             ` into ${r.producedCells} (+${r.addedNodes} node(s)), ${r.closurePasses} closure pass(es).`
-          : `Refined ${r.refinedCells} cell(s) into ${r.producedCells} (+${r.addedNodes} node(s)).`,
+          : `Refined ${r.refinedCells} cell(s) into ${r.producedCells} (+${r.addedNodes} node(s)).` +
+            (rec.select && r.refinedCells > r.selectedCells
+              ? ` ${r.refinedCells - r.selectedCells} of them were not selected: faces on the split cells, or neighbours that would differ by more than one level.`
+              : ""),
       ];
+      if (r.hangingNodes) {
+        parts.push(
+          `${r.hangingNodes} node(s) lie on the edges and faces of neighbours that were not split. They are tied to the ` +
+            `corners there in ${r.tied!.join(", ")} (SubModelPart "${HANGING_PART}").`
+        );
+      }
       if (r.greenCells > 0) {
         parts.push(
           `${r.greenCells} transitional cell(s) are flagged REFINE_GREEN; a later refine splits ` +
@@ -2282,6 +2291,13 @@ function selectionSeedFromMessage(raw: unknown): SelectionSeed | null | undefine
   }
 }
 
+/** Dof variable names from a list or from text with commas or spaces; undefined when one is not a name. */
+function variableNames(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null || raw === "") return [];
+  const names = (Array.isArray(raw) ? raw : String(raw).split(/[\s,]+/)).map((v) => String(v).trim()).filter(Boolean);
+  return names.every((v) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(v)) ? names : undefined;
+}
+
 /**
  * Builds a validated OpRecord from a raw webview `applyOp` message (which now
  * carries any numeric parameters entered in the sidebar). Returns undefined on a
@@ -3186,13 +3202,15 @@ export function opRecordFromMessage(
       if (levels <= 0) return undefined;
       const follow = parseRoundOption(msg.round);
       if (msg.round !== undefined && msg.round !== false && follow === undefined) return undefined;
-      const round = follow === undefined ? {} : { round: follow };
+      const tie = variableNames(msg.tie);
+      if (tie === undefined) return undefined;
+      const extra = { ...(follow === undefined ? {} : { round: follow }), ...(tie.length ? { tie } : {}) };
       const raw = msg.select as Record<string, unknown> | undefined;
-      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels), ...round };
+      if (!raw || typeof raw !== "object") return { op, levels: Math.floor(levels), ...extra };
       const by = String(raw.by ?? "");
       if (by === "part") {
         const path = String(raw.path ?? "").trim();
-        return path ? { op, levels: Math.floor(levels), select: { by, path }, ...round } : undefined;
+        return path ? { op, levels: Math.floor(levels), select: { by, path }, ...extra } : undefined;
       }
       if (by === "ids") {
         const kind = String(raw.kind ?? "Elements");
@@ -3201,7 +3219,7 @@ export function opRecordFromMessage(
           ? raw.ids.map((x) => Number(x)).filter((x) => Number.isFinite(x))
           : [];
         return ids.length > 0
-          ? { op, levels: Math.floor(levels), select: { by, kind, ids }, ...round }
+          ? { op, levels: Math.floor(levels), select: { by, kind, ids }, ...extra }
           : undefined;
       }
       if (by === "field") {
@@ -3228,7 +3246,7 @@ export function opRecordFromMessage(
             ...(raw.skipGaps === true ? { skipGaps: true } : {}),
             ...(Number(raw.minSize) > 0 ? { minSize: Number(raw.minSize) } : {}),
           },
-          ...round,
+          ...extra,
         };
       }
       return undefined;
@@ -3583,12 +3601,9 @@ export function opRecordFromMessage(
     }
     case "addHangingNodeConstraints": {
       const rec: Extract<OpRecord, { op: "addHangingNodeConstraints" }> = { op };
-      if (msg.variables !== undefined && msg.variables !== "") {
-        const list = Array.isArray(msg.variables) ? msg.variables : String(msg.variables).split(/[\s,]+/);
-        const vars = list.map((v) => String(v).trim()).filter(Boolean);
-        if (vars.some((v) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v))) return undefined;
-        if (vars.length) rec.variables = vars;
-      }
+      const vars = variableNames(msg.variables);
+      if (vars === undefined) return undefined;
+      if (vars.length) rec.variables = vars;
       return rec;
     }
     case "createConstraint": {
@@ -4278,6 +4293,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
         return bad("invalid levels");
       }
       if (rec.round !== undefined && parseRoundOption(rec.round) === undefined) return bad("refine: invalid round");
+      if (rec.tie !== undefined && !(Array.isArray(rec.tie) && variableNames(rec.tie) !== undefined)) return bad("refine: invalid tie");
       const sel = rec.select;
       if (sel === undefined) return true;
       if (sel.by === "part") return sel.path ? true : bad("refine: select.path is required");
@@ -4452,9 +4468,7 @@ function validateParams(rec: OpRecord, warnings: string[]): boolean {
         : bad("invalid onConflict");
     }
     case "addHangingNodeConstraints": {
-      return rec.variables === undefined || (Array.isArray(rec.variables) && rec.variables.every((v) => typeof v === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(v)))
-        ? true
-        : bad("invalid variables");
+      return rec.variables === undefined || (Array.isArray(rec.variables) && variableNames(rec.variables) !== undefined) ? true : bad("invalid variables");
     }
     case "createConstraint": {
       if (!Number.isInteger(rec.slave)) return bad("missing/invalid slave");

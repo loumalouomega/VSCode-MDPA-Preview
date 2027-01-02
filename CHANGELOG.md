@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **Refine part of a hexahedral mesh.** **Refine** accepts a selection of hexahedra, quadrilaterals and wedges. Unsplit neighbours stay whole, and the new nodes on their edges and faces are tied to the corners there, in the SubModelPart `HangingNodes`. Neighbours stay within one level, and refining again keeps the ties right. A cantilever refined only near its clamp gives the same bending stress there as the fully refined mesh, with 248 cells instead of 640. In `mesh_transform`, `refine` takes the variables to tie as `tie`.
+
+- Fix refining a mesh that already has hanging nodes. New nodes were placed on top of tied ones, and the old ties stayed, so the mesh came apart along the border.
+
+- Find hanging nodes of small cells far from the origin. Coordinates are stored in single precision, and the search took their rounding for a distance.
+
+- **Tie hanging nodes** ties only X and Y in a flat mesh unless you name the variables. Nothing holds such a mesh in Z, and a vibration analysis failed.
+
+- Show the whole names of fields and parts in the **Refine** form. The lists were too narrow to read.
+
+- Show the vibration modes of a flat model. Its result files opened without any mode.
+
 - Fix quadratic prisms and hexahedra in MDPA files (15, 20 and 27 nodes). Kratos lists their upright edges before the top ones, and the viewer used the order of VTK. A mesh made quadratic here and solved in Kratos therefore had folded elements: a unit cube of one 20-node element had a volume of -0.24. Kratos's own files were drawn with crossed edges. Reading, previewing and writing now use Kratos's order. **Convert such a mesh again if you saved it with an earlier version.**
 
 - Cut out a region together with what acts on it: **Crop ▸ keep cut out, cut faces as a part** (`cutOut`). Supports, loads and SubModelParts inside stay, and the cut faces become the SubModelPart `Cut`, so that results of the whole part can drive the region. `mesh_zoom_check` then compares the two runs: the peak before and now, whether the region was large enough, and whether the peak lies in a sharp inner corner that no mesh settles.

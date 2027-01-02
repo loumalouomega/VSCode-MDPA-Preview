@@ -10,7 +10,7 @@ Every command accepted by the command line. The table below is generated from `C
 | `linearToQuadratic` | Insert mid-edge nodes (linear to quadratic elements); round=true curves the edges of round faces | `round` (json) | `linearToQuadratic round=true` |
 | `linearize` | Drop mid-side nodes (quadratic to linear elements) | — | `linearize` |
 | `simplexify` | Split hex/wedge/pyramid/quad cells into tetrahedra/triangles | — | `simplexify` |
-| `refine` | Subdivide cells (uniformly, or selectively with a conforming closure); round=true keeps round faces round | `levels` (int), `select` (json), `round` (json) | `refine levels=1` |
+| `refine` | Subdivide cells, all of them or a selection; hexahedra, quads and wedges beside a selection are tied to it in the variables of tie; round=true keeps round faces round | `levels` (int), `select` (json), `tie` (list), `round` (json) | `refine levels=1` |
 | `removeOrphanNodes` | Remove nodes referenced by no cell, part or constraint | — | `removeOrphanNodes` |
 | `mergeNodes` | Weld nodes closer than a tolerance | `tolerance` (number, required) | `mergeNodes tolerance=1e-6` |
 | `sewBorders` | Join open borders of a surface mesh whose nodes do not match; list=true only names the pairs | `tolerance` (number), `fixed` (enum: first/second/middle), `pairs` (ids), `list` (bool) | `sewBorders tolerance=0.01` |
