@@ -398,7 +398,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
           get("scope").hidden = scopes.length === 1;
           options(
             "step",
-            run.frames.map((f) => f.case ?? "Step " + f.step + " · " + fmt(f.time) + " s"),
+            run.frames.map((f) => f.case ?? (f.peak ? "Earthquake peaks" : "Step " + f.step + " · " + fmt(f.time) + " s")),
           );
           get("step").value = String(run.frames.length - 1);
           options(
@@ -419,6 +419,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
   function tags(m: ReturnType<typeof readRun>["frames"][number]["members"][number]) {
     return m.group ? [m.group, m.frame ? "Frame " + m.frame : "Bay " + m.bay] : [];
   }
+  const guide = (q: number): string => (run!.frames[+get("step").value].peak ? "Largest value in the earthquake, with either sign" : signGuide(run!.labels[q]));
   function visibleMembers() {
     const index = +get("scope").value;
     return run!.frames[+get("step").value].members.filter(m => !index || tags(m).includes(scopes[index]));
@@ -545,7 +546,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
       hint(
         motion
           ? "Dashed reference · colour shows solved nodal magnitude · motion scales this step only"
-          : at + signGuide(run!.labels[q]) + releaseHint(row.member) + " · click to inspect · drag to orbit · extrema across all paths",
+          : at + guide(q) + releaseHint(row.member) + " · click to inspect · drag to orbit · extrema across all paths",
       );
       return;
     }
@@ -583,7 +584,7 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
           " · " +
           row.member.source +
           " · " +
-          signGuide(run!.labels[q]) + releaseHint(row.member),
+          guide(q) + releaseHint(row.member),
       );
       return;
     }

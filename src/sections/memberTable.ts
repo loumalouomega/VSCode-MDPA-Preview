@@ -23,6 +23,13 @@ export function extend(rows: { t: number; values: Vec }[], t: number): Vec {
   return rows[0].values.map((_, k) => rows.reduce((sum, a, i) => sum + a.values[k] * rows.reduce((w, b, j) => (i === j ? w : (w * (t - b.t)) / (a.t - b.t)), 1), 0));
 }
 
+/** The line between the saved stations on both sides of `t`. Peaks lie below it, so it never leaves force out. */
+export function between(rows: { t: number; values: Vec }[], t: number): Vec {
+  const i = Math.min(rows.length - 1, Math.max(1, rows.findIndex((r) => r.t >= t))), [a, b] = [rows[i - 1], rows[i]];
+  const share = (t - a.t) / (b.t - a.t);
+  return a.values.map((v, k) => v + share * (b.values[k] - v));
+}
+
 const unitOf = (label: string): string => (["T", "My", "Mz"].includes(label) ? "N·m" : "N");
 
 export function memberForceTable(text: string, frame?: number | "last"): PlotTable {
@@ -69,6 +76,7 @@ export function memberForceTable(text: string, frame?: number | "last"): PlotTab
   });
   const diagnostics = [
     "Section forces in each element's own axes. Values marked \"end (extended)\" continue the element's saved stations to its ends; they are not separate output.",
+    ...(run.frames.some((f, i) => f.peak && (number === undefined || i + 1 === number)) ? ["These are peaks of an earthquake response: each can act with either sign, and they do not act at the same time."] : []),
     ...(withoutEnds ? [`${withoutEnds} element result(s) have a single station, so their ends are left out.`] : []),
     ...largest.flatMap((l, k) => (l.where ? [`Largest ${run.labels[k]}: ${Number(l.value.toPrecision(5))} ${unitOf(run.labels[k])} at ${l.where}.`] : [])),
   ];
