@@ -241,6 +241,7 @@ import { collectProblemFiles } from "../problemFiles";
 import { maxOf, minOf } from "../parser/arrayExtent";
 import { readRun } from "../sections/results";
 import { casesOf, checkSteel, parseCombinations, steelCheckCsv, type Combination, type LoadCase, type SteelCheckOptions } from "../sections/steelCheck";
+import { describeWeld, readWeldSymbols } from "../sections/steelWeld";
 
 // --- progress -------------------------------------------------------------
 
@@ -4457,7 +4458,8 @@ export async function plotTableRead(args: { path: string; options?: ImportOption
   return { ...result, path: source.path, rowCount: result.rows.length, offset, rows: result.rows.slice(offset, offset + limit) };
 }
 
-export interface SteelMemberCheckArgs extends SteelCheckOptions {
+export interface SteelMemberCheckArgs extends Omit<SteelCheckOptions, "welds"> {
+  welds?: boolean | { gammaM2?: number; ultimate?: number; symbols?: string; symbolScale?: number };
   runs: string | { path: string; name?: string; frame?: number | "last" }[];
   combinations?: string | Combination[];
   member?: string;
@@ -4466,7 +4468,7 @@ export interface SteelMemberCheckArgs extends SteelCheckOptions {
 }
 
 /** Steel members of one or more beam runs against EN 1993-1-1 (`steel_member_check`). */
-export async function steelMemberCheck({ runs, combinations, member, limit, outputPath, ...options }: SteelMemberCheckArgs): Promise<object> {
+export async function steelMemberCheck({ runs, combinations, member, limit, outputPath, welds, ...options }: SteelMemberCheckArgs): Promise<object> {
   const list = typeof runs === "string" ? [{ path: runs }] : runs;
   if (outputPath && path.extname(outputPath).toLowerCase() !== ".csv") throw new Error("The member table needs a .csv path.");
   const cases: LoadCase[] = [];
@@ -4486,7 +4488,9 @@ export async function steelMemberCheck({ runs, combinations, member, limit, outp
     if (!all[at - 1]) throw new Error(`${file}: frame ${at} does not exist, the run has ${all.length}.`);
     cases.push({ ...all[at - 1], id: entry.name ?? all[at - 1].id });
   }
-  const report = checkSteel(cases, typeof combinations === "string" ? parseCombinations(combinations) : combinations, options);
+  const report = checkSteel(cases, typeof combinations === "string" ? parseCombinations(combinations) : combinations, {
+    ...options, ...(welds ? { welds: welds === true ? {} : { gammaM2: welds.gammaM2, ultimate: welds.ultimate, ...(welds.symbols ? { symbols: readWeldSymbols(await fs.promises.readFile(path.resolve(welds.symbols), "utf8"), welds.symbolScale) } : {}) } } : {}),
+  });
   if (outputPath) await fs.promises.writeFile(path.resolve(outputPath), steelCheckCsv(report));
   const { members, ...rest } = report;
   const order = [...members].sort((a, b) => (b.utilisation ?? Infinity) - (a.utilisation ?? Infinity));
@@ -4498,7 +4502,7 @@ export async function steelMemberCheck({ runs, combinations, member, limit, outp
   const shown = order.slice(0, Math.min(1000, limit ?? 50));
   return {
     loadCases: cases.map((c) => c.id), ...rest, memberCount: members.length,
-    members: shown.map(({ checks, elements, ...m }) => ({ ...m, elements: elements.length > 12 ? `${elements.length} elements, ${elements[0]} to ${elements[elements.length - 1]}` : elements, checks: checks.map((c) => `${c.name} (${c.clause}) ${Number(c.utilisation.toPrecision(4))}`) })),
+    members: shown.map(({ checks, elements, welds: ends, ...m }) => ({ ...m, ...(ends ? { welds: ends.map(describeWeld) } : {}), elements: elements.length > 12 ? `${elements.length} elements, ${elements[0]} to ${elements[elements.length - 1]}` : elements, checks: checks.map((c) => `${c.name} (${c.clause}) ${Number(c.utilisation.toPrecision(4))}`) })),
     ...(outputPath ? { outputPath: path.resolve(outputPath) } : {}),
   };
 }

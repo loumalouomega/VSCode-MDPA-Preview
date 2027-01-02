@@ -53,9 +53,9 @@ export function openDesigner(initial?: Section, apply?: (s: Section, a: Analysis
  label{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:6px 0}label input,label select{width:53%}
  section{display:flex;flex-direction:column;background:#0b141f;overflow:hidden}canvas{width:100%;flex:1;min-height:0;cursor:crosshair;touch-action:none}
  nav{padding:10px}small,#hint{color:#9aaec5}#hint{padding:9px 14px}#status{margin-right:auto;max-width:75%;overflow:auto;max-height:39px}
- #props div,#steelDetails div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;padding:3px 0;border-bottom:1px solid #223449}
+ #props div,#steelDetails div,#steelSymbols div{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;padding:3px 0;border-bottom:1px solid #223449}
  #library,#filter,#name,#media,#field{width:100%}#library{margin:6px 0}#library option{padding:2px 6px}
- #steelDetails div{gap:10px}#steelDetails p{margin:6px 0}#steelDetails small{display:block;margin:4px 0}#steelMembers,#steelCombinations{width:100%}#steelCombinations{resize:vertical}#steelSide button{display:block;margin:6px 0}
+ #steelDetails div,#steelSymbols div{gap:10px}#steelDetails p{margin:6px 0}#steelDetails small,#steelSymbols small{display:block;margin:4px 0}#steelMembers,#steelCombinations{width:100%}#steelCombinations{resize:vertical}#steelSide button{display:block;margin:6px 0}
  .row>*{flex:1}#run{padding:0 10px 8px}#run select{max-width:48%}#run input{width:65px}#run input[type=range]{width:100%}
  #frameTools:not([hidden]),#motionTools:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
  #run{display:flex;align-items:center;flex-wrap:wrap;gap:6px}#run[hidden]{display:none}
